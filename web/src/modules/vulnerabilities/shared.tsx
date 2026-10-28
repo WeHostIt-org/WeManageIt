@@ -259,6 +259,10 @@ export type Policy = {
     draftDays: number;
     backupRunDays: number;
     reportDays: number;
+    // Plans with nothing happening are archived after planArchiveDays;
+    // archived plans are deleted after planDeleteDays.
+    planArchiveDays: number;
+    planDeleteDays: number;
   };
   version: number;
 };
@@ -415,6 +419,30 @@ export type Plan = {
   procedures?: Record<string, string>;
   override?: string;
   amendedBy?: string;
+  // Archived plans are listed apart and do not change or run until
+  // restored; archivedBy is "system" when retention archived it.
+  archivedAt?: string | null;
+  archivedBy?: string;
+  lastRun?: {
+    status: string;
+    createdAt: string;
+    finishedAt: string | null;
+  };
+  // Steps, Servers or containers that never run: automatic ones are
+  // Compose projects WeManageIt does not manage. includedBy undid one last.
+  exclusions?: Exclusion[];
+  includedBy?: string;
+};
+export type Exclusion = {
+  step: number;
+  environmentId?: string;
+  environment?: string;
+  containers?: string[];
+  project?: string;
+  reason: string;
+  auto: boolean;
+  by: string;
+  at: string;
 };
 export type SummaryFinding = {
   id: string;
@@ -517,6 +545,8 @@ export type RunStep = {
   remaining: string[];
   rollback: { condition: string; attempted: boolean; result: string };
   batch: number;
+  // What was left to a person, or excluded.
+  manual?: string[];
 };
 export type Run = {
   id: string;

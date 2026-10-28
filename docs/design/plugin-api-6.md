@@ -1,5 +1,7 @@
 # Plugin API 6: plugins inside Core's security boundary
 
+> **Status:** Partly built (v1.20.0, merged in !198) — the parts marked *later* or *Partial* in [the list](#the-list), such as metrics scrape handlers, `aws` credentials and some web dialogs, are not built. User docs: [Plugins inside Core (API 6)](../PLUGINS.md#plugins-inside-core-api-6).
+
 Status: built in phases on `claude/plugin-api-6` (see [the list](#the-list) for each item). The reference is
 [PLUGINS.md](../PLUGINS.md#plugins-inside-core-api-6); this records the design.
 

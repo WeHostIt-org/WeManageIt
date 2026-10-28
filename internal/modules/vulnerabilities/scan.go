@@ -112,6 +112,8 @@ type imageUse struct {
 	kind, name, reference string
 	running               bool
 	ports                 []string
+	// project is a container's Compose project, empty when it has none.
+	project string
 }
 
 // inventory lists the image IDs on a server with the containers that use
@@ -127,6 +129,7 @@ func inventory(ctx context.Context, e *containers.Engine, scope string) (map[str
 		Image   string
 		Names   []string
 		State   string
+		Labels  map[string]string
 		Ports   []struct {
 			PublicPort  int
 			PrivatePort int
@@ -156,7 +159,7 @@ func inventory(ctx context.Context, e *containers.Engine, scope string) (map[str
 		if !running {
 			ports = []string{}
 		}
-		out[c.ImageID] = append(out[c.ImageID], imageUse{"container", name, c.Image, running, ports})
+		out[c.ImageID] = append(out[c.ImageID], imageUse{"container", name, c.Image, running, ports, c.Labels["com.docker.compose.project"]})
 	}
 	if scope != "images" {
 		return out, nil
@@ -177,7 +180,7 @@ func inventory(ctx context.Context, e *containers.Engine, scope string) (map[str
 		if len(i.RepoTags) > 0 && i.RepoTags[0] != "<none>:<none>" {
 			name = i.RepoTags[0]
 		}
-		out[i.ID] = append(out[i.ID], imageUse{"image", name, name, false, []string{}})
+		out[i.ID] = append(out[i.ID], imageUse{"image", name, name, false, []string{}, ""})
 	}
 	return out, nil
 }
@@ -365,10 +368,10 @@ func uncertainty(f vulnscan.Finding, coverage, os string) string {
 }
 
 type existing struct {
-	id, fixed, status, severity string
-	resolved                    bool
-	scanners                    []string
-	evidence                    map[string]Evidence
+	id, pkg, installed, fixed, status, severity string
+	resolved, seen                              bool
+	scanners                                    []string
+	evidence                                    map[string]Evidence
 }
 
 func describeDB(db *vulnscan.DB) string {
@@ -432,8 +435,8 @@ func (m *Module) scanArtifact(ctx context.Context, id string, out io.Writer) (Sc
 	if scan.JobID != "" {
 		job = scan.JobID
 	}
-	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO vuln_scans(id,artifact_id,job_id,scanner,scanner_version,adapter,db,status,error,findings,new,resolved,at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-		scan.ID, id, job, scan.Scanner, scan.ScannerVersion, scan.Adapter, dbJSON, scan.Status, scan.Error, scan.Findings, scan.New, scan.Resolved, scan.At); err != nil {
+	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO vuln_scans(id,artifact_id,job_id,scanner,scanner_version,adapter,db,status,error,findings,new,resolved,at,advisories) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		scan.ID, id, job, scan.Scanner, scan.ScannerVersion, scan.Adapter, dbJSON, scan.Status, scan.Error, scan.Findings, scan.New, scan.Resolved, scan.At, scan.Advisories); err != nil {
 		return scan, err
 	}
 	switch scan.Status {
@@ -443,7 +446,14 @@ func (m *Module) scanArtifact(ctx context.Context, id string, out io.Writer) (Sc
 	case "unsupported":
 		fmt.Fprintf(out, "  %s: not checked: %s\n", name, strings.Join(report.Notes, "; "))
 	default:
-		fmt.Fprintf(out, "  %s: %d findings (%d new, %d resolved)", name, scan.Findings, scan.New, scan.Resolved)
+		fmt.Fprintf(out, "  %s: %d findings", name, scan.Findings)
+		if scan.Advisories != scan.Findings {
+			fmt.Fprintf(out, " of %d advisories", scan.Advisories)
+		}
+		fmt.Fprintf(out, " (%d new, %d resolved)", scan.New, scan.Resolved)
+		if s := scan.churnSummary(5); s != "" {
+			fmt.Fprintf(out, "; mostly %s", s)
+		}
 		if scan.Status == "stale" {
 			fmt.Fprintf(out, "; the advisory database is older than %d hours", settings.MaxAgeHours)
 		}
@@ -472,16 +482,20 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 	if err = tx.QueryRow(ctx, `SELECT os,coverage FROM vuln_artifacts WHERE id=$1`, artifact).Scan(&os, &coverage); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT id,advisory,package,installed,fixed,status,severity,resolved_at IS NOT NULL,scanners,evidence FROM vuln_findings WHERE artifact_id=$1`, artifact)
+	rows, err := tx.Query(ctx, `SELECT id,advisory,package,installed,fixed,status,severity,resolved_at IS NOT NULL,scanners,evidence FROM vuln_findings WHERE artifact_id=$1 ORDER BY resolved_at IS NOT NULL,last_seen DESC,id`, artifact)
 	if err != nil {
 		return err
 	}
-	known := map[string]*existing{}
+	// A finding is an advisory for a package: the installed version is what
+	// it was seen in last, so an upgrade that does not fix it keeps it open
+	// rather than resolving it and detecting it again.
+	known := []*existing{}
+	byPackage := map[string][]*existing{}
 	for rows.Next() {
 		var e existing
-		var advisory, pkg, installed string
+		var advisory string
 		var evidence []byte
-		if err = rows.Scan(&e.id, &advisory, &pkg, &installed, &e.fixed, &e.status, &e.severity, &e.resolved, &e.scanners, &evidence); err != nil {
+		if err = rows.Scan(&e.id, &advisory, &e.pkg, &e.installed, &e.fixed, &e.status, &e.severity, &e.resolved, &e.scanners, &evidence); err != nil {
 			rows.Close()
 			return err
 		}
@@ -489,35 +503,57 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 		if e.evidence == nil {
 			e.evidence = map[string]Evidence{}
 		}
-		known[advisory+"\x00"+pkg+"\x00"+installed] = &e
+		known = append(known, &e)
+		byPackage[advisory+"\x00"+e.pkg] = append(byPackage[advisory+"\x00"+e.pkg], &e)
 	}
 	rows.Close()
+	// Each reported finding takes the row of its exact version first (one
+	// package can be installed in several versions, as libraries in an
+	// image are), then the newest open row, then the newest resolved one.
+	match := make([]*existing, len(report.Findings))
+	for i, f := range report.Findings {
+		for _, e := range byPackage[f.Advisory+"\x00"+f.Package] {
+			if !e.seen && e.installed == f.Installed {
+				match[i], e.seen = e, true
+				break
+			}
+		}
+	}
+	for i, f := range report.Findings {
+		if match[i] != nil {
+			continue
+		}
+		for _, e := range byPackage[f.Advisory+"\x00"+f.Package] {
+			if !e.seen {
+				match[i], e.seen = e, true
+				break
+			}
+		}
+	}
 	now := m.now()
-	seen := map[string]bool{}
 	event := func(id, kind, detail string) error {
 		_, err := tx.Exec(ctx, `INSERT INTO vuln_events(finding_id,at,kind,detail) VALUES($1,$2,$3,$4)`, id, now, kind, detail)
 		return err
 	}
 	by := report.Scanner + " " + report.Version + " with " + describeDB(&report.DB)
-	for _, f := range report.Findings {
-		key := f.Advisory + "\x00" + f.Package + "\x00" + f.Installed
-		seen[key] = true
+	for i, f := range report.Findings {
 		ev := Evidence{Version: report.Version, Adapter: report.Adapter, DB: &report.DB, Status: f.Status, Fixed: f.Fixed, Severity: f.Severity, Source: f.Source, SeenAt: now}
 		uncertain := uncertainty(f, coverage, os)
-		e := known[key]
+		e := match[i]
 		if e == nil {
 			id := platform.ID()
 			evidence, _ := json.Marshal(map[string]Evidence{report.Scanner: ev})
-			if _, err = tx.Exec(ctx, `INSERT INTO vuln_findings(id,artifact_id,advisory,aliases,package,ecosystem,purl,installed,fixed,status,severity,score,title,url,source,source_url,published,scanners,evidence,uncertain,first_seen,last_seen)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21)`,
+			if _, err = tx.Exec(ctx, `INSERT INTO vuln_findings(id,artifact_id,advisory,aliases,package,ecosystem,purl,installed,fixed,status,severity,score,title,url,source,source_url,published,scanners,evidence,uncertain,first_seen,last_seen,src_package)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21,$22)`,
 				id, artifact, f.Advisory, f.Aliases, f.Package, f.Ecosystem, f.PURL, f.Installed, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published,
-				[]string{report.Scanner}, evidence, uncertain, now); err != nil {
+				[]string{report.Scanner}, evidence, uncertain, now, f.SourcePackage); err != nil {
 				return err
 			}
 			if err = event(id, "detected", "Reported by "+by); err != nil {
 				return err
 			}
 			scan.New++
+			scan.churn(f.Package, 0)
 			continue
 		}
 		e.evidence[report.Scanner] = ev
@@ -527,12 +563,15 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 			scanners = append(scanners, report.Scanner)
 		}
 		if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET aliases=$2,ecosystem=$3,purl=$4,fixed=$5,status=$6,severity=$7,score=$8,title=$9,url=$10,source=$11,source_url=$12,published=$13,
- scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=NULL,
+ scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=NULL,installed=$18,src_package=$19,
  workflow=CASE WHEN workflow='verified' THEN 'investigating' ELSE workflow END WHERE id=$1`,
-			e.id, f.Aliases, f.Ecosystem, f.PURL, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published, scanners, evidence, uncertain, now); err != nil {
+			e.id, f.Aliases, f.Ecosystem, f.PURL, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published, scanners, evidence, uncertain, now, f.Installed, f.SourcePackage); err != nil {
 			return err
 		}
 		changes := []string{}
+		if e.installed != f.Installed {
+			changes = append(changes, fmt.Sprintf("installed %s → %s, still affected", e.installed, f.Installed))
+		}
 		if e.fixed != f.Fixed {
 			changes = append(changes, fmt.Sprintf("fixed version %q → %q", e.fixed, f.Fixed))
 		}
@@ -555,14 +594,8 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 	// A scan that could not read the operating system's packages says
 	// nothing about them, so it resolves nothing.
 	if report.Coverage != "unsupported" {
-		keys := make([]string, 0, len(known))
-		for k := range known {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			e := known[k]
-			if seen[k] || e.resolved {
+		for _, e := range known {
+			if e.seen || e.resolved {
 				continue
 			}
 			if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET resolved_at=$2 WHERE id=$1`, e.id, now); err != nil {
@@ -572,10 +605,65 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 				return err
 			}
 			scan.Resolved++
+			scan.churn(e.pkg, 1)
 		}
 	}
 	scan.Findings = len(report.Findings)
+	scan.Advisories = advisories(report.Findings)
 	return tx.Commit(ctx)
+}
+
+// advisories counts findings once per advisory and source package: every
+// binary package of one source (linux-image-*, linux-headers-* and
+// linux-libc-dev from Debian's linux) carries the same advisories.
+func advisories(findings []vulnscan.Finding) int {
+	seen := map[string]bool{}
+	for _, f := range findings {
+		seen[f.Advisory+"\x00"+firstNonEmpty(f.SourcePackage, f.Package)] = true
+	}
+	return len(seen)
+}
+
+// churn counts a scan's new (0) and resolved (1) findings by package.
+func (s *Scan) churn(pkg string, kind int) {
+	if s.changes == nil {
+		s.changes = map[string]*[2]int{}
+	}
+	if s.changes[pkg] == nil {
+		s.changes[pkg] = &[2]int{}
+	}
+	s.changes[pkg][kind]++
+}
+
+// churnSummary names the packages behind a large change, most first.
+func (s *Scan) churnSummary(limit int) string {
+	if s.New+s.Resolved < 100 {
+		return ""
+	}
+	names := make([]string, 0, len(s.changes))
+	for name := range s.changes {
+		names = append(names, name)
+	}
+	total := func(n string) int { return s.changes[n][0] + s.changes[n][1] }
+	sort.Slice(names, func(i, j int) bool {
+		if total(names[i]) != total(names[j]) {
+			return total(names[i]) > total(names[j])
+		}
+		return names[i] < names[j]
+	})
+	parts := []string{}
+	for _, n := range names[:min(limit, len(names))] {
+		c := s.changes[n]
+		switch {
+		case c[0] > 0 && c[1] > 0:
+			parts = append(parts, fmt.Sprintf("%s %d new, %d resolved", n, c[0], c[1]))
+		case c[0] > 0:
+			parts = append(parts, fmt.Sprintf("%s %d new", n, c[0]))
+		default:
+			parts = append(parts, fmt.Sprintf("%s %d resolved", n, c[1]))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // executeScan scans a server's images and, for agent servers, its packages.
@@ -634,6 +722,7 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 		artifact, kind, name, reference string
 		running                         bool
 		ports                           []string
+		project                         string
 	}
 	links := []link{}
 	created := 0
@@ -652,7 +741,7 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 		}
 		artifacts = append(artifacts, id)
 		for _, use := range images[imageID] {
-			links = append(links, link{id, use.kind, use.name, use.reference, use.running, use.ports})
+			links = append(links, link{id, use.kind, use.name, use.reference, use.running, use.ports, use.project})
 		}
 	}
 	imageFailures := len(failures)
@@ -676,7 +765,7 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 		default:
 			artifacts = append(artifacts, id)
 			host = "covered"
-			links = append(links, link{id, "host", env.Name, "", true, []string{}})
+			links = append(links, link{id, "host", env.Name, "", true, []string{}, ""})
 		}
 	}
 	// The server's links now match what it runs.
@@ -689,7 +778,7 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 		return err
 	}
 	for _, l := range links {
-		if _, err = tx.Exec(ctx, `INSERT INTO vuln_links(artifact_id,environment_id,kind,resource,reference,seen_at,running,ports) VALUES($1,$2,$3,$4,$5,now(),$6,$7) ON CONFLICT DO NOTHING`, l.artifact, env.ID, l.kind, l.name, l.reference, l.running, l.ports); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO vuln_links(artifact_id,environment_id,kind,resource,reference,seen_at,running,ports,project) VALUES($1,$2,$3,$4,$5,now(),$6,$7,$8) ON CONFLICT DO NOTHING`, l.artifact, env.ID, l.kind, l.name, l.reference, l.running, l.ports, l.project); err != nil {
 			return err
 		}
 	}

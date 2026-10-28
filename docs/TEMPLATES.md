@@ -12,7 +12,7 @@
 
 A template is a Compose file or a Kubernetes manifest (several documents separated by `---`) plus **parameters**: a name, label, description, type (text, number, yes/no, password or choice), default, required flag and options. Reference a parameter as `${NAME}`.
 
-Values are substituted **inside YAML values after the file is parsed**, so a value can never add keys, list items or documents, whatever characters it contains. A value that replaces a whole plain value keeps its type (`replicas: ${REPLICAS}` stays a number); anything else is a string. Because the template is parsed first, quote references inside flow collections: `labels: {app: "${NAME}"}`, not `{app: ${NAME}}`. References to names that are not parameters stay in the file for Compose to resolve. A template must render and parse with its defaults to be saved; **Preview with defaults** shows the result.
+Values are substituted **inside YAML values after the file is parsed**, so a value can never add keys, list items or documents, whatever characters it contains. A value that replaces a whole plain value keeps its type (`replicas: ${REPLICAS}` stays a number); anything else is a string. Because the template is parsed first, quote references inside flow collections: `labels: {app: "${NAME}"}`, not `{app: ${NAME}}`. References to names that are not parameters stay in the file for Compose to resolve. A template must render and parse with its defaults to be saved; **Preview with Defaults** shows the result.
 
 ### Predefined values
 
@@ -43,13 +43,13 @@ The **self-service guardrails** of the [governance policies](FLEETS.md#governanc
 - **Allowed catalogs**, by name;
 - a required **name prefix**;
 - a **limit per person** across the environments of the environment's groups (pending and active deployments count);
-- **Require approval**: the deployment waits under **Deployed** until an administrator approves it (it then runs as that administrator) or rejects it with a note.
+- **Require approval**: the deployment waits under **Deployed** (**My Applications** for people who are not administrators) until an administrator approves it (it then runs as that administrator) or rejects it with a note.
 
 Enforced policies also check the rendered definition (registries, Docker setup and Kubernetes setup rules) for everyone, administrators included, and block deployments that break them.
 
 ## Following and removing
 
-**My applications** (all deployments, for administrators) lists each deployment with its state: waiting for approval, deploying, deployed, deployment failed, rejected or removed. Administrators open the execution for its output. **Remove** withdraws a pending request, or takes the application down: `docker compose down` (named volumes are kept) and the stack is forgotten, or the Kubernetes objects it applied are deleted (the namespace is kept). The person who deployed it can remove it while they still operate the environment; administrators always can. Removed deployments stay listed for 7 days.
+**My Applications** (**Deployed**, with all deployments, for administrators) lists each deployment with its state: waiting for approval, deploying, deployed, deployment failed, rejected or removed. Administrators open the execution for its output. **Remove** withdraws a pending request, or takes the application down: `docker compose down` (named volumes are kept) and the stack is forgotten, or the Kubernetes objects it applied are deleted (the namespace is kept). The person who deployed it can remove it while they still operate the environment; administrators always can. Removed deployments stay listed for 7 days.
 
 ## API
 

@@ -1,6 +1,6 @@
 # Kubernetes volume protection
 
-**Volume protection** on the Kubernetes page protects a namespace's persistent volume claims with CSI **volume snapshots**, runs **restore drills** in isolated namespaces, and restores into a namespace of the same cluster. It needs a cluster connected directly with credentials (a token or client certificate); clusters reached through an agent are read-only.
+The **Volume Protection** tab of a cluster's page (**Infrastructure → Kubernetes**, instance administrators) protects a namespace's persistent volume claims with CSI **volume snapshots**, runs **restore drills** in isolated namespaces, and restores into a namespace of the same cluster. It needs a cluster connected directly with credentials (a token or client certificate); clusters reached through an agent are read-only.
 
 ## Consistency
 
@@ -17,11 +17,11 @@ Writers are always scaled back, even when a snapshot fails; if scaling back fail
 
 A plan names the cluster's **namespace**, the **claims** (1–50), the mode, an optional **snapshot class** (otherwise the cluster's default), how many snapshot sets to **keep** (older sets' snapshots are deleted), and an optional **drill check**.
 
-**Snapshot now** checks every claim is bound, takes the snapshots (`VolumeSnapshot`s labelled `wemanageit.io/plan` and `wemanageit.io/run`), and waits until each is ready to use, recording its size and the claim's storage class.
+**Snapshot Now** checks every claim is bound, takes the snapshots (`VolumeSnapshot`s labelled `wemanageit.io/plan` and `wemanageit.io/run`), and waits until each is ready to use, recording its size and the claim's storage class.
 
 ## Restore drills
 
-A drill proves a snapshot set restores and the application can use it, without touching the original:
+**Run Restore Drill** proves a snapshot set restores and the application can use it, without touching the original:
 
 1. Creates an isolated namespace `wmi-drill-<run>`.
 2. Makes each snapshot available there: snapshots are namespaced, so WeManageIt creates a `VolumeSnapshotContent` for the same storage snapshot (deletion policy *Retain*, so removing it never deletes the snapshot) and a `VolumeSnapshot` bound to it.

@@ -1,6 +1,6 @@
 # Image builds
 
-**Image builds** turn source into Docker images, and can push them to your [registries](REGISTRIES.md). It covers Komodo's Build resources; it is not compatible with Komodo's API.
+**Automation → Image Builds** turn source into Docker images, and can push them to your [registries](REGISTRIES.md). It covers Komodo's Build resources; it is not compatible with Komodo's API.
 
 ## Sources
 
@@ -40,7 +40,7 @@ Each run is an execution with the build's output. Cancelling the execution stops
 
 ## Triggers
 
-- **Manually:** **Build** on the page, or `POST /api/builds/{id}/run`.
+- **Manually:** **Build** on the page (**New Build** creates one), or `POST /api/builds/{id}/run`.
 - **Procedures:** the **Build an image** step, chosen directly or by the environment's tags.
 - **Git webhooks:** a trigger with the **Build image** action builds each pushed commit (see [WEBHOOKS.md](WEBHOOKS.md)). If another push arrives while an earlier build from the trigger is queued or running, that build is cancelled, so rapid pushes end with one build of the newest commit.
 

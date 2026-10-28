@@ -24,6 +24,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
 
@@ -313,6 +314,7 @@ function Editor({
       .then(setBuilds)
       .catch(() => undefined);
   useEffect(() => void loadBuilds(), [app.id]);
+  useLive([`api:/apps/${app.id}`, ...(job ? [`job:${job}`] : [])], loadBuilds);
   // The editor's types follow the backends and tables.
   useEffect(() => {
     const timer = setTimeout(() => {

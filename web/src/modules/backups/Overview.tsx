@@ -8,6 +8,7 @@ import {
   Status,
   type Tone,
 } from "../../components/workspace";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import { size } from "./format";
 import { RunTimeline, type RunMark } from "./layout/RunTimeline";
@@ -164,6 +165,8 @@ export default function Overview({
       .catch(failed("repositories"));
   }, [server]);
   useEffect(load, [load]);
+  // The four sources share no path segment: follow every backup area.
+  useLive(["api:/backup-*", ...(job ? [`job:${job}`] : [])], load);
   const retry = (what: string, source: Source) => (
     <div className="bk-unavailable" role="alert">
       <Status tone="unknown">

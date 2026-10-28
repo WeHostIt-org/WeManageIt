@@ -1,12 +1,12 @@
 # Status pages
 
-A status page tells your users how your services are doing, without signing in: chosen [uptime monitors](STATUS.md) in groups, their uptime and recent checks, open incidents with their updates, and planned maintenance. Pages are built in **Status → Status pages** and served by Core at `https://<core>/status/<slug>`.
+A status page tells your users how your services are doing, without signing in: chosen [uptime monitors](STATUS.md) in groups, their uptime and recent checks, open incidents with their updates, and planned maintenance. Pages are built in **Status → Status Pages** and served by Core at `https://<core>/status/<slug>`.
 
 > **What is built.** Pages, incidents, the base themes, custom CSS, feeds, badges and Uptime Kuma's status-page JSON (phase c of [the design](design/status-monitoring.md)), custom domains with automatic certificates (phase d), and the design editor with templates and a live preview (phase e). See [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status).
 
 ## Building a page
 
-**Status pages → New status page** opens the editor:
+**Status Pages → New Status Page** opens the editor:
 
 | Section | What it sets |
 |---|---|
@@ -28,7 +28,7 @@ A page can answer on any number of your own names, such as `status.wehostit.org`
    - **Automatic certificate (Let's Encrypt):** Core asks the ACME authority it already uses for its own names. That is Let's Encrypt, or `TLS_ACME_DIRECTORY`.
    - **WeManageIt's own authority:** for names that are not public (`status.lan`), or proxies that trust Core's authority.
    - **My reverse proxy:** the proxy in front terminates TLS with its own certificate, and Core requests nothing. With `TLS=off` every name works this way.
-2. **Point DNS at WeManageIt:** a `CNAME` from the name to Core's public host, or `A`/`AAAA` records to its addresses. Status settings can name other targets (**Domains should point at**), for example a load balancer.
+2. **Point DNS at WeManageIt:** a `CNAME` from the name to Core's public host, or `A`/`AAAA` records to its addresses. Status Settings can name other targets (**Domains should point at**), for example a load balancer.
 3. **Check DNS.** Core looks the name up through this machine's resolver and through 1.1.1.1 and 8.8.8.8, says what each sees, and recognises Cloudflare's proxy. It then proves the routing: it requests `http://<name>/.well-known/wemanageit-status/<token>` and expects this domain's token back. That proves requests for the name reach *this* WeManageIt, through whatever proxies are in between. Reaching Core is not enough on its own, since a catch-all proxy or shared host answers any name, so the name must also be shown to be yours: its DNS points at the targets (step 2), or a `TXT` record holds the token (step 4). A name is **verified** only with both proofs, and only verified names get certificates. So a typo never spends Let's Encrypt's rate limits: 50 certificates per registered domain each week, and 300 new orders per account every 3 hours.
 4. **For names behind a proxy** whose DNS does not point at the targets (Cloudflare's proxy, for one), or to show the name is yours before you move traffic, add a `TXT` record `_wemanageit-status.<name>` with the token. The editor shows the exact record.
 
@@ -40,7 +40,7 @@ Pending names are checked again every 10 minutes and verified ones every day. A 
 
 ### Status base domain
 
-**Status settings → Custom domains → Status base domain** serves every published page at `<slug>.<base domain>` too. For example, `wehostit.status.example.org`. Point a wildcard record (`*.status.example.org`) at WeManageIt. Each page's name is proved and gets its certificate like any other domain, using the base domain's certificate mode. A wildcard certificate needs DNS validation, which WeManageIt does not do: use **My reverse proxy** with a wildcard certificate on the proxy if you prefer one.
+**Status Settings → Custom Domains → Status base domain** serves every published page at `<slug>.<base domain>` too. For example, `wehostit.status.example.org`. Point a wildcard record (`*.status.example.org`) at WeManageIt. Each page's name is proved and gets its certificate like any other domain, using the base domain's certificate mode. A wildcard certificate needs DNS validation, which WeManageIt does not do: use **My reverse proxy** with a wildcard certificate on the proxy if you prefer one.
 
 ### Behind Traefik
 
@@ -85,14 +85,14 @@ Core serves HTTPS on its port by default (see [TLS.md](TLS.md)):
 
 ## Incidents
 
-**Status → Incidents → New incident** tells visitors what is going on. An incident has:
+**Status → Status Page Incidents → New Incident** tells visitors what is going on. These public incidents are separate from the [Incidents](INCIDENTS.md) area, where people own problems and are paged; an incident there can be published to a status page, which creates or links a status page incident with its own public text. An incident has:
 
 - **Title and style:** Uptime Kuma's info, warning, danger, primary, light and dark.
 - **State:** investigating, identified, monitoring or resolved.
 - **Where it shows:** the pages it appears on and the monitors it concerns.
-- **Timeline:** updates in Markdown, newest first. **Post an update** adds one and can change the state; resolving closes the incident.
+- **Timeline:** updates in Markdown, newest first. **Post an Update** adds one and can change the state; resolving closes the incident.
 
-On a monitor that is down, **Open an incident** starts one already naming the monitor and its pages. Operators and administrators post incidents.
+On a monitor that is down, **Open an Incident** starts one already naming the monitor and its pages. Operators and administrators post incidents.
 
 ## Styling a page
 

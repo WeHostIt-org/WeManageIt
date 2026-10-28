@@ -1,5 +1,7 @@
 # Incidents and on-call
 
+> **Status:** Built (v1.20.0, merged in !198 with the other core features). User docs: [Incidents and on-call](../INCIDENTS.md).
+
 Status: **approved 2026-10-22**. The user's answers to the open questions are recorded in [Decisions](#14-decisions) and are reflected throughout. Each phase in [Delivery](#11-phased-delivery) is its own commit series.
 
 **Goal.** WeManageIt already knows when something breaks: alerts, uptime monitors, failed executions and vulnerability findings. It tells Alerters about them, but it cannot get a person to take ownership. This design adds the missing layer. **Incidents** collect related signals into one thing a person owns. **On-call schedules** and **escalation policies** decide who is paged, and when the page goes to the next person. **Post-incident reviews** close the loop. The result covers what most teams use PagerDuty, Opsgenie, Grafana OnCall or incident.io for. It lives inside Core, under the same permissions, audit trail and secret handling as everything else.

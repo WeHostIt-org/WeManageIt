@@ -4,9 +4,9 @@
 
 Where to find it:
 
-- **Compose stacks** → open a stack → **Move**
-- **Git repositories** → a repository that deploys to an environment → **Move**
-- **Containers** → the move icon on a standalone container (containers of a Compose project move with their stack)
+- **Compose Stacks** → open a stack → **Configuration** → **Move**
+- **Git Repositories** → a repository that deploys to an environment → **Move**
+- **Containers** → **Move to another Server** in a standalone container's actions (containers of a Compose project move with their stack)
 
 The API is `POST /api/moves/plan` (check) and `POST /api/moves` (move); both are for administrators.
 
@@ -66,7 +66,7 @@ The execution's output lists every step.
 
 - Moves into an agent-managed server need its agent at this version (it receives data as a downloaded archive).
 - Registries limited to the source environment are flagged; add the destination so pulls work.
-- Large volumes take as long as they take to copy. Raise the execution timeout under **Executions → Settings** for very large moves, and plan the downtime.
+- Large volumes take as long as they take to copy. Raise **Execution timeout (minutes)** under **Executions → Queue Settings** for very large moves, and plan the downtime.
 - Fixed IP addresses and host devices must be available on the destination.
 - Only one move or deployment of a workload runs at a time; moves share the stack's or engine's execution lock.
 

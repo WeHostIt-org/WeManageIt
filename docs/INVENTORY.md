@@ -1,12 +1,12 @@
 # Inventory and service map
 
-The inventory is one list of everything WeManageIt knows: servers, clusters and Proxmox guests, Compose stacks and their services, containers and volumes, Kubernetes objects, Swarms, websites, domains, endpoints and certificates, backup policies and repositories, registries, uptime monitors and status pages, Automation items, Git repositories, builds and checkouts, plugin assets, and assets you add by hand. It shows how they relate, who owns them, how critical they are and what breaking one would affect. The design is [docs/design/service-map-inventory.md](design/service-map-inventory.md).
+The inventory is one list of everything WeManageIt knows: servers, clusters and Proxmox guests, Compose stacks and their services, containers and volumes, Kubernetes objects, Swarms, websites, domains, endpoints and certificates, backup policies and repositories, registries, uptime monitors and status pages, Automation items, Git repositories, builds and checkouts, plugin assets, and assets you add by hand. It shows how they relate, who owns them, how critical they are and what breaking one would affect. The design record, kept as history, is [docs/design/service-map-inventory.md](design/service-map-inventory.md).
 
-It replaces the **Resources** page: **Infrastructure → Inventory**. The old `#Resources` link opens it, and `GET /api/resources` still works.
+It replaces the **Resources** page: **Infrastructure → Inventory**. The old `#Resources` link opens it, and `GET /api/resources` still works. Its tabs are **Assets**, **Projects**, **Matches** and, for administrators, **Sources and Settings**; the **Service map** button opens the map.
 
 ## Where the data comes from
 
-Each module stays the owner of its data. The inventory collects it every 5 minutes (**Inventory → Sources and settings**), and within seconds when a module asks. Live data (containers, Kubernetes objects) is read from the engines with a 4-second budget per engine. When an engine cannot be reached, its assets keep their last facts instead of disappearing. An asset that stops being reported is removed after two collections, and its history stays.
+Each module stays the owner of its data. The inventory collects it every 5 minutes (**Collect every (seconds)**, 60–3600, under **Inventory → Sources and Settings**), and within seconds when a module asks. Live data (containers, Kubernetes objects) is read from the engines with a 4-second budget per engine. When an engine cannot be reached, its assets keep their last facts instead of disappearing. An asset that stops being reported is removed after two collections, and its history stays.
 
 Facts are an allowlist per kind: never environment values, connection secrets, credentials or labels other than Compose and Swarm ones. Stack definitions are sealed; the stacks module opens them for the collection only, and the inventory keeps only their services, `depends_on` and the host part of address-like variables.
 
@@ -23,11 +23,11 @@ Facts are an allowlist per kind: never environment values, connection secrets, c
 | stores on | keeps data on | a guest stores on a Proxmox storage |
 | provisions | created and bills | a WHMCS service provisions an OVH server |
 
-Relationships are **discovered** (each shows its evidence), contributed by **plugins**, **suggested** (from address-like environment variables such as `DATABASE_HOST: db`; confirm or reject them on the asset page), **imported** from Backstage, or added by hand with a reason. Domains are resolved in DNS to find the servers they point to; nothing connects to the answers, and **Sources and settings** turns it off.
+Relationships are **discovered** (each shows its evidence), contributed by **plugins**, **suggested** (from address-like environment variables such as `DATABASE_HOST: db`; confirm or reject them on the asset page), **imported** from Backstage, or added by hand with a reason. Suggestions from shared container networks can be turned on too; they are off by default because they are noisy. Domains are resolved in DNS to find the servers they point to; nothing connects to the answers, and **Sources and Settings** turns it off.
 
 ## The same machine seen several times
 
-An agent's server, its Proxmox guest and its cloud instance merge into one asset when trusted identifiers agree (SMBIOS UUID, machine-id, MACs, serials, cloud instance IDs). Servers that are not approved, or whose agent is revoked, never take part. Two assets of the same kind that claim one identity (a cloned VM) are a **conflict**: nothing merges and an alert is raised. **Inventory → Matches** lists weaker matches and conflicts; **Split off** on an asset separates a source for good.
+An agent's server, its Proxmox guest and its cloud instance merge into one asset when trusted identifiers agree (SMBIOS UUID, machine-id, MACs, serials, cloud instance IDs). Servers that are not approved, or whose agent is revoked, never take part. Two assets of the same kind that claim one identity (a cloned VM) are a **conflict**: nothing merges and an alert is raised. **Inventory → Matches** lists weaker matches and conflicts; **Split Off** on an asset separates a source for good.
 
 Agents report their machine identity while **host management** is on for the server.
 
@@ -40,19 +40,19 @@ Agents report their machine identity while **host management** is on for the ser
 
 ## Hardware
 
-**Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty and end of life. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable). Import hardware from CSV (with a check first) and export it.
+**Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty and end of life. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable under **Sources and Settings → Warranty and Ownership**). **Import CSV** checks the file before importing; **Export CSV** exports the list.
 
 ## Service map
 
-**Infrastructure → Service map** draws the estate left to right: entry points, then workloads, compute and storage. Focus on an asset with a depth and direction, or group the whole estate by kind, project, owner, stage, server, workspace or site and expand groups. Layers add incidents, compliance findings and recent changes. Health is shown by icon and word: down, degraded, maintenance, OK or unknown, and an outline marks assets at risk because something they rely on is down. Arrow keys move along relationships; **Table** shows the same map as a table. Views can be saved and shared with a group or the organization.
+**Infrastructure → Service map** draws the estate left to right: entry points, then workloads, compute and storage. Focus on an asset with a depth and direction, or group the whole estate by kind, project, owner, stage, server, workspace or site and expand groups. Filters narrow it by owner, project and stage. Layers add incidents, compliance findings and recent changes. Health is shown by icon and word: down, degraded, maintenance, OK or unknown, and an outline marks assets at risk because something they rely on is down. Arrow keys move along relationships; **Table** shows the same map as a table. Views can be saved and shared with a group or the organization.
 
 ## Impact before disruptive actions
 
-Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and settings → Impact policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.
+Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and Settings → Impact Policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.
 
 ## Backstage import
 
-**Sources and settings → Backstage catalog import** reads `catalog-info.yaml` files from Git repositories WeManageIt already knows. Components and Systems become services, Resources external assets (or the asset named by a `wemanageit.io/asset` annotation), Domains projects; `dependsOn`, `partOf` and `system` become relationships. Nothing is written back, and no location URL is followed. Attributes you set win over imported ones.
+**Sources and Settings → Backstage Catalog Import** reads `catalog-info.yaml` files from Git repositories WeManageIt already knows. Components and Systems become services, Resources external assets (or the asset named by a `wemanageit.io/asset` annotation), Domains projects; `dependsOn`, `partOf` and `system` become relationships. Nothing is written back, and no location URL is followed. Attributes you set win over imported ones.
 
 ## Who can do what
 
@@ -75,4 +75,4 @@ Asset keys are `<kind>:<id>`, such as `server:<environment id>`, `container:<env
 
 ## Plugins
 
-Plugin API 6 lets a plugin contribute asset types and relations (`contributes.assets`); Core keeps the inventory, matches identifiers to its own assets and never lets a plugin read it. See [PLUGINS.md](PLUGINS.md) once API 6 ships.
+Plugin API 6 lets a plugin contribute asset types and relations (`contributes.assets`); Core keeps the inventory, matches identifiers to its own assets and never lets a plugin read it. See [Plugins inside Core (API 6)](PLUGINS.md#plugins-inside-core-api-6).

@@ -79,6 +79,8 @@ var DefaultStepUp = []string{
 	// privileged tool assignments (kube-bench, Lynis, OpenSCAP run as root).
 	"PUT /api/compliance/settings", "DELETE /api/compliance/policies/{id}", "POST /api/compliance/plans/{id}/run", "DELETE /api/compliance/baselines/{id}",
 	"POST /api/compliance/assignments", "PUT /api/compliance/assignments/{id}",
+	// Vulnerabilities: deleting a remediation plan with its run history.
+	"DELETE /api/vulnerabilities/plans/{id}",
 }
 
 func (p *SecurityPolicy) defaults(fresh bool) {

@@ -32,6 +32,35 @@ type Identity struct {
 	// enrolled earlier) at its next renewal, and never replaces it from a
 	// later response.
 	TaskKey string `json:",omitempty"`
+	// CoreTrust says which authorities the agent trusts for Core's HTTPS
+	// (TrustPinned, TrustBoth or TrustPublic), set from Settings → HTTPS →
+	// Agent Trust. Empty leaves the agent's choice as it is. The agent takes
+	// a mode only when Core's current certificate verifies under it.
+	CoreTrust string `json:",omitempty"`
+}
+
+// Trust modes for Core's HTTPS certificate: the pinned private authority
+// only, the pinned authority and the system's (while Core moves to a
+// publicly trusted certificate), or the system's only.
+const (
+	TrustPinned = "pinned"
+	TrustBoth   = "both"
+	TrustPublic = "public"
+)
+
+// ValidTrust reports whether mode is a trust mode.
+func ValidTrust(mode string) bool {
+	return mode == TrustPinned || mode == TrustBoth || mode == TrustPublic
+}
+
+// TrustProblem is what an agent reports, on a connection verified against
+// the system's authorities, when it cannot verify Core's certificate against
+// the authority it pins but the system's authorities trust it. Core only
+// shows it.
+type TrustProblem struct {
+	// Issuer is the common name of the authority that issued Core's
+	// certificate, as the agent saw it.
+	Issuer string
 }
 
 // ALPN is the protocol name agents offer in their TLS handshake. Core then
@@ -186,6 +215,29 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 		r.Header.Set("X-WMI-Agent-Container", Container)
 		r.Header.Set("X-WMI-Agent-Image", Image)
 	}
+	if Install != "" {
+		r.Header.Set("X-WMI-Agent-Install", Install)
+	}
+}
+
+// Install is "systemd" when the agent runs as the wemanageit-agent system
+// service and can upgrade itself from Core (NativeUpgradeTask). The agent
+// sets it at start.
+var Install string
+
+// NativeUpgradeTask replaces a systemd agent's binary with a signed release
+// (body NativeUpgrade, the binary as the task's artifact).
+const NativeUpgradeTask = "agent-upgrade"
+
+// NativeUpgrade is the body of a NativeUpgradeTask. Manifest and Signature
+// are the release's signed manifest and its signature (base64), which must
+// name Version and, for Platform, the artifact's SHA-256. ID is Core's
+// upgrade, which the agent reports a rollback for. Timeout is how
+// long the new agent has to reach Core before the previous one is put back.
+type NativeUpgrade struct {
+	ID, Version, Platform string
+	Manifest, Signature   string
+	Timeout               time.Duration
 }
 
 // Container is the ID of the container the agent runs in, or "none" outside

@@ -1,5 +1,7 @@
 # Search: one box for everything WeManageIt knows
 
+> **Status:** Built (v1.20.0, merged in !198 with the other core features). User docs: [Search](../SEARCH.md).
+
 Status: approved on 2026-10-22, with the review answers recorded in [§14](#14-decisions). It is built in phases (see [§11](#11-phases-and-merge-requests)), each phase its own merge request.
 
 **Goal.** One search box, opened with **Ctrl+K**, finds anything in WeManageIt. That covers every server, container, stack, workload, route, domain, certificate, website, backup, monitor, user, workspace, Action, Flow, Procedure, plugin, plugin page, settings page and doc. The same box jumps to pages and runs commands. A full search page adds structured queries and saved searches. It also searches the large text WeManageIt keeps: service and container logs, execution output, the audit log, and alert and incident history. That search has filters, highlighting and a live tail.

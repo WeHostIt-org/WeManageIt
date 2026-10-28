@@ -322,7 +322,8 @@ textarea {
   border-radius: 6px;
   background: var(--surface-ffffff);
   color: var(--ink);
-  padding: 10px 12px;
+  /* A button's padding, so a field is as tall as the button beside it. */
+  padding: 9px 12px;
   min-height: 41px;
   width: 100%;
   outline-offset: 1px;
@@ -1061,6 +1062,62 @@ td.mono {
 .modal.wide {
   width: 950px;
 }
+/* A medium modal holds a pick-list: the head and intro stay put while the
+   list scrolls. */
+.modal.medium {
+  width: min(90vw, 760px);
+}
+.modal.medium[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal.medium > * {
+  flex-shrink: 0;
+}
+.modal.medium > .pick-list {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+/* Pick-lists: a name that keeps its full width, a meta line beneath, and a
+   compact action that moves under the text on narrow screens. */
+.pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.pick-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pick-list > li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.pick-list > li p {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-72806d);
+}
+.pick-list > li > :last-child:not(div) {
+  flex-shrink: 0;
+}
+@media (max-width: 650px) {
+  .pick-list > li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pick-list > li > div {
+    width: 100%;
+  }
+}
 .modal::backdrop {
   background: var(--surface-102a2877);
   backdrop-filter: blur(3px);
@@ -1147,7 +1204,7 @@ td.mono {
 }
 .stack-layout {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-columns: clamp(240px, 24vw, 340px) minmax(0, 1fr);
   gap: 22px;
 }
 .stack-list {
@@ -1187,6 +1244,207 @@ td.mono {
   color: var(--muted);
   font-weight: 400;
   margin-top: 5px;
+}
+/* Long Stack and Server names wrap inside the column: after "-", "_" and
+   "." (Name adds <wbr>), and anywhere only when a part is still too long. */
+.stack-item {
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.stack-item > svg {
+  flex: none;
+}
+.stack-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack-item-text strong {
+  display: block;
+}
+.stack-state {
+  flex: none;
+  align-self: center;
+}
+.stack-state i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.stack-state.running i {
+  background: var(--status-good);
+}
+.stack-state.partial i {
+  background: var(--status-warn);
+}
+.stack-state.stopped i {
+  background: var(--status-bad);
+}
+.stack-state.unknown i {
+  background: transparent;
+  border: 1px solid var(--muted);
+}
+.stack-group {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 7px 6px;
+  font-size: var(--text-detail);
+  font-weight: 650;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.stack-group span {
+  flex: none;
+  font-weight: 400;
+}
+
+/* FilterBar: a list's search, Filters panel, chips and count. */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.filter-bar .search {
+  flex: none;
+}
+.filter-bar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.filter-bar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-detail);
+}
+.filter-bar-toggle[aria-expanded="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.filter-bar-count {
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--cyan);
+  color: var(--surface-ffffff);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.filter-bar-sort {
+  display: flex;
+  /* Wraps below Filters rather than squeezing the select. */
+  flex: 1 1 11rem;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.filter-bar-sort span {
+  flex: none;
+}
+.filter-bar-sort select {
+  min-width: 0;
+  flex: 1;
+}
+.filter-bar-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-ffffff);
+}
+.filter-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-detail);
+}
+.filter-field legend,
+.filter-select > span {
+  padding: 0;
+  margin-bottom: 2px;
+  font-weight: 650;
+  color: var(--secondary);
+}
+.filter-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail);
+}
+.filter-check input {
+  width: auto;
+  margin: 0;
+  flex: none;
+}
+.filter-check span {
+  flex: 1;
+  min-width: 0;
+}
+.filter-check small {
+  flex: none;
+  color: var(--muted);
+}
+.filter-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.filter-bar-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--cyan);
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--cyan);
+  font-size: 0.8125rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.filter-bar-chips svg {
+  flex: none;
+}
+.filter-bar-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.filter-bar-summary .text-button {
+  padding: 0;
 }
 .editor-panel {
   background: var(--surface-ffffff);
@@ -1465,7 +1723,7 @@ td.mono {
     display: none;
   }
   .stack-layout {
-    grid-template-columns: 185px minmax(0, 1fr);
+    grid-template-columns: clamp(220px, 28vw, 260px) minmax(0, 1fr);
   }
   .auth-story {
     padding: 40px 30px;
@@ -1566,6 +1824,10 @@ td.mono {
   }
   .stack-item {
     width: auto;
+    max-width: 100%;
+  }
+  .stack-list > :not(.stack-item) {
+    width: 100%;
   }
   .form-grid {
     grid-template-columns: 1fr;
@@ -1604,12 +1866,66 @@ td.mono {
   align-items: flex-start;
   gap: 15px;
 }
-.job-times {
+/* The execution dialog: one gap between every section, so the heading,
+   notice, times, output and actions keep an even rhythm. */
+.job-dialog {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.modal .job-dialog > * {
+  margin: 0;
+  min-width: 0;
+}
+/* The badge sits on the title's first line, however the title wraps. */
+.job-dialog .job-detail-heading {
+  align-items: baseline;
+}
+.job-dialog .job-detail-heading h3 {
+  margin: 0 0 0.25rem;
+}
+.job-dialog .job-detail-heading p {
+  margin: 0;
+}
+.job-dialog .job-resolve {
+  display: grid;
+  gap: 0.5rem;
+}
+.job-dialog .job-resolve p {
+  margin: 0;
+}
+.job-dialog .job-resolve .inline-form {
+  align-items: center;
+  margin: 0;
+}
+.job-dialog .job-resolve .inline-form input {
+  flex: 1 1 16rem;
+  width: auto;
+}
+/* Times wrap as whole label and value pairs, never mid-pair. */
+.facts.job-times {
   display: flex;
-  gap: 15px;
   flex-wrap: wrap;
-  color: var(--muted);
-  font-size: 0.875rem;
+  gap: 0.75rem 2rem;
+}
+.job-times dd {
+  white-space: nowrap;
+}
+/* On a phone, one pair per row, label left and value right. */
+@media (max-width: 30rem) {
+  .facts.job-times {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .job-times > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+  }
+  .job-times dd {
+    margin: 0;
+  }
 }
 .job-settings .success {
   margin-top: 15px;
@@ -2138,16 +2454,14 @@ td.mono {
 .stack-service-actions {
   margin-top: 14px;
 }
-.stack-value-list > div,
-.stack-import-row {
+.stack-value-list > div {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.stack-value-list > div > div,
-.stack-import-row > div {
+.stack-value-list > div > div {
   flex: 1;
   overflow-wrap: anywhere;
   min-width: 0;
@@ -2163,12 +2477,10 @@ td.mono {
     grid-template-columns: 1fr;
     gap: 5px;
   }
-  .stack-value-list > div,
-  .stack-import-row {
+  .stack-value-list > div {
     flex-wrap: wrap;
   }
-  .stack-value-list > div > div,
-  .stack-import-row > div {
+  .stack-value-list > div > div {
     flex-basis: 100%;
   }
 }
@@ -3233,7 +3545,6 @@ td .resource-details {
 }
 .stack-list .search {
   flex: none;
-  margin-bottom: 10px;
 }
 .service-match {
   color: var(--green) !important;
@@ -3583,6 +3894,31 @@ td .resource-details {
 }
 .plan-items p {
   margin: 6px 0;
+}
+/* A step that never runs: excluded, or managed outside WeManageIt. */
+.plan-items li.excluded > :not(.step-exclusions) {
+  opacity: 0.55;
+}
+.step-exclusions {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.step-exclusion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.step-exclusion small {
+  flex-basis: 100%;
+}
+.step-exclusions > .link-button {
+  justify-self: start;
+}
+.exclude-form input:not([type="checkbox"]) {
+  flex: 1 1 220px;
+  width: auto;
 }
 .sla-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -1,6 +1,6 @@
 # Audit trail
 
-WeManageIt records who did what in one audit trail: configuration changes, every API operation, executions, reads of sensitive data, failed sign-ins and refused requests. Entries are chained so a changed or removed entry shows up, and the trail can be filtered, exported and forwarded to syslog servers and SIEMs. Administrators read it under **Settings → Activity**.
+WeManageIt records who did what in one audit trail: configuration changes, every API operation, executions, reads of sensitive data, failed sign-ins and refused requests. Entries are chained so a changed or removed entry shows up, and the trail can be filtered, exported and forwarded to syslog servers and SIEMs. Administrators read it under **Overview → Activity**; settings, verification and forwarding are on the same page.
 
 ## What is recorded
 
@@ -44,7 +44,7 @@ Within a few seconds of finishing, each entry is **sealed**: it gets the next se
 - Entries are sealed in the order they finish, by one sealer at a time, so a transaction that commits late cannot be inserted behind sealed entries.
 - Entries still running (`started`) are sealed when they finish.
 
-**Verify chain** (`GET /api/audit/verify`) recomputes every digest and reports the problems by sequence number. It also gives the head (the last sequence number and digest). Removing the most recent entries cannot be detected from the database alone: compare the head with an exported copy or with a destination that receives the trail (each forwarded entry carries its sequence number and digest).
+**Verify Chain** (`GET /api/audit/verify`) recomputes every digest and reports the problems by sequence number. It also gives the head (the last sequence number and digest). Removing the most recent entries cannot be detected from the database alone: compare the head with an exported copy or with a destination that receives the trail (each forwarded entry carries its sequence number and digest).
 
 Every hour that the chain grew, Core signs its head with an Ed25519 key derived from the master key and records it as an `audit.head` entry, which goes to every destination whatever its categories and to the service log. Verify reports the public key (`signingKey`). The anchor that retention moves is keyed too, so moving it by hand shows up as a problem. When stored entries are redacted again, an `audit.redact` entry records the head that was replaced.
 
@@ -76,7 +76,7 @@ Destinations receive new entries within seconds:
 - **Categories** limits what is sent; none sends everything.
 - A new destination starts at the newest entry, or with the whole history when **Also send the existing history** is chosen.
 - Delivery is **at least once**: a destination's position moves only after it accepts a batch of up to 500. A destination that fails is retried with backoff (up to 15 minutes) and catches up when it returns; its last error and how far behind it is are shown.
-- **Send test** sends one `audit.destination.test` entry and shows the destination's error.
+- **Send Test** sends one `audit.destination.test` entry and shows the destination's error.
 
 ## Retention
 
@@ -95,7 +95,7 @@ By default the trail is kept forever. With **Keep entries for** set (30–3650 d
 | `GET`/`PUT /api/audit/settings` | Retention and read recording |
 | `GET`/`POST /api/audit/destinations`, `PUT`/`DELETE …/{id}`, `POST …/{id}/test` | Forwarding |
 
-All need an administrator, or for reading, verifying and exporting the **Auditing** right (the Auditor, Security analyst and DevOps templates in [Permissions](PERMISSIONS.md#rights)).
+All need an administrator, or for reading, verifying and exporting the **Auditing** right (the Auditor, Security analyst and DevOps templates in [Permissions](PERMISSIONS.md#rights)). The Activity page itself opens for administrators only, so holders of the right read the trail through the API or the CLI.
 
 ## Limits
 

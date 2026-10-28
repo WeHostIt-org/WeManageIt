@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FlaskConical, ListChecks, RefreshCw, Send } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { MetricStrip, Status, type Tone } from "../../components/workspace";
 import type { Job } from "../jobs/Executions";
@@ -142,6 +143,8 @@ export function FindingFixes({
   useEffect(() => {
     void load();
   }, [id]);
+  // Checking for fixes runs in the background and updates the findings.
+  useLive(["api:/vulnerabilities/findings"], load);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     try {
@@ -520,7 +523,8 @@ export function PlanReview({
             {d.steps.map((s, i) => (
               <li key={i}>
                 <strong>
-                  Step {s.index + 1} on {s.environment}
+                  Step {s.index + 1}
+                  {s.environment && ` on ${s.environment}`}
                 </strong>{" "}
                 <Status tone={s.ok ? "good" : "warn"}>
                   {s.ok ? "Would run" : "Would not run as planned"}
@@ -528,7 +532,19 @@ export function PlanReview({
                 <ul className="dry-checks">
                   {s.checks.map((c, j) => (
                     <li key={j}>
-                      <Status tone={c.ok ? "good" : "bad"}>{c.name}</Status>{" "}
+                      <Status
+                        tone={
+                          !c.ok
+                            ? "bad"
+                            : c.detail.startsWith("Warns:")
+                              ? "warn"
+                              : c.name === "Excluded"
+                                ? "neutral"
+                                : "good"
+                        }
+                      >
+                        {c.name}
+                      </Status>{" "}
                       <span className="muted">{c.detail}</span>
                     </li>
                   ))}

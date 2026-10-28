@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	"wemanageit/internal/agent"
@@ -19,6 +20,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
 		os.Exit(selfupgrade.Main(os.Args[2:]))
 	}
+	// A native upgrade's helper runs the new binary in a transient systemd unit.
+	if len(os.Args) > 1 && os.Args[1] == agent.NativeUpgradeCommand {
+		os.Exit(agent.NativeUpgradeMain(os.Args[2:]))
+	}
 	hostname, _ := os.Hostname()
 	var config agent.Config
 	keyFile, identity, socket := defaultPaths()
@@ -28,7 +33,7 @@ func main() {
 	flag.StringVar(&config.StateFile, "identity", identity, "Persistent private identity file")
 	flag.StringVar(&config.Socket, "socket", socket, "Local Docker-compatible Unix socket")
 	flag.StringVar(&config.CAFile, "ca", os.Getenv("WMI_CA"), "Optional private CA PEM for Core HTTPS")
-	flag.StringVar(&config.CAFingerprint, "ca-fingerprint", os.Getenv("WMI_CA_FINGERPRINT"), "SHA-256 fingerprint of Core's certificate authority (Settings → HTTPS): the agent downloads the authority from Core and trusts it, instead of a -ca file")
+	flag.StringVar(&config.CAFingerprint, "ca-fingerprint", os.Getenv("WMI_CA_FINGERPRINT"), "SHA-256 fingerprint of Core's certificate authority (Settings → HTTPS Certificate): the agent downloads the authority from Core and trusts it, instead of a -ca file")
 	flag.BoolVar(&config.SystemRoots, "system-roots", os.Getenv("WMI_SYSTEM_ROOTS") == "true", "Also trust the system's certificate authorities for Core when a private authority is pinned (-ca, -ca-fingerprint or the one sent at enrolment), such as while Core moves to a publicly trusted certificate")
 	flag.BoolVar(&config.RequireSignedTasks, "require-signed-tasks", os.Getenv("WMI_REQUIRE_SIGNED_TASKS") == "true", "Refuse every task Core has not signed, from the first one (by default the agent requires signatures once it has seen a signed task)")
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
@@ -37,7 +42,8 @@ func main() {
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
 	flag.StringVar(&config.Checkouts, "checkouts", "", "Directory for repository checkouts from Core; their on-clone, on-pull and run scripts run as this agent's user. Disabled when empty")
-	flag.StringVar(&config.Projects, "projects", "", "Directory for Compose projects deployed with their Git repository's files, so relative paths resolve; their Compose files can build and mount from it. Disabled when empty")
+	flag.StringVar(&config.Projects, "projects", os.Getenv("WMI_PROJECTS"), "Directory for Git Stacks and Compose projects deployed with their Git repository's files, so relative paths resolve; their Compose files can build and mount from it. Disabled when empty")
+	stackDirs := flag.String("stack-dirs", os.Getenv("WMI_STACK_DIRS"), "Comma-separated directories adopted Git Stacks may keep running in (such as /etc/komodo/stacks): Core writes a Stack's repository files into its working directory below one, keeping every file the repository does not track. Under systemd, also make them writable with ReadWritePaths=")
 	flag.BoolVar(&config.Builds, "builds", false, "Allow Docker image builds from Core, including their pre-build commands, which run as this agent's user")
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
 	flag.BoolVar(&config.BackupCommands, "backup-commands", false, "Also allow backup hooks and command sources (such as database dumps), which run as this agent's user")
@@ -56,6 +62,11 @@ func main() {
 	flag.BoolVar(&config.Uptime, "uptime", false, "Run uptime checks for Status monitors from the plan Core sends (this server becomes a vantage point, and can be made a Core-down watcher)")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
+	for _, dir := range strings.Split(*stackDirs, ",") {
+		if dir = strings.TrimSpace(dir); dir != "" {
+			config.StackDirs = append(config.StackDirs, dir)
+		}
+	}
 	if *showVersion {
 		fmt.Println(version.Version)
 		return

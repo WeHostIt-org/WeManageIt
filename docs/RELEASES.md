@@ -7,9 +7,9 @@ GitLab CI builds two images and publishes them to the project's container regist
 | `$CI_REGISTRY_IMAGE/server` | Core: the API, web app and background workers. It includes git, Deno (for Actions), and the docker CLI with Compose and Buildx (for stacks and builds). |
 | `$CI_REGISTRY_IMAGE/agent` | The agent for Docker hosts (with the Docker socket mounted, see [Agent setup](AGENT-SETUP.md#docker-container)) and Kubernetes clusters (`deploy/kubernetes-agent.yaml`). It includes the docker CLI with Compose and Buildx, and a shell. |
 
-When the registry address includes the default HTTPS port (`registry.example.org:443`), the release job drops `:443` from the image names, because BuildKit cannot match credentials saved under that spelling. Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. Pin a full version or a major version (`:1`) in production. Run agents at the same version as Core.
+When the registry address includes the default HTTPS port (`registry.example.org:443`), the release job drops `:443` from the image names, because BuildKit cannot match credentials saved under that spelling. Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. `latest` (what `compose.yaml` uses) can be [upgraded in the app](UPGRADES.md#in-app-upgrades); pin a full version or a major version (`:1`) when you upgrade by hand instead. Run agents at the same version as Core.
 
-`wmi version` and `wemanageit-agent -version` report the running version (`GET /healthz` answers only `{"status":"ok"}`, so anonymous callers do not learn it). **Settings → Versions** shows Core's and every agent's version and whether a newer release is out; [Upgrades](UPGRADES.md) describes upgrading Core and then agents one at a time, with a backup and readiness checks. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
+`wmi version` and `wemanageit-agent -version` report the running version (`GET /healthz` answers only `{"status":"ok"}`, so anonymous callers do not learn it). **Settings → Versions** shows Core's and every agent's version and whether a newer release is out, read from the project's release feed (while the project is private, the feed needs an access token there; see [Upgrades](UPGRADES.md)); [Upgrades](UPGRADES.md) describes upgrading Core and then agents one at a time, with a backup and readiness checks. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
 
 ## When a release happens
 
@@ -22,7 +22,7 @@ Every pipeline on the default branch runs the **release** job after the build an
    - **Minor** (1.1.0) when a commit adds a feature: a subject starting with Add, Implement, Introduce, Support, Enable or Allow, a `feat:` prefix, or `[minor]`.
    - **Patch** (1.0.1) for any other change: fixes, updates, refactoring, dependency bumps, or `[patch]`.
    - The largest bump among the commits wins.
-3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles, `.dockerignore` and the server image's entrypoint (`scripts/wmi-entrypoint.sh`). When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released. `[skip release]` in a commit message leaves that commit out.
+3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles, `.dockerignore` and the server image's entrypoint (`scripts/wmi-entrypoint.sh`). When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released; the in-app Wiki, built from `docs/`, picks such changes up with the next release. `[skip release]` in a commit message leaves that commit out.
 4. It builds both images natively and smoke-tests them. The image's `wmi version` must report the new version, and the server is started against PostgreSQL and must answer `/healthz`. The server starts as Compose starts it: from a password file owned by root with mode 0600, which Core, running as uid 10001, must read through the entrypoint's private copy while the original stays unchanged. Then it builds both images for every platform and pushes them.
 5. It creates the GitLab release `WeManageIt <version>`, which also creates the `v<version>` tag at that commit. The release description has:
    - a summary (the kind of release and what it contains);
@@ -55,13 +55,13 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 
 The registry (`registry.wehostit.org`) is private: log in with a personal access or deploy token that has `read_registry` before pulling.
 
-Core with Docker Compose: `compose.yaml` runs the server image (`registry.wehostit.org/wehostit_staff/wemanageit/server:1` by default) and PostgreSQL:
+Core with Docker Compose: `compose.yaml` runs the server image (`registry.wehostit.org/wehostit_staff/wemanageit/server:latest`, so it can be [upgraded in the app](UPGRADES.md#in-app-upgrades)) and PostgreSQL:
 
 ```sh
 docker login registry.wehostit.org
 docker compose pull app && docker compose up -d
 ```
 
-Set `WEMANAGEIT_IMAGE` to pin another tag, or to an image built from the checkout (`docker build -t wemanageit-server:local .`). For an agent on a Docker host, see `compose.agent.yaml` (`WEMANAGEIT_AGENT_IMAGE` overrides its image). For Kubernetes, see `deploy/kubernetes-agent.yaml`.
+To pin a version (`:1.4.2`, `:1`) or run an image built from the checkout (`docker build -t wemanageit-server:local .`), edit the `image:` line of the `app` service; `compose.yaml` does not read `WEMANAGEIT_IMAGE`. A pinned image is upgraded by hand. For an agent on a Docker host, see `compose.agent.yaml` (`agent:latest`; edit its `image:` line the same way). The Swarm stack (`deploy/swarm/stack.yaml`) still takes `WEMANAGEIT_IMAGE`, `server:1` by default. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
 
-Upgrading is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.
+Upgrading by hand is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.

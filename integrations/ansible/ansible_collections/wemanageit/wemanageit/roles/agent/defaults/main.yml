@@ -3,7 +3,7 @@
 wemanageit_agent_core: ""
 # The server's unique name in WeManageIt.
 wemanageit_agent_name: "{{ inventory_hostname }}"
-# An onboarding key from Servers → Create onboarding key. Keep it in Ansible
+# An onboarding key from Infrastructure → Servers → Create Onboarding Key. Keep it in Ansible
 # Vault. Only used until the server has enrolled.
 wemanageit_agent_enrollment_key: ""
 # The agent binary: copy a file from the controller, or download a URL

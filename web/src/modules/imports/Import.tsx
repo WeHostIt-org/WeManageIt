@@ -229,7 +229,7 @@ export default function Import({
             Moving from Uptime Kuma? Its monitors, notifications, maintenance
             and status pages are imported under{" "}
             <a href={"#" + encodeURIComponent("Uptime import")}>
-              Status → Uptime import
+              Status → Uptime Import
             </a>
             .
           </p>

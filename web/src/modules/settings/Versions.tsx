@@ -4,7 +4,14 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 
-type Eligibility = { eligible: boolean; reason: string; image: string };
+type Eligibility = {
+  eligible: boolean;
+  reason: string;
+  image: string;
+  // How an agent upgrades: its container image, or the system service
+  // replacing its own binary.
+  method?: "container" | "native";
+};
 
 export type Overview = {
   core: string;
@@ -63,6 +70,7 @@ const stageWords: Record<UpgradeRow["stage"], string> = {
   queued: "queued",
   backup: "backing up",
   pull: "downloading",
+  download: "sending the release",
   restart: "restarting",
   reconnect: "reconnecting",
   done: "done",
@@ -269,9 +277,11 @@ export function Versions() {
       )}
       <p className="muted small">
         Upgrade Core first, then agents. Core and agents that run the :latest
-        image upgrade from here. Pinned images, agents installed as a binary and
-        Kubernetes agents are upgraded where they're deployed (see “Upgrading
-        agents by hand” in docs/UPGRADES.md).
+        image upgrade from here, and so do agents that run as the system
+        service, which check the signed release themselves. Pinned images, older
+        system services, other binary installs and Kubernetes agents are
+        upgraded where they're deployed (see “Upgrading agents by hand” in
+        docs/UPGRADES.md).
       </p>
       {behind.length > 0 && (
         <div className="notice versions-agents" aria-label="Agent upgrades">
@@ -373,6 +383,9 @@ export function Versions() {
                     {a.platform && (
                       <small className="muted mono">{a.platform}</small>
                     )}
+                    {a.upgrade.method === "native" && (
+                      <small className="muted">System service</small>
+                    )}
                   </td>
                   <td>
                     {u?.status === "running" ? (
@@ -469,9 +482,13 @@ export function Versions() {
           <p>
             {confirm.length > 1
               ? `${names(confirm)} upgrade one at a time; the rollout stops at the first that does not come back.`
-              : "The agent restarts on the new image and reconnects, usually within a minute."}{" "}
+              : o.agents.find((a) => a.id === confirm[0])?.upgrade.method ===
+                  "native"
+                ? "The agent checks the signed release, replaces its binary and restarts its service, usually within a minute."
+                : "The agent restarts on the new image and reconnects, usually within a minute."}{" "}
             Workloads on the servers keep running. An agent that does not become
-            healthy is put back on its current version.
+            healthy is put back on its current version: a system service gets
+            its previous binary back if it does not reach Core within 5 minutes.
           </p>
           <div className="button-row">
             <button onClick={() => setConfirm(null)}>Cancel</button>

@@ -12,13 +12,13 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
 )
 
@@ -158,28 +158,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 
 // parse reads X.Y.Z (with an optional v and pre-release); ok is false for
 // development builds.
-func parse(v string) ([3]int, bool) {
-	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-	if i := strings.IndexAny(v, "-+"); i >= 0 {
-		if strings.HasPrefix(v, "0.0.0-git") {
-			return [3]int{}, false
-		}
-		v = v[:i]
-	}
-	parts := strings.Split(v, ".")
-	if len(parts) != 3 {
-		return [3]int{}, false
-	}
-	var out [3]int
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 {
-			return [3]int{}, false
-		}
-		out[i] = n
-	}
-	return out, true
-}
+func parse(v string) ([3]int, bool) { return releasekey.Parse3(v) }
 
 // Development reports whether v is not a release version: dev, empty,
 // 0.0.0-git.* (CI builds) or anything else that is not X.Y.Z.
@@ -190,22 +169,7 @@ func Development(v string) bool {
 
 // Compare orders two versions: -1, 0 or 1, and false when either is a
 // development build.
-func Compare(a, b string) (int, bool) {
-	x, ok1 := parse(a)
-	y, ok2 := parse(b)
-	if !ok1 || !ok2 {
-		return 0, false
-	}
-	for i := range 3 {
-		if x[i] != y[i] {
-			if x[i] < y[i] {
-				return -1, true
-			}
-			return 1, true
-		}
-	}
-	return 0, true
-}
+func Compare(a, b string) (int, bool) { return releasekey.Compare(a, b) }
 
 func (m *Module) read(ctx context.Context) (Overview, error) {
 	o := Overview{Core: m.Current, Development: Development(m.Current), Agents: []AgentVersion{}}
@@ -218,15 +182,15 @@ func (m *Module) read(ctx context.Context) (Overview, error) {
 	if c, ok := Compare(o.Latest.Version, o.Core); ok {
 		o.Update = map[bool]string{true: "available", false: "current"}[c > 0]
 	}
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,e.name,a.version,a.platform,a.last_seen,e.kind,a.container,a.image FROM agents a JOIN environments e ON e.id=a.id WHERE NOT a.revoked ORDER BY e.name`)
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,e.name,a.version,a.platform,a.last_seen,e.kind,a.container,a.image,a.install FROM agents a JOIN environments e ON e.id=a.id WHERE NOT a.revoked ORDER BY e.name`)
 	if err != nil {
 		return o, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a AgentVersion
-		var kind, container, image string
-		if err = rows.Scan(&a.ID, &a.Name, &a.Version, &a.Platform, &a.LastSeen, &kind, &container, &image); err != nil {
+		var kind, container, image, install string
+		if err = rows.Scan(&a.ID, &a.Name, &a.Version, &a.Platform, &a.LastSeen, &kind, &container, &image, &install); err != nil {
 			return o, err
 		}
 		a.Status, a.Missing = "unknown", []string{}
@@ -236,7 +200,7 @@ func (m *Module) read(ctx context.Context) (Overview, error) {
 				a.Missing = missing(a.Version)
 			}
 		}
-		a.Upgrade = agentEligibility(kind, container, image)
+		a.Upgrade = agentEligibility(kind, container, image, install)
 		o.Agents = append(o.Agents, a)
 	}
 	return o, rows.Err()

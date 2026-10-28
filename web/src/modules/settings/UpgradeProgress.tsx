@@ -20,7 +20,14 @@ export type UpgradeRow = {
   from: string;
   to: string;
   status: "running" | "succeeded" | "failed" | "rolled-back" | "skipped";
-  stage: "queued" | "backup" | "pull" | "restart" | "reconnect" | "done";
+  stage:
+    | "queued"
+    | "backup"
+    | "pull"
+    | "download"
+    | "restart"
+    | "reconnect"
+    | "done";
   detail: string;
   log: string;
   startedAt: string;

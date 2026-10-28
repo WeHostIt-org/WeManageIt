@@ -4,7 +4,7 @@ Each [automation workspace](WORKSPACES.md) can keep large files in object storag
 
 ## Choosing the storage
 
-A workspace admin picks one of the workspace's [connection resources](AUTOMATION-RESOURCES.md) under **Storage → Choose storage**:
+A workspace admin picks one of the workspace's [connection resources](AUTOMATION-RESOURCES.md) under **Storage → Choose Storage**:
 
 | Resource type | Store |
 |---|---|

@@ -32,6 +32,14 @@ ALTER TABLE vuln_plans ADD CONSTRAINT vuln_plans_status_check CHECK(status IN ('
 // the override reason are approved with the plan.
 const amendSchema = `ALTER TABLE vuln_plans ADD COLUMN procedures jsonb NOT NULL DEFAULT '{}',ADD COLUMN override text NOT NULL DEFAULT '',ADD COLUMN amended_by text NOT NULL DEFAULT '';`
 
+// robustSchema is the thirteenth schema version: the Compose project of each
+// container a scan saw (NULL when not recorded), excluded plan steps, and
+// findings' source packages.
+const robustSchema = `ALTER TABLE vuln_links ADD COLUMN project text;
+ALTER TABLE vuln_plans ADD COLUMN exclusions jsonb NOT NULL DEFAULT '[]',ADD COLUMN included_by text NOT NULL DEFAULT '';
+ALTER TABLE vuln_findings ADD COLUMN src_package text NOT NULL DEFAULT '';
+ALTER TABLE vuln_scans ADD COLUMN advisories integer;`
+
 // ApprovalPolicy is how plans are approved: review (an administrator marks
 // them reviewed) or approvals (an entry in Approvals, in Workspace (the
 // default workspace when empty), answered by an administrator who is a
@@ -386,8 +394,10 @@ func (m *Module) dryRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err != nil {
+	if plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err != nil {
 		platform.Error(w, 404, "Plan not found")
+		return
+	} else if !planActive(w, plan) {
 		return
 	}
 	runner := platform.CurrentUser(r)
@@ -438,6 +448,9 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 	}
 	result := DryRun{At: m.now(), JobID: jobs.Current(ctx), OK: true, Steps: []DryStep{}}
 	inside, next := window(g.Windows, m.now())
+	// Servers whose package metadata this dry run refreshed, with the
+	// problem it found.
+	refreshed := map[string]*DryCheck{}
 	for i, item := range plan.Items {
 		if !slices.Contains(executable, item.Action) {
 			continue
@@ -447,12 +460,23 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 		if err != nil {
 			return err
 		}
-		type place struct{ id, name, endpoint string }
+		type place struct {
+			id, name, endpoint string
+			containers         []string
+		}
 		places := []place{}
-		for _, pp := range within(item.Places, current) {
-			p := place{id: pp.EnvironmentID, name: pp.Environment}
+		kept, excluded := splitPlaces(within(item.Places, current), stepExclusions(plan, i, plan.Procedures))
+		for _, pp := range kept {
+			p := place{id: pp.EnvironmentID, name: pp.Environment, containers: pp.Containers}
 			_ = m.DB.QueryRow(ctx, `SELECT endpoint FROM environments WHERE id::text=$1`, p.id).Scan(&p.endpoint)
 			places = append(places, p)
+		}
+		if len(places) == 0 && len(excluded) > 0 {
+			s := DryStep{Index: i, Action: item.Action, Target: item.Target, OK: true, Checks: []DryCheck{{"Excluded", true, "Not run: " + strings.Join(excluded, "; ")}},
+				Changes: []string{}, Restarts: []string{}}
+			fmt.Fprintf(out, "Step %d: %s %s.\n  [ok] Excluded: %s\n", i+1, item.Action, item.Target, strings.Join(excluded, "; "))
+			result.Steps = append(result.Steps, s)
+			continue
 		}
 		if len(places) == 0 {
 			s := DryStep{Index: i, Action: item.Action, Target: item.Target, OK: false, Checks: []DryCheck{}, Changes: []string{}, Restarts: []string{}}
@@ -473,6 +497,9 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 				s.OK = s.OK && ok
 			}
 			fmt.Fprintf(out, "Step %d on %s: %s %s.\n", i+1, p.name, item.Action, item.Target)
+			if len(excluded) > 0 {
+				check("Excluded", true, "Left to a person: "+strings.Join(excluded, "; "))
+			}
 			if why := m.staleReason(ctx, item, plan.Filter.Environment); why != "" {
 				check("Up to date", false, "The plan is out of date: "+why+". Make the plan again")
 			} else {
@@ -509,6 +536,11 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 				}
 			}
 			agent, isAgent := strings.CutPrefix(p.endpoint, "agent://")
+			// What WeManageIt redeploys, asked of the server now: scans before
+			// Compose projects were recorded leave it to here.
+			if redeployed(item) && plan.Procedures[strconv.Itoa(i)] == "" && len(p.containers) > 0 {
+				m.dryTargets(ctx, p.id, p.containers, check)
+			}
 			switch item.Action {
 			case "update-image":
 				m.dryImage(ctx, item, p.id, &s, check)
@@ -517,6 +549,7 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 					check("Agent", false, "Package installs need the WeManageIt agent with -host-root and -os-updates")
 					break
 				}
+				m.dryRepositories(ctx, agent, p.id, item, refreshed, check)
 				var os string
 				_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&os)
 				family := strings.ToLower(strings.Fields(os + " unknown")[0])
@@ -687,6 +720,9 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Plan not found")
 		return
 	}
+	if !planActive(w, plan) {
+		return
+	}
 	if plan.Status != "draft" && plan.Status != "rejected" {
 		platform.Error(w, 409, "Only draft or rejected plans can be sent for approval")
 		return
@@ -729,6 +765,7 @@ func approvalText(p Plan) string {
 			lines = append(lines, line)
 		}
 	}
+	lines = append(lines, exclusionLines(p)...)
 	if p.Override != "" {
 		lines = append(lines, "**May run outside the maintenance windows:** "+p.Override+" (set by "+p.AmendedBy+")")
 	}
@@ -771,10 +808,13 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 				return
 			} else if (p.Override != "" || len(p.Procedures) > 0) && p.AmendedBy == a.Responder {
 				status, note = "rejected", a.Responder+" set this plan's override or Procedure substitutions, so another administrator approves them"
+			} else if p.IncludedBy == a.Responder {
+				status, note = "rejected", a.Responder+" added an excluded step back to this plan, so another administrator approves it"
 			}
 		}
 	}
-	_, _ = m.DB.Exec(ctx, `UPDATE vuln_plans SET status=$3,reviewed_by=$4,reviewed_at=now(),review_note=$5 WHERE id::text=$1 AND approval_id::text=$2 AND status='pending'`,
+	_, _ = m.DB.Exec(ctx, `UPDATE vuln_plans SET status=$3,reviewed_by=$4,reviewed_at=now(),review_note=$5,included_by=CASE WHEN $3='reviewed' THEN '' ELSE included_by END
+ WHERE id::text=$1 AND approval_id::text=$2 AND status='pending'`,
 		a.RunID, a.ID, status, a.Responder, note)
 }
 
@@ -838,8 +878,9 @@ func (m *Module) autoPlans(ctx context.Context, environments []string, out io.Wr
 			filter, _ := json.Marshal(PlanFilter{Environment: env, Priority: rule.Priorities, Severity: []string{}})
 			raw, _ := json.Marshal(kept)
 			summary, _ := json.Marshal(summarize(kept))
-			if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_plans(id,name,status,filter,items,created_by,reviewed_by,reviewed_at,review_note,version,summary,auto) VALUES($1,$2,'reviewed',$3,$4,$5,$6,now(),$7,2,$8,$9)`,
-				id, "Automatic: "+rule.Name, filter, raw, u.Username, "policy: "+rule.Name, "Approved by the automatic rule "+rule.Name+", saved in the policy", summary, rule.Name); err != nil {
+			excluded, _ := json.Marshal(m.autoExclusions(ctx, kept, "policy: "+rule.Name))
+			if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_plans(id,name,status,filter,items,created_by,reviewed_by,reviewed_at,review_note,version,summary,auto,exclusions) VALUES($1,$2,'reviewed',$3,$4,$5,$6,now(),$7,2,$8,$9,$10)`,
+				id, "Automatic: "+rule.Name, filter, raw, u.Username, "policy: "+rule.Name, "Approved by the automatic rule "+rule.Name+", saved in the policy", summary, rule.Name, excluded); err != nil {
 				return err
 			}
 			_, next := window(g.Windows, m.now())

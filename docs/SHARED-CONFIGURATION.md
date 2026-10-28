@@ -1,6 +1,6 @@
 # Shared configuration variables and secrets
 
-Administrators manage workspace-wide values from **Shared configuration**, or the **Shared values** dialog in Compose stacks. Both screens and the existing CLI use the same encrypted store. No migration or copying of existing stack values is required.
+Administrators manage workspace-wide values from **Integrations → Shared Configuration**, or the **Shared Values** dialog in Compose Stacks. Both screens and the existing CLI use the same encrypted store. No migration or copying of existing stack values is required.
 
 ## Management and access
 
@@ -12,7 +12,7 @@ Names are case-sensitive, 1–128 characters, and match `[A-Za-z_][A-Za-z0-9_]*`
 
 ## Containers and deployment configurations
 
-In **Create container** or **Edit & redeploy**, enter **Shared value bindings**, one `ENV_KEY=SHARED_NAME` per line:
+In **Create Container** or **Edit & Redeploy**, enter **Shared value bindings**, one `ENV_KEY=SHARED_NAME` per line:
 
 ```text
 DATABASE_PASSWORD=PRODUCTION_DB_PASSWORD
@@ -39,7 +39,7 @@ Plans, diffs and exports contain references rather than resolved values. GitOps 
 
 Use **Environment and shared values** in a stack to bind `REGION=DEFAULT_REGION`, then refer to `${REGION}` in Compose YAML or stack `.env` interpolation. Shared bindings override matching `.env` entries. Existing Compose process-control restrictions apply, including reserved `DOCKER_*`, `COMPOSE_*` and `PATH` keys. Direct stack jobs and Procedure submissions snapshot resolved values. See [STACKS.md](STACKS.md) for agent and host-file requirements.
 
-For an existing host build context, select **Files on the host**, bind `APP_VERSION=RELEASE_VERSION` and `PACKAGE_TOKEN=BUILD_PACKAGE_TOKEN`, and add `--build` to **Deploy arguments**. Use ordinary build arguments for non-secret configuration and a BuildKit secret mount for credentials:
+For an existing host build context, select **Files on the Host**, bind `APP_VERSION=RELEASE_VERSION` and `PACKAGE_TOKEN=BUILD_PACKAGE_TOKEN`, and add `--build` to **Deploy arguments**. Use ordinary build arguments for non-secret configuration and a BuildKit secret mount for credentials:
 
 ```yaml
 services:
@@ -64,7 +64,7 @@ RUN --mount=type=secret,id=package_token,required=true \
     test -s /run/secrets/package_token
 ```
 
-Replace the illustrative `RUN` with your package fetch command, reading the mounted file without printing its contents. Docker documents [Compose build arguments and secrets](https://docs.docker.com/reference/compose-file/build/) and [BuildKit secret mounts](https://docs.docker.com/build/building/secrets/). Secret values must not be passed as `ARG` or baked into `ENV`/image layers. This uses the existing host-file Compose build path; uploaded editor bundles do not include a build context, and the separate standalone Build resource remains future work.
+Replace the illustrative `RUN` with your package fetch command, reading the mounted file without printing its contents. Docker documents [Compose build arguments and secrets](https://docs.docker.com/reference/compose-file/build/) and [BuildKit secret mounts](https://docs.docker.com/build/building/secrets/). Secret values must not be passed as `ARG` or baked into `ENV`/image layers. This uses the existing host-file Compose build path; uploaded editor bundles do not include a build context. Standalone [image builds](BUILDS.md) take build secrets of their own, not shared-value bindings.
 
 ## Output and operational boundaries
 

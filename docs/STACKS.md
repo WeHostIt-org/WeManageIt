@@ -1,6 +1,14 @@
 # Docker Compose stack management
 
-Administrators manage stacks from **Compose stacks**. All deployment and lifecycle actions use the persistent Jobs queue, including service-only actions. Procedures and schedules capture the same advanced stack settings when they submit work.
+Administrators manage stacks from **Infrastructure → Compose Stacks**. All deployment and lifecycle actions use the persistent Jobs queue, including service-only actions. Procedures and schedules capture the same advanced stack settings when they submit work.
+
+## A Stack's page
+
+Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server, health, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
+
+- **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
+- **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
+- **Logs**: all services' logs together.
 
 ## Definitions and host files
 
@@ -12,7 +20,7 @@ Host paths are captured in a job, but their contents are read by Compose at exec
 
 ## Git Stacks
 
-**Git repository** makes a saved [Git repository](GIT.md) the Stack's source. Choose the repository, an optional branch (the repository's when empty) or a pinned 40-character commit, the **run directory** in the repository (its root when empty) and 1–8 **file paths** relative to it, passed to Compose with `-f` in order. **Reclone** removes the project directory before writing the commit's files, instead of updating them in place.
+**Git repository** makes a saved [Git repository](GIT.md) the Stack's source. Choose the repository, an optional branch (the repository's when empty) or a pinned 40-character commit, the **run directory** in the repository (its root when empty) and 1–8 **file paths** relative to it, passed to Compose with `-f` in order. **Reclone** removes the project directory before writing the commit's files, instead of updating them in place. A Stack adopted from another tool keeps its own **working directory** instead; see [Adopted Stacks](#adopted-stacks-and-their-working-directory).
 
 Each deploy, validation, start, stop or down runs this pipeline:
 
@@ -25,6 +33,30 @@ Each deploy, validation, start, stop or down runs this pipeline:
 Relative bind mounts, `env_file`, `configs`, `include` and build contexts resolve in the run directory. Files deleted upstream are removed and files the containers created are kept between deploys, as for [repositories deployed with their files](GIT.md#deploying-with-the-repositorys-files). The first Compose file at the deployed commit is saved as the Stack's definition, for its services, search and drift; saving a Git Stack never changes it. The Stack's page shows the repository, branch, run directory, files, the commit deployed and the latest one fetched.
 
 Pre/post deploy commands and Compose command wrappers (such as `sops exec-env`) are not available yet: they will need the agent's opt-in `-stack-commands` switch and a step-up to change.
+
+### Adopted Stacks and their working directory
+
+A Stack adopted from another tool, such as Komodo, already runs from a directory on its Server: Komodo runs Compose in `/etc/komodo/stacks/<stack>/<run directory>`, and Compose resolves relative paths (`./data`, `./config`, `./letsencrypt`) there. Deploying the same Stack from the projects directory would recreate its containers with empty paths in place of that data.
+
+So a Git Stack can keep its **working directory** (Configuration, Advanced): the absolute directory Compose runs in, ending with the run directory. Deploys write the commit's tracked files into the repository root above it and run Compose there, so relative bind mounts keep pointing at the same data:
+
+- **What is written:** the commit is extracted to a staging directory first. A tracked file where the directory has a directory, or a path through a file, stops the deploy before anything is written. Tracked files are then rewritten in place (containers that bind-mount one see the new content). Files the repository does not track (data, certificates, a hand-written `.env`) are never changed or removed; a file is removed only when a commit WeManageIt deployed there had it and the new one does not. Reclone cannot be used with a working directory.
+- **Allowed directories:** the Server allows working directories only below the directories in `WMI_STACK_DIRS` (comma-separated), set for the agent (see [AGENT-SETUP.md](AGENT-SETUP.md#adopted-stacks-and-their-directories)) or for Core's own engine. Agents before this version refuse Git Stack deploys and ask to be upgraded, rather than deploy from the wrong directory.
+- **Adopting:** importing a running Stack records its containers' `com.docker.compose.project.working_dir` as its working directory. For Stacks imported before, **Adopt Running Directories** on Compose Stacks lists each Git Stack's running directory and records them (`POST /api/stacks/working-directories`); a Stack's own Working Directory setting also offers the directory its containers run from.
+- **Guard:** before a deploy recreates containers, the Server checks the project's existing containers. When they ran from another directory and bind-mount paths inside it, the deploy stops and names the directory to set, whether or not a working directory is set. Absolute bind mounts and named volumes never move, so they do not stop a deploy.
+
+### Info
+
+A Git Stack's page has an **Info** tab showing what is deployed and what Git has now:
+
+- **Deployed:** the repository, branch and run directory, and the commit deployed: its SHA (a link to it on GitHub, GitLab, Gitea, Forgejo and Bitbucket), subject, author and time. It also shows who ran the last successful deploy, and when.
+- **Latest:** the branch's head, or the pinned commit. The Stack is **Up to date** or **N commits behind**. Core counts up to 500 commits; beyond that, or when the deployed commit is no longer on the branch, it says so. **Refresh** fetches again and records the latest commit. **Deploy** deploys the branch's head; it needs execute permission on the Stack.
+- **Compose Files:** each file (run directory plus file paths), read-only and highlighted, at the deployed or the latest commit, with a line diff between them.
+- **Env Files:** the env file and additional env files the repository holds, with keys only: values are masked. **Reveal Values** shows them to administrators, when Settings allow it (not to people reading through a permission). Each reveal is audited.
+- **Services:** each service's containers with their image, the registry digest of the image in use, and their status.
+- **Deployed Config:** what the last deploy ran, recorded at the deploy: the configuration `docker compose config` rendered on the Server just before `up`, the Compose files, and the env keys (repository env files and the Stack's own environment). Every environment value is masked in the rendered configuration, and values from the environment, env files and shared values are masked wherever they appear; nothing unmasked is kept. Records are sealed like other Stack settings, and each Stack keeps its last 10, listed under **Deploy History** with who deployed which commit and when. A deploy through an agent that does not render the configuration records its files only.
+
+Core fetches the commits with the repository's account, so credentials never reach the browser. It reuses what it fetched for a minute. Counting commits behind fetches commits only, without files, from Git servers that support partial fetches (GitHub, GitLab, Gitea and Forgejo do); others may be slower. Reading the Info needs read permission on the Stack (`GET /api/stacks/{id}/git`).
 
 ### Updates, polling and webhooks
 
@@ -42,7 +74,7 @@ A [Git repository deployment](GIT.md#deploying-compose-from-git) keeps working u
 
 Stack `.env` contents accept one `KEY=value` assignment per line, with blank lines, comments and single-line quoted values. Multiline quoted values and `export` prefixes are not supported. Compose performs native `${NAME}`, default/required-value and `.env` interpolation. The application always supplies the saved `.env` contents explicitly; it does not load an implicit host `.env`.
 
-**Shared values** manages workspace variables and secrets for Compose. All values are encrypted at rest. Plain variables are visible to administrators; secret values are omitted from list responses and cannot be recovered through this API. Leave the secret field blank when editing to retain its value. API callers may send an explicit empty string to clear a value. Converting a secret into a visible variable requires supplying a replacement value.
+**Shared Values** manages workspace variables and secrets for Compose. All values are encrypted at rest. Plain variables are visible to administrators; secret values are omitted from list responses and cannot be recovered through this API. Leave the secret field blank when editing to retain its value. API callers may send an explicit empty string to clear a value. Converting a secret into a visible variable requires supplying a replacement value.
 
 Bind an environment name to a shared value using `PASSWORD=PRODUCTION_DB_PASSWORD`, then use `${PASSWORD}` in the Compose YAML. Bound values override matching stack `.env` values and are snapshotted when a direct job or Procedure is submitted. Updating or deleting a shared value does not modify accepted jobs. Deleting a referenced value rejects future submissions until the binding is fixed. Compose/Docker/process-control environment names are reserved, so bindings and `.env` contents cannot override the selected endpoint, project, credential directory or Compose file list.
 
@@ -64,9 +96,9 @@ File/project/endpoint overrides, arbitrary subcommands, attached output, volume 
 
 ## Services, health and import
 
-**Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use refresh to update the view.
+**Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use **Refresh Services** to update the view.
 
-**Import project** discovers existing projects on the chosen environment. Select the exact project name, supply its Compose definition or host paths, then save. The server rechecks the project exists. Importing does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics. Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
+**Import Project** discovers existing projects on the chosen environment. Select the exact project name, supply its Compose definition or host paths, then save. The server rechecks the project exists. Importing does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics. Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
 
 ## API additions
 
@@ -78,6 +110,7 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
+- `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.
 - `GET /api/environments/{id}/compose-projects` returns discovered project names and counts.
 - `GET /api/stack-values` lists variable values and secret metadata.
 - `PUT /api/stack-values/{name}` accepts `value`, `secret`, `version` (0 creates; current version updates). Omit `value` to retain a stored secret.

@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ScanSearch, ShieldAlert } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import {
   Badge,
   Empty,
   ErrorBox,
   Field,
+  LiveNotice,
   Modal,
   SectionTitle,
 } from "../../components/ui";
@@ -85,6 +87,17 @@ function FindingDialog({
   useEffect(() => {
     void load();
   }, [id]);
+  // Scans, fix checks and other people change the finding while it is
+  // open; the workflow fields are kept while edited.
+  const live = useLive([`api:/vulnerabilities/findings`], load, {
+    dirty: () =>
+      !!f &&
+      (state !== f.workflow ||
+        owner !== f.owner.id ||
+        due !== (f.dueAt ? f.dueAt.slice(0, 10) : "") ||
+        workNote !== "" ||
+        note !== ""),
+  });
   async function save(body: unknown) {
     setBusy(true);
     try {
@@ -132,6 +145,7 @@ function FindingDialog({
   return (
     <Modal title={f ? f.advisory : "Finding"} onClose={onClose} wide>
       <ErrorBox error={error} />
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       {f && (
         <div className="finding-detail">
           <p>
@@ -843,6 +857,11 @@ export default function Vulnerabilities({
   useEffect(() => {
     void load();
   }, []);
+  // The counts follow scans, fix checks, plans and runs as they happen. The
+  // findings list keeps its place; it reloads when an execution closes.
+  useLive(["api:/vulnerabilities"], async () =>
+    setData(await api<Overview>("/vulnerabilities")),
+  );
   async function scan(e: FormEvent) {
     e.preventDefault();
     try {

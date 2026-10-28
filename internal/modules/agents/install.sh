@@ -23,9 +23,29 @@
 #   --backups           backup policies (restic)
 #   --machine-backups   machine images of this server (implies --backups)
 #   --builds            image builds
+#   --projects          Git Stacks, in /var/lib/wemanageit-agent/projects
+#   --stack-dirs DIRS   comma-separated directories adopted Git Stacks keep
+#                       running in, such as /etc/komodo/stacks (systemd only)
 #   --terminal          host shells (systemd only)
+#   --os-updates        package upgrades and restarts from remediation runs
+#                       (implies --host-management; systemd only)
 #   --uptime            uptime checks for Status (a vantage point)
+#   --system-roots      also trust the system's certificate authorities for
+#                       Core when its own authority is pinned, as while Core
+#                       moves to a publicly trusted certificate
 #   --force             replace an existing installation and identity
+#
+# On a server whose systemd agent is already enrolled, without a key:
+#   --update-options    set the agent's options to exactly the ones given
+#                       (--host-management, --backups, --machine-backups,
+#                       --builds, --terminal, --os-updates, --uptime,
+#                       --system-roots), keeping its identity and any other
+#                       flags, and restart it; --projects and --stack-dirs
+#                       replace its projects and stack directories, which
+#                       are kept otherwise
+#   --upgrade           replace the agent with Core's version, keeping the
+#                       previous binary; it is put back if the new one does
+#                       not start
 #   --ca-file FILE      Core's certificate authority, when public authorities do
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
@@ -38,20 +58,40 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime=
+host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= projects= stack_dirs= mode=install
+# WMI_INSTALL_ROOT moves the files --update-options and --upgrade change
+# under another directory, for the installer's tests.
+root=${WMI_INSTALL_ROOT:-}
+unit=$root/etc/systemd/system/wemanageit-agent.service
+dropins=$root/etc/systemd/system/wemanageit-agent.service.d
+identity=$root/var/lib/wemanageit-agent/identity.json
+binary=$root/usr/local/bin/wemanageit-agent
+# Every ExecStart the installer writes starts with this; options follow.
+execstart='/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}'
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 
-download() { # url file
+fallback_ca=
+fetch() { # url file [ca]
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --retry 3 ${ca_file:+--cacert "$ca_file"} -o "$2" "$1"
+		curl -fsSL --retry 3 ${3:+--cacert "$3"} -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q ${ca_file:+--ca-certificate="$ca_file"} -O "$2" "$1"
+		wget -q ${3:+--ca-certificate="$3"} -O "$2" "$1"
 	else
 		fail "curl or wget is required"
 	fi
+}
+download() { # url file
+	fetch "$1" "$2" "$ca_file" && return 0
+	# With --upgrade, Core may still use the authority an earlier install
+	# kept in /etc/wemanageit/core-ca.pem.
+	if [ -z "$ca_file" ] && [ -n "$fallback_ca" ] && fetch "$1" "$2" "$fallback_ca"; then
+		ca_file=$fallback_ca
+		return 0
+	fi
+	return 1
 }
 
 # verify_agent FILE PLATFORM checks a downloaded agent against the
@@ -94,25 +134,15 @@ wait_for() {
 	return 1
 }
 
-install_systemd() {
-	[ -d /run/systemd/system ] || fail "systemd is not running here; rerun the command with --method docker"
-	command -v docker >/dev/null 2>&1 || warn "Docker is not installed: containers and stacks on this server will not work until it is"
-	if [ -n "$backups" ] && ! command -v restic >/dev/null 2>&1; then
-		warn "restic 0.17 or later is needed on PATH for backup policies"
-	fi
-	identity=/var/lib/wemanageit-agent/identity.json
-	if [ -s "$identity" ]; then
-		[ -n "$force" ] || fail "this server is already enrolled ($identity). Rerun with --force to enrol it again as a new server"
-		systemctl stop wemanageit-agent 2>/dev/null || true
-		mv "$identity" "$identity.$(date +%Y%m%d%H%M%S).bak"
-	fi
+# fetch_agent downloads Core's agent for this machine to $tmp, checks it and
+# sets $version.
+fetch_agent() {
 	case "$(uname -m)" in
 	x86_64 | amd64) arch=amd64 ;;
 	aarch64 | arm64) arch=arm64 ;;
 	armv7* | armv8l) arch=arm ;;
 	*) fail "no agent binary for $(uname -m); see docs/AGENT-SETUP.md" ;;
 	esac
-
 	say "Downloading the agent for linux-$arch from $core"
 	tmp=$(mktemp)
 	trap 'rm -f "$tmp" ${copy:+"$copy"}' EXIT
@@ -120,7 +150,185 @@ install_systemd() {
 	verify_agent "$tmp" "linux-$arch"
 	chmod 0755 "$tmp"
 	version=$("$tmp" -version) || fail "the downloaded agent does not run on this server"
-	install -m 0755 "$tmp" /usr/local/bin/wemanageit-agent
+}
+
+# managed_flags prints the agent flags for the options given.
+managed_flags() {
+	f=
+	[ -z "$host_management" ] || f="$f -host-root /"
+	[ -z "$backups" ] || f="$f -backups"
+	[ -z "$machine_backups" ] || f="$f -machine-backups"
+	[ -z "$builds" ] || f="$f -builds"
+	[ -z "$projects" ] || f="$f -projects /var/lib/wemanageit-agent/projects"
+	[ -z "$stack_dirs" ] || f="$f -stack-dirs $stack_dirs"
+	[ -z "$terminal" ] || f="$f -terminal"
+	[ -z "$os_updates" ] || f="$f -os-updates"
+	[ -z "$uptime" ] || f="$f -uptime"
+	[ -z "$system_roots" ] || f="$f -system-roots"
+	printf '%s' "$f"
+}
+
+# write_options KEPT writes install.conf, the drop-in with the agent's
+# options: the ones given, then KEPT (other flags, such as -ca), with the
+# sandbox changes each option needs. It is the only drop-in that should set
+# ExecStart; with no options it is removed.
+write_options() {
+	dropin=$dropins/install.conf
+	flags="$(managed_flags)$1"
+	if [ -z "$flags" ]; then
+		rm -f "$dropin"
+		return
+	fi
+	install -d -m 0755 "$dropins"
+	{
+		echo "# Written by the WeManageIt installer with the options it was given."
+		echo "# Change them with install.sh --update-options (docs/AGENT-SETUP.md);"
+		echo "# other drop-ins must not set ExecStart, or these options are lost."
+		echo "[Service]"
+		echo "ExecStart="
+		echo "ExecStart=$execstart$flags"
+		# Adopted Git Stacks write into their own directories.
+		[ -z "$stack_dirs" ] || echo "ReadWritePaths=$(printf '%s' "$stack_dirs" | tr ',' ' ')"
+		# Backup policies read home directories.
+		[ -z "$backups" ] || echo "ProtectHome=read-only"
+		# Block images of logical volumes take LVM snapshots.
+		[ -z "$machine_backups" ] || echo "ReadWritePaths=-/etc/lvm -/run/lock -/run/lvm"
+		# Package managers write the system directories.
+		[ -z "$os_updates" ] || echo "ProtectSystem=false"
+		# Shells behave like an SSH session, so they leave the sandbox.
+		[ -z "$terminal" ] || printf '%s\n' ProtectSystem=false ProtectHome=false PrivateTmp=false NoNewPrivileges=false
+	} >"$dropin.new"
+	chmod 0644 "$dropin.new"
+	mv "$dropin.new" "$dropin"
+}
+
+# effective_execstart prints the ExecStart systemd uses: the last one set
+# in the unit and its drop-ins, read in systemd's order.
+effective_execstart() {
+	# shellcheck disable=SC2046
+	awk '/^[[:space:]]*ExecStart=/ { sub(/^[[:space:]]*ExecStart=/, ""); v = $0 } END { print v }' "$unit" $(ls "$dropins"/*.conf 2>/dev/null | LC_ALL=C sort)
+}
+
+# require_enrolled stops unless a systemd agent is installed and enrolled.
+require_enrolled() {
+	[ -d "$root/run/systemd/system" ] || fail "systemd is not running here; --update-options and --upgrade are for the systemd service"
+	[ -f "$unit" ] && [ -x "$binary" ] || fail "the wemanageit-agent service is not installed here; install it with the command from Add environment in Core"
+	[ -s "$identity" ] || fail "the agent on this server is not enrolled yet ($identity)"
+}
+
+# keep_dirs FLAG VALUE keeps the agent's -projects or -stack-dirs when
+# --update-options was not given --projects or --stack-dirs.
+keep_dirs() {
+	case "$1" in
+	-projects)
+		[ -z "$projects" ] || return 0
+		if [ "$2" = /var/lib/wemanageit-agent/projects ]; then projects=1; else kept="$kept -projects $2"; fi
+		;;
+	-stack-dirs) [ -n "$stack_dirs" ] || stack_dirs=$2 ;;
+	esac
+}
+
+# update_options sets the agent's options to exactly the ones given,
+# keeping its identity and every flag the installer does not manage, and
+# restarts it. Older layouts, where other drop-ins (terminal.conf,
+# os-updates.conf, override.conf…) set ExecStart, are merged: their flags
+# move to install.conf and their ExecStart lines are commented out (a copy
+# of each file is kept), so no option is lost to "the last ExecStart wins".
+update_options() {
+	require_enrolled
+	current=$(effective_execstart)
+	case "$current" in
+	"$execstart" | "$execstart "*) ;;
+	*) fail "the agent's ExecStart is not the installer's ($current); change its options by hand (docs/AGENT-SETUP.md)" ;;
+	esac
+	before=${current#"$execstart"}
+	# Keep what the installer does not manage, in order. The agent's
+	# projects and stack directories are kept unless given again.
+	kept= skip=
+	set -f
+	for t in $before; do
+		if [ -n "$skip" ]; then
+			keep_dirs "$skip" "$t"
+			skip=
+			continue
+		fi
+		case "$t" in
+		-host-root | -projects | -stack-dirs) skip=$t ;;
+		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
+		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots) ;;
+		*) kept="$kept $t" ;;
+		esac
+	done
+	set +f
+	stamp=$(date +%Y%m%d%H%M%S)
+	for f in "$dropins"/*.conf; do
+		[ -f "$f" ] && [ "${f##*/}" != install.conf ] || continue
+		grep -q '^[[:space:]]*ExecStart=' "$f" || continue
+		cp -p "$f" "$f.$stamp.bak"
+		sed 's/^\([[:space:]]*ExecStart=.*\)$/# Moved to install.conf by install.sh --update-options: \1/' "$f.$stamp.bak" >"$f"
+		say "Moved the ExecStart in $f to install.conf (a copy is in $f.$stamp.bak; its other settings still apply)"
+	done
+	[ -f "$dropins/install.conf" ] && cp -p "$dropins/install.conf" "$dropins/install.conf.$stamp.bak"
+	write_options "$kept"
+	after=$(managed_flags)$kept
+	say "Agent options: ${before# }"
+	say "          now: ${after# }"
+	if [ -z "$system_roots" ] && grep -q '^WMI_SYSTEM_ROOTS=true' "$root/etc/wemanageit/agent.env" 2>/dev/null; then
+		echo "    WMI_SYSTEM_ROOTS=true in /etc/wemanageit/agent.env still applies"
+	fi
+	restart_agent
+}
+
+# restart_agent restarts the service and checks it stays up.
+restart_agent() {
+	systemctl daemon-reload
+	systemctl restart wemanageit-agent
+	sleep 5
+	if systemctl is-active --quiet wemanageit-agent; then
+		say "The agent restarted. Logs: journalctl -u wemanageit-agent -f"
+		return 0
+	fi
+	return 1
+}
+
+# upgrade_agent replaces the agent with Core's version: the current binary
+# is kept as wemanageit-agent.previous and put back when the new one does
+# not stay running.
+upgrade_agent() {
+	require_enrolled
+	old=$("$binary" -version 2>/dev/null || echo unknown)
+	fetch_agent
+	if [ "$version" = "$old" ]; then
+		say "The agent already runs $version"
+		return 0
+	fi
+	cp -p "$binary" "$binary.previous"
+	install -m 0755 "$tmp" "$binary.new"
+	mv "$binary.new" "$binary"
+	say "Installed wemanageit-agent $version (the previous agent, $old, is $binary.previous)"
+	if restart_agent; then
+		return 0
+	fi
+	journalctl -u wemanageit-agent -n 20 --no-pager >&2 || true
+	install -m 0755 "$binary.previous" "$binary.new"
+	mv "$binary.new" "$binary"
+	systemctl restart wemanageit-agent || true
+	fail "the new agent did not stay running, so $old is back. Check the log above"
+}
+
+install_systemd() {
+	[ -d /run/systemd/system ] || fail "systemd is not running here; rerun the command with --method docker"
+	command -v docker >/dev/null 2>&1 || warn "Docker is not installed: containers and stacks on this server will not work until it is"
+	if [ -n "$backups" ] && ! command -v restic >/dev/null 2>&1; then
+		warn "restic 0.17 or later is needed on PATH for backup policies"
+	fi
+	if [ -s "$identity" ]; then
+		[ -n "$force" ] || fail "this server is already enrolled ($identity). To change its options, rerun with --update-options; to upgrade the agent, with --upgrade (neither needs a key). --force enrols it again as a new server"
+		systemctl stop wemanageit-agent 2>/dev/null || true
+		mv "$identity" "$identity.$(date +%Y%m%d%H%M%S).bak"
+	fi
+	fetch_agent
+	install -m 0755 "$tmp" "$binary"
 	say "Installed wemanageit-agent $version"
 
 	install -d -m 0700 /etc/wemanageit
@@ -160,37 +368,13 @@ ReadWritePaths=/var/lib/wemanageit-agent
 WantedBy=multi-user.target
 UNIT
 
-	dropin=/etc/systemd/system/wemanageit-agent.service.d/install.conf
-	flags=
-	[ -z "$host_management" ] || flags="$flags -host-root /"
-	[ -z "$backups" ] || flags="$flags -backups"
-	[ -z "$machine_backups" ] || flags="$flags -machine-backups"
-	[ -z "$builds" ] || flags="$flags -builds"
-	[ -z "$terminal" ] || flags="$flags -terminal"
-	[ -z "$uptime" ] || flags="$flags -uptime"
+	kept=
 	if [ -n "$ca_file" ]; then
 		install -m 0644 "$ca_file" /etc/wemanageit/core-ca.pem
-		flags="$flags -ca /etc/wemanageit/core-ca.pem"
+		kept=" -ca /etc/wemanageit/core-ca.pem"
 	fi
-	if [ -n "$flags" ]; then
-		install -d -m 0755 "${dropin%/*}"
-		{
-			echo "# Written by the WeManageIt installer with the options it was given."
-			echo "[Service]"
-			echo "ExecStart="
-			echo "ExecStart=/usr/local/bin/wemanageit-agent -core \${WMI_CORE} -name \${WMI_NAME}$flags"
-			# Backup policies read home directories.
-			[ -z "$backups" ] || echo "ProtectHome=read-only"
-			# Block images of logical volumes take LVM snapshots.
-			[ -z "$machine_backups" ] || echo "ReadWritePaths=-/etc/lvm -/run/lock -/run/lvm"
-			# Shells behave like an SSH session, so they leave the sandbox.
-			[ -z "$terminal" ] || printf '%s\n' ProtectSystem=false ProtectHome=false PrivateTmp=false NoNewPrivileges=false
-		} >"$dropin"
-		chmod 0644 "$dropin"
-	else
-		rm -f "$dropin"
-	fi
-	chmod 0644 /etc/systemd/system/wemanageit-agent.service
+	write_options "$kept"
+	chmod 0644 "$unit"
 
 	say "Starting the wemanageit-agent service"
 	systemctl daemon-reload
@@ -258,6 +442,7 @@ install_docker() {
 	fi
 	[ -n "$image" ] || fail "--image is required with --method docker"
 	[ -z "$terminal" ] || warn "host shells need the systemd service; skipping --terminal"
+	[ -z "$os_updates" ] || warn "OS updates need the systemd service here (see docs/AGENT-SETUP.md for containers); skipping --os-updates"
 	dir=/opt/wemanageit-agent
 	if [ -f "$dir/compose.yaml" ]; then
 		[ -n "$force" ] || fail "an agent is already installed in $dir. Rerun with --force to enrol this server again as a new server"
@@ -282,6 +467,7 @@ install_docker() {
 		[ -z "$backups" ] || echo "      - -backups"
 		[ -z "$builds" ] || echo "      - -builds"
 		[ -z "$uptime" ] || echo "      - -uptime"
+		[ -z "$system_roots" ] || echo "      - -system-roots"
 		[ -z "$ca_file" ] || echo "      - -ca=/etc/wemanageit/core-ca.pem"
 		echo "    volumes:"
 		echo "      - /var/run/docker.sock:/var/run/docker.sock"
@@ -325,8 +511,14 @@ main() {
 		--backups) backups=1; shift ;;
 		--machine-backups) machine_backups=1 backups=1; shift ;;
 		--builds) builds=1; shift ;;
+		--projects) projects=1; shift ;;
+		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
+		--os-updates) os_updates=1 host_management=1; shift ;;
+		--system-roots) system_roots=1; shift ;;
+		--update-options) mode=update; shift ;;
+		--upgrade) mode=upgrade; shift ;;
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
@@ -335,11 +527,32 @@ main() {
 		esac
 	done
 
-	core=${core%/}
-	case "$core" in https://?*) ;; *) fail "--core must be Core's HTTPS address" ;; esac
-	[ -n "$key" ] || fail "the onboarding key is missing (WMI_ONBOARDING_KEY); copy the whole command from Add environment in Core"
 	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
 	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
+	if [ -n "$stack_dirs" ]; then
+		[ "$method" = systemd ] || fail "--stack-dirs needs the systemd method"
+		case ",$stack_dirs," in *[!A-Za-z0-9_.,/-]* | *,[!/]* | *,/,*) fail "--stack-dirs takes absolute directories other than /, separated by commas" ;; esac
+	fi
+	# Changing an enrolled agent needs no key; options need no download.
+	if [ "$mode" = update ]; then
+		[ "$method" = systemd ] || fail "--update-options is for the systemd service; for a container, edit /opt/wemanageit-agent/compose.yaml"
+		update_options
+		return
+	fi
+	if [ -z "$core" ] && [ "$mode" = upgrade ] && [ -r "$root/etc/wemanageit/agent.env" ]; then
+		core=$(sed -n 's/^WMI_CORE=//p' "$root/etc/wemanageit/agent.env" | head -1)
+	fi
+	core=${core%/}
+	case "$core" in https://?*) ;; *) fail "--core must be Core's HTTPS address" ;; esac
+	if [ "$mode" = upgrade ]; then
+		[ "$method" = systemd ] || fail "--upgrade is for the systemd service; upgrade a container from Settings → Versions in Core"
+		[ -z "$ca_file" ] || { copy=$(mktemp); cat "$ca_file" >"$copy" || fail "cannot read $ca_file"; ca_file=$copy; }
+		# A Core with its own authority, which an earlier install kept.
+		[ -r "$root/etc/wemanageit/core-ca.pem" ] && fallback_ca=$root/etc/wemanageit/core-ca.pem
+		upgrade_agent
+		return
+	fi
+	[ -n "$key" ] || fail "the onboarding key is missing (WMI_ONBOARDING_KEY); copy the whole command from Add environment in Core"
 	[ -n "$name" ] || name=$(uname -n)
 	if [ -n "$ca_file" ]; then
 		# Work on a copy only root can change, then check its digest.

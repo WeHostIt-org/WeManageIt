@@ -320,6 +320,14 @@ ALTER TABLE stacks ADD COLUMN IF NOT EXISTS git_commit text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS git_latest text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_secret text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_owner uuid REFERENCES users(id) ON DELETE SET NULL;
+-- A Git Stack's deploys: commit, actor and a sealed record of its files,
+-- env keys and rendered configuration (the last ten are kept).
+CREATE TABLE IF NOT EXISTS stack_deployments (
+ id bigserial PRIMARY KEY, stack_id uuid NOT NULL REFERENCES stacks(id) ON DELETE CASCADE,
+ commit text NOT NULL, branch text NOT NULL DEFAULT '', actor text NOT NULL DEFAULT '',
+ deployed_at timestamptz NOT NULL DEFAULT now(), record text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stack_deployments_stack ON stack_deployments(stack_id,id DESC);
 CREATE TABLE IF NOT EXISTS stack_values (
  name text PRIMARY KEY, value text NOT NULL, secret boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 1
 );

@@ -63,13 +63,16 @@ type Webhook struct {
 // a local tar of its files and the contents of its Compose files.
 type GitCheckout struct {
 	Commit  string
+	Branch  string
 	Archive string
 	Files   []string
-	Close   func()
+	// EnvFiles are the env files asked for that the commit has, masked.
+	EnvFiles []RecordFile
+	Close    func()
 }
 
 // GitFetch fetches a Git Stack's commit; Core sets it (the git module).
-type GitFetch func(ctx context.Context, g GitSource, out io.Writer) (*GitCheckout, error)
+type GitFetch func(ctx context.Context, g GitSource, envFiles []string, out io.Writer) (*GitCheckout, error)
 
 var (
 	uuidPattern  = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -119,6 +122,9 @@ func validateGit(c Configuration) error {
 		}
 		seen[f] = true
 	}
+	if err := validateWorkingDirectory(c); err != nil {
+		return err
+	}
 	if c.EnvFilePath != "" && !cleanRelative(c.EnvFilePath) {
 		return errors.New("The env file path is a clean path inside the run directory, such as .env")
 	}
@@ -161,7 +167,7 @@ func validateCommon(c Configuration) error {
 			return errors.New("Authenticate webhooks as the repository's provider, GitHub or GitLab")
 		}
 	}
-	if c.Source != "git" && (c.Git != nil || c.EnvFilePath != "" || len(c.AdditionalEnvFiles) > 0) {
+	if c.Source != "git" && (c.Git != nil || c.EnvFilePath != "" || len(c.AdditionalEnvFiles) > 0 || c.WorkingDirectory != "") {
 		return errors.New("Repositories, env file paths and additional env files are for Git Stacks")
 	}
 	if c.PreBuild && c.Source != "git" && c.Source != "host" {
@@ -258,7 +264,7 @@ func (m *Module) fetchGit(ctx context.Context, in execution, out io.Writer) (*Gi
 	if m.GitFetch == nil {
 		return nil, false, errors.New("Git Stacks are fetched by Core; this task has no repository files")
 	}
-	checkout, err := m.GitFetch(ctx, *in.Options.Configuration.Git, out)
+	checkout, err := m.GitFetch(ctx, *in.Options.Configuration.Git, in.Options.Configuration.repositoryEnvFiles(), out)
 	if err != nil {
 		return nil, false, err
 	}
@@ -306,7 +312,7 @@ func (m *Module) RefreshGit(ctx context.Context, id, commit string, out io.Write
 	if g.Commit == "" {
 		g.Commit = commit
 	}
-	checkout, err := m.GitFetch(ctx, g, out)
+	checkout, err := m.GitFetch(ctx, g, nil, out)
 	if err != nil {
 		return err
 	}
@@ -371,4 +377,22 @@ func (m *Module) ExecuteAgentGit(ctx context.Context, action, name, file, commit
 // (build: the Stack has build contexts), for importers.
 func AllowedArgument(action, arg string, build bool) bool {
 	return validateArguments(action, []string{arg}, build) == nil
+}
+
+// RecordLatest records the latest commit a Git Stack's branch was seen at.
+func (m *Module) RecordLatest(ctx context.Context, id, commit string) {
+	m.recordGit(ctx, id, commit, "", false)
+}
+
+// repositoryEnvFiles are the env files a Git Stack reads from its
+// repository, as repository paths.
+func (c Configuration) repositoryEnvFiles() []string {
+	if c.Git == nil {
+		return nil
+	}
+	out := []string{}
+	for _, f := range c.AdditionalEnvFiles {
+		out = append(out, path.Join(c.Git.RunDirectory, f.Path))
+	}
+	return append(out, path.Join(c.Git.RunDirectory, c.envFilePath()))
 }

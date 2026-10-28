@@ -21,6 +21,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import Stacks from "../stacks/Stacks";
+import GitInfo from "../stacks/GitInfo";
 import LogViewer from "../containers/LogViewer";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 
@@ -141,8 +142,10 @@ export default function StackWorkspace({
   const running = instances.filter((c) => c.State === "running").length;
   const nameOf = (c: Container) =>
     c.Names[0]?.replace(/^\//, "") || c.Id.slice(0, 12);
+  const git = stack.configuration.source === "git";
   const tabs = [
     { id: "overview", label: "Overview" },
+    ...(git ? [{ id: "info", label: "Info" }] : []),
     { id: "configuration", label: "Configuration" },
     { id: "logs", label: "Logs" },
   ];
@@ -543,6 +546,7 @@ export default function StackWorkspace({
             </Panel>
           </>
         )}
+        {tab === "info" && git && <GitInfo stack={stack} />}
         {tab === "configuration" && (
           <div className="scoped-module">
             <Stacks

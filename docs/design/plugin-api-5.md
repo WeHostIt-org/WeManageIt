@@ -1,5 +1,7 @@
 # Plugin API 5: richer forms and large directories
 
+> **Status:** Built (v1.17.2, merged in !104). User docs: [Richer forms and large directories (API 5)](../PLUGINS.md#richer-forms-and-large-directories-api-5).
+
 Status: implemented. The reference is [PLUGINS.md](../PLUGINS.md#richer-forms-and-large-directories-api-5); this records
 the design.
 

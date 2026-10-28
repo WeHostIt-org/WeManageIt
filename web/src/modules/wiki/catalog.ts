@@ -4,7 +4,7 @@ import { titleCase, type Page } from "../../lib/workspaces";
 // docs/*.md file (and the README as the introduction) is read at build
 // time, so the Wiki always matches the release it ships in.
 //
-// Audit of docs/ (2026-10-14). These are written for the people who build
+// Audit of docs/ (2026-10-27). These are written for the people who build
 // WeManageIt, not for the people who run it, so the Wiki leaves them out:
 // - FEATURE-CHECKLIST.md: the roadmap tracker of WMI item IDs and status.
 // - VERIFICATION.md: the dated log of test evidence behind each feature.
@@ -84,6 +84,7 @@ const specs: SectionSpec[] = [
         label: "Resource organization",
         pages: ["Resources"],
       },
+      { file: "SEARCH.md", label: "Search everything", pages: ["Search"] },
       { file: "ALERTS.md", label: "Alerts", pages: ["Alerts"] },
       { file: "NOTIFICATION-RECIPES.md", label: "Notification recipes" },
       { file: "AUDIT.md", label: "Audit trail", pages: ["Activity"] },
@@ -99,6 +100,11 @@ const specs: SectionSpec[] = [
   {
     title: "Infrastructure",
     entries: [
+      {
+        file: "INVENTORY.md",
+        label: "Inventory and service map",
+        pages: ["Inventory", "Service map", "Hardware"],
+      },
       { file: "CONTAINERS.md", label: "Containers", pages: ["Containers"] },
       { file: "STACKS.md", label: "Compose stacks", pages: ["Compose stacks"] },
       { file: "IMAGES.md", label: "Images", pages: ["Images"] },
@@ -111,7 +117,11 @@ const specs: SectionSpec[] = [
       { file: "VOLUMES.md", label: "Volumes", pages: ["Volumes"] },
       { file: "TERMINALS.md", label: "Terminals", pages: ["Terminals"] },
       { file: "HOSTS.md", label: "Hosts", pages: ["Hosts"] },
-      { file: "MONITORING.md", label: "Monitoring", pages: ["Monitoring"] },
+      {
+        file: "MONITORING.md",
+        label: "Monitoring",
+        pages: ["Monitoring", "Infrastructure overview"],
+      },
       { file: "FLEETS.md", label: "Fleets and Edge", pages: ["Fleets"] },
       {
         file: "TEMPLATES.md",
@@ -219,12 +229,17 @@ const specs: SectionSpec[] = [
         label: "Authentication and sign-in",
         pages: ["Identity & access", "Security"],
       },
-      { file: "PERMISSIONS.md", label: "Permissions and roles" },
+      { file: "PERMISSIONS.md", label: "Permissions and groups" },
       { file: "TLS.md", label: "TLS and environment security" },
       {
         file: "VULNERABILITIES.md",
         label: "Vulnerabilities",
         pages: ["Vulnerabilities"],
+      },
+      {
+        file: "COMPLIANCE.md",
+        label: "Compliance and drift",
+        pages: ["Compliance"],
       },
     ],
   },
@@ -245,6 +260,7 @@ const specs: SectionSpec[] = [
         label: "Plugins and the Marketplace",
         pages: ["Marketplace", "Plugin"],
       },
+      { file: "ADDONS.md", label: "Core add-ons" },
       {
         file: "IMPORT.md",
         label: "Import from Komodo, Portainer or Uptime Kuma",
@@ -301,6 +317,11 @@ const specs: SectionSpec[] = [
         label: "Status pages",
         pages: ["Status pages", "Status page incidents"],
       },
+    ],
+  },
+  {
+    title: "Incidents",
+    entries: [
       {
         file: "INCIDENTS.md",
         label: "Incidents and on-call",
@@ -314,6 +335,29 @@ const specs: SectionSpec[] = [
           "Incident rules",
           "Inbound integrations",
           "Incident settings",
+        ],
+      },
+    ],
+  },
+  {
+    title: "Observe",
+    entries: [
+      {
+        file: "OBSERVABILITY.md",
+        label: "Observe",
+        pages: [
+          "Explore",
+          "Metrics browser",
+          "Logs browser",
+          "Traces",
+          "Alert rules",
+          "Silences",
+          "SLOs",
+          "Data sources",
+          "Ingestion",
+          "Telemetry storage",
+          "Correlations",
+          "Snapshots",
         ],
       },
     ],

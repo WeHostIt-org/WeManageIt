@@ -1210,7 +1210,6 @@
 }
 .st-design-theme select {
   min-height: 2rem;
-  padding-block: 0.125rem;
   font-size: var(--text-detail);
 }
 .st-design-tools .st-range button {

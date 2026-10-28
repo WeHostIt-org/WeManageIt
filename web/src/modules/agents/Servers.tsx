@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
 import { every } from "../environments/Environments";
+import { Ago } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -32,6 +33,16 @@ type Host = {
   recovery: boolean;
   requireMtls: boolean;
   mtlsSeen: string | null;
+  // What the agent trusts for Core's certificate, and its latest report
+  // that it cannot verify it (cleared once it reaches Core again).
+  trustMode?: "" | "pinned" | "both" | "public";
+  trustProblem?: { issuer: string; at: string } | null;
+};
+// trustModes describes what an agent trusts for Core's certificate.
+const trustModes = {
+  pinned: "Core's own authority only",
+  both: "Core's own authority and the system's",
+  public: "The system's authorities",
 };
 // transports describes how a server's last request reached Core.
 const transports = {
@@ -265,7 +276,7 @@ export default function Servers({
         <p role="status">Loading Servers…</p>
       ) : hosts.length === 0 ? (
         <Empty title="Connect Your First Server">
-          Use Add environment to get a one-line install command for a Linux
+          Use Add Environment to get a one-line install command for a Linux
           Server, or create an onboarding key and install the agent yourself.
           Enrolled Servers appear here automatically.
         </Empty>
@@ -279,13 +290,23 @@ export default function Servers({
                 <span className="tile-icon">
                   <Server size={21} />
                 </span>
-                <Badge tone={h.online ? "good" : h.revoked ? "bad" : "neutral"}>
+                <Badge
+                  tone={
+                    h.online
+                      ? "good"
+                      : h.revoked || h.trustProblem
+                        ? "bad"
+                        : "neutral"
+                  }
+                >
                   {h.revoked
                     ? "Revoked"
                     : !h.approved
                       ? "Waiting for approval"
                       : !h.online
-                        ? "Offline"
+                        ? h.trustProblem
+                          ? "Can't verify Core"
+                          : "Offline"
                         : h.mode === "async" && h.asleep
                           ? "Asleep"
                           : "Online"}
@@ -330,6 +351,23 @@ export default function Servers({
                     <dd>
                       {transports[h.transport]}
                       {h.requireMtls && " · mutual TLS required"}
+                    </dd>
+                  </>
+                )}
+                {h.trustMode && (
+                  <>
+                    <dt>Trusts for Core</dt>
+                    <dd>{trustModes[h.trustMode]}</dd>
+                  </>
+                )}
+                {h.trustProblem && (
+                  <>
+                    <dt>Agent can&rsquo;t verify Core&rsquo;s certificate</dt>
+                    <dd>
+                      Core&rsquo;s certificate is issued by{" "}
+                      {h.trustProblem.issuer}, which this agent does not trust
+                      (reported <Ago at={h.trustProblem.at} />
+                      ). Settings → HTTPS → Agent Trust says how to fix it.
                     </dd>
                   </>
                 )}

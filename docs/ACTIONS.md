@@ -6,19 +6,19 @@
 
 Actions are edited in **Automation → Scripts** (administrators only), a Windmill-style workspace. The page, its links and the API still call them Actions.
 
-- **Script list** on the left: the workspace's scripts grouped by folder, with each script's language and last run, and a filter. **New script** (+) and **Import from Windmill** sit above it. Folders open and close and stay that way in this browser.
+- The **script list** on the left: the workspace's scripts grouped by folder, with each script's language and last run, and a filter. **New Script** (+) and **Import From Windmill** sit above it. Folders open and close and stay that way in this browser.
 - **Editor** in the middle, with tabs: **Code**, **Inputs** (the form built from `main`), **Dependencies**, **Settings** (name, folder, description, where it runs, default arguments and schedules) and **Versions** (compare and history). The status bar shows the runtime, who is editing with you, the cursor position and the editor's problems; select the problems to jump to the first one.
-- **Test inputs** on the right: the generated form for the draft, **Test draft**, and where and as whom the test runs. Required inputs are checked before anything is saved or run.
-- **Results** below: the selected run's log and result side by side, its **Timing** (queue wait, start, finish, duration, worker tag, peak memory) and **History** (runs and workflow runs). A running log follows new output until you scroll up; **Resume live output** follows it again. **Cancel** stops an active run, and **Execution details** opens the full execution.
-- The header shows the path, language and state (not saved, unsaved changes, saved draft or deployed), with **Compare**, **Run deployed**, **Save draft**, **Test draft** and **Deploy**. More actions: duplicate, copy in another language, discard the draft, move to the trash.
+- **Test Inputs** on the right: the generated form for the draft, **Test Draft**, and where and as whom the test runs. Required inputs are checked before anything is saved or run.
+- **Results** below: the selected run's log and result side by side, its **Timing** (queue wait, start, finish, duration, worker tag, peak memory) and **History** (runs and workflow runs). A running log follows new output until you scroll up; **Resume Live Output** follows it again. **Cancel** stops an active run, and **Execution Details** opens the full execution.
+- The header shows the path, language and state (not saved, unsaved changes, saved draft or deployed), with **Compare**, **Run Deployed**, **Save Draft**, **Test Draft** and **Deploy**. More actions: duplicate, copy in another language, discard the draft, move to the trash.
 - **Ctrl+S** (Cmd+S) saves and **Ctrl+Enter** (Cmd+Enter) tests the draft, in the editor or anywhere on the page.
 - The list, test inputs and results resize with the handles between them (drag, or focus a handle and use the arrow keys; Shift moves further). Sizes are remembered in this browser. Below 1100px wide the list opens over the editor from the button beside the tabs; on phones the list, code, test inputs and results are separate views.
 
-**New script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in another language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare languages** shows them all.
+**New Script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in Another Language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare Languages** shows them all.
 
 ## Importing from Windmill
 
-**Import from Windmill** reads the folder that `wmill sync pull` writes, or single script files, and creates the scripts it finds:
+**Import From Windmill** reads the folder that `wmill sync pull` writes, or single script files, and creates the scripts it finds:
 
 - Each script's code is paired with its `.script.yaml` (or `.script.json`): the summary and description become the description, the language picks the runtime, and the schema becomes the inputs, keeping descriptions, defaults, choices, required inputs and order. Without metadata the language comes from the file name (`.py`, `.ts`, `.deno.ts`, `.pg.sql` and so on).
 - Languages map to runtimes: Python, Deno, Bun (and Windmill's native TypeScript), Go, Bash, PowerShell, PHP, Rust, C#, Java, Ruby, Nushell, DuckDB, Ansible, and PostgreSQL, MySQL, BigQuery, Snowflake, SQL Server and Oracle as SQL. GraphQL is not supported.
@@ -102,18 +102,18 @@ A form preview shows the generated form as you edit.
 
 Editing a saved Action changes its **draft**. Runs, schedules and Procedure steps keep using the **deployed version** until you deploy.
 
-- **One shared draft per Action.** Everyone editing the Action works on the same draft. The header shows the deployed version, who saved the draft and when, and whether you have unsaved changes. **Save draft** stores it, and **Discard draft** returns to the deployed version.
-- **Test draft** saves the editor's contents as the draft and runs it with the test inputs, without deploying; the log and result appear below the editor. Test runs are labelled "draft test" in the history.
+- **One shared draft per Action.** Everyone editing the Action works on the same draft. The header shows the deployed version, who saved the draft and when, and whether you have unsaved changes. **Save Draft** stores it, and **Discard Draft** returns to the deployed version.
+- **Test Draft** saves the editor's contents as the draft and runs it with the test inputs, without deploying; the log and result appear below the editor. Test runs are labelled "draft test" in the history.
 - **Compare** shows a side-by-side diff of the draft against the deployed version, or against any earlier version.
 - **Deploy** asks for an optional message and creates version N+1. The version history lists each version with its message, who deployed it and when.
 - **Stale drafts.** If someone deployed after your draft started, deploying returns 409 ("started from version N") instead of overwriting their work.
-- **Run deployed** runs the deployed version with its form, or with JSON under the form's **JSON** toggle.
+- **Run Deployed** runs the deployed version with its form, or with JSON under the form's **JSON** toggle.
 
 Saving through `PUT /api/actions/{id}` still deploys directly and records a version, so existing API clients keep working.
 
 ## Results
 
-Runs show their result next to their log under **View result**. Results are stored with the run, up to 1 MiB of JSON.
+Runs show their result next to their log. Results are stored with the run, up to 1 MiB of JSON.
 
 - **Deno, Bun, Node.js, Python, PHP, Ruby and PowerShell:** the value `main` returns.
 - **Other languages:** whatever the script writes as JSON to the file named by `WMI_RESULT` (`/work/result.json` in containers).
@@ -187,7 +187,7 @@ Calls made together (`Promise.all`, `asyncio.gather`) run in parallel. A task, A
 
 **Limits:** 1000 calls and 1000 replays per run.
 
-**Runs.** Running, testing or calling a workflow Action starts a workflow run. The Actions page opens the run, and lists past runs under **Workflow runs**. The run view shows its state, its replays, and a live diagram of its calls in order, with calls made together side by side. Selecting a call shows its state, its result or error, and its execution. **Cancel the run** cancels its replay and running calls.
+**Runs.** Running, testing or calling a workflow Action starts a workflow run. The Actions page opens the run, and lists past runs under **Workflow Runs**. The run view shows its state, its replays, and a live diagram of its calls in order, with calls made together side by side. Selecting a call shows its state, its result or error, and its execution. **Cancel the Run** cancels its replay and running calls.
 
 The API: `GET /api/actions/{id}/workflow-runs`, `GET /api/workflow-runs/{id}` (the run with every call) and `POST /api/workflow-runs/{id}/cancel`. Starting a run answers with its first replay's job and the run's ID in the `X-WMI-Workflow-Run` header. `POST /api/actions/{id}/call` waits for the whole run and returns `workflowRunId`.
 
@@ -230,7 +230,7 @@ Lines are pip requirements for Python and `name@version` elsewhere (`lodash@^4.1
 
 ### Dependency sets
 
-**Dependencies** (in the Automation area) keeps a workspace's shared requirement lists, one per ecosystem and name. A **default** set applies to every Action of its ecosystem in the workspace that has no requirements block: its packages are installed, and its versions pin the packages scripts import. Other sets are included from a requirements block with `@name`.
+**Automation → Dependencies** keeps a workspace's shared requirement lists, one per ecosystem and name. A **default** set applies to every Action of its ecosystem in the workspace that has no requirements block: its packages are installed, and its versions pin the packages scripts import. Other sets are included from a requirements block with `@name`.
 
 ### Locks
 
@@ -250,7 +250,7 @@ Every set of requirements resolves to a **lock**: the installer's own lockfile, 
 
 - **When locks resolve:** deploying (and saving through the API) queues resolving the lock as a "Dependencies" execution. Container runtimes resolve on the Action's server with its image (Composer uses `composer:2`); Deno resolves on Core. A run that finds no lock resolves one first.
 - **Reuse:** the same requirements, image and registry always use the same lock, so runs are reproducible until you change them.
-- **Updating:** **Update lock** resolves again to pick up newer versions; every Action with the same requirements then uses the new lock.
+- **Updating:** **Update Lock** resolves again to pick up newer versions; every Action with the same requirements then uses the new lock.
 
 ### Installing and caching
 
@@ -260,14 +260,14 @@ Container runtimes install the locked packages into a **cache volume** on the se
 - **Writable mount:** used for Go, Cargo and NuGet, which keep build state there. Rust Actions with crates build with `cargo run --offline`; C# directives are pinned to the locked versions.
 - **Reuse:** later runs with the same lock reuse the volume. Package downloads are shared in a `wmi-deps-cache` volume.
 - **One install per lock:** a server installs a given lock once, even when several runs need it at the same time.
-- **Pruning:** volumes unused for the retention period (30 days by default) are removed when the server next installs. **Caches on servers** lists them and removes one on request.
+- **Pruning:** volumes unused for the retention period (30 days by default) are removed when the server next installs. **Caches on Servers** lists them and removes one on request.
 - **S3 cache:** with an S3 bucket configured, a server uploads a new cache volume as a `.tar.gz`, and other servers copy it instead of installing. Uploads go under `prefix/wmi-deps/<installer>/<key>.tar.gz`; use a bucket lifecycle rule to expire old copies.
 
 Deno keeps its packages in Core's Deno cache (`DATA_DIR/deno`).
 
 ### Private registries
 
-**Dependencies → Private registries** sets one registry per ecosystem for every workspace. It takes:
+**Dependencies → Private Registries** sets one registry per ecosystem for every workspace. It takes:
 
 - **URL:** a pip index, an npm or Composer registry, a RubyGems source, a GOPROXY, a Cargo sparse index, a NuGet v3 feed, a PowerShell repository, a CRAN-like repository or a Galaxy server.
 - **Credential:** a Shared configuration secret holding `user:password` or a token.
@@ -305,7 +305,7 @@ Imports that name no Action are left alone: they may be packages or codebase fil
 A **codebase** is a `.tar.gz` of files deployed with an Action: a project directory, or a bundle built locally. Runs unpack it next to the script, which imports from it or reads its files. Script and wrapper files of the same name win.
 
 - **Limits:** up to 50 MiB compressed, 200 MiB unpacked and 10,000 files. Only files and directories are allowed, with relative paths.
-- **Upload:** **Dependencies → Upload codebase** in the editor, `wmi actions push --codebase DIR`, or `POST /api/action-codebases`.
+- **Upload:** **Dependencies → Upload Codebase** in the editor, `wmi actions push --codebase DIR`, or `POST /api/action-codebases`.
 - **Storage:** codebases are stored once per content, encrypted, under `DATA_DIR/actions/codebases`. They are versioned with drafts and deploys.
 - **Cleanup:** uploads that no Action, draft or version uses are removed after a day.
 
@@ -322,7 +322,7 @@ wmi actions push report.py --server web1 --codebase ./lib --message "Add totals"
 
 ## Workspaces and co-editing
 
-Actions belong to an [automation workspace](WORKSPACES.md): **Actions** lists the selected workspace's Actions and creates new ones in it. Names are unique per workspace. Deleting an Action moves it to the workspace's trash, where an administrator can restore it.
+Actions belong to an [automation workspace](WORKSPACES.md): **Scripts** lists the selected workspace's Actions and creates new ones in it. Names are unique per workspace. Deleting an Action moves it to the workspace's trash, where an administrator can restore it.
 
 When other administrators open the same saved Action, you edit it together. Changes and cursors appear live, the editor lists who else is editing, and each save is announced so everyone's next save builds on it. Unsaved changes last while someone has the Action open. See [WORKSPACES.md](WORKSPACES.md#co-editing-actions).
 
@@ -334,7 +334,7 @@ Requests made with the token act as that user: their role checks and audit recor
 
 ## Running and cancelling
 
-**Run deployed** (or **Save and run** for a new Action) asks for the run's inputs through the generated form, or as JSON merged over the defaults, and queues an `action.run` execution. Runs:
+**Run Deployed** asks for the run's inputs through the generated form, or as JSON merged over the defaults, and queues an `action.run` execution. Runs:
 
 - go through Jobs & Executions with the configured concurrency and timeout, and survive the browser closing;
 - snapshot the script and arguments when accepted, so later edits never change an accepted run;
@@ -346,13 +346,13 @@ Cancel from the run log, **Executions** or `POST /api/jobs/{id}/cancel`. Cancell
 
 ## Runtimes
 
-Choose the runtime when you create an Action. Changing it swaps in the new runtime's starter script, unless you have edited the script. A summary beside the choice shows whether anything can run it now, its version, how inputs are read, its packages and its editor support. **Compare languages** shows every runtime side by side.
+Choose the runtime when you create an Action. Changing it swaps in the new runtime's starter script, unless you have edited the script. A summary beside the choice shows whether anything can run it now, its version, how inputs are read, its packages and its editor support. **Compare Languages** shows every runtime side by side.
 
-**A saved Action keeps its language.** Its runs, schedules, Procedure steps and callers depend on it, so saving, drafting or deploying another runtime is refused (409). Instead, use **Settings → Copy in another language**. This opens a new, unsaved Action with the same name (plus the language), description, inputs and default arguments, starting from the new language's template. Code is not converted automatically: port the script, choose where it runs, resolve its dependencies and test it before deploying. The original is unchanged.
+**A saved Action keeps its language.** Its runs, schedules, Procedure steps and callers depend on it, so saving, drafting or deploying another runtime is refused (409). Instead, use **Settings → Copy in Another Language**. This opens a new, unsaved Action with the same name (plus the language), description, inputs and default arguments, starting from the new language's template. Code is not converted automatically: port the script, choose where it runs, resolve its dependencies and test it before deploying. The original is unchanged.
 
 ### Supported languages
 
-`GET /api/actions/languages` (and **Compare languages**) is built from what WeManageIt actually runs, not from what the editor can highlight. For each runtime it reports:
+`GET /api/actions/languages` (and **Compare Languages**) is built from what WeManageIt actually runs, not from what the editor can highlight. For each runtime it reports:
 
 - where it runs, and the pinned image or the Deno version on Core;
 - whether anything can run it now: Deno on Core, a Docker server, or a live worker with the interpreter;
@@ -482,7 +482,7 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 - Running Actions from Git webhooks (WMI-0145); [Schedules](SCHEDULES.md) and [HTTP routes](HTTP-ROUTES.md) run Actions.
 - Dependencies for Java, Bash, Nushell, DuckDB and container-image Actions.
 - Build tools in the images: packages that compile native code need an image with a compiler.
-- Apps that call Actions from a UI. App backends can use the call endpoint.
+- Calling saved Actions by name from an [App](APPS.md): App backends are scripts of their own, and can use the call endpoint.
 - Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
 - Workflows in other languages than TypeScript and Python, and workflow Actions as Flow or Procedure steps (start them from Actions or the API).
 

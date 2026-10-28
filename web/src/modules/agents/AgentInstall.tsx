@@ -69,6 +69,7 @@ export default function AgentInstall({
           builds: f.get("builds") === "on",
           uptime: f.get("uptime") === "on",
           terminal: method === "systemd" && f.get("terminal") === "on",
+          osUpdates: method === "systemd" && f.get("osUpdates") === "on",
         }),
       );
       onGenerated?.();
@@ -220,6 +221,22 @@ export default function AgentInstall({
           <span>
             <strong>Host terminal</strong> · administrators open shells on the
             Server
+            {method === "docker" && (
+              <small className="context-problem">
+                Needs the system service.
+              </small>
+            )}
+          </span>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            name="osUpdates"
+            disabled={method === "docker"}
+          />
+          <span>
+            <strong>OS updates</strong> · reviewed remediation runs upgrade
+            packages and restart services (includes host management)
             {method === "docker" && (
               <small className="context-problem">
                 Needs the system service.

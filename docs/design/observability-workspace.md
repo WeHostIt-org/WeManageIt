@@ -1,5 +1,7 @@
 # Observability: Grafana parity inside WeManageIt
 
+> **Status:** Built (v1.20.0, merged in !198 with the other core features, including the Core add-ons for VictoriaMetrics, VictoriaLogs and Jaeger). User docs: [Observability](../OBSERVABILITY.md).
+
 Status: approved 2026-10-22 (see [Decisions](#15-decisions)). Built in phases (see [§13](#13-phases-and-merge-requests)), each phase its own merge request.
 
 **Goal.** People who run Grafana next to WeManageIt can stop doing so. WeManageIt stores its own metrics, logs and traces and queries them. It reads the systems people already have (Prometheus, Loki, VictoriaMetrics, InfluxDB, SQL databases, Elasticsearch/OpenSearch, CloudWatch, Zabbix, JSON APIs). It draws them with Grafana's panel types, variables, transformations and overrides, alerts on them, and imports Grafana dashboards, including dashboards from Grafana.com by ID. All of this runs inside WeManageIt's permission model and on the modest VPS it already runs on.
@@ -63,8 +65,8 @@ Five rules shape the design:
 |---|---|---|
 | [Incidents and on-call](incidents-oncall.md) | One path: `alerts.Raise`/`alerts.Resolve` with key `obs:<fingerprint>`, type `observability_rule`, labels, annotations and generatorURL in `Details`. Incidents reads them through `alerts.OnChange` (§3.4) | Observability: rule evaluation, rule state, silences before raising, the alert list panel, and the Grafana importer (it maps contact points to Alerters and policies to incident rules). Alerts: the signal store and delivery (Alerters). Incidents: incident rules with `labelMatchers`, suppression, escalation, on-call and acknowledgement |
 | [Search](search.md) | `query.Logs(ctx, reach, LogQuery{…}) (LogPage, error)` and `query.Tail(…)`, in process (contract in §6.3) | **Observability owns the log store and the log query engine** (LogQL subset, §6.3). Search owns the global box, the entity index and ranking, and calls `query.Logs` as its "logs" provider. Search's free text becomes `\|= "text"`. A hit deep-links to `#observe/explore?ds=wmi-logs&q=…` |
-| [Service map and inventory](service-map.md) | The **WeManageIt inventory** data source (§7.2) reads the service map's entities and edges. The node graph panel and the trace service graph reuse the service map's graph renderer | Service map owns the inventory graph and its renderer. Observability adds trace-derived edges (`wmi_service_graph_*`) and offers them to the service map as an overlay |
-| [Compliance and drift](compliance-and-drift.md) | Drift and compliance results as `wmi_compliance_*` virtual series and annotations | Compliance owns evaluation; Observability charts it |
+| [Service map and inventory](service-map-inventory.md) | The **WeManageIt inventory** data source (§7.2) reads the service map's entities and edges. The node graph panel and the trace service graph reuse the service map's graph renderer | Service map owns the inventory graph and its renderer. Observability adds trace-derived edges (`wmi_service_graph_*`) and offers them to the service map as an overlay |
+| [Compliance and drift](compliance-drift.md) | Drift and compliance results as `wmi_compliance_*` virtual series and annotations | Compliance owns evaluation; Observability charts it |
 | Plugins (Zabbix, AWS, CrowdSec and others) | Data sources stay built into Core (§7.3). A plugin may *offer* its connection for reuse (§15, Q6). Plugin `chart` sections stay dashboard widgets | Plugin sessions own their connections |
 
 These interfaces were sent to the sibling sessions as proposals (shared notes: `obs-search-query-layer.md`). The design records them as agreed unless a sibling objects in review.

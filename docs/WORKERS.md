@@ -6,7 +6,7 @@ Core runs Actions and Flow steps itself. Workers run them elsewhere: on machines
 
 A **worker group** is a pool of workers with:
 
-- **Tags** (such as `gpu`, `windows`, `eu-private`). An Action's **Worker tag** setting, or a Flow step's, sends its runs to workers whose group has the tag. Untagged work runs on Core. Core can also run tags itself (**Execution settings → Worker tags Core runs**).
+- **Tags** (such as `gpu`, `windows`, `eu-private`). An Action's **Worker tag** setting, or a Flow step's, sends its runs to workers whose group has the tag. Untagged work runs on Core. Core can also run tags itself (**Executions → Queue Settings → Worker tags Core runs**).
 - **Runs at once per worker** (concurrency).
 - **Dedicated to an Action:** the group runs only that Action's runs, for throughput.
 - An **initialization script**, run in the worker's shell when it starts (install binaries, mount drives), and a **periodic script** every few minutes. Their results appear under **Events**.
@@ -48,11 +48,11 @@ Native Windows workers run PowerShell, Deno, Python and other Windows interprete
 
 ## Queue and concurrency
 
-**Automation → Workers** opens with **Queue and concurrency**, refreshed every 5 seconds:
+**Automation → Workers** opens with **Queue and Concurrency**, refreshed every 5 seconds:
 
 - **Waiting now**: executions that could start now, wherever they would run, and how long the oldest has waited. Executions held by a debounce or delay, or waiting for their parent Flow or Procedure step, are not counted until they could start.
 - **Start delay** on Core and on workers: the 95th and 50th percentile wait over the last hour. The wait runs from when an execution could first start (when it was queued, or when its delay ended) to when Core or a worker began running it.
-- **Slots in use**: Core's shared slots (**Execution settings → Concurrency**; Procedure and Flow runs and plugin installs have their own) and the slots of live workers (live workers × runs at once per worker).
+- **Slots in use**: Core's shared slots (**Executions → Queue Settings → Concurrent workers**; Procedure and Flow runs and plugin installs have their own) and the slots of live workers (live workers × runs at once per worker).
 - **Pools**: Core and each worker group, with their tags, what waits for them, the oldest wait, running out of slots, and live and lost workers. A group with no live workers is marked. A pool whose slots are all in use is marked too, because new work waits there.
 - **Unserved tags**: tags with executions waiting that no worker group has and Core does not run. Those executions wait until a group gets the tag.
 - **History** over 1 hour to 30 days: the start delay (p95) on Core and on workers, running against slots, and executions waiting, all pools summed. Core samples every pool each minute and keeps the samples 30 days. When several Cores share a database, one sample per minute is kept.
@@ -65,15 +65,15 @@ The **SSH** runtime runs a shell script on another host over SSH, from Core. Its
 
 ## Service logs
 
-Core's own log and each worker's log go to **Overview → Service logs**: searchable by source, level, text and time, kept 7 days by default (1–365).
+Core's own log and each worker's log go to **Overview → Service Logs**: searchable by source, level, text and time, kept 7 days by default (1–365).
 
 ### Archive to S3
 
-**Service logs → Archive to S3** keeps service logs beyond their retention in S3-compatible storage (Amazon S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi and others):
+**Service Logs → Archive to S3** keeps service logs beyond their retention in S3-compatible storage (Amazon S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi and others):
 
 - Each complete hour becomes one object, `<prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz` (UTC). It is gzip-compressed JSON lines with `at`, `source`, `level` and `message`, oldest first. An hour without lines is written too, so gaps in the archive mean gaps in archiving, not quiet hours.
-- Core archives every ten minutes. **Archive now** does it at once. A run writes at most 48 hours, so a long storage outage catches up over several runs. An hour is written only once it is over. Writing it again replaces the object with the same lines.
-- **Test and turn on** first writes and deletes a probe object (`<prefix>/service-logs/.wemanageit-check`). Storage that refuses is reported, and archiving stays off. Archiving starts from the oldest line still kept.
+- Core archives every ten minutes. **Archive Now** does it at once. A run writes at most 48 hours, so a long storage outage catches up over several runs. An hour is written only once it is over. Writing it again replaces the object with the same lines.
+- **Test and Turn On** first writes and deletes a probe object (`<prefix>/service-logs/.wemanageit-check`). Storage that refuses is reported, and archiving stays off. Archiving starts from the oldest line still kept.
 - While archiving is on, **retention never deletes lines that are not archived yet**. When the storage fails, lines stay in the database until it recovers. The panel shows the error, the hour archived through, the last run and the objects written.
 - The secret key is stored encrypted and never shown. Leave it empty to keep it. Changes are recorded in Activity (`service_logs.archive`).
 - With several Cores on one database, one archives at a time: an advisory lock on a connection of its own, not one of the pool's.

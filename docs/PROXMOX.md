@@ -13,7 +13,7 @@ On the cluster (Datacenter → Permissions):
 
 ## Add the cluster
 
-In **Infrastructure → Proxmox**, **Add cluster**:
+In **Infrastructure → Proxmox**, **Add Cluster**:
 
 | Field | Value |
 |---|---|
@@ -36,7 +36,7 @@ When discovery fails, the cluster shows why: a refused token, a role missing on 
 
 **Backups** on the Proxmox page use Proxmox's own **vzdump**, to any storage that holds backups (directory, NFS, CIFS or Proxmox Backup Server):
 
-- **Back up now** a guest in one of vzdump's modes, and the run says how consistent the copy is, from the mode and vzdump's log:
+- **Back Up Now** a guest in one of vzdump's modes, and the run says how consistent the copy is, from the mode and vzdump's log:
   - *snapshot* keeps the guest running. A virtual machine is **application-consistent** when the QEMU guest agent froze its file systems (the agent installed and enabled in the VM's options); otherwise it is crash-consistent, like a sudden power loss. A container's snapshot is crash-consistent.
   - *suspend* pauses the guest briefly (crash-consistent);
   - *stop* shuts it down for the backup and starts it again (**consistent**).
@@ -51,15 +51,15 @@ For backups, restores and verification, the token also needs **VM.Backup** and *
 
 ## Guest updates
 
-**Guest updates** on the Proxmox page update a virtual machine's or container's packages with a recovery point and checks around it.
+**Guest Updates** on the Proxmox page update a virtual machine's or container's packages with a recovery point and checks around it.
 
-1. **Plan** an update of a discovered guest (not a template):
+1. **Plan an update** of a discovered guest (not a template) with **Plan Update**:
    - **QEMU guest agent** (virtual machines): WeManageIt reads the guest's system through the agent (`qemu-guest-agent` installed and enabled in the VM options) and runs its package manager there: `apt-get update` and `apt-get -y upgrade`, `apk update` and `apk upgrade`, `dnf -y upgrade` or `zypper --non-interactive update`. A restart is needed when `/run/reboot-required` exists.
    - **WeManageIt agent in the guest** (virtual machines and LXC containers): choose the server of the agent running in the guest; it upgrades every pending package as [package updates](HOSTS.md#reviewed-package-updates) do, and says whether a restart is needed. Proxmox has no API to run commands in LXC containers, so containers need this.
-   - **Restart** when the guest asks for one (default), always or never; an optional **health address** that must answer 2xx or 3xx; and whether to **roll back** to the snapshot on failure (on by default).
+   - **Restart** when the guest asks for one (default), always or never; an optional **Health address** that must answer 2xx or 3xx; and whether to **roll back** to the snapshot on failure (on by default).
    The plan lists every step it will take.
-2. **Approve**: by default another administrator approves each plan (whoever made it cannot); **Reject** ends it. Turn the second approver off under **Approval, windows and health rules**.
-3. **Update** the guest: in a maintenance window, or with a recorded reason when windows are required.
+2. **Approve**: by default another administrator approves each plan (whoever made it cannot); **Reject** ends it. Turn the second approver off under **Approval, Windows and Health Rules**.
+3. **Update \<guest\>** updates it: in a maintenance window, or with a recorded reason when windows are required.
 
 A run, as an execution:
 

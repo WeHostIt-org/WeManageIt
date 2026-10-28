@@ -1,6 +1,6 @@
 # GitOps automation
 
-**GitOps automation** (administrators only) keeps Git repositories and [Resource Syncs](GITOPS.md) in step with Git without anyone clicking:
+**Automation → GitOps Automation** (administrators only) keeps Git repositories, [Git Stacks](STACKS.md#git-stacks) and [Resource Syncs](GITOPS.md) in step with Git without anyone clicking:
 
 - **Polling** watches the branch for new commits.
 - **Reconciliation** re-applies the desired state on a schedule, correcting drift.
@@ -15,6 +15,7 @@ It works alongside [Git webhooks](WEBHOOKS.md) and manual runs. Source product n
 |---|---|
 | Git repository with a Compose file, environment and project | **Deploy**: fetch the branch head and `docker compose up -d` the project. |
 | Other Git repository | **Sync**: fetch the branch head and record its snapshot. |
+| Git Stack | With automatic deploys on (**Deploy new commits automatically** in the Stack's settings), **Deploy** the Stack at the new commit; otherwise the status shows that a new commit is available. Reconciliation needs automatic deploys. See [Git Stacks](STACKS.md#updates-polling-and-webhooks). |
 | Resource Sync | **Plan** the branch head for review. With **Apply changes automatically**, plan and apply in one execution (reconcile), applying nothing when current configuration already matches. |
 
 Runs are ordinary executions, visible in Executions and in the automation's status. They use the same credentials, locks and snapshots as manual runs. They act as the administrator who last saved the automation; if that account is disabled or demoted, automatic runs stop until another administrator saves it again.
@@ -54,13 +55,13 @@ Starting, stopping and restarting individual containers, viewing logs and termin
 See the [OpenAPI contract](openapi.json):
 
 - `GET /api/gitops/automations`;
-- `PUT /api/gitops/automations/{kind}/{id}` (`kind` is `repository` or `sync`; `version` 0 creates);
+- `PUT /api/gitops/automations/{kind}/{id}` (`kind` is `repository`, `sync` or `stack`; `version` 0 creates);
 - `DELETE /api/gitops/automations/{kind}/{id}`;
 - `POST /api/gitops/automations/{kind}/{id}/run`.
 
 ## Not included
 
-- Kubernetes manifests and Helm from Git (WMI-0372, WMI-0373).
+- Kubernetes: manifests and Helm charts from Git are kept in step from the cluster's **GitOps** tab instead (see [Kubernetes](KUBERNETES.md#gitops)).
 - Edge device configuration (WMI-0378).
 - Per-team approvals for automatic apply. Any administrator can enable it.
 - Pull requests or commit statuses written back to Git.

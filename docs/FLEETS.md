@@ -26,9 +26,9 @@ A fleet deployment or Edge job can be run by a non-administrator only when they 
 
 A fleet deployment is one Compose project on every Docker environment of its groups plus any environments chosen individually.
 
-1. **New deployment**: name, Compose project, targets, and the definition, inline or a file in a saved Git repository.
-2. **Review changes** renders the definition for each environment and compares it with the stack saved there: **create**, **update** (with a diff), **unchanged** or **blocked**. Blocked environments are Kubernetes clusters, environments where another fleet deployment owns the same project, substitution errors (`${NAME:?message}`) and environments where an enforced policy finds problems.
-3. **Deploy changes** saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment in **Jobs & Executions**. Unchanged environments are skipped; asynchronous agents deploy at their next check-in.
+1. **New Deployment**: name, Compose project, targets, and the definition, inline or a file in a saved Git repository.
+2. **Review Changes** renders the definition for each environment and compares it with the stack saved there: **create**, **update** (with a diff), **unchanged** or **blocked**. Blocked environments are Kubernetes clusters, environments where another fleet deployment owns the same project, substitution errors (`${NAME:?message}`) and environments where an enforced policy finds problems.
+3. **Deploy Changes** saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment in **Executions**. Unchanged environments are skipped; asynchronous agents deploy at their next check-in.
 
 Deployed stacks are ordinary Compose stacks: logs, services and operations work as usual. Deleting a fleet deployment forgets it and leaves the stacks and running services in place.
 
@@ -45,7 +45,7 @@ Names that are still unknown stay in the file for Compose to resolve when it run
 
 ### From Git and reconciliation
 
-Choose **From Git**, a saved repository, the Compose file's path and, optionally, a **configuration directory** holding `groups/*.env` and `devices/*.env`: per-group and per-device configuration managed in Git. **Review changes** reads the branch head; **Deploy changes** deploys the commit that was reviewed.
+Choose **From Git**, a saved repository, the Compose file's path and, optionally, a **configuration directory** holding `groups/*.env` and `devices/*.env`: per-group and per-device configuration managed in Git. **Review Changes** reads the branch head; **Deploy Changes** deploys the commit that was reviewed.
 
 **Reconcile automatically** checks the branch and every target every 5 minutes. When the branch moved, or a target's saved stack no longer matches what the deployment rendered for it, the changed environments are deployed again. A deployment with executions still queued or running is left until they finish.
 
@@ -53,7 +53,7 @@ For reviewed, declarative changes, [Resource syncs](GITOPS.md) also target group
 
 ## Edge jobs
 
-An Edge job runs a shell script on every Docker server of its groups plus servers chosen individually, on demand (**Run now**) or on a schedule (a five-field cron expression, or `@daily`, in a time zone). Each server's run is an execution with its own output and exit status; the job keeps the 50 latest runs. **Cancel unfinished** cancels a run's executions that have not finished.
+An Edge job runs a shell script on every Docker server of its groups plus servers chosen individually, on demand (**Run Now**) or on a schedule (a five-field cron expression, or `@daily`, in a time zone). Each server's run is an execution with its own output and exit status; the job keeps the 50 latest runs. **Cancel Unfinished** cancels a run's executions that have not finished.
 
 - By default the script runs with `sh -c` in a short-lived container of the job's image (`alpine:3.22` unless changed), pulled when the server lacks it. `WMI_EDGE_JOB` and `WMI_EDGE_RUN` are set.
 - **Run on the host** runs it as root in the host: the container is privileged, shares the host's PID and network namespaces and runs the script with `chroot` in the host's root filesystem. Use it for host maintenance; it has the host's full authority.
@@ -78,7 +78,7 @@ A policy applies rules to every environment in its groups. Several policies cove
 
 Host Compose files read on the server cannot be checked before the deploy.
 
-**Check now** (and a check every 5 minutes) evaluates the saved stacks of the groups' Docker environments and the Deployments, StatefulSets, DaemonSets, CronJobs and Services of their Kubernetes clusters (outside `kube-*` namespaces), and compares every fleet deployment with what is saved on its targets: **changed** (edited outside the deployment), **missing** (removed since it was deployed) or **pending** (never deployed there). **Remediate drift** deploys the expected definitions again; **Remediate drift automatically** does it on every check. Rule findings need a change to the definition and are never "remediated" by redeploying it. **Test the rules** checks a pasted Compose file or manifest against draft rules.
+**Check Now** (and a check every 5 minutes) evaluates the saved stacks of the groups' Docker environments and the Deployments, StatefulSets, DaemonSets, CronJobs and Services of their Kubernetes clusters (outside `kube-*` namespaces), and compares every fleet deployment with what is saved on its targets: **changed** (edited outside the deployment), **missing** (removed since it was deployed) or **pending** (never deployed there). **Remediate Drift** deploys the expected definitions again; **Remediate drift automatically** does it on every check. Rule findings need a change to the definition and are never "remediated" by redeploying it. **Test the Rules** checks a pasted Compose file or manifest against draft rules.
 
 ## Registry access by group
 

@@ -11,18 +11,21 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 324 | 0 |
+| Infrastructure | 333 | 0 |
 | Automation | 264 | 69 |
-| Git, GitOps and integrations | 113 | 0 |
+| Git, GitOps and integrations | 120 | 0 |
 | Backup & recovery | 89 | 0 |
-| Security & access | 94 | 0 |
+| Security & access | 102 | 0 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 23 | 0 |
-| **Total** | **956** | **70** |
+| Dashboard | 3 | 0 |
+| Incidents | 3 | 0 |
+| Observe | 4 | 0 |
+| Platform | 27 | 0 |
+| **Total** | **994** | **70** |
 
-Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 75 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -153,6 +156,9 @@ Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0048 — Import/manage existing Compose projects by matching project name.
 - [x] WMI-0351 — Upload Compose definitions.
 - [x] WMI-0357 — Start/stop services.
+- [x] WMI-1285 — Git Stacks: a saved Git repository as a Compose Stack's source, with a branch or pinned commit, a run directory, 1–8 Compose files, reclone, an environment written to the env file and additional env files, and deploy steps (pre pull, pre build, destroy before deploy); files reach agents (`-projects`) or Core's local engine.
+- [x] WMI-1286 — Git Stack updates: auto update on new images (changed services or the full Stack, with ignored services), Git polling with optional automatic deploys, and per-Stack deploy and refresh webhooks with deduplicated deliveries.
+- [x] WMI-1287 — **Convert to Git Stack** for Git repository deployments, adopting a saved Stack of the same project; Komodo imports create Git Stacks for Komodo's Git stacks.
 
 #### Images
 
@@ -523,6 +529,22 @@ Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0451 — Management across managed-cloud and on-prem clusters: the platform detected from the nodes (EKS, AKS, GKE, Talos, k3s, RKE2, OpenShift), and cordoning, uncordoning and draining nodes through the Eviction API, respecting PodDisruptionBudgets, on any platform.
 - [x] WMI-0452 — EKS, AKS and GKE connected with the provider's credentials and short-lived tokens (presigned STS, Entra ID, Google OAuth from a service account JWT), the provider's cluster state, versions, upgrades and node pools, and control plane and node pool upgrades; real-provider acceptance stays in CONN-LIVE.
 - [x] WMI-0454 — Talos clusters provisioned through Sidero Omni: an Omni connection with a service account key, cluster templates from machine classes synced with omnictl, connection as a Kubernetes environment once Omni reports them ready, and deletion.
+
+#### Inventory, service map and hardware
+
+[Inventory](INVENTORY.md) · [design](design/service-map-inventory.md)
+
+- [x] WMI-1261 — One inventory of every asset, read from the modules that own them (servers, engines and clusters, containers, stacks and workloads, Proxmox guests, websites, backups, monitors, connection resources) and from plugins, with ownership, projects, criticality, stage and tags, and one record for a machine seen several times.
+- [x] WMI-1262 — Relationships discovered from existing data, manual edges, and suggested edges that wait for a person; the **Service Map** with a health overlay. Lists, the graph, history and export show only what the viewer may read.
+- [x] WMI-1263 — Hardware lifecycle and warranty on the **Hardware** page.
+- [x] WMI-1264 — Impact (blast radius) shown in the confirmations of disruptive actions, without replacing step-up or approvals.
+- [x] WMI-1265 — Change history per asset, export, an API, Backstage import, and assets and relations from plugins (plugin API 6).
+
+#### Infrastructure overview
+
+[Graphite evolution](design/graphite-evolution/IMPLEMENTATION.md)
+
+- [x] WMI-1266 — The Infrastructure workspace opens on an **Infrastructure Overview** (shown as **Overview**) with live CPU, memory and disk usage per Server against its warning and critical thresholds.
 
 ### Automation
 
@@ -1332,6 +1354,15 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0935 — SAML 2.0 sign-in through the maintained crewjam/saml library: signed or encrypted assertions validated for signature, issuer, audience, destination, InResponseTo and time conditions, one-time assertion IDs, no IdP-initiated sign-in, a same-site finish step binding the browser, metadata from a URL refreshed daily or on demand for certificate rotation with expiry warnings, and the shared provisioning, SCIM linking, mapping, enforcement and assurance policies; tested end to end against the library's identity provider.
 - [x] WMI-0940 — Identity-provider guests for apps: a provider policy turns new sign-ins into guest accounts (viewer, no password, untouched by role mappings and groups) limited to app traffic and their own account; apps admit guests from chosen providers and optionally groups, offer their sign-in buttons and return guests to the app; guests cannot use apps whose backends run as the viewer.
 
+#### Compliance and drift
+
+[Compliance](COMPLIANCE.md) · [design](design/compliance-drift.md)
+
+- [x] WMI-1267 — Compliance scans against benchmarks, with evidence per check, scores per server, stack, container, cluster and workspace, and mappings to frameworks.
+- [x] WMI-1268 — Policies checked before changes land, blocking or flagging them, with approvals recorded as time-limited waivers.
+- [x] WMI-1269 — Drift findings for changes made outside WeManageIt and for definitions that differ from what was deployed.
+- [x] WMI-1270 — Waivers with an owner and an expiry date, remediation through reviewed Procedures and Actions, `compliance` alerts that incident rules can pick up, and reports.
+
 ### Websites
 
 #### Websites
@@ -1402,7 +1433,52 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1258 — Consensus across Core and agents as the design's table (fresh within 2 × interval + 30 s from online agents; Core's path failing raises an `uptime_path` warning once per outage; downs name the agreeing vantage points or say they were not verified; agents-only monitors go unknown without answers), on-demand verification waiting up to 15 seconds when Core's retries are used up, Core's canaries (gateway, 1.1.1.1:53, 9.9.9.9:53 and the public URL by default, configurable) and degraded mode (most canaries failing, or 30 % of checks, at least 5, failing in a minute while agents see up; Core-only downs held back, one `uptime_core` alert, two clean minutes to leave), and 1–3 watcher agents with plain-HTTPS Alerters that send directly when Core is unreachable for 3 minutes, staggered 2 minutes per priority after trying the other watchers' Core addresses, again every 6 hours and once on recovery.
 - [x] WMI-1259 — Import from Uptime Kuma under Status → Uptime import (administrators): a 1.x backup file, a live connection to Kuma 1.x or 2.x (Engine.IO 4 / Socket.IO over a WebSocket with time limits, sign-in with a 2FA code, credentials used once; 2.x on SQLite read this way) or Kuma 2.x's MariaDB read-only; what is read is kept sealed. A plan maps monitors with every setting (JSONPath converted to JSONata, push tokens kept, Docker hosts mapped to environments), notifications to native Alerter kinds, template presets or Apprise, tags, proxies, maintenance, and status pages with groups, CSS, footer, the pinned incident and pending domains; each item is new, already here or needs attention with the reason, and is created, updated or skipped as chosen. Applying is an `uptime.import` execution with a result per item, optional history into checks and statistics, and monitors created paused if chosen; applying again skips what exists. `GET /api/uptime/export` writes a Kuma 1.x backup of monitors, Alerters, tags, proxies and Docker hosts, secrets only on request.
 
+### Dashboard
+
+#### Dashboards
+
+[Dashboards](DASHBOARDS.md) · [design](design/dashboard-workspace.md)
+
+- [x] WMI-1274 — Customizable dashboards per person: several dashboards, a grid with drag, resize and a keyboard path, **Manage Dashboards**, dashboard settings, variables and versions.
+- [x] WMI-1275 — Widgets for every module and for plugins, read as the viewer, with one batched request per dashboard instead of one per widget.
+- [x] WMI-1276 — Sharing with people and teams, JSON import and export, templates, and import of Grafana dashboards (including from Grafana.com by ID).
+
+### Incidents
+
+#### Incidents and on-call
+
+[Incidents and on-call](INCIDENTS.md) · [design](design/incidents-oncall.md)
+
+- [x] WMI-1277 — Incidents that group alerts, uptime monitors, compliance findings and inbound integrations through incident rules, with states, owners and a timeline; an incident is never visible to someone who could not see its signals unless they were paged for it.
+- [x] WMI-1278 — On-call schedules, escalation policies and paging through Alerters, with acknowledgement links that grant one narrow action, **My On-Call**, and escalation that runs once across HA replicas.
+- [x] WMI-1279 — Post-incident reviews, incident reports and automated responders that wait for an approval.
+
+### Observe
+
+#### Observe workspace
+
+[Observability](OBSERVABILITY.md) · [design](design/observability-workspace.md)
+
+- [x] WMI-1280 — **Explore**, **Metrics Browser**, **Logs Browser** and **Traces** over WeManageIt's own telemetry and external data sources, with the viewer's reach injected into every query.
+- [x] WMI-1281 — **Data Sources** for external systems (PromQL, LogQL, SQL, InfluxQL, Lucene, CloudWatch, Zabbix, JSON and TraceQL query languages), reached through the SSRF guard with sealed credentials; plugin connections as data sources.
+- [x] WMI-1282 — **Alert Rules** that raise and resolve ordinary WeManageIt alerts, **Silences** and **SLOs**.
+- [x] WMI-1283 — **Ingestion**, **Telemetry Storage** (Postgres by default, or VictoriaMetrics, VictoriaLogs and Jaeger run by Core), **Correlations**, **Snapshots**, and Grafana-style panels as dashboard widgets.
+
 ### Platform
+
+#### Search
+
+[Search](SEARCH.md) · [design](design/search.md)
+
+- [x] WMI-1271 — Search everything: the Ctrl+K palette and the **Search** page find every resource kind, pages, commands, settings and docs, with the caller's scope applied before ranking, counts and facets.
+- [x] WMI-1272 — A query language, saved searches, and search over service and container logs, execution output, the audit log and alert and incident history, with a live tail; sealed text is matched through a keyed blind index and never stored in plaintext.
+- [x] WMI-1273 — Search administration (rebuilding the derived index) and searchable types from plugins.
+
+#### Add-ons
+
+[Add-ons](ADDONS.md)
+
+- [x] WMI-1284 — Core add-ons that Core installs and manages: VictoriaMetrics, VictoriaLogs, VictoriaTraces, Jaeger, ntfy, Garage, PgBouncer, guacd, Ollama, the CrowdSec Traefik bouncer and Meilisearch, each with its integration state.
 
 #### Documentation
 

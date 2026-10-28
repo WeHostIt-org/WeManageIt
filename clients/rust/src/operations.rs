@@ -2664,7 +2664,7 @@ impl Client {
 
     /// List what plugins add outside their pages.
     ///
-    /// Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
+    /// Container panels, Identity & Access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
     ///
     /// `GET /api/plugins/contributions` · requires any role.
     pub async fn list_what_plugins_add_outside_their_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -2758,7 +2758,7 @@ impl Client {
         self.call("GET", &crate::path("/api/plugins/{id}/events", &[("id", id)]), query, None).await
     }
 
-    /// Draw a plugin's Identity & access tab.
+    /// Draw a plugin's Identity & Access tab.
     ///
     /// Runs the tab's view handler for the chosen connection; the result holds blocks.
     ///
@@ -3208,7 +3208,7 @@ impl Client {
         self.call("GET", "/api/monitoring", query, None).await
     }
 
-    /// Read the Infrastructure overview.
+    /// Read the Infrastructure Overview.
     ///
     /// Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
     ///
@@ -3266,9 +3266,31 @@ impl Client {
 
     /// List managed servers.
     ///
+    /// trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.
+    ///
     /// `GET /api/agents` · requires any role.
     pub async fn list_managed_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/agents", query, None).await
+    }
+
+    /// Read Agent Trust.
+    ///
+    /// Which authorities Core tells agents to trust for its certificate (mode: empty, pinned, both or public), what each server's agent reports, trust problems, and whether Core's public address is publicly trusted (checked at most hourly), with a warning when agents that pin Core's authority would refuse it.
+    ///
+    /// `GET /api/agents/trust` · requires administrator.
+    pub async fn read_agent_trust(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agents/trust", query, None).await
+    }
+
+    /// Set Agent Trust.
+    ///
+    /// Sets the mode Core sends agents in its trust answer: both before moving Core to a publicly trusted certificate, public after, pinned for Core's own authority only, or empty to send nothing. Agents take it at start and hourly, only when Core's current certificate verifies under it. Needs a recent sign-in (step-up). Audited (agents.trust).
+    ///
+    /// `PUT /api/agents/trust` · requires administrator.
+    ///
+    /// Body schema: `AgentTrustInput` in the OpenAPI contract.
+    pub async fn set_agent_trust<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/agents/trust", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Update server name and tags.
@@ -3412,9 +3434,38 @@ impl Client {
         self.call("POST", &crate::path("/api/stacks/{id}/webhook/secret", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read every stack's state.
+    ///
+    /// For the list's filters: state is running, partial, stopped or unknown (the server did not answer within a few seconds, or may not be read), counted without ignored services, with the latest finished deploy (succeeded or failed). Lists each server's containers once.
+    ///
+    /// `GET /api/stacks/status` · requires administrator.
+    pub async fn read_every_stack_s_state(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/stacks/status", query, None).await
+    }
+
+    /// Adopt Git Stacks' running directories.
+    ///
+    /// For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+    ///
+    /// `POST /api/stacks/working-directories` · requires administrator.
+    ///
+    /// Body schema: `AdoptDirectoriesInput` in the OpenAPI contract.
+    pub async fn adopt_git_stacks_running_directories<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/stacks/working-directories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Git Stack's commits and files.
+    ///
+    /// The commit deployed and the branch's latest (subject, author, time, a link on the Git host), how many commits behind the Stack is (unknown beyond 500 or off the branch), who deployed it and when, and its Compose and repository env files at both commits. Core fetches them with the repository's account and reuses them for a minute; fresh=true fetches again and records the latest commit. Env values are masked; reveal=true shows them to administrators (not through a permission) when Settings allow, and is audited. deployments are the last 10 deploy records, newest first; the newest carries its Compose files, env keys and the configuration docker compose config rendered on the Server before up, with values masked.
+    ///
+    /// `GET /api/stacks/{id}/git` · requires administrator.
+    pub async fn read_git_stack_s_commits_and_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/git", &[("id", id)]), query, None).await
+    }
+
     /// Read stack services and health.
     ///
-    /// Observed containers only; ignored services do not affect aggregate health.
+    /// Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.
     ///
     /// `GET /api/stacks/{id}/services` · requires administrator.
     pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -5703,7 +5754,7 @@ impl Client {
 
     /// Change a status page domain.
     ///
-    /// tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.
+    /// tls acme, internal or proxy. Base domain names take their mode from the Status Settings page. domain is the domain's ID or name.
     ///
     /// `PUT /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
     ///
@@ -6278,7 +6329,7 @@ impl Client {
 
     /// Run an Action.
     ///
-    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
     ///
     /// `POST /api/actions/{id}/run` · requires administrator.
     ///
@@ -6469,7 +6520,7 @@ impl Client {
 
     /// Create a connection resource.
     ///
-    /// Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+    /// Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared Configuration, for administrators only.
     ///
     /// `POST /api/connection-resources` · requires any role.
     ///
@@ -7250,7 +7301,7 @@ impl Client {
 
     /// Read dependency settings.
     ///
-    /// Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names.
+    /// Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared Configuration secret names.
     ///
     /// `GET /api/action-dependencies/settings` · requires administrator.
     pub async fn read_dependency_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -7672,7 +7723,7 @@ impl Client {
 
     /// List Edge job runs.
     ///
-    /// The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+    /// The 50 latest runs, newest first, each with its servers' execution states; output is in Executions.
     ///
     /// `GET /api/fleets/edge-jobs/{id}/runs` · requires any role.
     pub async fn list_edge_job_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -8801,7 +8852,7 @@ impl Client {
 
     /// Upgrade agents in place.
     ///
-    /// Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+    /// Agents on the :latest image, and agents that run as the systemd service (upgrade.method native), one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, or sends the binary the signed release names, which the agent checks against the release key it carries and swaps with a helper that rolls back if the new agent does not reach Core within 5 minutes; then waits for it to reconnect with the new version, and stops at the first that does not upgrade (rolled-back when the previous version runs again). 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
     ///
     /// `POST /api/versions/upgrade/agents` · requires administrator.
     ///
@@ -10523,11 +10574,33 @@ impl Client {
 
     /// List remediation plans.
     ///
-    /// Newest first, with their items and review.
+    /// Newest first (up to 500), with their items, review and lastRun (the latest run's status and times). Archived plans are left out; archived=true lists only them.
     ///
     /// `GET /api/vulnerabilities/plans` · requires any role.
     pub async fn list_remediation_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/vulnerabilities/plans", query, None).await
+    }
+
+    /// Archive remediation plans.
+    ///
+    /// Archives up to 500 plans by ID: they leave the list, keep their runs, approvals and audit history, and are not changed, dry-run, approved or run until restored. Plans waiting in Approvals or with a run scheduled, queued or running are skipped, with the reason, and the rest are archived. Each plan is recorded in the audit log (vulnerability.plan.archive; refused for skipped plans). Also done by the policy's retention.planArchiveDays.
+    ///
+    /// `POST /api/vulnerabilities/plans/archive` · requires administrator.
+    ///
+    /// Body schema: `PlanSelection` in the OpenAPI contract.
+    pub async fn archive_remediation_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans/archive", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore archived remediation plans.
+    ///
+    /// Returns archived plans to the list with the status they had; plans not archived are skipped with the reason. Recorded in the audit log (vulnerability.plan.restore).
+    ///
+    /// `POST /api/vulnerabilities/plans/restore` · requires administrator.
+    ///
+    /// Body schema: `PlanSelection` in the OpenAPI contract.
+    pub async fn restore_archived_remediation_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans/restore", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Generate a remediation plan.
@@ -10570,6 +10643,26 @@ impl Client {
         self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/amendment", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Exclude steps of a remediation plan.
+    ///
+    /// Excludes the steps listed (from 0), or without steps every executable step on environmentId, for the Compose project project or the container container; those narrow a listed step to part of it. reason is required. Excluded steps, servers and containers never run and a run records them as excluded or manual, not failed. Excluding only shrinks the plan, so it keeps its review or approval (a waiting approval's description is updated). Audited as vulnerability.plan.exclude. Plans list automatic exclusions too: containers of Compose projects that are not saved Stacks (auto true), which give way to a substituted Procedure.
+    ///
+    /// `PUT /api/vulnerabilities/plans/{id}/exclusions` · requires administrator.
+    ///
+    /// Body schema: `ExcludeRequest` in the OpenAPI contract.
+    pub async fn exclude_steps_of_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/exclusions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Undo an exclusion.
+    ///
+    /// index is the exclusion's position in exclusions. The plan covers more than was approved, so it returns to draft and is reviewed or approved again, by another administrator with noSelfApproval. 409 for automatic exclusions, stale or automatic plans, and while a run of the plan is scheduled, queued or running.
+    ///
+    /// `DELETE /api/vulnerabilities/plans/{id}/exclusions/{index}` · requires administrator.
+    pub async fn undo_exclusion(&self, id: &str, index: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/plans/{id}/exclusions/{index}", &[("id", id), ("index", index)]), &[], None).await
+    }
+
     /// Dry-run a remediation plan.
     ///
     /// Queues a vulnerability.dryrun execution that checks every step without changing anything: whether it still matches what it was planned from, the maintenance window, the backup gate, that the registry still serves the checked image, the Compose and Git lines it would change, and for packages the package manager's simulation (removals flagged) and the services that would restart. The result is saved on the plan as dryRun.
@@ -10599,6 +10692,8 @@ impl Client {
     }
 
     /// Delete a remediation plan.
+    ///
+    /// Deletes an archived plan and its runs; 409 when the plan is not archived. Needs a step-up by default. The audit log keeps the plan's history (vulnerability.plan.delete, with its name and how many runs went). Also done by the policy's retention.planDeleteDays.
     ///
     /// `DELETE /api/vulnerabilities/plans/{id}` · requires administrator.
     pub async fn delete_remediation_plan(&self, id: &str) -> Result<Value> {

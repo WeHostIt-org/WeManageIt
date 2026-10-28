@@ -15,12 +15,12 @@
     "note": "Phones must reach it: publish it through your reverse proxy at the base URL."
   },
   "integration": {
-    "state": "partial",
-    "summary": "Alerts can send to ntfy today: add an ntfy Alerter pointing at this server. Acknowledge buttons on pages come with incidents and on-call.",
+    "state": "available",
+    "summary": "Alerts send to ntfy through an ntfy Alerter pointing at this server, and people add it as an on-call contact method under Incidents › My On-Call, where pages carry a one-tap Acknowledge button.",
     "design": "docs/design/incidents-oncall.md",
     "usedBy": [
       {"feature": "Alerts › Alerters: the ntfy kind sends alert notifications", "state": "available"},
-      {"feature": "Incidents and on-call: personal contact methods with an Acknowledge action", "state": "planned"}
+      {"feature": "Incidents › My On-Call: personal ntfy contact methods, with an Acknowledge button on each page", "state": "available"}
     ]
   },
   "connect": [

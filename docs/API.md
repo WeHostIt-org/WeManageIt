@@ -1,6 +1,8 @@
 # Management API
 
-JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. Public authentication routes are listed below; all other API routes require an active account. Bearer API keys can access resource routes but cannot manage identity/security. Logout is harmless without a session.
+JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. Public authentication routes are listed below; all other API routes require an active account. Bearer API keys can access resource routes but cannot manage identity/security. Logout is harmless without a session. The Access column gives the instance role a route needs; [groups and resource permissions](PERMISSIONS.md) can give people more on particular resources and, in resource mode, limit which resources others reach.
+
+This table covers the core routes. Every route, with its role, parameters and responses, is in the [OpenAPI contract](openapi.json); the sections below and [Other modules](#other-modules) point to each feature's own documentation.
 
 | Method and path | Access | Purpose |
 |---|---|---|
@@ -10,7 +12,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | POST /auth/logout | Session | Revoke current session |
 | GET /me | Any user | Current identity |
 | POST /me/password | Any user | Current password and new password; revokes all sessions |
-| GET, POST /users | Admin | List/create users |
+| GET, POST /users | Admin (browser session) | List/create users; creating needs a recent sign-in |
 | GET /environments | Any user | Environment metadata, never credentials |
 | POST /environments | Admin | Name, endpoint, tags, optional tls {ca, certificate, key} |
 | PUT, DELETE /environments/{id} | Admin | Edit/forget environment |
@@ -68,16 +70,16 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
-| GET, PUT /jobs/settings | Admin | concurrency (1–4), timeoutMinutes (1–120), paused |
+| GET, PUT /jobs/settings | Admin | concurrency (1–32), timeoutMinutes (1–1440), retentionDays and problemRetentionDays (0–3650; 0 keeps runs forever), coreTags, paused |
 | GET /settings | Any user | Workspace settings |
-| PUT /settings | Admin | instanceName, refreshSeconds (5–300), allowContainerRemoval |
-| GET /audit | Admin | Latest 200 recorded events |
+| PUT /settings | Admin | instanceName (up to 80 characters), refreshSeconds (5–300), allowContainerRemoval, logsRole and inspectRole (viewer, operator or admin), maskEnvironment |
+| GET /audit | Admin | Activity history, newest first: 200 per page (`limit` 1–500), `before` cursor and filters; see [AUDIT.md](AUDIT.md) |
 
 Container creation/replacement, Compose and image-pull responses are asynchronous: HTTP 202 means accepted, not completed. Poll the returned job at `/api/jobs/{id}`. Its state is pending, running, succeeded, failed, or cancelled. A failed job with interrupted=true requires review before retrying. Duplicate active jobs for the same resource return 409. Clients must not blindly retry a submission after a network failure; inspect execution history first.
 
 Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. See [Health probes](#health-probes).
 
-The complete management contract is [openapi.json](openapi.json), also served at authenticated `GET /api/openapi.json`. Open **API** in the app for interactive documentation and requests. `GET /api/ws` supports the `wmi.v1` resource RPC and job snapshot protocol. See [API integration](API-INTEGRATION.md) for bearer keys, examples, limits, proxy setup, contract maintenance and verification. The existing `/api` prefix is retained. Execution history, activity, the resource catalog (`GET /api/resources`) and containers (`GET /api/environments/{id}/containers/page`) are paged on the server; `GET /api/search` and `GET /api/summary` serve global search and the dashboard. See [RESOURCES.md](RESOURCES.md). Dedicated official SDKs are separate work.
+The complete management contract is [openapi.json](openapi.json), also served at authenticated `GET /api/openapi.json`. Open **Integrations → API** in the app for interactive documentation and requests. `GET /api/ws` supports the `wmi.v1` resource RPC and job snapshot protocol. See [API integration](API-INTEGRATION.md) for bearer keys, examples, limits, proxy setup, contract maintenance and verification. The existing `/api` prefix is retained. Execution history, activity, the resource catalog (`GET /api/resources`) and containers (`GET /api/environments/{id}/containers/page`) are paged on the server; `GET /api/search` and `GET /api/summary` serve global search and the dashboard. See [RESOURCES.md](RESOURCES.md) and [SEARCH.md](SEARCH.md). Official client libraries are described in [CLIENTS.md](CLIENTS.md).
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
 
@@ -91,7 +93,7 @@ Container input, revision/confirmation semantics, replacement recovery and suppo
 
 ## Client libraries
 
-The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are generated from this catalog by `go run ./cmd/clients`, and `TestClientsFresh` fails when they are stale. The Terraform provider and Ansible collection under `integrations/` use the API with API keys. See [CLIENTS.md](CLIENTS.md).
+The TypeScript (`clients/typescript`), Rust (`clients/rust`) and Python (`clients/python`) clients, and the `wmi` CLI's operation list, are generated from this catalog by `go run ./cmd/clients`, and `TestClientsFresh` fails when they are stale. The Terraform provider and Ansible collection under `integrations/` use the API with API keys. See [CLIENTS.md](CLIENTS.md).
 
 ## Automation workspaces
 
@@ -199,6 +201,28 @@ Administrator routes under `/api/gitops`: GET/POST `syncs`; PUT/DELETE `syncs/{i
 ## Git webhook triggers and Resource Sync
 
 The management catalog includes `/api/webhooks` and `/api/gitops` for administrators, including WebSocket requests. Webhook secrets are returned once on rotation; delivery history uses `before`/`nextCursor` pagination. Provider callbacks use `/hooks/automation/{id}` with provider authentication instead of session/API-key authentication. See [Git webhooks](WEBHOOKS.md).
+
+## Other modules
+
+These modules have their own documentation; their routes, roles and fields are in [openapi.json](openapi.json):
+
+| Prefix | Module |
+|---|---|
+| `/api/incidents`, `/api/oncall`, `/api/escalation-policies`, `/api/incident-rules`, `/api/incident-integrations`, `/api/incident-providers`, `/api/incident-assets`, `/api/me/contact-methods` | [Incidents and on-call](INCIDENTS.md) |
+| `/api/observe`; Prometheus- and Loki-compatible reads under `/api/prom/api/v1` and `/api/loki/loki/api/v1` | [Observe](OBSERVABILITY.md): queries, Explore history, alert rules, silences, SLOs, data sources, ingestion, telemetry storage, correlations, snapshots and Grafana migration |
+| `/api/dashboards`, `/api/dashboard-folders`, `/api/dashboard-library-panels`, `/api/dashboard-import` | [Dashboards](DASHBOARDS.md) |
+| `/api/infrastructure/overview`, `/api/monitoring` | [Infrastructure Overview and Monitoring](MONITORING.md) |
+| `/api/inventory` | [Inventory, Service Map and Hardware](INVENTORY.md) |
+| `/api/compliance` | [Compliance and drift](COMPLIANCE.md) |
+| `/api/search`, `/api/attention` | [Search everything](SEARCH.md) and what needs attention |
+| `/api/iam` | [Groups, permissions and service accounts](PERMISSIONS.md) |
+| `/api/authentication`, `/api/auth` | [Authentication](AUTHENTICATION.md) |
+| `/api/addons` | [Core add-ons](ADDONS.md) |
+| `/api/plugins`, `/api/marketplace` | [Plugins](PLUGINS.md) |
+| `/api/fleets`, `/api/proxmox`, `/api/aci`, `/api/kubernetes` | [Fleets](FLEETS.md), [Proxmox](PROXMOX.md), [Azure containers](AZURE-CONTAINERS.md), [Kubernetes](KUBERNETES.md) |
+| `/api/websites`, `/api/templates` | [Websites](WEBSITES.md), [App templates](TEMPLATES.md) |
+| `/api/backup-repositories`, `/api/backup-snapshots`, `/api/backup-recovery`, `/api/backup-restores` and other `/api/backup-*` | [Backup administration](BACKUP-ADMINISTRATION.md) |
+| `/api/mcp` | [MCP server](MCP.md) |
 
 ## Health probes
 

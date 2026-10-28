@@ -4,7 +4,7 @@ Core serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/a
 
 ## Connecting
 
-Create an API key (**Security → API keys**) for the client, ideally a dedicated administrator account, and configure an HTTP MCP server:
+Create an API key (**Security & Access → Security → API Keys**) for the client, ideally a dedicated administrator account, and configure an HTTP MCP server:
 
 ```json
 {

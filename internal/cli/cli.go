@@ -176,7 +176,7 @@ Instance configuration (YAML; see docs/CONFIGURATION.md):
 
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
-  admin promote <username>    Make a user an active administrator
+  admin promote <username>    Make a user an active super administrator
   admin database backup [--dir DIR] [--keep N] [--out FILE|-]
   admin database restore <FILE> | --latest [--dir DIR] [--yes]
                               Replace every table; refuses while Core is running

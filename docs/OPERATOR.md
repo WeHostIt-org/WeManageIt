@@ -23,7 +23,7 @@ spec:
 ```
 
 - `spec.config` is the `spec` of an instance configuration document: `general`, `executions`, `serviceLogs`, `monitoring` and `workerGroups`. Sections left out are not managed. `prune: true` deletes worker groups it does not list.
-- `spec.core.apiKeySecretRef` names a Secret in the resource's namespace. It holds an **administrator API key** (create one under **Security → API keys** with the administrator role). `caSecretRef` names Core's certificate authority when Core serves a certificate from its own authority (**Settings → HTTPS**).
+- `spec.core.apiKeySecretRef` names a Secret in the resource's namespace. It holds an **administrator API key** (create one under **Security & Access → Security → API Keys** with the administrator role). `caSecretRef` names Core's certificate authority when Core serves a certificate from its own authority (**Settings → HTTPS Certificate**).
 - `kubectl get wemanageits` shows each resource's Core, whether it applied, and the outcome ("applied 3 changes", "Core already matches the configuration", or why it failed). The full outcome is in `status.conditions` (type `Applied`), along with `status.observedGeneration` and `status.lastApplied`.
 
 ## Install

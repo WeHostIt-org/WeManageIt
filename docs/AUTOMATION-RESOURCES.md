@@ -2,7 +2,7 @@
 
 A **connection resource** is a named, typed connection of an [automation workspace](WORKSPACES.md): a database, a bucket, an API or any system your Actions, Flows and apps talk to. Scripts name the resource instead of carrying its address and credentials, so a credential lives in one place and changes in one place.
 
-Open **Resources** in the Automation sidebar, under **Data & connections**.
+Open **Automation → Connections**: its **Resources** tab lists the workspace's resources, and **Types** their types.
 
 ## Resource types
 
@@ -25,7 +25,7 @@ Built-in types:
 | `redis` | host, port, user, password, database, tls |
 | `mongodb` | connectionString, database |
 
-Workspace developers and admins add their own types under **Resources → Types**, with a schema editor beside a preview of the form it produces. A type that resources still use cannot be deleted.
+Workspace developers and admins add their own types under **Connections → Types**, with a schema editor beside a preview of the form it produces. A type that resources still use cannot be deleted.
 
 ## Secrets
 
@@ -36,9 +36,9 @@ Workspace developers and admins add their own types under **Resources → Types*
 
 ## Workspace key
 
-Each workspace has its own encryption key for its resources' secrets. **Workspace settings → Encryption key** shows its fingerprint, when it was created and last rotated, and how many sealed values it protects; the key itself never leaves Core.
+Each workspace has its own encryption key for its resources' secrets. **Workspace Settings → Encryption Key** shows its fingerprint, when it was created and last rotated, and how many sealed values it protects; the key itself never leaves Core.
 
-- **Rotate key** (workspace admins) generates a new key, re-encrypts every sealed value of the workspace, in its resources and in its trash, in one transaction, and discards the old key. It is recorded in Activity as `workspace.key.rotate` with both fingerprints.
+- **Rotate Key** (workspace admins) generates a new key, re-encrypts every sealed value of the workspace, in its resources and in its trash, in one transaction, and discards the old key. It is recorded in Activity as `workspace.key.rotate` with both fingerprints.
 - Administrators may **import** a key instead: 64 hexadecimal characters, for example to match another installation.
 - A rotation names the key it replaces, so two people rotating at once cannot rotate twice by accident (the second gets 409). A resource saved at the very moment of a rotation is refused with "save again", never stored under the old key.
 - The key is read for every use, so a rotation applies at once on every Core replica.
@@ -50,15 +50,14 @@ A text field can hold a reference instead of a value:
 | Reference | Is |
 |---|---|
 | `$res:name` | Another resource of the workspace, as an object |
-| `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace under **Workspace settings → Shared values**, as for Action bindings. |
-
+| `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace (`PUT /api/workspaces/{id}/shared-values`; there is no page for it yet), as for Action bindings. |
 | `$secret:backend/key` | A secret in an [external secret backend](#external-secret-backends). Workspace members refer only to backends that serve their workspace. |
 
 References are followed when a run uses the resource, at most five deep, and a resource that refers back to itself is refused. A `$var:` reference is checked against the workspace's allowed values again at each run, unless the run's user is an administrator, so taking a value off the list stops resources from reaching it.
 
 ## External secret backends
 
-Secrets can stay in the secret manager you already run. Administrators add backends under **Integrations → Shared configuration → Secret backends**:
+Secrets can stay in the secret manager you already run. Administrators add backends under **Integrations → Shared Configuration → Secret Backends**:
 
 | Backend | Settings | Credentials (sealed on Core) | Key in `$secret:<backend>/<key>` |
 |---|---|---|---|
@@ -69,7 +68,7 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 - Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. The list is checked when a resource is saved and again at each run.
 - A value is fetched from the backend for each run that uses the resource. It is never stored, and it is hidden in the run's output.
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
-- **Test read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
+- **Test Read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
 - Credentials are never returned. Leaving them empty when editing keeps them.
 - Backends are read-only sources: WeManageIt never writes secrets into them.
 
@@ -80,7 +79,7 @@ Resources take their access from [workspace roles](WORKSPACES.md#who-can-do-what
 | | Viewers | Operators | Developers and workspace admins |
 |---|---|---|---|
 | See the resource and its non-secret fields | Yes | Yes | Yes |
-| Use it in runs, and **Test connection** | No | Yes | Yes |
+| Use it in runs, and **Test Connection** | No | Yes | Yes |
 | Create, edit and delete it | No | No | Yes |
 
 Sharing a folder or the resource with **run** gives use, and **write** gives edit. People outside the workspace get 404.
@@ -126,7 +125,7 @@ Database resources sign in with a password by default. Their **Authentication** 
 - A new token is made for each connection, and it is hidden in the run's output like the connection string.
 - Both identities need TLS. PostgreSQL connections use at least `require`, and MySQL connections turn TLS on and send the token as a cleartext password over it, as RDS and Azure expect.
 - The database user must be set up for the identity: `rds_iam` for RDS, or the Entra principal for Azure.
-- SQL Actions and **Test connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONNRES-LIVE`).
+- SQL Actions and **Test Connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONNRES-LIVE`).
 
 **Flows and apps.** Flow script and Action steps pass `$res:` strings through their inputs like any argument. App backends are Actions, so they resolve resources the same way.
 
@@ -145,7 +144,7 @@ Values shorter than four characters are not hidden. Encoded or transformed value
 
 ## Testing a connection
 
-**Test connection** connects to `postgresql`, `mysql` and `mssql` databases (a query or a ping), checks an `s3` bucket, and sends a request to an `http` API. It answers whether it worked and how long it took, never with the resource's values, and is recorded in Activity as `resource.test`.
+**Test Connection** connects to `postgresql`, `mysql` and `mssql` databases (a query or a ping), checks an `s3` bucket, and sends a request to an `http` API. It answers whether it worked and how long it took, never with the resource's values, and is recorded in Activity as `resource.test`.
 
 ## API
 

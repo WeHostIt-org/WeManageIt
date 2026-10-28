@@ -115,6 +115,9 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		Tags                                                      []string
 		Hours                                                     int
 		HostManagement, Backups, MachineBackups, Builds, Terminal bool
+		// OSUpdates allows package upgrades and restarts from remediation
+		// runs (-os-updates, with host management; systemd only).
+		OSUpdates bool
 		// Uptime runs uptime checks for Status (-uptime).
 		Uptime bool
 		// Kernel, Initrd and Squashfs are a live system's for the recovery
@@ -137,6 +140,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Method != "systemd" && in.Method != "docker" && in.Method != "recovery" {
 		platform.Error(w, 400, "Choose the systemd, docker or recovery install method")
+		return
+	}
+	if in.Method == "docker" && in.OSUpdates {
+		platform.Error(w, 400, "OS updates need the systemd service")
 		return
 	}
 	if in.Method == "docker" && in.Terminal {
@@ -233,7 +240,7 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--uptime", in.Uptime}} {
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--uptime", in.Uptime}} {
 			if f.on {
 				args = append(args, f.flag)
 			}

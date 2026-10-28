@@ -4,7 +4,9 @@
 import { useEffect, useState } from "react";
 import { Link2, CheckCircle2 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { Badge, ErrorBox, Modal } from "../../components/ui";
+import { Facts } from "../../components/workspace";
 import {
   active,
   memory,
@@ -43,7 +45,11 @@ export function JobDialog({
     [note, setNote] = useState(""),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [changed, setChanged] = useState(0);
+  // It polls for output while the execution runs, and reads it again at
+  // once whenever its state changes: queued, started, finished, re-run.
+  useLive([`job:${id}`, `api:/jobs/${id}`], () => setChanged((n) => n + 1));
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -76,7 +82,7 @@ export function JobDialog({
       live = false;
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, changed]);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     try {
@@ -117,224 +123,241 @@ export function JobDialog({
     });
   return (
     <Modal title="Execution Progress" onClose={onClose} wide>
-      <ErrorBox error={error} />
-      {!job ? (
-        <p>Loading execution…</p>
-      ) : (
-        <>
-          <div className="job-detail-heading">
-            <div>
-              <h3>{job.label}</h3>
-              <p className="muted">
-                {job.kind} · Started by {job.actor}
-                {job.tag ? " · tag " + job.tag : ""}
-                {job.priority ? " · priority " + job.priority : ""}
-                {job.remote ? " · on a remote worker" : ""}
-              </p>
+      <div className="job-dialog">
+        <ErrorBox error={error} />
+        {!job ? (
+          <p>Loading execution…</p>
+        ) : (
+          <>
+            <div className="job-detail-heading">
+              <div>
+                <h3>{job.label}</h3>
+                <p className="muted">
+                  {job.kind} · Started by {job.actor}
+                  {job.tag ? " · tag " + job.tag : ""}
+                  {job.priority ? " · priority " + job.priority : ""}
+                  {job.remote ? " · on a remote worker" : ""}
+                </p>
+              </div>
+              <Badge tone={tone(job)}>
+                {job.interrupted
+                  ? "Interrupted"
+                  : job.cancelRequested && job.state === "running"
+                    ? "Cancelling"
+                    : job.resolvedAt
+                      ? job.state + " · resolved"
+                      : job.state}
+              </Badge>
             </div>
-            <Badge tone={tone(job)}>
-              {job.interrupted
-                ? "Interrupted"
-                : job.cancelRequested && job.state === "running"
-                  ? "Cancelling"
-                  : job.resolvedAt
-                    ? job.state + " · resolved"
-                    : job.state}
-            </Badge>
-          </div>
-          <p className="notice">
-            You can close this window or leave the app. Accepted work continues
-            on the server. Find it again in Executions.
-          </p>
-          {job.interrupted && (
-            <ErrorBox error="The server stopped during this execution. It was not retried. Inspect the engine before submitting it again." />
-          )}
-          <div className="job-times">
-            <span>Queued: {new Date(job.createdAt).toLocaleString()}</span>
-            <span>
-              Started:{" "}
-              {job.startedAt
-                ? new Date(job.startedAt).toLocaleString()
-                : job.runAfter
-                  ? "Waiting until " +
-                    new Date(job.runAfter).toLocaleTimeString() +
-                    " (debounced)"
-                  : "Not started"}
-            </span>
-            <span>
-              Finished:{" "}
-              {job.finishedAt ? new Date(job.finishedAt).toLocaleString() : "—"}
-            </span>
-            <span>Duration: {duration(job)}</span>
-            <span>Peak memory: {memory(job.peakMemory)}</span>
-          </div>
-          {job.progress && (
-            <div className="job-progress" aria-label="Progress">
-              {job.progress.percent !== undefined && (
-                <progress max={100} value={job.progress.percent}>
-                  {job.progress.percent}%
-                </progress>
-              )}
-              <span>
-                {job.progress.percent !== undefined
-                  ? Math.round(job.progress.percent) + "% · "
-                  : ""}
-                {job.progress.message || "Progress reported"}
-              </span>
-            </div>
-          )}
-          <LogView
-            text={job.output ?? ""}
-            live={active(job)}
-            name={"execution-" + job.sequence}
-            placeholder={
-              job.state === "pending"
-                ? job.waiting
-                  ? "Not started: " + job.waiting.reason
-                  : "Waiting to start."
-                : job.state === "cancelled"
-                  ? "Cancelled before execution started."
-                  : "Waiting for output…"
-            }
-          />
-          {job.state === "pending" && job.waiting && (
-            <div className="form-actions" aria-label="Why it waits">
-              {job.waiting.code === "parent" && job.parentId && (
-                <button onClick={() => setChild(job.parentId!)}>
-                  View the Parent Execution
-                </button>
-              )}
-              {job.waiting.link && (
-                <a className="button" href={job.waiting.link} onClick={onClose}>
-                  {job.waiting.linkLabel || "Resolve"}
-                </a>
-              )}
-            </div>
-          )}
-          {job.scrubbed && (
-            <p className="muted small">
-              Its arguments, output and result were deleted after use.
+            <p className="notice">
+              You can close this window or leave the app. Accepted work
+              continues on the server. Find it again in Executions.
             </p>
-          )}
-          {details &&
-            (details.inputs !== undefined || details.result !== undefined) && (
-              <div className="job-structured">
-                {details.inputs !== undefined && (
-                  <section aria-label="Inputs">
-                    <h3>Inputs</h3>
-                    <pre className="log-output">
-                      {JSON.stringify(details.inputs, null, 2)}
-                    </pre>
-                  </section>
+            {job.interrupted && (
+              <ErrorBox error="The server stopped during this execution. It was not retried. Inspect the engine before submitting it again." />
+            )}
+            <Facts
+              className="job-times"
+              items={[
+                ["Queued", new Date(job.createdAt).toLocaleString()],
+                [
+                  "Started",
+                  job.startedAt
+                    ? new Date(job.startedAt).toLocaleString()
+                    : job.runAfter
+                      ? "Waiting until " +
+                        new Date(job.runAfter).toLocaleTimeString() +
+                        " (debounced)"
+                      : "Not started",
+                ],
+                [
+                  "Finished",
+                  job.finishedAt
+                    ? new Date(job.finishedAt).toLocaleString()
+                    : "—",
+                ],
+                ["Duration", duration(job)],
+                ["Peak memory", memory(job.peakMemory)],
+              ]}
+            />
+            {job.progress && (
+              <div className="job-progress" aria-label="Progress">
+                {job.progress.percent !== undefined && (
+                  <progress max={100} value={job.progress.percent}>
+                    {job.progress.percent}%
+                  </progress>
                 )}
-                {details.result !== undefined && details.result !== null && (
-                  <section aria-label="Result">
-                    <h3>Result</h3>
-                    <pre className="log-output">
-                      {JSON.stringify(details.result, null, 2)}
-                    </pre>
-                  </section>
-                )}
+                <span>
+                  {job.progress.percent !== undefined
+                    ? Math.round(job.progress.percent) + "% · "
+                    : ""}
+                  {job.progress.message || "Progress reported"}
+                </span>
               </div>
             )}
-          {children.length > 0 && (
-            <section
-              className="procedure-children"
-              aria-label="Procedure child executions"
-            >
-              <h3>Stage Executions</h3>
-              {children.map((c) => (
-                <div className="security-row" key={c.id}>
-                  <div>
-                    <strong>{c.label}</strong>
-                    <small>
-                      Stage {(c.stageIndex ?? 0) + 1} · {c.kind} · {c.state}
-                    </small>
-                  </div>
-                  <button onClick={() => setChild(c.id)}>View Operation</button>
-                </div>
-              ))}
-            </section>
-          )}
-          {(job.state === "failed" || job.state === "cancelled") && (
-            <section className="job-resolve" aria-label="Resolution">
-              {job.resolvedAt ? (
-                <p>
-                  <CheckCircle2 size={16} /> Resolved by {job.resolvedBy} on{" "}
-                  {new Date(job.resolvedAt).toLocaleString()}
-                  {job.resolution ? ": " + job.resolution : ""}{" "}
-                  <button
-                    className="text-button"
-                    disabled={busy}
-                    onClick={() => resolve(false)}
-                  >
-                    Reopen
-                  </button>
-                </p>
-              ) : (
-                <div className="inline-form">
-                  <input
-                    aria-label="Resolution note"
-                    placeholder="What was done (optional)"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                  />
-                  <button disabled={busy} onClick={() => resolve(true)}>
-                    Mark Resolved
-                  </button>
+            <LogView
+              text={job.output ?? ""}
+              live={active(job)}
+              name={"execution-" + job.sequence}
+              placeholder={
+                job.state === "pending"
+                  ? job.waiting
+                    ? "Not started: " + job.waiting.reason
+                    : "Waiting to start."
+                  : job.state === "cancelled"
+                    ? "Cancelled before execution started."
+                    : "Waiting for output…"
+              }
+            />
+            {job.state === "pending" &&
+              job.waiting &&
+              ((job.waiting.code === "parent" && job.parentId) ||
+                job.waiting.link) && (
+                <div className="form-actions" aria-label="Why it waits">
+                  {job.waiting.code === "parent" && job.parentId && (
+                    <button onClick={() => setChild(job.parentId!)}>
+                      View the Parent Execution
+                    </button>
+                  )}
+                  {job.waiting.link && (
+                    <a
+                      className="button"
+                      href={job.waiting.link}
+                      onClick={onClose}
+                    >
+                      {job.waiting.linkLabel || "Resolve"}
+                    </a>
+                  )}
                 </div>
               )}
-              <small className="muted">
-                Resolving keeps the run's outcome; it marks the failure as
-                handled.
-              </small>
-            </section>
-          )}
-          {!active(job) && (
-            <section className="job-links" aria-label="Sharing">
-              {shared ? (
-                <p>
-                  Anyone with this link can see the run for 24 hours:{" "}
-                  <input
-                    readOnly
-                    aria-label="Public link"
-                    value={shared}
-                    onFocus={(e) => e.target.select()}
-                  />
-                </p>
-              ) : links.length > 0 ? (
-                <p className="muted">
-                  Shared publicly by {links[0].createdBy} until{" "}
-                  {new Date(links[0].expiresAt).toLocaleString()}.
-                </p>
-              ) : null}
-              <div className="form-actions">
-                <button disabled={busy} onClick={share}>
-                  <Link2 size={16} />
-                  Share a Public Link
-                </button>
-                {(links.length > 0 || shared) && (
-                  <button disabled={busy} onClick={unshare}>
-                    Revoke Links
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-          {active(job) && (
-            <div className="form-actions">
-              <button
-                disabled={busy || job.cancelRequested}
-                onClick={() => setConfirm(true)}
+            {job.scrubbed && (
+              <p className="muted small">
+                Its arguments, output and result were deleted after use.
+              </p>
+            )}
+            {details &&
+              (details.inputs !== undefined ||
+                details.result !== undefined) && (
+                <div className="job-structured">
+                  {details.inputs !== undefined && (
+                    <section aria-label="Inputs">
+                      <h3>Inputs</h3>
+                      <pre className="log-output">
+                        {JSON.stringify(details.inputs, null, 2)}
+                      </pre>
+                    </section>
+                  )}
+                  {details.result !== undefined && details.result !== null && (
+                    <section aria-label="Result">
+                      <h3>Result</h3>
+                      <pre className="log-output">
+                        {JSON.stringify(details.result, null, 2)}
+                      </pre>
+                    </section>
+                  )}
+                </div>
+              )}
+            {children.length > 0 && (
+              <section
+                className="procedure-children"
+                aria-label="Procedure child executions"
               >
-                {job.cancelRequested
-                  ? "Cancellation Requested"
-                  : "Cancel Execution"}
-              </button>
-            </div>
-          )}
-        </>
-      )}
+                <h3>Stage Executions</h3>
+                {children.map((c) => (
+                  <div className="security-row" key={c.id}>
+                    <div>
+                      <strong>{c.label}</strong>
+                      <small>
+                        Stage {(c.stageIndex ?? 0) + 1} · {c.kind} · {c.state}
+                      </small>
+                    </div>
+                    <button onClick={() => setChild(c.id)}>
+                      View Operation
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+            {(job.state === "failed" || job.state === "cancelled") && (
+              <section className="job-resolve" aria-label="Resolution">
+                {job.resolvedAt ? (
+                  <p>
+                    <CheckCircle2 size={16} /> Resolved by {job.resolvedBy} on{" "}
+                    {new Date(job.resolvedAt).toLocaleString()}
+                    {job.resolution ? ": " + job.resolution : ""}{" "}
+                    <button
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() => resolve(false)}
+                    >
+                      Reopen
+                    </button>
+                  </p>
+                ) : (
+                  <div className="inline-form">
+                    <input
+                      aria-label="Resolution note"
+                      placeholder="What was done (optional)"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                    <button disabled={busy} onClick={() => resolve(true)}>
+                      Mark Resolved
+                    </button>
+                  </div>
+                )}
+                <small className="muted">
+                  Resolving keeps the run's outcome; it marks the failure as
+                  handled.
+                </small>
+              </section>
+            )}
+            {!active(job) && (
+              <section className="job-links" aria-label="Sharing">
+                {shared ? (
+                  <p>
+                    Anyone with this link can see the run for 24 hours:{" "}
+                    <input
+                      readOnly
+                      aria-label="Public link"
+                      value={shared}
+                      onFocus={(e) => e.target.select()}
+                    />
+                  </p>
+                ) : links.length > 0 ? (
+                  <p className="muted">
+                    Shared publicly by {links[0].createdBy} until{" "}
+                    {new Date(links[0].expiresAt).toLocaleString()}.
+                  </p>
+                ) : null}
+                <div className="form-actions">
+                  <button disabled={busy} onClick={share}>
+                    <Link2 size={16} />
+                    Share a Public Link
+                  </button>
+                  {(links.length > 0 || shared) && (
+                    <button disabled={busy} onClick={unshare}>
+                      Revoke Links
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+            {active(job) && (
+              <div className="form-actions">
+                <button
+                  disabled={busy || job.cancelRequested}
+                  onClick={() => setConfirm(true)}
+                >
+                  {job.cancelRequested
+                    ? "Cancellation Requested"
+                    : "Cancel Execution"}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
       {confirm && (
         <Modal title="Cancel This Execution?" onClose={() => setConfirm(false)}>
           <p>

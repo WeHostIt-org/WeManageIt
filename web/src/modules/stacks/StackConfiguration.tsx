@@ -65,12 +65,16 @@ export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
       filePaths: trimmed(c.git?.filePaths || []),
     };
     out.envFilePath = (c.envFilePath || "").trim();
+    out.workingDirectory = (c.workingDirectory || "")
+      .trim()
+      .replace(/\/+$/, "");
     out.additionalEnvFiles = (c.additionalEnvFiles || [])
       .map((f) => ({ ...f, path: f.path.trim() }))
       .filter((f) => f.path);
   } else {
     delete out.git;
     delete out.envFilePath;
+    delete out.workingDirectory;
     delete out.additionalEnvFiles;
     delete out.webhook;
     if (c.source !== "host") out.preBuild = false;
@@ -555,11 +559,66 @@ const general = [
 ] as const;
 const advanced = [
   ["stack-project", "Project Name"],
+  ["stack-workdir", "Working Directory"],
   ["stack-arguments", "Extra Args"],
   ["stack-health", "Ignore Services"],
   ["stack-registry", "Image Registry"],
   ["stack-steps", "Deploy Steps"],
 ] as const;
+
+// WorkingDirectory edits an adopted Git Stack's working directory and
+// offers the one its containers run from.
+function WorkingDirectory({
+  value,
+  onChange,
+  stack,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  stack?: Stack;
+}) {
+  const [running, setRunning] = useState("");
+  useEffect(() => {
+    if (!stack) return;
+    void api<{
+      services: { containers: { Labels: Record<string, string> }[] }[];
+    }>(`/stacks/${stack.id}/services`)
+      .then((r) =>
+        setRunning(
+          r.services
+            .flatMap((s) => s.containers)
+            .map((c) => c.Labels["com.docker.compose.project.working_dir"])
+            .find(Boolean) ?? "",
+        ),
+      )
+      .catch(() => setRunning(""));
+  }, [stack?.id]);
+  return (
+    <>
+      <Field
+        label="Working directory"
+        hint="An absolute path on the Server ending with the run directory, such as /etc/komodo/stacks/blog/deploy. The agent must allow it with WMI_STACK_DIRS."
+      >
+        <input
+          value={value}
+          spellCheck={false}
+          placeholder="/etc/komodo/stacks/blog"
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+      {running &&
+        running !== value &&
+        !running.includes("/wemanageit-agent/projects/") && (
+          <p className="notice">
+            Its containers run from <code>{running}</code>.{" "}
+            <button type="button" onClick={() => onChange(running)}>
+              Use This Directory
+            </button>
+          </p>
+        )}
+    </>
+  );
+}
 
 // StackSettings lays a Stack's settings out in General and Advanced
 // sections with an index; server holds the name and Server fields, editor
@@ -597,7 +656,7 @@ export function StackSettings({
   const repository = repositories.find((r) => r.id === g.repositoryId);
   const hidden = new Set<string>([
     ...(stack ? [] : ["stack-updates", "stack-polling"]),
-    ...(git ? [] : ["stack-polling", "stack-webhooks"]),
+    ...(git ? [] : ["stack-polling", "stack-webhooks", "stack-workdir"]),
   ]);
   const jump = (id: string) =>
     document
@@ -1090,6 +1149,21 @@ export function StackSettings({
             >
               {project}
             </SettingRow>
+            {git && (
+              <SettingRow
+                id="stack-workdir"
+                title="Working Directory"
+                description="For a Stack adopted from another tool, the directory on the Server its containers already run from, so relative bind mounts such as ./data keep their data. Deploys write the repository's files there and keep every file it does not track. Empty uses the projects directory."
+              >
+                <WorkingDirectory
+                  value={value.workingDirectory || ""}
+                  onChange={(workingDirectory) =>
+                    onChange({ ...value, workingDirectory })
+                  }
+                  stack={stack}
+                />
+              </SettingRow>
+            )}
             <SettingRow
               id="stack-arguments"
               title="Extra Args"

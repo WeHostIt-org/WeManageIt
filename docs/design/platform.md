@@ -1,5 +1,7 @@
 # Platform: deployment, hosting and observability
 
+> **Status:** Built (v1.19.0; the `platform/*` branches merged through !190). User docs: [Deploying Core](../DEPLOYMENT.md), [Native installation](../NATIVE.md), [High availability](../HIGH-AVAILABILITY.md), [Configuration as code](../CONFIGURATION.md), [Kubernetes operator](../OPERATOR.md), [Prometheus metrics](../METRICS.md), [Tracing and OpenTelemetry](../TRACING.md), [Workers](../WORKERS.md).
+
 Status: in progress on `platform/master`. Each feature lands through its own merge request into that branch; the master merge request into `main` lists them.
 
 This note covers the two remaining Platform sections of the [feature checklist](../FEATURE-CHECKLIST.md#platform): **Deployment and hosting** and **Observability**. Requirements come from Windmill's self-hosting, infrastructure-as-code, high-availability, OpenTelemetry, error-handling and critical-alert documentation. As everywhere in WeManageIt, a product name says where a requirement came from, not that WeManageIt is compatible with it.

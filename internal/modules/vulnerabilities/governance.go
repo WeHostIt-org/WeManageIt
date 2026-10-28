@@ -144,6 +144,11 @@ type Retention struct {
 	DraftDays     int `json:"draftDays"`
 	BackupRunDays int `json:"backupRunDays"`
 	ReportDays    int `json:"reportDays"`
+	// PlanArchiveDays archives remediation plans with nothing happening
+	// for that long; PlanDeleteDays deletes plans archived that long,
+	// with their runs. 0 never does.
+	PlanArchiveDays int `json:"planArchiveDays"`
+	PlanDeleteDays  int `json:"planDeleteDays"`
 }
 
 const (
@@ -249,7 +254,8 @@ func (g Governance) validate() error {
 			return errors.New("Invalid access list")
 		}
 	}
-	for _, days := range []int{g.Retention.ResolvedDays, g.Retention.ScanDays, g.Retention.DecisionDays, g.Retention.RunDays, g.Retention.DraftDays, g.Retention.BackupRunDays, g.Retention.ReportDays} {
+	for _, days := range []int{g.Retention.ResolvedDays, g.Retention.ScanDays, g.Retention.DecisionDays, g.Retention.RunDays, g.Retention.DraftDays, g.Retention.BackupRunDays, g.Retention.ReportDays,
+		g.Retention.PlanArchiveDays, g.Retention.PlanDeleteDays} {
 		if days < 0 || days > 36500 {
 			return errors.New("Keep records for 0 (forever) to 36500 days")
 		}

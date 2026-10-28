@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Play, Plus, Save, ShieldAlert, Square, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import {
   ExecutionState,
@@ -66,6 +67,16 @@ export default function EdgeJobs({
     const t = setTimeout(() => void loadRuns(j.id), 3000);
     return () => clearTimeout(t);
   }, [runs, j?.id]);
+  useLive(
+    j
+      ? [
+          `api:/fleets/edge-jobs/${j.id}`,
+          "api:/fleets/edge-runs",
+          ...(job ? [`job:${job}`] : []),
+        ]
+      : [],
+    () => j && loadRuns(j.id),
+  );
   async function run() {
     if (!j) return;
     setBusy(true);

@@ -788,7 +788,7 @@ export function AddToDashboard({
       ) : !list ? (
         <p role="status">Loading dashboards…</p>
       ) : list.length === 0 ? (
-        <p>You have no dashboards yet. Create one under Dashboard → Manage dashboards first.</p>
+        <p>You have no dashboards yet. Create one under Dashboard → Manage Dashboards first.</p>
       ) : (
         <form
           onSubmit={(e) => {

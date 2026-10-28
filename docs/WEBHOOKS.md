@@ -1,28 +1,29 @@
 # Git webhooks and continuous deployment
 
-Administrators can connect authenticated GitHub, GitLab, Gitea and Forgejo push events to queued operations from **Git webhooks**. Each trigger has one saved source repository, its configured branch, one action, an enabled state, an owner and its own encrypted secret. Multiple triggers can use the same repository.
+Administrators can connect authenticated GitHub, GitLab, Gitea and Forgejo push events to queued operations from **Integrations → Git Webhooks**. Each trigger has one saved source repository, its configured branch, one action, an enabled state, an owner and its own encrypted secret. Multiple triggers can use the same repository.
 
 | Action | Behavior |
 | --- | --- |
 | Fetch repository | Fetch an isolated snapshot at the push's exact commit and update the saved snapshot. Both initial fetch and later refresh use this operation; there is no persistent host checkout. |
 | Deploy repository Compose | Fetch the pushed commit and deploy the source repository's single Compose file to its configured environment/project. |
-| Refresh saved stack | Replace an editor stack's base Compose definition from the pushed commit, preserving overrides, environment settings and bindings. The environment/project must match the source repository. Does not deploy. Host-file stacks are excluded. |
-| Refresh Resource Sync plan | Plan against the pushed commit of the sync's source repository. Additional source repositories retain their configured refs. Does not apply. |
-| Apply reviewed Resource Sync plan | Apply only the saved, administrator-approved plan digest for the exact incoming commit. Existing drift/ownership checks still apply. Review a newer plan and update the trigger before it can apply that plan. |
+| Deploy Git Stack | Deploy a [Git Stack](STACKS.md#git-stacks) that deploys from this repository, at the pushed commit, through the Stack's own pipeline (run directory, Compose files, environment and deploy steps). |
+| Refresh saved Stack | Replace an editor stack's base Compose definition from the pushed commit, preserving overrides, environment settings and bindings. The environment/project must match the source repository. Does not deploy. Host-file stacks are excluded. |
+| Refresh resource sync plan | Plan against the pushed commit of the sync's source repository. Additional source repositories retain their configured refs. Does not apply. |
+| Apply reviewed resource sync plan | Apply only the saved, administrator-approved plan digest for the exact incoming commit. Existing drift/ownership checks still apply. Review a newer plan and update the trigger before it can apply that plan. |
 | Build image | Build the pushed commit with a saved [image build](BUILDS.md) of this repository. A push arriving while an earlier build from the same build is queued or running cancels it, so only the newest commit finishes. |
 | Pull checkout | Pull the pushed commit into a [checkout](CHECKOUTS.md) of this repository and run its scripts. On a [Builder](BUILDERS.md) with a saved command, clone afresh on a server the Builder chooses and run that command. |
 | Run Flow | Run the saved [Flow](FLOWS.md) with its inputs' defaults, as one execution with its steps as child executions. |
 | Run Procedure | Submit the existing Procedure with its normal immutable target snapshots, ordered stages and cancellation behavior. Its Git steps retain their configured refs; the incoming SHA is not injected into those steps. |
 
-Image Builds, Repo build scripts and scripting Actions depend on unimplemented modules and remain in the feature backlog. This module does not provide periodic polling, automatic drift reconciliation or automatic retries.
+Repository build scripts and running an Action directly from a push are not available; run a Flow or Procedure that calls the Action instead. Polling and drift reconciliation are provided by [GitOps automation](GITOPS-AUTOMATION.md), not by triggers, and deliveries are never retried automatically.
 
 ## Provider setup
 
-1. Save an unpinned source in **Git repositories**, with an explicit branch. Configure Compose/environment/project if deploying or refreshing a stack.
-2. Create a trigger in **Git webhooks**. For reviewed apply, inspect the current plan in **Resource syncs**, then approve that exact plan in the trigger editor.
-3. Select **Set up**, then **Generate secret**. Copy the URL and secret; the secret is displayed only once. Use the externally reachable HTTPS URL if the current browser origin is an internal address.
+1. Save an unpinned source in **Integrations → Git Repositories**, with an explicit branch. Configure Compose/environment/project if deploying or refreshing a stack.
+2. Create a trigger in **Git Webhooks**. For reviewed apply, inspect the current plan in **Automation → Resource Syncs**, then approve that exact plan in the trigger editor.
+3. Select **Set Up**, then **Generate Secret**. Copy the URL and secret; the secret is displayed only once. Use the externally reachable HTTPS URL if the current browser origin is an internal address.
 4. In the provider, create a webhook for push events only, JSON content, with TLS verification enabled. Set the Secret (GitHub/Gitea/Forgejo) or Secret token (GitLab). The endpoint is `POST /hooks/automation/{trigger-id}`.
-5. Push to the configured branch. Inspect **Deliveries**, then **View execution** for actual completion. HTTP 202 with a job means accepted, not successfully deployed.
+5. Push to the configured branch. Inspect **Deliveries**, then **View Execution** for actual completion. HTTP 202 with a job means accepted, not successfully deployed.
 
 **Change windows:** when [GitOps automation](GITOPS-AUTOMATION.md) for the target has change windows, deploy (`git.deploy`) and Resource Sync apply deliveries outside a window are recorded as **deferred** (HTTP 202 `{"status":"deferred"}`) and nothing is queued. The automation applies the branch head when the next window opens. A redelivery inside a window is processed normally.
 
@@ -52,9 +53,7 @@ Saving a trigger transfers ownership to the saving administrator. Disabling or r
 
 Admin-only session/API-key endpoints: `GET/POST /api/webhooks`, `PUT/DELETE /api/webhooks/{id}`, `POST /api/webhooks/{id}/secret`, and `GET /api/webhooks/{id}/deliveries?before=<sequence>`. Mutations require `X-WMI-Request: 1`; update/delete/rotate require the current version. See [OpenAPI](openapi.json) and the API explorer. These management endpoints also work through the existing WebSocket request transport.
 
-Existing `/hooks/git/{id}` and Procedure webhook endpoints retain their behavior and secrets. Configure only the desired endpoints at the provider to avoid intentional duplicate automation across independent triggers.
-
-The branch also restores merged server/navigation/dependency wiring and reconciles a migration-number collision: jobs version 2 had represented either Procedure parent columns or GitOps leases. Version 3 ensures both shapes exist without deleting data, with upgrade tests for both histories.
+Existing `/hooks/git/{id}` and Procedure webhook endpoints retain their behavior and secrets. A Git Stack also has its own endpoints, `/hooks/stack/{id}/deploy` and `/hooks/stack/{id}/refresh` (see [Git Stacks](STACKS.md#updates-polling-and-webhooks)). Configure only the desired endpoints at the provider to avoid intentional duplicate automation across independent triggers.
 
 ## Verification
 

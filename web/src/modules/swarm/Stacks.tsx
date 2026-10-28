@@ -12,6 +12,7 @@ import {
   Tabs,
   type Crumb,
 } from "../../components/workspace";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import { Confirm, ServicesTab, TaskTable, type Access } from "./Services";
 import { lines, pairs } from "./types";
@@ -218,6 +219,10 @@ export function StackPage({
   useEffect(() => {
     void load();
   }, [base]);
+  useLive(
+    [`api:/swarms/${swarm}/stacks`, ...(job ? [`job:${job}`] : [])],
+    load,
+  );
   const current = d?.tasks.filter((t) => t.desiredState !== "shutdown") ?? [];
   return (
     <div className="workspace-page">

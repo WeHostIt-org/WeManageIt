@@ -22,7 +22,7 @@ console.log(finished.state, finished.output);
 - **Executions:** queued operations return a `Job`. `waitForJob(id, { timeoutSeconds, intervalMs })` follows it to its end.
 - **Anything else:** `request(method, path, body?, query?)` sends any request.
 
-Create API keys under **Security → API keys**. A key acts with its owner's role, up to the role chosen for the key.
+Create API keys under **Security & Access → Security → API Keys**. A key acts with its owner's role and permissions, up to the role chosen for the key.
 
 ## Development
 

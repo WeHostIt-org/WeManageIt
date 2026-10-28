@@ -1,6 +1,6 @@
 # Docker image management
 
-**Images** lists the images on each environment's engine, the containers that use each one, and whether newer images are available. Administrators can view layers and raw inspection, remove or untag images, prune unused ones, and pull. Every connection type is supported: the local socket, TLS engines and agent-managed servers. Source product names identify requirements; this is not Komodo or Portainer compatibility.
+**Infrastructure → Images** (and the **Images** tab of a Server's page) lists the images on each environment's engine, the containers that use each one, and whether newer images are available. Administrators can view layers and raw inspection, remove or untag images, prune unused ones, and pull. Every connection type is supported: the local socket, TLS engines and agent-managed servers. Source product names identify requirements; this is not Komodo or Portainer compatibility.
 
 ## What the list shows
 
@@ -12,29 +12,29 @@ Everyone who can see the environment can list its images. Inspection and layers 
 
 ## Checking for newer images
 
-**Check for updates** (operators and administrators) asks each image's registry which digest it now serves for every local tag, up to 100 tags per check:
+**Check for Updates** (operators and administrators) asks each image's registry which digest it now serves for every local tag, up to 100 tags per check:
 
 | Badge | Meaning |
 |---|---|
 | Up to date | The registry serves the digest that was pulled for this tag. |
-| Update available | The tag now points to a different image. **Pull update** fetches it. |
+| Update available | The tag now points to a different image. **Pull Update** fetches it. |
 | Local only | The image was built or loaded on this engine, so there is no registry digest to compare. |
 | Check failed | The registry could not be reached, or needs credentials; hover for the reason. |
 
 - **Credentials:** checks use a matching registry's credentials from [Registries](REGISTRIES.md), or anonymous access for public images.
 - **No pulls:** checks never pull. They use `HEAD` requests, which do not count towards Docker Hub's pull limits.
-- **Redeploying:** pulling an update does not change running containers. Redeploy them (Containers → Edit / redeploy, or a stack deploy) to use the new image.
-- **Scheduling:** this check runs when asked. Scheduled checks of the images containers run, notifications and automatic redeploys are under [Image updates](IMAGE-UPDATES.md).
+- **Redeploying:** pulling an update does not change running containers. Redeploy them (a container's **Edit / redeploy**, or a Stack deploy) to use the new image.
+- **Scheduling:** this check runs when asked. Scheduled checks of the images containers run, notifications and automatic redeploys are under [Image Updates](IMAGE-UPDATES.md).
 
 ## Removing and pruning
 
 - **Remove** deletes an image with all its tags. If it has several tags, you can untag just one instead. Docker refuses to remove images that containers use (running or stopped) or that have several tags, unless you choose **Force removal**. Existing containers keep running, but recreating them pulls the image again.
 - **Prune** runs as an execution, with its output kept in Executions:
-  - by default it removes dangling images;
+  - by default (**Dangling images only**) it removes dangling images;
   - **Every image no container uses** removes any image without a container. Stopped containers count as using their image.
 
   The execution reports what was removed and how much space was reclaimed.
-- **Pull image** queues a pull and applies matching registry credentials.
+- **Pull Image** queues a pull and applies matching registry credentials.
 
 Removals and prunes are administrator-only. Removals are audited, and prunes appear in Executions.
 

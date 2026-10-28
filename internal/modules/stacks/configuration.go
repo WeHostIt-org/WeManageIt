@@ -42,6 +42,13 @@ type Configuration struct {
 	DestroyBeforeDeploy bool `json:"destroyBeforeDeploy,omitempty"`
 	// Webhook lets the Git provider deploy a Git Stack on a push.
 	Webhook *Webhook `json:"webhook,omitempty"`
+	// WorkingDirectory is an existing directory on the Server a Git Stack
+	// runs Compose in, instead of the projects directory: the one its
+	// containers already ran from when it was adopted (their
+	// com.docker.compose.project.working_dir), so relative bind mounts keep
+	// their data. It ends with the run directory; the commit's tracked
+	// files are written into the repository root above it.
+	WorkingDirectory string `json:"workingDirectory,omitempty"`
 }
 
 var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)

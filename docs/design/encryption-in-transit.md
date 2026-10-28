@@ -1,6 +1,8 @@
 # Encryption in transit
 
-Status: implemented in phases on `claude/encrypt-all-traffic-e47f7e` (see [Phases](#phases)).
+> **Status:** Built (v1.17.2, merged in !106); the [follow-ups](#5-follow-ups-not-in-this-change) were not part of it. User docs: [Encryption status](../TLS.md#encryption-status).
+
+Status: implemented in phases on `claude/encrypt-all-traffic-e47f7e` (see [Phases](#4-phases)).
 
 **Goal.** Every network path WeManageIt uses is encrypted by default, without the person running it doing certificate work. Nobody should have to copy certificates, click past browser warnings that could be avoided, or answer extra prompts. Wherever something still travels in the clear, Core says so on a status card. It never falls back to plain text silently.
 

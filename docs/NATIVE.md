@@ -12,11 +12,11 @@ To build the archives yourself, build the web app, then run `VERSION=… sh scri
 
 ## What Core needs on the machine
 
-- **PostgreSQL 18**, local or remote, with a `wemanageit` database and a `wmi` role that owns it.
+- **PostgreSQL 18**, local or remote, with a `wemanageit` database and a `wmi` role that owns it (Core creates its telemetry schema there). Install the contrib package too, so Core can create `pg_trgm` for Search and log search; without it, Search has no typo tolerance.
 - **git**, for Git repositories, GitOps, builds and checkouts.
 - **Deno 2**, for Actions, plugins and apps (`DENO_BIN` when it is not on the service's PATH).
 - The **docker CLI with the Compose plugin**, only to manage this machine's Docker engine or to run Compose stacks from Core. Servers managed through agents need nothing here.
-- Optional: **helm**, **kubectl** and **trivy** for Kubernetes and vulnerability scanning (`HELM_BIN`, `KUBECTL_BIN`, `TRIVY_BINARY`).
+- Optional: **helm**, **kubectl**, **omnictl** and **trivy** for Kubernetes, Talos clusters from Sidero Omni and vulnerability scanning (`HELM_BIN`, `KUBECTL_BIN`, `OMNICTL_BIN`, `TRIVY_BINARY`), and **bubblewrap** for process sandboxes ([Script isolation](SCRIPT-ISOLATION.md)).
 
 The container image ships all of these. A native installation uses what the machine has, and **Settings** says what is missing.
 
@@ -37,7 +37,7 @@ Start from `core.env.example`. At the least, set:
 
 Keep the file readable only by Core's account and administrators, because it holds the database password. The variables are described in [TLS and environment](TLS.md).
 
-Run **one Core per database**. A second Core against the same database stops at once ("Another jobs worker is already running"). The first-run setup token is printed in Core's log.
+Run **one Core per database**. A second Core against the same database does not run executions: its dispatcher waits for the first one's lock. To run several Cores for availability, see [High availability](HIGH-AVAILABILITY.md) (`WMI_HA=on`). The first-run setup token is printed in Core's log.
 
 ## Linux
 
@@ -116,4 +116,4 @@ The launchd job runs Core as `_wemanageit` with the settings file. It starts at 
   - the systemd unit and launchd job start Core with the settings file, as an unprivileged user
   - the Windows installer uses the virtual account, the restart actions and the restricted folder
 
-`scripts/package-server.sh` runs in CI for every platform. A native Windows build was started with only `--env-file`: it served the web app from beside the binary and stopped itself while another Core held the database. Installing and running the services on real machines is the live check `NATIVE-LIVE`.
+`scripts/package-server.sh` runs in CI for every platform. A native Windows build was started with only `--env-file`: it served the web app from beside the binary (an earlier version of this check also saw it stop while another Core held the database; Cores now wait instead). Installing and running the services on real machines is the live check `NATIVE-LIVE`.

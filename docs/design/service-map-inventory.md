@@ -1,5 +1,7 @@
 # Service map and inventory
 
+> **Status:** Built (v1.20.0, merged in !198 with the other core features). User docs: [Inventory](../INVENTORY.md).
+
 Status: **approved 2026-10-22**, with the decisions in [§15](#15-decisions). Built in phases (see [§12](#12-phases-and-merge-requests)); the Core features of this round are combined into one merge request.
 
 **Goal.** WeManageIt already knows most of what an operator runs: servers, engines and clusters; containers, stacks, Swarm and Kubernetes workloads; Proxmox nodes and guests; websites and their domains; backup policies and repositories; uptime monitors; connection resources; and, through plugins, network gear, NAS pools, cloud instances and more. That knowledge sits in separate modules and pages. This design adds one **inventory** of all of it (a CMDB-lite), a **relationship graph** between the assets, **ownership, tags and criticality**, **hardware lifecycle and warranty**, an interactive **service map** with a health overlay, **blast-radius analysis** before disruptive actions, **change history** per asset, and **export and an API**. Plugins get an API to contribute assets and relationships.

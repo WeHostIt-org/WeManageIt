@@ -11,10 +11,13 @@ checksums.
 - **Signing in the release job.** After pushing the images, the release job runs
   `scripts/release-sign.sh`. It reads the digest of each multi-platform index
   (`server` and `agent`). It signs both indexes in the registry with cosign, using a key and
-  without the public transparency log. It then writes a manifest:
+  without the public transparency log. It reads the checksums of the agent binaries the
+  server image serves (`/app/agents/SHA256SUMS`, built once for every platform). It then
+  writes a manifest:
 
   ```json
-  {"version":"1.4.0","images":{"server":{"repository":"…/server","digest":"sha256:…"},"agent":{…}}}
+  {"version":"1.4.0","images":{"server":{"repository":"…/server","digest":"sha256:…"},"agent":{…}},
+   "binaries":{"linux-amd64":"sha256:…","linux-arm64":"sha256:…","linux-arm":"sha256:…"}}
   ```
 
   It signs the manifest with the same key (`cosign sign-blob`) and appends the digests, the
@@ -41,7 +44,15 @@ checksums.
   Releases without a signed manifest (every release before this change), a bad signature,
   or a build without a key are refused with a message. You then upgrade where Core is
   deployed, as before.
-- **The key.** The public key is built in from `internal/modules/versions/release-signing.pub`.
+- **Native agents check the release themselves.** An agent that runs as the system service
+  upgrades to the binary Core sends only when the manifest verifies against the release key
+  **built into the agent** (`internal/releasekey`, the same key and the same
+  `WMI_RELEASE_PUBLIC_KEY` override), names a newer version, and gives the binary's SHA-256
+  for the agent's platform. Core checks the same before sending, so a compromised or
+  misconfigured Core cannot make agents install anything but a genuine release. Releases
+  whose manifest lists no binaries (1.21.4 and earlier) are refused; such agents upgrade
+  once with `install.sh --upgrade`. See [UPGRADES.md](../UPGRADES.md#native-agents).
+- **The key.** The public key is built in from `internal/releasekey/release-signing.pub`.
   An operator can override it with `WMI_RELEASE_PUBLIC_KEY` (PEM), for example for a fork
   that publishes its own releases. ECDSA P-256 (cosign's default) and Ed25519 keys are
   accepted.
@@ -56,7 +67,7 @@ checksums.
 Verifying an image by hand:
 
 ```bash
-cosign verify --key internal/modules/versions/release-signing.pub --insecure-ignore-tlog=true \
+cosign verify --key internal/releasekey/release-signing.pub --insecure-ignore-tlog=true \
   registry.wehostit.org/wehostit_staff/wemanageit/server@sha256:<digest from the release notes>
 ```
 
@@ -233,7 +244,7 @@ signing key is set up.
    cosign generate-key-pair
    ```
 
-   Commit `cosign.pub` as `internal/modules/versions/release-signing.pub`, replacing the
+   Commit `cosign.pub` as `internal/releasekey/release-signing.pub`, replacing the
    placeholder text. Keep `cosign.key` and its password offline as well, for example in
    the team's password manager.
 2. **Protected environment `release`:**

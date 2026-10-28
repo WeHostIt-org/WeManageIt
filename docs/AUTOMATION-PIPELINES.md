@@ -39,11 +39,11 @@ SQL Actions in the folder without an `@model` header are ignored. Those whose he
 
 A model that reads another model's table runs after it. Tables that no model builds are the pipeline's **sources**. Reads come from the SQL's `FROM` and `JOIN` clauses. The graph shows sources on the left and models in dependency order to the right, each with its materialization, rows and freshness.
 
-**Column lineage** traces each output column back to the source columns it comes from, read from the select list (`c.region` → `customers.region`; `sum(o.total) AS total` → `orders.total`). Columns built only from expressions without column references show no source.
+**Column Lineage** traces each output column back to the source columns it comes from, read from the select list (`c.region` → `customers.region`; `sum(o.total) AS total` → `orders.total`). Columns built only from expressions without column references show no source.
 
 ## Runs
 
-**Run pipeline** builds every model. **Run with downstream** (in a model's inspector) builds one model and everything that depends on it. Each model runs in its own transaction:
+**Run Pipeline** builds every model. **Run with Downstream** (in a model's inspector) builds one model and everything that depends on it. Each model runs in its own transaction:
 
 1. The `SELECT` runs into a staging table.
 2. The consumer contracts (`@requires`) of the tables it reads are checked, then its own `@contract`.
@@ -63,11 +63,11 @@ If a model fails, the models downstream of it are skipped. A pipeline runs one r
 
 ### Partitions and backfills
 
-A model with `@partition day created_at` builds one day at a time. A run without partitions builds today's (or this month's, in UTC) partition. Key-partitioned models build only the keys a run names (`partitions` in the API) and are skipped otherwise. **Backfill partitions** rebuilds a range of days or months, at most 366 at once, with the models downstream. Each partition replaces only its own rows (for `table` models) and is listed with its rows and build time.
+A model with `@partition day created_at` builds one day at a time. A run without partitions builds today's (or this month's, in UTC) partition. Key-partitioned models build only the keys a run names (`partitions` in the API) and are skipped otherwise. **Backfill Partitions** rebuilds a range of days or months, at most 366 at once, with the models downstream. Each partition replaces only its own rows (for `table` models) and is listed with its rows and build time.
 
 ## Versions
 
-Each publication keeps the table as a version. The last five are kept. **Versions** lists them with rows, columns and what produced them. **View rows** queries an old version. **Roll back** publishes an old version's rows as a new version, so a rollback can itself be rolled back.
+Each publication keeps the table as a version. The last five are kept. **Versions** lists them with rows, columns and what produced them. **View Rows** queries an old version. **Roll back** publishes an old version's rows as a new version, so a rollback can itself be rolled back.
 
 ## Freshness and automatic runs
 
@@ -89,7 +89,7 @@ A pipeline can declare canonical **measures** (aggregates) and **dimensions** (c
 }
 ```
 
-The **Semantic layer** panel queries measures by dimensions, in a read-only transaction. The measures and dimensions in one query must be over the same model.
+The **Semantic Layer** panel queries measures by dimensions, in a read-only transaction. The measures and dimensions in one query must be over the same model.
 
 ## Who can do what
 

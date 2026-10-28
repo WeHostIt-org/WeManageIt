@@ -43,7 +43,9 @@ resource "wemanageit_environment" "build" {
 | Resource | `wemanageit_stack` | `environment_id` and `name` (both replace when changed), `definition`, `deploy` (default false: only save) and computed `version`. Deleting forgets the definition; running services stay. |
 | Data source | `wemanageit_environments` | Every environment and server, with `id`, `name`, `endpoint`, `kind` and `tags`. |
 
-All three import by ID: `terraform import wemanageit_stack.web <id>`.
+The provider also takes `ca_file` (or `WMI_CA_FILE`), a PEM bundle to trust for Core's certificate. `wemanageit_environment` also has a computed `has_tls`: whether WeManageIt holds credentials for it.
+
+Both resources import by ID: `terraform import wemanageit_stack.web <id>`.
 
 ## Building and testing
 
