@@ -2,6 +2,7 @@ import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
 import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
+import AdoptDirectories from "./AdoptDirectories";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -149,6 +150,7 @@ export default function Stacks({
       useState<StackConfiguration>(emptyConfiguration),
     [version, setVersion] = useState(0),
     [editorKey, setEditorKey] = useState(0);
+  const [adopting, setAdopting] = useState(false);
   const [shared, setShared] = useState(false),
     [importing, setImporting] = useState(false),
     [importCandidate, setImportCandidate] = useState(false),
@@ -455,6 +457,9 @@ export default function Stacks({
           action={
             <div className="stack-top-actions">
               <button onClick={() => setShared(true)}>Shared Values</button>
+              <button onClick={() => setAdopting(true)}>
+                Adopt Running Directories
+              </button>
               <button
                 disabled={dirty || busy || !env}
                 onClick={() => void discover()}
@@ -1072,6 +1077,12 @@ export default function Stacks({
         </Modal>
       )}
       {shared && <SharedValues close={() => setShared(false)} />}
+      {adopting && (
+        <AdoptDirectories
+          onClose={() => setAdopting(false)}
+          onDone={() => void load()}
+        />
+      )}
       {importing && (
         <Modal
           title="Import Existing Compose Project"

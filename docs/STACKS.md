@@ -12,7 +12,7 @@ Host paths are captured in a job, but their contents are read by Compose at exec
 
 ## Git Stacks
 
-**Git repository** makes a saved [Git repository](GIT.md) the Stack's source. Choose the repository, an optional branch (the repository's when empty) or a pinned 40-character commit, the **run directory** in the repository (its root when empty) and 1–8 **file paths** relative to it, passed to Compose with `-f` in order. **Reclone** removes the project directory before writing the commit's files, instead of updating them in place.
+**Git repository** makes a saved [Git repository](GIT.md) the Stack's source. Choose the repository, an optional branch (the repository's when empty) or a pinned 40-character commit, the **run directory** in the repository (its root when empty) and 1–8 **file paths** relative to it, passed to Compose with `-f` in order. **Reclone** removes the project directory before writing the commit's files, instead of updating them in place. A Stack adopted from another tool keeps its own **working directory** instead; see [Adopted Stacks](#adopted-stacks-and-their-working-directory).
 
 Each deploy, validation, start, stop or down runs this pipeline:
 
@@ -25,6 +25,17 @@ Each deploy, validation, start, stop or down runs this pipeline:
 Relative bind mounts, `env_file`, `configs`, `include` and build contexts resolve in the run directory. Files deleted upstream are removed and files the containers created are kept between deploys, as for [repositories deployed with their files](GIT.md#deploying-with-the-repositorys-files). The first Compose file at the deployed commit is saved as the Stack's definition, for its services, search and drift; saving a Git Stack never changes it. The Stack's page shows the repository, branch, run directory, files, the commit deployed and the latest one fetched.
 
 Pre/post deploy commands and Compose command wrappers (such as `sops exec-env`) are not available yet: they will need the agent's opt-in `-stack-commands` switch and a step-up to change.
+
+### Adopted Stacks and their working directory
+
+A Stack adopted from another tool, such as Komodo, already runs from a directory on its Server: Komodo runs Compose in `/etc/komodo/stacks/<stack>/<run directory>`, and Compose resolves relative paths (`./data`, `./config`, `./letsencrypt`) there. Deploying the same Stack from the projects directory would recreate its containers with empty paths in place of that data.
+
+So a Git Stack can keep its **working directory** (Configuration, Advanced): the absolute directory Compose runs in, ending with the run directory. Deploys write the commit's tracked files into the repository root above it and run Compose there, so relative bind mounts keep pointing at the same data:
+
+- **What is written:** the commit is extracted to a staging directory first. A tracked file where the directory has a directory, or a path through a file, stops the deploy before anything is written. Tracked files are then rewritten in place (containers that bind-mount one see the new content). Files the repository does not track (data, certificates, a hand-written `.env`) are never changed or removed; a file is removed only when a commit WeManageIt deployed there had it and the new one does not. Reclone cannot be used with a working directory.
+- **Allowed directories:** the Server allows working directories only below the directories in `WMI_STACK_DIRS` (comma-separated), set for the agent (see [AGENT-SETUP.md](AGENT-SETUP.md#adopted-stacks-and-their-directories)) or for Core's own engine. Agents before this version refuse Git Stack deploys and ask to be upgraded, rather than deploy from the wrong directory.
+- **Adopting:** importing a running Stack records its containers' `com.docker.compose.project.working_dir` as its working directory. For Stacks imported before, **Adopt Running Directories** on Compose Stacks lists each Git Stack's running directory and records them (`POST /api/stacks/working-directories`); a Stack's own Working Directory setting also offers the directory its containers run from.
+- **Guard:** before a deploy recreates containers, the Server checks the project's existing containers. When they ran from another directory and bind-mount paths inside it, the deploy stops and names the directory to set, whether or not a working directory is set. Absolute bind mounts and named volumes never move, so they do not stop a deploy.
 
 ### Updates, polling and webhooks
 

@@ -27,6 +27,24 @@ func TestTreeComposeHelper(t *testing.T) {
 	if index < 0 {
 		return
 	}
+	// The check for moved bind mounts lists and inspects the project's
+	// containers: --wmi-fake-containers holds a docker inspect answer.
+	fake := ""
+	for _, arg := range os.Args {
+		if v, ok := strings.CutPrefix(arg, "--wmi-fake-containers="); ok {
+			fake = v
+		}
+	}
+	switch os.Args[index] {
+	case "ps":
+		if fake != "" {
+			fmt.Println("c1")
+		}
+		os.Exit(0)
+	case "inspect":
+		fmt.Print(fake)
+		os.Exit(0)
+	}
 	cwd, _ := os.Getwd()
 	b, _ := os.ReadFile(filepath.Join(cwd, "conf", "site.conf"))
 	fmt.Printf("ARGS %s\nCWD %s\nCONF %s\n", strings.Join(os.Args[index:], "|"), cwd, b)

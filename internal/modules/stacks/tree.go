@@ -48,8 +48,11 @@ func (m *Module) ExecuteAgentTree(ctx context.Context, action, name, file, commi
 // so containers that bind-mount them see the new content; files deleted
 // upstream are removed; files the containers created are kept.
 func (m *Module) materialize(in execution, out io.Writer) (string, error) {
+	if workingDirectory(in) != "" {
+		return m.materializeInPlace(in, out)
+	}
 	if m.ProjectsDir == "" {
-		return "", errors.New("Repository files are not enabled here. On a server, restart the agent with -projects set to a directory, such as /var/lib/wemanageit-agent/projects")
+		return "", errors.New(NoProjects)
 	}
 	clean := path.Clean(in.File)
 	if !composeFile.MatchString(in.File) || clean != in.File || clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
@@ -121,6 +124,10 @@ func projectSubdir(in execution) string {
 
 // projectDir is the absolute project directory materialize wrote.
 func (m *Module) projectDir(in execution) string {
+	if workingDirectory(in) != "" {
+		real, _ := allowedDirectory(repositoryRoot(in.Options.Configuration), m.StackDirs)
+		return real
+	}
 	base, _ := filepath.Abs(m.ProjectsDir)
 	return filepath.Join(base, filepath.FromSlash(projectSubdir(in)))
 }

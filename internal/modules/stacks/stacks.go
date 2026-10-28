@@ -32,6 +32,9 @@ type Module struct {
 	// ProjectsDir holds the files of projects deployed with their
 	// repository's files (Core's local engine, or an agent's -projects).
 	ProjectsDir string
+	// StackDirs are the directories adopted Git Stacks may keep running in
+	// (WMI_STACK_DIRS): their working directories must be below one.
+	StackDirs []string
 	// Policy, when set, checks a deployment's Compose files against the
 	// governance policies of the environment's groups before deploying.
 	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error
@@ -69,6 +72,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/stacks/{id}/{action}", m.run)
 	mux.HandleFunc("GET /api/stacks/{id}/services", m.services)
 	mux.HandleFunc("GET /api/stacks/{id}/source", m.source)
+	mux.HandleFunc("POST /api/stacks/working-directories", m.adoptDirectories)
 	mux.HandleFunc("GET /api/stacks/{id}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/compose-projects", m.projects)
 	mux.HandleFunc("GET /api/shared-values", m.listValues)
@@ -223,6 +227,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			platform.Error(w, 409, "That Compose project is no longer present on the selected engine")
 			return
+		}
+		// An adopted Git Stack keeps running where its containers ran, so
+		// relative bind mounts keep their data.
+		if c.Source == "git" && c.WorkingDirectory == "" {
+			if dir, err := m.RunningDirectory(r.Context(), in.EnvironmentID, in.Name); err == nil && dir != "" {
+				c.WorkingDirectory = dir
+				if err := validateConfiguration(c, in.Definition); err != nil {
+					platform.Error(w, 400, "The project's containers run from "+dir+": "+err.Error())
+					return
+				}
+			}
 		}
 	}
 	if _, err := m.resolve(r.Context(), c); err != nil {

@@ -15,12 +15,19 @@ import (
 // composeTreeV2 runs a Git Stack: the commit's files go to the -projects
 // directory as for composeTree, and Compose runs with the Stack's settings.
 func (c *Client) composeTreeV2(ctx context.Context, task agentprotocol.Task, out io.Writer) error {
-	if c.config.Projects == "" {
-		return errors.New("Git Stacks are not enabled on this server. Restart the agent with -projects set to a directory, such as /var/lib/wemanageit-agent/projects")
-	}
 	var body agentprotocol.ComposeTreeV2
 	if !task.Artifact || len(task.Body) > 2<<20 || json.Unmarshal(task.Body, &body) != nil || !projectName(task.Project) {
 		return errors.New("Invalid Compose task")
+	}
+	// A Stack with a working directory needs WMI_STACK_DIRS, not -projects.
+	var options struct {
+		Configuration struct {
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"configuration"`
+	}
+	_ = json.Unmarshal(body.Options, &options)
+	if c.config.Projects == "" && options.Configuration.WorkingDirectory == "" {
+		return errors.New(stacks.NoProjects)
 	}
 	archive, err := c.download(ctx, task.ID)
 	if err != nil {
@@ -39,6 +46,6 @@ func (c *Client) composeTreeV2(ctx context.Context, task agentprotocol.Task, out
 	if err != nil {
 		return err
 	}
-	m := &stacks.Module{ProjectsDir: c.config.Projects}
+	m := &stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}
 	return m.ExecuteAgentGit(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.Options, environments.Environment{Endpoint: "unix://" + c.config.Socket}, out)
 }

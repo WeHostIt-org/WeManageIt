@@ -148,6 +148,36 @@ func TestInstallUpdateOptions(t *testing.T) {
 	}
 }
 
+// TestInstallUpdateOptionsKeepsDirectories: --update-options keeps the
+// agent's -projects and -stack-dirs (with the stack directories' sandbox
+// line) unless --projects or --stack-dirs is given, so changing another
+// option does not stop Git Stacks deploying.
+func TestInstallUpdateOptionsKeepsDirectories(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	h.write("etc/systemd/system/wemanageit-agent.service.d/install.conf", "[Service]\nExecStart=\n"+prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /etc/komodo/stacks -checkouts /srv/checkouts\nReadWritePaths=/etc/komodo/stacks\n")
+
+	if out, err := h.run(nil, "--update-options", "--uptime"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /etc/komodo/stacks -uptime -checkouts /srv/checkouts\n") || !strings.Contains(install, "ReadWritePaths=/etc/komodo/stacks\n") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+
+	if out, err := h.run(nil, "--update-options", "--stack-dirs", "/srv/stacks,/opt/stacks"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /srv/stacks,/opt/stacks -checkouts /srv/checkouts\n") || !strings.Contains(install, "ReadWritePaths=/srv/stacks /opt/stacks\n") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+
+	if out, err := h.run(nil, "--update-options", "--stack-dirs", "/"); err == nil || !strings.Contains(out, "absolute directories other than /") {
+		t.Fatalf("--stack-dirs /: %v\n%s", err, out)
+	}
+}
+
 // TestInstallUpgrade: --upgrade replaces the agent with Core's, checked
 // against Core's checksums, keeps the previous binary, and puts it back
 // when the new one does not stay running.

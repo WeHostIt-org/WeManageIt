@@ -65,6 +65,10 @@ type Config struct {
 	// Projects is the directory Compose projects deployed with their
 	// repository's files are kept in; empty disables them.
 	Projects string
+	// StackDirs are directories adopted Git Stacks may keep running in
+	// (WMI_STACK_DIRS): Core writes their files into a working directory
+	// below one, keeping what the repository does not track.
+	StackDirs []string
 	// Builds allows image builds (and their pre-build commands) on this server.
 	Builds bool
 	// Backups allows restic backups of paths and Docker volumes the agent
@@ -937,7 +941,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.kubernetes(ctx, task, out)
 	case "checkout":
 		err = c.checkout(ctx, task, out)
-	case "compose-tree-v2":
+	// v3 is v2 from agents that check a working directory and moved bind
+	// mounts; Core sends Git Stacks only as v3.
+	case "compose-tree-v2", "compose-tree-v3":
 		err = c.composeTreeV2(ctx, task, out)
 	case "compose-tree":
 		err = c.composeTree(ctx, task, out)

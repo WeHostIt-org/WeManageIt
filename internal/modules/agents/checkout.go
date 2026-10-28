@@ -334,10 +334,10 @@ func (m *Module) ComposeTreeV2(ctx context.Context, id, action, project, file, c
 		return err
 	}
 	ctx = context.WithValue(ctx, artifactKey{}, archive)
-	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-tree-v2", Action: action, Project: project, Body: body, Artifact: true})
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-tree-v3", Action: action, Project: project, Body: body, Artifact: true})
 	if err != nil {
 		if strings.Contains(err.Error(), "Unknown agent operation") {
-			return errors.New("This server's agent predates Git Stacks. Upgrade the agent and start it with -projects")
+			return errors.New("This server's agent is too old for Git Stacks: upgrade it. older agents could deploy an adopted Stack from a new directory, moving its relative bind mounts")
 		}
 		return err
 	}

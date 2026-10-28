@@ -331,6 +331,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	} else {
 		stackModule.ProjectsDir = filepath.Join("data", "projects")
 	}
+	// Working directories adopted Git Stacks keep on Core's own engine.
+	for _, dir := range strings.Split(os.Getenv("WMI_STACK_DIRS"), ",") {
+		if dir = strings.TrimSpace(dir); dir != "" {
+			stackModule.StackDirs = append(stackModule.StackDirs, dir)
+		}
+	}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
 	if err != nil {

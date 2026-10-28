@@ -23,6 +23,9 @@
 #   --backups           backup policies (restic)
 #   --machine-backups   machine images of this server (implies --backups)
 #   --builds            image builds
+#   --projects          Git Stacks, in /var/lib/wemanageit-agent/projects
+#   --stack-dirs DIRS   comma-separated directories adopted Git Stacks keep
+#                       running in, such as /etc/komodo/stacks (systemd only)
 #   --terminal          host shells (systemd only)
 #   --os-updates        package upgrades and restarts from remediation runs
 #                       (implies --host-management; systemd only)
@@ -37,7 +40,9 @@
 #                       (--host-management, --backups, --machine-backups,
 #                       --builds, --terminal, --os-updates, --uptime,
 #                       --system-roots), keeping its identity and any other
-#                       flags, and restart it
+#                       flags, and restart it; --projects and --stack-dirs
+#                       replace its projects and stack directories, which
+#                       are kept otherwise
 #   --upgrade           replace the agent with Core's version, keeping the
 #                       previous binary; it is put back if the new one does
 #                       not start
@@ -53,7 +58,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= projects= stack_dirs= mode=install
 # WMI_INSTALL_ROOT moves the files --update-options and --upgrade change
 # under another directory, for the installer's tests.
 root=${WMI_INSTALL_ROOT:-}
@@ -154,6 +159,8 @@ managed_flags() {
 	[ -z "$backups" ] || f="$f -backups"
 	[ -z "$machine_backups" ] || f="$f -machine-backups"
 	[ -z "$builds" ] || f="$f -builds"
+	[ -z "$projects" ] || f="$f -projects /var/lib/wemanageit-agent/projects"
+	[ -z "$stack_dirs" ] || f="$f -stack-dirs $stack_dirs"
 	[ -z "$terminal" ] || f="$f -terminal"
 	[ -z "$os_updates" ] || f="$f -os-updates"
 	[ -z "$uptime" ] || f="$f -uptime"
@@ -180,6 +187,8 @@ write_options() {
 		echo "[Service]"
 		echo "ExecStart="
 		echo "ExecStart=$execstart$flags"
+		# Adopted Git Stacks write into their own directories.
+		[ -z "$stack_dirs" ] || echo "ReadWritePaths=$(printf '%s' "$stack_dirs" | tr ',' ' ')"
 		# Backup policies read home directories.
 		[ -z "$backups" ] || echo "ProtectHome=read-only"
 		# Block images of logical volumes take LVM snapshots.
@@ -207,6 +216,18 @@ require_enrolled() {
 	[ -s "$identity" ] || fail "the agent on this server is not enrolled yet ($identity)"
 }
 
+# keep_dirs FLAG VALUE keeps the agent's -projects or -stack-dirs when
+# --update-options was not given --projects or --stack-dirs.
+keep_dirs() {
+	case "$1" in
+	-projects)
+		[ -z "$projects" ] || return 0
+		if [ "$2" = /var/lib/wemanageit-agent/projects ]; then projects=1; else kept="$kept -projects $2"; fi
+		;;
+	-stack-dirs) [ -n "$stack_dirs" ] || stack_dirs=$2 ;;
+	esac
+}
+
 # update_options sets the agent's options to exactly the ones given,
 # keeping its identity and every flag the installer does not manage, and
 # restarts it. Older layouts, where other drop-ins (terminal.conf,
@@ -221,13 +242,19 @@ update_options() {
 	*) fail "the agent's ExecStart is not the installer's ($current); change its options by hand (docs/AGENT-SETUP.md)" ;;
 	esac
 	before=${current#"$execstart"}
-	# Keep what the installer does not manage, in order.
+	# Keep what the installer does not manage, in order. The agent's
+	# projects and stack directories are kept unless given again.
 	kept= skip=
 	set -f
 	for t in $before; do
-		if [ -n "$skip" ]; then skip=; continue; fi
+		if [ -n "$skip" ]; then
+			keep_dirs "$skip" "$t"
+			skip=
+			continue
+		fi
 		case "$t" in
-		-host-root) skip=1 ;;
+		-host-root | -projects | -stack-dirs) skip=$t ;;
+		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
 		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots) ;;
 		*) kept="$kept $t" ;;
 		esac
@@ -484,6 +511,8 @@ main() {
 		--backups) backups=1; shift ;;
 		--machine-backups) machine_backups=1 backups=1; shift ;;
 		--builds) builds=1; shift ;;
+		--projects) projects=1; shift ;;
+		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
 		--os-updates) os_updates=1 host_management=1; shift ;;
@@ -500,6 +529,10 @@ main() {
 
 	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
 	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
+	if [ -n "$stack_dirs" ]; then
+		[ "$method" = systemd ] || fail "--stack-dirs needs the systemd method"
+		case ",$stack_dirs," in *[!A-Za-z0-9_.,/-]* | *,[!/]* | *,/,*) fail "--stack-dirs takes absolute directories other than /, separated by commas" ;; esac
+	fi
 	# Changing an enrolled agent needs no key; options need no download.
 	if [ "$mode" = update ]; then
 		[ "$method" = systemd ] || fail "--update-options is for the systemd service; for a container, edit /opt/wemanageit-agent/compose.yaml"
