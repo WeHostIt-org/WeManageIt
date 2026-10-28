@@ -1204,7 +1204,7 @@ td.mono {
 }
 .stack-layout {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-columns: clamp(240px, 24vw, 340px) minmax(0, 1fr);
   gap: 22px;
 }
 .stack-list {
@@ -1244,6 +1244,207 @@ td.mono {
   color: var(--muted);
   font-weight: 400;
   margin-top: 5px;
+}
+/* Long Stack and Server names wrap inside the column: after "-", "_" and
+   "." (Name adds <wbr>), and anywhere only when a part is still too long. */
+.stack-item {
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.stack-item > svg {
+  flex: none;
+}
+.stack-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack-item-text strong {
+  display: block;
+}
+.stack-state {
+  flex: none;
+  align-self: center;
+}
+.stack-state i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.stack-state.running i {
+  background: var(--status-good);
+}
+.stack-state.partial i {
+  background: var(--status-warn);
+}
+.stack-state.stopped i {
+  background: var(--status-bad);
+}
+.stack-state.unknown i {
+  background: transparent;
+  border: 1px solid var(--muted);
+}
+.stack-group {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 7px 6px;
+  font-size: var(--text-detail);
+  font-weight: 650;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.stack-group span {
+  flex: none;
+  font-weight: 400;
+}
+
+/* FilterBar: a list's search, Filters panel, chips and count. */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.filter-bar .search {
+  flex: none;
+}
+.filter-bar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.filter-bar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-detail);
+}
+.filter-bar-toggle[aria-expanded="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.filter-bar-count {
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--cyan);
+  color: var(--surface-ffffff);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.filter-bar-sort {
+  display: flex;
+  /* Wraps below Filters rather than squeezing the select. */
+  flex: 1 1 11rem;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.filter-bar-sort span {
+  flex: none;
+}
+.filter-bar-sort select {
+  min-width: 0;
+  flex: 1;
+}
+.filter-bar-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-ffffff);
+}
+.filter-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-detail);
+}
+.filter-field legend,
+.filter-select > span {
+  padding: 0;
+  margin-bottom: 2px;
+  font-weight: 650;
+  color: var(--secondary);
+}
+.filter-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail);
+}
+.filter-check input {
+  width: auto;
+  margin: 0;
+  flex: none;
+}
+.filter-check span {
+  flex: 1;
+  min-width: 0;
+}
+.filter-check small {
+  flex: none;
+  color: var(--muted);
+}
+.filter-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.filter-bar-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--cyan);
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--cyan);
+  font-size: 0.8125rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.filter-bar-chips svg {
+  flex: none;
+}
+.filter-bar-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.filter-bar-summary .text-button {
+  padding: 0;
 }
 .editor-panel {
   background: var(--surface-ffffff);
@@ -1522,7 +1723,7 @@ td.mono {
     display: none;
   }
   .stack-layout {
-    grid-template-columns: 185px minmax(0, 1fr);
+    grid-template-columns: clamp(220px, 28vw, 260px) minmax(0, 1fr);
   }
   .auth-story {
     padding: 40px 30px;
@@ -1623,6 +1824,10 @@ td.mono {
   }
   .stack-item {
     width: auto;
+    max-width: 100%;
+  }
+  .stack-list > :not(.stack-item) {
+    width: 100%;
   }
   .form-grid {
     grid-template-columns: 1fr;
@@ -3340,7 +3545,6 @@ td .resource-details {
 }
 .stack-list .search {
   flex: none;
-  margin-bottom: 10px;
 }
 .service-match {
   color: var(--green) !important;

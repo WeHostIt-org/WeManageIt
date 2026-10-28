@@ -78,6 +78,7 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
+- `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.
 - `GET /api/environments/{id}/compose-projects` returns discovered project names and counts.
 - `GET /api/stack-values` lists variable values and secret metadata.
 - `PUT /api/stack-values/{name}` accepts `value`, `secret`, `version` (0 creates; current version updates). Omit `value` to retain a stored secret.

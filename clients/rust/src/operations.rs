@@ -3412,6 +3412,15 @@ impl Client {
         self.call("POST", &crate::path("/api/stacks/{id}/webhook/secret", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read every stack's state.
+    ///
+    /// For the list's filters: state is running, partial, stopped or unknown (the server did not answer within a few seconds, or may not be read), counted without ignored services, with the latest finished deploy (succeeded or failed). Lists each server's containers once.
+    ///
+    /// `GET /api/stacks/status` · requires administrator.
+    pub async fn read_every_stack_s_state(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/stacks/status", query, None).await
+    }
+
     /// Read stack services and health.
     ///
     /// Observed containers only; ignored services do not affect aggregate health.

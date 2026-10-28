@@ -4885,6 +4885,18 @@
     "Status": 200
   },
   {
+    "Name": "readEveryStackSState",
+    "Method": "GET",
+    "Path": "/api/stacks/status",
+    "Title": "Read every stack's state",
+    "Note": "For the list's filters: state is running, partial, stopped or unknown (the server did not answer within a few seconds, or may not be read), counted without ignored services, with the latest finished deploy (succeeded or failed). Lists each server's containers once.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackStatus[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readStackServicesAndHealth",
     "Method": "GET",
     "Path": "/api/stacks/{id}/services",

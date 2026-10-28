@@ -2,7 +2,7 @@ import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
 import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Layers3,
@@ -12,10 +12,36 @@ import {
   Upload,
   Trash2,
   SquareTerminal,
-  Search,
   ScrollText,
   ArrowRightLeft,
 } from "lucide-react";
+import FilterBar, {
+  CheckGroup,
+  SelectFilter,
+} from "../../components/FilterBar";
+import {
+  DEPLOY_LABELS,
+  SORTS,
+  SORT_LABELS,
+  SOURCE_LABELS,
+  STATES,
+  STATE_LABELS,
+  WITHIN,
+  breakable,
+  chips,
+  cleared,
+  format,
+  grouped,
+  matches,
+  options,
+  parse,
+  serviceMatches,
+  sorted,
+  source,
+  type Filters,
+  type Row,
+  type StackStatus,
+} from "./filters";
 import {
   api,
   message,
@@ -57,6 +83,29 @@ type Service = {
   containers: Container[];
 };
 type Project = { name: string; services: number; containers: number };
+type ImageUpdates = {
+  images: { state: string; targets?: { kind: string; id: string }[] }[];
+  policies: { kind: string; target: string }[];
+};
+// The list's filters live in the address after the page: #Compose%20stacks?…
+const PAGE_HASH = "#" + encodeURIComponent("Compose stacks");
+function filtersFromLocation() {
+  const [page, query = ""] = location.hash.split("?");
+  return parse(page === PAGE_HASH ? query : "");
+}
+// Name shows a long name breaking only after "-", "_" and ".".
+function Name({ children }: { children: string }) {
+  return (
+    <>
+      {breakable(children).map((part, i) => (
+        <Fragment key={i}>
+          {part}
+          <wbr />
+        </Fragment>
+      ))}
+    </>
+  );
+}
 export default function Stacks({
   environments,
   onTerminal,
@@ -75,7 +124,15 @@ export default function Stacks({
 }) {
   const focus = only ? { stack: only } : requested;
   const [stacks, setStacks] = useState<Stack[]>([]),
-    [query, setQuery] = useState(focus?.service ?? ""),
+    [filters, setFilters] = useState<Filters>(() => ({
+      ...filtersFromLocation(),
+      ...(focus?.service ? { text: focus.service } : {}),
+    })),
+    [statuses, setStatuses] = useState<Record<string, StackStatus>>({}),
+    [updates, setUpdates] = useState<ImageUpdates>({
+      images: [],
+      policies: [],
+    }),
     [describing, setDescribing] = useState<Resource | null>(null),
     [selected, setSelected] = useState(""),
     [name, setName] = useState(""),
@@ -174,6 +231,17 @@ export default function Stacks({
     try {
       const list = await api<Stack[]>("/stacks");
       setStacks(list);
+      // The list shows at once; status and image updates fill in after.
+      if (!only) {
+        void api<StackStatus[]>("/stacks/status")
+          .then((all) =>
+            setStatuses(Object.fromEntries(all.map((s) => [s.id, s]))),
+          )
+          .catch(() => setStatuses({}));
+        void api<ImageUpdates>("/image-updates")
+          .then(setUpdates)
+          .catch(() => setUpdates({ images: [], policies: [] }));
+      }
       return list;
     } catch (e) {
       setError(message(e));
@@ -187,32 +255,78 @@ export default function Stacks({
     });
   }, [focus?.stack]);
   useEffect(() => {
-    if (focus?.service) setQuery(focus.service);
+    if (focus?.service) setFilters((f) => ({ ...f, text: focus.service! }));
   }, [focus]);
+  // The address follows the filters, and Back or a pasted link sets them.
+  useEffect(() => {
+    if (only) return;
+    const read = () => {
+      if (location.hash.split("?")[0] === PAGE_HASH)
+        setFilters(filtersFromLocation());
+    };
+    window.addEventListener("popstate", read);
+    window.addEventListener("hashchange", read);
+    return () => {
+      window.removeEventListener("popstate", read);
+      window.removeEventListener("hashchange", read);
+    };
+  }, [only]);
+  useEffect(() => {
+    if (only || location.hash.split("?")[0] !== PAGE_HASH) return;
+    const query = format(filters);
+    const hash = PAGE_HASH + (query ? "?" + query : "");
+    if (location.hash !== hash) history.replaceState(null, "", hash);
+  }, [filters, only]);
   const { details, reload } = useResourceDetails(
     "stack",
     stacks.map((s) => s.id).join(),
   );
-  // Search matches stack and environment names, and each stack's services by
-  // name or image.
-  const needle = query.trim().toLowerCase();
-  const matches = (s: string) => s.toLowerCase().includes(needle);
-  const listed = stacks
-    .map((s) => ({
-      stack: s,
-      services: needle
-        ? (s.services ?? []).filter((v) => matches(v.name) || matches(v.image))
-        : [],
-    }))
-    .filter(
-      ({ stack, services }) =>
-        !needle ||
-        services.length > 0 ||
-        matches(stack.name) ||
-        matches(
-          environments.find((e) => e.id === stack.environmentId)?.name ?? "",
+  const rows: Row[] = useMemo(
+    () =>
+      stacks.map((s) => ({
+        stack: s,
+        server: environments.find((e) => e.id === s.environmentId)?.name ?? "",
+        repository:
+          source(s) === "git"
+            ? (repositories.find(
+                (r) => r.id === s.configuration.git?.repositoryId,
+              )?.name ?? "")
+            : "",
+        status: statuses[s.id],
+        tags: details[s.id]?.tags ?? [],
+        autoUpdate: updates.policies.some(
+          (p) => p.kind === "stack" && p.target === s.id,
         ),
-    );
+        updates: updates.images.some(
+          (i) =>
+            i.state === "available" &&
+            !!i.targets?.some((t) => t.kind === "stack" && t.id === s.id),
+        ),
+      })),
+    [stacks, environments, repositories, statuses, details, updates],
+  );
+  const listed = sorted(
+    rows.filter((r) => matches(r, filters)),
+    filters.sort,
+  );
+  const groups = filters.group
+    ? grouped(listed)
+    : [{ server: "", rows: listed }];
+  const set = (over: Partial<Filters>) =>
+    setFilters((f) => ({ ...f, ...over }));
+  const gitRows = rows.filter((r) => source(r.stack) === "git");
+  const counted = (
+    values: readonly string[],
+    labels: Record<string, string>,
+    of: (r: Row) => string,
+  ) =>
+    values
+      .map((v) => ({
+        value: v,
+        label: labels[v],
+        count: rows.filter((r) => of(r) === v).length,
+      }))
+      .filter((o) => o.count > 0);
   const shownProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(projectFilter.trim().toLowerCase()),
   );
@@ -370,44 +484,212 @@ export default function Stacks({
               <div className="eyebrow">
                 SAVED STACKS <span>{stacks.length}</span>
               </div>
-              <div className="search">
-                <Search size={16} />
-                <input
-                  aria-label="Search Stacks and services"
-                  placeholder="Stack, service or image…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-              {listed.map(({ stack: s, services: found }) => (
-                <button
-                  disabled={dirty || busy}
-                  className={
-                    selected === s.id ? "stack-item active" : "stack-item"
-                  }
-                  key={s.id}
-                  onClick={() => choose(s)}
+              {stacks.length > 0 && (
+                <FilterBar
+                  search={filters.text}
+                  onSearch={(text) => set({ text })}
+                  searchLabel="Search Stacks and services"
+                  placeholder="Stack, service, image or path…"
+                  chips={chips(filters).map((c) => ({
+                    key: c.key,
+                    label: c.label,
+                    remove: () => setFilters(c.without),
+                  }))}
+                  sort={{
+                    value: filters.sort,
+                    options: SORTS.map((s) => ({
+                      value: s,
+                      label: SORT_LABELS[s],
+                    })),
+                    onChange: (sort) => set({ sort }),
+                  }}
+                  shown={listed.length}
+                  total={stacks.length}
+                  noun={stacks.length === 1 ? "Stack" : "Stacks"}
+                  onClear={() => setFilters(cleared(filters))}
                 >
-                  <Layers3 size={19} />
-                  <span>
-                    <strong>{s.name}</strong>
-                    <small>
-                      {environments.find((e) => e.id === s.environmentId)
-                        ?.name || "Unknown environment"}
-                    </small>
-                    {found.map((v) => (
-                      <small className="service-match" key={v.name}>
-                        {v.name} · {v.image || (v.build ? "built" : "no image")}
-                      </small>
-                    ))}
-                  </span>
-                </button>
+                  <CheckGroup
+                    legend="Server"
+                    options={options(rows, (r) => [r.server]).map((o) => ({
+                      ...o,
+                      label: o.value,
+                    }))}
+                    value={filters.servers}
+                    onChange={(servers) => set({ servers })}
+                  />
+                  <CheckGroup
+                    legend="Status"
+                    options={counted(
+                      STATES,
+                      STATE_LABELS,
+                      (r) => r.status?.state ?? "unknown",
+                    )}
+                    value={filters.states}
+                    onChange={(states) => set({ states })}
+                  />
+                  <CheckGroup
+                    legend="Source"
+                    options={counted(
+                      Object.keys(SOURCE_LABELS),
+                      SOURCE_LABELS,
+                      (r) => source(r.stack),
+                    )}
+                    value={filters.sources}
+                    onChange={(sources) => set({ sources })}
+                  />
+                  {gitRows.length > 0 && (
+                    <>
+                      <SelectFilter
+                        label="Git Repository"
+                        options={options(gitRows, (r) => [r.repository]).map(
+                          (o) => ({ value: o.value, label: o.value }),
+                        )}
+                        value={filters.repository}
+                        onChange={(repository) => set({ repository })}
+                      />
+                      <SelectFilter
+                        label="Git Branch"
+                        options={options(gitRows, (r) => [
+                          r.stack.configuration.git?.branch ?? "",
+                        ]).map((o) => ({ value: o.value, label: o.value }))}
+                        value={filters.branch}
+                        onChange={(branch) => set({ branch })}
+                      />
+                    </>
+                  )}
+                  <SelectFilter
+                    label="Auto Update"
+                    options={[
+                      { value: "on", label: "On" },
+                      { value: "off", label: "Off" },
+                    ]}
+                    value={filters.auto}
+                    onChange={(auto) => set({ auto })}
+                  />
+                  <fieldset className="filter-field">
+                    <legend>Show Only</legend>
+                    {gitRows.length > 0 && (
+                      <label className="filter-check">
+                        <input
+                          type="checkbox"
+                          checked={filters.behind}
+                          onChange={(e) => set({ behind: e.target.checked })}
+                        />
+                        <span>Git Behind</span>
+                      </label>
+                    )}
+                    <label className="filter-check">
+                      <input
+                        type="checkbox"
+                        checked={filters.updates}
+                        onChange={(e) => set({ updates: e.target.checked })}
+                      />
+                      <span>Image Updates Available</span>
+                    </label>
+                    <label className="filter-check">
+                      <input
+                        type="checkbox"
+                        checked={filters.webhook}
+                        onChange={(e) => set({ webhook: e.target.checked })}
+                      />
+                      <span>Webhook On</span>
+                    </label>
+                  </fieldset>
+                  <CheckGroup
+                    legend="Tag"
+                    options={options(rows, (r) => r.tags).map((o) => ({
+                      ...o,
+                      label: o.value,
+                    }))}
+                    value={filters.tags}
+                    onChange={(tags) => set({ tags })}
+                  />
+                  <SelectFilter
+                    label="Last Deploy"
+                    options={Object.entries(DEPLOY_LABELS).map(
+                      ([value, label]) => ({ value, label }),
+                    )}
+                    value={filters.deploy}
+                    onChange={(deploy) => set({ deploy })}
+                  />
+                  <SelectFilter
+                    label="Deployed Within"
+                    any="Any Time"
+                    options={WITHIN.map((d) => ({
+                      value: String(d),
+                      label: d === 1 ? "1 Day" : `${d} Days`,
+                    }))}
+                    value={filters.within ? String(filters.within) : ""}
+                    onChange={(v) => set({ within: Number(v) || 0 })}
+                  />
+                  <label className="filter-check filter-group-toggle">
+                    <input
+                      type="checkbox"
+                      checked={filters.group}
+                      onChange={(e) => set({ group: e.target.checked })}
+                    />
+                    <span>Group by Server</span>
+                  </label>
+                </FilterBar>
+              )}
+              {groups.map((g) => (
+                <Fragment key={g.server}>
+                  {filters.group && (
+                    <h3 className="stack-group">
+                      <Name>{g.server || "Server hidden"}</Name>
+                      <span>{g.rows.length}</span>
+                    </h3>
+                  )}
+                  {g.rows.map((r) => {
+                    const s = r.stack;
+                    const state = r.status?.state ?? "unknown";
+                    return (
+                      <button
+                        disabled={dirty || busy}
+                        className={
+                          selected === s.id ? "stack-item active" : "stack-item"
+                        }
+                        key={s.id}
+                        title={r.server ? `${s.name} on ${r.server}` : s.name}
+                        onClick={() => choose(s)}
+                      >
+                        <Layers3 size={19} aria-hidden="true" />
+                        <span className="stack-item-text">
+                          <strong>
+                            <Name>{s.name}</Name>
+                          </strong>
+                          {!filters.group && (
+                            <small>
+                              <Name>{r.server || "Unknown environment"}</Name>
+                            </small>
+                          )}
+                          {serviceMatches(r, filters.text).map((v) => (
+                            <small className="service-match" key={v.name}>
+                              <Name>{v.name}</Name> ·{" "}
+                              <Name>
+                                {v.image || (v.build ? "built" : "no image")}
+                              </Name>
+                            </small>
+                          ))}
+                        </span>
+                        {r.status && (
+                          <span className={"stack-state " + state}>
+                            <i aria-hidden="true" />
+                            <span className="sr-only">
+                              {STATE_LABELS[state]}
+                            </span>
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </Fragment>
               ))}
               {stacks.length === 0 && (
                 <p className="muted">Saved definitions will appear here.</p>
               )}
               {stacks.length > 0 && listed.length === 0 && (
-                <p className="muted">No Stack or service matches.</p>
+                <p className="muted">No Stack matches these filters.</p>
               )}
               {dirty && (
                 <p className="notice">
