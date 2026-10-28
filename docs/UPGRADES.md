@@ -18,7 +18,7 @@ The newest release comes from a **release feed**: an https latest-release API in
 
 ## In-app upgrades
 
-When Core or an agent runs the `:latest` image (or an untagged one, which means the same), it can be upgraded from Settings → Versions instead of pulling a new Compose stack. Administrators see **Update available** in the header when a newer release is known; it opens Settings → Versions, and can be dismissed for that release. Images pinned to a version (`:1.4.0`, `:1`) or a digest, Kubernetes agents and native installs keep the manual steps below, and the page says why.
+When Core or an agent runs the `:latest` image (or an untagged one, which means the same), it can be upgraded from Settings → Versions instead of pulling a new Compose stack. Agents that run as the `wemanageit-agent` system service upgrade from there too ([native agents](#native-agents)). Administrators see **Update available** in the header when a newer release is known; it opens Settings → Versions, and can be dismissed for that release. Images pinned to a version (`:1.4.0`, `:1`) or a digest, Kubernetes agents and other native installs keep the manual steps below, and the page says why.
 
 **Upgrade Core** (the button beside the newer release):
 
@@ -30,6 +30,27 @@ When Core or an agent runs the `:latest` image (or an untagged one, which means 
 Core needs `/var/run/docker.sock` mounted, as `compose.yaml` does. Only one upgrade runs at a time.
 
 **Upgrade agents** (per agent, or **Upgrade N agents** for every agent older than Core): available once Core runs the newest release and the feed has given its signed manifest. Until then the page says why (Core is behind, or the release check failed) and offers no upgrade that would be refused. It also lists what older agents lack, by the release that brought it. Core works through each agent: it pulls the agent image on that server and starts the helper there, which replaces the agent the same way. Core then waits for the agent to reconnect with the new version before the next server, and stops the rollout at the first that does not. Agents report the container they run in and its image; agents from before in-app upgrades are found by their container's command (one per server) the first time.
+
+
+### Native agents
+
+An agent that runs as the `wemanageit-agent` systemd service (installed with `--method systemd`) shows **Upgrade** on Settings → Versions like a container agent, and takes part in **Upgrade N agents**, one server at a time. Core:
+
+1. Checks that the signed release for its version names an agent binary for the server's platform, and that the binary Core serves (`AGENT_DIR`) is that one.
+2. Sends it to the agent as a signed task, with the release's signed manifest.
+3. The agent checks the task's signature, the manifest against the **release key built into the agent** (so Core alone cannot make it install anything but a genuine release), that the release is newer than itself and the binary's SHA-256. It keeps the binary in `/var/lib/wemanageit-agent/upgrade/`, runs it once (`-version`), and starts a helper in a transient systemd unit (`wemanageit-agent-upgrade-…`), outside the service's sandbox, so it survives the restart.
+4. The helper keeps the current binary as `/usr/local/bin/wemanageit-agent.previous`, installs the new one (an atomic rename), and restarts the service. When the new agent reaches Core it confirms; if it does not within 5 minutes, the helper puts the previous binary back and restarts the service, and the agent reports the rollback.
+5. Core waits for the agent to reconnect with the new version and moves to the next server, or stops the rollout and shows **Rolled back** with the helper's log (`journalctl -u 'wemanageit-agent-upgrade-*'` on the server).
+
+Native upgrades need an agent that already has them and a release whose signed manifest lists the agent binaries (releases after 1.21.4). Agents from before, and agents run outside the service, show why and are upgraded once by hand with the installer, which needs no key on an enrolled server:
+
+```bash
+curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --upgrade
+```
+
+`--upgrade` downloads Core's agent, checks it against Core's checksums, keeps the previous binary as `wemanageit-agent.previous`, restarts the service and puts the previous binary back if the new one does not stay running. It reads Core's address from `/etc/wemanageit/agent.env` (or `--core`), and `--ca-file` when Core's certificate is not publicly trusted.
+
+**Agents and Core's certificate.** Agents from 1.19 on that enrolled with Core's own authority trust only that authority for its certificate. Agents from before 1.19 also trusted the system's authorities; from this release on, an upgraded agent keeps doing so, so an upgrade never cuts it off (1.19 to 1.21 did, when Core had moved to a publicly trusted certificate). See [Agent Trust](TLS.md#agent-trust) before changing Core's certificate.
 
 ## Anonymous telemetry
 
@@ -79,7 +100,7 @@ If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` 
 Upgrade agents one server at a time, so only one server is ever between versions:
 
 1. On Settings → Versions, pick a server whose agent is **older than Core**. Avoid one with backups or deployments running (Executions).
-2. Upgrade it: for the container agent, `docker compose -f compose.agent.yaml pull && docker compose -f compose.agent.yaml up -d`; for a native agent, replace the binary (or the [platform archive](AGENT-SETUP.md#platforms), which brings matching restic and rclone) and restart the service. The identity file is kept, so it reconnects as the same server.
+2. Upgrade it: for the container agent, `docker compose -f compose.agent.yaml pull && docker compose -f compose.agent.yaml up -d`; for the systemd service, `install.sh --upgrade` (above); for another native agent, replace the binary (or the [platform archive](AGENT-SETUP.md#platforms), which brings matching restic and rclone) and restart the service. The identity file is kept, so it reconnects as the same server.
 3. **Check it** within a minute: the server is online in **Servers**, and Settings → Versions shows it current. Run something small on it, such as a backup policy's **Run now**, before the next server.
 4. Repeat for the next server.
 
@@ -87,4 +108,4 @@ An agent that does not reconnect keeps its old identity; check its log, and rest
 
 ## Verification
 
-`internal/modules/versions` tests version ordering, including development builds. `internal/server` `TestVersions` shows Core's and an older agent's versions, rejects a non-https feed, and checks a GitLab-format feed without sending anything else; it also refuses in-app upgrades where Core cannot replace itself or Core is behind the newest release, and `TestVersionChecksDefaultOn` keeps an administrator's choice to turn checks off. `internal/selfupgrade` tests which images upgrade in place and finding the container from `/proc/self/mountinfo` (Docker and Podman); `internal/modules/containers` `TestUpgradeConfigFollowsNewImage` keeps a Compose container's configuration while the new image's defaults apply. The browser checks cover Settings → Versions. Upgrading real installations, including database migrations between released versions, is part of release acceptance (`RELEASE-LIVE`).
+`internal/modules/versions` tests version ordering, including development builds, and `TestNativeUpgrade` a native rollout: the signed binary sent, success on reconnect, a reported rollback, and nothing sent for a binary the release does not name. `internal/agent` `TestNativeUpgradeTask` refuses unsigned, foreign, older and mismatched releases and starts the helper for a genuine one, and `TestNativeHelper` swaps the binary and rolls back in temporary directories; `internal/modules/agents` `TestInstallUpgrade` covers `install.sh --upgrade`. `internal/server` `TestVersions` shows Core's and an older agent's versions, rejects a non-https feed, and checks a GitLab-format feed without sending anything else; it also refuses in-app upgrades where Core cannot replace itself or Core is behind the newest release, and `TestVersionChecksDefaultOn` keeps an administrator's choice to turn checks off. `internal/selfupgrade` tests which images upgrade in place and finding the container from `/proc/self/mountinfo` (Docker and Podman); `internal/modules/containers` `TestUpgradeConfigFollowsNewImage` keeps a Compose container's configuration while the new image's defaults apply. The browser checks cover Settings → Versions. Upgrading real installations, including database migrations between released versions, is part of release acceptance (`RELEASE-LIVE`).
