@@ -41,7 +41,7 @@ checksums.
   Releases without a signed manifest (every release before this change), a bad signature,
   or a build without a key are refused with a message. You then upgrade where Core is
   deployed, as before.
-- **The key.** The public key is built in from `internal/modules/versions/release-signing.pub`.
+- **The key.** The public key is built in from `internal/releasekey/release-signing.pub`.
   An operator can override it with `WMI_RELEASE_PUBLIC_KEY` (PEM), for example for a fork
   that publishes its own releases. ECDSA P-256 (cosign's default) and Ed25519 keys are
   accepted.
@@ -56,7 +56,7 @@ checksums.
 Verifying an image by hand:
 
 ```bash
-cosign verify --key internal/modules/versions/release-signing.pub --insecure-ignore-tlog=true \
+cosign verify --key internal/releasekey/release-signing.pub --insecure-ignore-tlog=true \
   registry.wehostit.org/wehostit_staff/wemanageit/server@sha256:<digest from the release notes>
 ```
 
@@ -233,7 +233,7 @@ signing key is set up.
    cosign generate-key-pair
    ```
 
-   Commit `cosign.pub` as `internal/modules/versions/release-signing.pub`, replacing the
+   Commit `cosign.pub` as `internal/releasekey/release-signing.pub`, replacing the
    placeholder text. Keep `cosign.key` and its password offline as well, for example in
    the team's password manager.
 2. **Protected environment `release`:**

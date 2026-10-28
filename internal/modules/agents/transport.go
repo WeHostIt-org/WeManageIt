@@ -609,3 +609,22 @@ var (
 	containerPattern = regexp.MustCompile(`^([0-9a-f]{64}|none)$`)
 	imagePattern     = regexp.MustCompile(`^[A-Za-z0-9._/:@+-]{1,512}$`)
 )
+
+// NativeUpgrade asks a systemd agent to replace its binary with a signed
+// release (agentprotocol.NativeUpgradeTask): binary is the file the agent
+// downloads, whose digest the task's signature covers. It returns once the
+// agent has started its upgrade helper, with the agent's report in out.
+func (m *Module) NativeUpgrade(ctx context.Context, id string, upgrade agentprotocol.NativeUpgrade, binary string, out io.Writer) error {
+	body, err := json.Marshal(upgrade)
+	if err != nil {
+		return err
+	}
+	ctx = context.WithValue(ctx, artifactKey{}, binary)
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.NativeUpgradeTask, Body: body, Artifact: true})
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

@@ -19,6 +19,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
 		os.Exit(selfupgrade.Main(os.Args[2:]))
 	}
+	// A native upgrade's helper runs the new binary in a transient systemd unit.
+	if len(os.Args) > 1 && os.Args[1] == agent.NativeUpgradeCommand {
+		os.Exit(agent.NativeUpgradeMain(os.Args[2:]))
+	}
 	hostname, _ := os.Hostname()
 	var config agent.Config
 	keyFile, identity, socket := defaultPaths()

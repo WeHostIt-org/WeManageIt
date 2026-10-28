@@ -231,12 +231,13 @@ const NativeUpgradeTask = "agent-upgrade"
 
 // NativeUpgrade is the body of a NativeUpgradeTask. Manifest and Signature
 // are the release's signed manifest and its signature (base64), which must
-// name Version and, for Platform, the artifact's SHA-256. Timeout is how
+// name Version and, for Platform, the artifact's SHA-256. ID is Core's
+// upgrade, which the agent reports a rollback for. Timeout is how
 // long the new agent has to reach Core before the previous one is put back.
 type NativeUpgrade struct {
-	Version, Platform   string
-	Manifest, Signature string
-	Timeout             time.Duration
+	ID, Version, Platform string
+	Manifest, Signature   string
+	Timeout               time.Duration
 }
 
 // Container is the ID of the container the agent runs in, or "none" outside

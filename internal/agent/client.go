@@ -149,6 +149,13 @@ type Client struct {
 	lastChain   []*x509.Certificate
 	problemAt   time.Time
 	systemRoots func() (*x509.CertPool, error)
+	// install is "systemd" when the agent runs as the system service and
+	// can upgrade itself (nativeupgrade.go); upgradeCommand runs
+	// systemd-run and the new binary there, replaced in tests. confirmOnce
+	// confirms a pending upgrade once Core has been reached.
+	install        string
+	upgradeCommand func(ctx context.Context, name string, args ...string) (string, error)
+	confirmOnce    sync.Once
 	// signedTasks requires task signatures (see storedIdentity); seen holds
 	// the IDs of tasks accepted, until their deadline, so none runs twice;
 	// artifacts the digests of accepted tasks' artifacts by task ID.
@@ -222,6 +229,8 @@ func New(config Config) (*Client, error) {
 		}
 	}
 	c.identifyContainer()
+	c.identifyInstall()
+	c.install = agentprotocol.Install
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -630,6 +639,10 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 		agentprotocol.Sign(req, body, identity.Certificate, key)
 		// Core shows which servers trust what for its certificate.
 		req.Header.Set("X-WMI-Agent-Trust", c.effectiveTrust())
+		// And a native upgrade that was rolled back.
+		if note := c.upgradeNote(); note != "" {
+			req.Header.Set("X-WMI-Agent-Upgrade", note)
+		}
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -640,6 +653,10 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 	c.reached(res.StatusCode, nil)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return res.StatusCode, fmt.Errorf("Core rejected %s (HTTP %d)", path, res.StatusCode)
+	}
+	if signed {
+		// An upgraded agent that reaches Core confirms its upgrade.
+		c.confirmUpgrade()
 	}
 	if out != nil && res.StatusCode != 204 {
 		err = json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out)
@@ -976,6 +993,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
+	case agentprotocol.NativeUpgradeTask:
+		err = c.nativeUpgrade(ctx, task, out)
 	case agentprotocol.ObserveConfigTask:
 		err = c.observeTask(task, out)
 	case "host":
