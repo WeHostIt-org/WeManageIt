@@ -658,10 +658,6 @@
   color: var(--secondary);
   font-size: var(--text-data);
 }
-.market-sort select {
-  border: 1px solid var(--control-edge);
-  padding: 0.375rem 0.625rem;
-}
 
 .plugin-grid {
   display: grid;

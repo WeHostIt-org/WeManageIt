@@ -14,6 +14,9 @@
   --edge: #cbd2d9;
   --foreground: #172027;
   --secondary: #53606c;
+  /* A select's chevron, in --secondary: an image cannot take a custom
+     property's colour, so each theme names its own. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2353606c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --cyan: #00788c;
   --pink: #b00089;
   --selected: #e0f4f7;
@@ -38,6 +41,7 @@
   --edge: #30373f;
   --foreground: #f3f5f7;
   --secondary: #aab4bf;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aab4bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --cyan: #00cbea;
   --pink: #f331c5;
   --selected: #12303a;
@@ -45,10 +49,12 @@
 :root[data-contrast="more"] {
   --edge: #687783;
   --secondary: #34414d;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2334414d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 :root[data-theme="dark"][data-contrast="more"] {
   --edge: #9aa6b2;
   --secondary: #e0e6ec;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e0e6ec' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --canvas: #080b0d;
   --panel: #101418;
 }
@@ -79,6 +85,43 @@ textarea {
   background: var(--panel);
   color: var(--foreground);
   border-color: var(--edge);
+}
+/* One select for the whole app. The platform arrow differs per browser and
+   sits nearer its border than the text does to the other, so the chevron is
+   drawn here, its ink as far from the right border as the text is from the
+   left. Browsers centre a select's line in its box, as a button's, so the
+   text needs no vertical padding. Colour a select with background-color: the
+   background shorthand drops the chevron. */
+select {
+  appearance: none;
+  padding: 0 2rem 0 0.75rem;
+  line-height: 1.25;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1rem;
+  text-overflow: ellipsis;
+}
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+select:is([multiple], [size]:not([size="1"])) {
+  padding: 0.25rem;
+  background-image: none;
+}
+/* Chromium pads a date or time input's fields by 1px top and bottom, which
+   makes it 2px taller than the text input and select beside it. */
+::-webkit-datetime-edit,
+::-webkit-datetime-edit-fields-wrapper {
+  padding-block: 0;
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    padding-inline-end: 0.25rem;
+    background-image: none;
+  }
 }
 input::placeholder,
 textarea::placeholder {
