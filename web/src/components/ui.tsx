@@ -4,6 +4,7 @@ import {
   useId,
   isValidElement,
   cloneElement,
+  Fragment,
   type ReactNode,
   type ReactElement,
 } from "react";
@@ -83,11 +84,14 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  medium = false,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  // medium suits pick-lists: wider than a form, and its .pick-list scrolls.
+  medium?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -104,7 +108,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={wide ? "modal wide" : "modal"}
+      className={wide ? "modal wide" : medium ? "modal medium" : "modal"}
       aria-labelledby={heading}
       onCancel={onClose}
     >
@@ -120,6 +124,20 @@ export function Modal({
       </div>
       {children}
     </dialog>
+  );
+}
+// BreakableName lets a long identifier wrap after _ - . or / rather than
+// mid-word.
+export function BreakableName({ name }: { name: string }) {
+  return (
+    <>
+      {name.split(/(?<=[-_./])/).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </>
   );
 }
 export function ErrorBox({ error }: { error: string }) {
