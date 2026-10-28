@@ -14,6 +14,7 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/puddle/v2"
 
 	"wemanageit/internal/platform"
 )
@@ -186,7 +188,7 @@ func (m *Module) Run(ctx context.Context) {
 			}
 			connected, backoff = true, time.Second
 		})
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, puddle.ErrClosedPool) {
 			return
 		}
 		log.Printf("Live updates: listening stopped: %v; retrying in %s", err, backoff)
@@ -204,9 +206,32 @@ func (m *Module) listen(ctx context.Context, ready func()) error {
 	if err != nil {
 		return err
 	}
-	// The connection keeps listening, so it never goes back to the pool.
+	// The connection keeps listening, so it never goes back to the pool,
+	// and closing the pool would not close it: stop when the pool closes.
 	conn := c.Hijack()
 	defer conn.Close(context.WithoutCancel(ctx))
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			actx, cancel := context.WithTimeout(ctx, time.Second)
+			c, err := m.DB.Acquire(actx)
+			cancel()
+			if err == nil {
+				c.Release()
+			} else if errors.Is(err, puddle.ErrClosedPool) {
+				stop(err)
+				return
+			}
+		}
+	}()
 	if _, err = conn.Exec(ctx, "LISTEN "+pgx.Identifier{m.channel}.Sanitize()); err != nil {
 		return err
 	}
@@ -215,6 +240,9 @@ func (m *Module) listen(ctx context.Context, ready func()) error {
 	for {
 		n, err := conn.WaitForNotification(ctx)
 		if err != nil {
+			if cause := context.Cause(ctx); cause != nil && cause != ctx.Err() {
+				return cause
+			}
 			return err
 		}
 		var p payload

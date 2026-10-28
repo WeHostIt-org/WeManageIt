@@ -390,3 +390,35 @@ func TestWatchPublishesSuccessfulWrites(t *testing.T) {
 		t.Fatalf("published %v", got)
 	}
 }
+
+func TestClosingThePoolStopsListening(t *testing.T) {
+	open := testDB(t)
+	db, watcher := open(), open()
+	m, err := New(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Core stopped by closing its pool, without ending Run's context.
+	done := make(chan struct{})
+	go func() { m.Run(context.Background()); close(done) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for m.pid.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("not listening")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	db.Close()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("still running after its pool closed")
+	}
+	var alive bool
+	if err := watcher.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1)`, m.pid.Load()).Scan(&alive); err != nil {
+		t.Fatal(err)
+	}
+	if alive {
+		t.Fatal("the listening connection is still open")
+	}
+}
