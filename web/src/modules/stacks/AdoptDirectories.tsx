@@ -59,7 +59,10 @@ export default function AdoptDirectories({
         Git Stacks adopted from another tool keep running Compose in the
         directory their containers already run from, so relative bind mounts
         such as ./data keep their data. Each Server's agent must allow those
-        directories with WMI_STACK_DIRS before they deploy.
+        directories with WMI_STACK_DIRS before they deploy: Komodo runs Stacks
+        in /etc/komodo/stacks, and Stacks from linked repositories in
+        /etc/komodo/repos. Allow the directories listed below, with install.sh
+        --update-options --stack-dirs.
       </p>
       <ErrorBox error={error} />
       {!rows ? (

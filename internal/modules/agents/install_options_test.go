@@ -42,7 +42,7 @@ func newInstallHost(t *testing.T) *installHost {
 		"sleep":      ":",
 		"journalctl": ":",
 		"systemctl": `echo "$*" >>"` + h.systemctl + `"
-case "$1" in is-active) [ -z "$WMI_TEST_DOWN" ] || exit 3; grep -q 'echo 1.22.0' "$WMI_INSTALL_ROOT/usr/local/bin/wemanageit-agent" && [ -n "$WMI_TEST_NEW_FAILS" ] && exit 3; exit 0 ;; esac`,
+case "$1" in is-active) [ -z "$WMI_TEST_DOWN" ] || exit 3; [ -n "$WMI_TEST_FAIL_WITH" ] && grep -q -- "$WMI_TEST_FAIL_WITH" "$WMI_INSTALL_ROOT/etc/systemd/system/wemanageit-agent.service.d/install.conf" 2>/dev/null && exit 3; grep -q 'echo 1.22.0' "$WMI_INSTALL_ROOT/usr/local/bin/wemanageit-agent" && [ -n "$WMI_TEST_NEW_FAILS" ] && exit 3; exit 0 ;; esac`,
 		// curl -fsSL --retry 3 [--cacert CA] -o FILE URL
 		"curl": `while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
 case "$1" in
@@ -161,20 +161,92 @@ func TestInstallUpdateOptionsKeepsDirectories(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
-	if !strings.Contains(install, prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /etc/komodo/stacks -uptime -checkouts /srv/checkouts\n") || !strings.Contains(install, "ReadWritePaths=/etc/komodo/stacks\n") {
+	if !strings.Contains(install, prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /etc/komodo/stacks -uptime -checkouts /srv/checkouts\n") || !strings.Contains(install, "ReadWritePaths=-/etc/komodo/stacks\n") {
 		t.Fatalf("install.conf:\n%s", install)
 	}
 
+	os.MkdirAll(filepath.Join(h.root, "srv/stacks"), 0755)
+	os.MkdirAll(filepath.Join(h.root, "opt/stacks"), 0755)
 	if out, err := h.run(nil, "--update-options", "--stack-dirs", "/srv/stacks,/opt/stacks"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
-	if !strings.Contains(install, prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /srv/stacks,/opt/stacks -checkouts /srv/checkouts\n") || !strings.Contains(install, "ReadWritePaths=/srv/stacks /opt/stacks\n") {
+	if !strings.Contains(install, prefix+" -projects /var/lib/wemanageit-agent/projects -stack-dirs /srv/stacks,/opt/stacks -checkouts /srv/checkouts\n") || !strings.Contains(install, "ReadWritePaths=-/srv/stacks -/opt/stacks\n") {
 		t.Fatalf("install.conf:\n%s", install)
 	}
 
 	if out, err := h.run(nil, "--update-options", "--stack-dirs", "/"); err == nil || !strings.Contains(out, "absolute directories other than /") {
 		t.Fatalf("--stack-dirs /: %v\n%s", err, out)
+	}
+}
+
+// TestInstallStackDirsSafety: a --stack-dirs directory that does not exist
+// is refused before anything changes (systemd would refuse to start the
+// agent, 226/NAMESPACE), the sandbox line marks each directory optional,
+// and when the agent does not stay running with new options the previous
+// drop-ins are put back.
+func TestInstallStackDirsSafety(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	original := "[Service]\nExecStart=\n" + prefix + " -uptime\n"
+	h.write("etc/systemd/system/wemanageit-agent.service.d/install.conf", original)
+
+	out, err := h.run(nil, "--update-options", "--uptime", "--stack-dirs", "/etc/komodo/stacks")
+	if err == nil {
+		t.Fatalf("a missing directory was accepted:\n%s", out)
+	}
+	for _, want := range []string{"no directory /etc/komodo/stacks", "com.docker.compose.project.working_dir", "/etc/komodo/repos"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("message lacks %q:\n%s", want, out)
+		}
+	}
+	if h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf") != original {
+		t.Fatal("install.conf changed")
+	}
+	if calls, _ := os.ReadFile(h.systemctl); len(calls) != 0 {
+		t.Fatalf("systemctl ran: %q", calls)
+	}
+
+	os.MkdirAll(filepath.Join(h.root, "etc/komodo/repos"), 0755)
+	if out, err = h.run(nil, "--update-options", "--uptime", "--stack-dirs", "/etc/komodo/repos"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); !strings.Contains(install, "ReadWritePaths=-/etc/komodo/repos\n") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+
+	// The agent fails with the new options (here, whenever -builds is
+	// set): the previous install.conf and the legacy drop-in come back.
+	before := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	legacy := "[Service]\nExecStart=\n" + prefix + " -uptime -terminal\nProtectSystem=false\n"
+	h.write("etc/systemd/system/wemanageit-agent.service.d/terminal.conf", legacy)
+	os.Remove(h.systemctl)
+	out, err = h.run([]string{"WMI_TEST_FAIL_WITH=-builds"}, "--update-options", "--uptime", "--builds")
+	if err == nil || !strings.Contains(out, "previous ones are back") {
+		t.Fatalf("rollback: %v\n%s", err, out)
+	}
+	if got := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); got != before {
+		t.Fatalf("install.conf not restored:\n%s", got)
+	}
+	if got := h.read("etc/systemd/system/wemanageit-agent.service.d/terminal.conf"); got != legacy {
+		t.Fatalf("terminal.conf not restored:\n%s", got)
+	}
+	if calls, _ := os.ReadFile(h.systemctl); strings.Count(string(calls), "restart wemanageit-agent") != 2 {
+		t.Fatalf("systemctl %q", calls)
+	}
+
+	// Without an earlier install.conf, the failed one is removed.
+	os.Remove(filepath.Join(h.root, "etc/systemd/system/wemanageit-agent.service.d/install.conf"))
+	os.Remove(filepath.Join(h.root, "etc/systemd/system/wemanageit-agent.service.d/terminal.conf"))
+	h.write("etc/systemd/system/wemanageit-agent.service.d/override.conf", "[Service]\nExecStart=\n"+prefix+" -uptime\n")
+	if out, err = h.run([]string{"WMI_TEST_FAIL_WITH=-builds"}, "--update-options", "--builds"); err == nil {
+		t.Fatalf("rollback without install.conf:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "etc/systemd/system/wemanageit-agent.service.d/install.conf")); err == nil {
+		t.Fatal("the failed install.conf was left")
+	}
+	if got := h.read("etc/systemd/system/wemanageit-agent.service.d/override.conf"); !strings.Contains(got, "\nExecStart=/usr") {
+		t.Fatalf("override.conf not restored:\n%s", got)
 	}
 }
 

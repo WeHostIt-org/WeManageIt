@@ -25,7 +25,9 @@
 #   --builds            image builds
 #   --projects          Git Stacks, in /var/lib/wemanageit-agent/projects
 #   --stack-dirs DIRS   comma-separated directories adopted Git Stacks keep
-#                       running in, such as /etc/komodo/stacks (systemd only)
+#                       running in, such as /etc/komodo/stacks or, for Komodo
+#                       Stacks from linked repositories, /etc/komodo/repos;
+#                       each must exist (systemd only)
 #   --terminal          host shells (systemd only)
 #   --os-updates        package upgrades and restarts from remediation runs
 #                       (implies --host-management; systemd only)
@@ -187,8 +189,10 @@ write_options() {
 		echo "[Service]"
 		echo "ExecStart="
 		echo "ExecStart=$execstart$flags"
-		# Adopted Git Stacks write into their own directories.
-		[ -z "$stack_dirs" ] || echo "ReadWritePaths=$(printf '%s' "$stack_dirs" | tr ',' ' ')"
+		# Adopted Git Stacks write into their own directories. The "-" lets
+		# the agent start when one is removed later: without it, systemd
+		# refuses to start the unit (226/NAMESPACE).
+		[ -z "$stack_dirs" ] || echo "ReadWritePaths=-$(printf '%s' "$stack_dirs" | sed 's/,/ -/g')"
 		# Backup policies read home directories.
 		[ -z "$backups" ] || echo "ProtectHome=read-only"
 		# Block images of logical volumes take LVM snapshots.
@@ -214,6 +218,21 @@ require_enrolled() {
 	[ -d "$root/run/systemd/system" ] || fail "systemd is not running here; --update-options and --upgrade are for the systemd service"
 	[ -f "$unit" ] && [ -x "$binary" ] || fail "the wemanageit-agent service is not installed here; install it with the command from Add environment in Core"
 	[ -s "$identity" ] || fail "the agent on this server is not enrolled yet ($identity)"
+}
+
+# check_stack_dirs stops when a --stack-dirs directory does not exist on
+# this server: the sandbox could not mount it, and Git Stacks run elsewhere.
+check_stack_dirs() {
+	missing=
+	set -f
+	for d in $(printf '%s' "$stack_dirs" | tr ',' ' '); do
+		[ -d "$root$d" ] || missing="${missing:+$missing, }$d"
+	done
+	set +f
+	[ -z "$missing" ] && return 0
+	fail "--stack-dirs: no directory $missing on this server. Give the directories your Stacks' containers run in; find them with
+    docker inspect --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}' \$(docker ps -q)
+(Komodo runs Stacks in /etc/komodo/stacks, and Stacks from linked repositories in /etc/komodo/repos)"
 }
 
 # keep_dirs FLAG VALUE keeps the agent's -projects or -stack-dirs when
@@ -261,14 +280,20 @@ update_options() {
 	done
 	set +f
 	stamp=$(date +%Y%m%d%H%M%S)
+	moved=
 	for f in "$dropins"/*.conf; do
 		[ -f "$f" ] && [ "${f##*/}" != install.conf ] || continue
 		grep -q '^[[:space:]]*ExecStart=' "$f" || continue
 		cp -p "$f" "$f.$stamp.bak"
 		sed 's/^\([[:space:]]*ExecStart=.*\)$/# Moved to install.conf by install.sh --update-options: \1/' "$f.$stamp.bak" >"$f"
+		moved="$moved $f"
 		say "Moved the ExecStart in $f to install.conf (a copy is in $f.$stamp.bak; its other settings still apply)"
 	done
-	[ -f "$dropins/install.conf" ] && cp -p "$dropins/install.conf" "$dropins/install.conf.$stamp.bak"
+	had_install=
+	if [ -f "$dropins/install.conf" ]; then
+		cp -p "$dropins/install.conf" "$dropins/install.conf.$stamp.bak"
+		had_install=1
+	fi
 	write_options "$kept"
 	after=$(managed_flags)$kept
 	say "Agent options: ${before# }"
@@ -276,19 +301,36 @@ update_options() {
 	if [ -z "$system_roots" ] && grep -q '^WMI_SYSTEM_ROOTS=true' "$root/etc/wemanageit/agent.env" 2>/dev/null; then
 		echo "    WMI_SYSTEM_ROOTS=true in /etc/wemanageit/agent.env still applies"
 	fi
-	restart_agent
+	restart_agent && return 0
+	# The agent does not run with the new options: put the drop-ins back
+	# as they were, so the server is not left offline.
+	journalctl -u wemanageit-agent -n 20 --no-pager >&2 || true
+	set -f
+	for f in $moved; do cp -p "$f.$stamp.bak" "$f"; done
+	set +f
+	if [ -n "$had_install" ]; then
+		cp -p "$dropins/install.conf.$stamp.bak" "$dropins/install.conf"
+	else
+		rm -f "$dropins/install.conf"
+	fi
+	systemctl daemon-reload
+	systemctl restart wemanageit-agent || true
+	fail "the agent did not stay running with the new options, so the previous ones are back. Check the log above"
 }
 
-# restart_agent restarts the service and checks it stays up.
+# restart_agent restarts the service and checks it stays up for about 15
+# seconds; systemd restarts a failing agent, so one check is not enough.
 restart_agent() {
 	systemctl daemon-reload
-	systemctl restart wemanageit-agent
+	systemctl restart wemanageit-agent || return 1
 	sleep 5
-	if systemctl is-active --quiet wemanageit-agent; then
-		say "The agent restarted. Logs: journalctl -u wemanageit-agent -f"
-		return 0
-	fi
-	return 1
+	i=0
+	while [ $i -lt 5 ]; do
+		systemctl is-active --quiet wemanageit-agent || return 1
+		i=$((i + 1))
+		sleep 2
+	done
+	say "The agent restarted. Logs: journalctl -u wemanageit-agent -f"
 }
 
 # upgrade_agent replaces the agent with Core's version: the current binary
@@ -532,6 +574,7 @@ main() {
 	if [ -n "$stack_dirs" ]; then
 		[ "$method" = systemd ] || fail "--stack-dirs needs the systemd method"
 		case ",$stack_dirs," in *[!A-Za-z0-9_.,/-]* | *,[!/]* | *,/,*) fail "--stack-dirs takes absolute directories other than /, separated by commas" ;; esac
+		check_stack_dirs
 	fi
 	# Changing an enrolled agent needs no key; options need no download.
 	if [ "$mode" = update ]; then
