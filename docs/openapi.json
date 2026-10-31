@@ -69626,6 +69626,9 @@
                               "health": {
                                 "type": "string"
                               },
+                              "id": {
+                                "type": "string"
+                              },
                               "image": {
                                 "type": "string"
                               },
@@ -69687,6 +69690,9 @@
                             "additionalProperties": false,
                             "properties": {
                               "health": {
+                                "type": "string"
+                              },
+                              "id": {
                                 "type": "string"
                               },
                               "image": {
@@ -86509,6 +86515,9 @@
                   },
                   "requireWindow": {
                     "type": "boolean"
+                  },
+                  "stepMinutes": {
+                    "type": "integer"
                   }
                 },
                 "type": "object"
@@ -86891,6 +86900,9 @@
               },
               "requireWindow": {
                 "type": "boolean"
+              },
+              "stepMinutes": {
+                "type": "integer"
               }
             },
             "type": "object"

@@ -109,9 +109,11 @@ type Module struct {
 	// AIClient calls the Claude API; nil uses http.DefaultClient.
 	AIClient *http.Client
 	// Dir holds temporary image archives and SBOMs while they are made.
-	Dir  string
-	Now  func() time.Time
-	wake chan struct{}
+	// StepTime, when set, replaces the policy's step time (tests).
+	StepTime time.Duration
+	Dir      string
+	Now      func() time.Time
+	wake     chan struct{}
 }
 
 // Settings controls automatic scans and advisory data.
@@ -531,7 +533,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("vulnerability.rescan", m.executeRescan)
 	m.Jobs.Handle("vulnerability.refresh", m.executeRefresh)
 	m.Jobs.Handle("vulnerability.intel", m.executeIntel)
-	m.Jobs.Handle("vulnerability.remediate", m.executeRemediation)
+	// A run is bounded by its steps' time limits, not the execution timeout.
+	m.Jobs.HandleLong("vulnerability.remediate", m.executeRemediation, 24*time.Hour)
 	m.Jobs.Handle("vulnerability.ai", m.executeDraft)
 	m.Jobs.Handle("vulnerability.candidates", m.executeCandidates)
 	m.Jobs.Handle("vulnerability.dryrun", m.executeDryRun)

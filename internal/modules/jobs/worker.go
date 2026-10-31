@@ -17,9 +17,12 @@ import (
 
 type Handler func(context.Context, json.RawMessage, io.Writer) error
 type Module struct {
-	DB           *pgxpool.Pool
-	Vault        *platform.Vault
-	handlers     map[string]Handler
+	DB       *pgxpool.Pool
+	Vault    *platform.Vault
+	handlers map[string]Handler
+	// limits are the execution timeouts of handlers that bound their own
+	// work (HandleLong).
+	limits       map[string]time.Duration
 	routes       map[string]func(string, []byte) Options
 	inspectors   map[string]inspector
 	scrubbers    []func(ctx context.Context, id string)
@@ -81,6 +84,18 @@ func (m *Module) Heartbeat() time.Time {
 }
 
 func (m *Module) Handle(kind string, h Handler) { m.handlers[kind] = h }
+
+// HandleLong registers a handler that bounds its own work, such as a
+// remediation run whose every step has a time limit: its executions get
+// limit instead of the execution timeout when that is longer. Register
+// handlers before the worker runs.
+func (m *Module) HandleLong(kind string, h Handler, limit time.Duration) {
+	m.handlers[kind] = h
+	if m.limits == nil {
+		m.limits = map[string]time.Duration{}
+	}
+	m.limits[kind] = limit
+}
 
 // Permitted reports whether an execution may start: its actor is an
 // active administrator, or an active person whose recorded delegation
@@ -198,7 +213,7 @@ func (m *Module) poll(ctx context.Context, workerID string, workers *sync.WaitGr
 		go func() {
 			defer workers.Done()
 			defer m.track(id, false)
-			m.execute(ctx, workerID, id, kind, payload, timeout)
+			m.execute(ctx, workerID, id, kind, payload, max(timeout, m.limits[kind]))
 		}()
 	}
 	return nil

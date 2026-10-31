@@ -130,6 +130,16 @@ func TestGitStackDeploy(t *testing.T) {
 	if got = run(c, []string{"web"}); strings.Contains(got, "Running Compose down") || !strings.Contains(got, "|up|-d|--no-deps|--force-recreate|web") {
 		t.Fatalf("service deploy:\n%s", got)
 	}
+	// A rollback deploys the images on the server: no pre-pull or build,
+	// and Compose never pulls the tag back to the new image.
+	raw, _ := json.Marshal(execution{Action: "deploy", Name: "blog", Environment: env, Options: &ExecutionOptions{Configuration: c, Services: []string{"web"}, Local: true}, StackID: "s1"})
+	var local jobs.Output
+	if err := m.execute(context.Background(), raw, &local); err != nil {
+		t.Fatal(err, local.String())
+	}
+	if got = local.String(); strings.Contains(got, "Running Compose pull") || strings.Contains(got, "Running Compose build") || !strings.Contains(got, "|up|--pull|never|-d|--no-deps|--force-recreate|web") {
+		t.Fatalf("local deploy:\n%s", got)
+	}
 	// Files the containers made survive an update; Reclone removes them.
 	_ = os.WriteFile(filepath.Join(run1, "data.db"), []byte("state"), 0600)
 	run(c, nil)
@@ -146,7 +156,7 @@ func TestGitStackDeploy(t *testing.T) {
 	// Missing Compose and env files are reported by name.
 	c.Git.Reclone = false
 	c.Git.FilePaths = []string{"compose.yaml", "missing.yaml"}
-	raw, _ := json.Marshal(execution{Action: "deploy", Name: "blog", Environment: env, Options: &ExecutionOptions{Configuration: c}})
+	raw, _ = json.Marshal(execution{Action: "deploy", Name: "blog", Environment: env, Options: &ExecutionOptions{Configuration: c}})
 	if err := m.execute(context.Background(), raw, io.Discard); err == nil || !strings.Contains(err.Error(), "deploy/missing.yaml is not a regular file") {
 		t.Fatalf("missing file: %v", err)
 	}

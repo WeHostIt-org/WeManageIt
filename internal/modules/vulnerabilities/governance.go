@@ -104,14 +104,17 @@ type Window = maintenance.Window
 // gate); BackupFirst runs the server's backup policy when there is none.
 // The first step runs alone as a canary, then BatchSize at a time; a run
 // stops after FailureLimit failed steps. Workloads must be running and
-// healthy within HealthSeconds. RequireWindow refuses runs outside the
-// maintenance windows unless overridden with a reason.
+// healthy within HealthSeconds. Each step's change (a Compose up, an
+// upgrade, a build) gets StepMinutes, and its rollback as long again.
+// RequireWindow refuses runs outside the maintenance windows unless
+// overridden with a reason.
 type RemediationPolicy struct {
 	BackupMaxAgeHours int  `json:"backupMaxAgeHours"`
 	BackupFirst       bool `json:"backupFirst"`
 	BatchSize         int  `json:"batchSize"`
 	FailureLimit      int  `json:"failureLimit"`
 	HealthSeconds     int  `json:"healthSeconds"`
+	StepMinutes       int  `json:"stepMinutes"`
 	RequireWindow     bool `json:"requireWindow"`
 }
 
@@ -207,6 +210,9 @@ func (g *Governance) defaults() {
 	if r.HealthSeconds == 0 {
 		r.HealthSeconds = 60
 	}
+	if r.StepMinutes == 0 {
+		r.StepMinutes = 30
+	}
 	if g.Reports.Timezone == "" {
 		g.Reports.Timezone = "UTC"
 	}
@@ -234,8 +240,8 @@ func (g Governance) validate() error {
 		return err
 	}
 	r := g.Remediation
-	if r.BackupMaxAgeHours < 0 || r.BackupMaxAgeHours > 8760 || r.BatchSize < 1 || r.BatchSize > 100 || r.FailureLimit < 1 || r.FailureLimit > 100 || r.HealthSeconds < 5 || r.HealthSeconds > 3600 {
-		return errors.New("Remediation needs a backup age of 0–8760 hours, batches of 1–100, a failure limit of 1–100 and a health wait of 5–3600 seconds")
+	if r.BackupMaxAgeHours < 0 || r.BackupMaxAgeHours > 8760 || r.BatchSize < 1 || r.BatchSize > 100 || r.FailureLimit < 1 || r.FailureLimit > 100 || r.HealthSeconds < 5 || r.HealthSeconds > 3600 || r.StepMinutes < 5 || r.StepMinutes > 240 {
+		return errors.New("Remediation needs a backup age of 0–8760 hours, batches of 1–100, a failure limit of 1–100, a health wait of 5–3600 seconds and a step time of 5–240 minutes")
 	}
 	if g.Reports.Day < 0 || g.Reports.Day > 6 || g.Reports.Hour < 0 || g.Reports.Hour > 23 {
 		return errors.New("Weekly reports need a day from 0 (Sunday) to 6 and an hour from 0 to 23")

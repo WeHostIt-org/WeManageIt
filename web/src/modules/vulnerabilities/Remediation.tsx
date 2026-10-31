@@ -498,6 +498,12 @@ export function PolicyMore({
         {number("Health wait (seconds)", r.healthSeconds, (n) =>
           setRemediation({ healthSeconds: n }),
         )}
+        {number(
+          "Step time (minutes)",
+          r.stepMinutes ?? 30,
+          (n) => setRemediation({ stepMinutes: n }),
+          "How long one change may take, such as a Compose up waiting for health checks, before the step fails and rolls back. 5–240.",
+        )}
       </div>
       <label className="check">
         <input
