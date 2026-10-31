@@ -115,7 +115,7 @@ func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a username of 3–64 characters and a password of 12–72 bytes")
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(c.Password), 12)
+	hash, err := bcrypt.GenerateFromPassword([]byte(c.Password), PasswordCost)
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return
@@ -153,9 +153,19 @@ func validCredentials(c credentials) bool {
 	return len(strings.TrimSpace(c.Username)) >= 3 && len(c.Username) <= 64 && len(c.Password) >= 12 && len(c.Password) <= 72 && usernameProblem(strings.TrimSpace(c.Username)) == ""
 }
 
+// PasswordCost is the bcrypt cost of every stored password. Tests lower it
+// to bcrypt.MinCost in TestMain, before any password is hashed.
+var PasswordCost = 12
+
 // dummyHash keeps a sign-in for an unknown or SSO-only account as slow as
-// a real password check.
-const dummyHash = "$2a$12$9klj1r1hQnKPXGLRUBQNweJZnIwwlc6fJSJKGiGlGEPmqlhbwfVj2"
+// a real password check, so it is made at PasswordCost on first use.
+var dummyHash = sync.OnceValue(func() string {
+	hash, err := bcrypt.GenerateFromPassword([]byte(randomToken()), PasswordCost)
+	if err != nil {
+		panic(err)
+	}
+	return string(hash)
+})
 
 func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	if m.limited(m.limitKey(r)) {
@@ -187,7 +197,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	// answer never says whether the password was right.
 	if found {
 		if msg, err := m.enforced(r.Context(), u.ID, "password"); err != nil || msg != "" {
-			_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(c.Password))
+			_ = bcrypt.CompareHashAndPassword([]byte(dummyHash()), []byte(c.Password))
 			platform.Audit(m.DB, r, "auth.login", u.ID, "refused: SSO enforcement")
 			if msg == "" {
 				msg = "Sign-in unavailable"
@@ -197,7 +207,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !found {
-		hash = dummyHash
+		hash = dummyHash()
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || !found {
 		m.accountFailed(r.Context(), subject, factorPassword, u.ID, "Password sign-in for "+truncate(strings.TrimSpace(c.Username), 64))

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -37,7 +36,7 @@ type fakeIdP struct {
 
 func newIdP(t *testing.T, f authFixture) *fakeIdP {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := testKey(t)
 	if err != nil {
 		t.Fatal(err)
 	}

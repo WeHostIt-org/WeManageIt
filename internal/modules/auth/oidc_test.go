@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -19,7 +17,7 @@ import (
 
 func TestOIDCVerificationLinkingAndState(t *testing.T) {
 	f := fixture(t)
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := testKey(t)
 	if err != nil {
 		t.Fatal(err)
 	}
