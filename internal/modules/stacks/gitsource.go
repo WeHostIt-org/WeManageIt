@@ -243,12 +243,14 @@ func gitCompose(c Configuration, project string, out io.Writer) ([]string, strin
 
 // deploySteps are the Compose commands a deploy runs before up: pull and
 // build when asked, and down when the project is destroyed first.
-func deploySteps(c Configuration, services []string) [][]string {
+// local deploys skip pre-pull and pre-build: the images on the server are
+// the ones wanted.
+func deploySteps(c Configuration, services []string, local bool) [][]string {
 	steps := [][]string{}
-	if c.PrePull {
+	if c.PrePull && !local {
 		steps = append(steps, append([]string{"pull", "--ignore-buildable"}, services...))
 	}
-	if c.PreBuild {
+	if c.PreBuild && !local {
 		steps = append(steps, append([]string{"build"}, services...))
 	}
 	// Only a whole-stack deploy takes the project down first.

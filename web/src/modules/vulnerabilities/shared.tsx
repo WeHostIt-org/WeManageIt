@@ -237,6 +237,7 @@ export type Policy = {
     batchSize: number;
     failureLimit: number;
     healthSeconds: number;
+    stepMinutes?: number;
     requireWindow: boolean;
   };
   reports: { weekly: boolean; day: number; hour: number; timezone: string };

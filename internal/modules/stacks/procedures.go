@@ -21,7 +21,10 @@ func (m *Module) PrepareUpdate(ctx context.Context, id string, services []string
 // PrepareRedeploy deploys services of a stack again from the images on the
 // server, without pulling (as for rollbacks to a previous image).
 func (m *Module) PrepareRedeploy(ctx context.Context, id string, services []string) (jobs.Prepared, error) {
-	return m.prepareWith(ctx, id, "deploy", services, 0, false)
+	return m.prepareStack(ctx, id, "deploy", services, 0, false, func(o *ExecutionOptions) error {
+		o.Local = true
+		return nil
+	})
 }
 func (m *Module) prepare(ctx context.Context, id, action string, services []string, version int) (jobs.Prepared, error) {
 	return m.prepareWith(ctx, id, action, services, version, false)
@@ -75,7 +78,7 @@ func (m *Module) prepareStack(ctx context.Context, id, action string, services [
 	}
 	var opts *ExecutionOptions
 	config := s.Configuration
-	if config.Source != "" || len(config.Files) > 0 || len(config.HostFiles) > 0 || config.EnvFile != "" || len(config.Bindings) > 0 || len(config.Arguments) > 0 || len(services) > 0 || pull {
+	if config.Source != "" || len(config.Files) > 0 || len(config.HostFiles) > 0 || config.EnvFile != "" || len(config.Bindings) > 0 || len(config.Arguments) > 0 || len(services) > 0 || pull || adjust != nil {
 		opts = &ExecutionOptions{Configuration: config, Variables: values, Services: services, Pull: pull}
 		if adjust != nil {
 			if err := adjust(opts); err != nil {

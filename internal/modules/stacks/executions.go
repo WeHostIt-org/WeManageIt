@@ -54,6 +54,10 @@ type ExecutionOptions struct {
 	// SkipUnchanged deploys a Git Stack only when the fetched commit is not
 	// the one deployed (pushes without Force Deploy). Core reads it.
 	SkipUnchanged bool `json:"skipUnchanged,omitempty"`
+	// Local deploys from the images on the server, as rollbacks to a
+	// previous image do: no pre-pull or pre-build, and Compose never pulls.
+	// Agents predating it deploy as usual.
+	Local bool `json:"local,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -371,6 +375,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		if in.Options.Pull && in.Action == "deploy" {
 			args = append([]string{args[0], "--pull", "always"}, args[1:]...)
 		}
+		if in.Options.Local && !in.Options.Pull && in.Action == "deploy" {
+			args = append([]string{args[0], "--pull", "never"}, args[1:]...)
+		}
 		if in.Options.Pull && in.Action == "pull" {
 			args = []string{"pull", "--ignore-buildable"}
 			args = append(args, in.Options.Services...)
@@ -386,7 +393,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	steps := [][]string{}
 	if in.Action == "deploy" && in.Options != nil {
-		steps = deploySteps(in.Options.Configuration, in.Options.Services)
+		steps = deploySteps(in.Options.Configuration, in.Options.Services, in.Options.Local)
 	}
 	steps = append(steps, args)
 	command := m.command
@@ -414,6 +421,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		cmd.Stderr = output
 		cmd.WaitDelay = 5 * time.Second
 		if err = cmd.Run(); err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("Compose %s did not finish in time, for example while it waited for health checks, and was stopped. Remote engine operations may still complete; verify the project before retrying", step[0])
+			}
 			if ctx.Err() != nil {
 				return errors.New("Compose was stopped. Remote engine operations may still complete; verify the project before retrying")
 			}

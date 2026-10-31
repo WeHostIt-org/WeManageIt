@@ -202,7 +202,7 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/containers/") && strings.HasSuffix(p, "/json"):
 		name := strings.TrimSuffix(strings.TrimPrefix(p, "/containers/"), "/json")
 		for _, c := range d.containers {
-			if !slices.Contains(c["Names"].([]string), "/"+name) {
+			if !slices.Contains(c["Names"].([]string), "/"+name) && c["Id"] != name {
 				continue
 			}
 			labels, _ := c["Labels"].(map[string]string)
@@ -210,7 +210,7 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if h, ok := c["Health"].(string); ok {
 				state["Health"] = map[string]string{"Status": h}
 			}
-			json.NewEncoder(w).Encode(map[string]any{"Id": c["Id"], "Image": c["ImageID"], "Config": map[string]any{"Image": c["Image"], "Labels": labels}, "State": state})
+			json.NewEncoder(w).Encode(map[string]any{"Id": c["Id"], "Name": c["Names"].([]string)[0], "Image": c["ImageID"], "Config": map[string]any{"Image": c["Image"], "Labels": labels}, "State": state})
 			return
 		}
 		w.WriteHeader(404)

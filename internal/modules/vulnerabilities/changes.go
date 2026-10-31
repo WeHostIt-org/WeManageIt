@@ -339,7 +339,8 @@ func (m *Module) applyChanges(ctx context.Context, run Run, step int, item PlanI
 // stacks go back to the images that ran before, without pulling. App and
 // plugin updates are not undone; the result says to restore them.
 func (m *Module) rollbackChanges(ctx context.Context, e *containers.Engine, env environments.Environment, st *changeState, before []ContainerState, actor platform.User, out io.Writer) string {
-	ctx = WithoutGate(context.WithoutCancel(ctx))
+	ctx, cancel := detached(ctx)
+	defer cancel()
 	if len(st.ran) > 0 && len(st.stacks) == 0 && len(st.replaced) == 0 && len(st.pulled) == 0 {
 		return "Not rolled back: " + strings.Join(st.ran, ", ") + " is not undone automatically; restore from the step's backup"
 	}

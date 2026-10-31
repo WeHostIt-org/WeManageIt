@@ -61,6 +61,9 @@ type BackupEvidence struct {
 
 // ContainerState is a container before or after a step.
 type ContainerState struct {
+	// ID is the container's own, to find it again once a recreate renamed
+	// it.
+	ID      string `json:"id,omitempty"`
 	Name    string `json:"name"`
 	Image   string `json:"image"`
 	ImageID string `json:"imageId"`
@@ -145,6 +148,19 @@ func WithoutGate(ctx context.Context) context.Context {
 	return context.WithValue(ctx, gateBypass{}, true)
 }
 
+type stepLimit struct{}
+
+// detached is the context of a rollback: past the gate, and with its own
+// time (the step's limit, kept on ctx), since a step that timed out or
+// was cancelled has none left.
+func detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	d, _ := ctx.Value(stepLimit{}).(time.Duration)
+	if d <= 0 {
+		d = 30 * time.Minute
+	}
+	return context.WithTimeout(WithoutGate(context.WithoutCancel(ctx)), d)
+}
+
 func bypassed(ctx context.Context) bool { return ctx.Value(gateBypass{}) != nil }
 
 // window reports whether now is in a maintenance window and when the next
@@ -174,6 +190,7 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	_ = m.reconcileRuns(r.Context())
 	rows, err := m.DB.Query(r.Context(), `SELECT `+runColumns+` WHERE ($1='' OR r.plan_id::text=$1) AND ($2 OR p.filter->>'environment'=ANY($3)) ORDER BY r.created_at DESC LIMIT 100`, r.URL.Query().Get("plan"), sc.all, sc.envs)
 	if err != nil {
 		platform.Error(w, 500, "Could not load remediation runs")
@@ -192,10 +209,58 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+// unfinished is what a run records for steps its execution never finished.
+const unfinished = "Not finished: the run's execution ended before recording this step (Core restarted, or the execution was stopped). Check the Server before running it again"
+
+// reconcileRuns finishes runs whose execution ended without finishing them,
+// as when Core restarts during a run: the run fails, and the steps it had
+// not recorded are stopped. An execution that ended only recently may
+// still be writing, so it gets two minutes.
+func (m *Module) reconcileRuns(ctx context.Context) error {
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.steps FROM vuln_runs r JOIN jobs j ON j.id=r.job_id
+ WHERE r.status IN ('queued','running') AND j.state IN ('succeeded','failed','cancelled') AND j.finished_at<now()-interval '2 minutes'`)
+	if err != nil {
+		return err
+	}
+	type stuck struct {
+		id    string
+		steps []StepResult
+	}
+	list := []stuck{}
+	for rows.Next() {
+		var s stuck
+		var raw []byte
+		if err = rows.Scan(&s.id, &raw); err != nil {
+			rows.Close()
+			return err
+		}
+		_ = json.Unmarshal(raw, &s.steps)
+		list = append(list, s)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, s := range list {
+		for i := range s.steps {
+			// Recorded steps have a detail; ones with nothing to run say so.
+			if s.steps[i].Status == "skipped" && s.steps[i].Detail == "" {
+				s.steps[i].Status, s.steps[i].Detail = "stopped", unfinished
+			}
+		}
+		raw, _ := json.Marshal(s.steps)
+		if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now(),steps=$2 WHERE id::text=$1 AND status IN ('queued','running')`, s.id, raw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
+	_ = m.reconcileRuns(r.Context())
 	sc, ok := m.requestScope(w, r)
 	if !ok {
 		return
@@ -493,6 +558,7 @@ func containerStates(ctx context.Context, e *containers.Engine, names []string) 
 		s := ContainerState{Name: name}
 		b, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", nil)
 		var c struct {
+			ID     string `json:"Id"`
 			Image  string
 			Config struct {
 				Image  string
@@ -504,7 +570,7 @@ func containerStates(ctx context.Context, e *containers.Engine, names []string) 
 			}
 		}
 		if err == nil && json.Unmarshal(b, &c) == nil {
-			s.ImageID, s.Image, s.Running = c.Image, c.Config.Image, c.State.Running
+			s.ID, s.ImageID, s.Image, s.Running = c.ID, c.Image, c.Config.Image, c.State.Running
 			if c.State.Health != nil {
 				s.Health = c.State.Health.Status
 			}
@@ -599,6 +665,15 @@ var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
 // empty).
 func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem, exclusions []Exclusion, res *StepResult, g Governance, out io.Writer) {
 	now := m.now()
+	// Each change gets the policy's step time; a rollback as long again.
+	limit := time.Duration(g.Remediation.StepMinutes) * time.Minute
+	if m.StepTime > 0 {
+		limit = m.StepTime
+	}
+	if limit <= 0 {
+		limit = 30 * time.Minute
+	}
+	ctx = context.WithValue(ctx, stepLimit{}, limit)
 	res.StartedAt = &now
 	defer func() {
 		done := m.now()
@@ -748,20 +823,29 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
 		var st *changeState
-		// The action.
+		// The action, within the step's time.
 		acted++
 		res.ran = true
+		actx, cancelAction := context.WithTimeout(ctx, limit)
+		defer cancelAction()
+		// timed says when the action ran out of time rather than failing.
+		timed := func(err error) error {
+			if err != nil && errors.Is(actx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+				return fmt.Errorf("timed out after %s, the policy's step time, while it was still running (%v); raise Step time under Policy if it needs longer", limit, err)
+			}
+			return err
+		}
 		switch {
 		case procedure != "":
 			res.Rollback.Condition = "A Procedure has its own rollback; restore from the backup if it leaves the workload unhealthy"
-			if err = m.runProcedure(ctx, run, procedure, out); err != nil {
+			if err = timed(m.runProcedure(actx, run, procedure, out)); err != nil {
 				fail("The Procedure failed: %v", err)
 				return
 			}
 		case changes:
 			res.Rollback.Condition = "If a workload is unhealthy afterwards, containers and stacks go back to the images that ran before, without pulling; app and plugin updates are restored from the backup"
-			st, err = m.applyChanges(ctx, run, res.Index, item, p.env, platform.User{ID: "", Username: run.RequestedBy}, out)
-			if err != nil {
+			st, err = m.applyChanges(actx, run, res.Index, item, p.env, platform.User{ID: "", Username: run.RequestedBy}, out)
+			if err = timed(err); err != nil {
 				if st.changed {
 					res.Rollback.Attempted = true
 					res.Rollback.Result = m.rollbackChanges(ctx, e, p.env, st, before, platform.User{Username: run.RequestedBy}, out)
@@ -796,11 +880,12 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				case t.Kind == "stack" && source != "image-digest":
 					err = fmt.Errorf("%s is a Compose stack; its Compose file names the tag, so change it there", t.Name)
 				case t.Kind == "stack":
-					err = m.Redeploy(ctx, p.env, t, true, out)
+					err = timed(m.Redeploy(actx, p.env, t, true, out))
 				default:
 					var r replacement
 					r.name = t.Name
-					r.backup, r.previous, err = m.ReplaceImage(ctx, p.env.ID, t.Name, item.FixedImage, true, out)
+					r.backup, r.previous, err = m.ReplaceImage(actx, p.env.ID, t.Name, item.FixedImage, true, out)
+					err = timed(err)
 					if err == nil || r.previous != "" {
 						replaced = append(replaced, r)
 					}
@@ -821,7 +906,8 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			}
 		case item.Action == "install-packages":
 			res.Rollback.Condition = "Package installs are not rolled back automatically; restore the server from its backup if it misbehaves"
-			hs, err := m.installPackages(ctx, item, p.env, e, g, out)
+			hs, err := m.installPackages(actx, item, p.env, e, g, out)
+			err = timed(err)
 			res.Host = &hs
 			if err != nil {
 				fail("%v", err)
@@ -846,7 +932,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			var os string
 			_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&os)
 			family := strings.ToLower(strings.Fields(os + " unknown")[0])
-			if err = m.OSUpdate(ctx, agent, family, packages, out); err != nil {
+			if err = timed(m.OSUpdate(actx, agent, family, packages, out)); err != nil {
 				fail("Package upgrade failed: %v", err)
 				return
 			}
@@ -862,7 +948,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 					fail("Builds are unavailable")
 					return
 				}
-				if err = m.RunBuild(ctx, item.BuildID, out); err != nil {
+				if err = timed(m.RunBuild(actx, item.BuildID, out)); err != nil {
 					fail("The build failed: %v", err)
 					return
 				}
@@ -871,13 +957,14 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				pull = buildEnv != p.env.ID
 			}
 			for _, t := range targets {
-				if err = m.Redeploy(ctx, p.env, t, pull, out); err != nil {
+				if err = timed(m.Redeploy(actx, p.env, t, pull, out)); err != nil {
 					res.Rollback.Attempted = true
 					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
 					fail("Redeploying %s failed: %v", t.Name, err)
 					return
 				}
 			}
+			replaced = append(replaced, keptOriginals(ctx, e, before)...)
 		}
 		// Health.
 		after, problem := healthy(ctx, e, before, time.Duration(g.Remediation.HealthSeconds)*time.Second)
@@ -1053,7 +1140,8 @@ func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepRe
 // without pulling, past the gate.
 func (m *Module) rollback(ctx context.Context, e *containers.Engine, env environments.Environment, targets []Target, before []ContainerState, out io.Writer) string {
 	fmt.Fprintln(out, "  Rolling back to the previous images.")
-	ctx = WithoutGate(context.WithoutCancel(ctx))
+	ctx, cancel := detached(ctx)
+	defer cancel()
 	if err := retag(ctx, e, before); err != nil {
 		return "Rollback failed: " + err.Error()
 	}
@@ -1120,6 +1208,30 @@ type replacement struct {
 	name, backup, previous string
 }
 
+// keptOriginals finds the originals a redeploy kept stopped as backups: a
+// container recreated on its own is renamed wmi-backup-<suffix>. They are
+// removed once the step is healthy, as update-image steps' are.
+func keptOriginals(ctx context.Context, e *containers.Engine, before []ContainerState) []replacement {
+	out := []replacement{}
+	for _, s := range before {
+		if s.ID == "" {
+			continue
+		}
+		b, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(s.ID)+"/json", nil)
+		var c struct {
+			Name  string
+			State struct{ Running bool }
+		}
+		if err != nil || json.Unmarshal(b, &c) != nil {
+			continue
+		}
+		if name := strings.TrimPrefix(c.Name, "/"); strings.HasPrefix(name, "wmi-backup-") && !c.State.Running {
+			out = append(out, replacement{name: s.Name, backup: name})
+		}
+	}
+	return out
+}
+
 // retag tags each container's previous image with its reference again, so
 // a redeploy without pulling runs it.
 func retag(ctx context.Context, e *containers.Engine, before []ContainerState) error {
@@ -1143,7 +1255,8 @@ func retag(ctx context.Context, e *containers.Engine, before []ContainerState) e
 // from their previous images.
 func (m *Module) rollbackReplaced(ctx context.Context, e *containers.Engine, env environments.Environment, targets []Target, replaced []replacement, before []ContainerState, out io.Writer) string {
 	fmt.Fprintln(out, "  Rolling back to the previous images.")
-	ctx = WithoutGate(context.WithoutCancel(ctx))
+	ctx, cancel := detached(ctx)
+	defer cancel()
 	if err := retag(ctx, e, before); err != nil {
 		return "Rollback failed: " + err.Error()
 	}
