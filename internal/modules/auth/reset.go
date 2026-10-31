@@ -291,7 +291,7 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Password must contain 12–72 bytes")
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return

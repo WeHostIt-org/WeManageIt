@@ -233,7 +233,7 @@ func (m *Module) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a username of 3–64 characters and a password of 12–72 bytes")
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return

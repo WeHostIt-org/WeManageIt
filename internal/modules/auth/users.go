@@ -66,7 +66,7 @@ func (m *Module) createUser(w http.ResponseWriter, r *http.Request) {
 	if !m.guardAdministrators(w, r, "", in.Role == "admin") {
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return
@@ -105,7 +105,7 @@ func (m *Module) password(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Current password is incorrect")
 		return
 	}
-	b, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	b, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return
@@ -154,7 +154,7 @@ func (m *Module) ImportUser(ctx context.Context, actor platform.User, username, 
 	if role != "admin" && role != "operator" && role != "viewer" {
 		return "", errors.New("Invalid role")
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(randomToken()), 12)
+	hash, err := bcrypt.GenerateFromPassword([]byte(randomToken()), PasswordCost)
 	if err != nil {
 		return "", err
 	}
