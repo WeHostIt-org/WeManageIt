@@ -37,7 +37,7 @@ type testIdP struct {
 
 func newKeyPair(t *testing.T, name string) (*rsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := testKey(t)
 	if err != nil {
 		t.Fatal(err)
 	}

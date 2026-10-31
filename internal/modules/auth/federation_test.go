@@ -26,7 +26,7 @@ type signer struct {
 
 func newSigner(t *testing.T, kid string) signer {
 	t.Helper()
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	k, err := testKey(t)
 	if err != nil {
 		t.Fatal(err)
 	}

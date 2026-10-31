@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"wemanageit/internal/platform"
@@ -35,10 +36,7 @@ func fixture(t *testing.T) authFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := "auth_test_" + strings.ReplaceAll(platform.ID(), "-", "")
-	if _, err = root.Exec(ctx, "CREATE SCHEMA "+name); err != nil {
-		t.Fatal(err)
-	}
+	name := borrowSchema(t, root)
 	u, _ := url.Parse(raw)
 	q := u.Query()
 	q.Set("search_path", name)
@@ -47,7 +45,7 @@ func fixture(t *testing.T) authFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close(); root.Exec(ctx, "DROP SCHEMA "+name+" CASCADE"); root.Close() })
+	t.Cleanup(func() { db.Close(); returnSchema(ctx, root, name); root.Close() })
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{3}, 32))
 	m, err := New(ctx, db, vault, "setup-secret", false)
 	if err != nil {
@@ -81,6 +79,68 @@ func fixture(t *testing.T) authFixture {
 	json.Unmarshal(w.Body.Bytes(), &user)
 	f.id = user.ID
 	return f
+}
+
+// schemas are emptied schemas that earlier fixtures migrated. Creating,
+// migrating and dropping a schema took most of each test, so fixtures
+// reuse them: migrations on an existing schema only add what is missing.
+var schemas struct {
+	sync.Mutex
+	free []string
+}
+
+func borrowSchema(t *testing.T, root *pgxpool.Pool) string {
+	t.Helper()
+	schemas.Lock()
+	defer schemas.Unlock()
+	if n := len(schemas.free); n > 0 {
+		name := schemas.free[n-1]
+		schemas.free = schemas.free[:n-1]
+		return name
+	}
+	name := "auth_test_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err := root.Exec(context.Background(), "CREATE SCHEMA "+name); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+// returnSchema empties every table and sequence for the next fixture,
+// which seeds it again through migrations, or drops the schema if it
+// cannot. Foreign key triggers are off while the tables are emptied.
+func returnSchema(ctx context.Context, root *pgxpool.Pool, name string) {
+	var sql string
+	err := root.QueryRow(ctx, `SELECT 'BEGIN; SET LOCAL session_replication_role=replica;'
+		|| coalesce((SELECT string_agg(format('DELETE FROM %I.%I;', schemaname, tablename), '') FROM pg_tables WHERE schemaname=$1), '')
+		|| coalesce((SELECT string_agg(format('SELECT setval(%L, 1, false);', quote_ident(schemaname) || '.' || quote_ident(sequencename)), '') FROM pg_sequences WHERE schemaname=$1), '')
+		|| 'COMMIT;'`, name).Scan(&sql)
+	if err == nil {
+		_, err = root.Exec(ctx, sql)
+	}
+	if err != nil {
+		root.Exec(ctx, "DROP SCHEMA "+name+" CASCADE")
+		return
+	}
+	schemas.Lock()
+	schemas.free = append(schemas.free, name)
+	schemas.Unlock()
+}
+
+// dropSchemas drops the schemas left for reuse when the tests end.
+func dropSchemas() {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" || len(schemas.free) == 0 {
+		return
+	}
+	ctx := context.Background()
+	root, err := pgxpool.New(ctx, raw)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	for _, name := range schemas.free {
+		root.Exec(ctx, "DROP SCHEMA "+name+" CASCADE")
+	}
 }
 func (f authFixture) call(t *testing.T, method, path string, body any, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 	t.Helper()

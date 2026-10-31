@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -61,7 +59,7 @@ func TestRoleMappingsOverOIDC(t *testing.T) {
 	f.m.Operations = func() []Operation {
 		return []Operation{{"GET", "/api/me", "Read yourself", "user"}, {"POST", "/api/alerts/{id}/resolve", "Resolve an alert", "operator"}, {"POST", "/api/users", "Create a user", "admin"}}
 	}
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := testKey(t)
 	if err != nil {
 		t.Fatal(err)
 	}
