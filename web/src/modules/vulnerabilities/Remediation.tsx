@@ -28,6 +28,7 @@ const stepTone: Record<string, string> = {
   succeeded: "good",
   skipped: "neutral",
   excluded: "neutral",
+  unchanged: "neutral",
   manual: "warn",
   stale: "bad",
   proposed: "good",

@@ -206,7 +206,7 @@ func summarize(items []PlanItem) PlanSummary {
 				s.Likely = append(s.Likely, sf)
 			default:
 				sf.Reason = map[string]string{"no-fix": "No fixed version exists", "no-candidate": "The server's repositories have no package with the fix",
-					"mitigated": "Mitigated, not fixed", "manual-update": "A person has to apply the update"}[item.Action]
+					"mitigated": "Mitigated, not fixed", "manual-update": "A person has to apply the update", "waiting-upstream": "No fixed image is published yet"}[item.Action]
 				if sf.Reason == "" {
 					sf.Reason = item.Detail
 				}
