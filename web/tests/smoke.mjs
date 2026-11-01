@@ -940,6 +940,30 @@ try {
       .count(),
     0,
   );
+  // A stale bundle after a deploy: the page's chunk is gone. The page
+  // boundary offers a reload, the navigation keeps working, and going
+  // elsewhere recovers.
+  await page.route(/\/assets\/MetricsBrowser-[^/]*\.js$/, (route) =>
+    route.abort(),
+  );
+  await page.evaluate(() => (location.hash = "#observe/metrics"));
+  await page.getByRole("heading", { name: "New Version Available" }).waitFor();
+  await expect(
+    page.getByRole("button", { name: "Reload Page", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copy Details", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation", exact: true }),
+  ).toBeVisible();
+  await page.unroute(/\/assets\/MetricsBrowser-[^/]*\.js$/);
+  await page.goBack();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: "New Version Available" }).count(),
+    0,
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Browser smoke passed: registration/approval/disable, TOTP and recovery, WebAuthn ceremonies, API keys and SSO settings; server enrollment/key/tag/revocation workflows and mobile layout, setup, environment CRUD, Compose save/forget, Git accounts/repositories/webhook setup and queued sync, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",

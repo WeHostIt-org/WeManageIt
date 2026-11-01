@@ -282,6 +282,7 @@ import ServiceLogs from "./modules/workers/ServiceLogs";
 import Versions from "./modules/delivery/Versions";
 import Promotions from "./modules/delivery/Promotions";
 import DeliverySettings from "./modules/delivery/DeliverySettings";
+import ErrorBoundary from "./components/ErrorBoundary";
 import SharedRun from "./modules/delivery/SharedRun";
 import {
   editors,
@@ -1338,6 +1339,15 @@ export default function App() {
         : allNav.find(([p]) => p !== "Settings" && pageAreas[p] === next)?.[0];
     if (destination) go(destination);
   }
+  // routeKey changes on every navigation, so a page that failed to render
+  // recovers once the user goes elsewhere.
+  const routeKey = JSON.stringify([
+    page,
+    detail,
+    wiki,
+    pluginRoute,
+    searchRoute,
+  ]);
   return (
     <div className="app-shell">
       <StepUp />
@@ -1498,6 +1508,7 @@ export default function App() {
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
           <ErrorBox error={error} />
+          <ErrorBoundary label="Page" resetKey={routeKey}>
           {wiki && (
             <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>
               <Wiki
@@ -2035,6 +2046,7 @@ export default function App() {
               <Import environments={environments} />
             )}
           </div>
+          </ErrorBoundary>
           <footer className="main-footer">
             <span>
               WeManageIt <b> / </b> Infrastructure, together.
