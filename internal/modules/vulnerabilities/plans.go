@@ -36,6 +36,8 @@ type PlanFinding struct {
 	Status    string `json:"status"`
 	Bucket    string `json:"bucket"`
 	KEV       bool   `json:"kev"`
+	// fixState is the finding's, when it is planned.
+	fixState string
 }
 
 // PlanItem is one remediation step. Actions:
@@ -47,6 +49,8 @@ type PlanFinding struct {
 //     findings (FixedArtifactID);
 //   - rebuild: run a saved image build (BuildID) so it picks up the fixes;
 //   - rebuild-image: rebuild or update the image or component;
+//   - waiting-upstream: a pulled image whose fixed versions no newer image
+//     of it has yet (checked for, or a step that changed nothing);
 //   - mitigated: a configuration mitigation recorded on the findings;
 //   - no-fix: no fixed version exists; mitigate or accept the risk.
 type PlanItem struct {
@@ -165,6 +169,17 @@ func repository(name string) string {
 	return name
 }
 
+// upgradeList lists findings' packages as "package installed → fixed".
+func upgradeList(findings []PlanFinding) []string {
+	out := []string{}
+	for _, f := range findings {
+		if u := f.Package + " " + f.Installed + " → " + f.Fixed; !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 // upgradeCommand suggests the package manager command for a system.
 func upgradeCommand(os string, packages []string) string {
 	family := strings.ToLower(strings.Fields(os + " x")[0])
@@ -184,9 +199,11 @@ func upgradeCommand(os string, packages []string) string {
 
 type planArtifact struct {
 	id, kind, name, os string
-	created            time.Time
-	findings           []PlanFinding
-	notes              map[string]string
+	// pulled images came from a registry: they have repository digests.
+	pulled   bool
+	created  time.Time
+	findings []PlanFinding
+	notes    map[string]string
 }
 
 func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanItem, error) {
@@ -199,7 +216,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	if filter.Severity == nil {
 		filter.Severity = []string{}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.os,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,COALESCE(x.kind,''),
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.os,jsonb_array_length(a.digests)>0,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,f.fix_state,COALESCE(x.kind,''),
  COALESCE(x.mitigation || ', residual risk ' || x.residual_risk || ', until ' || to_char(x.expires_at,'YYYY-MM-DD') || ': ' || x.justification,'')
  FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN vuln_exceptions x ON x.id=f.exception_id
  WHERE f.resolved_at IS NULL AND (f.exception_id IS NULL OR x.kind='mitigate') AND NOT f.disputed
@@ -217,7 +234,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 		var a planArtifact
 		var f PlanFinding
 		var exceptionKind, note string
-		if err = rows.Scan(&a.id, &a.kind, &a.name, &a.os, &a.created, &f.ID, &f.Advisory, &f.Package, &f.Installed, &f.Fixed, &f.Status, &f.Bucket, &f.KEV, &exceptionKind, &note); err != nil {
+		if err = rows.Scan(&a.id, &a.kind, &a.name, &a.os, &a.pulled, &a.created, &f.ID, &f.Advisory, &f.Package, &f.Installed, &f.Fixed, &f.Status, &f.Bucket, &f.KEV, &f.fixState, &exceptionKind, &note); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -423,7 +440,30 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 				item.Action = "rebuild-image"
 				item.Detail = fmt.Sprintf("Update the components of %s: %s", a.name, strings.Join(upgrades, ", "))
 			}
-			items = append(items, item)
+			// Pulling a published image again only helps once its publisher
+			// has a fixed one. Findings checked for one without finding it
+			// wait on upstream rather than being a step to run.
+			if item.Action == "rebuild-image" && a.kind == "image" && a.pulled {
+				waiting, rest := []PlanFinding{}, []PlanFinding{}
+				for _, f := range item.Findings {
+					if f.fixState == "no-candidate" || f.fixState == "update-insufficient" {
+						waiting = append(waiting, f)
+					} else {
+						rest = append(rest, f)
+					}
+				}
+				if len(waiting) > 0 {
+					w := base
+					w.Action, w.Findings = "waiting-upstream", waiting
+					w.Detail = fmt.Sprintf("Waiting on upstream: no newer image of %s with the fix is published yet, so pulling it again changes nothing (%s). Fixes are checked for again; mitigate meanwhile, or ask the publisher", a.name, strings.Join(upgradeList(waiting), ", "))
+					items = append(items, w)
+				}
+				item.Findings = rest
+				item.Detail = fmt.Sprintf("Rebuild or update %s (newer base image or packages): %s", a.name, strings.Join(upgradeList(rest), ", "))
+			}
+			if len(item.Findings) > 0 {
+				items = append(items, item)
+			}
 		}
 		if len(mitigated) > 0 {
 			item := base

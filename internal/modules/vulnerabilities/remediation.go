@@ -75,10 +75,12 @@ type ContainerState struct {
 // and the findings no longer reported, so they are verified), failed,
 // skipped, rolled-back (unhealthy, previous images restored),
 // rollback-failed, stopped (not run after too many failures), stale,
-// excluded (the plan excludes it) or manual (all or part of it is done by
-// hand: Compose projects WeManageIt does not manage, or excluded places;
-// Manual lists them). Failed, rolled-back, rollback-failed and stale count
-// towards the failure limit; skipped, excluded and manual do not.
+// excluded (the plan excludes it), unchanged (it changed nothing: the same
+// images run, as when the registry has no newer image for the tag) or
+// manual (all or part of it is done by hand: Compose projects WeManageIt
+// does not manage, or excluded places; Manual lists them). Failed,
+// rolled-back, rollback-failed and stale count towards the failure limit;
+// skipped, excluded, unchanged and manual do not.
 type StepResult struct {
 	Manual []string `json:"manual,omitempty"`
 	// ran is set once the step changed something, which makes it a canary.
@@ -519,7 +521,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			switch results[i].Status {
 			case "succeeded", "proposed":
 				succeeded++
-			case "manual", "skipped", "excluded":
+			case "manual", "skipped", "excluded", "unchanged":
 				manual++
 			default:
 				failures++
@@ -544,11 +546,73 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or rolled back, %d left to do by hand, excluded or not in use.\n", status, succeeded, failures, manual)
+	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or rolled back, %d changed nothing, are left to do by hand, excluded or not in use.\n", status, succeeded, failures, manual)
 	if status != "succeeded" {
 		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", status, failures, len(order))
 	}
 	return nil
+}
+
+// untouched says whether containers are the same ones, running the same
+// images, as before.
+func untouched(before, after []ContainerState) bool {
+	if len(before) != len(after) {
+		return false
+	}
+	for i, b := range before {
+		if a := after[i]; a.Name != b.Name || a.ID != b.ID || a.ImageID != b.ImageID {
+			return false
+		}
+	}
+	return true
+}
+
+// sameImages says whether containers run the images they ran before,
+// recreated or not.
+func sameImages(before, after []ContainerState) bool {
+	if len(before) != len(after) {
+		return false
+	}
+	for i, b := range before {
+		if a := after[i]; a.Name != b.Name || a.ImageID != b.ImageID {
+			return false
+		}
+	}
+	return true
+}
+
+// nothingChanged says why a step changed nothing, and records its findings
+// as having no update that provides the fix, so the next plan waits on
+// upstream for them rather than running the step again.
+func (m *Module) nothingChanged(ctx context.Context, item PlanItem, states []ContainerState, g Governance) string {
+	images := []string{}
+	for _, s := range states {
+		if i := s.Image + " (" + short(s.ImageID) + ")"; s.ImageID != "" && !slices.Contains(images, i) {
+			images = append(images, i)
+		}
+	}
+	packages, ids := []string{}, []string{}
+	for _, f := range item.Findings {
+		ids = append(ids, f.ID)
+		p := f.Package + " " + f.Installed
+		if f.Fixed != "" {
+			p += " (fixed in " + f.Fixed + ")"
+		}
+		if !slices.Contains(packages, p) {
+			packages = append(packages, p)
+		}
+	}
+	days := g.Patching.RecheckDays
+	if days < 1 {
+		days = 7
+	}
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_findings SET fix_state='no-candidate',fix_checked_at=$2::timestamptz,recheck_at=$2::timestamptz+make_interval(days => $3::int)
+ WHERE id::text=ANY($1) AND resolved_at IS NULL AND fix_state<>'no-fix'`, ids, m.now(), days)
+	what := "No fixed image published yet: " + strings.Join(images, ", ") + " is still the newest image for its tag"
+	if item.Action == "rebuild" {
+		what = "The build produced the image that already runs, " + strings.Join(images, ", ") + ","
+	}
+	return fmt.Sprintf("%s and still has %s. Nothing was recreated, so the step changed nothing; the findings stay open, and the next plan waits on upstream for them", what, strings.Join(packages, "; "))
 }
 
 // containerStates inspects containers by name.
@@ -729,7 +793,9 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		return
 	}
 	// Places where the action ran; the others were left to a person.
-	acted := 0
+	// Unchanged are those where it changed nothing: the same images run.
+	acted, unchanged := 0, 0
+	var still []ContainerState
 	procedure := run.Procedures[strconv.Itoa(res.Index)]
 	type proposal struct {
 		environment string
@@ -966,6 +1032,17 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			}
 			replaced = append(replaced, keptOriginals(ctx, e, before)...)
 		}
+		// Changed nothing, as when the registry has no newer image for the
+		// tag: there is nothing to check the health of or roll back.
+		if item.Kind == "image" && procedure == "" && st == nil {
+			if now := containerStates(ctx, e, names); untouched(before, now) {
+				res.After = append(res.After, now...)
+				still = append(still, now...)
+				unchanged++
+				fmt.Fprintf(out, "  %s: nothing changed; the same images run and no container was recreated.\n", p.env.Name)
+				continue
+			}
+		}
 		// Health.
 		after, problem := healthy(ctx, e, before, time.Duration(g.Remediation.HealthSeconds)*time.Second)
 		res.After = append(res.After, after...)
@@ -991,6 +1068,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		// Healthy: the originals kept as backups are no longer needed.
 		m.removeBackups(ctx, p.env.ID, replaced, out)
+		// Recreated from the same images: nothing to rescan.
+		if item.Kind == "image" && procedure == "" && st == nil && sameImages(before, after) {
+			still = append(still, after...)
+			unchanged++
+			fmt.Fprintf(out, "  %s: recreated from the same images, so nothing changed.\n", p.env.Name)
+			continue
+		}
 		// Rescan exactly what runs now.
 		if err = m.scanEnvironment(ctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, out); err != nil {
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
@@ -999,6 +1083,14 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// Nothing here was WeManageIt's to change.
 	if acted == 0 {
 		res.Status, res.Detail = "manual", "To do by hand: "+strings.Join(res.Manual, "; ")
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
+	// Changed nothing anywhere: no canary and no failure, and the findings
+	// wait on a fixed image.
+	if unchanged == acted && len(proposals) == 0 {
+		res.ran = false
+		res.Status, res.Detail = "unchanged", m.nothingChanged(ctx, item, still, g)
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}

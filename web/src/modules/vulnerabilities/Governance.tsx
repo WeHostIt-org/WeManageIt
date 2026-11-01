@@ -556,6 +556,7 @@ const actionLabels: Record<string, string> = {
   "use-fixed-image": "Deploy the fixed image",
   rebuild: "Run the build again",
   "rebuild-image": "Rebuild the image",
+  "waiting-upstream": "Waiting on upstream",
   mitigated: "Mitigated",
   "no-fix": "No fix available",
 };
@@ -1018,7 +1019,8 @@ export function Plans({
               >
                 <Badge
                   tone={
-                    item.action === "no-fix"
+                    item.action === "no-fix" ||
+                    item.action === "waiting-upstream"
                       ? "warn"
                       : item.action === "mitigated"
                         ? "neutral"
