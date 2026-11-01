@@ -11,7 +11,7 @@ import (
 func TestSplitPlaces(t *testing.T) {
 	places := []PlanPlace{{EnvironmentID: "e1", Environment: "netsec01", Containers: []string{"pangolin", "web"}}, {EnvironmentID: "e2", Environment: "whmcs01", Containers: []string{}}}
 	run, excluded := splitPlaces(places, []Exclusion{{Step: 0, EnvironmentID: "e1", Containers: []string{"pangolin"}, Reason: unmanagedReason("netsec01_pangolin")}})
-	if fmt.Sprint(run) != "[{e1 netsec01 [web]} {e2 whmcs01 []}]" || fmt.Sprint(excluded) != "[pangolin on netsec01: Managed outside WeManageIt (Compose project netsec01_pangolin)]" {
+	if fmt.Sprint(run) != "[{e1 netsec01 [web] map[]} {e2 whmcs01 [] map[]}]" || fmt.Sprint(excluded) != "[pangolin on netsec01: Managed outside WeManageIt (Compose project netsec01_pangolin)]" {
 		t.Fatalf("containers: %v %v", run, excluded)
 	}
 	run, excluded = splitPlaces(places, []Exclusion{{EnvironmentID: "e2", Reason: "Frozen"}})
