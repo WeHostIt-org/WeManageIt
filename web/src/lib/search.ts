@@ -135,6 +135,9 @@ export type SearchStatus = {
   rebuildDone: string | null;
   lastReconcile: string | null;
   lastError: string;
+  // Types the last full load could not read, by name; the rest are indexed.
+  typeErrors: Record<string, string>;
+  labels: Record<string, string>;
   documents: number;
   blind: number;
   outbox: number;
