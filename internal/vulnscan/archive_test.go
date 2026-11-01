@@ -198,4 +198,54 @@ func TestScanExport(t *testing.T) {
 	if err := ScanExport(archive, containerdID, "linux/s390x", func(string) error { return nil }); err == nil || !strings.Contains(err.Error(), "no complete image manifest for linux/s390x") {
 		t.Fatal(err)
 	}
+
+	// netbird-server's export: the containerd image store exports the whole
+	// index (attestation, arm64, amd64), starts streaming, then fails on the
+	// arm64 blobs it never pulled and appends its error. That is said, not
+	// given to Trivy, which could only say it is neither format.
+	var full bytes.Buffer
+	tw := tar.NewWriter(&full)
+	for _, e := range append([][2]any{{"index.json", top}, {"oci-layout", layout}}, containerdBlobs...) {
+		b := e[1].([]byte)
+		tw.WriteHeader(&tar.Header{Name: e[0].(string), Mode: 0o644, Size: int64(len(b)), Typeflag: tar.TypeReg})
+		tw.Write(b)
+	}
+	tw.Flush()
+	missing := "content digest " + digestOf(arm.config) + ": not found"
+	cut := append(full.Bytes()[:full.Len()-200], []byte(`{"errorDetail":{"message":"`+missing+`"},"error":"`+missing+`"}`+"\r\n")...)
+	broken := map[string][]byte{
+		"truncated with Docker's error": cut,
+		"empty":                         {},
+		"truncated":                     full.Bytes()[:full.Len()-200],
+	}
+	want := map[string]string{
+		"truncated with Docker's error": "Docker could not export the image: " + missing,
+		"empty":                         "The image export is empty",
+		"truncated":                     "The image export is truncated or not a tar archive",
+	}
+	for name, b := range broken {
+		os.WriteFile(archive, b, 0o600)
+		scanned := false
+		if err := ScanExport(archive, containerdID, "linux/amd64", func(string) error { scanned = true; return nil }); err == nil || scanned || !strings.HasPrefix(err.Error(), want[name]) {
+			t.Fatalf("%s: %v (scanned %v)", name, err, scanned)
+		}
+	}
+}
+
+// TestTrivyError keeps every error Trivy lists, one per source it tried, not
+// only the last.
+func TestTrivyError(t *testing.T) {
+	stderr := "2026-11-01T10:00:00Z\tWARN\tsomething minor\n" +
+		"2026-11-01T10:00:01Z\tFATAL\tFatal error\trun error: image scan error: unable to initialize a scan service: unable to open archive: 2 errors occurred:\n" +
+		"\t* unable to open /work/image.tar as a Docker image: archive/tar: invalid tar header\n" +
+		"\t* unable to open /work/image.tar as an OCI Image: stat /work/image.tar/index.json: not a directory\n\n"
+	got := trivyError(stderr)
+	if got != "run error: image scan error: unable to initialize a scan service: unable to open archive: 2 errors occurred: "+
+		"* unable to open /work/image.tar as a Docker image: archive/tar: invalid tar header "+
+		"* unable to open /work/image.tar as an OCI Image: stat /work/image.tar/index.json: not a directory" {
+		t.Fatalf("%q", got)
+	}
+	if got = trivyError("plain failure\n"); got != "plain failure" {
+		t.Fatalf("%q", got)
+	}
 }
