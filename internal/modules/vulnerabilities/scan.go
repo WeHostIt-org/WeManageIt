@@ -257,7 +257,8 @@ func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageI
 		return "", false, fmt.Errorf("Could not export the image: %w", err)
 	}
 	sbomPath := filepath.Join(dir, "sbom.json")
-	if err = m.Scanner.ImageSBOM(ctx, archive, sbomPath); err != nil {
+	// Trivy reads Docker archives and OCI layouts; exports may be either.
+	if err = vulnscan.ScanExport(archive, image.ID, platformName, func(input string) error { return m.Scanner.ImageSBOM(ctx, input, sbomPath) }); err != nil {
 		return "", false, err
 	}
 	sbom, err := os.ReadFile(sbomPath)
