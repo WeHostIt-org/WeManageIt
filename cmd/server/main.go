@@ -184,6 +184,8 @@ func main() {
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
+	// Agent trust anchors added on another Core load within a minute.
+	go app.Agents.RunAnchors(workerCtx)
 	// A starved connection pool is logged before Core stops answering.
 	go platform.WatchPool(workerCtx, db)
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.

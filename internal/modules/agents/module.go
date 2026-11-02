@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,6 +75,13 @@ type Module struct {
 	// StepUp asks for a recent sign-in (the auth module's Recent) before
 	// agent trust changes; nil refuses them.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// StepCA issues agent certificates when the step-ca add-on is in use; nil
+	// leaves the built-in authority as the only one.
+	StepCA Issuer
+	// CoreID names this Core (replicas.Module.ID) in agent_anchor_loads.
+	CoreID     func() string
+	anchors    atomic.Pointer[anchorSet]
+	anchorKick chan struct{}
 	// PublicURL is Core's address for agents and browsers, which Agent
 	// Trust checks against the system's authorities; nil skips the check.
 	PublicURL func(context.Context) string
@@ -233,10 +241,16 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if _, err = tx.Exec(ctx, anchorSchema); err != nil {
+		return nil, err
+	}
+	if err = seedAnchors(ctx, tx, ca); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), taskKey: ed25519.PrivateKey(taskKey), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}, enrollments: newLimiter(20, time.Minute)}, nil
+	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), taskKey: ed25519.PrivateKey(taskKey), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}, enrollments: newLimiter(20, time.Minute), anchorKick: make(chan struct{}, 1)}, nil
 }
 
 // TaskKey is the public half of the key Core signs tasks with (base64), as
@@ -254,6 +268,10 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/agents", m.list)
 	private.HandleFunc("GET /api/agents/trust", m.getTrust)
 	private.HandleFunc("PUT /api/agents/trust", m.setTrust)
+	private.HandleFunc("GET /api/agents/trust-anchors", m.listAnchors)
+	private.HandleFunc("POST /api/agents/trust-anchors/{id}/{action}", m.anchorAction)
+	private.HandleFunc("POST /api/agents/renewals", m.renewalRequest)
+	private.HandleFunc("PUT /api/agents/renew-grace", m.setRenewGrace)
 	private.HandleFunc("PUT /api/agents/{id}", m.update)
 	private.HandleFunc("POST /api/agents/{id}/revoke", m.revoke)
 	private.HandleFunc("POST /api/agents/{id}/wake", m.wake)
@@ -364,6 +382,8 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Server not found")
 		return
 	}
+	// step-ca records the revocation too, for anything else that relies on it.
+	m.reportRevoked(r.Context(), id)
 	m.mu.Lock()
 	for _, p := range m.tasks {
 		if p.agent == id {
@@ -551,16 +571,12 @@ func (m *Module) revokeKey(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "agent.key.revoke", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
-func (m *Module) issue(id, csr string) (string, string, time.Time, error) {
-	der, err := base64.StdEncoding.DecodeString(csr)
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
+
+// issueBuiltIn signs a checked certificate request (DER) with the built-in
+// agent authority.
+func (m *Module) issueBuiltIn(id string, der []byte) (string, string, time.Time, error) {
 	req, err := x509.ParseCertificateRequest(der)
 	if err != nil {
-		return "", "", time.Time{}, err
-	}
-	if err = req.CheckSignature(); err != nil {
 		return "", "", time.Time{}, err
 	}
 	pub, ok := req.PublicKey.(ed25519.PublicKey)
@@ -621,11 +637,17 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := platform.ID()
-	cert, serial, expiry, err := m.issue(id, in.CSR)
+	is, err := m.issue(r.Context(), id, in.CSR)
+	if errors.Is(err, ErrIssuerUnavailable) {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 503, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 400, "Invalid certificate request")
 		return
 	}
+	cert := is.cert
 	fp := ""
 	if der, e := base64.StdEncoding.DecodeString(cert); e == nil {
 		if c, e := x509.ParseCertificate(der); e == nil {
@@ -658,7 +680,7 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates VALUES($1,$2,$3)`, serial, id, expiry); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates(serial,agent_id,expires_at,issuer,anchors,issued_at) VALUES($1,$2,$3,$4,$5,now())`, is.serial, id, is.expiry, is.issuer, is.anchors); err != nil {
 		platform.Error(w, 500, "Could not save certificate")
 		return
 	}
@@ -696,10 +718,9 @@ func (m *Module) serveCoreCA(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(ca))
 }
 
-// ClientCAs is the authority that signs agent certificates, for verifying
+// ClientCAs are the authorities agent certificates chain to (the active
+// trust anchors, intermediates included), for verifying
 // them in TLS handshakes.
 func (m *Module) ClientCAs() *x509.CertPool {
-	p := x509.NewCertPool()
-	p.AddCert(m.ca)
-	return p
+	return m.anchorSet().client
 }

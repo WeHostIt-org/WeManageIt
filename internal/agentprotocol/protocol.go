@@ -37,6 +37,10 @@ type Identity struct {
 	// Agent Trust. Empty leaves the agent's choice as it is. The agent takes
 	// a mode only when Core's current certificate verifies under it.
 	CoreTrust string `json:",omitempty"`
+	// RenewBy asks the agent to renew its certificate now (to move to the
+	// authority Core issues from); it is sent while the certificate predates
+	// it. Older agents ignore it and renew in the last 7 days as before.
+	RenewBy *time.Time `json:",omitempty"`
 }
 
 // Trust modes for Core's HTTPS certificate: the pinned private authority

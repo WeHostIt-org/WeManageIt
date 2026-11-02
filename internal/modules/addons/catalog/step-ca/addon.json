@@ -1,0 +1,40 @@
+{
+  "id": "step-ca",
+  "name": "step-ca",
+  "category": "security",
+  "summary": "Smallstep's private certificate authority, for X.509 and SSH certificates.",
+  "improves": "Issues and rotates the certificates Servers use to connect to Core, with an authority that can be rotated, and short-lived SSH certificates so Terminals log in as real Unix users.",
+  "upstream": "https://smallstep.com/certificates/",
+  "source": "https://github.com/smallstep/certificates",
+  "license": "Apache-2.0",
+  "version": "0.30.2",
+  "footprint": {
+    "cpu": "0.1 vCPU",
+    "memory": "30–80 MB",
+    "disk": "Under 100 MB",
+    "note": "Core must reach it at the address below, or through the Server's agent."
+  },
+  "integration": {
+    "state": "available",
+    "summary": "After you install it, open Core Add-ons › step-ca and choose Initialise. Core configures its own provisioners and keeps the authority's keys inside the container. Then turn on Agent Certificates, SSH Certificates or both.",
+    "design": "docs/design/step-ca.md",
+    "usedBy": [
+      {"feature": "Agent certificates: Servers move to step-ca at their next renewal, and the built-in authority stays trusted until none uses it", "state": "available"},
+      {"feature": "Terminals › SSH Login: 5-minute SSH certificates for real Unix users, with host certificates for Servers", "state": "available"},
+      {"feature": "TLS for Core and other add-ons, such as OpenBao", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "Core Add-ons › step-ca › Initialise",
+    "Then Use For › Agent Certificates and SSH Certificates"
+  ],
+  "note": "The password that protects the authority's keys is generated and sealed with the deployment. It is shown once in the recovery kit when you initialise.",
+  "secrets": {"PASSWORD": 32},
+  "parameters": [
+    {"name": "CA_NAME", "label": "Authority name", "description": "Shown in the certificates' issuer, such as WeManageIt Production.", "default": "WeManageIt", "required": true},
+    {"name": "ADDRESS", "label": "Address", "description": "The host name or IP address Core uses to reach step-ca. The authority's TLS certificate covers it.", "required": true},
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Use 127.0.0.1 when Core reaches it through the Server's agent.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTPS port", "type": "number", "default": "9000", "required": true},
+    {"name": "PASSWORD", "label": "Key password", "type": "password", "description": "Protects the authority's keys in the container. Generated when left empty."}
+  ]
+}

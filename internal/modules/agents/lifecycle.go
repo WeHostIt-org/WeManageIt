@@ -41,6 +41,7 @@ func (m *Module) Forget(ctx context.Context, id string) error {
 	if _, err := m.DB.Exec(ctx, `UPDATE agents SET revoked=true WHERE id::text=$1`, id); err != nil {
 		return err
 	}
+	m.reportRevoked(ctx, id)
 	m.mu.Lock()
 	for _, p := range m.tasks {
 		if p.agent == id {

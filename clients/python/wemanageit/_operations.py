@@ -7103,7 +7103,7 @@ class Operations:
     def open_terminal(self, body: Any) -> Any:
         """Open a terminal.
 
-        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.
+        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does); a Server set to Require SSH Login refuses host shells (403). At most 32 open terminals, 8 per environment.
 
         ``POST /api/terminals`` · requires administrator.
         Body schema: ``TerminalInput`` in the OpenAPI contract.
@@ -7603,6 +7603,166 @@ class Operations:
         ``DELETE /api/addons/{id}/installations/{installation}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/addons/{id}/installations/{installation}", {"id": id, "installation": installation}), None, None)
+
+    def list_agent_trust_anchors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List agent trust anchors.
+
+        The authorities whose agent certificates Core accepts (built-in, and step-ca's root and intermediates once the step-ca add-on issues them), with how many Servers hold an unexpired certificate from each, how far Servers have moved to step-ca (migration), which authority issues now (built-in, step-ca, or step-ca-pending while a live Core has not loaded step-ca's anchors) and renewGraceDays.
+
+        ``GET /api/agents/trust-anchors`` · requires administrator.
+        """
+        return self.call("GET", "/api/agents/trust-anchors", query, None)
+
+    def retire_or_reactivate_agent_trust_anchor(self, id: str, action: str) -> Any:
+        """Retire or reactivate an agent trust anchor.
+
+        action is retire or reactivate. Retiring is refused (409, naming them) while a Server holds an unexpired certificate from the anchor, and for the last active root. After the built-in authority is retired, a renewal while step-ca is unreachable fails and alerts. Needs a recent sign-in (step-up). Audited (agent.trust.anchor.retire, agent.trust.anchor.reactivate).
+
+        ``POST /api/agents/trust-anchors/{id}/{action}`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/agents/trust-anchors/{id}/{action}", {"id": id, "action": action}), None, None)
+
+    def ask_servers_to_renew_their_agent_certificates(self, body: Any) -> Any:
+        """Ask Servers to renew their agent certificates.
+
+        Servers (by ids, all with tag, or all) renew at their next trust check, within an hour, from the authority that issues now: how Servers move to step-ca. Agents older than this release renew only in their certificate's last 7 days. servers is how many were asked.
+
+        ``POST /api/agents/renewals`` · requires administrator.
+        Body schema: ``AgentRenewalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/agents/renewals", None, body)
+
+    def set_agent_renewal_grace_period(self, body: Any) -> Any:
+        """Set the agent renewal grace period.
+
+        days (0–365, default 0 = off): a non-revoked Server whose newest certificate expired at most this many days ago may still renew with it, as when it was switched off. Needs a recent sign-in (step-up). Audited.
+
+        ``PUT /api/agents/renew-grace`` · requires administrator.
+        Body schema: ``AgentRenewGrace`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/agents/renew-grace", None, body)
+
+    def read_step_ca_add_on(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the step-ca add-on.
+
+        state is not-installed, not-initialised, ready or unreachable (checked now, at most 5 seconds). Its authorities, Use For switches, how Core reaches it, agent migration progress, issuerReady (false while a live Core has not loaded step-ca's anchors), SSH host counts and revocations not yet reported.
+
+        ``GET /api/addons/step-ca/status`` · requires administrator.
+        """
+        return self.call("GET", "/api/addons/step-ca/status", query, None)
+
+    def initialise_step_ca_add_on(self, body: Any) -> Any:
+        """Initialise the step-ca add-on.
+
+        Reads the installation's root, intermediate and SSH authority keys from its container, writes ca.json with Core's own provisioners (wmi-agents, wmi-ssh; their keys are sealed in Core) and restarts step-ca. On the first initialisation of an installation the recovery kit (password, root fingerprint, SSH authority keys) is returned once; it is redacted in the audit trail. warning is set when step-ca did not answer within a minute. Needs a recent sign-in (step-up). Audited (addon.stepca.init).
+
+        ``POST /api/addons/step-ca/initialise`` · requires administrator.
+        Body schema: ``StepCAInitInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/addons/step-ca/initialise", None, body)
+
+    def configure_step_ca_add_on(self, body: Any) -> Any:
+        """Configure the step-ca add-on.
+
+        useAgents first trusts step-ca's root and intermediate for agent certificates; Servers move once every live Core has loaded them, as they renew or are asked to. useSsh turns on SSH Logins. agentLifetimeDays 14–30 (default 30) rewrites ca.json and restarts step-ca. access is direct (address, default the installation's) or agent (through the Server's agent tunnel). Needs a recent sign-in (step-up). Audited (addon.stepca.configure).
+
+        ``PUT /api/addons/step-ca/settings`` · requires administrator.
+        Body schema: ``StepCASettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/addons/step-ca/settings", None, body)
+
+    def trust_step_ca_s_new_intermediate(self) -> Any:
+        """Trust step-ca's new intermediate.
+
+        After rotating the intermediate in step-ca: reads it from the container, checks it is signed by the root Core trusts, and trusts it alongside the old one. Needs a recent sign-in (step-up). Audited.
+
+        ``POST /api/addons/step-ca/intermediate`` · requires administrator.
+        """
+        return self.call("POST", "/api/addons/step-ca/intermediate", None, None)
+
+    def read_server_s_s_s_h_certificates(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's SSH certificates.
+
+        state is none, pending, ready, failed or removed; enabled reports step-ca is used for SSH Logins.
+
+        ``GET /api/servers/{id}/ssh`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/servers/{id}/ssh", {"id": id}), query, None)
+
+    def set_up_s_s_h_certificates_on_server(self, id: str) -> Any:
+        """Set up SSH certificates on a Server.
+
+        The Server must have run install.sh --ssh-certificates (its agent runs with -tunnel). Core signs a host certificate for the Server's host key (pinned on first setup), and its agent writes it with step-ca's user authority and the logins the SSH Login rules allow there, then reloads sshd. Core renews it with a third of its 30 days left. Needs a recent sign-in (step-up). Audited (ssh.host.setup).
+
+        ``POST /api/servers/{id}/ssh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/servers/{id}/ssh", {"id": id}), None, None)
+
+    def configure_server_s_s_s_h_certificates(self, id: str, body: Any) -> Any:
+        """Configure a Server's SSH certificates.
+
+        requireSsh allows only SSH Login terminals on the Server (Host Shell terminals are refused and open ones close). Needs a recent sign-in (step-up). Audited.
+
+        ``PUT /api/servers/{id}/ssh`` · requires administrator.
+        Body schema: ``SSHHostInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/servers/{id}/ssh", {"id": id}), None, body)
+
+    def remove_s_s_h_certificates_from_server(self, id: str) -> Any:
+        """Remove SSH certificates from a Server.
+
+        The agent empties the user authorities and principals, so certificates log in no more; the record stays, marked removed. Needs a recent sign-in (step-up). Audited (ssh.host.remove).
+
+        ``DELETE /api/servers/{id}/ssh`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/servers/{id}/ssh", {"id": id}), None, None)
+
+    def list_s_s_h_login_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List SSH Login rules.
+
+        Who (a user, a group or a role) may log in as which Unix logins, on Servers with any of serverTags (none: every Server).
+
+        ``GET /api/ssh-logins`` · requires administrator.
+        """
+        return self.call("GET", "/api/ssh-logins", query, None)
+
+    def create_s_s_h_login_rule(self, body: Any) -> Any:
+        """Create an SSH Login rule.
+
+        logins are 1–32 Unix login names; root is allowed only where a rule names it. stepUp asks for a recent sign-in before such a login. Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.create).
+
+        ``POST /api/ssh-logins`` · requires administrator.
+        Body schema: ``SSHLoginRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ssh-logins", None, body)
+
+    def update_s_s_h_login_rule(self, id: str, body: Any) -> Any:
+        """Update an SSH Login rule.
+
+        Needs a recent sign-in (step-up). Audited (ssh.login.rule.update).
+
+        ``PUT /api/ssh-logins/{id}`` · requires administrator.
+        Body schema: ``SSHLoginRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ssh-logins/{id}", {"id": id}), None, body)
+
+    def remove_s_s_h_login_rule(self, id: str) -> Any:
+        """Remove an SSH Login rule.
+
+        Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.delete).
+
+        ``DELETE /api/ssh-logins/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/ssh-logins/{id}", {"id": id}), None, None)
+
+    def list_my_s_s_h_logins_on_server(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List my SSH Logins on a Server.
+
+        server is the Server's ID. The logins the caller may use there, whether SSH Logins are enabled and the Server is set up, and requireSsh.
+
+        ``GET /api/ssh-logins/mine`` · requires any role.
+        """
+        return self.call("GET", "/api/ssh-logins/mine", query, None)
 
     def list_container_registries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List container registries.
