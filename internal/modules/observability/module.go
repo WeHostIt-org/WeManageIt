@@ -81,6 +81,10 @@ type Module struct {
 	delta    *ingest.DeltaConverter
 	writer   routedWriter
 	logs     *logBuffer
+	live     liveThrottler
+	// migrating is each signal's history copy progress, for the Storage
+	// page while a copy runs on this Core.
+	migrating map[string]string
 }
 
 type cachedSource struct {
@@ -326,8 +330,12 @@ func (m *Module) maintain(ctx context.Context) {
 func (m *Module) expireOther(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_query_history WHERE NOT starred AND at < now() - interval '14 days'`)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_rule_history WHERE at < now() - interval '30 days'`)
-	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_snapshots WHERE expires_at < now()`)
-	_, _ = m.DB.Exec(ctx, `UPDATE obs_silences SET expired_at=now() WHERE expired_at IS NULL AND ends_at < now()`)
+	if ct, err := m.DB.Exec(ctx, `DELETE FROM obs_snapshots WHERE expires_at < now()`); err == nil && ct.RowsAffected() > 0 {
+		m.publishNow("/observe/snapshots")
+	}
+	if ct, err := m.DB.Exec(ctx, `UPDATE obs_silences SET expired_at=now() WHERE expired_at IS NULL AND ends_at < now()`); err == nil && ct.RowsAffected() > 0 {
+		m.publishNow("/observe/silences")
+	}
 }
 
 // Register mounts the API (private mux) and token-authenticated ingest

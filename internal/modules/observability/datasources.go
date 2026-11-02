@@ -587,6 +587,11 @@ func (m *Module) check(ctx context.Context, s *storedSource) Health {
 	if ok && s.Health.Failures >= 3 && m.Resolve != nil {
 		_ = m.Resolve(context.Background(), "obs:datasource:"+s.ID, "Data source "+s.Name+" is healthy again")
 	}
+	// The list shows health; it changes rarely, and checks run every few
+	// minutes, so only a change is published.
+	if s.Health.OK == nil || *s.Health.OK != ok || s.Health.Error != msg {
+		m.publishSoon("/observe/datasources/" + s.UID)
+	}
 	return Health{OK: &ok, Error: msg, At: &now, Failures: failures}
 }
 

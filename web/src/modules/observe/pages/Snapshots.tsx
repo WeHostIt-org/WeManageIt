@@ -5,6 +5,7 @@
 // frames.
 import { useEffect, useState } from "react";
 import { api, message, type User } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox } from "../../../components/ui";
 import { Ago, Panel, ResourceHeader } from "../../../components/workspace";
 import { download, hashParams, toCSV, type Frame } from "./api";
@@ -50,7 +51,7 @@ export default function Snapshots({ user }: { user: User }) {
 }
 
 function SnapshotList({ admin }: { admin: boolean }) {
-  const list = useLoad(() => api<Snapshot[]>("/observe/snapshots"));
+  const list = useLoad(() => api<Snapshot[]>("/observe/snapshots"), [], { keys: ["api:/observe/snapshots"] });
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
   return (
@@ -134,6 +135,12 @@ function SnapshotView({ snapKey, onBack }: { snapKey: string; onBack: () => void
       })
       .catch((e) => setError(message(e)));
   }, [snapKey]);
+  // A snapshot never changes, but it can be deleted or expire while open.
+  useLive(["api:/observe/snapshots"], () =>
+    api<Opened>(`/observe/snapshots/${encodeURIComponent(snapKey)}`)
+      .then(() => setError(""))
+      .catch((e) => setError(message(e))),
+  );
   const panels = data ? panelDefs(data.dashboard ?? {}, Object.keys(data.panels ?? {})) : [];
   const range = (() => {
     const all = Object.values(data?.panels ?? {})

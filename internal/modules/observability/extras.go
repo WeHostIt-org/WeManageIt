@@ -762,6 +762,7 @@ func (m *Module) readGrafana(ctx context.Context, id, base, token string, allowP
 	}
 	b, _ := json.Marshal(plan)
 	_, _ = m.DB.Exec(context.Background(), `UPDATE obs_migrations SET plan=$2, state='planned', updated_at=now() WHERE id=$1`, id, b)
+	m.publishNow("/observe/migrations/" + id)
 }
 
 func (m *Module) getMigration(w http.ResponseWriter, r *http.Request) {

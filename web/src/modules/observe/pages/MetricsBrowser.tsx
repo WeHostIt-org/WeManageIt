@@ -26,7 +26,7 @@ const counterLike = (m: string) => /_(total|count|sum|bucket)$/.test(m);
 
 export default function MetricsBrowser({ user }: { user: User }) {
   const admin = user.role === "admin";
-  const sources = useLoad(loadSources);
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources", "api:/observe/storage"] });
   const metricSources = (sources.data ?? []).filter((s) => s.queryLanguage === "promql");
   const [uid, setUid] = useState("wmi-metrics");
   const [search, setSearch] = useState("");

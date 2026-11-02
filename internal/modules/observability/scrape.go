@@ -413,8 +413,13 @@ func (m *Module) scrapeJob(ctx context.Context, j ScrapeJob, sealed map[string]s
 		wcancel()
 	}
 	targetMu.Lock()
+	changed := !sameTargets(targetStates[j.ID], states)
 	targetStates[j.ID] = states
 	targetMu.Unlock()
+	if changed {
+		// The job list counts targets up and down; Targets lists them.
+		defer m.publishSoon("/observe/scrape-jobs/" + j.ID)
+	}
 	errText := ""
 	if down > 0 && len(states) > 0 {
 		for _, s := range states {
@@ -427,6 +432,20 @@ func (m *Module) scrapeJob(ctx context.Context, j ScrapeJob, sealed map[string]s
 	c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, _ = m.DB.Exec(c, `UPDATE obs_scrape_jobs SET last_scrape=now(), last_error=$2, targets_up=$3, targets_down=$4 WHERE id::text=$1`, j.ID, errText, up, down)
+}
+
+// sameTargets reports whether two scrapes found the same targets in the
+// same health, so a steady job publishes nothing.
+func sameTargets(a, b []TargetState) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Target != b[i].Target || a[i].Up != b[i].Up || a[i].Error != b[i].Error {
+			return false
+		}
+	}
+	return true
 }
 
 // httpSD reads Prometheus HTTP service discovery: [{targets:[...], labels:{}}].

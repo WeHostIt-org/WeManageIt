@@ -12,6 +12,8 @@ import {
 } from "react";
 import { Check, Clock, Copy, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { message } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
+import { LiveNotice } from "../../../components/ui";
 import PanelView from "../panels/PanelView";
 import {
   absolute,
@@ -60,29 +62,114 @@ export function Code(props: {
   );
 }
 
+// LiveLoad makes useLoad follow changes (docs/LIVE-UPDATES.md): keys such
+// as api:/observe/rules, and dirty for a view holding unsaved input, which
+// then only turns stale.
+export type LiveLoad = {
+  keys: string[];
+  dirty?: () => boolean;
+  poll?: number;
+  enabled?: boolean;
+};
+
 // useLoad reads once and on reload, keeping the last answer and error.
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
+// With live, it reads again when what it shows changes, without showing
+// loading, so the view does not flicker.
+export function useLoad<T>(
+  load: () => Promise<T>,
+  deps: unknown[] = [],
+  live?: LiveLoad,
+) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const latest = useRef(load);
   latest.current = load;
+  const read = useCallback(
+    () =>
+      latest
+        .current()
+        .then((d) => {
+          setData(d);
+          setError("");
+        })
+        .catch((e) => setError(message(e))),
+    [],
+  );
+  const updates = useLive(live?.keys ?? [], read, {
+    dirty: live?.dirty,
+    poll: live?.poll,
+    enabled: live?.enabled ?? !!live,
+  });
   const reload = useCallback(() => {
     setLoading(true);
-    return latest
-      .current()
-      .then((d) => {
-        setData(d);
-        setError("");
-      })
-      .catch((e) => setError(message(e)))
-      .finally(() => setLoading(false));
+    return updates.reload().finally(() => setLoading(false));
+    // updates.reload reads through latest refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  return { data, error, loading, reload, setData, setError };
+  return { data, error, loading, reload, setData, setError, stale: updates.stale };
+}
+
+// useLiveForm keeps an edit form in step with its record while the record
+// changes elsewhere. record is the latest copy (null for a new one,
+// undefined once deleted). Unedited, the form takes the new values; edited,
+// it keeps the input and turns stale, for LiveForm to offer Reload. Save
+// with base's version, so a change made meanwhile is refused (409), never
+// overwritten.
+export function useLiveForm<R, V>(
+  record: R | null | undefined,
+  o: {
+    values: V;
+    init: (r: R) => V;
+    apply: (v: V) => void;
+    /** version identifies a revision; the whole record by default. */
+    version?: (r: R) => unknown;
+  },
+) {
+  const [base, setBase] = useState<R | null>(record ?? null);
+  const [stale, setStale] = useState(false);
+  const latest = useRef(o);
+  latest.current = o;
+  const sig = (r: R) => JSON.stringify(latest.current.version ? latest.current.version(r) : r);
+  const dirty = () =>
+    base !== null && JSON.stringify(latest.current.values) !== JSON.stringify(latest.current.init(base));
+  const take = (r: R) => {
+    latest.current.apply(latest.current.init(r));
+    setBase(r);
+    setStale(false);
+  };
+  const signature = record ? sig(record) : "";
+  useEffect(() => {
+    if (!record || !base || signature === sig(base)) return;
+    // The input already matches it (this form saved it): nothing to keep.
+    const same = JSON.stringify(latest.current.values) === JSON.stringify(latest.current.init(record));
+    if (dirty() && !same) setStale(true);
+    else take(record);
+    // signature stands for record.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+  return {
+    base,
+    stale,
+    gone: base !== null && record === undefined,
+    reload: () => record && take(record),
+  };
+}
+
+// LiveForm shows what useLiveForm found: a change made elsewhere to a form
+// being edited, or its record deleted.
+export function LiveForm({ form }: { form: { stale: boolean; gone: boolean; reload: () => unknown } }) {
+  if (form.gone)
+    return (
+      <div className="notice live-notice" role="status">
+        This was deleted elsewhere. Saving will fail; close to go back.
+      </div>
+    );
+  return <LiveNotice stale={form.stale} onReload={form.reload} />;
 }
 
 // useWidth measures an element's width.

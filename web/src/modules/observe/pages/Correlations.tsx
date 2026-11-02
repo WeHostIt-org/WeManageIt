@@ -7,7 +7,7 @@ import { api, message, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Panel, ResourceHeader } from "../../../components/workspace";
 import { exploreHash, loadSources, type Datasource } from "./api";
-import { useLoad } from "./common";
+import { LiveForm, useLiveForm, useLoad } from "./common";
 
 type Transform = { type: "regex" | "logfmt"; field: string; expression?: string; mapValue?: string };
 type Correlation = {
@@ -22,8 +22,8 @@ type Correlation = {
 };
 
 export default function Correlations(_props: { user: User }) {
-  const list = useLoad(() => api<Correlation[]>("/observe/correlations"));
-  const sources = useLoad(loadSources);
+  const list = useLoad(() => api<Correlation[]>("/observe/correlations"), [], { keys: ["api:/observe/correlations"] });
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources"] });
   const [editing, setEditing] = useState<Correlation | "new" | null>(null);
   const [error, setError] = useState("");
   const name = (uid: string) => sources.data?.find((s) => s.uid === uid)?.name ?? uid;
@@ -93,6 +93,7 @@ export default function Correlations(_props: { user: User }) {
       {editing && (
         <CorrelationForm
           c={editing === "new" ? null : editing}
+          latest={editing === "new" ? null : list.data?.find((x) => x.id === editing.id)}
           sources={sources.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -105,7 +106,19 @@ export default function Correlations(_props: { user: User }) {
   );
 }
 
-function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | null; sources: Datasource[]; onClose: () => void; onSaved: () => void }) {
+function CorrelationForm({
+  c,
+  latest,
+  sources,
+  onClose,
+  onSaved,
+}: {
+  c: Correlation | null;
+  latest: Correlation | null | undefined;
+  sources: Datasource[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [sourceUid, setSource] = useState(c?.sourceUid ?? sources[0]?.uid ?? "");
   const [label, setLabel] = useState(c?.label ?? "");
   const [description, setDescription] = useState(c?.description ?? "");
@@ -115,6 +128,28 @@ function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | nu
   const [transform, setTransform] = useState<Transform[]>(c?.transform ?? []);
   const [sample, setSample] = useState("");
   const [error, setError] = useState("");
+  const live = useLiveForm(latest, {
+    values: { sourceUid, label, description, field, targetUid, query, transform },
+    init: (x: Correlation) => ({
+      sourceUid: x.sourceUid,
+      label: x.label,
+      description: x.description,
+      field: x.field,
+      targetUid: x.target.datasourceUid,
+      query: JSON.stringify(x.target.query, null, 2),
+      transform: x.transform ?? [],
+    }),
+    apply: (v) => {
+      setSource(v.sourceUid);
+      setLabel(v.label);
+      setDescription(v.description);
+      setField(v.field);
+      setTarget(v.targetUid);
+      setQuery(v.query);
+      setTransform(v.transform);
+    },
+    version: (x) => x.version,
+  });
   let parsed: Record<string, unknown> | null = null;
   try {
     parsed = JSON.parse(query);
@@ -136,7 +171,7 @@ function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | nu
       setError("The target query is not valid JSON.");
       return;
     }
-    const body = { sourceUid, label, description, field, target: { datasourceUid: targetUid, query: parsed }, transform, version: c?.version };
+    const body = { sourceUid, label, description, field, target: { datasourceUid: targetUid, query: parsed }, transform, version: live.base?.version };
     (c ? api(`/observe/correlations/${c.id}`, "PUT", body) : api("/observe/correlations", "POST", body))
       .then(onSaved)
       .catch((e) => setError(message(e)));
@@ -213,6 +248,7 @@ function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | nu
           )}
         </fieldset>
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary">{c ? "Save" : "Create the Correlation"}</button>
           <button type="button" onClick={onClose}>Cancel</button>
