@@ -148,7 +148,10 @@ func (m *Module) lookupToken(ctx context.Context, raw string) (*IngestToken, err
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET last_used_at=now() WHERE id=$1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, t.ID)
+		ct, err := m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET last_used_at=now() WHERE id=$1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, t.ID)
+		if err == nil && ct.RowsAffected() > 0 {
+			m.publishSoon("/observe/ingest-tokens")
+		}
 	}()
 	return &t, nil
 }

@@ -45,6 +45,7 @@
     "test:recovery": "node tests/recovery.mjs",
     "test:vulnerabilities": "node tests/vulnerabilities.mjs",
     "test:live-updates": "node tests/live-updates.mjs",
+    "test:observe-live": "node tests/observe-live.mjs",
     "test:automation-workspaces": "node tests/automation-workspaces.mjs",
     "test:action-runtimes": "node tests/action-runtimes.mjs",
     "test:action-authoring": "node tests/action-authoring.mjs",

@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { api, message, type User } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { ResourceHeader, Status, Tabs, Ago } from "../../../components/workspace";
 import {
@@ -69,7 +70,7 @@ function stateFromHash(): Partial<ExploreState> {
 }
 
 export default function Explore({ user }: { user: User }) {
-  const sources = useLoad(loadSources);
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources", "api:/observe/storage"] });
   const initial = useMemo(stateFromHash, []);
   const [range, setRange] = useState<Range>(initial.range ?? { from: "now-1h", to: "now" });
   const [panes, setPanes] = useState<Pane[]>(() => {
@@ -722,14 +723,17 @@ export function AddToDashboard({
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const readDashboards = () =>
     loadDashboards()
       .then((l) => {
         setList(l);
-        setChosen(l[0]?.id ?? "");
+        setChosen((c) => (c && l.some((d) => d.id === c) ? c : l[0]?.id ?? ""));
       })
       .catch((e) => setError(message(e)));
-  }, []);
+  useEffect(() => {
+    void readDashboards();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLive(["api:/dashboards"], readDashboards);
   const save = async () => {
     setBusy(true);
     setError("");
@@ -837,7 +841,7 @@ type HistoryEntry = { id: number; datasource: string; queries: Target[]; starred
 function HistoryDrawer({ sources, onClose, onUse }: { sources: Datasource[]; onClose: () => void; onUse: (ds: string, q: Target[]) => void }) {
   const [q, setQ] = useState("");
   const [starred, setStarred] = useState(false);
-  const h = useLoad(() => api<HistoryEntry[]>("/observe/history" + (q ? "?q=" + encodeURIComponent(q) : "")), [q]);
+  const h = useLoad(() => api<HistoryEntry[]>("/observe/history" + (q ? "?q=" + encodeURIComponent(q) : "")), [q], { keys: ["api:/observe/history"] });
   const update = (e: HistoryEntry, patch: Partial<HistoryEntry>) =>
     api(`/observe/history/${e.id}`, "PUT", { starred: patch.starred ?? e.starred, comment: patch.comment ?? e.comment })
       .then(() => h.reload())

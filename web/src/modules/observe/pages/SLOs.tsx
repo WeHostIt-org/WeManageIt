@@ -7,7 +7,7 @@ import { allows, api, message, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Panel, ResourceHeader, Status, type Tone } from "../../../components/workspace";
 import { loadFolders, percent, type Folder } from "./api";
-import { Code, useLoad } from "./common";
+import { Code, LiveForm, useLiveForm, useLoad } from "./common";
 
 type SLI = { type: "ratio" | "threshold"; good?: string; total?: string; query?: string; op?: string; threshold?: number };
 type SLOInput = {
@@ -33,8 +33,8 @@ function budgetTone(b: number | null): [Tone, string] {
 
 export default function SLOs({ user }: { user: User }) {
   const canWrite = allows(user.role, "operator");
-  const slos = useLoad(() => api<SLO[]>("/observe/slos"));
-  const folders = useLoad(loadFolders);
+  const slos = useLoad(() => api<SLO[]>("/observe/slos"), [], { keys: ["api:/observe/slos"] });
+  const folders = useLoad(loadFolders, [], { keys: ["api:/dashboard-folders"] });
   const [editing, setEditing] = useState<SLO | "new" | null>(null);
   const [error, setError] = useState("");
   return (
@@ -92,6 +92,7 @@ export default function SLOs({ user }: { user: User }) {
       {editing && (
         <SLOWizard
           slo={editing === "new" ? null : editing}
+          latest={editing === "new" ? null : slos.data?.find((x) => x.id === editing.id)}
           folders={folders.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -105,7 +106,11 @@ export default function SLOs({ user }: { user: User }) {
 }
 
 function SLORow({ slo, canWrite, onEdit, onDelete }: { slo: SLO; canWrite: boolean; onEdit: () => void; onDelete: () => void }) {
-  const report = useLoad(() => api<Report>(`/observe/slos/${slo.id}/report`), [slo.id, slo.version]);
+  // Its burn rules publish the SLO when their state changes.
+  const report = useLoad(() => api<Report>(`/observe/slos/${slo.id}/report`), [slo.id, slo.version], {
+    keys: [`api:/observe/slos/${slo.id}`],
+    poll: 60_000,
+  });
   const r = report.data;
   const [tone, word] = budgetTone(r?.budgetRemaining ?? null);
   const burn = (k: string) => {
@@ -159,7 +164,19 @@ function SLORow({ slo, canWrite, onEdit, onDelete }: { slo: SLO; canWrite: boole
   );
 }
 
-function SLOWizard({ slo, folders, onClose, onSaved }: { slo: SLO | null; folders: Folder[]; onClose: () => void; onSaved: () => void }) {
+function SLOWizard({
+  slo,
+  latest,
+  folders,
+  onClose,
+  onSaved,
+}: {
+  slo: SLO | null;
+  latest: SLO | null | undefined;
+  folders: Folder[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [step, setStep] = useState(1);
   const [s, setS] = useState<SLOInput>(
     () =>
@@ -176,10 +193,11 @@ function SLOWizard({ slo, folders, onClose, onSaved }: { slo: SLO | null; folder
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const live = useLiveForm(latest, { values: s, init: (x: SLO) => x as SLOInput, apply: setS, version: (x) => x.version });
   const save = () => {
     setBusy(true);
     setError("");
-    (slo ? api(`/observe/slos/${slo.id}`, "PUT", { ...s, version: slo.version }) : api("/observe/slos", "POST", s))
+    (slo ? api(`/observe/slos/${slo.id}`, "PUT", { ...s, version: live.base?.version ?? slo.version }) : api("/observe/slos", "POST", s))
       .then(onSaved)
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
@@ -300,6 +318,7 @@ function SLOWizard({ slo, folders, onClose, onSaved }: { slo: SLO | null; folder
           </>
         )}
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           {step > 1 && (
             <button type="button" onClick={() => setStep(step - 1)}>

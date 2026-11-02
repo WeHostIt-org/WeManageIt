@@ -8,7 +8,7 @@ import { api, message, type Environment, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, Panel, ResourceHeader, Status, Tabs, type Tone } from "../../../components/workspace";
 import { loadSources, openExplore, type Datasource, type DatasourceKind, type Health } from "./api";
-import { Note, useLoad } from "./common";
+import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 import { newTarget } from "./QueryEditors";
 
 export function healthStatus(h: Health | undefined, builtin?: boolean): [Tone, string] {
@@ -20,8 +20,9 @@ export function healthStatus(h: Health | undefined, builtin?: boolean): [Tone, s
 
 export default function DataSources({ user, environments }: { user: User; environments: Environment[] }) {
   const admin = user.role === "admin";
-  const sources = useLoad(loadSources);
-  const kinds = useLoad(() => api<DatasourceKind[]>("/observe/datasource-kinds"));
+  // Health changes as the checks run; edits and tests come from anyone.
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources"] });
+  const kinds = useLoad(() => api<DatasourceKind[]>("/observe/datasource-kinds"), [], { keys: ["api:/plugins"] });
   const [editing, setEditing] = useState<Datasource | "new" | null>(null);
   const [error, setError] = useState("");
   const [tested, setTested] = useState<Record<string, string>>({});
@@ -118,6 +119,7 @@ export default function DataSources({ user, environments }: { user: User; enviro
       {editing && kinds.data && (
         <SourceForm
           source={editing === "new" ? null : editing}
+          latest={editing === "new" ? null : sources.data?.find((d) => d.uid === editing.uid)}
           kinds={kinds.data.filter((k) => !k.builtin)}
           environments={environments}
           onClose={() => setEditing(null)}
@@ -134,7 +136,21 @@ export default function DataSources({ user, environments }: { user: User; enviro
 type Group = { id: string; name: string };
 type ListedUser = { id: string; username: string; displayName?: string };
 
-function SourceForm({ source, kinds, environments, onClose, onSaved }: { source: Datasource | null; kinds: DatasourceKind[]; environments: Environment[]; onClose: () => void; onSaved: () => void }) {
+function SourceForm({
+  source,
+  latest,
+  kinds,
+  environments,
+  onClose,
+  onSaved,
+}: {
+  source: Datasource | null;
+  latest: Datasource | null | undefined;
+  kinds: DatasourceKind[];
+  environments: Environment[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [kindId, setKindId] = useState(source?.kind ?? "");
   const kind = kinds.find((k) => k.id === kindId);
   const [tab, setTab] = useState("connection");
@@ -152,6 +168,36 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
   const [users, setUsers] = useState<string[]>(source?.users ?? []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const live = useLiveForm(latest, {
+    values: { name, url, settings, secrets, allowPrivate, viaAgent, isDefault, pluginId, pluginConnection, groups, users },
+    init: (d: Datasource) => ({
+      name: d.name,
+      url: d.url ?? "",
+      settings: d.settings ?? {},
+      secrets: {} as Record<string, string | null | undefined>,
+      allowPrivate: d.allowPrivate ?? false,
+      viaAgent: d.viaAgent ?? "",
+      isDefault: d.isDefault ?? false,
+      pluginId: d.pluginId ?? "",
+      pluginConnection: d.pluginConnection ?? "",
+      groups: d.groups ?? [],
+      users: d.users ?? [],
+    }),
+    apply: (v) => {
+      setName(v.name);
+      setUrl(v.url);
+      setSettings(v.settings);
+      setSecrets(v.secrets);
+      setAllowPrivate(v.allowPrivate);
+      setViaAgent(v.viaAgent);
+      setDefault(v.isDefault);
+      setPluginId(v.pluginId);
+      setPluginConnection(v.pluginConnection);
+      setGroups(v.groups);
+      setUsers(v.users);
+    },
+    version: (d) => d.version,
+  });
   const allGroups = useLoad(() => api<Group[]>("/iam/groups").catch(() => [] as Group[]));
   const allUsers = useLoad(() => api<ListedUser[]>("/users").catch(() => [] as ListedUser[]));
   const plugins = useLoad(() => api<{ id: string; manifest: { name: string } }[]>("/plugins").catch(() => []), []);
@@ -175,7 +221,7 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
       else secretBody[f] = "";
     }
     const body = { name, kind: kind.id, url, settings, secrets: secretBody, allowPrivate, viaAgent, isDefault, workspaceId: source?.workspaceId ?? "", pluginId, pluginConnection, groups, users };
-    (source ? api(`/observe/datasources/${source.uid}`, "PUT", { ...body, version: source.version }) : api("/observe/datasources", "POST", body))
+    (source ? api(`/observe/datasources/${source.uid}`, "PUT", { ...body, version: live.base?.version ?? source.version }) : api("/observe/datasources", "POST", body))
       .then(onSaved)
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
@@ -352,6 +398,7 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
           )}
         </Tabs>
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy}>
             {busy ? "Saving…" : source ? "Save" : "Add the Data Source"}

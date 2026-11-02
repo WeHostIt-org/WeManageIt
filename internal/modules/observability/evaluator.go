@@ -533,7 +533,7 @@ func (m *Module) evalRule(ctx context.Context, rule *storedRule, sils []silenceM
 	started := time.Now()
 	if rule.Kind == "record" {
 		err := m.evalRecording(ctx, rule, now)
-		m.finishEval(ctx, rule, started, now, err)
+		m.finishEval(ctx, rule, started, now, err, false)
 		return err
 	}
 	prior, err := m.loadStates(ctx, rule.id)
@@ -625,14 +625,19 @@ func (m *Module) evalRule(ctx context.Context, rule *storedRule, sils []silenceM
 			}
 		}
 	}
-	if err := m.saveStates(ctx, rule.id, updates, now); err != nil {
+	changed, err := m.saveStates(ctx, rule.id, updates, now)
+	if err != nil {
 		return err
 	}
-	m.finishEval(ctx, rule, started, now, evalErr)
+	m.finishEval(ctx, rule, started, now, evalErr, changed)
 	return evalErr
 }
 
-func (m *Module) finishEval(ctx context.Context, rule *storedRule, started, now time.Time, err error) {
+// finishEval records an evaluation. When an instance's state changed
+// (changed) or the rule's error did, open views are told, throttled: rule
+// lists show the counts, the rule its instances and history, an SLO its
+// burn.
+func (m *Module) finishEval(ctx context.Context, rule *storedRule, started, now time.Time, err error, changed bool) {
 	msg := ""
 	if err != nil {
 		msg = err.Error()
@@ -642,6 +647,13 @@ func (m *Module) finishEval(ctx context.Context, rule *storedRule, started, now 
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE obs_rules SET last_eval=$2, last_error=$3, last_duration_ms=$4 WHERE id::text=$1`,
 		rule.id, now, msg, int(time.Since(started).Milliseconds()))
+	if changed || msg != rule.LastError {
+		rule.LastError = msg
+		m.publishSoon("/observe/rules/" + rule.UID)
+		if rule.SLOID != "" {
+			m.publishSoon("/observe/slos/" + rule.SLOID)
+		}
+	}
 }
 
 func (m *Module) loadStates(ctx context.Context, ruleID string) (map[string]instState, error) {
@@ -677,11 +689,12 @@ func dbValue(v float64) any {
 }
 
 // saveStates writes instances and history in one transaction. Normal
-// instances that are gone from the results are dropped.
-func (m *Module) saveStates(ctx context.Context, ruleID string, updates map[string]*instUpdate, now time.Time) error {
+// instances that are gone from the results are dropped. changed reports
+// whether any instance appeared, went, or changed state or silencing.
+func (m *Module) saveStates(ctx context.Context, ruleID string, updates map[string]*instUpdate, now time.Time) (changed bool, err error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
 	for fp, u := range updates {
@@ -690,15 +703,19 @@ func (m *Module) saveStates(ctx context.Context, ruleID string, updates map[stri
 		if prevState == "" {
 			prevState = "normal"
 		}
+		if prevState != u.next.State || u.prev.Silenced != u.next.Silenced {
+			changed = true
+		}
 		if prevState != u.next.State {
 			if _, err := tx.Exec(ctx, `INSERT INTO obs_rule_history(rule_id, fingerprint, labels, from_state, to_state, value, at) VALUES($1,$2,$3,$4,$5,$6,$7)`,
 				ruleID, fp, labels, prevState, u.next.State, dbValue(u.next.Value), now); err != nil {
-				return err
+				return false, err
 			}
 		}
 		if u.next.State == "normal" && !u.seen && !u.next.Raised {
+			changed = changed || u.prev.State != ""
 			if _, err := tx.Exec(ctx, `DELETE FROM obs_rule_state WHERE rule_id=$1 AND fingerprint=$2`, ruleID, fp); err != nil {
-				return err
+				return false, err
 			}
 			continue
 		}
@@ -710,10 +727,11 @@ func (m *Module) saveStates(ctx context.Context, ruleID string, updates map[stri
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(rule_id, fingerprint) DO UPDATE SET state=$3, labels=$4, value=$5, started_at=$6, firing_at=$7,
 			last_eval=$8, silenced=$9, raised=$10`, ruleID, fp, u.next.State, labels, dbValue(u.next.Value), started, u.next.FiringAt, now,
 			u.next.Silenced, u.next.Raised); err != nil {
-			return err
+			return false, err
 		}
+		changed = changed || u.prev.State == ""
 	}
-	return tx.Commit(ctx)
+	return changed, tx.Commit(ctx)
 }
 
 // evalRecording writes a recording rule's result as metric record.metric,

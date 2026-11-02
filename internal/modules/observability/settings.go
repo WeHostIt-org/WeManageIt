@@ -105,6 +105,8 @@ func (m *Module) saveSettings(ctx context.Context, s Settings, version int) erro
 	}
 	s.Version = version + 1
 	m.apply(s)
+	// Background work (a finished migration) saves settings too.
+	m.publishNow("/observe/settings", "/observe/storage")
 	return nil
 }
 
@@ -177,8 +179,14 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 			addons[i].InUse = b.Addon != "" && b.Addon == addons[i].ID
 		}
 	}
+	m.mu.Lock()
+	progress := map[string]string{}
+	for k, v := range m.migrating {
+		progress[k] = v
+	}
+	m.mu.Unlock()
 	platform.JSON(w, 200, map[string]any{"usage": u, "counters": m.Stats(), "trigram": m.Trigram, "thresholds": th, "addons": addons,
-		"backends": s.Backends, "retention": s.Retention})
+		"backends": s.Backends, "retention": s.Retention, "migrationProgress": progress})
 }
 
 func backendFor(b Backends, signal string) Backend {
@@ -298,12 +306,14 @@ func (m *Module) migrateHistory(ctx context.Context, signal string) {
 	ret := s.StoreRetention()
 	now := time.Now()
 	var err error
+	m.progress(signal, "Starting")
 	switch signal {
 	case "metrics":
 		err = m.copyMetrics(ctx, now.Add(-ret.Raw), now)
 	case "logs":
 		err = m.copyLogs(ctx, now.Add(-ret.Logs), now)
 	}
+	m.progress(signal, "")
 	s = m.Current()
 	b := backendFor(s.Backends, signal)
 	if err != nil {
@@ -329,7 +339,11 @@ func (m *Module) copyMetrics(ctx context.Context, from, to time.Time) error {
 	if vm == nil {
 		return fmt.Errorf("the metrics engine is not configured")
 	}
+	windows := int(to.Sub(from)/(6*time.Hour)) + 1
+	done := 0
 	for start := from; start.Before(to); start = start.Add(6 * time.Hour) {
+		done++
+		m.progress("metrics", fmt.Sprintf("Copying %d of %d six-hour windows", done, windows))
 		end := start.Add(6 * time.Hour)
 		ss, err := m.Store.SelectWith(ctx, start.UnixMilli(), end.UnixMilli(), nil, pgstore.Retention{Raw: 10000 * time.Hour, FiveMin: 10000 * time.Hour, Hour: 10000 * time.Hour}, 0)
 		if err != nil {
@@ -352,6 +366,7 @@ func (m *Module) copyLogs(ctx context.Context, from, to time.Time) error {
 		return fmt.Errorf("the log engine is not configured")
 	}
 	cursor := ""
+	copied := 0
 	for {
 		page, err := m.Store.Logs(ctx, logql.Request{From: from.UnixNano(), To: to.UnixNano(), Limit: 5000, Forward: true, Cursor: cursor})
 		if err != nil {
@@ -361,12 +376,30 @@ func (m *Module) copyLogs(ctx context.Context, from, to time.Time) error {
 			if err := vl.Write(ctx, page.Lines); err != nil {
 				return err
 			}
+			copied += len(page.Lines)
+			m.progress("logs", fmt.Sprintf("Copied %d log lines", copied))
 		}
 		if page.Cursor == "" {
 			return nil
 		}
 		cursor = page.Cursor
 	}
+}
+
+// progress records how far a history copy has got (empty when it ends)
+// and tells the Storage page, throttled.
+func (m *Module) progress(signal, text string) {
+	m.mu.Lock()
+	if m.migrating == nil {
+		m.migrating = map[string]string{}
+	}
+	if text == "" {
+		delete(m.migrating, signal)
+	} else {
+		m.migrating[signal] = text
+	}
+	m.mu.Unlock()
+	m.publishSoon("/observe/storage")
 }
 
 func minInt(a, b int) int {
