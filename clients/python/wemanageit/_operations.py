@@ -2843,7 +2843,7 @@ class Operations:
     def discover_proxmox_cluster(self, id: str) -> Any:
         """Discover a Proxmox cluster.
 
-        Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+        Polls the cluster now instead of waiting for the background poll: nodes, virtual machines, LXC containers and storage, every guest's configuration (storage volumes and each storage's guests), health and the token's capabilities, and keeps them. 502 with why when the cluster cannot be read.
 
         ``POST /api/proxmox/{id}/discover`` · requires administrator.
         """
@@ -2857,6 +2857,97 @@ class Operations:
         ``GET /api/proxmox/{id}/inventory`` · requires administrator.
         """
         return self.call("GET", self._path("/api/proxmox/{id}/inventory", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's health.
+
+        The last background poll (every 30 seconds): quorum, version, each node's health, HA resources and what the token may do (capabilities, from /access/permissions), why polling fails and how many times in a row, the WeManageIt Servers the inventory matched guests with (servers, by guest ID), and the guests an operation is queued or running on (busy).
+
+        ``GET /api/proxmox/{id}/status`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/status", {"id": id}), query, None)
+
+    def list_proxmox_guest_operations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox guest operations.
+
+        The 50 latest power changes, migrations and snapshot changes, newest first; vmid filters to one guest.
+
+        ``GET /api/proxmox/{id}/operations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/operations", {"id": id}), query, None)
+
+    def read_proxmox_guest(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox guest.
+
+        The discovered guest and what Proxmox says now: status, lock, HA state, IP addresses (QEMU guest agent or container interfaces), snapshots and the one it runs from (current), its WeManageIt Server and its 10 latest operations. errors lists what could not be read.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}", {"id": id, "vmid": vmid}), query, None)
+
+    def change_proxmox_guest_s_power_state(self, id: str, vmid: str, body: Any) -> Any:
+        """Change a Proxmox guest's power state.
+
+        action start, shutdown, reboot, stop, reset (virtual machines), suspend or resume. stop and reset need confirm, the guest's name. Templates are refused; 409 while another execution works on the guest.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/power`` · requires administrator.
+        Body schema: ``ProxmoxPowerInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/power", {"id": id, "vmid": vmid}), None, body)
+
+    def check_where_proxmox_guest_can_move(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check where a Proxmox guest can move.
+
+        Each other node, whether Proxmox allows the move and why not, the guest's local disks and resources, whether it runs and whether HA manages it.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/migrate`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/migrate", {"id": id, "vmid": vmid}), query, None)
+
+    def migrate_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
+        """Migrate a Proxmox guest.
+
+        Moves the guest to target, an online node: a running virtual machine live, with its local disks; a running container by restarting it.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/migrate`` · requires administrator.
+        Body schema: ``ProxmoxMigrateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/migrate", {"id": id, "vmid": vmid}), None, body)
+
+    def take_proxmox_snapshot(self, id: str, vmid: str, body: Any) -> Any:
+        """Take a Proxmox snapshot.
+
+        name: 2–40 letters, digits, - or _, starting with a letter. ram keeps a running virtual machine's memory.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/snapshots`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots", {"id": id, "vmid": vmid}), None, body)
+
+    def roll_proxmox_guest_back_to_snapshot(self, id: str, vmid: str, snapshot: str, body: Any) -> Any:
+        """Roll a Proxmox guest back to a snapshot.
+
+        confirm is the guest's name; start starts it afterwards. Everything written since the snapshot is lost.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotChange`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback", {"id": id, "vmid": vmid, "snapshot": snapshot}), None, body)
+
+    def delete_proxmox_snapshot(self, id: str, vmid: str, snapshot: str, body: Any) -> Any:
+        """Delete a Proxmox snapshot.
+
+        confirm is the guest's name.
+
+        ``DELETE /api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotChange`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}", {"id": id, "vmid": vmid, "snapshot": snapshot}), None, body)
 
     def list_proxmox_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox backups.

@@ -523,6 +523,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SwarmHealth, Level: level, Title: title, Message: message, ResourceKind: "swarm", ResourceID: swarmID, ResourceName: name})
 	}
 	swarmModule.Register(private)
+	proxmoxModule.Alert = func(ctx context.Context, key, cluster, name, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.ProxmoxHealth, Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
+	}
+	proxmoxModule.OpenAlerts = alertModule.OpenKeys
+	leader = append(leader, func(ctx context.Context) error { proxmoxModule.Start(ctx); return nil })
 	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
 	}

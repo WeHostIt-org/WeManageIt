@@ -1869,7 +1869,8 @@ try {
 
   // Proxmox clusters: added with a scoped token, then discovered.
   const clusters = [];
-  let addedCluster;
+  let addedCluster,
+    discovered = false;
   const pveInventory = {
     discoveredAt: new Date().toISOString(),
     nodes: [
@@ -1975,8 +1976,38 @@ try {
       return json(route, { id: "pve-1", version: 1 });
     }
     if (p.endsWith("/inventory"))
-      return json(route, { error: "Discover the cluster first" }, 404);
-    if (p.endsWith("/discover")) return json(route, pveInventory);
+      return discovered
+        ? json(route, pveInventory)
+        : json(route, { error: "Discover the cluster first" }, 404);
+    if (p.endsWith("/discover")) {
+      discovered = true;
+      return json(route, pveInventory);
+    }
+    if (p.endsWith("/status"))
+      return json(route, {
+        status: null,
+        error: "",
+        failures: 0,
+        polledAt: null,
+        servers: { 100: { id: "env-web", name: "web-01" } },
+        busy: {},
+      });
+    if (p.endsWith("/guests/100"))
+      return json(route, {
+        guest: pveInventory.guests[0],
+        status: "running",
+        qmpStatus: "running",
+        lock: "",
+        haState: "",
+        uptime: 7200,
+        ips: ["10.0.10.21"],
+        snapshots: [],
+        current: "",
+        server: { id: "env-web", name: "web-01" },
+        operations: [],
+        errors: [],
+      });
+    if (p.endsWith("/operations")) return json(route, []);
     return route.fallback();
   });
   // Guest backups: vzdump, verification and restores.
@@ -2131,18 +2162,29 @@ try {
   await expect(dialog).toHaveCount(0);
   assert.equal(addedCluster.tokenId, "wemanageit@pve!discovery");
   assert.equal(addedCluster.tokenSecret, "token-secret-value");
-  await expect(page.getByText("Not discovered yet")).toBeVisible();
-  await page.getByRole("button", { name: "Discover" }).click();
-  const guests = page.getByRole("table", { name: "Proxmox guests" });
-  await expect(guests).toContainText("100 web");
-  await expect(guests).toContainText("scsi0: local-lvm · 32G");
-  await expect(guests).toContainText("Not readable with this token");
-  await expect(
-    page.getByRole("table", { name: "Proxmox storage" }),
-  ).toContainText("40 GiB of 400 GiB (10%)");
+  await expect(page.getByText("Not read yet")).toBeVisible();
+  await page.getByRole("button", { name: "Refresh" }).click();
   await expect(
     page.getByRole("table", { name: "Proxmox nodes" }),
   ).toContainText("12% of 16");
+  const sections = page.getByRole("tablist", { name: "lab sections" });
+  await sections.getByRole("tab", { name: /^Guests/ }).click();
+  const guests = page.getByRole("table", { name: "Proxmox guests" });
+  await expect(guests).toContainText("100 web");
+  await expect(guests).toContainText("web-01");
+  await expect(guests).toContainText("Not linked");
+  await guests.getByRole("button", { name: "100 web" }).click();
+  await expect(page.getByRole("heading", { name: "100 web" })).toBeVisible();
+  await expect(page.getByText("10.0.10.21")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Disks" })).toContainText(
+    "local-lvm:vm-100-disk-0",
+  );
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await sections.getByRole("tab", { name: /^Storage/ }).click();
+  await expect(
+    page.getByRole("table", { name: "Proxmox storage" }),
+  ).toContainText("40 GiB of 400 GiB (10%)");
+  await sections.getByRole("tab", { name: "Backups" }).click();
   const guestBackups = page.getByRole("region", { name: "Guest backups" });
   await guestBackups.getByLabel("Mode").selectOption("stop");
   await guestBackups.getByRole("button", { name: "Back up now" }).click();
@@ -2167,6 +2209,7 @@ try {
   await expect(
     guestBackups.getByRole("list", { name: "Backup activity" }),
   ).toContainText("application-consistent");
+  await sections.getByRole("tab", { name: "Updates" }).click();
   const guestUpdates = page.getByRole("region", { name: "Guest updates" });
   await guestUpdates
     .getByLabel("Health address")

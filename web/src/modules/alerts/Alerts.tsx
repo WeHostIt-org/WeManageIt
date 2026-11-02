@@ -95,6 +95,7 @@ export const alertTypes: [string, string][] = [
   ["backup_maintenance", "Repository maintenance"],
   ["identity", "Account security"],
   ["swarm_health", "Swarm degraded or down"],
+  ["proxmox_health", "Proxmox cluster, node or storage problem"],
   ["uptime_monitor", "Uptime monitor down"],
   ["uptime_certificate", "Certificate or domain expiring"],
   ["instance_health", "Core or worker failure"],

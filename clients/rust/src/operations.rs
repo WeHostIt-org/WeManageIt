@@ -2962,7 +2962,7 @@ impl Client {
 
     /// Discover a Proxmox cluster.
     ///
-    /// Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+    /// Polls the cluster now instead of waiting for the background poll: nodes, virtual machines, LXC containers and storage, every guest's configuration (storage volumes and each storage's guests), health and the token's capabilities, and keeps them. 502 with why when the cluster cannot be read.
     ///
     /// `POST /api/proxmox/{id}/discover` · requires administrator.
     pub async fn discover_proxmox_cluster(&self, id: &str) -> Result<Value> {
@@ -2976,6 +2976,102 @@ impl Client {
     /// `GET /api/proxmox/{id}/inventory` · requires administrator.
     pub async fn read_proxmox_cluster_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/proxmox/{id}/inventory", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox cluster's health.
+    ///
+    /// The last background poll (every 30 seconds): quorum, version, each node's health, HA resources and what the token may do (capabilities, from /access/permissions), why polling fails and how many times in a row, the WeManageIt Servers the inventory matched guests with (servers, by guest ID), and the guests an operation is queued or running on (busy).
+    ///
+    /// `GET /api/proxmox/{id}/status` · requires administrator.
+    pub async fn read_proxmox_cluster_s_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/status", &[("id", id)]), query, None).await
+    }
+
+    /// List Proxmox guest operations.
+    ///
+    /// The 50 latest power changes, migrations and snapshot changes, newest first; vmid filters to one guest.
+    ///
+    /// `GET /api/proxmox/{id}/operations` · requires administrator.
+    pub async fn list_proxmox_guest_operations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/operations", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox guest.
+    ///
+    /// The discovered guest and what Proxmox says now: status, lock, HA state, IP addresses (QEMU guest agent or container interfaces), snapshots and the one it runs from (current), its WeManageIt Server and its 10 latest operations. errors lists what could not be read.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}` · requires administrator.
+    pub async fn read_proxmox_guest(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Change a Proxmox guest's power state.
+    ///
+    /// action start, shutdown, reboot, stop, reset (virtual machines), suspend or resume. stop and reset need confirm, the guest's name. Templates are refused; 409 while another execution works on the guest.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/power` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPowerInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn change_proxmox_guest_s_power_state<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/power", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check where a Proxmox guest can move.
+    ///
+    /// Each other node, whether Proxmox allows the move and why not, the guest's local disks and resources, whether it runs and whether HA manages it.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/migrate` · requires administrator.
+    pub async fn check_where_proxmox_guest_can_move(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/migrate", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Migrate a Proxmox guest.
+    ///
+    /// Moves the guest to target, an online node: a running virtual machine live, with its local disks; a running container by restarting it.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/migrate` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxMigrateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn migrate_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/migrate", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take a Proxmox snapshot.
+    ///
+    /// name: 2–40 letters, digits, - or _, starting with a letter. ram keeps a running virtual machine's memory.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/snapshots` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn take_proxmox_snapshot<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/snapshots", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Roll a Proxmox guest back to a snapshot.
+    ///
+    /// confirm is the guest's name; start starts it afterwards. Everything written since the snapshot is lost.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotChange` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn roll_proxmox_guest_back_to_snapshot<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, snapshot: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback", &[("id", id), ("vmid", vmid), ("snapshot", snapshot)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Proxmox snapshot.
+    ///
+    /// confirm is the guest's name.
+    ///
+    /// `DELETE /api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotChange` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn delete_proxmox_snapshot<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, snapshot: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}", &[("id", id), ("vmid", vmid), ("snapshot", snapshot)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List Proxmox backups.
