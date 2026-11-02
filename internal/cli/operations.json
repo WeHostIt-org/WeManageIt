@@ -4276,7 +4276,7 @@
     "Method": "POST",
     "Path": "/api/proxmox/{id}/discover",
     "Title": "Discover a Proxmox cluster",
-    "Note": "Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.",
+    "Note": "Polls the cluster now instead of waiting for the background poll: nodes, virtual machines, LXC containers and storage, every guest's configuration (storage volumes and each storage's guests), health and the token's capabilities, and keeps them. 502 with why when the cluster cannot be read.",
     "Access": "admin",
     "Input": "",
     "Output": "ProxmoxInventory",
@@ -4298,6 +4298,141 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSHealth",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/status",
+    "Title": "Read a Proxmox cluster's health",
+    "Note": "The last background poll (every 30 seconds): quorum, version, each node's health, HA resources and what the token may do (capabilities, from /access/permissions), why polling fails and how many times in a row, the WeManageIt Servers the inventory matched guests with (servers, by guest ID), and the guests an operation is queued or running on (busy).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOverview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxGuestOperations",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/operations",
+    "Title": "List Proxmox guest operations",
+    "Note": "The 50 latest power changes, migrations and snapshot changes, newest first; vmid filters to one guest.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOperation[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxGuest",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}",
+    "Title": "Read a Proxmox guest",
+    "Note": "The discovered guest and what Proxmox says now: status, lock, HA state, IP addresses (QEMU guest agent or container interfaces), snapshots and the one it runs from (current), its WeManageIt Server and its 10 latest operations. errors lists what could not be read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxGuest",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxGuestSPowerState",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/power",
+    "Title": "Change a Proxmox guest's power state",
+    "Note": "action start, shutdown, reboot, stop, reset (virtual machines), suspend or resume. stop and reset need confirm, the guest's name. Templates are refused; 409 while another execution works on the guest.",
+    "Access": "admin",
+    "Input": "ProxmoxPowerInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "checkWhereProxmoxGuestCanMove",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/migrate",
+    "Title": "Check where a Proxmox guest can move",
+    "Note": "Each other node, whether Proxmox allows the move and why not, the guest's local disks and resources, whether it runs and whether HA manages it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxMigrateCheck",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "migrateProxmoxGuest",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/migrate",
+    "Title": "Migrate a Proxmox guest",
+    "Note": "Moves the guest to target, an online node: a running virtual machine live, with its local disks; a running container by restarting it.",
+    "Access": "admin",
+    "Input": "ProxmoxMigrateInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "takeProxmoxSnapshot",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/snapshots",
+    "Title": "Take a Proxmox snapshot",
+    "Note": "name: 2–40 letters, digits, - or _, starting with a letter. ram keeps a running virtual machine's memory.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "rollProxmoxGuestBackToSnapshot",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback",
+    "Title": "Roll a Proxmox guest back to a snapshot",
+    "Note": "confirm is the guest's name; start starts it afterwards. Everything written since the snapshot is lost.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotChange",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid",
+      "snapshot"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "deleteProxmoxSnapshot",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}",
+    "Title": "Delete a Proxmox snapshot",
+    "Note": "confirm is the guest's name.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotChange",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid",
+      "snapshot"
+    ],
+    "Status": 202
   },
   {
     "Name": "listProxmoxBackups",

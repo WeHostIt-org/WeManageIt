@@ -1777,7 +1777,7 @@ export default function App() {
             {page === "Alerts" && (
               <Alerts user={user} environments={environments} />
             )}
-            {page === "Proxmox" && admin && <Proxmox />}
+            {page === "Proxmox" && admin && <Proxmox onOpenServer={openServer} />}
             {page === "Marketplace" && admin && (
               <Marketplace onOpenPlugin={(id) => openPlugin(id)} />
             )}

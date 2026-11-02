@@ -57,6 +57,10 @@ const (
 	// SwarmHealth is a Docker Swarm degraded (warning) or down
 	// (critical), open until it is healthy again.
 	SwarmHealth = "swarm_health"
+	// ProxmoxHealth is a Proxmox VE cluster unreachable, without quorum, a
+	// node down (critical), storage nearly full (warning, critical at 95%)
+	// or an HA resource in error (warning), open until it clears.
+	ProxmoxHealth = "proxmox_health"
 	// UptimeMonitor is an uptime monitor down (critical), open until it is
 	// up again; reminders while it stays down are info events.
 	UptimeMonitor = "uptime_monitor"
@@ -89,7 +93,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -463,6 +467,24 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
+}
+
+// OpenKeys lists the keys of open alerts that start with prefix.
+func (m *Module) OpenKeys(ctx context.Context, prefix string) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT key FROM alerts WHERE resolved_at IS NULL AND starts_with(key,$1)`, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var k string
+		if err = rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 // Raise opens an alert for a condition, or changes the level of the open

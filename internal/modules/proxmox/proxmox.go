@@ -43,10 +43,18 @@ type Module struct {
 	PackageCheck   func(ctx context.Context, environmentID string) (family string, pending []string, rebootRequired bool, err error)
 	PackageUpgrade func(ctx context.Context, environmentID, family string, packages []string, out io.Writer) error
 	Reachable      func(ctx context.Context, environmentID string) bool
-	// Now, Poll and HealthClient are replaced in tests.
+	// Alert raises (raise) or resolves a cluster's health alert by key;
+	// OpenAlerts lists the open alerts whose keys start with a prefix.
+	Alert      func(ctx context.Context, key, cluster, name, level, title, message string, raise bool) error
+	OpenAlerts func(ctx context.Context, prefix string) ([]string, error)
+	// Now, Poll and HealthClient are replaced in tests; PollEvery is how
+	// often clusters are polled and Tick how often that is checked.
 	Now          func() time.Time
 	Poll         time.Duration
 	HealthClient *http.Client
+	PollEvery    time.Duration
+	Tick         time.Duration
+	alerts       alertState
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -193,7 +201,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -216,6 +224,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/proxmox/{id}/backups", m.backupGuest)
 	mux.HandleFunc("POST /api/proxmox/{id}/backups/restore", m.restoreArchive)
 	mux.HandleFunc("POST /api/proxmox/{id}/backups/verify", m.verifyArchive)
+	m.registerOperate(mux)
 	if m.Jobs != nil {
 		m.Jobs.Handle("proxmox.update", m.runUpdate)
 		for _, kind := range []string{"proxmox.backup", "proxmox.restore", "proxmox.verify"} {
@@ -365,6 +374,12 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 		http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}}}, name, nil
 }
 
+// Delete removes something through an API path, reading the answer's
+// data (often a task's UPID) into out when it is not nil.
+func (c *Client) Delete(ctx context.Context, p string, out any) error {
+	return c.do(ctx, "DELETE", p, nil, out)
+}
+
 // Get reads an API path (below /api2/json) into out's data.
 func (c *Client) Get(ctx context.Context, p string, out any) error {
 	return c.do(ctx, "GET", p, nil, out)
@@ -431,6 +446,12 @@ func (n *number) UnmarshalJSON(b []byte) error {
 
 // Discover reads a cluster's inventory.
 func (c *Client) Discover(ctx context.Context) (Inventory, error) {
+	return c.discoverWith(ctx, nil)
+}
+
+// discoverWith reads a cluster's inventory; reuse fills a guest from what
+// is already known and returns true, sparing its configuration's read.
+func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inventory, error) {
 	inv := Inventory{Nodes: []Node{}, Guests: []Guest{}, Storage: []Storage{}, DiscoveredAt: time.Now().UTC()}
 	var resources []struct {
 		Type     string `json:"type"`
@@ -474,6 +495,9 @@ func (c *Client) Discover(ctx context.Context) (Inventory, error) {
 	// Each guest's disks and mount points tie it to storage.
 	for i := range inv.Guests {
 		g := &inv.Guests[i]
+		if reuse != nil && reuse(g) {
+			continue
+		}
 		var config map[string]any
 		if err := c.Get(ctx, fmt.Sprintf("/nodes/%s/%s/%d/config", url.PathEscape(g.Node), g.Type, g.VMID), &config); err != nil {
 			continue
@@ -553,30 +577,25 @@ func parseVolume(key, value string) (Volume, bool) {
 	return v, true
 }
 
-// discover reads the cluster's inventory now and keeps it.
+// discover reads the cluster's inventory, configurations and health now
+// and keeps them.
 func (m *Module) discover(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	client, _, err := m.Connect(r.Context(), r.PathValue("id"))
-	if err != nil {
-		platform.Error(w, 404, err.Error())
-		return
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	inv, err := client.Discover(ctx)
-	if err != nil {
-		_, _ = m.DB.Exec(context.WithoutCancel(r.Context()), `UPDATE proxmox_integrations SET last_error=$2 WHERE id::text=$1`, r.PathValue("id"), err.Error())
+	inv, err := m.PollCluster(ctx, r.PathValue("id"), true)
+	switch {
+	case err != nil && err.Error() == "Integration not found":
+		platform.Error(w, 404, err.Error())
+	case err != nil && err.Error() == "Could not keep the inventory":
+		platform.Error(w, 500, err.Error())
+	case err != nil:
 		platform.Error(w, 502, "Could not read the cluster: "+err.Error())
-		return
+	default:
+		platform.JSON(w, 200, inv)
 	}
-	b, _ := json.Marshal(inv)
-	if _, err := m.DB.Exec(r.Context(), `UPDATE proxmox_integrations SET inventory=$2,discovered_at=$3,last_error='' WHERE id::text=$1`, r.PathValue("id"), b, inv.DiscoveredAt); err != nil {
-		platform.Error(w, 500, "Could not keep the inventory")
-		return
-	}
-	platform.JSON(w, 200, inv)
 }
 
 // Inventory is the last discovered inventory of an integration.
