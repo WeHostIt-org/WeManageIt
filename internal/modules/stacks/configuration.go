@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -126,6 +127,11 @@ func validateConfiguration(c Configuration, definition string) error {
 		if !ok || !validVariable(strings.TrimSpace(key)) || strings.ContainsAny(value, "\x00\r") {
 			return errors.New("Environment contents must use one KEY=value per line; Compose/Docker/process control variables are reserved")
 		}
+		if ref := envReference(value); secretref.Is(ref) {
+			if _, err := secretref.Parse(ref); err != nil {
+				return fmt.Errorf("%s: %v", strings.TrimSpace(key), err)
+			}
+		}
 		if len(value) > 0 && (value[0] == '\'' || value[0] == '"') {
 			quote := value[0]
 			last := strings.LastIndexByte(value, quote)
@@ -215,6 +221,61 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 	}
 	return s, err
 }
+
+// resolve reads the values a deploy needs: Shared Value bindings, and the
+// env lines whose value is a bao:// reference. Compose takes the process
+// environment over the env file, so a resolved reference is passed like a
+// binding and the env file keeps the reference, never the value. A
+// binding of the same name wins.
 func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]string, error) {
-	return sharedvalues.Resolve(ctx, m.DB, m.Vault, c.Bindings)
+	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, c.Bindings)
+	if err != nil {
+		return nil, err
+	}
+	refs := envReferences(c.EnvFile)
+	if len(refs) == 0 {
+		return values, nil
+	}
+	list := []string{}
+	for _, r := range refs {
+		list = append(list, r)
+	}
+	resolved, err := secretref.Resolve(ctx, m.DB, m.Vault, list)
+	if err != nil {
+		return nil, err
+	}
+	for key, r := range refs {
+		if _, bound := values[key]; !bound {
+			values[key] = resolved[r]
+		}
+	}
+	return values, nil
+}
+
+// check is what saving needs of the values: bound Shared Values exist and
+// references are well formed. Nothing is read from OpenBao, so a Stack can
+// be saved while it is sealed.
+func (m *Module) check(ctx context.Context, c Configuration) error {
+	return sharedvalues.Check(ctx, m.DB, c.Bindings)
+}
+
+// envReference is an env value without its quotes.
+func envReference(value string) string {
+	return strings.Trim(strings.TrimSpace(value), `"'`)
+}
+
+// envReferences are the env file's keys whose value is a bao:// reference.
+func envReferences(env string) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(env, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if ref := envReference(value); ok && secretref.Is(ref) {
+			out[strings.TrimSpace(strings.TrimPrefix(key, "export "))] = ref
+		}
+	}
+	return out
 }

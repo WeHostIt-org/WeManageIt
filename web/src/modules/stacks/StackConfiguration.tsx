@@ -8,6 +8,9 @@ import {
   type StackConfiguration,
   type StackGitSource,
 } from "../../lib/api";
+import { useLive } from "../../lib/live";
+import { ReferenceButton, TestReference } from "../connections/SecretReference";
+import { appendReference } from "../connections/references";
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -873,6 +876,21 @@ export function StackSettings({
                   placeholder={"APP_TAG=stable\nAPP_PORT=8080"}
                 />
               </Field>
+              <div className="sr-field">
+                <ReferenceButton
+                  label="Insert OpenBao Reference"
+                  onPick={(ref) =>
+                    onChange({
+                      ...value,
+                      envFile: appendReference(value.envFile, ref),
+                    })
+                  }
+                />
+                <small className="muted">
+                  A KEY=bao://… line is read from OpenBao at each deploy and
+                  never stored with the Stack.
+                </small>
+              </div>
               {git && (
                 <>
                   <Field
@@ -1255,8 +1273,14 @@ type SharedValue = {
   name: string;
   value?: string;
   secret: boolean;
+  // reference values are bao:// references, read from OpenBao each time
+  // they are used; the reference itself is shown.
+  reference?: boolean;
   version: number;
 };
+type ValueType = "secret" | "variable" | "reference";
+const typeOf = (v?: SharedValue): ValueType =>
+  v?.reference ? "reference" : (v?.secret ?? true) ? "secret" : "variable";
 export function SharedValues({ close }: { close?: () => void }) {
   const [items, setItems] = useState<SharedValue[]>([]),
     [loaded, setLoaded] = useState(false),
@@ -1264,9 +1288,11 @@ export function SharedValues({ close }: { close?: () => void }) {
     [busy, setBusy] = useState(false);
   const [name, setName] = useState(""),
     [value, setValue] = useState(""),
-    [secret, setSecret] = useState(true),
+    [type, setType] = useState<ValueType>("secret"),
+    [stored, setStored] = useState<ValueType>("secret"),
     [version, setVersion] = useState(0),
     [remove, setRemove] = useState<SharedValue | null>(null);
+  const secret = type !== "variable";
   async function load() {
     setItems(await api<SharedValue[]>("/shared-values"));
     setLoaded(true);
@@ -1274,10 +1300,14 @@ export function SharedValues({ close }: { close?: () => void }) {
   useEffect(() => {
     void load().catch((e) => setError(message(e)));
   }, []);
+  useLive(["api:/shared-values"], () =>
+    load().catch((e) => setError(message(e))),
+  );
   function edit(v?: SharedValue) {
     setName(v?.name || "");
     setValue(v?.value || "");
-    setSecret(v?.secret ?? true);
+    setType(typeOf(v));
+    setStored(typeOf(v));
     setVersion(v?.version || 0);
     setError("");
   }
@@ -1287,8 +1317,13 @@ export function SharedValues({ close }: { close?: () => void }) {
     setError("");
     try {
       await api(`/shared-values/${encodeURIComponent(name)}`, "PUT", {
-        value: version && secret && value === "" ? undefined : value,
+        // A blank secret keeps the stored one, unless the type changes.
+        value:
+          version && type === "secret" && stored === "secret" && value === ""
+            ? undefined
+            : value,
         secret,
+        reference: type === "reference",
         version,
       });
       await load();
@@ -1333,7 +1368,17 @@ export function SharedValues({ close }: { close?: () => void }) {
             <div key={v.name}>
               <div>
                 <strong>{v.name}</strong>
-                <p>{v.secret ? "Secret · value hidden" : v.value}</p>
+                <p>
+                  {v.reference ? (
+                    <>
+                      OpenBao reference · <code>{v.value}</code>
+                    </>
+                  ) : v.secret ? (
+                    "Secret · value hidden"
+                  ) : (
+                    v.value
+                  )}
+                </p>
               </div>
               <button
                 disabled={busy}
@@ -1383,31 +1428,60 @@ export function SharedValues({ close }: { close?: () => void }) {
         </Field>
         <Field label="Value type">
           <select
-            value={secret ? "secret" : "variable"}
-            onChange={(e) => setSecret(e.target.value === "secret")}
+            value={type}
+            onChange={(e) => {
+              const next = e.target.value as ValueType;
+              // A reference is shown and a secret is not, so switching
+              // between them starts from an empty value.
+              if (next === "reference" || type === "reference") setValue("");
+              setType(next);
+            }}
           >
             <option value="secret">Secret (hidden after saving)</option>
             <option value="variable">
               Variable (visible to administrators)
             </option>
+            <option value="reference">
+              OpenBao reference (read from OpenBao when used)
+            </option>
           </select>
         </Field>
-        <Field
-          label="Shared value"
-          hint={
-            version && secret
-              ? "Leave blank to retain the stored secret."
-              : undefined
-          }
-        >
-          <textarea
-            rows={3}
-            maxLength={16384}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            autoComplete="off"
-          />
-        </Field>
+        {type === "reference" ? (
+          <Field
+            label="Reference"
+            hint="bao://<mount>/<path>#<key>, read from the default OpenBao or Vault backend each time the value is used."
+          >
+            <div className="sr-field">
+              <input
+                required
+                spellCheck={false}
+                placeholder="bao://secret/web/db#password"
+                pattern="\s*bao://.+"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+              <ReferenceButton value={value} onPick={setValue} />
+              <TestReference reference={value} />
+            </div>
+          </Field>
+        ) : (
+          <Field
+            label="Shared value"
+            hint={
+              version && type === "secret" && stored === "secret"
+                ? "Leave blank to retain the stored secret."
+                : undefined
+            }
+          >
+            <textarea
+              rows={3}
+              maxLength={16384}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              autoComplete="off"
+            />
+          </Field>
+        )}
         <div className="form-actions">
           {version > 0 && (
             <button type="button" onClick={() => edit()}>

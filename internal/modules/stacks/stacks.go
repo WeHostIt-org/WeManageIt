@@ -240,7 +240,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := m.resolve(r.Context(), c); err != nil {
+	if err := m.check(r.Context(), c); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}

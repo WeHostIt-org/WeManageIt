@@ -91,7 +91,12 @@ type Addon struct {
 	// Provided names the parameters Core fills in at install, such as a
 	// configuration it renders or a token it issues. They are not shown
 	// and cannot be entered.
-	Provided   []string              `json:"provided,omitempty"`
+	Provided []string `json:"provided,omitempty"`
+	// Lifecycle names the setup Core runs for the add-on after it is
+	// installed, such as "openbao"; Managed are the parameters that setup
+	// fills, which are not shown or entered.
+	Lifecycle  string                `json:"lifecycle,omitempty"`
+	Managed    []string              `json:"managed,omitempty"`
 	Parameters []templates.Parameter `json:"parameters"`
 	// Images are the pinned image references; Definition is the Compose
 	// file.
@@ -257,6 +262,14 @@ func (a *Addon) check(id string) error {
 			return fmt.Errorf("provided %s is not a parameter", name)
 		case p.Required || p.Default != "" || slices.Contains(a.Generated, name):
 			return fmt.Errorf("provided %s is filled in by Core: no default, not required, not generated", name)
+		}
+	}
+	if a.Lifecycle != "" && a.Lifecycle != "openbao" {
+		return fmt.Errorf("unknown lifecycle %s", a.Lifecycle)
+	}
+	for _, name := range a.Managed {
+		if p, ok := params[name]; !ok || p.Type != "password" || p.Required || a.Lifecycle == "" {
+			return fmt.Errorf("managed %s must be an optional password parameter of an add-on with a lifecycle", name)
 		}
 	}
 	for _, text := range append(append([]string{a.Note}, a.Connect...), a.Footprint.Note) {

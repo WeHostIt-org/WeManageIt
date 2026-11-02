@@ -8,6 +8,7 @@ import (
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
 )
 
 // A workspace developer edits Actions through a request raised to
@@ -26,6 +27,12 @@ func (m *Module) mayBind(ctx context.Context, workspaceID string, s Settings) er
 	}
 	names := []string{s.SSH, s.Connection}
 	for _, v := range s.Env {
+		if secretref.Is(v) {
+			if err := secretref.Allowed(ctx, m.DB, false, workspaceID, v); err != nil {
+				return err
+			}
+			continue
+		}
 		names = append(names, v)
 	}
 	if missing := workspaces.MayUseSharedValues(ctx, m.DB, workspaceID, names); len(missing) > 0 {
@@ -51,13 +58,26 @@ func (m *Module) secretInputsAllowed(ctx context.Context, p payload, bindings ma
 	var workspace string
 	_ = m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM (SELECT workspace_id FROM actions WHERE id::text=$1 UNION ALL SELECT workspace_id FROM flows WHERE id::text=$1
  UNION ALL SELECT workspace_id FROM apps WHERE id::text=$1) w LIMIT 1`, p.ActionID).Scan(&workspace)
+	refWorkspace := workspace
+	if refWorkspace == "" {
+		refWorkspace = workspaces.DefaultID
+	}
+	// A bao:// reference is checked against the default OpenBao backend's
+	// workspaces and path prefixes, for each run.
+	for _, name := range p.Schema.Secrets() {
+		if ref, _ := p.Arguments[name].(string); secretref.Is(ref) {
+			if err := secretref.Allowed(ctx, m.DB, false, refWorkspace, ref); err != nil {
+				return fmt.Errorf("Input %s: %w", name, err)
+			}
+		}
+	}
 	var allowed []string
 	if workspace != "" {
 		_ = m.DB.QueryRow(ctx, `SELECT shared_values FROM workspaces WHERE id::text=$1`, workspace).Scan(&allowed)
 	}
 	for _, name := range p.Schema.Secrets() {
 		ref, _ := p.Arguments[name].(string)
-		if ref == "" {
+		if ref == "" || secretref.Is(ref) {
 			continue
 		}
 		prop := p.Schema.Properties[name]

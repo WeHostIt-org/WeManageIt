@@ -1986,3 +1986,45 @@ div.plugin-pager {
   gap: 0.75rem;
   align-items: center;
 }
+.bao-kit {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.bao-kit li {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.bao-kit code {
+  overflow-wrap: anywhere;
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+.bao-kit-actions {
+  justify-content: flex-start;
+}
+.bao-manual {
+  margin: 0.75rem 0;
+}
+.bao-manual summary {
+  cursor: pointer;
+}
+.bao-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.bao-share .field {
+  flex: 1 1 16rem;
+}
+@media (max-width: 40rem) {
+  .bao-kit li {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
+  }
+}

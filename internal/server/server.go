@@ -85,6 +85,7 @@ import (
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/tracing"
@@ -168,8 +169,8 @@ type App struct {
 
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
-	// Addons is the Core add-on catalog; RunValkey connects every Core to
-	// the Valkey add-on when it is in use.
+	// Addons is the Core add-on catalog and runs the OpenBao lifecycle;
+	// RunValkey connects every Core to the Valkey add-on when it is in use.
 	Addons *addons.Module
 
 	leader []func(ctx context.Context) error
@@ -449,6 +450,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, errors.New("add-on catalog: " + err.Error())
 	}
 	addonModule.Containers = containerModule.List
+	if err := addons.Migrate(migrationCtx, db); err != nil {
+		return nil, err
+	}
+	// OpenBao: Core unseals the add-on when a bao:// read finds it sealed,
+	// and checks it every 30 seconds.
+	addonModule.Vault = vault
+	secretref.Unseal = addonModule.BaoUnseal
+	leader = append(leader, func(ctx context.Context) error { go addonModule.RunOpenBao(ctx, 30*time.Second); return nil })
 	addonModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
 	if err != nil {
@@ -509,6 +518,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	alertModule.Register(private)
+	addonModule.Alert = func(ctx context.Context, open bool, key, environmentID, name, message string) error {
+		if !open {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: "critical", EnvironmentID: environmentID, ResourceKind: "container",
+			ResourceID: environmentID + "/" + name + "-openbao-1", ResourceName: name + "-openbao-1", Title: "OpenBao is sealed or unreachable", Message: message})
+	}
 	swarmModule, err := swarm.New(migrationCtx, db, vault, env, queue)
 	if err != nil {
 		return nil, err

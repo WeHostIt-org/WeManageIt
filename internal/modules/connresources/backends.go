@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/awssig"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
 )
 
 // External secret backends: HashiCorp Vault (KV version 2), Azure Key
@@ -36,8 +37,19 @@ CREATE TABLE secret_backends(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind 
  updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '');
 INSERT INTO module_migrations VALUES('connresources',2);`
 
+// schemaOpenBao (version 3) adds OpenBao, the default backend that bao://
+// references read, the OpenBao add-on's managed backend (its
+// installation) and per-workspace path prefixes.
+const schemaOpenBao = `
+ALTER TABLE secret_backends DROP CONSTRAINT IF EXISTS secret_backends_kind_check;
+ALTER TABLE secret_backends ADD CONSTRAINT secret_backends_kind_check CHECK(kind IN ('openbao','vault','azure','aws'));
+ALTER TABLE secret_backends ADD COLUMN is_default boolean NOT NULL DEFAULT false,ADD COLUMN managed text NOT NULL DEFAULT '',
+ ADD COLUMN prefixes jsonb NOT NULL DEFAULT '{}';
+CREATE UNIQUE INDEX secret_backends_default ON secret_backends((true)) WHERE is_default;
+INSERT INTO module_migrations VALUES('connresources',3);`
+
 // BackendKinds are the supported backends.
-var BackendKinds = []string{"vault", "azure", "aws"}
+var BackendKinds = []string{"openbao", "vault", "azure", "aws"}
 
 // BackendConfig is a backend's settings; which apply depends on its kind.
 // Credentials are not part of it: they are in BackendInput.Secret and
@@ -50,6 +62,9 @@ type BackendConfig struct {
 	Namespace string `json:"namespace,omitempty"`
 	Mount     string `json:"mount,omitempty"`
 	RoleID    string `json:"roleId,omitempty"`
+	// CACert (OpenBao and Vault), when set, is the only authority trusted
+	// for the address, such as a private CA or the add-on's certificate.
+	CACert string `json:"caCert,omitempty"`
 	// Azure Key Vault: the vault URL, the tenant and the client (the
 	// secret is the client secret); AuthorityHost overrides
 	// https://login.microsoftonline.com for sovereign clouds.
@@ -74,21 +89,31 @@ type Backend struct {
 	HasSecret bool `json:"hasSecret"`
 	// Workspaces may refer to the backend from their resources; empty
 	// means only administrators' resources may.
-	Workspaces []string  `json:"workspaces"`
-	Version    int       `json:"version"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	UpdatedBy  string    `json:"updatedBy"`
+	Workspaces []string `json:"workspaces"`
+	// Prefixes limit, per workspace ID, the bao:// references the
+	// workspace may read to a <mount>/<path> prefix; none means any.
+	Prefixes map[string]string `json:"prefixes"`
+	// Default marks the OpenBao or Vault backend bao:// references read.
+	Default bool `json:"default"`
+	// Managed is set for the OpenBao add-on's backend, which Core created
+	// and keeps: only its workspaces, prefixes and default can change.
+	Managed   bool      `json:"managed"`
+	Version   int       `json:"version"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	UpdatedBy string    `json:"updatedBy"`
 }
 
 // BackendInput creates or updates a backend. Secret left empty keeps the
 // stored credentials.
 type BackendInput struct {
-	Name       string        `json:"name"`
-	Kind       string        `json:"kind"`
-	Config     BackendConfig `json:"config"`
-	Secret     string        `json:"secret"`
-	Workspaces []string      `json:"workspaces"`
-	Version    int           `json:"version"`
+	Name       string            `json:"name"`
+	Kind       string            `json:"kind"`
+	Config     BackendConfig     `json:"config"`
+	Secret     string            `json:"secret"`
+	Workspaces []string          `json:"workspaces"`
+	Prefixes   map[string]string `json:"prefixes"`
+	Default    bool              `json:"default"`
+	Version    int               `json:"version"`
 }
 
 // BackendTest reads one key to check a backend, without returning it.
@@ -100,20 +125,28 @@ const secretPrefix = "$secret:"
 
 var backendName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
-const backendColumns = `id::text,name,kind,config,secret<>'',workspaces::text[],version,updated_at,updated_by`
+const backendColumns = `id::text,name,kind,config,secret<>'',workspaces::text[],prefixes,is_default,managed<>'',version,updated_at,updated_by`
 
 func scanBackend(row pgx.Row) (Backend, error) {
 	var b Backend
-	var raw []byte
-	err := row.Scan(&b.ID, &b.Name, &b.Kind, &raw, &b.HasSecret, &b.Workspaces, &b.Version, &b.UpdatedAt, &b.UpdatedBy)
+	var raw, prefixes []byte
+	err := row.Scan(&b.ID, &b.Name, &b.Kind, &raw, &b.HasSecret, &b.Workspaces, &prefixes, &b.Default, &b.Managed, &b.Version, &b.UpdatedAt, &b.UpdatedBy)
 	if err == nil {
 		err = json.Unmarshal(raw, &b.Config)
+	}
+	if err == nil {
+		err = json.Unmarshal(prefixes, &b.Prefixes)
 	}
 	if b.Workspaces == nil {
 		b.Workspaces = []string{}
 	}
+	if b.Prefixes == nil {
+		b.Prefixes = map[string]string{}
+	}
 	return b, err
 }
+
+var prefixRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}(/[A-Za-z0-9_.@+=-]{1,128})*$`)
 
 // administrator answers for instance administrators acting as themselves.
 func administrator(w http.ResponseWriter, r *http.Request) bool {
@@ -159,16 +192,34 @@ func checkURL(name, raw string, required bool) error {
 
 func (in *BackendInput) check() error {
 	c := &in.Config
+	if in.Default && in.Kind != "vault" && in.Kind != "openbao" {
+		return errors.New("Only an OpenBao or Vault backend can be the default for bao:// references")
+	}
+	for workspace, prefix := range in.Prefixes {
+		if prefix = strings.Trim(prefix, "/"); prefix == "" {
+			delete(in.Prefixes, workspace)
+			continue
+		}
+		if !slices.Contains(in.Workspaces, workspace) || !prefixRe.MatchString(prefix) {
+			return errors.New("Give path prefixes such as secret/web for workspaces the backend serves")
+		}
+		in.Prefixes[workspace] = prefix
+	}
 	switch in.Kind {
-	case "vault":
+	case "vault", "openbao":
 		if c.Mount == "" {
 			c.Mount = "secret"
 		}
-		if err := checkURL("The Vault address", c.Address, true); err != nil {
+		if err := checkURL("The address", c.Address, true); err != nil {
 			return err
 		}
 		if !regexp.MustCompile(`^[A-Za-z0-9_/-]{1,100}$`).MatchString(c.Mount) {
 			return errors.New("Name the KV version 2 mount, such as secret")
+		}
+		if c.CACert = strings.TrimSpace(c.CACert); c.CACert != "" {
+			if _, err := secretref.Pinned(c.CACert); err != nil || len(c.CACert) > 32<<10 {
+				return errors.New("Paste the CA certificate in PEM")
+			}
 		}
 	case "azure":
 		if err := checkURL("The vault URL", c.VaultURL, true); err != nil {
@@ -191,7 +242,7 @@ func (in *BackendInput) check() error {
 			return err
 		}
 	default:
-		return errors.New("A backend is vault, azure or aws")
+		return errors.New("A backend is openbao, vault, azure or aws")
 	}
 	return nil
 }
@@ -205,6 +256,18 @@ func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	id := r.PathValue("id")
+	if id != "" {
+		// The OpenBao add-on's backend keeps what Core set up: its name,
+		// address, AppRole and certificate.
+		var managed bool
+		var kind, name string
+		var raw []byte
+		if m.DB.QueryRow(ctx, `SELECT managed<>'',kind,name,config FROM secret_backends WHERE id::text=$1`, id).Scan(&managed, &kind, &name, &raw) == nil && managed {
+			in.Kind, in.Name, in.Secret = kind, name, ""
+			_ = json.Unmarshal(raw, &in.Config)
+		}
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	if !backendName.MatchString(in.Name) {
 		platform.Error(w, 400, "Name the backend in lower case: letters, digits and dashes")
@@ -227,27 +290,45 @@ func (m *Module) saveBackend(w http.ResponseWriter, r *http.Request) {
 	if in.Workspaces == nil {
 		in.Workspaces = []string{}
 	}
+	if in.Prefixes == nil {
+		in.Prefixes = map[string]string{}
+	}
 	config, _ := json.Marshal(in.Config)
-	id := r.PathValue("id")
+	prefixes, _ := json.Marshal(in.Prefixes)
 	u := workspaces.Caller(ctx)
-	var err error
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 503, "Could not save the backend")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if in.Default {
+		// One default: marking this one takes it from the other.
+		if _, err = tx.Exec(ctx, `UPDATE secret_backends SET is_default=false WHERE is_default AND id::text<>$1`, id); err != nil {
+			platform.Error(w, 500, "Could not save the backend")
+			return
+		}
+	}
 	if id == "" {
 		if in.Secret == "" {
 			platform.Error(w, 400, "Give the backend's credentials")
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(ctx, `INSERT INTO secret_backends(id,name,kind,config,secret,workspaces,updated_by) VALUES($1,$2,$3,$4,$5,$6::uuid[],$7)`,
-			id, in.Name, in.Kind, config, m.Vault.Seal(in.Secret), in.Workspaces, u.Username)
+		_, err = tx.Exec(ctx, `INSERT INTO secret_backends(id,name,kind,config,secret,workspaces,prefixes,is_default,updated_by) VALUES($1,$2,$3,$4,$5,$6::uuid[],$7,$8,$9)`,
+			id, in.Name, in.Kind, config, m.Vault.Seal(in.Secret), in.Workspaces, prefixes, in.Default, u.Username)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(ctx, `UPDATE secret_backends SET name=$2,kind=$3,config=$4,secret=CASE WHEN $5='' THEN secret ELSE $5 END,workspaces=$6::uuid[],
- version=version+1,updated_at=now(),updated_by=$7 WHERE id::text=$1 AND version=$8`,
-			id, in.Name, in.Kind, config, sealOrEmpty(m.Vault, in.Secret), in.Workspaces, u.Username, in.Version)
+		tag, err = tx.Exec(ctx, `UPDATE secret_backends SET name=$2,kind=$3,config=$4,secret=CASE WHEN $5='' THEN secret ELSE $5 END,workspaces=$6::uuid[],
+ prefixes=$9,is_default=$10,version=version+1,updated_at=now(),updated_by=$7 WHERE id::text=$1 AND version=$8`,
+			id, in.Name, in.Kind, config, sealOrEmpty(m.Vault, in.Secret), in.Workspaces, u.Username, in.Version, prefixes, in.Default)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "Someone changed this backend; reload it")
 			return
 		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -276,6 +357,11 @@ func sealOrEmpty(v *platform.Vault, s string) string {
 
 func (m *Module) removeBackend(w http.ResponseWriter, r *http.Request) {
 	if !administrator(w, r) {
+		return
+	}
+	var managed bool
+	if m.DB.QueryRow(r.Context(), `SELECT managed<>'' FROM secret_backends WHERE id::text=$1`, r.PathValue("id")).Scan(&managed) == nil && managed {
+		platform.Error(w, 409, "This is the OpenBao add-on's backend; uninstall the add-on to remove it")
 		return
 	}
 	var name string
@@ -367,7 +453,7 @@ func (m *Module) fetch(ctx context.Context, name, key string) (string, error) {
 	}
 	var value string
 	switch kind {
-	case "vault":
+	case "vault", "openbao":
 		value, err = m.vault(ctx, c, credential, key)
 	case "azure":
 		value, err = m.azure(ctx, c, credential, key)
@@ -380,8 +466,10 @@ func (m *Module) fetch(ctx context.Context, name, key string) (string, error) {
 	return value, nil
 }
 
-func (m *Module) send(req *http.Request, into any) error {
-	res, err := m.client().Do(req)
+func (m *Module) send(req *http.Request, into any) error { return m.sendVia(m.client(), req, into) }
+
+func (m *Module) sendVia(hc *http.Client, req *http.Request, into any) error {
+	res, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("could not reach %s", req.URL.Host)
 	}
@@ -409,6 +497,13 @@ func field(path string, def string) (string, string) {
 // vault reads a KV version 2 secret with a token, or logs in with AppRole
 // (role ID in the configuration, secret ID as the credential).
 func (m *Module) vault(ctx context.Context, c BackendConfig, credential, key string) (string, error) {
+	hc := m.client()
+	if c.CACert != "" && m.BackendClient == nil {
+		var err error
+		if hc, err = secretref.Pinned(c.CACert); err != nil {
+			return "", err
+		}
+	}
 	base := strings.TrimRight(c.Address, "/")
 	request := func(method, path string, body []byte, token string) *http.Request {
 		req, _ := http.NewRequestWithContext(ctx, method, base+path, bytes.NewReader(body))
@@ -428,7 +523,7 @@ func (m *Module) vault(ctx context.Context, c BackendConfig, credential, key str
 				ClientToken string `json:"client_token"`
 			} `json:"auth"`
 		}
-		if err := m.send(request("POST", "/v1/auth/approle/login", login, ""), &auth); err != nil {
+		if err := m.sendVia(hc, request("POST", "/v1/auth/approle/login", login, ""), &auth); err != nil {
 			return "", fmt.Errorf("AppRole login failed: %w", err)
 		}
 		token = auth.Auth.ClientToken
@@ -439,7 +534,7 @@ func (m *Module) vault(ctx context.Context, c BackendConfig, credential, key str
 			Data map[string]any `json:"data"`
 		} `json:"data"`
 	}
-	if err := m.send(request("GET", "/v1/"+strings.Trim(c.Mount, "/")+"/data/"+strings.TrimLeft(path, "/"), nil, token), &out); err != nil {
+	if err := m.sendVia(hc, request("GET", "/v1/"+strings.Trim(c.Mount, "/")+"/data/"+strings.TrimLeft(path, "/"), nil, token), &out); err != nil {
 		return "", err
 	}
 	v, ok := out.Data.Data[name]

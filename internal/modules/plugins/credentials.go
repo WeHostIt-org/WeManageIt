@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/probe"
+	"wemanageit/internal/secretref"
 )
 
 // Core-held credentials (API 6, item 11). A manifest's connection.auth
@@ -137,7 +138,7 @@ func (m *Module) resolved(ctx context.Context, e *egressFor) (map[string]string,
 		out[k] = v
 	}
 	for _, f := range e.Plugin.Manifest.Connection.Fields {
-		if f.Type == "sharedValue" && out[f.ID] != "" {
+		if out[f.ID] != "" && (f.Type == "sharedValue" || f.Type == "secret" && secretref.Is(out[f.ID])) {
 			if m.Host.SharedValue == nil {
 				return nil, errors.New("Shared values are unavailable to plugins")
 			}

@@ -35,6 +35,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [CrowdSec Traefik bouncer](https://www.crowdsec.net/) | Protects WeManageIt's sign-in and API in front of Core | 0.25 vCPU, 100–250 MB | **Today**: as a ForwardAuth middleware on the Traefik router that serves WeManageIt |
 | [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in** | **Today**, once turned on under **Use for Core** on its page ([below](#valkey-shared-state-for-core-replicas)) |
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
+| [OpenBao](https://openbao.org/) | Keeps secrets out of WeManageIt, read by reference | 0.25 vCPU, 100–300 MB | **Today**: the default backend for `bao://` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources ([OpenBao](#openbao)) |
 
 Each card shows its integration state honestly:
 
@@ -147,6 +148,59 @@ The panel follows changes to the setting as they happen and reads the server aga
 
 **Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere. What Core issued for the add-on, such as the Alloy Gateway's ingest token, is revoked.
 
+## OpenBao
+
+[OpenBao](https://openbao.org/) is the community fork of HashiCorp Vault. Installed as an add-on, it becomes the default place for secrets that WeManageIt reads by reference, `bao://<mount>/<path>#<key>`, instead of storing them. The design and its decisions are in [design/openbao.md](design/openbao.md).
+
+### Setting it up
+
+1. Install it on a Docker server. **Listen address** and **Address Core uses** default to `127.0.0.1`. When Core runs on another machine, use the server's private address. Core generates a TLS certificate for that address, mounts it into the container and pins it: Core trusts only that certificate for this backend.
+2. When the installation is running, choose **Initialise OpenBao** in its panel on the add-on page. Core then does the following:
+   - Initialises OpenBao with 5 unseal keys, any 3 of which unseal it, and stores them sealed with Core's master key before anything else.
+   - Unseals OpenBao.
+   - Enables a KV version 2 store at `secret/`, AppRole sign-in and an audit log to the container's output.
+   - Writes the `wmi-core` policy (create and read under `secret/`, never update or delete) and creates Core's AppRole.
+   - Creates a snapshot token that may only take raft snapshots.
+   - Registers OpenBao as the Secret Backend `openbao`. It becomes the default unless another backend already is.
+   - Revokes the root token.
+3. Store the **recovery kit**. It is shown once: it lists the 5 unseal keys, hidden until you choose **Show Keys**, with **Copy** and **Download**. You must tick that you stored the keys before the dialog closes. Keep the kit offline, apart from WeManageIt's backups.
+4. In **Integrations → Shared Configuration → Secret Backends**, choose which workspaces may use `openbao`. Each workspace can get a path prefix, such as `secret/team-a`. Administrators may always use it.
+
+If something fails after OpenBao was initialised, the dialog still shows the kit, with a warning that says what to finish. The keys are never put in an error message.
+
+### Sealed and unsealed
+
+OpenBao starts **sealed** after every restart, so it cannot be read until it is unsealed. Core unseals it in three ways:
+
+- **At once on a read.** When a deploy or run reads a sealed OpenBao, Core unseals it once and reads again.
+- **From the watcher.** The leader Core checks every installation every 30 seconds and unseals any sealed one.
+- **Unseal Now** in the panel.
+
+Each unseal is audited as `addon.openbao.unseal`, by the actor `WeManageIt`. If an installation stays sealed or unreachable for 5 minutes, Core raises a critical alert of type **OpenBao sealed or unreachable**. The alert resolves when the installation is unsealed again.
+
+If Core's keys cannot unseal OpenBao, for example after a restore onto another Core, use **Unseal with the recovery kit** in the panel. Enter one key at a time. Each key goes to OpenBao and is never stored; the panel shows how many of the 3 have been given.
+
+Reads **fail closed**. A deploy or run that needs a sealed or unreachable OpenBao fails with an error that names the backend and where to unseal it. It never goes on with an empty value.
+
+### Backup and restore
+
+**Protect With Backups** in the panel creates a backup policy. The policy's container source runs `bao operator raft snapshot save` inside the OpenBao container, using the snapshot token, and then backs up the container's data, snapshot included. Choose a repository and a schedule: every hour, every 6 hours or daily.
+
+Snapshots are encrypted by OpenBao. A restore needs both the snapshot and the unseal keys. Core keeps the keys of each installation, by server and Stack name, even after an uninstall, and the recovery kit is your copy.
+
+To restore:
+
+1. Restore the backup in place from **Backups → Recovery**, onto the same server and Stack name.
+2. Start the Stack. If this Core initialised it, the watcher unseals it. Otherwise, unseal it with the recovery kit.
+3. If OpenBao does not start cleanly from the copied data, restore from the snapshot inside it:
+   - Generate a temporary root token with the recovery kit: `bao operator generate-root`.
+   - Run `bao operator raft snapshot restore -force /openbao/file/snapshots/wmi.snap` in the container.
+   - Revoke the temporary token.
+
+### Uninstalling OpenBao
+
+Uninstalling removes its Secret Backend, so `bao://` references fail until it is back. The data volume and Core's copy of the keys are kept. Installing again on the same server with the same Stack name brings the secrets back, and Core unseals them.
+
 ## API
 
 | Method | Path | |
@@ -157,8 +211,11 @@ The panel follows changes to the setting as they happen and reads the server aga
 | DELETE | `/api/addons/{id}/installations/{installation}` | Uninstall |
 | GET | `/api/addons/valkey/core` | Core's use of Valkey: the setting, this Core's connection, memory and connected Cores |
 | PUT | `/api/addons/valkey/core` | `{enabled, installation, address}`: turn Core's use of Valkey on or off |
+| GET | `/api/addons/openbao/installations/{installation}/status` | An OpenBao installation's state, keys, backend and snapshot source |
+| POST | `/api/addons/openbao/installations/{installation}/init` | Initialise; answers with the recovery kit, once |
+| POST | `/api/addons/openbao/installations/{installation}/unseal` | `{}` for Unseal Now with Core's keys, or `{share}` for one recovery-kit key |
 
-All of them are for administrators. See [openapi.json](openapi.json).
+All of these are for administrators. Unseal keys are redacted from the audit trail. See [openapi.json](openapi.json).
 
 ## Adding an add-on
 

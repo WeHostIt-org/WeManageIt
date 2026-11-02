@@ -34,11 +34,21 @@ type Module struct {
 	CoreID func() string
 	// Provide fills in an add-on's provided parameters at install, by
 	// add-on ID; Removed is told when an installation is removed.
-	Provide    map[string]func(ctx context.Context, in Provision) (Provided, error)
-	Removed    map[string]func(ctx context.Context, deployment string)
+	Provide map[string]func(ctx context.Context, in Provision) (Provided, error)
+	Removed map[string]func(ctx context.Context, deployment string)
+	// Vault seals what the OpenBao lifecycle keeps: its unseal keys, TLS
+	// key, snapshot token and Core's AppRole secret ID (openbao.go).
+	Vault *platform.Vault
+	// BaoClient, when set, reaches OpenBao installations instead of a
+	// client pinned to their certificate (tests).
+	BaoClient *http.Client
+	// Alert opens (open) or resolves the alert for an OpenBao
+	// installation that stays sealed or unreachable; nil raises none.
+	Alert      func(ctx context.Context, open bool, key, environmentID, name, message string) error
 	catalog    Catalog
 	link       valkeyLink
 	valkeyKick chan struct{}
+	bao        baoWatch
 }
 
 // Provision is an install request, for the feature that provides an
@@ -103,6 +113,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/addons/{id}/installations/{installation}", m.uninstall)
 	mux.HandleFunc("GET /api/addons/valkey/core", m.getValkey)
 	mux.HandleFunc("PUT /api/addons/valkey/core", m.putValkey)
+	mux.HandleFunc("GET /api/addons/openbao/installations/{installation}/status", m.baoStatusHandler)
+	mux.HandleFunc("POST /api/addons/openbao/installations/{installation}/init", m.baoInit)
+	mux.HandleFunc("POST /api/addons/openbao/installations/{installation}/unseal", m.baoUnsealHandler)
 }
 
 func (m *Module) find(id string) (Addon, bool) {
@@ -199,8 +212,24 @@ func (m *Module) view(a Addon, installs []Installation) View {
 		connect[i] = a.display(c)
 	}
 	a.Connect = connect
-	// Parameters Core fills in are not shown.
+	// Parameters Core fills in (provided at install, or managed by a
+	// lifecycle) are neither shown nor entered.
 	a.Parameters = slices.DeleteFunc(slices.Clone(a.Parameters), func(p templates.Parameter) bool { return slices.Contains(a.Provided, p.Name) })
+	if len(a.Managed) > 0 {
+		shown := []templates.Parameter{}
+		for _, p := range a.Parameters {
+			if !slices.Contains(a.Managed, p.Name) {
+				shown = append(shown, p)
+			}
+		}
+		generated := []string{}
+		for _, g := range a.Generated {
+			if !slices.Contains(a.Managed, g) {
+				generated = append(generated, g)
+			}
+		}
+		a.Parameters, a.Generated = shown, generated
+	}
 	if installs == nil {
 		installs = []Installation{}
 	}
@@ -270,6 +299,12 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			failed = p.Failed
 		}
 	}
+	if a.Lifecycle == "openbao" {
+		if err := m.baoPrepare(r.Context(), a, in.EnvironmentID, in.Name, values); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	u := platform.CurrentUser(r)
 	d, err := m.Templates.DeployAddon(r.Context(), u, templates.DeployInput{TemplateID: "addon:" + a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: values})
 	if err != nil {
@@ -278,6 +313,9 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	installed(context.WithoutCancel(r.Context()), d.ID)
+	if a.Lifecycle == "openbao" {
+		m.baoDeployed(r.Context(), d.EnvironmentID, d.Name, d.ID)
+	}
 	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
 	installs, _ := m.installations(r.Context(), a.ID)
 	for _, i := range installs[a.ID] {
@@ -294,7 +332,7 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 func (a Addon) values(entered map[string]string) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range entered {
-		if slices.Contains(a.Provided, k) {
+		if slices.Contains(a.Provided, k) || (slices.Contains(a.Managed, k) && v != "") {
 			return nil, &inputError{k + " is set by WeManageIt"}
 		}
 		out[k] = v
@@ -350,6 +388,9 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if removed := m.Removed[a.ID]; removed != nil {
 		removed(context.WithoutCancel(r.Context()), d.ID)
+	}
+	if a.Lifecycle == "openbao" {
+		m.baoRemoved(r.Context(), d.ID)
 	}
 	platform.Audit(m.DB, r, "addon.uninstall", a.ID+"/"+d.ID, "success")
 	platform.JSON(w, 200, map[string]any{"id": d.ID, "state": d.State, "jobId": d.JobID})

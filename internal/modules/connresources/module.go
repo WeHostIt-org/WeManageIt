@@ -77,6 +77,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='connresources' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaOpenBao); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -102,6 +110,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/secret-backends/{id}", m.removeBackend)
 	mux.HandleFunc("POST /api/secret-backends/{id}/test", m.testBackend)
 	mux.HandleFunc("POST /api/workspaces/{id}/encryption-key", m.rotate)
+	m.registerReferences(mux)
 }
 
 // member resolves the caller's role in a workspace and writes 404 for

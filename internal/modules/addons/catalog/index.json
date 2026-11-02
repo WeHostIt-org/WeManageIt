@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "addons": [
     "victoriametrics",
     "victorialogs",
@@ -14,6 +14,7 @@
     "ollama",
     "crowdsec",
     "meilisearch",
-    "valkey"
+    "valkey",
+    "openbao"
   ]
 }
