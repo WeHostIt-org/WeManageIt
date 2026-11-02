@@ -1,6 +1,6 @@
 # Core add-ons
 
-Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Redis, Elasticsearch and OpenSearch are not add-ons and are never required.
+Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Elasticsearch and OpenSearch are not add-ons, and nothing is ever required: even the Valkey add-on (the open-source Redis fork) is optional for instances with several Core replicas.
 
 They are listed in **Integrations → Marketplace → Core Add-Ons**, and in their own section at the end of **Discover**. That section is separate from the plugin shelves.
 
@@ -31,6 +31,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
 | [Ollama](https://ollama.com/) | Local AI models for future AI features | 4+ vCPU or a GPU, 8–16 GB. **Heavy and opt-in** | **Planned**: no design yet |
 | [CrowdSec Traefik bouncer](https://www.crowdsec.net/) | Protects WeManageIt's sign-in and API in front of Core | 0.25 vCPU, 100–250 MB | **Today**: as a ForwardAuth middleware on the Traefik router that serves WeManageIt |
+| [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in** | **Today**, once turned on under **Use for Core** on its page ([below](#valkey-shared-state-for-core-replicas)) |
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
 
 Each card shows its integration state honestly:
@@ -80,6 +81,52 @@ A card shows the most pressing status of its installations, or **Not installed**
 
 Status comes from the deploy execution and the stack's containers, read through the server's agent or Docker API for at most 5 seconds. Core makes no outbound health requests to the add-on's ports. A future check that does must go through the SSRF guard (`internal/probe/guard.go`).
 
+## Valkey: shared state for Core replicas
+
+Valkey is an in-memory store, the open-source fork of Redis. Core never needs it. With [several Core replicas](HIGH-AVAILABILITY.md) it lets them share state that otherwise lives in each process.
+
+The add-on runs Valkey 9.1 with:
+
+- **Password authentication**: the password is generated when left empty, sealed with the deployment like other add-on secrets, and passed through the environment, never on the command line.
+- **Persistence**: an append-only file (`appendfsync everysec`) in the `data` volume.
+- **A memory limit** (setting `MAX_MEMORY_MB`, default 256). When it is reached, Valkey refuses writes (`noeviction`) rather than evicting rate limit counters, and Core falls back to in-process state for those calls.
+- **A health check** (`valkey-cli ping`), which feeds the installation's status.
+
+### Turning it on
+
+Installing Valkey changes nothing by itself. On its page, **Use for Core** turns it on for every Core: each Core reads the setting within 10 seconds (the one that saved it at once), connects with the installation's password, and subscribes to Core's channels. Without the setting, or while Valkey is unreachable, Core behaves exactly as before.
+
+Core connects to the installation's listen address and port; when it listens on all addresses, Core uses its server's address. With Cores on other servers, publish Valkey on a private address they reach, or enter that address under **Address override**. Keys and channels start with `wmi:<schema>:`, so several WeManageIt instances can share one server.
+
+### What Core uses it for
+
+| Area | With Valkey | Without it, or while it is unreachable |
+|---|---|---|
+| Sign-in rate limits (the per-address limits on sign-in, passkeys, password reset, invitations, federation and step-up) | Counted once for every Core, in a sliding window on Valkey's clock. Each Core's own count still applies | Each Core counts alone. The per-account failure counter and lockout were already shared in Postgres |
+| Live updates after API writes | Published through Valkey to every Core's open pages | Published with Postgres `NOTIFY` |
+| Execution wake-ups | Queuing an execution wakes the dispatcher at once | The dispatcher finds it at its next poll |
+
+Some state stays where it is:
+
+- **Live updates from background writes** (executions, remediation plans and runs, findings) are still published by Postgres triggers, because `NOTIFY` is transactional: a rolled-back change publishes nothing.
+- **Executions queued inside another module's transaction** (for example a webhook delivery recorded with its execution) wait for the dispatcher's next poll, since Core cannot publish after a transaction it does not own commits.
+- **Other in-process limiters** (audit denials, trigger, web view and status preview limits, agent and plugin limits) are per Core.
+
+Delivery through Valkey is at most once. Whenever a Core's subscription starts, stops or is down while Valkey is in use, that Core's open pages are told to refetch, so nothing they show stays stale.
+
+When any command to Valkey fails, the Core stops using it at once and checks again; it uses Valkey again once it answers and the subscription is back.
+
+### Status
+
+The **Use for Core** panel shows this Core's connection (Not used by Core, Not installed, Connecting, Connected or Unreachable), and while connected:
+
+- the server's address, version and uptime;
+- memory used against the limit, and what happens when it is full;
+- whether the append-only file is on;
+- the number of clients, and the **Connected Cores** with their role and address, marking **This Core**.
+
+The panel follows changes to the setting as they happen and reads the server again every 10 seconds (every 3 while connecting). Changes are audited as `addon.valkey.configure`.
+
 ## Uninstalling
 
 **Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere.
@@ -92,8 +139,10 @@ Status comes from the deploy execution and the stack's containers, read through 
 | GET | `/api/addons/{id}` | One entry |
 | POST | `/api/addons/{id}/install` | `{environmentId, name, values}` → the installation (202) |
 | DELETE | `/api/addons/{id}/installations/{installation}` | Uninstall |
+| GET | `/api/addons/valkey/core` | Core's use of Valkey: the setting, this Core's connection, memory and connected Cores |
+| PUT | `/api/addons/valkey/core` | `{enabled, installation, address}`: turn Core's use of Valkey on or off |
 
-All four are for administrators. See [openapi.json](openapi.json).
+All of them are for administrators. See [openapi.json](openapi.json).
 
 ## Adding an add-on
 

@@ -24,7 +24,9 @@ import {
   Status,
   type Tone,
 } from "../../components/workspace";
+import { useLive } from "../../lib/live";
 import { ParameterField } from "../templates/Browse";
+import { ValkeyCore } from "./ValkeyCore";
 import type { Parameter } from "../templates/types";
 
 export type AddonStatus =
@@ -272,6 +274,14 @@ export function AddonDetail({
     const t = window.setTimeout(() => void onChanged(), 3000);
     return () => window.clearTimeout(t);
   }, [a, settling, onChanged]);
+  // Installs, uninstalls and their executions made elsewhere show here.
+  useLive(
+    [
+      "api:/addons*",
+      ...a.installations.flatMap((i) => (i.jobId ? [`job:${i.jobId}`] : [])),
+    ],
+    onChanged,
+  );
   return (
     <div className="plugin-page addon-page">
       <ResourceHeader
@@ -285,8 +295,7 @@ export function AddonDetail({
         kind="Core add-on"
         meta={
           <>
-            v{a.version} · {a.license} ·{" "}
-            <AddonState status={a.status} />
+            v{a.version} · {a.license} · <AddonState status={a.status} />
           </>
         }
         actions={
@@ -404,6 +413,9 @@ export function AddonDetail({
               </ul>
             )}
           </Panel>
+          {a.id === "valkey" && a.installations.length > 0 && (
+            <ValkeyCore installations={a.installations} />
+          )}
           {a.connect.length > 0 && (
             <Panel title="Connect It">
               <ol className="addon-connect">

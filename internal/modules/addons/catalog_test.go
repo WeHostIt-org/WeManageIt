@@ -15,7 +15,7 @@ func TestCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "ntfy", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch"}
+	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "ntfy", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey"}
 	got := []string{}
 	for _, a := range c.Addons {
 		got = append(got, a.ID)
@@ -76,6 +76,51 @@ func TestCatalog(t *testing.T) {
 	meili, _ := find(c, "meilisearch")
 	if meili.Integration.State != "none" || !meili.OptIn {
 		t.Fatalf("Meilisearch integration %s", meili.Integration.State)
+	}
+}
+
+// Valkey keeps its data in an append-only file, requires its generated
+// password, takes its memory limit from a setting, refuses writes when full
+// rather than evicting rate limit keys, and keeps the password out of the
+// command line.
+func TestValkey(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := find(c, "valkey")
+	if !ok {
+		t.Fatal("Valkey is not in the catalog")
+	}
+	if !slices.Equal(v.Generated, []string{"PASSWORD"}) || v.secrets["PASSWORD"] < 16 {
+		t.Fatalf("generated %v", v.Generated)
+	}
+	if v.Integration.State != "available" || !v.OptIn || len(v.Images) != 1 || !strings.HasPrefix(v.Images[0], "valkey/valkey:"+v.Version+"-alpine@sha256:") {
+		t.Fatalf("valkey %s %v %v", v.Integration.State, v.OptIn, v.Images)
+	}
+	values, err := v.values(map[string]string{"MAX_MEMORY_MB": "512"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range v.Parameters {
+		if values[p.Name] == "" {
+			values[p.Name] = p.Default
+		}
+	}
+	out, err := templates.Render(v.Definition, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"--appendonly yes", "--maxmemory 512mb", "--maxmemory-policy noeviction", `--requirepass \"$$VALKEY_PASSWORD\"`, "VALKEY_PASSWORD: " + values["PASSWORD"], "healthcheck", "127.0.0.1:6379:6379"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rendered definition lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "--requirepass "+values["PASSWORD"]) {
+		t.Error("the password is on the command line")
+	}
+	if c.Version < 2 {
+		t.Errorf("catalog version %d was not raised", c.Version)
 	}
 }
 

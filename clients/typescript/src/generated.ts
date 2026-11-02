@@ -992,6 +992,8 @@ export type UptimeWindow = { active?: boolean; cron?: string; daysOfMonth?: numb
 export type UptimeWindowStatus = { active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; pageAfter: boolean | null; startTime: string; starts: string | null; strategy: string; suppressPaging: boolean | null; targets: ({ id: string; kind: string; })[] | null; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type UserAccess = { allowed: number; apiKeys: ({ expiresAt: string; lastUsed: string | null; name: string; role: string; })[] | null; createdAt: string; denied: ({ access: string; method: string; path: string; title: string; })[] | null; email: string; emergency: boolean; expiresAt: string | null; explanation: string[] | null; history: ({ action: string; actor: string; at: string; outcome: string; resource: string; })[] | null; id: string; identities: ({ denied: boolean; groups: string[] | null; groupsAt: string | null; groupsState: string; kind: string; lastLogin: string | null; matched: string[] | null; provider: string; providerId: string; releasable: boolean; stale: boolean; subject: string; })[] | null; lastSeen: string | null; offboarded: string | null; owner: string; ownerId: string; passkeys: number; reviews: ({ appliedAt: string | null; decidedAt: string | null; decidedBy: string; decision: string; dueAt: string; note: string; review: string; reviewId: string; reviewer: string; snapshot: Record<string, unknown> | null; userId: string; username: string; })[] | null; role: string; roleSource: string; roleSourceName: string; scope: string; sessions: ({ address: string; amr: string[] | null; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; })[] | null; status: string; statusReason: string; totp: boolean; username: string; workspaces: ({ id: string; name: string; role: string; via: string; })[] | null; };
+export type ValkeyInput = { address?: string; enabled?: boolean; installation?: string; };
+export type ValkeyStatus = { address: string; appendOnly: boolean; clients: number; cores: ({ id: string; role: string; url: string; })[] | null; current: string; detail: string; memoryLimit: number; memoryPolicy: string; memoryUsed: number; settings: { address: string; enabled: boolean; installation: string; updatedAt: string; updatedBy: string; }; since: string; state: string; uptimeSeconds: number; version: string; };
 export type VerifyInput = { code: string; };
 export type Version = { version: number; };
 export type VersionSettings = { autoCheck?: boolean; clearToken?: boolean; feed?: string; token?: string; version: number; };
@@ -5911,6 +5913,18 @@ export interface Operations {
    */
   installCoreAddOn(id: string, body: AddonInstallInput): Promise<Job>;
   /**
+   * Get Core's use of Valkey.
+   * Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.
+   * `GET /api/addons/valkey/core` · requires administrator.
+   */
+  getCoreSUseOfValkey(query?: Query): Promise<ValkeyStatus>;
+  /**
+   * Set Core's use of Valkey.
+   * Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.
+   * `PUT /api/addons/valkey/core` · requires administrator.
+   */
+  setCoreSUseOfValkey(body: ValkeyInput): Promise<ValkeyStatus>;
+  /**
    * Uninstall a Core add-on.
    * Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.
    * `DELETE /api/addons/{id}/installations/{installation}` · requires administrator.
@@ -9311,6 +9325,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
   getCoreAddOn: ["GET","/api/addons/{id}",["id"],false],
+  getCoreSUseOfValkey: ["GET","/api/addons/valkey/core",[],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -10082,6 +10097,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setAutomaticCertificates: ["PUT","/api/tls/acme",[],true],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
+  setCoreSUseOfValkey: ["PUT","/api/addons/valkey/core",[],true],
   setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],
   setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],

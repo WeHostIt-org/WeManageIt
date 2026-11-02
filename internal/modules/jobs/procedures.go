@@ -82,7 +82,11 @@ func (m *Module) EnqueueStage(ctx context.Context, parent string, stage int, act
 		}
 		out = append(out, j)
 	}
-	return out, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	wake(ctx)
+	return out, nil
 }
 
 func (m *Module) Children(ctx context.Context, parent string) ([]Job, error) {

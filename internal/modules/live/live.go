@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/puddle/v2"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/shared"
 )
 
 // Limits.
@@ -151,6 +152,11 @@ func (m *Module) Watch(next http.Handler) http.Handler {
 			return
 		}
 		raw, _ := json.Marshal(payload{K: "api", I: clip(strings.TrimPrefix(r.URL.Path, "/api"))})
+		// With the Valkey add-on in use, API writes fan out through it and
+		// spare Postgres; triggers keep using NOTIFY, which is transactional.
+		if shared.Publish(context.WithoutCancel(r.Context()), shared.TopicLive, string(raw)) {
+			return
+		}
 		if _, err := m.DB.Exec(context.WithoutCancel(r.Context()), `SELECT pg_notify($1, $2)`, m.channel, string(raw)); err != nil {
 			log.Printf("Live updates: could not publish %s: %v", r.URL.Path, err)
 		}
@@ -180,6 +186,10 @@ func clip(path string) string {
 // what was missed.
 func (m *Module) Run(ctx context.Context) {
 	go m.fanout(ctx)
+	// Changes published through the Valkey add-on (see Watch), and a
+	// refetch whenever that subscription may have missed some.
+	defer shared.Handle(shared.TopicLive, func(message string) { m.receive(message) })()
+	defer shared.OnResync(func() { m.overflow.Store(true) })()
 	backoff, connected := time.Second, false
 	for ctx.Err() == nil {
 		err := m.listen(ctx, func() {
@@ -245,15 +255,20 @@ func (m *Module) listen(ctx context.Context, ready func()) error {
 			}
 			return err
 		}
-		var p payload
-		if json.Unmarshal([]byte(n.Payload), &p) != nil || p.I == "" {
-			continue
-		}
-		select {
-		case m.in <- Event{Kind: p.K, ID: p.I, Resource: p.R, actor: p.A}:
-		default:
-			m.overflow.Store(true)
-		}
+		m.receive(n.Payload)
+	}
+}
+
+// receive queues one published change for the streams.
+func (m *Module) receive(raw string) {
+	var p payload
+	if json.Unmarshal([]byte(raw), &p) != nil || p.I == "" {
+		return
+	}
+	select {
+	case m.in <- Event{Kind: p.K, ID: p.I, Resource: p.R, actor: p.A}:
+	default:
+		m.overflow.Store(true)
 	}
 }
 
