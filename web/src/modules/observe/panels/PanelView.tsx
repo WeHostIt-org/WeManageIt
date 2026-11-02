@@ -42,6 +42,7 @@ export type PanelViewProps = {
   onShowContext?: (row: LogRow) => void;
   onOpenTrace?: (traceId: string) => void;
   onSelect?: (kind: string, id: string) => void;
+  onRelated?: (labels: Record<string, string>) => void;
   // Called with the processed data (the editor's table view and debug).
   onData?: (r: PanelJobResult) => void;
   debug?: boolean;
@@ -215,6 +216,7 @@ export default function PanelView(props: PanelViewProps) {
                 onShowContext={props.onShowContext}
                 onOpenTrace={props.onOpenTrace}
                 onSelect={props.onSelect}
+                onRelated={props.onRelated}
               />
             )}
           </Suspense>

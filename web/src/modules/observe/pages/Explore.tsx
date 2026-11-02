@@ -47,6 +47,7 @@ import {
 } from "./api";
 import { FrameTable, TimePicker, useLoad, Viz } from "./common";
 import { newTarget, QueryList } from "./QueryEditors";
+import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
 
 type Pane = { ds: string; queries: Target[] };
 
@@ -365,6 +366,11 @@ function ExplorePane({
       setTrace({ id, frames: [], error: message(e) });
     }
   };
+  // Objects the results' labels name: offered under Related, and their
+  // deploys marked on the charts.
+  const objects = useMemo(() => objectsIn(kind === "logs" && tail && live ? [live] : frames), [res, live, kind, tail]);
+  const deploys = useDeploys(objects.slice(0, 5), range);
+  const [related, setRelated] = useState<Record<string, string> | null>(null);
   const errors = errorsOf(res);
   const notices = frames.flatMap((f) => f.meta?.notices ?? []);
   const title = split ? `Pane ${index + 1}` : "Results";
@@ -464,12 +470,13 @@ function ExplorePane({
               </button>
             </div>
             {view === "graph" ? (
-              <Viz type="timeseries" title={title} frames={frames} range={range} height={320} onRange={onRange} />
+              <Viz type="timeseries" title={title} frames={frames} range={range} height={320} onRange={onRange} annotations={deploys.annotations} />
             ) : (
               frames.map((f, i) => <FrameTable key={i} frame={f} />)
             )}
           </div>
         )}
+        {res && objects.length > 0 && <RelatedStrip objects={objects} onOpen={setRelated} />}
         {res && frames.length > 0 && kind === "table" && frames.map((f, i) => <FrameTable key={i} frame={f} />)}
         {(kind === "logs" && (res || live)) && (
           <div className="ox-results">
@@ -481,6 +488,7 @@ function ExplorePane({
                 range={range}
                 height={140}
                 onRange={onRange}
+                annotations={deploys.annotations}
                 fieldConfig={{ defaults: { custom: { drawStyle: "bars", stacking: { mode: "normal" }, fillOpacity: 80 } }, overrides: [] }}
               />
             )}
@@ -504,13 +512,14 @@ function ExplorePane({
               height={480}
               options={{ showTime: true, wrapLogMessage: true, sortOrder: "Descending" }}
               onOpenTrace={(id) => void openTrace(id)}
+              onRelated={setRelated}
             />
           </div>
         )}
         {res && kind === "traces" && (
           <div className="ox-results">
             {frames.some((f) => f.meta?.type === "trace") ? (
-              <Viz type="traces" title="Trace" frames={frames.filter((f) => f.meta?.type === "trace")} range={range} height={520} />
+              <Viz type="traces" title="Trace" frames={frames.filter((f) => f.meta?.type === "trace")} range={range} height={520} onRelated={setRelated} />
             ) : (
               frames.map((f, i) => <TraceSearch key={i} frame={f} onOpen={(id) => void openTrace(id)} />)
             )}
@@ -526,13 +535,14 @@ function ExplorePane({
             </header>
             <ErrorBox error={trace.error} />
             {!trace.error && !trace.frames.length && <p role="status">Loading the trace…</p>}
-            {trace.frames.length > 0 && <Viz type="traces" title={`Trace ${trace.id}`} frames={trace.frames} range={range} height={520} />}
+            {trace.frames.length > 0 && <Viz type="traces" title={`Trace ${trace.id}`} frames={trace.frames} range={range} height={520} onRelated={setRelated} />}
           </section>
         )}
       </div>
       {inspect && res && (
         <Inspector response={res} request={sent.current?.body} took={took} onClose={() => setInspect(false)} />
       )}
+      {related && <RelatedDialog labels={related} range={range} onClose={() => setRelated(null)} />}
       {adding && ds && (
         <AddToDashboard
           ds={ds}

@@ -56,11 +56,31 @@ Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`obser
 
 Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel.
 
-WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`.
+**Related**: when a result names a Server, Stack or container through its labels, Explore offers it. A row of **Related** buttons under the run controls lists the objects the results name; a log line's details and a span's details have a **Related** button. Each opens a dialog with the object's page, its **Logs**, **Metrics** and **Traces** in Explore over the same time range, and its recent deploys. The charts in Explore mark the deploys of the objects the results name.
+
+WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`; `resource.wmi_environment` matches the sending Server and other `resource.<attribute>` conditions match the span's resource.
+
+## Inventory and Observe
+
+Every Server, Stack and container page has an **Observe** tab. It needs no setup, because WeManageIt labels the data itself:
+
+| Object | Metrics | Logs | Traces |
+|---|---|---|---|
+| Server | host CPU and memory: `node_*{wmi_environment="<id>"}` | `{wmi_environment="<id>"}` | `{ resource.wmi_environment = "<id>" }` |
+| Stack | containers: `container_*{wmi_environment="<id>", container_label_com_docker_compose_project="<stack>"}` | `{wmi_environment="<id>", compose_project="<stack>"}` | adds `resource.service.namespace = "<stack>"` |
+| Container | containers: `container_*{wmi_environment="<id>", name="<container>"}` | `{wmi_environment="<id>", container="<container>"}` | adds `resource.container.name = "<container>"` |
+
+`wmi_environment` is the Server's ID, set from the sender (agent or ingest token). Agents label container logs with `container`, `compose_project` and `compose_service`, and container metrics cAdvisor-style (`name`, `container_label_com_docker_compose_project`). OpenTelemetry logs with the resource attribute `container.name` get the same `container` label. For traces, set `service.namespace` to the Stack's name (for example `OTEL_RESOURCE_ATTRIBUTES=service.namespace=shop`); the OpenTelemetry Docker resource detector sets `container.name`.
+
+The tab shows the last hour (change it with the time picker); it refreshes every 30 seconds or on the Server's refresh interval. Each panel has **Open in Explore** with the same query. The Stack and container **Logs** tabs, which read the engine live, also have **Open in Explore** for the stored lines.
+
+**Deploys**: the events source (`wmi-annotations`) has a `deploys` type: Compose operations, container creation and replacement, applied image updates, template deploys and moves. Its `environment` (a Server's ID or name), `stack` and `container` fields narrow it to one object; a container's deploys include its Stack's. The Observe tabs mark the object's deploys on their charts and list them under **Recent Deploys**. Every dashboard with Observe panels gets a **Deploys** annotation, on by default and switchable like the others; it follows a single-valued `server` (or `environment`, `wmi_environment`), `stack` (or `compose_project`) or `container` variable. Deploys and the `jobs` type need the right to list executions; without it they are empty rather than an error.
+
+`npm run test:inventory-observe` (in `web/`, with `WMI_BASE_URL` and `WMI_SETUP_TOKEN` for a fresh workspace) checks that each Observe tab opens Explore with its scoped query, that a Stack's deploy is listed and marked, and that a stored log line offers Related.
 
 ## Data sources
 
-Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, alerts, monitors, the service map and more as tables) and **events** (annotations from alerts, jobs and incidents). With **Add a Data Source** you can add Prometheus, VictoriaMetrics, Loki, InfluxDB (InfluxQL or SQL), PostgreSQL, MySQL, Elasticsearch or OpenSearch, CloudWatch, Zabbix 7, JSON over HTTP, Jaeger and Tempo. **Test** checks a source and shows its health.
+Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, alerts, monitors, the service map and more as tables) and **events** (annotations from alerts, jobs, deploys and incidents). With **Add a Data Source** you can add Prometheus, VictoriaMetrics, Loki, InfluxDB (InfluxQL or SQL), PostgreSQL, MySQL, Elasticsearch or OpenSearch, CloudWatch, Zabbix 7, JSON over HTTP, Jaeger and Tempo. **Test** checks a source and shows its health.
 
 - Credentials are sealed and never shown again; changing them, allowing private network addresses or routing through an agent asks you to confirm your sign-in.
 - Every connection goes through Core's outbound guard: cloud metadata addresses are never reachable, private addresses only when allowed for that source, and a redirect from a public address to a private one is refused.

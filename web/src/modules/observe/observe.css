@@ -654,3 +654,68 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
   gap: var(--gap);
 }
+
+/* Inventory ↔ Observe: the Observe tab of a Server, Stack or container,
+   the Related list and the recent deploys list. */
+.ox-object {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.ox-object-bar {
+  align-items: center;
+}
+.ox-object-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--gap);
+}
+.ox-related,
+.ox-deploys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ox-related li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.ox-related li:last-child {
+  border-bottom: 0;
+}
+.ox-deploys li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-data, 0.9375rem);
+}
+.ox-deploys li > :first-child {
+  color: var(--secondary);
+}
+.ox-deploys li > span {
+  overflow-wrap: anywhere;
+}
+.ox-related-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+a.button.ox-explore-link {
+  white-space: nowrap;
+}
+.ox-deploys li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.ox-deploys li > small {
+  grid-column: 1 / -1;
+  color: var(--secondary);
+}

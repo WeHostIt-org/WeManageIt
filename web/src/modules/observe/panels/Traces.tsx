@@ -143,7 +143,7 @@ function KVTable({ rows, label }: { rows: KV[]; label: string }) {
 }
 
 export default function TracesPanel(props: PanelProps) {
-  const { frames, title, height, timeZone, onSelect } = props;
+  const { frames, title, height, timeZone, onSelect, onRelated } = props;
   const { roots, spans } = useMemo(() => spansFromFrames(frames), [frames]);
   const cp = useMemo(() => criticalPath(roots), [roots]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -304,6 +304,13 @@ export default function TracesPanel(props: PanelProps) {
               )}
               <h4>Resource</h4>
               <KVTable rows={sel.resource} label="Resource" />
+              {onRelated && sel.resource.some((r) => r.key === "wmi_environment") && (
+                <div className="obs-log-actions">
+                  <button type="button" onClick={() => onRelated(Object.fromEntries(sel.resource.map((r) => [r.key, String(r.value)])))}>
+                    Related
+                  </button>
+                </div>
+              )}
             </section>
           )}
         </>

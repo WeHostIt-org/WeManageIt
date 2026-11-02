@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Settings2 } from "lucide-react";
+import { Compass, ExternalLink, Settings2 } from "lucide-react";
 import {
   api,
   message,
@@ -24,6 +24,8 @@ import Stacks from "../stacks/Stacks";
 import GitInfo from "../stacks/GitInfo";
 import LogViewer from "../containers/LogViewer";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
+import { exploreFor } from "../observe/inventory";
+import ObserveTab from "./ObserveTab";
 
 type Service = {
   name: string;
@@ -148,6 +150,7 @@ export default function StackWorkspace({
     ...(git ? [{ id: "info", label: "Info" }] : []),
     { id: "configuration", label: "Configuration" },
     { id: "logs", label: "Logs" },
+    { id: "observe", label: "Observe" },
   ];
   return (
     <div className="workspace-page">
@@ -557,13 +560,35 @@ export default function StackWorkspace({
           </div>
         )}
         {tab === "logs" && (
-          <Panel title="Logs" meta={`All services of ${stack.name}`}>
+          <Panel
+            title="Logs"
+            meta={`All services of ${stack.name}`}
+            action={
+              <a
+                className="button ox-explore-link"
+                href={exploreFor(
+                  { environment: stack.environmentId, stack: stack.name },
+                  "logs",
+                )}
+              >
+                <Compass size={15} aria-hidden="true" />
+                Open in Explore
+              </a>
+            }
+          >
             <LogViewer
               title={`${stack.name} Logs`}
               path={`/stacks/${stack.id}/logs`}
               services={declared.map((s) => s.name)}
             />
           </Panel>
+        )}
+        {tab === "observe" && (
+          <ObserveTab
+            object={{ environment: stack.environmentId, stack: stack.name }}
+            name={stack.name}
+            kind="Stack"
+          />
         )}
       </Tabs>
     </div>

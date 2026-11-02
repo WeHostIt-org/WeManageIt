@@ -121,7 +121,7 @@ func (sc TraceScope) clause(args *[]any, col string) string {
 // Trace returns the spans of one trace visible in scope.
 func (s *Store) Trace(ctx context.Context, sc TraceScope, traceID string, from, to int64) ([]model.Span, error) {
 	args := []any{strings.ToLower(traceID), from, to}
-	q := `SELECT trace_id, span_id, parent_span_id, service, name, kind, start_ns, duration_ns, status, status_message, attrs, resource, events, links
+	q := `SELECT trace_id, span_id, parent_span_id, service, name, kind, start_ns, duration_ns, status, status_message, attrs, resource, events, links, environment_id
 		FROM obs_spans WHERE trace_id=$1 AND start_ns BETWEEN $2 AND $3 AND ` + sc.clause(&args, "environment_id") + ` ORDER BY start_ns LIMIT 20000`
 	rows, err := s.DB.Query(ctx, q, args...)
 	if err != nil {
@@ -133,8 +133,12 @@ func (s *Store) Trace(ctx context.Context, sc TraceScope, traceID string, from, 
 		var sp model.Span
 		var kind, status int16
 		var attrs, res, events, links []byte
-		if err := rows.Scan(&sp.TraceID, &sp.SpanID, &sp.ParentSpanID, &sp.Service, &sp.Name, &kind, &sp.Start, &sp.Duration, &status, &sp.StatusText, &attrs, &res, &events, &links); err != nil {
+		var env string
+		if err := rows.Scan(&sp.TraceID, &sp.SpanID, &sp.ParentSpanID, &sp.Service, &sp.Name, &kind, &sp.Start, &sp.Duration, &status, &sp.StatusText, &attrs, &res, &events, &links, &env); err != nil {
 			return nil, err
+		}
+		if env != "" {
+			sp.Labels = model.Labels{{Name: model.Environment, Value: env}}
 		}
 		sp.Kind, sp.Status = int(kind), int(status)
 		_ = json.Unmarshal(attrs, &sp.Attrs)
@@ -158,7 +162,8 @@ type TraceSummary struct {
 	Services    []string `json:"services"`
 }
 
-// TraceSearch filters spans; attribute filters match span attributes.
+// TraceSearch filters spans; attribute filters match span attributes,
+// resource filters the resource's, and Environment the sending Server.
 type TraceSearch struct {
 	Service     string
 	Name        string
@@ -166,6 +171,8 @@ type TraceSearch struct {
 	MaxDuration time.Duration
 	ErrorsOnly  bool
 	Attrs       map[string]string
+	Resource    map[string]string
+	Environment string
 	From, To    int64 // ns
 	Limit       int
 }
@@ -203,6 +210,13 @@ func (s *Store) SearchTraces(ctx context.Context, sc TraceScope, f TraceSearch) 
 	if len(f.Attrs) > 0 {
 		b, _ := json.Marshal(f.Attrs)
 		add("attrs @> $%d", b)
+	}
+	if len(f.Resource) > 0 {
+		b, _ := json.Marshal(f.Resource)
+		add("resource @> $%d", b)
+	}
+	if f.Environment != "" {
+		add("environment_id = $%d", f.Environment)
 	}
 	args = append(args, f.Limit)
 	q := fmt.Sprintf(`SELECT t.trace_id, t.start_ns, t.end_ns - t.start_ns, t.root_service, t.root_name, t.spans, t.errors, t.services FROM obs_traces t

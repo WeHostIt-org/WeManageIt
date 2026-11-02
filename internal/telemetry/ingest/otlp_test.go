@@ -536,6 +536,18 @@ func TestDecodeOTLPLogsJSON(t *testing.T) {
 	}
 }
 
+func TestOTLPLogsContainerLabel(t *testing.T) {
+	body := `{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"web"}},{"key":"container.name","value":{"stringValue":"shop-web-1"}}]},
+		"scopeLogs":[{"logRecords":[{"timeUnixNano":"1544712660300000000","body":{"stringValue":"hello"}}]}]}]}`
+	b, err := DecodeOTLPLogs("application/json", "", []byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Logs[0].Labels.String(); got != `{container="shop-web-1", service_name="web"}` {
+		t.Fatalf("labels %s", got)
+	}
+}
+
 func TestDecodeOTLPLogsProtobuf(t *testing.T) {
 	var req pb
 	req.msg(1, func(e *pb) {

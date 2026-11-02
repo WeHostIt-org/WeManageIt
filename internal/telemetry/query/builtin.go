@@ -354,8 +354,18 @@ func TraceFrame(refID string, spans []model.Span) model.Frame {
 		if sp.Kind >= 0 && sp.Kind < len(kinds) {
 			kind = kinds[sp.Kind]
 		}
+		// The sending Server travels with the resource, so a span can lead
+		// to its Server's logs and metrics.
+		res := sp.Resource
+		if env := sp.Labels.Get(model.Environment); env != "" && res[model.Environment] == "" {
+			res = make(map[string]string, len(sp.Resource)+1)
+			for k, v := range sp.Resource {
+				res[k] = v
+			}
+			res[model.Environment] = env
+		}
 		rows = append(rows, []any{sp.TraceID, sp.SpanID, sp.ParentSpanID, sp.Name, sp.Service, float64(sp.Start) / 1e6, float64(sp.Duration) / 1e6,
-			float64(sp.Status), sp.StatusText, kv(sp.Attrs), kv(sp.Resource), logs, kind})
+			float64(sp.Status), sp.StatusText, kv(sp.Attrs), kv(res), logs, kind})
 	}
 	f := model.TableFrame(refID, cols, types, rows)
 	f.Meta.Type = "trace"
@@ -423,7 +433,7 @@ type TraceQL struct {
 
 // TraceCond is one condition.
 type TraceCond struct {
-	Field string // name, status, duration, resource.service.name, span.<attr>, .<attr>
+	Field string // name, status, duration, resource.service.name, resource.wmi_environment, resource.<attr>, span.<attr>, .<attr>
 	Op    string
 	Value string
 }
@@ -471,6 +481,13 @@ func (q *TraceQL) Apply(s *pgstore.TraceSearch) {
 		switch {
 		case c.Field == "resource.service.name" && c.Op == "=":
 			s.Service = c.Value
+		case c.Field == "resource."+model.Environment && c.Op == "=":
+			s.Environment = c.Value
+		case strings.HasPrefix(c.Field, "resource.") && c.Op == "=":
+			if s.Resource == nil {
+				s.Resource = map[string]string{}
+			}
+			s.Resource[strings.TrimPrefix(c.Field, "resource.")] = c.Value
 		case c.Field == "name" && c.Op == "=":
 			s.Name = c.Value
 		case c.Field == "status" && c.Op == "=" && c.Value == "error":

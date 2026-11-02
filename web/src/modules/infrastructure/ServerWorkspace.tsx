@@ -34,6 +34,7 @@ import Networks from "../containers/Networks";
 import Volumes from "../containers/Volumes";
 import Images from "../containers/Images";
 import Hosts from "../hosts/Hosts";
+import ObserveTab from "./ObserveTab";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -227,6 +228,7 @@ export default function ServerWorkspace({
     { id: "volumes", label: "Storage" },
     { id: "images", label: "Images" },
     { id: "host", label: "Host" },
+    { id: "observe", label: "Observe" },
   ];
   return (
     <div className="workspace-page">
@@ -613,6 +615,14 @@ export default function ServerWorkspace({
               admin={admin}
             />
           </div>
+        )}
+        {tab === "observe" && (
+          <ObserveTab
+            object={{ environment: id }}
+            name={environment.name}
+            kind="Server"
+            refreshSeconds={refreshSeconds}
+          />
         )}
       </Tabs>
     </div>

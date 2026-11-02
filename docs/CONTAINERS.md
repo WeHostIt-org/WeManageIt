@@ -4,7 +4,7 @@ Implemented on 2026-09-29. Automated verification uses Docker API fixtures and d
 
 ## A container's page
 
-Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**) and **Storage** (**Mounts**). The actions below are in its menu and in the container list.
+Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**), **Storage** (**Mounts**) and **Observe** (the container's metrics, stored logs and traces with its and its Stack's deploys marked, each with **Open in Explore**; see [Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). The actions below are in its menu and in the container list.
 
 ## Using the module
 
