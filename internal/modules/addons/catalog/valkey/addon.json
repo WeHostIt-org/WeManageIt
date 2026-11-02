@@ -15,6 +15,7 @@
     "disk": "Under 1 GB (append-only file)",
     "note": "Every Core replica must reach it: set the listen address to a private address unless Core runs on the same server."
   },
+  "limits": {"memory": "512m", "cpus": "1", "pids": 256},
   "integration": {
     "state": "available",
     "summary": "Optional. When it is installed and turned on under Use for Core, every Core shares sign-in rate limits, publishes live updates for API changes and wakes the execution dispatcher through it. Without it, or while it is unreachable, Core keeps that state in each process and in Postgres, as before.",

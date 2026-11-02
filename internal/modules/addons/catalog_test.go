@@ -17,7 +17,7 @@ func TestCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey"}
+	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "alloy-gateway", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey"}
 	got := []string{}
 	for _, a := range c.Addons {
 		got = append(got, a.ID)
@@ -156,6 +156,74 @@ func TestGeneratedSecrets(t *testing.T) {
 	}
 	if v, err := garage.values(map[string]string{"ADMIN_TOKEN": "my-own-admin-token-123"}); err != nil || v["ADMIN_TOKEN"] != "my-own-admin-token-123" {
 		t.Fatalf("own token %v %v", v, err)
+	}
+}
+
+func TestLimits(t *testing.T) {
+	c, _ := Load()
+	for _, a := range c.Addons {
+		if a.Limits == nil {
+			if a.ID != "ollama" {
+				t.Errorf("%s has no limits", a.ID)
+			}
+			continue
+		}
+		values := map[string]string{"BASE_URL": "https://ntfy.example.com", "DATABASE_URL": "postgres://u:p@db:5432/wmi"}
+		for _, p := range a.Parameters {
+			if values[p.Name] == "" {
+				values[p.Name] = p.Default
+			}
+		}
+		out, err := templates.Render(a.Definition, values)
+		if err != nil {
+			t.Fatalf("%s: %v", a.ID, err)
+		}
+		// Every service gets the limits; CPUs stay a number.
+		services := strings.Count(a.Definition, "pids_limit:")
+		if services == 0 || strings.Count(out, "mem_limit: "+a.Limits.Memory) != services || strings.Count(out, "cpus: "+a.Limits.CPUs+"\n") != services {
+			t.Errorf("%s: limits not applied:\n%s", a.ID, out)
+		}
+	}
+	gw, _ := find(c, "alloy-gateway")
+	for _, bad := range []map[string]string{{"MEMORY_LIMIT": "lots"}, {"CPU_LIMIT": "0"}, {"CPU_LIMIT": "x"}, {"WMI_INGEST_TOKEN": "wmi_ingest_mine"}, {"ALLOY_CONFIG": "logging {}"}} {
+		if _, err := gw.values(bad); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	if v, err := gw.values(map[string]string{"MEMORY_LIMIT": "1g", "CPU_LIMIT": "0.5"}); err != nil || v["MEMORY_LIMIT"] != "1g" {
+		t.Fatalf("limits %v %v", v, err)
+	}
+	// Provided parameters are not shown.
+	for _, p := range (&Module{}).view(gw, nil).Parameters {
+		if slices.Contains(gw.Provided, p.Name) {
+			t.Errorf("%s is shown", p.Name)
+		}
+	}
+	if !slices.ContainsFunc(gw.Template().Parameters, func(p templates.Parameter) bool { return p.Name == "ALLOY_CONFIG" }) {
+		t.Error("the template lost ALLOY_CONFIG")
+	}
+	for _, l := range []Limits{{Memory: "512", CPUs: "1", Pids: 64}, {Memory: "1g", CPUs: "100", Pids: 64}, {Memory: "1g", CPUs: "1", Pids: 1}} {
+		if _, err := l.apply("services:\n  a:\n    image: x\n"); err == nil {
+			t.Errorf("accepted %+v", l)
+		}
+	}
+	own, err := (Limits{Memory: "1g", CPUs: "1", Pids: 64}).apply("services:\n  a:\n    image: x\n    mem_limit: 2g\n")
+	if err != nil || !strings.Contains(own, "mem_limit: 2g") || strings.Contains(own, "MEMORY_LIMIT") {
+		t.Errorf("a service's own limit: %v\n%s", err, own)
+	}
+}
+
+func TestStoredValues(t *testing.T) {
+	v := storedValues(`{"values":{"BIND_ADDRESS":"10.0.0.5","PORT":"8428"},"rendered":"services: {}"}`)
+	if v["BIND_ADDRESS"] != "10.0.0.5" || v["PORT"] != "8428" {
+		t.Fatalf("values %v", v)
+	}
+	urls, _ := address(v, "", Installation{}, "", "PORT")
+	if urls[0] != "http://10.0.0.5:8428" {
+		t.Fatalf("url %v", urls)
+	}
+	if len(storedValues("not json")) != 0 {
+		t.Fatal("garbage")
 	}
 }
 

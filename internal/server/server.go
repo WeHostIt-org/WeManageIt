@@ -1517,6 +1517,28 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
+	// The Alloy Gateway add-on: Observe renders its configuration and
+	// issues its token at install, and revokes the token when it goes.
+	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust
+	obsModule.Collectors = func(ctx context.Context) []observability.CollectorState {
+		list, err := addonModule.Collectors(ctx)
+		if err != nil {
+			return nil
+		}
+		var out []observability.CollectorState
+		for _, c := range list {
+			out = append(out, observability.CollectorState{ID: c.Installation, Name: c.Name, Server: c.Environment, ServerID: c.EnvironmentID, Status: c.Status,
+				Detail: c.Detail, GRPC: c.GRPC, HTTP: c.HTTP, Config: c.Config, Values: c.Values})
+		}
+		return out
+	}
+	addonModule.Provide = map[string]func(context.Context, addons.Provision) (addons.Provided, error){
+		"alloy-gateway": func(ctx context.Context, in addons.Provision) (addons.Provided, error) {
+			values, installed, failed, err := obsModule.ProvisionGateway(ctx, in.Name, in.Values)
+			return addons.Provided{Values: values, Installed: installed, Failed: failed}, err
+		},
+	}
+	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved}
 	obsModule.Dashboard = dashboardModule.Read
 	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
 		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)

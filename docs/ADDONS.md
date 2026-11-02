@@ -25,6 +25,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/) | Log search at scale; a lightweight alternative to Elasticsearch or OpenSearch | 0.5 vCPU, 200–500 MB | **Today**: the log store under **Observe → Telemetry Storage**, read by Explore, log panels, log alert rules and [Search](SEARCH.md); Core's own logs through OpenTelemetry export |
 | [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: the trace store under **Observe → Telemetry Storage** (experimental; Jaeger is the stable choice); Core's own traces through OpenTelemetry export |
 | [Jaeger](https://www.jaegertracing.io/) | Trace storage (Jaeger v2 with local Badger storage) beyond what Postgres keeps comfortably | 0.5 vCPU, 200–600 MB | **Today**: the stable trace store under **Observe → Telemetry Storage**, and a Jaeger data source |
+| [Alloy Gateway](https://grafana.com/oss/alloy-opentelemetry-collector/) | OpenTelemetry over gRPC and HTTP, and network syslog, into Observe, with batching and memory limits in front of Core | 0.25–1 vCPU, 100–400 MB | **Today**: WeManageIt writes its configuration and issues its token; **Observe → Ingestion → Collectors** shows it, and Core passes OTLP over gRPC at its own address to it ([Observability](OBSERVABILITY.md#collectors)) |
 | [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind, and personal on-call contact methods whose pages carry an Acknowledge button ([Incidents and on-call](INCIDENTS.md#paging)) |
 | [Apprise API](https://appriseit.com/) | One gateway to over 100 notification services (Matrix, Signal, Teams, Gotify, Pushover, email and more) | 0.1 vCPU, 100–200 MB | **Today**: the Apprise Alerter kind, and personal Apprise contact methods for on-call pages ([Apprise](#apprise)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
@@ -63,6 +64,10 @@ Administrators install an add-on from its page:
 3. Fill in the settings.
 
 Every add-on publishes its ports on `127.0.0.1` by default. Nothing is exposed until you choose an address, and the server's private address is usually right.
+
+**Resource limits.** Every add-on except Ollama caps each of its containers: **Memory limit** (such as `512m` or `1g`) and **CPU limit** (such as `0.5`) are settings you can change at install, and the number of processes is fixed. They become Compose `mem_limit`, `cpus` and `pids_limit`. The defaults sit above each add-on's footprint.
+
+**Settings WeManageIt fills in.** Some add-ons take values only Core can make, such as the Alloy Gateway's configuration and ingest token. These are not shown in the form and cannot be entered; Core creates them at install and stores them sealed like any other value. If the install fails, what Core created is removed again.
 
 The install is an ordinary application deployment. It uses the same path as a template ([TEMPLATES.md](TEMPLATES.md)):
 
@@ -140,7 +145,7 @@ The panel follows changes to the setting as they happen and reads the server aga
 
 ## Uninstalling
 
-**Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere.
+**Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere. What Core issued for the add-on, such as the Alloy Gateway's ingest token, is revoked.
 
 ## API
 
@@ -159,7 +164,7 @@ All of them are for administrators. See [openapi.json](openapi.json).
 
 An entry is a folder in `internal/modules/addons/catalog/<id>/` that holds two files:
 
-- `addon.json`: name, summary, what it improves, footprint, upstream and source links, license, version, integration, connect steps, parameters, and the password parameters to generate.
+- `addon.json`: name, summary, what it improves, footprint, `limits` (memory, cpus, pids), upstream and source links, license, version, integration, connect steps, parameters, the password parameters to generate, and the parameters Core provides (`provided`, filled in by a Core feature registered in `addons.Module.Provide`).
 - `compose.yaml`: the Compose definition.
 
 List the id in `catalog/index.json` and raise its `version`.
@@ -170,6 +175,7 @@ Core refuses to start, and the unit tests fail, when an entry has any of these p
 - A link is not https.
 - A planned integration names no features.
 - A generated secret is not a password parameter.
+- Limits are out of range, or a provided parameter has a default or is required.
 - The definition does not render with its defaults.
 
 Resolve digests from the registry for the multi-architecture index, not one platform's manifest.

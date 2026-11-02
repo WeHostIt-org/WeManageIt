@@ -5,6 +5,7 @@
     "victorialogs",
     "victoriatraces",
     "jaeger",
+    "alloy-gateway",
     "ntfy",
     "apprise",
     "garage",

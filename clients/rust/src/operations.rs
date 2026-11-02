@@ -4963,6 +4963,35 @@ impl Client {
         self.call("GET", "/api/observe/ingest/stats", query, None).await
     }
 
+    /// List collectors.
+    ///
+    /// Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.
+    ///
+    /// `GET /api/observe/collectors` · requires administrator.
+    pub async fn list_collectors(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/collectors", query, None).await
+    }
+
+    /// Read a collector's configuration.
+    ///
+    /// The Alloy configuration Core rendered for an installed collector, with its SHA-256. It holds no secrets: the token and Core's authority come from the environment.
+    ///
+    /// `GET /api/observe/collectors/{id}/config` · requires administrator.
+    pub async fn read_collector_s_configuration(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/collectors/{id}/config", &[("id", id)]), query, None).await
+    }
+
+    /// Render collector configuration.
+    ///
+    /// Configuration for a collector you run yourself: Grafana Alloy (alloy) or the OpenTelemetry Collector (otelcol), sending the chosen signals, and optionally syslog, to Core with the token in WMI_INGEST_TOKEN.
+    ///
+    /// `POST /api/observe/collectors/render` · requires administrator.
+    ///
+    /// Body schema: `ObserveCollectorRender` in the OpenAPI contract.
+    pub async fn render_collector_configuration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/collectors/render", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List agent log collection.
     ///
     /// Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.

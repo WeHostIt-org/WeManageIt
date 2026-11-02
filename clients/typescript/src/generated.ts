@@ -35,10 +35,10 @@ export type ActionSummary = { description: string; folderId: string | null; id: 
 export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; sandbox: { cpus: number; hosts: string[] | null; memoryMb: number; mode: string; network: string; pids: number; readOnlyRoot: boolean; readPaths: string[] | null; runtime: string; user: string; writePaths: string[] | null; } | null; ssh: string; tag: string; volumes: ({ name: string; path: string; })[] | null; }; version: number; };
 export type ActionWindmillImport = { scripts: ({ description: string; dialect: string; folder: string; language: string; name: string; path: string; runtime: string; schema: Record<string, unknown> | null; script: string; warnings: string[] | null; })[] | null; skipped: ({ path: string; reason: string; })[] | null; };
 export type ActionWindmillImportInput = { files: ({ content?: string; path?: string; })[] | null; };
-export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
+export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; limits: { cpus: string; memory: string; pids: number; } | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
 export type AddonInstallInput = { environmentId: string; name?: string; values?: Record<string, string> | null; };
 export type AddonInstallation = { containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; };
-export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
+export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; limits: { cpus: string; memory: string; pids: number; } | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
@@ -608,6 +608,9 @@ export type ObserveAny = Record<string, unknown>;
 export type ObserveBackendInput = { addon?: string; allowPrivate?: boolean; experimental?: boolean; kind: string; migrate?: boolean; token?: string; url?: string; };
 export type ObserveBackends = { logs: { addon: string; allowPrivate: boolean; experimental: boolean; hasToken: boolean; kind: string; migration: string; url: string; }; metrics: { addon: string; allowPrivate: boolean; experimental: boolean; hasToken: boolean; kind: string; migration: string; url: string; }; traces: { addon: string; allowPrivate: boolean; experimental: boolean; hasToken: boolean; kind: string; migration: string; url: string; }; };
 export type ObserveCardinality = Record<string, unknown>;
+export type ObserveCollectorConfig = { config: string; format: string; };
+export type ObserveCollectorRender = { format: string; signals: string[] | null; syslog?: string; };
+export type ObserveCollectors = { collectors: ({ configHash: string; configLoaded: boolean | null; detail: string; flows: Record<string, { accepted: number | null; failed: number | null; refused: number | null; }> | null; grpcUrl: string; httpUrl: string; id: string; lastSeen: string | null; memoryBytes: number | null; memoryLimit: string; name: string; reportedHash: string; server: string; settings: Record<string, string> | null; status: string; tokenPrefix: string; version: string; })[] | null; core: string; grpc: boolean; };
 export type ObserveCorrelation = { description: string; field: string; id: string; label: string; sourceUid: string; target: { datasourceUid: string; query: Record<string, unknown> | null; }; transform: ({ expression: string; field: string; mapValue: string; type: string; })[] | null; version: number; };
 export type ObserveCorrelationInput = { description?: string; field?: string; label?: string; sourceUid?: string; target?: { datasourceUid?: string; query?: Record<string, unknown> | null; }; transform?: ({ expression?: string; field?: string; mapValue?: string; type?: string; })[] | null; version?: number; };
 export type ObserveDatasource = { allowPrivate: boolean; builtin: boolean; canEdit: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; groups: string[] | null; health: { at: string | null; error: string; failures: number; ok: boolean | null; }; id: string; isDefault: boolean; kind: string; name: string; pluginConnection: string; pluginId: string; provisionedFrom: string; queryLanguage: string; secrets: Record<string, boolean> | null; settings: Record<string, unknown> | null; uid: string; url: string; users: string[] | null; version: number; viaAgent: string; workspaceId: string; };
@@ -619,7 +622,7 @@ export type ObserveHistory = { at: string; comment: string; datasource: string; 
 export type ObserveHistoryInput = { datasource?: string; queries?: Record<string, unknown>; };
 export type ObserveHistoryUpdate = { comment?: string; starred?: boolean; };
 export type ObserveIngestStats = Record<string, unknown>;
-export type ObserveIngestToken = { bytesPerSecond: number; createdAt: string; createdBy: string; environmentId: string; expiresAt: string | null; fixedLabels: Record<string, string> | null; id: string; lastUsedAt: string | null; name: string; prefix: string; revokedAt: string | null; seriesLimit: number; signals: string[] | null; workspaceId: string; };
+export type ObserveIngestToken = { bytesPerSecond: number; createdAt: string; createdBy: string; environmentId: string; expiresAt: string | null; fixedLabels: Record<string, string> | null; id: string; lastUsedAt: string | null; managedBy: string; name: string; prefix: string; revokedAt: string | null; seriesLimit: number; signals: string[] | null; workspaceId: string; };
 export type ObserveIngestTokenCreated = { id: string; token: string; };
 export type ObserveIngestTokenInput = { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name: string; seriesLimit?: number; signals: string[] | null; workspaceId?: string; };
 export type ObserveKind = { builtin: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; description: string; id: string; name: string; pluginCredentials: boolean; queryLanguage: string; secretFields: string[] | null; settingFields: ({ help: string; label: string; name: string; options: string[] | null; type: string; })[] | null; urlRequired: boolean; };
@@ -4118,6 +4121,24 @@ export interface Operations {
    * `GET /api/observe/ingest/stats` · requires administrator.
    */
   readIngestionStatistics(query?: Query): Promise<ObserveIngestStats>;
+  /**
+   * List collectors.
+   * Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.
+   * `GET /api/observe/collectors` · requires administrator.
+   */
+  listCollectors(query?: Query): Promise<ObserveCollectors>;
+  /**
+   * Read a collector's configuration.
+   * The Alloy configuration Core rendered for an installed collector, with its SHA-256. It holds no secrets: the token and Core's authority come from the environment.
+   * `GET /api/observe/collectors/{id}/config` · requires administrator.
+   */
+  readCollectorSConfiguration(id: string, query?: Query): Promise<ObserveCollectorConfig>;
+  /**
+   * Render collector configuration.
+   * Configuration for a collector you run yourself: Grafana Alloy (alloy) or the OpenTelemetry Collector (otelcol), sending the chosen signals, and optionally syslog, to Core with the token in WMI_INGEST_TOKEN.
+   * `POST /api/observe/collectors/render` · requires administrator.
+   */
+  renderCollectorConfiguration(body: ObserveCollectorRender): Promise<ObserveCollectorConfig>;
   /**
    * List agent log collection.
    * Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
@@ -9396,6 +9417,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
+  listCollectors: ["GET","/api/observe/collectors",[],false],
   listCommands: ["GET","/api/search/commands",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
   listConnectionSScopes: ["GET","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],false],
@@ -9717,6 +9739,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readClusterSPlatformAndLifecycle: ["GET","/api/environments/{id}/kubernetes/lifecycle",["id"],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
+  readCollectorSConfiguration: ["GET","/api/observe/collectors/{id}/config",["id"],false],
   readComplianceSettings: ["GET","/api/compliance/settings",[],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readConfigMap: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],false],
@@ -9958,6 +9981,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
+  renderCollectorConfiguration: ["POST","/api/observe/collectors/render",[],true],
   renewWaiver: ["POST","/api/compliance/waivers/{id}/renew",["id"],true],
   reopenIncident: ["POST","/api/incidents/{id}/reopen",["id"],true],
   reopenReview: ["POST","/api/incidents/{id}/review/reopen",["id"],false],

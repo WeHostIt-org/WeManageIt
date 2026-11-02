@@ -15,6 +15,7 @@
     "disk": "2–5× the size of the indexed documents",
     "note": "Single node."
   },
+  "limits": {"memory": "2g", "cpus": "1", "pids": 512},
   "integration": {
     "state": "none",
     "summary": "Not used by Core. The search design keeps search in Postgres (trigram and full-text indexes) and does not plan a Meilisearch backend; install it only for your own applications or if that changes.",

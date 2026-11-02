@@ -430,7 +430,7 @@ func (m *Module) listTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT id::text, name, prefix, signals, coalesce(environment_id::text,''), coalesce(workspace_id::text,''), fixed_labels,
-		series_limit, bytes_per_s, created_by, created_at, last_used_at, expires_at, revoked_at FROM obs_ingest_tokens ORDER BY created_at DESC`)
+		series_limit, bytes_per_s, created_by, created_at, last_used_at, expires_at, revoked_at, managed_by FROM obs_ingest_tokens ORDER BY created_at DESC`)
 	if err != nil {
 		platform.Error(w, 500, "Tokens could not be read")
 		return
@@ -441,7 +441,7 @@ func (m *Module) listTokens(w http.ResponseWriter, r *http.Request) {
 		var t IngestToken
 		var labels []byte
 		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &t.EnvironmentID, &t.WorkspaceID, &labels, &t.SeriesLimit, &t.BytesPerS, &t.CreatedBy, &t.CreatedAt,
-			&t.LastUsedAt, &t.ExpiresAt, &t.RevokedAt); err == nil {
+			&t.LastUsedAt, &t.ExpiresAt, &t.RevokedAt, &t.ManagedBy); err == nil {
 			_ = json.Unmarshal(labels, &t.FixedLabels)
 			out = append(out, t)
 		}

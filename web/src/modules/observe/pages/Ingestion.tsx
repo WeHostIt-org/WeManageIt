@@ -9,10 +9,11 @@ import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, MetricStrip, Panel, ResourceHeader, Status, Tabs } from "../../../components/workspace";
 import { CopyButton, Note, Pairs, splitList, useLoad } from "./common";
 import { fromPairs } from "./api";
+import { CollectorsTab, OwnCollector } from "./Collectors";
 
 type LogSource = { kind: "journald" | "file" | "containers"; units?: string[]; paths?: string[]; labels?: string[]; mode?: string; multilineStart?: string };
 type AgentLogs = { environmentId: string; name: string; mode: "all" | "errors" | "off"; sources: LogSource[] | null; allowPaths: string[] | null; redact: boolean; metricsIntervalSeconds: number; default: boolean; version: number };
-type Token = { id: string; name: string; prefix: string; signals: string[]; environmentId: string; workspaceId: string; fixedLabels: Record<string, string> | null; seriesLimit: number; bytesPerSecond: number; createdBy: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null };
+type Token = { id: string; name: string; prefix: string; signals: string[]; environmentId: string; workspaceId: string; fixedLabels: Record<string, string> | null; seriesLimit: number; bytesPerSecond: number; createdBy: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; managedBy?: string };
 type ScrapeJob = {
   id: string;
   name: string;
@@ -53,6 +54,7 @@ export default function Ingestion({ environments }: { user: User; environments: 
         onChange={setTab}
         tabs={[
           { id: "agents", label: "Agents" },
+          { id: "collectors", label: "Collectors" },
           { id: "otlp", label: "OTLP and Remote Write" },
           { id: "tokens", label: "Tokens" },
           { id: "scrape", label: "Scrape Jobs" },
@@ -60,6 +62,7 @@ export default function Ingestion({ environments }: { user: User; environments: 
         ]}
       >
         {tab === "agents" && <Agents />}
+        {tab === "collectors" && <CollectorsTab />}
         {tab === "otlp" && <Endpoints />}
         {tab === "tokens" && <Tokens environments={environments} />}
         {tab === "scrape" && <ScrapeJobs environments={environments} />}
@@ -227,16 +230,6 @@ function AgentForm({ agent, onClose, onSaved }: { agent: AgentLogs; onClose: () 
 
 function Endpoints() {
   const origin = location.origin;
-  const otel = `exporters:
-  otlphttp/wemanageit:
-    endpoint: ${origin}/otlp
-    headers:
-      Authorization: "Bearer \${env:WMI_INGEST_TOKEN}"
-service:
-  pipelines:
-    metrics: { receivers: [otlp], exporters: [otlphttp/wemanageit] }
-    logs:    { receivers: [otlp], exporters: [otlphttp/wemanageit] }
-    traces:  { receivers: [otlp], exporters: [otlphttp/wemanageit] }`;
   const prom = `remote_write:
   - url: ${origin}/ingest/v1/write
     authorization:
@@ -248,6 +241,7 @@ service:
     ["OTLP traces", `${origin}/otlp/v1/traces`],
     ["Prometheus remote write", `${origin}/ingest/v1/write`],
     ["Prometheus text import", `${origin}/ingest/v1/import/prometheus`],
+    ["OTLP over gRPC (through the Alloy Gateway)", location.host],
   ];
   return (
     <>
@@ -272,9 +266,7 @@ service:
           </tbody>
         </table>
       </div>
-      <Panel title="OpenTelemetry Collector" action={<CopyButton text={otel} label="Copy the configuration" />}>
-        <pre className="ox-pre">{otel}</pre>
-      </Panel>
+      <OwnCollector />
       <Panel title="Prometheus remote_write" action={<CopyButton text={prom} label="Copy the configuration" />}>
         <pre className="ox-pre">{prom}</pre>
       </Panel>
@@ -288,7 +280,8 @@ function Tokens({ environments }: { environments: Environment[] }) {
   const [shown, setShown] = useState<string>("");
   const [error, setError] = useState("");
   const revoke = (t: Token) => {
-    if (!confirm(`Revoke ${t.name}? Senders using it are refused within seconds.`)) return;
+    const warning = t.managedBy ? " The Core add-on that uses it stops sending its own data until it is installed again." : "";
+    if (!confirm(`Revoke ${t.name}? Senders using it are refused within seconds.${warning}`)) return;
     api(`/observe/ingest-tokens/${t.id}`, "DELETE")
       .then(() => list.reload())
       .catch((e) => setError(message(e)));
@@ -335,7 +328,9 @@ function Tokens({ environments }: { environments: Environment[] }) {
                   <tr key={t.id}>
                     <th scope="row">
                       {t.name}
-                      <span className="ox-detail">{t.prefix}… · by {t.createdBy}</span>
+                      <span className="ox-detail">
+                        {t.prefix}… · {t.managedBy ? "managed by WeManageIt for a Core add-on" : `by ${t.createdBy}`}
+                      </span>
                     </th>
                     <td>{t.signals.join(", ")}</td>
                     <td>{envName(t.environmentId)}</td>

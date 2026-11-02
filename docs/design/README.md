@@ -28,6 +28,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Search](search.md) | Built (v1.20.0) | [Search](../SEARCH.md) |
 | [Compliance and drift](compliance-drift.md) | Built (v1.20.0) | [Compliance](../COMPLIANCE.md) |
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
+| [Observe collectors and Grafana parity](observe-collectors.md) | C1 built; C2–C8 and G1–G11 planned | [Observability](../OBSERVABILITY.md#collectors) |
 
 ## Approved Graphite evolution
 
@@ -78,6 +79,7 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 - [Search](search.md): the Ctrl+K box, the search page, saved searches and search across logs and history.
 - [Compliance and drift](compliance-drift.md): benchmarks, policies at deploy time, drift, waivers, remediation and reports.
 - [Observability](observability-workspace.md): the Observe area with Explore, alert rules, silences, SLOs, data sources, ingestion and telemetry storage, and Grafana-compatible dashboard panels.
+- [Observe collectors and Grafana parity](observe-collectors.md): Grafana Alloy as a Core-managed collector (the Alloy Gateway, then edge collectors), a gap analysis against Grafana, and the roadmap including Pyroscope.
 
 ## Maintenance
 

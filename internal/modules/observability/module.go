@@ -70,6 +70,13 @@ type Module struct {
 	PushAgentConfig func(ctx context.Context, environmentID string) error
 	SelfMetrics     SelfMetricsFunc
 	Instance        string
+	// Collectors lists installed collector add-ons (the Alloy Gateway);
+	// CoreURL is Core's public address and CoreCA its own authority ("" when
+	// its certificate is publicly trusted), both for collector configuration.
+	Collectors func(ctx context.Context) []CollectorState
+	CoreURL    func(ctx context.Context) string
+	CoreCA     func(ctx context.Context) string
+	gateways   gatewayCache
 
 	Trigram pgstore.TrigramState
 
@@ -337,6 +344,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerDatasources(private)
 	m.registerQuery(private)
 	m.registerIngest(private, public)
+	m.registerCollectors(private, public)
 	m.registerRules(private)
 	m.registerExtras(private)
 	m.registerCompat(private)

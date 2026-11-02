@@ -210,6 +210,11 @@ func main() {
 		}
 	} else {
 		srv.Handler = server.ObservePlain(app, func(p server.Plain) { app.Certificates.Observe(string(p)) })
+		// HTTP/2 without TLS as well, for OTLP over gRPC from senders and
+		// reverse proxies that speak it to Core.
+		srv.Protocols = new(http.Protocols)
+		srv.Protocols.SetHTTP1(true)
+		srv.Protocols.SetUnencryptedHTTP2(true)
 	}
 	for _, s := range extra {
 		go func() {
