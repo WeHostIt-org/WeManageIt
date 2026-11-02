@@ -73,6 +73,7 @@ Opening a Server from **Infrastructure → Servers**, **Environments**, the Infr
 | **Statistics** | Every running container's usage at once (Docker engines; see [Statistics](CONTAINERS.md#statistics)) |
 | **Networking**, **Storage**, **Images** | The [Networks](NETWORKS.md), [Volumes](VOLUMES.md) and [Images](IMAGES.md) pages for this Server |
 | **Host** | This page's engine details, host management and package updates |
+| **Observe** | The Server in [Observe](OBSERVABILITY.md#inventory-and-observe): host CPU and memory with its deploys and executions marked, its stored logs, recent deploys and traces, each with **Open in Explore** |
 
 When the engine cannot be reached, the page says so and does not show its containers as stopped.
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Eye, SquareTerminal } from "lucide-react";
+import { Compass, Eye, SquareTerminal } from "lucide-react";
 import {
   allows,
   api,
@@ -29,6 +29,8 @@ import LogViewer from "../containers/LogViewer";
 import { ContainerStatistics } from "../containers/Statistics";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { ContainerPanels } from "../marketplace/Contributions";
+import { exploreFor } from "../observe/inventory";
+import ObserveTab from "./ObserveTab";
 
 export type ContainerSummary = {
   id: string;
@@ -205,6 +207,7 @@ export default function ContainerWorkspace({
     { id: "statistics", label: "Statistics" },
     { id: "networking", label: "Networking" },
     { id: "storage", label: "Storage" },
+    { id: "observe", label: "Observe" },
   ];
   const active = tabs.some((t) => t.id === tab) ? tab : "overview";
   return (
@@ -475,7 +478,22 @@ export default function ContainerWorkspace({
           </>
         )}
         {active === "logs" && canLogs && cid && (
-          <Panel title="Logs" meta={`${name} on ${environment.name}`}>
+          <Panel
+            title="Logs"
+            meta={`${name} on ${environment.name}`}
+            action={
+              <a
+                className="button ox-explore-link"
+                href={exploreFor(
+                  { environment: environment.id, container: name },
+                  "logs",
+                )}
+              >
+                <Compass size={15} aria-hidden="true" />
+                Open in Explore
+              </a>
+            }
+          >
             <LogViewer title={`${name} Logs`} path={base + "/logs"} />
           </Panel>
         )}
@@ -636,6 +654,19 @@ export default function ContainerWorkspace({
               </table>
             </div>
           </Panel>
+        )}
+        {active === "observe" && (
+          <ObserveTab
+            object={{ environment: environment.id, container: name }}
+            deploys={{
+              environment: environment.id,
+              container: name,
+              ...(summary?.project ? { stack: summary.project } : {}),
+            }}
+            name={name}
+            kind="Container"
+            refreshSeconds={refreshSeconds}
+          />
         )}
       </Tabs>
     </div>

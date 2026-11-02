@@ -596,10 +596,12 @@ func (s eventsSource) Query(ctx context.Context, req sources.Request) ([]model.F
 	var out []model.Frame
 	for _, q := range req.Queries {
 		var t struct {
-			Type string   `json:"type"` // native, alerts, jobs
+			Type string   `json:"type"` // native, alerts, jobs, deploys, incidents
 			Tags []string `json:"tags"`
+			eventFilter
 		}
 		_ = q.Decode(&t)
+		s.resolve(ctx, &t.eventFilter)
 		var rows [][]any
 		switch t.Type {
 		case "", "native":
@@ -608,18 +610,44 @@ func (s eventsSource) Query(ctx context.Context, req sources.Request) ([]model.F
 				return nil, err
 			}
 			for _, a := range list {
+				if t.Environment != "" && a.EnvironmentID != t.Environment {
+					continue
+				}
 				rows = append(rows, []any{a.Time, a.TimeEnd, "", a.Text, strings.Join(a.Tags, ",")})
 			}
-		case "alerts", "jobs", "incidents":
-			path := map[string]string{"alerts": "/api/alerts?limit=500", "jobs": "/api/jobs?limit=500",
-				"incidents": fmt.Sprintf("/api/incidents?from=%d&to=%d&state=all", req.From.UnixMilli(), req.To.UnixMilli())}[t.Type]
-			v, err := inventorySource{s.m, s.r}.get(ctx, path)
-			if err != nil {
-				return nil, err
+		case "alerts", "jobs", "deploys", "incidents":
+			var list []any
+			if t.Type == "jobs" || t.Type == "deploys" {
+				var err error
+				if list, err = s.jobsIn(ctx, req.From, req.To, t.jobResource(t.Type)); err != nil {
+					return nil, err
+				}
+			} else {
+				path := map[string]string{"alerts": "/api/alerts?limit=500",
+					"incidents": fmt.Sprintf("/api/incidents?from=%d&to=%d&state=all", req.From.UnixMilli(), req.To.UnixMilli())}[t.Type]
+				v, err := inventorySource{s.m, s.r}.get(ctx, path)
+				if err != nil {
+					return nil, err
+				}
+				list, _ = v.([]any)
 			}
-			list, _ := v.([]any)
 			for _, it := range list {
 				mm, _ := it.(map[string]any)
+				switch t.Type {
+				case "deploys":
+					kind, _ := mm["kind"].(string)
+					if !deployKind(kind) || !t.jobMatches(mm) {
+						continue
+					}
+				case "jobs":
+					if !t.jobMatches(mm) {
+						continue
+					}
+				case "alerts":
+					if !t.alertMatches(mm) {
+						continue
+					}
+				}
 				start := tsOf(mm, "startedAt", "createdAt", "started_at", "triggeredAt")
 				if start == 0 || start < req.From.UnixMilli() || start > req.To.UnixMilli() {
 					continue
@@ -628,6 +656,9 @@ func (s eventsSource) Query(ctx context.Context, req sources.Request) ([]model.F
 				title, _ := mm["message"].(string)
 				if title == "" {
 					title, _ = mm["title"].(string)
+				}
+				if title == "" {
+					title, _ = mm["label"].(string)
 				}
 				if title == "" {
 					title, _ = mm["kind"].(string)
@@ -660,7 +691,7 @@ func tsOf(m map[string]any, keys ...string) int64 {
 }
 
 func (eventsSource) Metadata(context.Context, sources.MetaRequest) ([]string, error) {
-	return []string{"native", "alerts", "jobs", "incidents"}, nil
+	return []string{"native", "alerts", "jobs", "deploys", "incidents"}, nil
 }
 
 func (eventsSource) Health(context.Context) error { return nil }

@@ -8,7 +8,8 @@ Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the se
 
 - **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
 - **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
-- **Logs**: all services' logs together.
+- **Logs**: all services' logs together, read live from the engine; **Open in Explore** opens the Stack's stored logs.
+- **Observe**: the Stack in [Observe](OBSERVABILITY.md#inventory-and-observe): its containers' CPU and memory with the Stack's deploys marked, its stored logs, **Recent Deploys** and traces, each with **Open in Explore**.
 
 ## Definitions and host files
 

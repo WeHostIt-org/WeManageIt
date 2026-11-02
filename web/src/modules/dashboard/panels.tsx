@@ -343,6 +343,43 @@ export function useObsData(panels: PanelQuery[], input: QueryInput, tick: number
 
 const annotationColour = (c?: string) => c && /^[a-z-]+$/.test(c) ? c : "blue";
 
+// eventsQuery reports whether an annotation query reads the events source
+// (deploys, jobs, alerts) rather than native annotations.
+const eventsQuery = (q: AnnotationQuery) => {
+  const type = (q.target as { type?: unknown } | undefined)?.type;
+  return typeof type === "string" && type !== "" && type !== "native";
+};
+
+export const DEPLOYS = "Deploys";
+
+// withDeploys adds the built-in Deploys annotation, on by default, unless
+// the dashboard already reads deploys. It follows the dashboard's Server,
+// Stack and container variables (by their usual names) when one value is
+// chosen, so a Stack dashboard marks that Stack's deploys.
+export function withDeploys(queries: AnnotationQuery[], vars: Record<string, { values: string[]; all?: boolean }>): AnnotationQuery[] {
+  if (queries.some((q) => q.name === DEPLOYS || (q.target as { type?: unknown } | undefined)?.type === "deploys")) return queries;
+  const one = (...names: string[]) => {
+    for (const n of names) {
+      const v = vars[n];
+      if (v && !v.all && v.values.length === 1 && v.values[0] && !v.values[0].startsWith("$")) return v.values[0];
+    }
+    return undefined;
+  };
+  const environment = one("wmi_environment", "server", "environment");
+  const stack = one("stack", "compose_project");
+  const container = one("container");
+  return [
+    ...queries,
+    {
+      name: DEPLOYS,
+      enable: true,
+      iconColor: "purple",
+      datasource: { uid: "wmi-annotations" },
+      target: { type: "deploys", ...(environment ? { environment } : {}), ...(stack ? { stack } : {}), ...(container ? { container } : {}) },
+    },
+  ];
+}
+
 // useAnnotations runs the dashboard's enabled annotation queries.
 export function useAnnotations(queries: AnnotationQuery[], enabled: Record<string, boolean>, input: QueryInput, tick: number) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -360,7 +397,7 @@ export function useAnnotations(queries: AnnotationQuery[], enabled: Record<strin
       on.map(async (q, i): Promise<Annotation[]> => {
         const uid = dsUID(q.datasource);
         try {
-          if (q.builtIn || !uid || uid === "wmi-annotations" || uid === "-- Grafana --" || uid === "grafana") {
+          if (q.builtIn || !uid || (uid === "wmi-annotations" && !eventsQuery(q)) || uid === "-- Grafana --" || uid === "grafana") {
             const p = new URLSearchParams({ from: String(input.range.from), to: String(input.range.to) });
             if (!q.tags?.length) p.set("dashboard", input.dashboard);
             else p.set("tags", q.tags.join(","));

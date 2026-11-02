@@ -32,6 +32,7 @@
     "test:pipelines": "node tests/pipelines.mjs",
     "test:resources": "node tests/resources.mjs",
     "test:inventory": "node tests/inventory.mjs",
+    "test:inventory-observe": "node tests/inventory-observe.mjs",
     "test:openapi": "node tests/openapi.mjs",
     "test:checkouts": "node tests/checkouts.mjs",
     "test:updates": "node tests/updates.mjs",

@@ -122,7 +122,7 @@ function prettify(body: string): string | null {
 }
 
 export default function LogsPanel(props: PanelProps) {
-  const { frames, options = {}, height, title, timeZone, onShowContext, onOpenTrace } = props;
+  const { frames, options = {}, height, title, timeZone, onShowContext, onOpenTrace, onRelated } = props;
   const [showTime, setShowTime] = useState<boolean>(options.showTime ?? true);
   const [showLabels, setShowLabels] = useState<boolean>(options.showLabels ?? false);
   const [wrap, setWrap] = useState<boolean>(options.wrapLogMessage ?? false);
@@ -272,6 +272,11 @@ export default function LogsPanel(props: PanelProps) {
                     {r.traceId && onOpenTrace && (
                       <button type="button" onClick={() => onOpenTrace(String(r.traceId))}>
                         Open Trace
+                      </button>
+                    )}
+                    {onRelated && r.labels.wmi_environment && (
+                      <button type="button" onClick={() => onRelated(r.labels)}>
+                        Related
                       </button>
                     )}
                   </div>

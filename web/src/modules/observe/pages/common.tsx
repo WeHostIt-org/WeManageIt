@@ -15,6 +15,7 @@ import { message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { LiveNotice } from "../../../components/ui";
 import PanelView from "../panels/PanelView";
+import type { Annotation } from "../panels/types";
 import {
   absolute,
   cellText,
@@ -202,6 +203,8 @@ export function Viz({
   onRange,
   onOpenTrace,
   onSelect,
+  onRelated,
+  annotations,
 }: {
   type: string;
   frames: Frame[];
@@ -216,6 +219,8 @@ export function Viz({
   onRange?: (r: Range) => void;
   onOpenTrace?: (id: string) => void;
   onSelect?: (kind: string, id: string) => void;
+  onRelated?: (labels: Record<string, string>) => void;
+  annotations?: Annotation[];
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const timeRange =
@@ -246,6 +251,8 @@ export function Viz({
           }
           onOpenTrace={onOpenTrace}
           onSelect={onSelect}
+          onRelated={onRelated}
+          annotations={annotations}
         />
       )}
     </div>
