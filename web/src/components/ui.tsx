@@ -9,6 +9,7 @@ import {
   type ReactElement,
 } from "react";
 import { X, ArrowUpRight, Layers3 } from "lucide-react";
+import ErrorBoundary from "./ErrorBoundary";
 export function Brand() {
   return (
     <div className="brand">
@@ -122,7 +123,10 @@ export function Modal({
           <X size={20} />
         </button>
       </div>
-      {children}
+      {/* A dialog that fails to render keeps its title and Close button. */}
+      <ErrorBoundary label={`Dialog "${title}"`} compact>
+        {children}
+      </ErrorBoundary>
     </dialog>
   );
 }
