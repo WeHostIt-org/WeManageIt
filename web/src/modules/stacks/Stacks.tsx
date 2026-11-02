@@ -169,11 +169,8 @@ export default function Stacks({
       .catch(() => setRepositories([]));
   }, []);
   const [moving, setMoving] = useState(false);
-  // pulling holds the services Pull Images opens with (all when empty);
-  // pullFirst makes Deploy pull every image again, so a moved tag such as
-  // latest gets its new image instead of the one already on the Server.
-  const [pulling, setPulling] = useState<string[] | null>(null),
-    [pullFirst, setPullFirst] = useState(true);
+  // pulling holds the services Pull Images opens with (all when empty).
+  const [pulling, setPulling] = useState<string[] | null>(null);
   const [services, setServices] = useState<Service[]>([]),
     [health, setHealth] = useState("unknown"),
     [serviceError, setServiceError] = useState(""),
@@ -410,7 +407,6 @@ export default function Stacks({
           {
             version,
             services: serviceTarget ? [serviceTarget] : [],
-            ...(action === "deploy" && pullFirst ? { pull: true } : {}),
           },
         );
         setOutput("Execution queued. Progress is available in Executions.");
@@ -1121,18 +1117,12 @@ export default function Stacks({
                     : "This changes the state of the existing services in this project."}
           </p>
           {confirm === "deploy" && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={pullFirst}
-                onChange={(e) => setPullFirst(e.target.checked)}
-              />
-              <span>
-                Pull latest images first. Without it, only missing images are
-                pulled, so a tag such as latest keeps the image already on the
-                Server.
-              </span>
-            </label>
+            <p className="muted">
+              Core first asks each image's registry for its latest version and
+              pulls the images that have a newer one. Images that are already
+              the latest, pinned by digest or whose registry cannot be reached
+              are used as they are on the Server.
+            </p>
           )}
           {confirm !== "forget" && confirm !== "start" && !serviceTarget && (
             <ImpactGate

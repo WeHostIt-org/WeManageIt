@@ -151,6 +151,10 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 // Server now runs, so a service recreated on a pulled image no longer shows
 // an update.
 func (m *Module) deploy(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	m.freshen(ctx, raw, out)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	err := m.execute(ctx, raw, out)
 	if err != nil || m.RefreshUpdates == nil {
 		return err

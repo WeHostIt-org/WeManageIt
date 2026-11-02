@@ -281,10 +281,12 @@ try {
     "compose.deploy",
   );
 
-  // Deploy pulls latest images first unless unticked.
+  // Deploy explains that it checks registries and pulls newer images.
   await page.getByRole("button", { name: "Deploy", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: /Run Compose deploy/ });
-  await expect(confirm.getByLabel(/Pull latest images first/)).toBeChecked();
+  await expect(
+    confirm.getByText(/asks each image's registry for its latest version/),
+  ).toBeVisible();
   if (shots)
     await page.screenshot({ path: path.join(shots, "deploy-pull.png") });
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -306,7 +308,7 @@ try {
   assert.ok(audit.includes("stack.pull"), "pull audited");
   assert.deepEqual(errors, []);
   console.log(
-    "Pull Images browser checks passed: per-service and whole-Stack choice, queued compose.pull, live per-image progress, before/after digests, Recreate of changed services only, Deploy pulls latest images by default, mobile.",
+    "Pull Images browser checks passed: per-service and whole-Stack choice, queued compose.pull, live per-image progress, before/after digests, Recreate of changed services only, Deploy explains its registry check, mobile.",
   );
 } catch (error) {
   console.error("Browser page errors:", errors);

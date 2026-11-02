@@ -46,6 +46,9 @@ type Module struct {
 	// pull (online, asking registries) or a deploy (from the digests the
 	// last check found).
 	RefreshUpdates func(ctx context.Context, environmentID string, online bool) error
+	// RemoteDigest returns the digest a registry serves for an image tag;
+	// deploys pull the services whose cached image is older.
+	RemoteDigest func(ctx context.Context, environmentID, image string) (string, error)
 	// snapshot replaces reading the engine's images in tests.
 	snapshot func(ctx context.Context, environmentID, project string) (imageSnapshot, error)
 }

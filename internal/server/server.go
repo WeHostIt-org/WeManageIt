@@ -325,7 +325,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	live := platform.NewRegistry()
 	live.Permits = a.LivePermits
 	terminalModule.Live, kubernetesModule.Live, agentModule.Live = live, live, live
-	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
+	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig, RemoteDigest: registryModule.RemoteDigest}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
 		stackModule.ProjectsDir = filepath.Join(dir, "projects")
