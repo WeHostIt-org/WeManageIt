@@ -997,6 +997,18 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)
+	case agentprotocol.Fail2banStatusTask, agentprotocol.Fail2banActionTask:
+		var result any
+		if task.Kind == agentprotocol.Fail2banStatusTask {
+			result = c.fail2banStatus(ctx)
+		} else {
+			result = c.fail2banAction(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "facts", "compliance-tool":
 		var result any
 		if task.Kind == "facts" {

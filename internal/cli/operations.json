@@ -4599,6 +4599,160 @@
     "Status": 200
   },
   {
+    "Name": "readServerSFail2ban",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fail2ban",
+    "Title": "Read a Server's Fail2ban",
+    "Note": "Jails, banned addresses (at most 10,000; more is set beyond), bans per hour over 7 days and the latest Ban and Unban requests, as last read through the agent (every 5 minutes while host management is on). state is unknown before the first read, then ok, not_installed, not_running, unavailable or error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listServerSFail2banHistory",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fail2ban/events",
+    "Title": "List a Server's Fail2ban history",
+    "Note": "Newest first: bans and expiries Fail2ban made, and bans and unbans made from WeManageIt (source wemanageit, with who). limit (default 200, at most 1,000), before (an event id) pages; q filters to one address or jail. Kept 30 days by default.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFail2banNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fail2ban/refresh",
+    "Title": "Read a Server's Fail2ban now",
+    "Note": "Runs read-only fail2ban-client commands through the agent and keeps the result. Needs host management on and the agent's -host-root, or Fail2ban in a container.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressWithFail2ban",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fail2ban/ban",
+    "Title": "Ban an address with Fail2ban",
+    "Note": "Bans one IPv4 or IPv6 address in jail, as a request that runs in the background and records each step (see Fail2ban requests). Addresses on the Never Ban list, WeManageIt's own and the caller's are refused. Waits for an approval when the Fail2ban approval policy asks (state approval). Audited.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressWithFail2ban",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fail2ban/unban",
+    "Title": "Unban an address with Fail2ban",
+    "Note": "Lifts the address's ban in jail, or in every jail of the Server without one, as a request that runs in the background. Waits for an approval when the policy asks. Audited.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readFleetSFail2ban",
+    "Method": "GET",
+    "Path": "/api/fail2ban",
+    "Title": "Read the fleet's Fail2ban",
+    "Note": "Servers whose Fail2ban was read (only those the caller may read), with banned addresses, bans in 24 hours, the busiest jail's bans in 15 minutes and whether that is a spike, and bans per hour over 7 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banFleet",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAddressesFail2banBansAcrossFleet",
+    "Method": "GET",
+    "Path": "/api/fail2ban/addresses",
+    "Title": "List addresses Fail2ban bans across the fleet",
+    "Note": "Each address with the Servers and jails banning it, most widely banned first, at most 1,000. q narrows to an address or range.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banAddress[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFail2banBanAndUnbanRequests",
+    "Method": "GET",
+    "Path": "/api/fail2ban/requests",
+    "Title": "List Fail2ban Ban and Unban requests",
+    "Note": "Newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressOnSeveralServers",
+    "Method": "POST",
+    "Path": "/api/fail2ban/ban",
+    "Title": "Ban an address on several Servers",
+    "Note": "Ban Everywhere: bans the address in jail on each of servers that has it and the caller may run things on. Several Servers need a recent sign-in unless the settings turn that off. Same protection, approvals and audit as on one Server.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressOnSeveralServers",
+    "Method": "POST",
+    "Path": "/api/fail2ban/unban",
+    "Title": "Unban an address on several Servers",
+    "Note": "Unban Everywhere: lifts the address's bans on servers, or on every Server banning it without servers, optionally in one jail.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "readFail2banSettings",
+    "Method": "GET",
+    "Path": "/api/fail2ban/settings",
+    "Title": "Read the Fail2ban settings",
+    "Note": "History and count retention, ban spike thresholds, the Never Ban list and the approval policy.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Fail2banSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFail2banSettings",
+    "Method": "PUT",
+    "Path": "/api/fail2ban/settings",
+    "Title": "Save the Fail2ban settings",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "Fail2banSettings",
+    "Output": "Fail2banSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listPackageUpdatePlans",
     "Method": "GET",
     "Path": "/api/environments/{id}/host/update-plans",

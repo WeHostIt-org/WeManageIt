@@ -36,6 +36,7 @@ import Images from "../containers/Images";
 import Hosts from "../hosts/Hosts";
 import ObserveTab from "./ObserveTab";
 import SoftwareTab from "../software/SoftwareTab";
+import { ServerFail2ban } from "../fail2ban/Fail2ban";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -231,6 +232,7 @@ export default function ServerWorkspace({
     { id: "software", label: "Software" },
     { id: "host", label: "Host" },
     { id: "observe", label: "Observe" },
+    ...(agent ? [{ id: "fail2ban", label: "Fail2ban" }] : []),
   ];
   return (
     <div className="workspace-page">
@@ -634,6 +636,9 @@ export default function ServerWorkspace({
             kind="Server"
             refreshSeconds={refreshSeconds}
           />
+        )}
+        {tab === "fail2ban" && agent && (
+          <ServerFail2ban environment={environment} user={user} />
         )}
       </Tabs>
     </div>

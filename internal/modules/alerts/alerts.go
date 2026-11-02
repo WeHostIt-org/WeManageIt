@@ -98,11 +98,15 @@ const (
 	// SecretBackend is the OpenBao add-on sealed or unreachable for five
 	// minutes (critical), open until it is unsealed again.
 	SecretBackend = "secret_backend"
-	Test          = "test"
+	// Fail2ban is a ban spike in a Server's Fail2ban jail, a protected
+	// address banned (critical) or Fail2ban no longer answering, each open
+	// until it clears (details jail, bans, baseline).
+	Fail2ban = "fail2ban"
+	Test     = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

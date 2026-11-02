@@ -105,6 +105,7 @@ export const alertTypes: [string, string][] = [
   ["observability_datasource", "Observe data source failing"],
   ["observability_report", "Scheduled dashboard report"],
   ["secret_backend", "OpenBao sealed or unreachable"],
+  ["fail2ban", "Fail2ban ban spike or stopped"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

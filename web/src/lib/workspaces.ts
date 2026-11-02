@@ -77,6 +77,7 @@ export const pageAreas = {
   Vulnerabilities: "Security & access",
   Software: "Security & access",
   Compliance: "Security & access",
+  Fail2ban: "Security & access",
   "Identity & access": "Security & access",
   Marketplace: "Integrations",
   // An installed plugin's page: #plugin/<id>/<tab>.
@@ -247,6 +248,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
   Software: ["sbom", "packages", "inventory", "cyclonedx", "spdx"],
+  Fail2ban: ["bans", "jails", "banned", "ip", "intrusion"],
   Marketplace: ["plugins", "extensions"],
   API: ["tokens", "openapi", "keys"],
   Registries: ["docker registry", "images"],

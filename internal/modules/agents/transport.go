@@ -466,11 +466,11 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 
 // readOnlyTask reports whether a task only reads from the server, which a
 // server waiting for approval may still answer: Docker and Kubernetes
-// reads, usage samples, host information and package checks. Nothing
-// carrying credentials or changing the server qualifies.
+// reads, usage samples, host information, package checks and Fail2ban
+// status. Nothing carrying credentials or changing the server qualifies.
 func readOnlyTask(t agentprotocol.Task) bool {
 	switch t.Kind {
-	case "stats", "host", "os-check":
+	case "stats", "host", "os-check", agentprotocol.Fail2banStatusTask:
 		return true
 	case "docker", "kubernetes":
 		return (t.Method == http.MethodGet || t.Method == http.MethodHead) && !t.Artifact && len(t.Body) == 0 && t.Header.Get("X-Registry-Auth") == ""
