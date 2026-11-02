@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PackagePlans } from "./PackagePlans";
+import { ServerTeleport } from "../teleport/ServerTeleport";
 import {
   ArrowUp,
   Download,
@@ -272,6 +273,7 @@ export default function Hosts({
               {admin && details.management.enabled && selected && (
                 <PackageUpdates environment={selected} />
               )}
+              {admin && selected && <ServerTeleport serverId={selected} />}
               <div className="host-columns">
                 <section className="panel">
                   <div className="panel-heading">

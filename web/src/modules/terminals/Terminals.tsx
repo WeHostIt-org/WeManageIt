@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { Plus, RotateCcw, Settings2, SquareTerminal, X } from "lucide-react";
 import {
   api,
@@ -16,6 +23,12 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import type { ConnectionState } from "./TerminalView";
+import { useLive } from "../../lib/live";
+import {
+  connectAsAllows,
+  type TeleportLogins,
+  type TeleportServerAccess,
+} from "../teleport/types";
 
 const TerminalView = lazy(() => import("./TerminalView"));
 
@@ -27,6 +40,9 @@ type Session = {
   target: "server" | "container";
   container?: string;
   shell: string;
+  via?: "teleport";
+  login?: string;
+  as?: "user" | "wemanageit";
   owner: string;
   state: "starting" | "running" | "exited";
   exitCode: number | null;
@@ -146,7 +162,11 @@ export default function Terminals({
             >
               <strong>{s.name}</strong>
               <small>
-                {s.target === "server" ? "Server" : "Container " + s.container}{" "}
+                {s.via === "teleport"
+                  ? "Teleport " + s.login
+                  : s.target === "server"
+                    ? "Server"
+                    : "Container " + s.container}{" "}
                 · {s.environment}
               </small>
               <small>
@@ -178,10 +198,13 @@ export default function Terminals({
               <div>
                 <strong>{current.name}</strong>
                 <small>
-                  {current.target === "server"
-                    ? "Host shell"
-                    : "Container " + current.container}{" "}
-                  · {current.environment} · {current.shell}
+                  {current.via === "teleport"
+                    ? `Teleport · ${current.login}${current.as === "wemanageit" ? " as WeManageIt" : ""}`
+                    : current.target === "server"
+                      ? "Host shell"
+                      : "Container " + current.container}{" "}
+                  · {current.environment}
+                  {current.via !== "teleport" && " · " + current.shell}
                 </small>
               </div>
               <span className="terminal-status" role="status">
@@ -281,7 +304,14 @@ function NewTerminal({
   onOpen: (body: TerminalRequest & { shell?: string }) => Promise<void>;
 }) {
   const [environmentId, setEnvironmentId] = useState(environments[0]?.id || ""),
-    [target, setTarget] = useState<"server" | "container">("container"),
+    [target, setTarget] = useState<"server" | "container" | "teleport">(
+      "container",
+    ),
+    [teleport, setTeleport] = useState<TeleportServerAccess | null>(null),
+    [as, setAs] = useState<"user" | "wemanageit">("user"),
+    [logins, setLogins] = useState<TeleportLogins | null>(null),
+    [loginError, setLoginError] = useState(""),
+    [login, setLogin] = useState(""),
     [container, setContainer] = useState(""),
     [name, setName] = useState(""),
     [shell, setShell] = useState(""),
@@ -296,10 +326,66 @@ function NewTerminal({
       .then((list) => setContainers(list.filter((c) => c.State === "running")))
       .catch(() => undefined);
   }, [environmentId]);
+  // Teleport Terminals: the connections that reach this Server, and the
+  // logins Teleport allows the chosen identity there.
+  const loadTeleport = useCallback(async () => {
+    if (!environmentId) return setTeleport(null);
+    try {
+      setTeleport(
+        await api<TeleportServerAccess>(
+          "/servers/" + environmentId + "/teleport",
+        ),
+      );
+    } catch {
+      setTeleport(null);
+    }
+  }, [environmentId]);
+  useEffect(() => {
+    void loadTeleport();
+  }, [loadTeleport]);
+  useLive(
+    environmentId
+      ? [
+          "api:/servers/" + environmentId + "/teleport",
+          "api:/teleport/connections",
+        ]
+      : [],
+    loadTeleport,
+  );
+  const option = teleport?.terminals[0];
+  useEffect(() => {
+    if (option && !connectAsAllows(option.connectAs, as))
+      setAs(option.connectAs === "wemanageit" ? "wemanageit" : "user");
+  }, [option, as]);
+  useEffect(() => {
+    setLogins(null);
+    setLoginError("");
+    if (target !== "teleport" || !option) return;
+    let live = true;
+    api<TeleportLogins>(
+      "/servers/" + environmentId + "/teleport/logins?as=" + as,
+    )
+      .then((l) => {
+        if (!live) return;
+        setLogins(l);
+        setLogin((cur) => (l.logins.includes(cur) ? cur : l.logins[0] || ""));
+      })
+      .catch((e) => live && setLoginError(message(e)));
+    return () => {
+      live = false;
+    };
+  }, [target, option, environmentId, as]);
+  useEffect(() => {
+    if (target === "teleport" && !option) setTarget("container");
+  }, [target, option]);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    await onOpen({ environmentId, target, container, name, shell });
+    await onOpen(
+      target === "teleport"
+        ? { environmentId, target: "server", via: "teleport", login, as, name }
+        : { environmentId, target, container, name, shell },
+    );
     setBusy(false);
   }
   return (
@@ -337,8 +423,17 @@ function NewTerminal({
             />
             On the Server
           </label>
+          <label>
+            <input
+              type="radio"
+              checked={target === "teleport"}
+              disabled={!option}
+              onChange={() => setTarget("teleport")}
+            />
+            On the Server, Through Teleport
+          </label>
         </fieldset>
-        {!agent && (
+        {!agent && target !== "teleport" && (
           <p className="muted">
             Server shells need an agent-managed Server started with{" "}
             <code>-terminal</code>.
@@ -363,6 +458,51 @@ function NewTerminal({
             </select>
           </Field>
         )}
+        {target === "teleport" && option && (
+          <>
+            {option.connectAs === "both" && (
+              <Field
+                label="Connect as"
+                hint="As yourself, Teleport's roles and recordings name you."
+              >
+                <select
+                  value={as}
+                  onChange={(e) =>
+                    setAs(e.target.value as "user" | "wemanageit")
+                  }
+                >
+                  <option value="user">As the Signed-In User</option>
+                  <option value="wemanageit">As WeManageIt</option>
+                </select>
+              </Field>
+            )}
+            <Field
+              label="Login"
+              hint={
+                logins
+                  ? `Logins Teleport ${option.name} allows ${logins.user} on ${logins.node}.`
+                  : "Asking Teleport…"
+              }
+            >
+              <select
+                value={login}
+                required
+                disabled={!logins?.logins.length}
+                onChange={(e) => setLogin(e.target.value)}
+              >
+                {logins?.logins.length === 0 && (
+                  <option value="">No logins allowed</option>
+                )}
+                {logins?.logins.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {loginError && <ErrorBox error={loginError} />}
+          </>
+        )}
         <Field
           label="Name"
           hint="Optional; defaults to the Server or container."
@@ -380,13 +520,22 @@ function NewTerminal({
             (settings?.defaultShell || "bash when available, otherwise sh")
           }
         >
-          <input value={shell} onChange={(e) => setShell(e.target.value)} />
+          <input
+            value={shell}
+            disabled={target === "teleport"}
+            onChange={(e) => setShell(e.target.value)}
+          />
         </Field>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || !environmentId}>
+          <button
+            className="primary"
+            disabled={
+              busy || !environmentId || (target === "teleport" && !login)
+            }
+          >
             <SquareTerminal size={16} />
             Open Terminal
           </button>

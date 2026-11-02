@@ -458,7 +458,7 @@ class Operations:
     def set_security_restrictions(self, id: str, body: Any) -> Any:
         """Set security restrictions.
 
-        Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
+        Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands; denyHostShells refuses only the agent's own Server shells (so Teleport terminals stay allowed) and denyTeleport refuses Server terminals through Teleport. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
 
         ``PUT /api/environments/{id}/security`` · requires administrator.
         Body schema: ``EnvironmentSecurity`` in the OpenAPI contract.
@@ -7103,12 +7103,142 @@ class Operations:
     def open_terminal(self, body: Any) -> Any:
         """Open a terminal.
 
-        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.
+        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403). At most 32 open terminals, 8 per environment.
 
         ``POST /api/terminals`` · requires administrator.
         Body schema: ``TerminalInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/terminals", None, body)
+
+    def list_teleport_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Teleport connections.
+
+        Connected Teleport clusters, disconnected ones included, with state (connected, unreachable, identity-expiring, checking or disconnected), the cluster and version, the identity's user and expiry, checks (per Use For switch, empty when the identity's role allows it), node counts, answers not yet applied in Teleport and the newest audit event read. Never the identity file.
+
+        ``GET /api/teleport/connections`` · requires administrator.
+        """
+        return self.call("GET", "/api/teleport/connections", query, None)
+
+    def connect_teleport_cluster(self, body: Any) -> Any:
+        """Connect a Teleport cluster.
+
+        proxyAddress is the web proxy (host:port). identityMode tbot reads identityPath (tbot's identity output, read again as tbot renews it); file stores the uploaded identity (sealed, never shown again). Core connects first: a Use For switch is refused (409) while Core cannot reach the cluster or the identity's role does not allow it. Needs a recent sign-in (step-up). Audited (teleport.connection.create, without the identity).
+
+        ``POST /api/teleport/connections`` · requires administrator.
+        Body schema: ``TeleportConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/teleport/connections", None, body)
+
+    def read_teleport_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Teleport connection.
+
+        As in the list.
+
+        ``GET /api/teleport/connections/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/teleport/connections/{id}", {"id": id}), query, None)
+
+    def change_teleport_connection(self, id: str, body: Any) -> Any:
+        """Change a Teleport connection.
+
+        As creating; an empty identity keeps the stored one. Needs a recent sign-in (step-up). Audited (teleport.connection.update).
+
+        ``PUT /api/teleport/connections/{id}`` · requires administrator.
+        Body schema: ``TeleportConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/teleport/connections/{id}", {"id": id}), None, body)
+
+    def disconnect_or_reconnect_teleport_connection(self, id: str, action: str) -> Any:
+        """Disconnect or reconnect a Teleport connection.
+
+        action disconnect stops all syncing and Teleport Terminals through it; its nodes, mappings, sessions and history are kept. reconnect starts again. Needs a recent sign-in (step-up). Audited.
+
+        ``POST /api/teleport/connections/{id}/{action}`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/teleport/connections/{id}/{action}", {"id": id, "action": action}), None, None)
+
+    def list_teleport_cluster_s_nodes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Teleport cluster's nodes.
+
+        Each node with the Server it is matched to and how: label (wemanageit/server = the Server's ID or name), hostname, address, manual, ambiguous (candidates Servers fit) or none. goneAt is set for nodes no longer listed.
+
+        ``GET /api/teleport/connections/{id}/nodes`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/teleport/connections/{id}/nodes", {"id": id}), query, None)
+
+    def map_teleport_node_to_server(self, id: str, node: str, body: Any) -> Any:
+        """Map a Teleport node to a Server.
+
+        A manual mapping, kept over automatic matching; an empty serverId keeps the node matched to no Server. Audited (teleport.node.map).
+
+        ``PUT /api/teleport/connections/{id}/nodes/{node}`` · requires administrator.
+        Body schema: ``TeleportNodeMapping`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/teleport/connections/{id}/nodes/{node}", {"id": id, "node": node}), None, body)
+
+    def match_teleport_node_automatically_again(self, id: str, node: str) -> Any:
+        """Match a Teleport node automatically again.
+
+        Drops the manual mapping; the next sync matches the node again. Audited (teleport.node.unmap).
+
+        ``DELETE /api/teleport/connections/{id}/nodes/{node}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/teleport/connections/{id}/nodes/{node}", {"id": id, "node": node}), None, None)
+
+    def list_approval_rules_for_teleport_access_requests(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List approval rules for Teleport access requests.
+
+        In order: the first rule whose match (a glob over the requested roles and resources, such as prod-* or node/db-*) fits names the groups that approve.
+
+        ``GET /api/teleport/connections/{id}/rules`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/teleport/connections/{id}/rules", {"id": id}), query, None)
+
+    def replace_approval_rules_for_teleport_access_requests(self, id: str, body: Any) -> Any:
+        """Replace approval rules for Teleport access requests.
+
+        Groups must exist in the connection's approval workspace. Requests no rule fits are approved by the connection's default approvers, or administrators. Needs a recent sign-in (step-up). Audited (teleport.rules.update).
+
+        ``PUT /api/teleport/connections/{id}/rules`` · requires administrator.
+        Body schema: ``TeleportRules`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/teleport/connections/{id}/rules", {"id": id}), None, body)
+
+    def read_teleport_setup_snippets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Teleport setup snippets.
+
+        The wemanageit role, the bot command, a tbot configuration and how to run tbot next to Core (Compose, systemd, Helm). proxy fills in the proxy address.
+
+        ``GET /api/teleport/setup`` · requires administrator.
+        """
+        return self.call("GET", "/api/teleport/setup", query, None)
+
+    def read_teleport_access_request_s_approval_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Teleport access request's Approval status.
+
+        For an Approval of kind teleport you can see: the request's state in Teleport, and whether the answer given in WeManageIt is applied (applyState pending while Teleport cannot be reached, then applied, failed or conflict), with a link to the request in Teleport.
+
+        ``GET /api/teleport/approvals/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/teleport/approvals/{id}", {"id": id}), query, None)
+
+    def read_server_s_teleport_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's Teleport access.
+
+        The Teleport nodes matched to the Server, its 20 latest Teleport sessions with links to their recordings in Teleport, and the connections a Teleport Terminal can open through.
+
+        ``GET /api/servers/{id}/teleport`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/servers/{id}/teleport", {"id": id}), query, None)
+
+    def list_logins_teleport_allows_you_on_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the logins Teleport allows you on a Server.
+
+        Core asks Teleport for a 5-minute certificate for you (as user, the default, by impersonation) or for its own identity (as wemanageit, limited to the connection's service logins) and lists the logins in it. 409 with the reason when Teleport is unreachable, you have no Teleport user, or Teleport refuses.
+
+        ``GET /api/servers/{id}/teleport/logins`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/servers/{id}/teleport/logins", {"id": id}), query, None)
 
     def read_terminal_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read terminal settings.

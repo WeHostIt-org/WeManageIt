@@ -50,7 +50,15 @@ type Info struct {
 	Target        string `json:"target"`
 	Container     string `json:"container,omitempty"`
 	Shell         string `json:"shell"`
-	Owner         string `json:"owner"`
+	// Via is "teleport" for a Server terminal through Teleport's proxy,
+	// as Login (the Unix login), connecting As user or wemanageit.
+	Via   string `json:"via,omitempty"`
+	Login string `json:"login,omitempty"`
+	As    string `json:"as,omitempty"`
+	// TeleportSession is Teleport's session ID once its audit log names
+	// it, for the recording in Teleport.
+	TeleportSession string `json:"teleportSession,omitempty"`
+	Owner           string `json:"owner"`
 	// OwnerID is the owner's user ID, which permissions compare (a
 	// username can be renamed and reused).
 	OwnerID      string    `json:"ownerId"`
@@ -67,8 +75,13 @@ type Input struct {
 	Target        string `json:"target"`
 	Container     string `json:"container"`
 	Shell         string `json:"shell"`
-	Cols          int    `json:"cols"`
-	Rows          int    `json:"rows"`
+	// Via "teleport" opens a Server terminal through Teleport as Login,
+	// connecting As the signed-in user (default) or wemanageit.
+	Via   string `json:"via"`
+	Login string `json:"login"`
+	As    string `json:"as"`
+	Cols  int    `json:"cols"`
+	Rows  int    `json:"rows"`
 }
 
 type Command struct {
@@ -92,10 +105,21 @@ type Module struct {
 	Direct func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error)
 	// Live holds sessions and attached sockets so they close when the
 	// access that opened them goes; nil uses platform.Live.
-	Live     *platform.Registry
+	Live *platform.Registry
+	// Teleport opens Server terminals through Teleport (teleport module);
+	// nil without it.
+	Teleport TeleportTerminals
 	mu       sync.Mutex
 	sessions map[string]*session
 	attached int
+}
+
+// TeleportTerminals opens Server terminals through a Teleport cluster's
+// proxy (teleport.Module).
+type TeleportTerminals interface {
+	Open(ctx context.Context, user platform.User, envID, login, as, terminalID string, cols, rows int) (terminal.Session, error)
+	// Session is the Teleport session ID of a terminal it opened, or "".
+	Session(terminalID string) string
 }
 
 type session struct {
@@ -118,7 +142,7 @@ func (m *Module) live() *platform.Registry {
 
 // stillAllowed is a live terminal's own check: its kind of terminal is
 // still enabled and its server still allows terminals (DenyTerminals).
-func (m *Module) stillAllowed(envID, target string) func(ctx context.Context) error {
+func (m *Module) stillAllowed(envID, target, via string) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if s, err := m.settings(ctx); err == nil && (target == "server" && !s.ServerEnabled || target == "container" && !s.ContainerEnabled) {
 			return errors.New("Administrators have disabled " + target + " terminals")
@@ -126,6 +150,9 @@ func (m *Module) stillAllowed(envID, target string) func(ctx context.Context) er
 		env, _, err := m.Environments.Get(ctx, envID)
 		if err != nil {
 			return errors.New("The server is no longer available")
+		}
+		if target == "server" {
+			return env.Security.CheckServerTerminal(env.Name, via)
 		}
 		return env.Security.CheckTerminal(env.Name)
 	}
@@ -251,7 +278,7 @@ func (m *Module) snapshot() []Info {
 	out := make([]Info, 0, len(list))
 	for _, s := range list {
 		s.mu.Lock()
-		out = append(out, s.info)
+		out = append(out, m.withSession(s.info))
 		s.mu.Unlock()
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
@@ -303,9 +330,17 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	info := s.info
+	info := m.withSession(s.info)
 	s.mu.Unlock()
 	platform.JSON(w, 200, info)
+}
+
+// withSession adds a Teleport terminal's Teleport session ID.
+func (m *Module) withSession(i Info) Info {
+	if i.Via == "teleport" && i.TeleportSession == "" && m.Teleport != nil {
+		i.TeleportSession = m.Teleport.Session(i.ID)
+	}
+	return i
 }
 
 func (m *Module) create(w http.ResponseWriter, r *http.Request) {
@@ -327,6 +362,18 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	case len([]rune(in.Name)) > 80 || !validShell(in.Shell):
 		platform.Error(w, 400, "Use a name of up to 80 characters and a shell path without arguments")
 		return
+	case in.Via != "" && in.Via != "teleport":
+		platform.Error(w, 400, "Open a Server terminal through its agent or via teleport")
+		return
+	case in.Via == "teleport" && (in.Target != "server" || m.Teleport == nil):
+		platform.Error(w, 400, "Teleport terminals need a Server terminal and a Teleport connection with Terminals on")
+		return
+	case in.Via == "teleport" && (in.Login == "" || in.As != "" && in.As != "user" && in.As != "wemanageit"):
+		platform.Error(w, 400, "Choose a login, and connect as user or wemanageit")
+		return
+	}
+	if in.Via == "teleport" && in.As == "" {
+		in.As = "user"
 	}
 	settings, err := m.settings(r.Context())
 	if err != nil {
@@ -342,12 +389,16 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Environment not found")
 		return
 	}
-	if err := env.Security.CheckTerminal(env.Name); err != nil {
-		platform.Error(w, 403, err.Error())
+	check := env.Security.CheckTerminal(env.Name)
+	if in.Target == "server" {
+		check = env.Security.CheckServerTerminal(env.Name, in.Via)
+	}
+	if check != nil {
+		platform.Error(w, 403, check.Error())
 		return
 	}
 	agentID, agent := strings.CutPrefix(env.Endpoint, "agent://")
-	if in.Target == "server" && !agent {
+	if in.Target == "server" && !agent && in.Via == "" {
 		platform.Error(w, 400, "Server terminals need an agent-managed server; direct engine connections only support container terminals")
 		return
 	}
@@ -392,7 +443,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	u := platform.CurrentUser(r)
-	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -401,7 +452,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	var backend terminal.Session
-	if agent {
+	if in.Via == "teleport" {
+		backend, err = m.Teleport.Open(ctx, u, env.ID, in.Login, in.As, s.info.ID, spec.Cols, spec.Rows)
+	} else if agent {
 		if m.Agent == nil {
 			err = errors.New("Agent terminals are unavailable")
 		} else {
@@ -431,11 +484,11 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	// server starts denying terminals, or its agent is revoked.
 	id := s.info.ID
 	server := ""
-	if agent {
+	if agent && in.Via == "" {
 		server = env.ID
 	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env.ID, in.Target),
+		Check: m.stillAllowed(env.ID, in.Target, in.Via),
 		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
 	s.mu.Lock()
 	s.backend = backend

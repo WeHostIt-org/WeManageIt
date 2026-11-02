@@ -21,6 +21,7 @@ import { HTTPS } from "./HTTPS";
 import { AgentTrust } from "./AgentTrust";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
 import { pageHash } from "../../lib/workspaces";
 export default function Settings({
@@ -339,6 +340,7 @@ export default function Settings({
         {admin && <MailServer />}
         {admin && <Versions />}
         {admin && <OpenTelemetry />}
+        {admin && <TeleportSettings />}
         {admin && <Metrics />}
         {admin && <InstanceWorkspaces />}
         {admin && <InstanceConfig />}

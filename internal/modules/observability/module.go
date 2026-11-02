@@ -363,6 +363,16 @@ func (m *Module) Stats() map[string]int64 {
 
 var _ = model.MetricName
 
+// WriteOn stores telemetry Core learned about a Server from elsewhere,
+// such as Teleport's audit log (source "teleport:<connection>"), labelled
+// with that Server (environment, or "" for instance level).
+func (m *Module) WriteOn(ctx context.Context, source, environment string, b ingest.Batch) error {
+	if !m.Current().Enabled {
+		return nil
+	}
+	return m.write(ctx, ingest.Sender{Source: source, Environment: environment}, b)
+}
+
 // WriteFor stores telemetry written on behalf of a source that is not an
 // agent, such as a plugin (source "plugin:<id>"), in a workspace's tenant
 // when tenant is set.

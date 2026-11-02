@@ -644,7 +644,7 @@
     "Method": "PUT",
     "Path": "/api/environments/{id}/security",
     "Title": "Set security restrictions",
-    "Note": "Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.",
+    "Note": "Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands; denyHostShells refuses only the agent's own Server shells (so Teleport terminals stay allowed) and denyTeleport refuses Server terminals through Teleport. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.",
     "Access": "admin",
     "Input": "EnvironmentSecurity",
     "Output": "EnvironmentSecurity",
@@ -10323,12 +10323,205 @@
     "Method": "POST",
     "Path": "/api/terminals",
     "Title": "Open a terminal",
-    "Note": "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.",
+    "Note": "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403). At most 32 open terminals, 8 per environment.",
     "Access": "admin",
     "Input": "TerminalInput",
     "Output": "TerminalSession",
     "Params": [],
     "Status": 201
+  },
+  {
+    "Name": "listTeleportConnections",
+    "Method": "GET",
+    "Path": "/api/teleport/connections",
+    "Title": "List Teleport connections",
+    "Note": "Connected Teleport clusters, disconnected ones included, with state (connected, unreachable, identity-expiring, checking or disconnected), the cluster and version, the identity's user and expiry, checks (per Use For switch, empty when the identity's role allows it), node counts, answers not yet applied in Teleport and the newest audit event read. Never the identity file.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectTeleportCluster",
+    "Method": "POST",
+    "Path": "/api/teleport/connections",
+    "Title": "Connect a Teleport cluster",
+    "Note": "proxyAddress is the web proxy (host:port). identityMode tbot reads identityPath (tbot's identity output, read again as tbot renews it); file stores the uploaded identity (sealed, never shown again). Core connects first: a Use For switch is refused (409) while Core cannot reach the cluster or the identity's role does not allow it. Needs a recent sign-in (step-up). Audited (teleport.connection.create, without the identity).",
+    "Access": "admin",
+    "Input": "TeleportConnectionInput",
+    "Output": "TeleportConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readTeleportConnection",
+    "Method": "GET",
+    "Path": "/api/teleport/connections/{id}",
+    "Title": "Read a Teleport connection",
+    "Note": "As in the list.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeTeleportConnection",
+    "Method": "PUT",
+    "Path": "/api/teleport/connections/{id}",
+    "Title": "Change a Teleport connection",
+    "Note": "As creating; an empty identity keeps the stored one. Needs a recent sign-in (step-up). Audited (teleport.connection.update).",
+    "Access": "admin",
+    "Input": "TeleportConnectionInput",
+    "Output": "TeleportConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectOrReconnectTeleportConnection",
+    "Method": "POST",
+    "Path": "/api/teleport/connections/{id}/{action}",
+    "Title": "Disconnect or reconnect a Teleport connection",
+    "Note": "action disconnect stops all syncing and Teleport Terminals through it; its nodes, mappings, sessions and history are kept. reconnect starts again. Needs a recent sign-in (step-up). Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportConnection",
+    "Params": [
+      "id",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTeleportClusterSNodes",
+    "Method": "GET",
+    "Path": "/api/teleport/connections/{id}/nodes",
+    "Title": "List a Teleport cluster's nodes",
+    "Note": "Each node with the Server it is matched to and how: label (wemanageit/server = the Server's ID or name), hostname, address, manual, ambiguous (candidates Servers fit) or none. goneAt is set for nodes no longer listed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportNode[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mapTeleportNodeToServer",
+    "Method": "PUT",
+    "Path": "/api/teleport/connections/{id}/nodes/{node}",
+    "Title": "Map a Teleport node to a Server",
+    "Note": "A manual mapping, kept over automatic matching; an empty serverId keeps the node matched to no Server. Audited (teleport.node.map).",
+    "Access": "admin",
+    "Input": "TeleportNodeMapping",
+    "Output": "TeleportNode",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "matchTeleportNodeAutomaticallyAgain",
+    "Method": "DELETE",
+    "Path": "/api/teleport/connections/{id}/nodes/{node}",
+    "Title": "Match a Teleport node automatically again",
+    "Note": "Drops the manual mapping; the next sync matches the node again. Audited (teleport.node.unmap).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listApprovalRulesForTeleportAccessRequests",
+    "Method": "GET",
+    "Path": "/api/teleport/connections/{id}/rules",
+    "Title": "List approval rules for Teleport access requests",
+    "Note": "In order: the first rule whose match (a glob over the requested roles and resources, such as prod-* or node/db-*) fits names the groups that approve.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportRule[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceApprovalRulesForTeleportAccessRequests",
+    "Method": "PUT",
+    "Path": "/api/teleport/connections/{id}/rules",
+    "Title": "Replace approval rules for Teleport access requests",
+    "Note": "Groups must exist in the connection's approval workspace. Requests no rule fits are approved by the connection's default approvers, or administrators. Needs a recent sign-in (step-up). Audited (teleport.rules.update).",
+    "Access": "admin",
+    "Input": "TeleportRules",
+    "Output": "TeleportRule[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTeleportSetupSnippets",
+    "Method": "GET",
+    "Path": "/api/teleport/setup",
+    "Title": "Read the Teleport setup snippets",
+    "Note": "The wemanageit role, the bot command, a tbot configuration and how to run tbot next to Core (Compose, systemd, Helm). proxy fills in the proxy address.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportSetup",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTeleportAccessRequestSApprovalStatus",
+    "Method": "GET",
+    "Path": "/api/teleport/approvals/{id}",
+    "Title": "Read a Teleport access request's Approval status",
+    "Note": "For an Approval of kind teleport you can see: the request's state in Teleport, and whether the answer given in WeManageIt is applied (applyState pending while Teleport cannot be reached, then applied, failed or conflict), with a link to the request in Teleport.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TeleportApprovalStatus",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSTeleportAccess",
+    "Method": "GET",
+    "Path": "/api/servers/{id}/teleport",
+    "Title": "Read a Server's Teleport access",
+    "Note": "The Teleport nodes matched to the Server, its 20 latest Teleport sessions with links to their recordings in Teleport, and the connections a Teleport Terminal can open through.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportServerAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listLoginsTeleportAllowsYouOnServer",
+    "Method": "GET",
+    "Path": "/api/servers/{id}/teleport/logins",
+    "Title": "List the logins Teleport allows you on a Server",
+    "Note": "Core asks Teleport for a 5-minute certificate for you (as user, the default, by impersonation) or for its own identity (as wemanageit, limited to the connection's service logins) and lists the logins in it. 409 with the reason when Teleport is unreachable, you have no Teleport user, or Teleport refuses.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportLogins",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "readTerminalSettings",

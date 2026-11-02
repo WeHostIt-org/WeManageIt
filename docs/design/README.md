@@ -28,6 +28,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Search](search.md) | Built (v1.20.0) | [Search](../SEARCH.md) |
 | [Compliance and drift](compliance-drift.md) | Built (v1.20.0) | [Compliance](../COMPLIANCE.md) |
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
+| [Teleport](teleport.md) | Built (unreleased), except T5 | [Teleport](../TELEPORT.md) |
 
 ## Approved Graphite evolution
 
@@ -78,6 +79,7 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 - [Search](search.md): the Ctrl+K box, the search page, saved searches and search across logs and history.
 - [Compliance and drift](compliance-drift.md): benchmarks, policies at deploy time, drift, waivers, remediation and reports.
 - [Observability](observability-workspace.md): the Observe area with Explore, alert rules, silences, SLOs, data sources, ingestion and telemetry storage, and Grafana-compatible dashboard panels.
+- [Teleport](teleport.md): an optional access path: Server terminals through Teleport, Teleport nodes matched to Servers, access requests answered in Approvals and Teleport's audit log in Audit and Observe.
 
 ## Maintenance
 

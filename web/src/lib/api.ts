@@ -29,6 +29,8 @@ export type Security = {
   denyDevices: boolean;
   denyCapabilities: boolean;
   denyTerminals: boolean;
+  denyHostShells?: boolean;
+  denyTeleport?: boolean;
 };
 export type Health = {
   name: string;
@@ -195,6 +197,11 @@ export type TerminalRequest = {
   target: "server" | "container";
   container?: string;
   name?: string;
+  // via teleport opens a Server terminal through Teleport's proxy as login;
+  // as is user (the signed-in person, the default) or wemanageit.
+  via?: "teleport";
+  login?: string;
+  as?: "user" | "wemanageit";
 };
 export type Role = "viewer" | "operator" | "admin";
 export type Settings = {

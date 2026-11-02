@@ -86,14 +86,14 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 	// The attachment ends when the person loses the access that let them
 	// attach, even while the session itself goes on.
 	s.mu.Lock()
-	env, target := s.info.EnvironmentID, s.info.Target
+	env, target, via := s.info.EnvironmentID, s.info.Target, s.info.Via
 	s.mu.Unlock()
 	server := ""
-	if e, _, err := m.Environments.Get(r.Context(), env); err == nil && strings.HasPrefix(e.Endpoint, "agent://") {
+	if e, _, err := m.Environments.Get(r.Context(), env); err == nil && strings.HasPrefix(e.Endpoint, "agent://") && via == "" {
 		server = env
 	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-attach", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env, target),
+		Check: m.stillAllowed(env, target, via),
 		Close: func(reason string) {
 			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
 			cancel()

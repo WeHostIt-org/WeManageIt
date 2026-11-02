@@ -1535,6 +1535,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	replicaModule.Trust = certificateModule.Own
 	replicaModule.Register(private)
 	probes(public, db, queue, scheduleModule, replicaModule)
+	// Teleport (optional): Terminals through Teleport, access requests as
+	// Approvals, nodes as Servers, its audit log in Audit and Observe.
+	teleportModule, err := newTeleport(migrationCtx, db, vault, private, approvalModule, terminalModule, obsModule, alertModule, a.Recent)
+	if err != nil {
+		return nil, err
+	}
+	leader = append(leader, func(ctx context.Context) error { go teleportModule.Run(ctx); return nil })
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
 		return nil, err

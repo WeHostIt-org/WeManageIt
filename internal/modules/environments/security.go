@@ -34,6 +34,12 @@ type Security struct {
 	DenyCapabilities bool `json:"denyCapabilities"`
 	// DenyTerminals refuses container and server terminals and commands.
 	DenyTerminals bool `json:"denyTerminals"`
+	// DenyHostShells refuses Server terminals the agent opens itself (an
+	// anonymous shell as the agent's user); terminals through Teleport stay
+	// allowed, so a Server can be "Teleport only".
+	DenyHostShells bool `json:"denyHostShells"`
+	// DenyTeleport refuses Server terminals through Teleport.
+	DenyTeleport bool `json:"denyTeleport"`
 }
 
 // Restricted is returned when a restriction refuses an operation.
@@ -434,6 +440,21 @@ func hostPath(src string) bool {
 func (s Security) CheckTerminal(env string) error {
 	if s.DenyTerminals {
 		return s.refuse(env, map[string]bool{"terminals and commands": true})
+	}
+	return nil
+}
+
+// CheckServerTerminal checks a Server terminal opened via "host" (the
+// agent's own shell) or "teleport".
+func (s Security) CheckServerTerminal(env, via string) error {
+	if err := s.CheckTerminal(env); err != nil {
+		return err
+	}
+	switch {
+	case via == "teleport" && s.DenyTeleport:
+		return s.refuse(env, map[string]bool{"Teleport terminals": true})
+	case via != "teleport" && s.DenyHostShells:
+		return s.refuse(env, map[string]bool{"host shells": true})
 	}
 	return nil
 }
