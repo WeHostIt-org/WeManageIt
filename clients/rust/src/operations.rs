@@ -3463,6 +3463,34 @@ impl Client {
         self.call("GET", &crate::path("/api/stacks/{id}/git", &[("id", id)]), query, None).await
     }
 
+    /// Read a Git Stack's drift.
+    ///
+    /// The last drift check (commits compared, the directory read on the Server, how far behind the branch the Stack is) and its open drift: behind, commit, files, env and unchecked items from the git-stack detector, images and services from the stack detector. Items within the grace period are pending (no finding yet). Env values are never included: env items name keys only.
+    ///
+    /// `GET /api/stacks/{id}/drift` · requires any role.
+    pub async fn read_git_stack_s_drift(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/drift", &[("id", id)]), query, None).await
+    }
+
+    /// Check a Stack for drift now.
+    ///
+    /// Execution compliance.drift for the Stack (stack and git-stack detectors). The Server is read through its agent, read-only: tracked files as Git blob hashes, env values as HMACs.
+    ///
+    /// `POST /api/stacks/{id}/drift/check` · requires operator or administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn check_stack_for_drift_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/stacks/{id}/drift/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Diff a drifted file.
+    ///
+    /// path (a file the repository tracks, or one of the Stack's env files) as in Git (against=deployed, the default, or head) and as on the Server, read on demand through the agent and audited. Env files are masked on both sides.
+    ///
+    /// `GET /api/stacks/{id}/drift/file` · requires administrator.
+    pub async fn diff_drifted_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/drift/file", &[("id", id)]), query, None).await
+    }
+
     /// Read stack services and health.
     ///
     /// Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.

@@ -27,6 +27,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Service map and inventory](service-map-inventory.md) | Built (v1.20.0) | [Inventory](../INVENTORY.md) |
 | [Search](search.md) | Built (v1.20.0) | [Search](../SEARCH.md) |
 | [Compliance and drift](compliance-drift.md) | Built (v1.20.0) | [Compliance](../COMPLIANCE.md) |
+| [Git Stack drift](git-stack-drift.md) | Built (next release) | [Compliance](../COMPLIANCE.md#git-stacks) |
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
 
 ## Approved Graphite evolution
@@ -77,6 +78,7 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 - [Service map and inventory](service-map-inventory.md): one inventory of every asset, relationships, ownership, hardware lifecycle, the service map and blast radius.
 - [Search](search.md): the Ctrl+K box, the search page, saved searches and search across logs and history.
 - [Compliance and drift](compliance-drift.md): benchmarks, policies at deploy time, drift, waivers, remediation and reports.
+- [Git Stack drift](git-stack-drift.md): Git Stacks compared with their repository: behind origin, files and env changed on the Server, diffs and Redeploy from Git.
 - [Observability](observability-workspace.md): the Observe area with Explore, alert rules, silences, SLOs, data sources, ingestion and telemetry storage, and Grafana-compatible dashboard panels.
 
 ## Maintenance

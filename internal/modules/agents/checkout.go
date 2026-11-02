@@ -314,6 +314,21 @@ func (m *Module) Facts(ctx context.Context, id string, in agentprotocol.FactsReq
 	return res, err
 }
 
+// StackDrift reads a Git Stack's directory on a server's agent, read-only,
+// for config drift.
+func (m *Module) StackDrift(ctx context.Context, id string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error) {
+	var res agentprotocol.StackDriftResult
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: agentprotocol.StackDriftTask, Body: body}, "Git Stack drift checks", &res)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	return res, err
+}
+
 // ComplianceTool runs Lynis, OpenSCAP or kube-bench on a server whose agent
 // runs with -compliance-tools.
 func (m *Module) ComplianceTool(ctx context.Context, id string, in agentprotocol.ComplianceToolRequest) (agentprotocol.ComplianceToolResult, error) {

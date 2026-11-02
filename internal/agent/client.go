@@ -993,6 +993,21 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.StackDriftTask:
+		// Read-only: a Git Stack's directory, for config drift.
+		var in agentprotocol.StackDriftRequest
+		if len(task.Body) > 4<<20 || json.Unmarshal(task.Body, &in) != nil {
+			err = errors.New("Invalid drift check")
+			break
+		}
+		// An agent's projects belong to its own Server: no per-Server subdirectory.
+		in.EnvironmentID = ""
+		result := (&stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}).Probe(in)
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "http":
 		err = c.relay(ctx, task, out)
 	case agentprotocol.PreviewTask:

@@ -4947,6 +4947,48 @@
     "Status": 200
   },
   {
+    "Name": "readGitStackSDrift",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/drift",
+    "Title": "Read a Git Stack's drift",
+    "Note": "The last drift check (commits compared, the directory read on the Server, how far behind the branch the Stack is) and its open drift: behind, commit, files, env and unchecked items from the git-stack detector, images and services from the stack detector. Items within the grace period are pending (no finding yet). Env values are never included: env items name keys only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StackDriftSummary",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkStackForDriftNow",
+    "Method": "POST",
+    "Path": "/api/stacks/{id}/drift/check",
+    "Title": "Check a Stack for drift now",
+    "Note": "Execution compliance.drift for the Stack (stack and git-stack detectors). The Server is read through its agent, read-only: tracked files as Git blob hashes, env values as HMACs.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "diffDriftedFile",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/drift/file",
+    "Title": "Diff a drifted file",
+    "Note": "path (a file the repository tracks, or one of the Stack's env files) as in Git (against=deployed, the default, or head) and as on the Server, read on demand through the agent and audited. Env files are masked on both sides.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackDriftFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readStackServicesAndHealth",
     "Method": "GET",
     "Path": "/api/stacks/{id}/services",

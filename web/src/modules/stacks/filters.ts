@@ -26,6 +26,8 @@ export type Row = {
   tags: string[];
   autoUpdate: boolean;
   updates: boolean;
+  /** Open config drift items other than being behind origin (Git Stacks). */
+  drift?: number;
 };
 
 export const STATES = ["running", "partial", "stopped", "unknown"] as const;
@@ -66,6 +68,8 @@ export type Filters = {
   branch: string;
   /** Git Stacks whose latest fetched commit is not the deployed one. */
   behind: boolean;
+  /** Stacks whose running config differs from Git. */
+  drifted: boolean;
   /** "on", "off" or "" for either. */
   auto: string;
   updates: boolean;
@@ -87,6 +91,7 @@ export const none: Filters = {
   repository: "",
   branch: "",
   behind: false,
+  drifted: false,
   auto: "",
   updates: false,
   webhook: false,
@@ -105,7 +110,8 @@ export function active(f: Filters) {
     f.sources.length +
     f.tags.length +
     [f.repository, f.branch, f.auto, f.deploy].filter(Boolean).length +
-    [f.behind, f.updates, f.webhook, f.within > 0].filter(Boolean).length
+    [f.behind, f.drifted, f.updates, f.webhook, f.within > 0].filter(Boolean)
+      .length
   );
 }
 
@@ -142,6 +148,7 @@ export function parse(query: string): Filters {
     repository: p.get("repo") ?? "",
     branch: p.get("branch") ?? "",
     behind: p.get("behind") === "1",
+    drifted: p.get("drifted") === "1",
     auto: auto === "on" || auto === "off" ? auto : "",
     updates: p.get("updates") === "1",
     webhook: p.get("webhook") === "1",
@@ -163,6 +170,7 @@ export function format(f: Filters) {
   if (f.repository) p.set("repo", f.repository);
   if (f.branch) p.set("branch", f.branch);
   if (f.behind) p.set("behind", "1");
+  if (f.drifted) p.set("drifted", "1");
   if (f.auto) p.set("auto", f.auto);
   if (f.updates) p.set("updates", "1");
   if (f.webhook) p.set("webhook", "1");
@@ -229,6 +237,7 @@ export function matches(row: Row, f: Filters, now = Date.now()) {
   if (f.branch && (s.configuration?.git?.branch ?? "") !== f.branch)
     return false;
   if (f.behind && !behind(s)) return false;
+  if (f.drifted && !row.drift) return false;
   if (f.auto && row.autoUpdate !== (f.auto === "on")) return false;
   if (f.updates && !row.updates) return false;
   if (f.webhook && !s.configuration?.webhook?.enabled) return false;
@@ -341,6 +350,12 @@ export function chips(
       key: "behind",
       label: "Git Behind",
       without: { ...f, behind: false },
+    });
+  if (f.drifted)
+    out.push({
+      key: "drifted",
+      label: "Drifted from Git",
+      without: { ...f, drifted: false },
     });
   if (f.auto)
     out.push({

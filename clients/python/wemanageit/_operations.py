@@ -3321,6 +3321,34 @@ class Operations:
         """
         return self.call("GET", self._path("/api/stacks/{id}/git", {"id": id}), query, None)
 
+    def read_git_stack_s_drift(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Git Stack's drift.
+
+        The last drift check (commits compared, the directory read on the Server, how far behind the branch the Stack is) and its open drift: behind, commit, files, env and unchecked items from the git-stack detector, images and services from the stack detector. Items within the grace period are pending (no finding yet). Env values are never included: env items name keys only.
+
+        ``GET /api/stacks/{id}/drift`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/drift", {"id": id}), query, None)
+
+    def check_stack_for_drift_now(self, id: str) -> Any:
+        """Check a Stack for drift now.
+
+        Execution compliance.drift for the Stack (stack and git-stack detectors). The Server is read through its agent, read-only: tracked files as Git blob hashes, env values as HMACs.
+
+        ``POST /api/stacks/{id}/drift/check`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/drift/check", {"id": id}), None, None)
+
+    def diff_drifted_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Diff a drifted file.
+
+        path (a file the repository tracks, or one of the Stack's env files) as in Git (against=deployed, the default, or head) and as on the Server, read on demand through the agent and audited. Env files are masked on both sides.
+
+        ``GET /api/stacks/{id}/drift/file`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/drift/file", {"id": id}), query, None)
+
     def read_stack_services_and_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read stack services and health.
 

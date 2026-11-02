@@ -3550,6 +3550,14 @@ td .resource-details {
   color: var(--green) !important;
   font-family: "Cascadia Code", Consolas, monospace;
 }
+.stack-drift {
+  color: var(--status-warn) !important;
+}
+.drift-headlines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 :focus-visible {
   outline: 2px solid var(--border-217260);
   outline-offset: 2px;

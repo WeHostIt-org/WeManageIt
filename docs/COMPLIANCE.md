@@ -86,6 +86,7 @@ Continuous policies are evaluated after scans, every 6 hours, and when you save 
 | Detector | Compares |
 |---|---|
 | stack | Saved Compose definitions with running containers: missing and extra services, image, privileged mode, restart policy, declared environment names, published ports |
+| git-stack | Git Stacks with their repository: how far behind the branch they run, the commit their directory holds, each tracked file on the Server (by Git blob hash) and their env files key by key. See [Git Stacks](#git-stacks) |
 | gitops | Resource Syncs with Git, in a plan that is computed but never applied |
 | kube-git | Kubernetes Git deployments with the cluster, by dry run (deployments with *heal* are skipped) |
 | helm | Releases with their deployed revision and source |
@@ -94,6 +95,16 @@ Continuous policies are evaluated after scans, every 6 hours, and when you save 
 | policy-object | In-cluster admission policies that WeManageIt had to restore |
 
 Package versions changed by reviewed host update plans or remediation runs advance the baseline automatically. Any other change is either undone or accepted into the baseline.
+
+### Git Stacks
+
+The git-stack detector compares each Git Stack with its repository, on the drift schedule, five minutes after a deploy, and on **Check Now** on the Stack's Info tab:
+
+- **Behind origin**: the branch head is newer than the deployed commit ("Behind origin by 3 commits"). A pinned Stack is never behind, but a deploy other than the pin is reported.
+- **Running config differs from Git**: the Server's agent reads the Stack's directory read-only (its working directory, such as Komodo's `/etc/komodo/repos/…` or `/etc/komodo/stacks/…`, below `WMI_STACK_DIRS`; otherwise its project directory in `WMI_PROJECTS`) and sends back the Git blob hash of each tracked file and, for env files, an HMAC of each value with a nonce chosen for that check. File contents and env values never leave the Server; only which files and keys differ. Files the repository does not track (data, uploads) are ignored.
+- A Stack WeManageIt has not deployed yet (adopted from Komodo) is compared with the commit its `.git` holds.
+
+The stack detector still compares its running containers (images and services) with the definition deployed. Drift opens a finding only once it has lasted the grace period (Settings, 10 minutes by default); behind origin is low severity unless it lasts longer than **Hours behind origin before it is a medium finding**. Severities can be set per category with `git-stack.behind`, `git-stack.commit`, `git-stack.files`, `git-stack.env` and `git-stack.unchecked` in `driftSeverity`. The Info tab's Drift panel shows each item with **View Diff** (Running vs Deployed Commit, or Running vs Branch Head; env files masked on both sides, each read audited) and **Redeploy from Git**. The Stacks list marks drifted Stacks and filters them with **Drifted from Git**. Servers reached only through their Docker API, and agents older than this check, show the Stack as not checked.
 
 ## Waivers
 

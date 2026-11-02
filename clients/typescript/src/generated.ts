@@ -205,7 +205,7 @@ export type ComplianceReportRecord = { actor: string; at: string; format: string
 export type ComplianceScan = { asset: string; assignmentId: string; benchmarkId: string; environmentId: string; error: string; factsDigest: string; failed: number; finishedAt: string | null; hasRaw: boolean; id: string; jobId: string; other: number; passed: number; results: ({ checkId: string; evidence: unknown; key: string; severity: string; status: string; title: string; })[] | null; source: string; startedAt: string; status: string; tool: string; toolVersion: string; };
 export type ComplianceScanRequest = { asset?: string; assignmentId?: string; benchmarks?: string[] | null; checks?: string[] | null; };
 export type ComplianceScorePoint = { day: string; effective: number | null; failed: number; passed: number; raw: number | null; waived: number; };
-export type ComplianceSettings = { admission?: { approvalWorkspace?: string; logPasses?: boolean; }; admissionDays?: number; alerts?: { enabled?: boolean; minSeverity?: string; onBlocked?: boolean; stages?: string[] | null; tags?: string[] | null; }; driftMinutes?: number; driftSeverity?: Record<string, string> | null; excludedEndpoints?: string[] | null; kubeBenchImage?: string; remediation?: { disallowSelf?: boolean; roles?: string[] | null; }; resultDays?: number; scanHours?: number; scoreDays?: number; tls?: { failDays?: number; profile?: string; warnDays?: number; }; tlsHours?: number; version: number; waivers?: { approvalFor?: string[] | null; approvalTimeoutHours?: number; disallowSelf?: boolean; maxCriticalDays?: number; maxDays?: number; reminderDays?: number[] | null; roles?: string[] | null; }; };
+export type ComplianceSettings = { admission?: { approvalWorkspace?: string; logPasses?: boolean; }; admissionDays?: number; alerts?: { enabled?: boolean; minSeverity?: string; onBlocked?: boolean; stages?: string[] | null; tags?: string[] | null; }; driftMinutes?: number; driftSeverity?: Record<string, string> | null; excludedEndpoints?: string[] | null; gitStacks?: { behindAlertHours?: number; graceMinutes?: number; }; kubeBenchImage?: string; remediation?: { disallowSelf?: boolean; roles?: string[] | null; }; resultDays?: number; scanHours?: number; scoreDays?: number; tls?: { failDays?: number; profile?: string; warnDays?: number; }; tlsHours?: number; version: number; waivers?: { approvalFor?: string[] | null; approvalTimeoutHours?: number; disallowSelf?: boolean; maxCriticalDays?: number; maxDays?: number; reminderDays?: number[] | null; roles?: string[] | null; }; };
 export type ComplianceWaiver = { admissionId: string; approvalId: string; covered: number; createdAt: string; createdBy: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; kind: string; ownerActive: boolean; ownerId: string; ownerName: string; reason: string; renews: string; scope: { admission: { digest: string; environments: string[] | null; policies: string[] | null; subjects: string[] | null; } | null; checks: string[] | null; items: ({ asset: string; checkId: string; key: string; })[] | null; keys: string[] | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; }; severity: string; source: string; status: string; workspaceId: string; };
 export type ComplianceWaiverDecision = { approve: boolean; note?: string; };
 export type ComplianceWaiverInput = { expiresAt: string; findings?: string[] | null; kind: string; ownerId?: string; reason: string; scope?: { admission?: { digest?: string; environments?: string[] | null; policies?: string[] | null; subjects?: string[] | null; } | null; checks?: string[] | null; items?: ({ asset?: string; checkId?: string; key?: string; })[] | null; keys?: string[] | null; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; }; workspaceId?: string; };
@@ -857,6 +857,8 @@ export type ShiftList = { final: ({ ends: string; layer: string; name: string; s
 export type SignalInput = { alertId: number; };
 export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
 export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
+export type StackDriftFile = { commit: string; env: boolean; git: string | null; gitError: string; gitLabel: string; path: string; server: string | null; serverError: string; };
+export type StackDriftSummary = { behind: number; behindUnknown: boolean; checkedAt: string | null; compared: string; counts: Record<string, number> | null; deployed: string; directory: string; diskCommit: string; diskSource: string; error: string; filesChecked: number; head: string; items: ({ actual: string; asset: string; assetName: string; category: string; desired: string; detector: string; diff: string; environmentId: string; firstSeen: string; fixes: string[] | null; id: string; key: string; kind: string; lastSeen: string; pending: boolean; resolvedAt: string | null; })[] | null; note: string; pinned: string; };
 export type StackGitInfo = { behind: number; branch: string; deployed: { author: string; message: string; sha: string; time: string; url: string; } | null; deployedAt: string | null; deployedBy: string; deployments: ({ actor: string; branch: string; commit: string; config: string; deployedAt: string; env: ({ content: string; path: string; })[] | null; files: ({ content: string; path: string; })[] | null; id: number; rendered: boolean; })[] | null; fetchedAt: string; files: ({ deployed: string | null; deployedError: string; kind: string; latest: string | null; latestError: string; missingAtLatest: boolean; path: string; })[] | null; latest: { author: string; message: string; sha: string; time: string; url: string; } | null; pinned: string; repository: string; repositoryId: string; revealed: boolean; runDirectory: string; unknown: boolean; url: string; };
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
 export type StackRun = { services?: string[]; version?: number; };
@@ -3194,6 +3196,24 @@ export interface Operations {
    * `GET /api/stacks/{id}/git` · requires administrator.
    */
   readGitStackSCommitsAndFiles(id: string, query?: Query): Promise<StackGitInfo>;
+  /**
+   * Read a Git Stack's drift.
+   * The last drift check (commits compared, the directory read on the Server, how far behind the branch the Stack is) and its open drift: behind, commit, files, env and unchecked items from the git-stack detector, images and services from the stack detector. Items within the grace period are pending (no finding yet). Env values are never included: env items name keys only.
+   * `GET /api/stacks/{id}/drift` · requires any role.
+   */
+  readGitStackSDrift(id: string, query?: Query): Promise<StackDriftSummary>;
+  /**
+   * Check a Stack for drift now.
+   * Execution compliance.drift for the Stack (stack and git-stack detectors). The Server is read through its agent, read-only: tracked files as Git blob hashes, env values as HMACs.
+   * `POST /api/stacks/{id}/drift/check` · requires operator or administrator.
+   */
+  checkStackForDriftNow(id: string): Promise<Job>;
+  /**
+   * Diff a drifted file.
+   * path (a file the repository tracks, or one of the Stack's env files) as in Git (against=deployed, the default, or head) and as on the Server, read on demand through the agent and audited. Env files are masked on both sides.
+   * `GET /api/stacks/{id}/drift/file` · requires administrator.
+   */
+  diffDriftedFile(id: string, query?: Query): Promise<StackDriftFile>;
   /**
    * Read stack services and health.
    * Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.
@@ -9047,6 +9067,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
@@ -9261,6 +9282,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   detachSignal: ["DELETE","/api/incidents/{id}/signals/{signal}",["id","signal"],false],
   detachVolumeClaimFromWorkload: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",["id","ns","kind","name","claim"],false],
+  diffDriftedFile: ["GET","/api/stacks/{id}/drift/file",["id"],false],
   disablePluginForWorkspace: ["DELETE","/api/plugins/{id}/workspaces/{ws}",["id","ws"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discardStatusPageSDesignDraft: ["DELETE","/api/uptime/pages/{id}/design/draft",["id"],false],
@@ -9749,6 +9771,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readGatekeeperSState: ["GET","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGitStackSCommitsAndFiles: ["GET","/api/stacks/{id}/git",["id"],false],
+  readGitStackSDrift: ["GET","/api/stacks/{id}/drift",["id"],false],
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
   readHTTPRoute: ["GET","/api/http-routes/{id}",["id"],false],
   readHelmRelease: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],

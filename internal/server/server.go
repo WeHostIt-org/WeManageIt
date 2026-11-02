@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
@@ -344,6 +345,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	gitModule.Register(private, public)
+	// Git Stack drift reads a Stack's directory through the Server's agent,
+	// or directly on Core's own engine.
+	gitModule.Probe = func(ctx context.Context, environmentID string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error) {
+		e, _, err := env.Get(ctx, environmentID)
+		if err != nil {
+			return agentprotocol.StackDriftResult{}, errors.New("the Stack's Server was not found")
+		}
+		switch {
+		case strings.HasPrefix(e.Endpoint, "agent://"):
+			in.EnvironmentID = ""
+			return agentModule.StackDrift(ctx, strings.TrimPrefix(e.Endpoint, "agent://"), in)
+		case strings.HasPrefix(e.Endpoint, "unix://"):
+			res := stackModule.Probe(in)
+			if res.Error != "" {
+				return res, errors.New(res.Error)
+			}
+			return res, nil
+		}
+		return agentprotocol.StackDriftResult{}, errors.New("the Server is reached through its Docker API, so its files cannot be read; run the agent on it")
+	}
 	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
 	if err == nil {
 		syncModule.Plugins = pluginModule
@@ -1414,7 +1435,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
-		gitops: syncModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
+		gitops: syncModule, git: gitModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
 		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
 	complianceModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { complianceModule.Start(ctx); return nil })

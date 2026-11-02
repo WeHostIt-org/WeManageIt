@@ -29,6 +29,8 @@ type Settings struct {
 	// DriftSeverity is the finding severity per drift detector (stack,
 	// container, gitops, kube-git, helm, fleet, host); medium by default.
 	DriftSeverity map[string]string `json:"driftSeverity"`
+	// GitStacks tunes Git Stack drift (gitdrift.go).
+	GitStacks GitStackSettings `json:"gitStacks"`
 	// KubeBenchImage is the pinned kube-bench image (with its digest).
 	KubeBenchImage string `json:"kubeBenchImage"`
 	// ExcludedEndpoints are discovered endpoints (host:port) not checked.
@@ -79,6 +81,15 @@ type TLSSettings struct {
 	WarnDays int    `json:"warnDays"`
 }
 
+// GitStackSettings: GraceMinutes is how long a Git Stack's drift must last
+// before it opens a finding, so deploys and quick edits pass unnoticed;
+// BehindAlertHours raises "behind origin" to medium once a Stack has been
+// behind that long (0: never).
+type GitStackSettings struct {
+	GraceMinutes     int `json:"graceMinutes"`
+	BehindAlertHours int `json:"behindAlertHours"`
+}
+
 // DefaultKubeBench is the kube-bench image WeManageIt runs. Administrators
 // should pin it by digest in the settings (image@sha256:…); the settings
 // refuse an image without a tag or digest.
@@ -90,6 +101,7 @@ func defaults() Settings {
 		Alerts:        AlertSettings{Enabled: true, MinSeverity: "critical", Stages: []string{"production", "prod"}, Tags: []string{"prod"}},
 		Remediation:   PlanSettings{Roles: []string{"admin"}, DisallowSelf: true},
 		TLS:           TLSSettings{Profile: "intermediate", FailDays: 14, WarnDays: 30},
+		GitStacks:     GitStackSettings{GraceMinutes: 10},
 		DriftSeverity: map[string]string{}, KubeBenchImage: DefaultKubeBench, ExcludedEndpoints: []string{}}
 }
 
@@ -158,9 +170,12 @@ func (s *Settings) normalize() error {
 		s.DriftSeverity = map[string]string{}
 	}
 	for k, v := range s.DriftSeverity {
-		if !slices.Contains(detectors, k) || !slices.Contains(severities, v) {
+		if !(slices.Contains(detectors, k) || slices.Contains(gitStackCategories, k)) || !slices.Contains(severities, v) {
 			return errors.New("Drift severities name a detector and a severity")
 		}
+	}
+	if s.GitStacks.GraceMinutes < 0 || s.GitStacks.GraceMinutes > 24*60 || s.GitStacks.BehindAlertHours < 0 || s.GitStacks.BehindAlertHours > 24*90 {
+		return errors.New("The Git Stack grace period is 0–1440 minutes, and behind alerts 0–2160 hours")
 	}
 	if s.KubeBenchImage == "" {
 		s.KubeBenchImage = DefaultKubeBench
@@ -175,7 +190,7 @@ var severities = []string{"critical", "high", "medium", "low", "info"}
 
 var severityRank = map[string]int{"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
 
-var detectors = []string{"stack", "container", "gitops", "kube-git", "helm", "fleet", "host", "policy-object"}
+var detectors = []string{"stack", "git-stack", "container", "gitops", "kube-git", "helm", "fleet", "host", "policy-object"}
 
 // Settings reads the module's settings.
 func (m *Module) Settings(ctx context.Context) (Settings, error) {

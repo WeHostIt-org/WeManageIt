@@ -96,6 +96,8 @@ func (m *Module) binding(ctx context.Context, f Finding) (kind, target, label st
 		switch detector {
 		case "stack":
 			return "reconcile", f.Asset, "Redeploy the saved stack"
+		case "git-stack":
+			return "reconcile", f.Asset, "Redeploy the Stack from Git"
 		case "gitops":
 			return "reconcile", f.Asset, "Apply the sync's plan"
 		case "kube-git":

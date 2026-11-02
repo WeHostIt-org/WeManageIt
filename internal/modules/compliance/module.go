@@ -42,6 +42,9 @@ type Module struct {
 	// inputs; GitOps plans syncs read-only.
 	Stacks StackSource
 	GitOps GitOpsSource
+	// GitStacks checks Git Stacks against their repository (the git
+	// module); nil leaves the git-stack detector out.
+	GitStacks GitStackSource
 	// Fleets reads fleet governance reports (findings and drift) and rules.
 	Fleets FleetSource
 	// Backups reports an asset's backup coverage for the asset subject
@@ -105,7 +108,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.compliance.schema'))`); err != nil {
 		return nil, err
 	}
-	for i, ddl := range []string{schemaV1, schemaV2, schemaV3, schemaV4} {
+	for i, ddl := range []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5} {
 		version := i + 1
 		var applied bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='compliance' AND version=$1)`, version).Scan(&applied); err != nil {
@@ -192,6 +195,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/compliance/drift", m.driftList)
 	mux.HandleFunc("POST /api/compliance/drift/check", m.driftCheck)
+	mux.HandleFunc("GET /api/stacks/{id}/drift", m.stackDriftSummary)
+	mux.HandleFunc("POST /api/stacks/{id}/drift/check", m.stackDriftCheck)
 	mux.HandleFunc("GET /api/compliance/baselines", m.baselines)
 	mux.HandleFunc("POST /api/compliance/baselines", m.createBaseline)
 	mux.HandleFunc("POST /api/compliance/baselines/{id}/approve", m.approveBaseline)
