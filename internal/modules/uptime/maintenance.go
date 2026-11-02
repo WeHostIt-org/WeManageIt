@@ -3,17 +3,15 @@ package uptime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/robfig/cron/v3"
 
+	"wemanageit/internal/maintenance"
 	"wemanageit/internal/platform"
 )
 
@@ -85,108 +83,19 @@ type WindowStatus struct {
 	To   *time.Time `json:"to"`
 }
 
-var clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
-
-var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
+// Schedule is the window's timing, shared with change freezes.
+func (w Window) Schedule() maintenance.Schedule {
+	return maintenance.Schedule{Strategy: w.Strategy, Active: w.Active, Timezone: w.Timezone, Starts: w.Starts, Ends: w.Ends,
+		StartTime: w.StartTime, EndTime: w.EndTime, Weekdays: w.Weekdays, DaysOfMonth: w.DaysOfMonth, IntervalDays: w.IntervalDays,
+		Cron: w.Cron, DurationMinutes: w.DurationMinutes}
+}
 
 // span is the occurrence of w that contains t, or the next one after t.
 // ok is false when there is none within a year.
-func (w Window) span(t time.Time) (from, to time.Time, ok bool) {
-	loc, err := time.LoadLocation(w.Timezone)
-	if err != nil {
-		loc = time.UTC
-	}
-	switch w.Strategy {
-	case "manual":
-		if w.Active {
-			return t, t.Add(100 * 365 * 24 * time.Hour), true
-		}
-		return
-	case "single":
-		if w.Starts == nil || w.Ends == nil || !w.Ends.After(t) {
-			return
-		}
-		return *w.Starts, *w.Ends, true
-	case "cron":
-		sched, err := cronParser.Parse(w.Cron)
-		if err != nil || w.DurationMinutes <= 0 {
-			return
-		}
-		d := time.Duration(w.DurationMinutes) * time.Minute
-		local := t.In(loc)
-		if n := sched.Next(local.Add(-d)); !n.After(local) {
-			return w.bound(n, n.Add(d), t)
-		}
-		n := sched.Next(local)
-		if n.IsZero() {
-			return
-		}
-		return w.bound(n, n.Add(d), t)
-	}
-	start, err1 := time.Parse("15:04", w.StartTime)
-	end, err2 := time.Parse("15:04", w.EndTime)
-	if err1 != nil || err2 != nil {
-		return
-	}
-	length := end.Sub(start)
-	if length <= 0 {
-		length += 24 * time.Hour
-	}
-	local := t.In(loc)
-	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -1)
-	for i := 0; i < 400; i++ {
-		d := day.AddDate(0, 0, i)
-		if w.matches(d, loc) {
-			s := time.Date(d.Year(), d.Month(), d.Day(), start.Hour(), start.Minute(), 0, 0, loc)
-			e := s.Add(length)
-			if e.After(t) {
-				if from, to, ok = w.bound(s, e, t); ok {
-					return
-				}
-			}
-		}
-	}
-	return
-}
-
-// bound keeps an occurrence inside the window's date range.
-func (w Window) bound(from, to, t time.Time) (time.Time, time.Time, bool) {
-	if w.Ends != nil && !from.Before(*w.Ends) {
-		return from, to, false
-	}
-	if w.Starts != nil && to.Before(*w.Starts) {
-		return from, to, false
-	}
-	return from, to, to.After(t)
-}
-
-func (w Window) matches(d time.Time, loc *time.Location) bool {
-	switch w.Strategy {
-	case "recurring-weekday":
-		return slices.Contains(w.Weekdays, int(d.Weekday()))
-	case "recurring-day-of-month":
-		last := time.Date(d.Year(), d.Month()+1, 0, 0, 0, 0, 0, loc).Day()
-		return slices.Contains(w.DaysOfMonth, d.Day()) || (slices.Contains(w.DaysOfMonth, -1) && d.Day() == last)
-	case "recurring-interval":
-		if w.Starts == nil || w.IntervalDays <= 0 {
-			return false
-		}
-		s := w.Starts.In(loc)
-		first := time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc)
-		days := int(d.Sub(first).Hours()/24 + 0.5)
-		return days >= 0 && days%w.IntervalDays == 0
-	}
-	return false
-}
+func (w Window) span(t time.Time) (from, to time.Time, ok bool) { return w.Schedule().Span(t) }
 
 // On reports whether the window covers t.
-func (w Window) On(t time.Time) bool {
-	if w.Strategy != "manual" && !w.Active {
-		return false
-	}
-	from, to, ok := w.span(t)
-	return ok && !from.After(t) && to.After(t)
-}
+func (w Window) On(t time.Time) bool { return w.Schedule().On(t) }
 
 func (w *Window) validate() error {
 	w.Title = strings.TrimSpace(w.Title)
@@ -196,18 +105,6 @@ func (w *Window) validate() error {
 	if utf8.RuneCountInString(w.Description) > 2000 {
 		return errors.New("Keep the description under 2000 characters")
 	}
-	if w.Timezone == "" {
-		w.Timezone = "UTC"
-	}
-	if _, err := time.LoadLocation(w.Timezone); err != nil {
-		return errors.New("Unknown time zone")
-	}
-	if w.Weekdays == nil {
-		w.Weekdays = []int{}
-	}
-	if w.DaysOfMonth == nil {
-		w.DaysOfMonth = []int{}
-	}
 	if w.MonitorIDs == nil {
 		w.MonitorIDs = []string{}
 	}
@@ -216,60 +113,10 @@ func (w *Window) validate() error {
 			return errors.New("Monitors are named by their IDs")
 		}
 	}
-	recurring := func() error {
-		if !clock.MatchString(w.StartTime) || !clock.MatchString(w.EndTime) {
-			return errors.New("Give start and end times as HH:MM")
-		}
-		if w.StartTime == w.EndTime {
-			return errors.New("The window must last longer than zero minutes")
-		}
-		if w.Starts != nil && w.Ends != nil && !w.Ends.After(*w.Starts) {
-			return errors.New("The date range must end after it starts")
-		}
-		return nil
-	}
-	switch w.Strategy {
-	case "manual":
-	case "single":
-		if w.Starts == nil || w.Ends == nil || !w.Ends.After(*w.Starts) {
-			return errors.New("A single window needs a start and a later end")
-		}
-	case "recurring-interval":
-		if w.IntervalDays < 1 || w.IntervalDays > 3650 || w.Starts == nil {
-			return errors.New("Repeat every 1 to 3650 days from a start date")
-		}
-		return recurring()
-	case "recurring-weekday":
-		if len(w.Weekdays) == 0 {
-			return errors.New("Choose at least one weekday")
-		}
-		for _, d := range w.Weekdays {
-			if d < 0 || d > 6 {
-				return errors.New("Weekdays are 0 (Sunday) to 6")
-			}
-		}
-		return recurring()
-	case "recurring-day-of-month":
-		if len(w.DaysOfMonth) == 0 {
-			return errors.New("Choose at least one day of the month")
-		}
-		for _, d := range w.DaysOfMonth {
-			if d != -1 && (d < 1 || d > 31) {
-				return errors.New("Days of the month are 1 to 31, or -1 for the last day")
-			}
-		}
-		return recurring()
-	case "cron":
-		if _, err := cronParser.Parse(w.Cron); err != nil {
-			return fmt.Errorf("Invalid cron expression: %v", err)
-		}
-		if w.DurationMinutes < 1 || w.DurationMinutes > 30*24*60 {
-			return errors.New("A cron window lasts 1 minute to 30 days")
-		}
-	default:
-		return errors.New("Choose a strategy: manual, single, recurring-interval, recurring-weekday, recurring-day-of-month or cron")
-	}
-	return nil
+	s := w.Schedule()
+	err := s.Validate()
+	w.Timezone, w.Weekdays, w.DaysOfMonth = s.Timezone, s.Weekdays, s.DaysOfMonth
+	return err
 }
 
 const windowColumns = `id::text,title,description,strategy,active,timezone,starts,ends,start_time,end_time,weekdays,days_of_month,interval_days,cron,duration_minutes,monitor_ids::text[],version,updated_at,targets,suppress_paging,page_after`
