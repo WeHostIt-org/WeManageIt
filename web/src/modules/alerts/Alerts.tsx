@@ -100,6 +100,7 @@ export const alertTypes: [string, string][] = [
   ["compliance", "Critical compliance findings"],
   ["incident_unrouted", "Incident nobody could be paged for"],
   ["observability_rule", "Observe alert rule"],
+  ["secret_backend", "OpenBao sealed or unreachable"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

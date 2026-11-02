@@ -331,6 +331,8 @@ CREATE INDEX IF NOT EXISTS stack_deployments_stack ON stack_deployments(stack_id
 CREATE TABLE IF NOT EXISTS stack_values (
  name text PRIMARY KEY, value text NOT NULL, secret boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 1
 );
+-- A Reference Shared Value holds a bao:// reference read from OpenBao.
+ALTER TABLE stack_values ADD COLUMN IF NOT EXISTS reference boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS audit (
  id bigserial PRIMARY KEY, actor text NOT NULL, action text NOT NULL, resource text NOT NULL,
  outcome text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()

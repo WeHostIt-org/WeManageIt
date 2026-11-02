@@ -35,10 +35,10 @@ export type ActionSummary = { description: string; folderId: string | null; id: 
 export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; sandbox: { cpus: number; hosts: string[] | null; memoryMb: number; mode: string; network: string; pids: number; readOnlyRoot: boolean; readPaths: string[] | null; runtime: string; user: string; writePaths: string[] | null; } | null; ssh: string; tag: string; volumes: ({ name: string; path: string; })[] | null; }; version: number; };
 export type ActionWindmillImport = { scripts: ({ description: string; dialect: string; folder: string; language: string; name: string; path: string; runtime: string; schema: Record<string, unknown> | null; script: string; warnings: string[] | null; })[] | null; skipped: ({ path: string; reason: string; })[] | null; };
 export type ActionWindmillImportInput = { files: ({ content?: string; path?: string; })[] | null; };
-export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
+export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
 export type AddonInstallInput = { environmentId: string; name?: string; values?: Record<string, string> | null; };
 export type AddonInstallation = { containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; };
-export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
+export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
@@ -55,7 +55,7 @@ export type AgentTrust = { mode: string; public: { checkedAt: string; error: str
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "secret_backend"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; fields: Record<string, string> | null; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; uptimeDefault: boolean; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; fields?: Record<string, string> | null; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; uptimeDefault?: boolean; version?: number; };
@@ -654,6 +654,9 @@ export type OffboardResult = { id: string; impacts: Record<string, unknown>; };
 export type OnCallNow = { steps: ({ delayMinutes: number; people: ({ id: string; name: string; schedule: string; until: string | null; })[] | null; position: number; problems: string[] | null; })[] | null; };
 export type OnCallSchedule = { description?: string; ics?: boolean; id?: string; layers: ({ ends?: string | null; handoff?: string; id?: string; name?: string; participants?: string[] | null; position?: number; restrictions?: ({ days?: number[] | null; from?: string; to?: string; })[] | null; rotation?: string; shiftMinutes?: number; starts?: string | null; })[] | null; name: string; next?: { ends?: string; layer?: string; name?: string; starts?: string; userId?: string; } | null; onCall?: { id?: string; name?: string; schedule?: string; until?: string | null; } | null; overrides?: ({ createdAt?: string; createdBy?: string; ends?: string; id?: string; reason?: string; replaces?: string; starts?: string; userId?: string; username?: string; })[] | null; team?: string; teamId?: string; timezone?: string; updatedAt?: string; version?: number; warnings?: string[] | null; };
 export type OpenAPI = Record<string, unknown>;
+export type OpenBaoInit = { recoveryKit: string[] | null; status: { address: string; backend: { default: boolean; id: string; name: string; workspaces: number; } | null; coreHoldsKeys: boolean; detail: string; initialized: boolean; initializedAt: string | null; initializedBy: string; installation: string; progress: number; sealed: boolean; shares: number; snapshot: { container: string; environmentId: string; path: string; preExec: string[] | null; }; state: string; threshold: number; unsealedAt: string | null; version: string; }; threshold: number; warning: string; };
+export type OpenBaoShare = { share?: string; };
+export type OpenBaoStatus = { address: string; backend: { default: boolean; id: string; name: string; workspaces: number; } | null; coreHoldsKeys: boolean; detail: string; initialized: boolean; initializedAt: string | null; initializedBy: string; installation: string; progress: number; sealed: boolean; shares: number; snapshot: { container: string; environmentId: string; path: string; preExec: string[] | null; }; state: string; threshold: number; unsealedAt: string | null; version: string; };
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
 export type OpenTelemetry = { enabled: boolean; endpoint: string; headers: ({ hasValue: boolean; name: string; })[] | null; logs: boolean; sampleRatio: number; serviceName: string; stats: { droppedLogs: number; droppedSpans: number; lastError: string; lastExport: string | null; logs: number; spans: number; }; traces: boolean; version: number; };
 export type OpenTelemetryInput = { enabled?: boolean; endpoint?: string; headers?: ({ name?: string; value?: string; })[] | null; logs?: boolean; sampleRatio?: number; serviceName?: string; traces?: boolean; version?: number; };
@@ -834,9 +837,16 @@ export type SearchStatus = { blind: number; documents: number; generation: numbe
 export type SearchSuggestions = { values: ({ count: number; label: string; value: string; })[] | null; };
 export type SearchTypes = { common: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; source: string; } | null)[] | null; };
 export type Secret = { path: string; secret: string; };
-export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; hasSecret: boolean; id: string; kind: string; name: string; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
-export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; kind: string; name: string; secret?: string; version?: number; workspaces?: string[] | null; };
+export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
+export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
 export type SecretBackendTest = { key: string; };
+export type SecretReferenceBackend = { available: boolean; kind: string; managed: boolean; message: string; name: string; prefix: string; };
+export type SecretReferenceCreate = { data: Record<string, string> | null; path: string; workspaceId?: string; };
+export type SecretReferenceCreated = { reference: string; version: number; };
+export type SecretReferenceFolder = { folders: string[] | null; path: string; secrets: string[] | null; };
+export type SecretReferenceKeys = { keys: string[] | null; path: string; updatedAt: string; version: number; };
+export type SecretReferenceTest = { reference: string; workspaceId?: string; };
+export type SecretReferenceTestResult = { backend: string; message: string; milliseconds: number; ok: boolean; reference: string; updatedAt: string; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
 export type SecurityPolicy = { historyDays?: number; idleMinutes?: number; maxElevationMinutes?: number; mfaRoles?: string[] | null; passwordless?: boolean; phishingResistantRoles?: string[] | null; sessionHours?: number; stepUpOperations?: string[] | null; twoPersonAdmin?: boolean; };
@@ -863,8 +873,8 @@ export type StackRun = { services?: string[]; version?: number; };
 export type StackServices = { health: string; services: ComposeService[]; };
 export type StackSource = { files: string[] | null; git: { branch: string; deployed: string; latest: string; pinned: string; repository: string; repositoryId: string; runDirectory: string; url: string; } | null; hostFiles: string[] | null; mode: string; owner: { appliedAt: string | null; appliedCommit: string; branch: string; drift: boolean; gitOnly: boolean; id: string; kind: string; name: string; path: string; repository: string; url: string; } | null; updated: string; version: number; };
 export type StackStatus = { containers: number; health: string; id: string; lastDeploy: { finished: string; state: string; } | null; running: number; state: string; };
-export type StackValue = { name: string; secret: boolean; value: string; version: number; };
-export type StackValueInput = { secret?: boolean; value?: string; version: number; };
+export type StackValue = { name: string; reference: boolean; secret: boolean; value: string; version: number; };
+export type StackValueInput = { reference?: boolean; secret?: boolean; value?: string; version: number; };
 export type StackWebhook = { deploy: string; refresh: string; secret: string; };
 export type StackWebhookSecretInput = { secret?: string; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
@@ -5301,6 +5311,54 @@ export interface Operations {
    */
   testSecretBackend(id: string, body: SecretBackendTest): Promise<ConnectionResourceTest>;
   /**
+   * Get the default OpenBao backend.
+   * Which backend bao://<mount>/<path>#<key> references read: the backend marked as default, else the OpenBao add-on's, else the only OpenBao or Vault backend. available is false, with a message, when there is none or the workspace (workspaceId, required unless an administrator acting as themselves asks) may not use it; prefix is the workspace's path prefix. Never credentials.
+   * `GET /api/secret-references/backend` · requires any role.
+   */
+  getDefaultOpenBaoBackend(query?: Query): Promise<SecretReferenceBackend>;
+  /**
+   * Browse OpenBao secrets.
+   * Names under path (<mount>[/<path>], default secret, or the workspace's prefix): folders and secrets, never values. Administrators acting as themselves browse everything; workspace admins and developers (workspaceId) browse what the default backend serves their workspace, within its prefix.
+   * `GET /api/secret-references/browse` · requires any role.
+   */
+  browseOpenBaoSecrets(query?: Query): Promise<SecretReferenceFolder>;
+  /**
+   * List a secret's keys.
+   * The key names of the secret at path (<mount>/<path>), with its version and when it was written. Core reads the secret and answers with names only. Same access as browse.
+   * `GET /api/secret-references/keys` · requires any role.
+   */
+  listSecretSKeys(query?: Query): Promise<SecretReferenceKeys>;
+  /**
+   * Test a bao:// reference.
+   * Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
+   * `POST /api/secret-references/test` · requires any role.
+   */
+  testBaoReference(body: SecretReferenceTest): Promise<SecretReferenceTestResult>;
+  /**
+   * Create an OpenBao secret.
+   * Writes a new KV version 2 secret at path (<mount>/<path>) in the default backend with data's keys (1–32, values up to 64 KiB) and returns its reference (key value when given, else the first key). Never overwrites: 409 when a secret exists there. Values never reach WeManageIt's storage or audit trail. Same access as browse.
+   * `POST /api/secret-references` · requires any role.
+   */
+  createOpenBaoSecret(body: SecretReferenceCreate): Promise<SecretReferenceCreated>;
+  /**
+   * Get an OpenBao installation's state.
+   * Reads seal status from the installation (5 seconds at most): state is unreachable, uninitialized, sealed or unsealed. coreHoldsKeys is set once Core initialised it; backend is the managed secret backend; snapshot is the container source a backup policy uses for raft snapshots.
+   * `GET /api/addons/openbao/installations/{installation}/status` · requires administrator.
+   */
+  getOpenBaoInstallationSState(installation: string, query?: Query): Promise<OpenBaoStatus>;
+  /**
+   * Initialise an OpenBao installation.
+   * Once: creates 5 unseal key shares (threshold 3), keeps them sealed with Core's master key and unseals, enables KV version 2 at secret/, AppRole and a stdout audit device, creates Core's AppRole (policy wmi-core) and the snapshot token (policy wmi-snapshot), registers the managed secret backend (default unless another is), then revokes the root token. recoveryKit, the 5 shares, is shown only in this answer; warning is set when a step after initialisation failed. 400 when it is already initialised or unreachable; 409 while another Initialise runs.
+   * `POST /api/addons/openbao/installations/{installation}/init` · requires administrator.
+   */
+  initialiseOpenBaoInstallation(installation: string): Promise<OpenBaoInit>;
+  /**
+   * Unseal OpenBao.
+   * Without a share, Unseal Now: Core unseals it with the keys it holds. With one, for when those cannot: sends the share to OpenBao, never stores it, and answers with the new state and progress.
+   * `POST /api/addons/openbao/installations/{installation}/unseal` · requires administrator.
+   */
+  unsealOpenBao(installation: string, body: OpenBaoShare): Promise<OpenBaoStatus>;
+  /**
    * Read the workspace key's status.
    * Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
    * `GET /api/workspaces/{id}/encryption-key` · requires any role.
@@ -8990,6 +9048,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   bindConnectionSScopesToWorkspaces: ["PUT","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
+  browseOpenBaoSecrets: ["GET","/api/secret-references/browse",[],false],
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
@@ -9127,6 +9186,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createManualAsset: ["POST","/api/inventory/assets",[],true],
   createOnCallSchedule: ["POST","/api/oncall/schedules",[],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
+  createOpenBaoSecret: ["POST","/api/secret-references",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
   createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
@@ -9311,6 +9371,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
   getCoreAddOn: ["GET","/api/addons/{id}",["id"],false],
+  getDefaultOpenBaoBackend: ["GET","/api/secret-references/backend",[],false],
+  getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -9323,6 +9385,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importRules: ["POST","/api/observe/rules/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   incidentMetrics: ["GET","/api/incidents/reports",[],false],
+  initialiseOpenBaoInstallation: ["POST","/api/addons/openbao/installations/{installation}/init",["installation"],false],
   insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
@@ -9530,6 +9593,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listScrapeJobs: ["GET","/api/observe/scrape-jobs",[],false],
   listSearchableTypesAndFields: ["GET","/api/search/types",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
+  listSecretSKeys: ["GET","/api/secret-references/keys",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
@@ -10117,6 +10181,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
+  testBaoReference: ["POST","/api/secret-references/test",[],true],
   testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDataSource: ["POST","/api/observe/datasources/{uid}/test",["uid"],false],
@@ -10142,6 +10207,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
+  unsealOpenBao: ["POST","/api/addons/openbao/installations/{installation}/unseal",["installation"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateAnnotation: ["PUT","/api/observe/annotations/{id}",["id"],true],

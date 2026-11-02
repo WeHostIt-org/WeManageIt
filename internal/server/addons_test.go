@@ -97,7 +97,8 @@ func TestAddons(t *testing.T) {
 	call(operator, "GET", "/api/addons", nil, 403)
 	var list addons.List
 	json.Unmarshal(call(admin, "GET", "/api/addons", nil, 200), &list)
-	if list.Version < 1 || len(list.Addons) != 11 {
+	catalog, _ := addons.Load()
+	if list.Version < 1 || len(list.Addons) != len(catalog.Addons) || len(list.Addons) < 12 {
 		t.Fatalf("catalog %d %d", list.Version, len(list.Addons))
 	}
 	for _, a := range list.Addons {

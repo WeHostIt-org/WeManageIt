@@ -52,6 +52,7 @@ A text field can hold a reference instead of a value:
 | `$res:name` | Another resource of the workspace, as an object |
 | `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace (`PUT /api/workspaces/{id}/shared-values`; there is no page for it yet), as for Action bindings. |
 | `$secret:backend/key` | A secret in an [external secret backend](#external-secret-backends). Workspace members refer only to backends that serve their workspace. |
+| `bao://mount/path#key` | A secret in the [default OpenBao or Vault backend](#bao-references). `#key` defaults to `value`. |
 
 References are followed when a run uses the resource, at most five deep, and a resource that refers back to itself is refused. A `$var:` reference is checked against the workspace's allowed values again at each run, unless the run's user is an administrator, so taking a value off the list stops resources from reaching it.
 
@@ -70,7 +71,30 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
 - **Test Read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
 - Credentials are never returned. Leaving them empty when editing keeps them.
-- Backends are read-only sources: WeManageIt never writes secrets into them.
+- Backends are read-only sources for `$secret:` references. The one exception is **New Secret** in the reference picker, which writes a new secret into the default backend; see below.
+- Use **OpenBao** as the kind for an OpenBao server you run yourself. It takes the same settings as HashiCorp Vault. For Vault and OpenBao, a **CA certificate** pins the server's certificate instead of trusting the system's CAs.
+
+### bao references
+
+`bao://<mount>/<path>#<key>` names a secret in the **default** backend: one OpenBao or Vault backend marked **Default backend for bao:// references**. The [OpenBao add-on](ADDONS.md#openbao) registers itself as the default when no other backend is. A reference never names its backend, so moving to another OpenBao or Vault means only changing the default.
+
+References work in these places:
+
+- **Shared Values** of type **OpenBao reference**, and so in every binding that uses them.
+- **Stack env** lines, `KEY=bao://…`. They are read at each deploy and given to Compose; Core never stores the values.
+- **Action and Procedure secret inputs.**
+- **Plugin secret settings.**
+- **Connection resource fields.**
+
+Each value is read when it is used, once per run, and hidden in the run's output. Wherever a secret can be chosen, **Choose OpenBao Secret** opens a picker:
+
+- Browse the default backend's folders and secrets, then choose a key.
+- **Test Reference** reports only whether the reference resolves, with the secret's version and how long the read took. It is recorded as `secret.reference.test`.
+- **New Secret** writes a new secret. It never replaces an existing one, and the values are not shown again. It is recorded as `secret.reference.create`, with the values redacted.
+
+Administrators acting as themselves may use the whole default backend. Workspace admins and developers may use it only through a workspace that the backend lists, and only under that workspace's **path prefix** when one is set. Core checks this when a reference is saved and again at each run.
+
+Core signs in to OpenBao or Vault with the backend's AppRole or token and caches the token until half its lease has passed. A read that cannot reach the server is retried after 1 and 3 seconds. A sealed add-on is unsealed once and read again. Anything else fails at once, naming the backend.
 
 ## Who can do what
 

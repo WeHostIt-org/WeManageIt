@@ -85,6 +85,7 @@ import (
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/tracing"
@@ -133,6 +134,8 @@ type App struct {
 	Swarm    *swarm.Module
 	Versions *versions.Module
 	Proxmox  *proxmox.Module
+	// Addons installs Core add-ons and runs the OpenBao lifecycle.
+	Addons *addons.Module
 	// Plugins installs and runs Marketplace plugins.
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
@@ -446,6 +449,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, errors.New("add-on catalog: " + err.Error())
 	}
 	addonModule.Containers = containerModule.List
+	if err := addons.Migrate(migrationCtx, db); err != nil {
+		return nil, err
+	}
+	// OpenBao: Core unseals the add-on when a bao:// read finds it sealed,
+	// and checks it every 30 seconds.
+	addonModule.Vault = vault
+	secretref.Unseal = addonModule.BaoUnseal
+	leader = append(leader, func(ctx context.Context) error { go addonModule.RunOpenBao(ctx, 30*time.Second); return nil })
 	addonModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
 	if err != nil {
@@ -506,6 +517,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	alertModule.Register(private)
+	addonModule.Alert = func(ctx context.Context, open bool, key, environmentID, name, message string) error {
+		if !open {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: "critical", EnvironmentID: environmentID, ResourceKind: "container",
+			ResourceID: environmentID + "/" + name + "-openbao-1", ResourceName: name + "-openbao-1", Title: "OpenBao is sealed or unreachable", Message: message})
+	}
 	swarmModule, err := swarm.New(migrationCtx, db, vault, env, queue)
 	if err != nil {
 		return nil, err
@@ -1595,7 +1613,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
+	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Addons: addonModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

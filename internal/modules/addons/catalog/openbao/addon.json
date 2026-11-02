@@ -1,0 +1,44 @@
+{
+  "id": "openbao",
+  "name": "OpenBao",
+  "category": "security",
+  "summary": "An open-source secrets manager, the community fork of HashiCorp Vault, with versioned key/value secrets and its own audit log.",
+  "improves": "Keeps secrets out of WeManageIt: Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources refer to them as bao://mount/path#key, read at deploy or run time and never stored.",
+  "upstream": "https://openbao.org/",
+  "source": "https://github.com/openbao/openbao",
+  "license": "MPL-2.0",
+  "version": "2.7.2",
+  "footprint": {
+    "cpu": "0.25 vCPU",
+    "memory": "100–300 MB",
+    "disk": "Under 1 GB for most installations (integrated raft storage)",
+    "note": "One raft node. Deploys and runs that use bao:// references need it reachable and unsealed: Core unseals it by itself after a restart."
+  },
+  "integration": {
+    "state": "available",
+    "summary": "Core sets it up: after the install, Initialise it on this page. Core creates the secret/ store and its own AppRole, keeps the unseal keys sealed with its master key, unseals it after restarts and makes it the default secret backend.",
+    "usedBy": [
+      {"feature": "Shared Values of type OpenBao reference, and every binding that uses them", "state": "available"},
+      {"feature": "Stack env values, Action and Procedure secret inputs and plugin secret settings written as bao:// references", "state": "available"},
+      {"feature": "Automation › Connections: bao:// references in connection resource fields", "state": "available"},
+      {"feature": "Backups: raft snapshots through a container source", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Wait until the add-on is running, then choose Initialise on its page and store the recovery kit away from WeManageIt",
+    "Core reaches it at https://${ADDRESS}:${PORT} with a certificate it generated and pins",
+    "Allow workspaces under Integrations › Shared Configuration › Secret Backends › openbao, optionally with a path prefix each"
+  ],
+  "note": "Core generates the TLS certificate and the snapshot token. After Initialise, the root token is revoked; recover with the unseal keys in the recovery kit.",
+  "lifecycle": "openbao",
+  "secrets": {"SNAPSHOT_TOKEN": 24},
+  "managed": ["TLS_CERT", "TLS_KEY", "SNAPSHOT_TOKEN"],
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address the API listens on. Use the server's private address when Core runs elsewhere.", "default": "127.0.0.1", "required": true},
+    {"name": "ADDRESS", "label": "Address Core uses", "description": "The IP address or name Core and Servers reach OpenBao at; the certificate is made for it.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "API port", "type": "number", "default": "8200", "required": true},
+    {"name": "TLS_CERT", "label": "TLS certificate", "type": "password"},
+    {"name": "TLS_KEY", "label": "TLS key", "type": "password"},
+    {"name": "SNAPSHOT_TOKEN", "label": "Snapshot token", "type": "password"}
+  ]
+}

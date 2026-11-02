@@ -6628,6 +6628,81 @@ class Operations:
         """
         return self.call("POST", self._path("/api/secret-backends/{id}/test", {"id": id}), None, body)
 
+    def get_default_open_bao_backend(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get the default OpenBao backend.
+
+        Which backend bao://<mount>/<path>#<key> references read: the backend marked as default, else the OpenBao add-on's, else the only OpenBao or Vault backend. available is false, with a message, when there is none or the workspace (workspaceId, required unless an administrator acting as themselves asks) may not use it; prefix is the workspace's path prefix. Never credentials.
+
+        ``GET /api/secret-references/backend`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-references/backend", query, None)
+
+    def browse_open_bao_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse OpenBao secrets.
+
+        Names under path (<mount>[/<path>], default secret, or the workspace's prefix): folders and secrets, never values. Administrators acting as themselves browse everything; workspace admins and developers (workspaceId) browse what the default backend serves their workspace, within its prefix.
+
+        ``GET /api/secret-references/browse`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-references/browse", query, None)
+
+    def list_secret_s_keys(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a secret's keys.
+
+        The key names of the secret at path (<mount>/<path>), with its version and when it was written. Core reads the secret and answers with names only. Same access as browse.
+
+        ``GET /api/secret-references/keys`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-references/keys", query, None)
+
+    def test_bao_reference(self, body: Any) -> Any:
+        """Test a bao:// reference.
+
+        Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
+
+        ``POST /api/secret-references/test`` · requires any role.
+        Body schema: ``SecretReferenceTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-references/test", None, body)
+
+    def create_open_bao_secret(self, body: Any) -> Any:
+        """Create an OpenBao secret.
+
+        Writes a new KV version 2 secret at path (<mount>/<path>) in the default backend with data's keys (1–32, values up to 64 KiB) and returns its reference (key value when given, else the first key). Never overwrites: 409 when a secret exists there. Values never reach WeManageIt's storage or audit trail. Same access as browse.
+
+        ``POST /api/secret-references`` · requires any role.
+        Body schema: ``SecretReferenceCreate`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-references", None, body)
+
+    def get_open_bao_installation_s_state(self, installation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get an OpenBao installation's state.
+
+        Reads seal status from the installation (5 seconds at most): state is unreachable, uninitialized, sealed or unsealed. coreHoldsKeys is set once Core initialised it; backend is the managed secret backend; snapshot is the container source a backup policy uses for raft snapshots.
+
+        ``GET /api/addons/openbao/installations/{installation}/status`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/addons/openbao/installations/{installation}/status", {"installation": installation}), query, None)
+
+    def initialise_open_bao_installation(self, installation: str) -> Any:
+        """Initialise an OpenBao installation.
+
+        Once: creates 5 unseal key shares (threshold 3), keeps them sealed with Core's master key and unseals, enables KV version 2 at secret/, AppRole and a stdout audit device, creates Core's AppRole (policy wmi-core) and the snapshot token (policy wmi-snapshot), registers the managed secret backend (default unless another is), then revokes the root token. recoveryKit, the 5 shares, is shown only in this answer; warning is set when a step after initialisation failed. 400 when it is already initialised or unreachable; 409 while another Initialise runs.
+
+        ``POST /api/addons/openbao/installations/{installation}/init`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/addons/openbao/installations/{installation}/init", {"installation": installation}), None, None)
+
+    def unseal_open_bao(self, installation: str, body: Any) -> Any:
+        """Unseal OpenBao.
+
+        Without a share, Unseal Now: Core unseals it with the keys it holds. With one, for when those cannot: sends the share to OpenBao, never stores it, and answers with the new state and progress.
+
+        ``POST /api/addons/openbao/installations/{installation}/unseal`` · requires administrator.
+        Body schema: ``OpenBaoShare`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/addons/openbao/installations/{installation}/unseal", {"installation": installation}), None, body)
+
     def read_workspace_key_s_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the workspace key's status.
 

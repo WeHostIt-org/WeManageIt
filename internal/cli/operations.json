@@ -9637,6 +9637,108 @@
     "Status": 200
   },
   {
+    "Name": "getDefaultOpenBaoBackend",
+    "Method": "GET",
+    "Path": "/api/secret-references/backend",
+    "Title": "Get the default OpenBao backend",
+    "Note": "Which backend bao://\u003cmount\u003e/\u003cpath\u003e#\u003ckey\u003e references read: the backend marked as default, else the OpenBao add-on's, else the only OpenBao or Vault backend. available is false, with a message, when there is none or the workspace (workspaceId, required unless an administrator acting as themselves asks) may not use it; prefix is the workspace's path prefix. Never credentials.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReferenceBackend",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "browseOpenBaoSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-references/browse",
+    "Title": "Browse OpenBao secrets",
+    "Note": "Names under path (\u003cmount\u003e[/\u003cpath\u003e], default secret, or the workspace's prefix): folders and secrets, never values. Administrators acting as themselves browse everything; workspace admins and developers (workspaceId) browse what the default backend serves their workspace, within its prefix.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReferenceFolder",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecretSKeys",
+    "Method": "GET",
+    "Path": "/api/secret-references/keys",
+    "Title": "List a secret's keys",
+    "Note": "The key names of the secret at path (\u003cmount\u003e/\u003cpath\u003e), with its version and when it was written. Core reads the secret and answers with names only. Same access as browse.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReferenceKeys",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testBaoReference",
+    "Method": "POST",
+    "Path": "/api/secret-references/test",
+    "Title": "Test a bao:// reference",
+    "Note": "Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.",
+    "Access": "user",
+    "Input": "SecretReferenceTest",
+    "Output": "SecretReferenceTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createOpenBaoSecret",
+    "Method": "POST",
+    "Path": "/api/secret-references",
+    "Title": "Create an OpenBao secret",
+    "Note": "Writes a new KV version 2 secret at path (\u003cmount\u003e/\u003cpath\u003e) in the default backend with data's keys (1–32, values up to 64 KiB) and returns its reference (key value when given, else the first key). Never overwrites: 409 when a secret exists there. Values never reach WeManageIt's storage or audit trail. Same access as browse.",
+    "Access": "user",
+    "Input": "SecretReferenceCreate",
+    "Output": "SecretReferenceCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "getOpenBaoInstallationSState",
+    "Method": "GET",
+    "Path": "/api/addons/openbao/installations/{installation}/status",
+    "Title": "Get an OpenBao installation's state",
+    "Note": "Reads seal status from the installation (5 seconds at most): state is unreachable, uninitialized, sealed or unsealed. coreHoldsKeys is set once Core initialised it; backend is the managed secret backend; snapshot is the container source a backup policy uses for raft snapshots.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenBaoStatus",
+    "Params": [
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "initialiseOpenBaoInstallation",
+    "Method": "POST",
+    "Path": "/api/addons/openbao/installations/{installation}/init",
+    "Title": "Initialise an OpenBao installation",
+    "Note": "Once: creates 5 unseal key shares (threshold 3), keeps them sealed with Core's master key and unseals, enables KV version 2 at secret/, AppRole and a stdout audit device, creates Core's AppRole (policy wmi-core) and the snapshot token (policy wmi-snapshot), registers the managed secret backend (default unless another is), then revokes the root token. recoveryKit, the 5 shares, is shown only in this answer; warning is set when a step after initialisation failed. 400 when it is already initialised or unreachable; 409 while another Initialise runs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenBaoInit",
+    "Params": [
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "unsealOpenBao",
+    "Method": "POST",
+    "Path": "/api/addons/openbao/installations/{installation}/unseal",
+    "Title": "Unseal OpenBao",
+    "Note": "Without a share, Unseal Now: Core unseals it with the keys it holds. With one, for when those cannot: sends the share to OpenBao, never stores it, and answers with the new state and progress.",
+    "Access": "admin",
+    "Input": "OpenBaoShare",
+    "Output": "OpenBaoStatus",
+    "Params": [
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWorkspaceKeySStatus",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/encryption-key",

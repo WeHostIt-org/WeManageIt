@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +29,17 @@ type Module struct {
 	// Containers lists an environment's containers (containers.Module.List
 	// rows), for the health of installed add-ons.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
-	catalog    Catalog
+	// Vault seals what the OpenBao lifecycle keeps: its unseal keys, TLS
+	// key, snapshot token and Core's AppRole secret ID (openbao.go).
+	Vault *platform.Vault
+	// BaoClient, when set, reaches OpenBao installations instead of a
+	// client pinned to their certificate (tests).
+	BaoClient *http.Client
+	// Alert opens (open) or resolves the alert for an OpenBao
+	// installation that stays sealed or unreachable; nil raises none.
+	Alert   func(ctx context.Context, open bool, key, environmentID, name, message string) error
+	catalog Catalog
+	bao     baoWatch
 }
 
 // New loads the catalog and lets the templates module resolve add-ons.
@@ -53,6 +64,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/addons/{id}", m.get)
 	mux.HandleFunc("POST /api/addons/{id}/install", m.install)
 	mux.HandleFunc("DELETE /api/addons/{id}/installations/{installation}", m.uninstall)
+	mux.HandleFunc("GET /api/addons/openbao/installations/{installation}/status", m.baoStatusHandler)
+	mux.HandleFunc("POST /api/addons/openbao/installations/{installation}/init", m.baoInit)
+	mux.HandleFunc("POST /api/addons/openbao/installations/{installation}/unseal", m.baoUnsealHandler)
 }
 
 func (m *Module) find(id string) (Addon, bool) {
@@ -149,6 +163,22 @@ func (m *Module) view(a Addon, installs []Installation) View {
 		connect[i] = a.display(c)
 	}
 	a.Connect = connect
+	// Parameters Core fills are neither shown nor entered.
+	if len(a.Managed) > 0 {
+		shown := []templates.Parameter{}
+		for _, p := range a.Parameters {
+			if !slices.Contains(a.Managed, p.Name) {
+				shown = append(shown, p)
+			}
+		}
+		generated := []string{}
+		for _, g := range a.Generated {
+			if !slices.Contains(a.Managed, g) {
+				generated = append(generated, g)
+			}
+		}
+		a.Parameters, a.Generated = shown, generated
+	}
 	if installs == nil {
 		installs = []Installation{}
 	}
@@ -189,11 +219,20 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if a.Lifecycle == "openbao" {
+		if err := m.baoPrepare(r.Context(), a, in.EnvironmentID, in.Name, values); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	u := platform.CurrentUser(r)
 	d, err := m.Templates.DeployAddon(r.Context(), u, templates.DeployInput{TemplateID: "addon:" + a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: values})
 	if err != nil {
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
+	}
+	if a.Lifecycle == "openbao" {
+		m.baoDeployed(r.Context(), d.EnvironmentID, d.Name, d.ID)
 	}
 	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
 	installs, _ := m.installations(r.Context(), a.ID)
@@ -211,6 +250,9 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 func (a Addon) values(entered map[string]string) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range entered {
+		if slices.Contains(a.Managed, k) && v != "" {
+			return nil, &inputError{k + " is set by WeManageIt"}
+		}
 		out[k] = v
 	}
 	for _, name := range a.Generated {
@@ -251,6 +293,9 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	if d, err = m.Templates.RemoveDeployment(r.Context(), platform.CurrentUser(r), d); err != nil {
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
+	}
+	if a.Lifecycle == "openbao" {
+		m.baoRemoved(r.Context(), d.ID)
 	}
 	platform.Audit(m.DB, r, "addon.uninstall", a.ID+"/"+d.ID, "success")
 	platform.JSON(w, 200, map[string]any{"id": d.ID, "state": d.State, "jobId": d.JobID})
