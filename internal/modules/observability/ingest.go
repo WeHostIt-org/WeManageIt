@@ -210,9 +210,16 @@ func (m *Module) AgentCheckin(ctx context.Context, environmentID string, raw []b
 		if err != nil {
 			continue
 		}
-		for i := range sb.Series {
-			sb.Series[i].Labels = sb.Series[i].Labels.With("job", s.Job).With("instance", s.Instance)
+		// The target's labels after relabelling, and the job's metric
+		// relabel rules, as for a scrape Core makes itself.
+		labels := map[string]string{"job": s.Job, "instance": s.Instance}
+		st, known := m.agentJob(ctx, environmentID, s.Job)
+		if known {
+			if tl, ok := st.targets[s.Instance]; ok {
+				labels = tl
+			}
 		}
+		sb = ingest.ApplyTarget(sb, labels, st.honor, st.metric)
 		b.Series = append(b.Series, sb.Series...)
 	}
 	_ = m.write(ctx, from, b)

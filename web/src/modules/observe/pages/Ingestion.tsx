@@ -640,7 +640,7 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
           <legend>Discovery</legend>
           <label className="check">
             <input type="checkbox" checked={!!j.discovery?.containers} onChange={(e) => setJ({ ...j, discovery: { httpSd: j.discovery?.httpSd ?? "", containers: e.target.checked } })} />
-            Containers labelled for scraping on the agent's Server
+            Containers labelled prometheus.io/scrape=true on {j.scraper === "agent" ? "the agent's Server" : "the Server the data is labelled with"}
           </label>
           <Field label="HTTP service discovery address">
             <input type="url" value={j.discovery?.httpSd ?? ""} onChange={(e) => setJ({ ...j, discovery: { containers: !!j.discovery?.containers, httpSd: e.target.value } })} />

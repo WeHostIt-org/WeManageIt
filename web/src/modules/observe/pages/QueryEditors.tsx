@@ -341,6 +341,10 @@ function PromQLEditor({
             <option value="heatmap">Heatmap</option>
           </select>
         </label>
+        <label className="check">
+          <input type="checkbox" checked={!!target.exemplar} disabled={!!target.instant} onChange={(e) => onChange({ ...target, exemplar: e.target.checked })} />
+          Exemplars
+        </label>
       </div>
     </div>
   );

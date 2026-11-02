@@ -5196,6 +5196,24 @@ impl Client {
         self.call("POST", "/api/prom/api/v1/query_range", &[], None).await
     }
 
+    /// Prometheus-compatible exemplar query.
+    ///
+    /// query, start and end as Prometheus takes them: the exemplars of the query's series selectors, within the caller's environments.
+    ///
+    /// `GET /api/prom/api/v1/query_exemplars` · requires any role.
+    pub async fn prometheus_compatible_exemplar_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/prom/api/v1/query_exemplars", query, None).await
+    }
+
+    /// Prometheus-compatible exemplar query (form).
+    ///
+    /// As the GET form.
+    ///
+    /// `POST /api/prom/api/v1/query_exemplars` · requires any role.
+    pub async fn prometheus_compatible_exemplar_query_form(&self) -> Result<Value> {
+        self.call("POST", "/api/prom/api/v1/query_exemplars", &[], None).await
+    }
+
     /// Prometheus-compatible series.
     ///
     /// match[] selectors.

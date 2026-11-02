@@ -100,6 +100,19 @@ type querier struct {
 }
 
 func (q querier) Select(ctx context.Context, mint, maxt int64, ms []*promql.Matcher) ([]model.Series, error) {
+	return q.SelectAgg(ctx, mint, maxt, ms, "")
+}
+
+// SelectAgg implements promql.AggQuerier: the Postgres store reads the
+// aggregate from rollups; families and an external engine hold raw data,
+// which stands for itself (counted once for AggCount).
+func (q querier) SelectAgg(ctx context.Context, mint, maxt int64, ms []*promql.Matcher, agg string) ([]model.Series, error) {
+	raw := func(ss []model.Series) []model.Series {
+		if agg == promql.AggCount {
+			return promql.AsCounts(ss)
+		}
+		return ss
+	}
 	name := ""
 	for _, m := range ms {
 		if m.Name == model.MetricName && m.Type == promql.MatchEqual {
@@ -113,7 +126,7 @@ func (q querier) Select(ctx context.Context, mint, maxt int64, ms []*promql.Matc
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, ss...)
+			out = append(out, raw(ss)...)
 			if name != "" {
 				return out, nil // the family owns this name
 			}
@@ -125,12 +138,12 @@ func (q querier) Select(ctx context.Context, mint, maxt int64, ms []*promql.Matc
 		if err != nil {
 			return nil, err
 		}
-		return append(out, ss...), nil
+		return append(out, raw(ss)...), nil
 	}
 	if q.e.Store == nil {
 		return out, nil
 	}
-	ss, err := q.e.Store.SelectWith(ctx, mint, maxt, ms, ret, q.step)
+	ss, err := q.e.Store.SelectAggWith(ctx, mint, maxt, ms, ret, q.step, agg)
 	if err != nil {
 		return nil, err
 	}

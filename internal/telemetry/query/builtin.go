@@ -72,6 +72,8 @@ func (s metricsSource) Query(ctx context.Context, req sources.Request) ([]model.
 			Range        *bool  `json:"range"`
 			Format       string `json:"format"`
 			Interval     string `json:"interval"`
+			// Exemplar adds the selectors' exemplars as an "exemplar" frame.
+			Exemplar bool `json:"exemplar"`
 		}
 		_ = q.Decode(&t)
 		if strings.TrimSpace(t.Expr) == "" {
@@ -90,6 +92,15 @@ func (s metricsSource) Query(ctx context.Context, req sources.Request) ([]model.
 			return nil, fmt.Errorf("%s: %w", q.RefID, err)
 		}
 		out = append(out, frames...)
+		if t.Exemplar && !instant {
+			ex, err := s.e.Exemplars(ctx, t.Expr, req.Scope, req.From, req.To)
+			if err != nil {
+				return nil, fmt.Errorf("%s: exemplars: %w", q.RefID, err)
+			}
+			if len(ex) > 0 {
+				out = append(out, ExemplarFrame(q.RefID, ex))
+			}
+		}
 	}
 	return out, nil
 }

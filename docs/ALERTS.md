@@ -23,6 +23,8 @@
 | Critical compliance findings | critical | An asset has critical open [compliance](COMPLIANCE.md#alerts-and-incidents) findings, one alert per asset | The findings are fixed or waived |
 | Incident nobody could be paged for | critical | An [incident](INCIDENTS.md#paging)'s escalation reached nobody who acknowledged | Someone takes the incident |
 | Observe alert rule | the instance's `severity` label (`critical`, `warning` or `info`; warning otherwise) | An [Observe alert rule](OBSERVABILITY.md#alerting) fires; its labels and annotations are in the alert's details as `label.<name>` and `annotation.<name>` | The rule stops firing |
+| Observe data source failing | warning | An Observe [data source](OBSERVABILITY.md#data-sources) fails three health checks in a row | It is healthy again |
+| Scheduled dashboard report | info | A [scheduled report](OBSERVABILITY.md#snapshots) runs; it goes only to the Alerters the report names, whatever their minimum level, and email attaches its CSVs | One-time event |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
