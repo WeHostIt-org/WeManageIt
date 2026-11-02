@@ -855,6 +855,8 @@ export type Settings = { allowContainerRemoval?: boolean; inspectRole?: "viewer"
 export type Setup = { password: string; setupToken: string; username: string; };
 export type ShiftList = { final: ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null; from: string; layers: Record<string, ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null> | null; to: string; };
 export type SignalInput = { alertId: number; };
+export type SoftwareFleetPage = { indexed: string | null; items: ({ ecosystem: string; licenses: string[] | null; name: string; purl: string; servers: number; stacks: number; uses: ({ kind: string; resource: string; serverId: string; serverName: string; stack: string; stackId: string; })[] | null; version: string; })[] | null; servers: number; total: number; };
+export type SoftwareInventory = { artifacts: ({ components: number; error: string; id: string; indexed: string | null; kind: string; name: string; os: string; uses: ({ kind: string; resource: string; serverId: string; serverName: string; stack: string; stackId: string; })[] | null; })[] | null; ecosystems: string[] | null; host: string; hostError: string; id: string; kind: string; name: string; packages: ({ artifactId: string; ecosystem: string; layer: string; licenses: string[] | null; name: string; purl: string; ref: string; source: string; version: string; })[] | null; scanned: string | null; serverId: string; total: number; };
 export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
 export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
 export type StackGitInfo = { behind: number; branch: string; deployed: { author: string; message: string; sha: string; time: string; url: string; } | null; deployedAt: string | null; deployedBy: string; deployments: ({ actor: string; branch: string; commit: string; config: string; deployedAt: string; env: ({ content: string; path: string; })[] | null; files: ({ content: string; path: string; })[] | null; id: number; rendered: boolean; })[] | null; fetchedAt: string; files: ({ deployed: string | null; deployedError: string; kind: string; latest: string | null; latestError: string; missingAtLatest: boolean; path: string; })[] | null; latest: { author: string; message: string; sha: string; time: string; url: string; } | null; pinned: string; repository: string; repositoryId: string; revealed: boolean; runDirectory: string; unknown: boolean; url: string; };
@@ -7446,6 +7448,36 @@ export interface Operations {
    */
   downloadSBOM(id: string, query?: Query): Promise<SBOMDocument>;
   /**
+   * Search the software inventory.
+   * Packages of the SBOMs vulnerability scans keep, grouped by name, version and ecosystem, across the Servers in the caller's vulnerability scope, with how many Servers and Stacks run each and up to 25 places it runs. Query: q (words in the name, source package or purl), name (exact, also matching the source package, so openssl finds libssl3), version (a prefix such as 3.0 or 3.0.*, or a comparison such as >=3.0.0 or <3.1), ecosystem (deb, apk, rpm, npm, pypi, golang…), license, server, stack, limit (1–5000, default 100) and offset.
+   * `GET /api/vulnerabilities/software` · requires any role.
+   */
+  searchSoftwareInventory(query?: Query): Promise<SoftwareFleetPage>;
+  /**
+   * Read a Server's software.
+   * The Server's host packages and each image its containers run, with their packages (a page: limit, default 100, and offset; filters q, name, version, ecosystem, license, artifact). host is the last scan's host coverage: covered, failed or not-agent. 404 outside the caller's scope.
+   * `GET /api/vulnerabilities/software/servers/{id}` · requires any role.
+   */
+  readServerSSoftware(id: string, query?: Query): Promise<SoftwareInventory>;
+  /**
+   * Export a Server's software.
+   * One document for the whole Server: format cyclonedx (CycloneDX 1.6, default; a component per SBOM with its packages nested) or spdx (SPDX 2.3 JSON; the Server CONTAINS each SBOM, which CONTAINS its packages). Audited.
+   * `GET /api/vulnerabilities/software/servers/{id}/export` · requires any role.
+   */
+  exportServerSSoftware(id: string, query?: Query): Promise<SBOMDocument>;
+  /**
+   * Read a Stack's software.
+   * The images the Stack's containers run on its Server, with their packages; the same query as a Server's software.
+   * `GET /api/vulnerabilities/software/stacks/{id}` · requires any role.
+   */
+  readStackSSoftware(id: string, query?: Query): Promise<SoftwareInventory>;
+  /**
+   * Export a Stack's software.
+   * As the Server export, for the Stack's images. Audited.
+   * `GET /api/vulnerabilities/software/stacks/{id}/export` · requires any role.
+   */
+  exportStackSSoftware(id: string, query?: Query): Promise<SBOMDocument>;
+  /**
    * Delete an SBOM.
    * Deletes the SBOM with its findings and history. An image or server still in use gets a new SBOM at its next scan.
    * `DELETE /api/vulnerabilities/artifacts/{id}` · requires administrator.
@@ -9298,6 +9330,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
   exportInventory: ["GET","/api/inventory/export",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
+  exportServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}/export",["id"],false],
+  exportStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}/export",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
@@ -9831,6 +9865,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}",["id"],false],
   readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
   readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
@@ -9838,6 +9873,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceMap: ["GET","/api/inventory/graph",[],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
+  readStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}",["id"],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
@@ -10070,6 +10106,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchIndexStatus: ["GET","/api/search/status",[],false],
   searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
   searchResources: ["GET","/api/search/results",[],false],
+  searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],

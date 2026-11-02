@@ -35,6 +35,7 @@ import {
   Plus,
   ShieldCheck,
   ShieldAlert,
+  PackageSearch,
   Menu,
   X,
   Code2,
@@ -240,6 +241,7 @@ import Backups from "./modules/backups/Backups";
 import Identity from "./modules/auth/Identity";
 import StepUp from "./modules/auth/StepUp";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
+import Software from "./modules/software/Software";
 import Compliance from "./modules/compliance/Compliance";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
@@ -1023,6 +1025,7 @@ export default function App() {
               setFindingFocus(f);
               go("Vulnerabilities");
             }}
+            admin={admin}
             onBackups={(server) => {
               setBackupServer(server);
               go("Backups");
@@ -1200,6 +1203,7 @@ export default function App() {
     ["Image updates", BellRing],
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
+    ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
     ...(admin
       ? [
@@ -1965,6 +1969,7 @@ export default function App() {
             {page === "Compliance" && (
               <Compliance role={user.role} userId={user.id} />
             )}
+            {page === "Software" && <Software onOpen={openDetail} />}
             {page === "Vulnerabilities" && (
               <Vulnerabilities
                 role={user.role}

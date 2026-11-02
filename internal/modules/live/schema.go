@@ -47,4 +47,6 @@ var tracked = []struct{ table, trigger string }{
 	{"vuln_plans", `CREATE TRIGGER vuln_plans_live AFTER INSERT OR UPDATE OR DELETE ON vuln_plans FOR EACH ROW EXECUTE FUNCTION wmi_live_row('/vulnerabilities/plans/','id')`},
 	{"vuln_runs", `CREATE TRIGGER vuln_runs_live AFTER INSERT OR UPDATE OR DELETE ON vuln_runs FOR EACH ROW EXECUTE FUNCTION wmi_live_row('/vulnerabilities/runs/','id','/vulnerabilities/plans/','plan_id')`},
 	{"vuln_findings", `CREATE TRIGGER vuln_findings_live AFTER INSERT OR UPDATE OR DELETE ON vuln_findings FOR EACH STATEMENT EXECUTE FUNCTION wmi_live_table('/vulnerabilities/findings')`},
+	// Each scan rewrites a server's links: its software tab refreshes.
+	{"vuln_links", `CREATE TRIGGER vuln_links_live AFTER INSERT OR DELETE ON vuln_links FOR EACH ROW EXECUTE FUNCTION wmi_live_row('/vulnerabilities/software/servers/','environment_id')`},
 }

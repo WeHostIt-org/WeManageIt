@@ -103,6 +103,9 @@ func (m *Module) saveArtifact(ctx context.Context, kind, identity, platformName,
 	err = m.DB.QueryRow(ctx, `INSERT INTO vuln_artifacts(id,kind,identity,platform,name,digests,sbom,format,generator,components) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
  ON CONFLICT(kind,identity,platform) DO UPDATE SET name=EXCLUDED.name,digests=EXCLUDED.digests,sbom=EXCLUDED.sbom,format=EXCLUDED.format,generator=EXCLUDED.generator,components=EXCLUDED.components
  RETURNING id`, platform.ID(), kind, identity, platformName, name, raw, compress(sbom), format, generator, components).Scan(&id)
+	if err == nil && m.ArtifactSaved != nil {
+		m.ArtifactSaved(ctx, id)
+	}
 	return id, err
 }
 

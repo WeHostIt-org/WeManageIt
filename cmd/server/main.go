@@ -332,6 +332,7 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	go app.Versions.RunUpgrades(ctx)
 	run(func(ctx context.Context) { app.Hosts.Run(ctx, time.Minute) })
 	run(app.Vulns.Run)
+	run(app.Software.Run)
 	run(func(ctx context.Context) { app.Swarm.Run(ctx, time.Minute) })
 	run(app.Plugins.RunBackground)
 	// Builders terminate temporary instances left by ended executions.
