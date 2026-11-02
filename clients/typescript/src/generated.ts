@@ -61,7 +61,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; fields: Record<string, string> | null; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; tag: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; uptimeDefault: boolean; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; fields?: Record<string, string> | null; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; tag?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; uptimeDefault?: boolean; version?: number; };
@@ -173,6 +173,15 @@ export type CIRun = { action: string; actionId: string; createdAt: string; finis
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type CandidateCheck = { artifactId?: string; environmentId?: string; findingId?: string; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
+export type ChangeAction = { makesChanges: boolean; };
+export type ChangeCalendar = { bands: ({ from: string; id: string; link: string; source: string; title: string; to: string; })[] | null; events: ({ actor: string; at: string; class: string; decision: string; finishedAt: string | null; freezeIds: string[] | null; id: string; jobId: string; kind: string; label: string; origin: string; overrideId: string; requestId: string; runbookRunId: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; freezes: ({ freezeId: string; from: string; mode: string; title: string; to: string; })[] | null; from: string; overrides: ({ active: boolean; actor: string; changes: number; classes: string[] | null; endsAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; incidentId: string; number: number; reason: string; revokedAt: string | null; revokedBy: string; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; startsAt: string; })[] | null; planned: ({ at: string; automatic: boolean; class: string; conflict: string; freezes: ({ id: string; mode: string; title: string; until: string | null; })[] | null; id: string; kind: string; label: string; link: string; servers: string[] | null; source: string; stacks: string[] | null; until: string | null; })[] | null; requests: ({ approvalId: string; class: string; createdAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; jobId: string; kind: string; label: string; number: number; origin: string; passUntil: string | null; reason: string; requestedBy: string; resolvedAt: string | null; resource: string; responder: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; to: string; truncated: boolean; };
+export type ChangeCheck = { class?: string; kind?: string; label?: string; resource?: string; servers?: string[] | null; stacks?: string[] | null; };
+export type ChangeDecision = { canOverride: boolean; change: { class: string; kind: string; label: string; origin: string; reason: string; resource: string; servers: string[] | null; stacks: string[] | null; } | null; class: string; deferred: string; freezes: ({ id: string; mode: string; title: string; until: string | null; })[] | null; outcome: string; override: string; reason: string; request: string; requireIncident: boolean; until: string | null; };
+export type ChangeEvent = { actor: string; at: string; class: string; decision: string; finishedAt: string | null; freezeIds: string[] | null; id: string; jobId: string; kind: string; label: string; origin: string; overrideId: string; requestId: string; runbookRunId: string; servers: string[] | null; stacks: string[] | null; state: string; };
+export type ChangeOverride = { active: boolean; actor: string; changes: number; classes: string[] | null; endsAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; incidentId: string; number: number; reason: string; revokedAt: string | null; revokedBy: string; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; startsAt: string; };
+export type ChangeOverrideInput = { classes?: string[] | null; freezeIds?: string[] | null; incident?: string; minutes?: number; reason: string; scope?: { environments?: string[] | null; everything?: boolean; servers?: string[] | null; stacks?: string[] | null; tags?: string[] | null; }; };
+export type ChangeRequest = { approvalId: string; class: string; createdAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; jobId: string; kind: string; label: string; number: number; origin: string; passUntil: string | null; reason: string; requestedBy: string; resolvedAt: string | null; resource: string; responder: string; servers: string[] | null; stacks: string[] | null; state: string; };
+export type ChangeRequestInput = { class?: string; kind: string; label?: string; origin?: string; reason: string; resource?: string; servers?: string[] | null; stacks?: string[] | null; };
 export type Checkout = { builderId: string; builderName: string; command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
 export type CheckoutInput = { builderId?: string; command?: string; env?: Record<string, unknown>; environmentId?: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
 export type CheckoutRun = { command?: string; };
@@ -351,6 +360,8 @@ export type Fork = { changes: ({ conflict: boolean; diff: string; fork: string; 
 export type ForkCreated = { changes: Record<string, unknown>; id: string; };
 export type ForkInput = { description?: string; name: string; pathPrefix?: string; };
 export type ForkUpdate = { changes: Record<string, unknown>; conflicts: string[]; };
+export type Freeze = { appliesTo: string; approval: { allowSelf: boolean; expiresHours: number; groups: string[] | null; passMinutes: number; roles: string[] | null; workspace: string; }; archivedAt: string | null; archivedBy: string; classes: string[] | null; createdAt: string; createdBy: string; current: { from: string; to: string; } | null; deferred: string; description: string; enabled: boolean; id: string; mode: string; next: { from: string; to: string; } | null; on: boolean; override: { allowed: boolean; maxMinutes: number; requireIncident: boolean; }; schedule: { active: boolean; cron: string; daysOfMonth: number[] | null; durationMinutes: number; endTime: string; ends: string | null; intervalDays: number; startTime: string; starts: string | null; strategy: string; timezone: string; weekdays: number[] | null; }; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; title: string; updatedAt: string; updatedBy: string; version: number; };
+export type FreezeInput = { appliesTo?: string; approval?: { allowSelf?: boolean; expiresHours?: number; groups?: string[] | null; passMinutes?: number; roles?: string[] | null; workspace?: string; }; archivedAt?: string | null; archivedBy?: string; classes?: string[] | null; createdAt?: string; createdBy?: string; current?: { from?: string; to?: string; } | null; deferred?: string; description?: string; enabled?: boolean; id?: string; mode?: string; next?: { from?: string; to?: string; } | null; on?: boolean; override?: { allowed?: boolean; maxMinutes?: number; requireIncident?: boolean; }; schedule: { active?: boolean; cron?: string; daysOfMonth?: number[] | null; durationMinutes?: number; endTime?: string; ends?: string | null; intervalDays?: number; startTime?: string; starts?: string | null; strategy?: string; timezone?: string; weekdays?: number[] | null; }; scope: { environments?: string[] | null; everything?: boolean; servers?: string[] | null; stacks?: string[] | null; tags?: string[] | null; }; title: string; updatedAt?: string; updatedBy?: string; version?: number; };
 export type GateDecision = { at: string; environment: string; exceptions: string[] | null; id: string; jobId: string; kind: string; outcome: string; reasons: string[] | null; subject: string; };
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; kind: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
@@ -6519,6 +6530,107 @@ export interface Operations {
    */
   abandonRunbookRun(id: string, body: RunbookFinish): Promise<RunbookRun>;
   /**
+   * List freeze windows.
+   * archived=true lists archived ones instead. Each has on, the current occurrence and the next.
+   * `GET /api/changes/freezes` · requires any role.
+   */
+  listFreezeWindows(query?: Query): Promise<Freeze[]>;
+  /**
+   * Create a freeze window.
+   * Administrators and the Change management right. title, schedule (strategy manual, single, recurring-interval, recurring-weekday, recurring-day-of-month or cron, as planned maintenance), scope (everything, or servers, stacks, tags, environments: Server tags env:<name>), classes (deploys, updates, remediation, restores, automation, runbooks, other; empty is all; new freezes leave restores out), appliesTo (all or automatic), mode (block, approval or warn), deferred (wait or skip, for automatic changes), approval (workspace, groups, roles, allowSelf, expiresHours, passMinutes) and override (allowed, maxMinutes, requireIncident).
+   * `POST /api/changes/freezes` · requires administrator.
+   */
+  createFreezeWindow(body: FreezeInput): Promise<Freeze>;
+  /**
+   * List the freeze windows on now.
+   * For banners. Others than administrators see only the Servers and Stacks they may read.
+   * `GET /api/changes/freezes/active` · requires any role.
+   */
+  listFreezeWindowsOnNow(query?: Query): Promise<Freeze[]>;
+  /**
+   * Read a freeze window.
+   * `GET /api/changes/freezes/{id}` · requires any role.
+   */
+  readFreezeWindow(id: string, query?: Query): Promise<Freeze>;
+  /**
+   * Save a freeze window.
+   * Administrators and the Change management right. As creating; version required, 409 when it changed or was archived.
+   * `PUT /api/changes/freezes/{id}` · requires administrator.
+   */
+  saveFreezeWindow(id: string, body: FreezeInput): Promise<Freeze>;
+  /**
+   * Archive a freeze window.
+   * Administrators and the Change management right. Freezes are never deleted, so the ledger keeps naming them.
+   * `POST /api/changes/freezes/{id}/archive` · requires administrator.
+   */
+  archiveFreezeWindow(id: string): Promise<Freeze>;
+  /**
+   * Restore a freeze window.
+   * Administrators and the Change management right.
+   * `POST /api/changes/freezes/{id}/restore` · requires administrator.
+   */
+  restoreFreezeWindow(id: string): Promise<Freeze>;
+  /**
+   * Check a change against freeze windows.
+   * kind (an execution kind such as compose.deploy) or class, with the servers and stacks it touches. outcome is allow, warn, block or approval, with the freezes, until, reason, canOverride and, for approval, change (the body of a change request). Nothing is recorded. Refused executions answer 423 (blocked) or 409 (approval-required) with the same decision.
+   * `POST /api/changes/check` · requires any role.
+   */
+  checkChangeAgainstFreezeWindows(body: ChangeCheck): Promise<ChangeDecision>;
+  /**
+   * Read the change calendar.
+   * from and to (dates or RFC 3339 times, at most 92 days; the last and next week by default), servers, stacks and classes filter (comma-separated), sources (events, planned, bands). Past changes from the ledger, planned changes (Schedules, runs waiting for a window, waiting GitOps automations, open Runbook runs) with what a freeze will do to them, freeze occurrences, maintenance and allow windows, change requests and overrides. Changes touching what you cannot read are left out.
+   * `GET /api/changes/calendar` · requires any role.
+   */
+  readChangeCalendar(query?: Query): Promise<ChangeCalendar>;
+  /**
+   * List changes.
+   * The ledger, newest first: allowed, warned, approved, overridden, blocked, deferred and skipped changes. before (the at of the last one seen), limit (1–500, default 100), decision, servers, stacks, classes.
+   * `GET /api/changes/events` · requires any role.
+   */
+  listChanges(query?: Query): Promise<ChangeEvent[]>;
+  /**
+   * List change requests.
+   * state filters. Yours, and those touching only what you may read.
+   * `GET /api/changes/requests` · requires any role.
+   */
+  listChangeRequests(query?: Query): Promise<ChangeRequest[]>;
+  /**
+   * Ask to make a change during a freeze.
+   * The change a refusal described (its decision.change) and reason (10 to 2000 characters). Opens an approval of kind change with the freeze's approvers; once approved, the same change may be started once within the freeze's pass time. 409 when no freeze holds it for approval now.
+   * `POST /api/changes/requests` · requires any role.
+   */
+  askToMakeChangeDuringFreeze(body: ChangeRequestInput): Promise<ChangeRequest>;
+  /**
+   * Cancel a change request.
+   * The requester or an administrator; closes its approval.
+   * `POST /api/changes/requests/{id}/cancel` · requires any role.
+   */
+  cancelChangeRequest(id: string): Promise<ChangeRequest>;
+  /**
+   * List freeze overrides.
+   * active=true lists those on now.
+   * `GET /api/changes/overrides` · requires any role.
+   */
+  listFreezeOverrides(query?: Query): Promise<ChangeOverride[]>;
+  /**
+   * Override freeze windows.
+   * Emergency override: administrators (unless duties are separated) and the Freeze override right. freezeIds (empty: every blocking freeze on now that overlaps scope), scope, classes, minutes (up to the freezes' maximum, default 60), reason (10 to 2000 characters) and incident (ID or number; required when a freeze says so). Audited, sent to Alerters (alert type change_freeze) and the incident's timeline.
+   * `POST /api/changes/overrides` · requires administrator.
+   */
+  overrideFreezeWindows(body: ChangeOverrideInput): Promise<ChangeOverride>;
+  /**
+   * Revoke a freeze override.
+   * Administrators and the Freeze override right. Ends it now.
+   * `POST /api/changes/overrides/{id}/revoke` · requires administrator.
+   */
+  revokeFreezeOverride(id: string): Promise<ChangeOverride>;
+  /**
+   * Say whether an Action makes changes.
+   * makesChanges (true by default). Runs of Actions that do not make changes are never held by freeze windows.
+   * `PUT /api/changes/actions/{id}` · requires administrator.
+   */
+  sayWhetherActionMakesChanges(id: string, body: ChangeAction): Promise<ChangeAction>;
+  /**
    * List Flows.
    * workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
    * `GET /api/flows` · requires administrator.
@@ -9519,11 +9631,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
+  archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
+  askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachAlert: ["POST","/api/incidents/{id}/signals",["id"],true],
@@ -9542,6 +9656,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
+  cancelChangeRequest: ["POST","/api/changes/requests/{id}/cancel",["id"],false],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
@@ -9587,6 +9702,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
+  checkChangeAgainstFreezeWindows: ["POST","/api/changes/check",[],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
   checkForFixes: ["POST","/api/vulnerabilities/candidates/check",[],true],
@@ -9662,6 +9778,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createFleetDeployment: ["POST","/api/fleets/deployments",[],true],
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
+  createFreezeWindow: ["POST","/api/changes/freezes",[],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
   createGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops",["id"],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
@@ -9949,6 +10066,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
+  listChangeRequests: ["GET","/api/changes/requests",[],false],
+  listChanges: ["GET","/api/changes/events",[],false],
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
@@ -10006,6 +10125,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listFolderAndItemPermissions: ["GET","/api/workspaces/{id}/permissions",["id"],false],
   listFolders: ["GET","/api/workspaces/{id}/folders",["id"],false],
   listFrameworks: ["GET","/api/compliance/frameworks",[],false],
+  listFreezeOverrides: ["GET","/api/changes/overrides",[],false],
+  listFreezeWindows: ["GET","/api/changes/freezes",[],false],
+  listFreezeWindowsOnNow: ["GET","/api/changes/freezes/active",[],false],
   listGateDecisions: ["GET","/api/vulnerabilities/gate",[],false],
   listGeneratedReports: ["GET","/api/compliance/reports",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
@@ -10187,6 +10309,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
+  overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   pauseRule: ["POST","/api/observe/rules/{uid}/pause",["uid"],false],
@@ -10284,6 +10407,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCaptureSManifest: ["GET","/api/backup-snapshots/{id}/manifest",["id"],false],
+  readChangeCalendar: ["GET","/api/changes/calendar",[],false],
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readClusterSPlatformAndLifecycle: ["GET","/api/environments/{id}/kubernetes/lifecycle",["id"],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
@@ -10334,6 +10458,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
   readFolderPermissions: ["GET","/api/dashboard-folders/{id}/permissions",["id"],false],
   readFramework: ["GET","/api/compliance/frameworks/{id}",["id"],false],
+  readFreezeWindow: ["GET","/api/changes/freezes/{id}",["id"],false],
   readGatekeeperSState: ["GET","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGitStackSCommitsAndFiles: ["GET","/api/stacks/{id}/git",["id"],false],
@@ -10576,6 +10701,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreArchivedRemediationPlans: ["POST","/api/vulnerabilities/plans/restore",[],true],
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
+  restoreFreezeWindow: ["POST","/api/changes/freezes/{id}/restore",["id"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
   restoreRunbook: ["POST","/api/runbooks/{id}/restore",["id"],true],
@@ -10592,6 +10718,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
+  revokeFreezeOverride: ["POST","/api/changes/overrides/{id}/revoke",["id"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
@@ -10643,6 +10770,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
+  saveFreezeWindow: ["PUT","/api/changes/freezes/{id}",["id"],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
@@ -10669,6 +10797,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
+  sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanAnotherSystemThroughPlugin: ["POST","/api/plugins/{id}/imports/{imp}",["id","imp"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],

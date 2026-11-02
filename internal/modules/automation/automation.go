@@ -450,6 +450,8 @@ func due(last *time.Time, every int, now time.Time) bool {
 }
 
 func (m *Module) evaluate(ctx context.Context, a Automation) {
+	// Freeze windows that hold automatic changes hold automations too.
+	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
 	now := m.Now()
 	if a.LastJobState == "pending" || a.LastJobState == "running" {
 		return
@@ -520,6 +522,13 @@ func (m *Module) evaluate(ctx context.Context, a Automation) {
 		return
 	}
 	if _, err := m.enqueue(ctx, a, actor, reason, commit); err != nil {
+		if deferral, _, frozen := platform.FrozenChange(err); frozen {
+			// A change freeze holds it like a closed change window; a
+			// freeze that skips leaves it for the next commit or reconcile.
+			pending := deferral != "skip"
+			_, _ = m.DB.Exec(ctx, `UPDATE gitops_automations SET pending=$2,status='waiting',message=$3 WHERE id=$1`, a.ID, pending, err.Error())
+			return
+		}
 		m.status(ctx, a.ID, "error", err.Error())
 	}
 }

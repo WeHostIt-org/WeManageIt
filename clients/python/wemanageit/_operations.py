@@ -8461,6 +8461,163 @@ class Operations:
         """
         return self.call("POST", self._path("/api/runbook-runs/{id}/abandon", {"id": id}), None, body)
 
+    def list_freeze_windows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List freeze windows.
+
+        archived=true lists archived ones instead. Each has on, the current occurrence and the next.
+
+        ``GET /api/changes/freezes`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/freezes", query, None)
+
+    def create_freeze_window(self, body: Any) -> Any:
+        """Create a freeze window.
+
+        Administrators and the Change management right. title, schedule (strategy manual, single, recurring-interval, recurring-weekday, recurring-day-of-month or cron, as planned maintenance), scope (everything, or servers, stacks, tags, environments: Server tags env:<name>), classes (deploys, updates, remediation, restores, automation, runbooks, other; empty is all; new freezes leave restores out), appliesTo (all or automatic), mode (block, approval or warn), deferred (wait or skip, for automatic changes), approval (workspace, groups, roles, allowSelf, expiresHours, passMinutes) and override (allowed, maxMinutes, requireIncident).
+
+        ``POST /api/changes/freezes`` · requires administrator.
+        Body schema: ``FreezeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/freezes", None, body)
+
+    def list_freeze_windows_on_now(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the freeze windows on now.
+
+        For banners. Others than administrators see only the Servers and Stacks they may read.
+
+        ``GET /api/changes/freezes/active`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/freezes/active", query, None)
+
+    def read_freeze_window(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a freeze window.
+
+        ``GET /api/changes/freezes/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/changes/freezes/{id}", {"id": id}), query, None)
+
+    def save_freeze_window(self, id: str, body: Any) -> Any:
+        """Save a freeze window.
+
+        Administrators and the Change management right. As creating; version required, 409 when it changed or was archived.
+
+        ``PUT /api/changes/freezes/{id}`` · requires administrator.
+        Body schema: ``FreezeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/changes/freezes/{id}", {"id": id}), None, body)
+
+    def archive_freeze_window(self, id: str) -> Any:
+        """Archive a freeze window.
+
+        Administrators and the Change management right. Freezes are never deleted, so the ledger keeps naming them.
+
+        ``POST /api/changes/freezes/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/freezes/{id}/archive", {"id": id}), None, None)
+
+    def restore_freeze_window(self, id: str) -> Any:
+        """Restore a freeze window.
+
+        Administrators and the Change management right.
+
+        ``POST /api/changes/freezes/{id}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/freezes/{id}/restore", {"id": id}), None, None)
+
+    def check_change_against_freeze_windows(self, body: Any) -> Any:
+        """Check a change against freeze windows.
+
+        kind (an execution kind such as compose.deploy) or class, with the servers and stacks it touches. outcome is allow, warn, block or approval, with the freezes, until, reason, canOverride and, for approval, change (the body of a change request). Nothing is recorded. Refused executions answer 423 (blocked) or 409 (approval-required) with the same decision.
+
+        ``POST /api/changes/check`` · requires any role.
+        Body schema: ``ChangeCheck`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/check", None, body)
+
+    def read_change_calendar(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the change calendar.
+
+        from and to (dates or RFC 3339 times, at most 92 days; the last and next week by default), servers, stacks and classes filter (comma-separated), sources (events, planned, bands). Past changes from the ledger, planned changes (Schedules, runs waiting for a window, waiting GitOps automations, open Runbook runs) with what a freeze will do to them, freeze occurrences, maintenance and allow windows, change requests and overrides. Changes touching what you cannot read are left out.
+
+        ``GET /api/changes/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/calendar", query, None)
+
+    def list_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List changes.
+
+        The ledger, newest first: allowed, warned, approved, overridden, blocked, deferred and skipped changes. before (the at of the last one seen), limit (1–500, default 100), decision, servers, stacks, classes.
+
+        ``GET /api/changes/events`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/events", query, None)
+
+    def list_change_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List change requests.
+
+        state filters. Yours, and those touching only what you may read.
+
+        ``GET /api/changes/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/requests", query, None)
+
+    def ask_to_make_change_during_freeze(self, body: Any) -> Any:
+        """Ask to make a change during a freeze.
+
+        The change a refusal described (its decision.change) and reason (10 to 2000 characters). Opens an approval of kind change with the freeze's approvers; once approved, the same change may be started once within the freeze's pass time. 409 when no freeze holds it for approval now.
+
+        ``POST /api/changes/requests`` · requires any role.
+        Body schema: ``ChangeRequestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/requests", None, body)
+
+    def cancel_change_request(self, id: str) -> Any:
+        """Cancel a change request.
+
+        The requester or an administrator; closes its approval.
+
+        ``POST /api/changes/requests/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/changes/requests/{id}/cancel", {"id": id}), None, None)
+
+    def list_freeze_overrides(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List freeze overrides.
+
+        active=true lists those on now.
+
+        ``GET /api/changes/overrides`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/overrides", query, None)
+
+    def override_freeze_windows(self, body: Any) -> Any:
+        """Override freeze windows.
+
+        Emergency override: administrators (unless duties are separated) and the Freeze override right. freezeIds (empty: every blocking freeze on now that overlaps scope), scope, classes, minutes (up to the freezes' maximum, default 60), reason (10 to 2000 characters) and incident (ID or number; required when a freeze says so). Audited, sent to Alerters (alert type change_freeze) and the incident's timeline.
+
+        ``POST /api/changes/overrides`` · requires administrator.
+        Body schema: ``ChangeOverrideInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/overrides", None, body)
+
+    def revoke_freeze_override(self, id: str) -> Any:
+        """Revoke a freeze override.
+
+        Administrators and the Freeze override right. Ends it now.
+
+        ``POST /api/changes/overrides/{id}/revoke`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/overrides/{id}/revoke", {"id": id}), None, None)
+
+    def say_whether_action_makes_changes(self, id: str, body: Any) -> Any:
+        """Say whether an Action makes changes.
+
+        makesChanges (true by default). Runs of Actions that do not make changes are never held by freeze windows.
+
+        ``PUT /api/changes/actions/{id}`` · requires administrator.
+        Body schema: ``ChangeAction`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/changes/actions/{id}", {"id": id}), None, body)
+
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
 

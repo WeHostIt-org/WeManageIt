@@ -12220,6 +12220,224 @@
     "Status": 200
   },
   {
+    "Name": "listFreezeWindows",
+    "Method": "GET",
+    "Path": "/api/changes/freezes",
+    "Title": "List freeze windows",
+    "Note": "archived=true lists archived ones instead. Each has on, the current occurrence and the next.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Freeze[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createFreezeWindow",
+    "Method": "POST",
+    "Path": "/api/changes/freezes",
+    "Title": "Create a freeze window",
+    "Note": "Administrators and the Change management right. title, schedule (strategy manual, single, recurring-interval, recurring-weekday, recurring-day-of-month or cron, as planned maintenance), scope (everything, or servers, stacks, tags, environments: Server tags env:\u003cname\u003e), classes (deploys, updates, remediation, restores, automation, runbooks, other; empty is all; new freezes leave restores out), appliesTo (all or automatic), mode (block, approval or warn), deferred (wait or skip, for automatic changes), approval (workspace, groups, roles, allowSelf, expiresHours, passMinutes) and override (allowed, maxMinutes, requireIncident).",
+    "Access": "admin",
+    "Input": "FreezeInput",
+    "Output": "Freeze",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listFreezeWindowsOnNow",
+    "Method": "GET",
+    "Path": "/api/changes/freezes/active",
+    "Title": "List the freeze windows on now",
+    "Note": "For banners. Others than administrators see only the Servers and Stacks they may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Freeze[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFreezeWindow",
+    "Method": "GET",
+    "Path": "/api/changes/freezes/{id}",
+    "Title": "Read a freeze window",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveFreezeWindow",
+    "Method": "PUT",
+    "Path": "/api/changes/freezes/{id}",
+    "Title": "Save a freeze window",
+    "Note": "Administrators and the Change management right. As creating; version required, 409 when it changed or was archived.",
+    "Access": "admin",
+    "Input": "FreezeInput",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFreezeWindow",
+    "Method": "POST",
+    "Path": "/api/changes/freezes/{id}/archive",
+    "Title": "Archive a freeze window",
+    "Note": "Administrators and the Change management right. Freezes are never deleted, so the ledger keeps naming them.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFreezeWindow",
+    "Method": "POST",
+    "Path": "/api/changes/freezes/{id}/restore",
+    "Title": "Restore a freeze window",
+    "Note": "Administrators and the Change management right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkChangeAgainstFreezeWindows",
+    "Method": "POST",
+    "Path": "/api/changes/check",
+    "Title": "Check a change against freeze windows",
+    "Note": "kind (an execution kind such as compose.deploy) or class, with the servers and stacks it touches. outcome is allow, warn, block or approval, with the freezes, until, reason, canOverride and, for approval, change (the body of a change request). Nothing is recorded. Refused executions answer 423 (blocked) or 409 (approval-required) with the same decision.",
+    "Access": "user",
+    "Input": "ChangeCheck",
+    "Output": "ChangeDecision",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readChangeCalendar",
+    "Method": "GET",
+    "Path": "/api/changes/calendar",
+    "Title": "Read the change calendar",
+    "Note": "from and to (dates or RFC 3339 times, at most 92 days; the last and next week by default), servers, stacks and classes filter (comma-separated), sources (events, planned, bands). Past changes from the ledger, planned changes (Schedules, runs waiting for a window, waiting GitOps automations, open Runbook runs) with what a freeze will do to them, freeze occurrences, maintenance and allow windows, change requests and overrides. Changes touching what you cannot read are left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeCalendar",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listChanges",
+    "Method": "GET",
+    "Path": "/api/changes/events",
+    "Title": "List changes",
+    "Note": "The ledger, newest first: allowed, warned, approved, overridden, blocked, deferred and skipped changes. before (the at of the last one seen), limit (1–500, default 100), decision, servers, stacks, classes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeEvent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listChangeRequests",
+    "Method": "GET",
+    "Path": "/api/changes/requests",
+    "Title": "List change requests",
+    "Note": "state filters. Yours, and those touching only what you may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askToMakeChangeDuringFreeze",
+    "Method": "POST",
+    "Path": "/api/changes/requests",
+    "Title": "Ask to make a change during a freeze",
+    "Note": "The change a refusal described (its decision.change) and reason (10 to 2000 characters). Opens an approval of kind change with the freeze's approvers; once approved, the same change may be started once within the freeze's pass time. 409 when no freeze holds it for approval now.",
+    "Access": "user",
+    "Input": "ChangeRequestInput",
+    "Output": "ChangeRequest",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "cancelChangeRequest",
+    "Method": "POST",
+    "Path": "/api/changes/requests/{id}/cancel",
+    "Title": "Cancel a change request",
+    "Note": "The requester or an administrator; closes its approval.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFreezeOverrides",
+    "Method": "GET",
+    "Path": "/api/changes/overrides",
+    "Title": "List freeze overrides",
+    "Note": "active=true lists those on now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeOverride[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "overrideFreezeWindows",
+    "Method": "POST",
+    "Path": "/api/changes/overrides",
+    "Title": "Override freeze windows",
+    "Note": "Emergency override: administrators (unless duties are separated) and the Freeze override right. freezeIds (empty: every blocking freeze on now that overlaps scope), scope, classes, minutes (up to the freezes' maximum, default 60), reason (10 to 2000 characters) and incident (ID or number; required when a freeze says so). Audited, sent to Alerters (alert type change_freeze) and the incident's timeline.",
+    "Access": "admin",
+    "Input": "ChangeOverrideInput",
+    "Output": "ChangeOverride",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeFreezeOverride",
+    "Method": "POST",
+    "Path": "/api/changes/overrides/{id}/revoke",
+    "Title": "Revoke a freeze override",
+    "Note": "Administrators and the Freeze override right. Ends it now.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ChangeOverride",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhetherActionMakesChanges",
+    "Method": "PUT",
+    "Path": "/api/changes/actions/{id}",
+    "Title": "Say whether an Action makes changes",
+    "Note": "makesChanges (true by default). Runs of Actions that do not make changes are never held by freeze windows.",
+    "Access": "admin",
+    "Input": "ChangeAction",
+    "Output": "ChangeAction",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listFlows",
     "Method": "GET",
     "Path": "/api/flows",

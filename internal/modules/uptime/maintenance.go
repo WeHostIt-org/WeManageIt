@@ -405,3 +405,6 @@ func (m *Module) removeMaintenance(w http.ResponseWriter, r *http.Request) {
 	m.sched.windowsChanged()
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
+
+// Windows lists every maintenance window, for the change calendar.
+func (m *Module) Windows(ctx context.Context) ([]Window, error) { return m.windows(ctx) }

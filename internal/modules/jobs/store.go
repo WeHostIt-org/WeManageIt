@@ -255,6 +255,12 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	if err != nil {
 		return Job{}, err
 	}
+	var record func(jobID string) error
+	if m.Gate != nil && !platform.ChangeChecked(ctx) {
+		if record, err = m.Gate(ctx, tx, Change{Kind: kind, Resource: resource, Label: label, Payload: b, Actor: u}); err != nil {
+			return Job{}, err
+		}
+	}
 	if err = lockResource(ctx, tx, resource); err != nil {
 		return Job{}, err
 	}
@@ -285,6 +291,11 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	}
 	if err = audit(ctx, tx, u.Username, "job.queued", j.ID, "pending"); err != nil {
 		return Job{}, err
+	}
+	if record != nil {
+		if err = record(j.ID); err != nil {
+			return Job{}, err
+		}
 	}
 	return j, nil
 }
