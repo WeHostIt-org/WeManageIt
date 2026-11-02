@@ -261,6 +261,28 @@ export default function Stacks({
   // anyone; the editor keeps its own input. Reading every state asks each
   // Server, so it polls only once a minute while the stream is down.
   useLive(["api:/stacks", "job@compose:*"], load, { poll: 60_000 });
+  // Config drift of Git Stacks (Compliance), counted per Stack; checks
+  // publish what they find, so the counts follow them.
+  const [drift, setDrift] = useState<Record<string, number>>({});
+  const loadDrift = () =>
+    void api<{ asset: string; detector: string; key: string }[]>(
+      "/compliance/drift?state=open",
+    )
+      .then((list) => {
+        const counts: Record<string, number> = {};
+        for (const d of list) {
+          if (!d.asset.startsWith("stack:") || d.key === "behind") continue;
+          if (d.detector !== "git-stack" && d.detector !== "stack") continue;
+          const id = d.asset.slice(6);
+          counts[id] = (counts[id] ?? 0) + 1;
+        }
+        setDrift(counts);
+      })
+      .catch(() => setDrift({}));
+  useEffect(() => {
+    if (!only) loadDrift();
+  }, [only]);
+  useLive(["api:/compliance/drift"], loadDrift, { enabled: !only });
   useEffect(() => {
     if (focus?.service) setFilters((f) => ({ ...f, text: focus.service! }));
   }, [focus]);
@@ -309,8 +331,9 @@ export default function Stacks({
             i.state === "available" &&
             !!i.targets?.some((t) => t.kind === "stack" && t.id === s.id),
         ),
+        drift: drift[s.id] ?? 0,
       })),
-    [stacks, environments, repositories, statuses, details, updates],
+    [stacks, environments, repositories, statuses, details, updates, drift],
   );
   const listed = sorted(
     rows.filter((r) => matches(r, filters)),
@@ -588,6 +611,16 @@ export default function Stacks({
                         <span>Git Behind</span>
                       </label>
                     )}
+                    {gitRows.length > 0 && (
+                      <label className="filter-check">
+                        <input
+                          type="checkbox"
+                          checked={filters.drifted}
+                          onChange={(e) => set({ drifted: e.target.checked })}
+                        />
+                        <span>Drifted from Git</span>
+                      </label>
+                    )}
                     <label className="filter-check">
                       <input
                         type="checkbox"
@@ -671,6 +704,11 @@ export default function Stacks({
                           {!filters.group && (
                             <small>
                               <Name>{r.server || "Unknown environment"}</Name>
+                            </small>
+                          )}
+                          {!!r.drift && (
+                            <small className="stack-drift">
+                              Running config differs from Git
                             </small>
                           )}
                           {serviceMatches(r, filters.text).map((v) => (

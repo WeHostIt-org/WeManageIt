@@ -315,3 +315,30 @@ func TestRedaction(t *testing.T) {
 		}
 	}
 }
+
+// TestGitStackDriftSettings checks Git Stack drift categories and their
+// settings.
+func TestGitStackDriftSettings(t *testing.T) {
+	for key, want := range map[string]string{"behind": "behind", "commit": "commit", "file compose.yaml": "files", "file (more)": "files", "env deploy/.env: KEY": "env", "unchecked": "unchecked"} {
+		if got := GitStackCategory(key); got != want {
+			t.Fatalf("%s: %s, want %s", key, got, want)
+		}
+	}
+	s := defaults()
+	if s.GitStacks.GraceMinutes != 10 || s.GitStacks.BehindAlertHours != 0 {
+		t.Fatalf("defaults %+v", s.GitStacks)
+	}
+	s.DriftSeverity = map[string]string{"git-stack.behind": "medium", "git-stack": "high"}
+	if err := s.normalize(); err != nil {
+		t.Fatal(err)
+	}
+	s.DriftSeverity = map[string]string{"git-stack.nonsense": "high"}
+	if s.normalize() == nil {
+		t.Fatal("an unknown category was accepted")
+	}
+	s.DriftSeverity = nil
+	s.GitStacks.GraceMinutes = -1
+	if s.normalize() == nil {
+		t.Fatal("a negative grace period was accepted")
+	}
+}

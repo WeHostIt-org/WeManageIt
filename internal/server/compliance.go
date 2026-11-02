@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fleets"
+	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
@@ -45,6 +46,7 @@ type complianceSources struct {
 	containers   *containers.Module
 	builds       *builds.Module
 	gitops       *gitops.Module
+	git          *gitmodule.Module
 	fleets       *fleets.Module
 	alerts       *alerts.Module
 	approvals    *approvals.Module
@@ -64,6 +66,7 @@ func (s complianceSources) wire(c *compliance.Module) {
 	c.Cluster = clusterSource{s.kubernetes, s.db}
 	c.Stacks = stackSource{s.stacks, s.agents, s.db}
 	c.GitOps = gitopsSource{s.gitops, s.kubernetes, s.db}
+	c.GitStacks = gitStackSource{s.git}
 	c.Fleets = compliance.FleetsSource(s.fleets)
 	c.OpenApproval = s.approvals.Open
 	s.approvals.RegisterKind("compliance", approvals.Kind{Resolved: c.ApprovalResolved})
@@ -439,4 +442,36 @@ func (g gitopsSource) PolicyRestores(ctx context.Context, since time.Time) ([]co
 		}
 	}
 	return out, rows.Err()
+}
+
+// gitStackSource checks Git Stacks against their repository for the
+// git-stack drift detector.
+type gitStackSource struct{ git *gitmodule.Module }
+
+func (s gitStackSource) GitStackList(ctx context.Context) ([]compliance.GitStackRef, error) {
+	list, err := s.git.GitStacks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]compliance.GitStackRef, 0, len(list))
+	for _, st := range list {
+		out = append(out, compliance.GitStackRef{ID: st.ID, Name: st.Name, Environment: st.EnvironmentID})
+	}
+	return out, nil
+}
+
+func (s gitStackSource) CheckGitStack(ctx context.Context, id string) (compliance.GitStackCheck, error) {
+	d, err := s.git.CheckStackDrift(ctx, id)
+	if errors.Is(err, gitmodule.ErrDeploying) {
+		return compliance.GitStackCheck{}, compliance.ErrDriftBusy
+	}
+	if err != nil {
+		return compliance.GitStackCheck{}, err
+	}
+	c := compliance.GitStackCheck{Head: d.Head, Deployed: d.Deployed, Pinned: d.Pinned, Compared: d.Compared, DiskCommit: d.DiskCommit, DiskSource: d.DiskSource,
+		Directory: d.Directory, Behind: d.Behind, BehindUnknown: d.BehindUnknown, FilesChecked: d.FilesChecked, Note: d.Note, Items: []compliance.DriftItem{}}
+	for _, it := range d.Items {
+		c.Items = append(c.Items, compliance.DriftItem{Key: it.Key, Kind: it.Kind, Desired: it.Desired, Actual: it.Actual, Diff: it.Diff})
+	}
+	return c, nil
 }

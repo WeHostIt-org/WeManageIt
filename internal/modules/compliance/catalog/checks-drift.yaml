@@ -10,6 +10,14 @@ checks:
     fix:
       text: 'Redeploy the saved definition, or change the definition to what should run.'
     controls: ["iso27001-2022 A.8.9", "iso27001-2022 A.8.32 partial", "soc2-2017 CC7.1 partial", "soc2-2017 CC8.1 partial", "cis-controls-v8 4.1 partial"]
+  - id: drift.git-stack
+    asset: stack
+    source: drift
+    severity: medium
+    title: The Git Stack runs its branch as committed
+    fix:
+      text: 'Redeploy the Stack from Git, or commit the change made on the Server to the repository.'
+    controls: ["iso27001-2022 A.8.9", "iso27001-2022 A.8.32 partial", "soc2-2017 CC7.1 partial", "soc2-2017 CC8.1 partial", "cis-controls-v8 4.1 partial"]
   - id: drift.container
     asset: container
     source: drift
