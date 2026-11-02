@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "addons": [
     "victoriametrics",
     "victorialogs",
@@ -15,6 +15,7 @@
     "crowdsec",
     "meilisearch",
     "valkey",
-    "openbao"
+    "openbao",
+    "step-ca"
   ]
 }

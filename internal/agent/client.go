@@ -50,6 +50,10 @@ type Config struct {
 	RequireSignedTasks bool
 	// Terminal allows host shells; container exec needs only the Docker socket.
 	Terminal bool
+	// Tunnel lets Core open byte tunnels to loopback ports (SSH Login to
+	// this server's sshd, or an add-on such as step-ca reached through the
+	// agent) and keep this server's SSH certificates in /etc/ssh/wemanageit.
+	Tunnel bool
 	// Async checks in every CheckinInterval with a snapshot instead of holding a
 	// connection, and stays connected only while Core has work.
 	Async           bool
@@ -163,7 +167,9 @@ type Client struct {
 	// signedTasks requires task signatures (see storedIdentity); seen holds
 	// the IDs of tasks accepted, until their deadline, so none runs twice;
 	// artifacts the digests of accepted tasks' artifacts by task ID.
-	taskMu      sync.Mutex
+	taskMu sync.Mutex
+	// renewBy is when Core last asked for a renewal (Identity.RenewBy).
+	renewBy     time.Time
 	signedTasks bool
 	seen        map[string]time.Time
 	artifacts   map[string]string
@@ -314,6 +320,11 @@ func (c *Client) clientCertificate(*tls.CertificateRequestInfo) (*tls.Certificat
 		return &tls.Certificate{}, nil
 	}
 	der, _ := base64.StdEncoding.DecodeString(identity.Certificate)
+	// An expired certificate would fail the handshake; without one, Core
+	// may still accept a renewal within the grace an administrator set.
+	if c, err := x509.ParseCertificate(der); err == nil && time.Now().After(c.NotAfter) {
+		return &tls.Certificate{}, nil
+	}
 	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }
 
@@ -579,6 +590,11 @@ func (c *Client) refreshTrust(ctx context.Context) {
 			log.Printf("Core set how this agent trusts its certificate: %s", mode)
 		}
 	}
+	if answer.RenewBy != nil {
+		c.taskMu.Lock()
+		c.renewBy = *answer.RenewBy
+		c.taskMu.Unlock()
+	}
 	if !changed {
 		return
 	}
@@ -703,7 +719,7 @@ func (c *Client) renew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if time.Until(cert.NotAfter) > 7*24*time.Hour {
+	if !renewDue(cert, c.renewRequested(), time.Now()) {
 		return nil
 	}
 	csr, key, err := makeCSR()
@@ -1018,6 +1034,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.nativeUpgrade(ctx, task, out)
 	case agentprotocol.ObserveConfigTask:
 		err = c.observeTask(task, out)
+	case agentprotocol.SSHHostTask:
+		err = c.sshHost(ctx, task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)
@@ -1057,4 +1075,22 @@ func hostResult(root, action, path string) (int, []byte) {
 		return fail(500, "The agent could not encode host information")
 	}
 	return 200, b
+}
+
+func (c *Client) renewRequested() time.Time {
+	c.taskMu.Lock()
+	defer c.taskMu.Unlock()
+	return c.renewBy
+}
+
+// renewDue reports whether to renew cert now: in the last third of its
+// life (so at least 4.6 days before a 14-day certificate expires), when it
+// has expired, or when Core asked for a renewal after it was issued (to
+// move the Server to another authority).
+func renewDue(cert *x509.Certificate, requested, now time.Time) bool {
+	life := cert.NotAfter.Sub(cert.NotBefore)
+	if cert.NotAfter.Sub(now) < life/3 || cert.NotAfter.Sub(now) < 7*24*time.Hour {
+		return true
+	}
+	return !requested.IsZero() && !requested.After(now.Add(time.Minute)) && cert.NotBefore.Add(2*time.Minute).Before(requested)
 }

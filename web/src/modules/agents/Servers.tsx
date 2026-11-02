@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
 import { every } from "../environments/Environments";
+import { SSHHostDialog } from "./SSHHost";
 import { Ago } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import {
@@ -91,6 +92,7 @@ export default function Servers({
     [secret, setSecret] = useState(""),
     [edit, setEdit] = useState<Host | null>(null),
     [approve, setApprove] = useState<Host | null>(null),
+    [ssh, setSSH] = useState<Host | null>(null),
     [revoke, setRevoke] = useState<{
       id: string;
       name: string;
@@ -416,6 +418,11 @@ export default function Servers({
                         Approve
                       </button>
                     )}
+                    {!h.revoked && h.kind !== "kubernetes" && (
+                      <button onClick={() => setSSH(h)}>
+                        SSH Certificates
+                      </button>
+                    )}
                     {h.mode === "async" && h.asleep && !h.revoked && (
                       <button onClick={() => void wake(h)}>Wake</button>
                     )}
@@ -436,6 +443,7 @@ export default function Servers({
           ))}
         </div>
       )}
+      {ssh && <SSHHostDialog server={ssh} onClose={() => setSSH(null)} />}
       {admin && (
         <section className="fleet-keys">
           <h2>Onboarding Keys</h2>

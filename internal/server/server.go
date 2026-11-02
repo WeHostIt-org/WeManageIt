@@ -72,6 +72,7 @@ import (
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/stepca"
 	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
@@ -175,6 +176,8 @@ type App struct {
 	// Addons is the Core add-on catalog and runs the OpenBao lifecycle;
 	// RunValkey connects every Core to the Valkey add-on when it is in use.
 	Addons *addons.Module
+	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
+	Agents *agents.Module
 
 	leader []func(ctx context.Context) error
 	// stopLeader ends the background work New started, for Close.
@@ -1634,6 +1637,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	addonModule.CoreID = func() string { return replicaModule.ID }
 	replicaModule.Trust = certificateModule.Own
 	replicaModule.Register(private)
+	// step-ca (Core add-on): agent certificates and SSH Logins through
+	// Core's own provisioners.
+	stepcaModule, err := stepca.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	stepcaModule.Agents, stepcaModule.Deployments, stepcaModule.Files = agentModule, addonModule.Deployments, containerModule
+	stepcaModule.Tunnel, stepcaModule.StepUp, stepcaModule.Instance = agentModule.Tunnel, a.Recent, obsModule.Instance
+	stepcaModule.Raise = func(ctx context.Context, key, level, title, message string) error {
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.InstanceHealth, Level: level, Title: title, Message: message, ResourceKind: "addon", ResourceID: stepca.Addon, ResourceName: "step-ca"})
+	}
+	stepcaModule.Resolve = alertModule.Resolve
+	stepcaModule.Register(private)
+	agentModule.StepCA = stepcaModule
+	agentModule.CoreID = func() string { return replicaModule.ID }
+	if err = agentModule.LoadAnchors(migrationCtx); err != nil {
+		return nil, err
+	}
+	terminalModule.SSH, terminalModule.StepUp = stepcaModule, a.Recent
+	leader = append(leader, func(ctx context.Context) error { go stepcaModule.Run(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
@@ -1695,7 +1718,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

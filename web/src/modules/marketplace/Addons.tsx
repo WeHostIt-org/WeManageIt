@@ -28,6 +28,7 @@ import { useLive } from "../../lib/live";
 import { ParameterField } from "../templates/Browse";
 import { ValkeyCore } from "./ValkeyCore";
 import { OpenBaoPanel } from "./OpenBao";
+import { StepCAPanel } from "./StepCA";
 import type { Parameter } from "../templates/types";
 
 export type AddonStatus =
@@ -371,6 +372,7 @@ export function AddonDetail({
               </p>
             )}
           </Panel>
+          {a.id === "step-ca" && <StepCAPanel />}
           <Panel title="Installations" flush={a.installations.length > 0}>
             {a.installations.length === 0 ? (
               <Empty

@@ -24,14 +24,18 @@ type Session interface {
 	ExitCode() int
 }
 
-// Spec describes the process to start. Mode is "shell" (host, agent only) or
-// "exec" (inside Container).
+// Spec describes the process to start. Mode is "shell" (host, agent only),
+// "exec" (inside Container) or "tcp" (a byte tunnel to a loopback Port on
+// the server, agent only).
 type Spec struct {
 	Mode      string   `json:"mode"`
 	Container string   `json:"container,omitempty"`
 	Command   []string `json:"command"`
-	Cols      int      `json:"cols"`
-	Rows      int      `json:"rows"`
+	// Port is the loopback port of a "tcp" tunnel (Core's SSH Login
+	// client reaching the server's sshd).
+	Port int `json:"port,omitempty"`
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
 }
 
 // Control is a JSON text frame: resize (towards the process), ready, exit

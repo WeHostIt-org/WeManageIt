@@ -36,6 +36,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in** | **Today**, once turned on under **Use for Core** on its page ([below](#valkey-shared-state-for-core-replicas)) |
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
 | [OpenBao](https://openbao.org/) | Keeps secrets out of WeManageIt, read by reference | 0.25 vCPU, 100–300 MB | **Today**: the default backend for `bao://` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources ([OpenBao](#openbao)) |
+| [step-ca](https://smallstep.com/docs/step-ca/) | Agent certificates from a dedicated authority, and SSH Logins with short-lived certificates | 0.1 vCPU, 30–80 MB | **Today**: agents' mTLS certificates and Terminals' SSH Login ([step-ca](#step-ca)) |
 
 Each card shows its integration state honestly:
 
@@ -143,6 +144,52 @@ The **Use for Core** panel shows this Core's connection (Not used by Core, Not i
 - the number of clients, and the **Connected Cores** with their role and address, marking **This Core**.
 
 The panel follows changes to the setting as they happen and reads the server again every 10 seconds (every 3 while connecting). Changes are audited as `addon.valkey.configure`.
+## step-ca
+
+[step-ca](https://smallstep.com/docs/step-ca/) gives WeManageIt its own certificate authority, apart from Core. Core uses it for two things:
+
+- **Agent certificates.** Each Server's agent proves who it is to Core with a certificate. Without step-ca, Core's built-in authority issues them.
+- **SSH Logins.** A Terminal can log in to a Server's sshd as a Unix user, with a certificate that lasts 5 minutes. Core is the SSH client, through the agent; the private key never leaves Core.
+
+Teleport, later, builds on the same authority.
+
+### Setting it up
+
+1. Install step-ca from **Marketplace → Core Add-Ons**. **Address** is the name or address Core reaches it at. Keep **Listen address** on 127.0.0.1 when Core reaches it through the Server's agent.
+2. On its page, under **Set Up step-ca**, choose **Initialise**. Core reads the authority's certificates from the container, writes step-ca's configuration with Core's own two provisioners, and restarts it. It asks you to sign in again first.
+3. Save the **Recovery Kit**. It is shown once: the password that unlocks the authority's keys in a backup of the add-on's volume, the root's fingerprint and the SSH authority keys. Back up the volume as well.
+4. Under **Use For**, turn on **Agent certificates**, **SSH Logins** or both, and save.
+
+**Core reaches step-ca** directly at its address, or **through the Server's agent**. The second needs the agent's `-tunnel` option (`install.sh --ssh-certificates` sets it).
+
+### Moving Servers to step-ca
+
+Turning on agent certificates first makes Core trust step-ca's root and intermediate. Servers keep connecting with their current certificate. Each Server gets a step-ca certificate at its next renewal, once every Core has loaded the new authorities (within a minute). **Move All Servers** or **Move Servers by Tag** asks them to renew at their next hourly check. Agents older than this release renew only in their certificate's last 7 days.
+
+**Settings → HTTPS → Agent Certificates** lists the trusted authorities and how many Servers hold a certificate from each. Once no Server needs the built-in authority, **Retire** it. Core refuses while a Server still holds an unexpired certificate from it. After that, a renewal while step-ca is down fails and raises an alert; there is no fallback. **Trust Again** undoes a retirement.
+
+Agent certificates last 30 days by default (14 to 30). **Renewal Grace** lets a Server that was switched off past its certificate's expiry renew with it for that many days, if it is not revoked and the certificate is its newest. It is off (0) by default.
+
+Revoking or removing a Server refuses its certificates at once in Core, and Core reports them to step-ca too.
+
+### SSH Logins
+
+1. On each Server, run the installer with `--update-options --ssh-certificates` (and the Server's other options). sshd then trusts WeManageIt's SSH certificates, through `/etc/ssh/sshd_config.d/50-wemanageit.conf`. The installer checks the configuration with `sshd -t` and puts it back when sshd refuses it. The Server's own keys and `authorized_keys` keep working. New Servers can get it from **Add Server → SSH certificates**.
+2. In **Terminals → SSH Logins**, add rules: a user, a group or a role may log in as given Unix users, on every Server or on Servers with given tags. `root` is allowed only where a rule names it. A rule can ask people to sign in again first.
+3. On **Servers**, choose **SSH Certificates → Set Up SSH Certificates** for the Server. Core gets it a host certificate and writes the logins the rules allow there. Core renews host certificates with a third of their 30 days left, and writes rule changes within a minute.
+4. **New Terminal → On the Server → Log In As** offers the logins you may use.
+
+Core checks the Server's host certificate, and falls back to the host key it pinned at setup. The user certificate allows a terminal only (no forwarding) and only from the Server itself. Its key ID, `wmi:<user>:<terminal>`, appears in the Server's own sshd log.
+
+**Require SSH Login** on a Server refuses host shells there, so every terminal runs as a Unix user a rule allows. Open host shells close.
+
+### Alerts
+
+Core raises Instance health alerts when:
+
+- step-ca has not answered for 5 minutes (warning).
+- A Server's agent certificate expires within 3 days (critical): renewals are failing.
+- Host certificates expire within 3 days (warning).
 
 ## Uninstalling
 

@@ -50,7 +50,9 @@ type Info struct {
 	Target        string `json:"target"`
 	Container     string `json:"container,omitempty"`
 	Shell         string `json:"shell"`
-	Owner         string `json:"owner"`
+	// Login is the Unix login of an SSH Login terminal (step-ca add-on).
+	Login string `json:"login,omitempty"`
+	Owner string `json:"owner"`
 	// OwnerID is the owner's user ID, which permissions compare (a
 	// username can be renamed and reused).
 	OwnerID      string    `json:"ownerId"`
@@ -67,8 +69,11 @@ type Input struct {
 	Target        string `json:"target"`
 	Container     string `json:"container"`
 	Shell         string `json:"shell"`
-	Cols          int    `json:"cols"`
-	Rows          int    `json:"rows"`
+	// Login opens a server terminal as an SSH Login: Core logs in to the
+	// server's sshd as this Unix login with a short-lived certificate.
+	Login string `json:"login"`
+	Cols  int    `json:"cols"`
+	Rows  int    `json:"rows"`
 }
 
 type Command struct {
@@ -92,10 +97,22 @@ type Module struct {
 	Direct func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error)
 	// Live holds sessions and attached sockets so they close when the
 	// access that opened them goes; nil uses platform.Live.
-	Live     *platform.Registry
+	Live *platform.Registry
+	// SSH opens SSH Login terminals (step-ca add-on); nil without it.
+	SSH SSHLogins
+	// StepUp asks for a recent sign-in when an SSH Login rule does.
+	StepUp   func(w http.ResponseWriter, r *http.Request) bool
 	mu       sync.Mutex
 	sessions map[string]*session
 	attached int
+}
+
+// SSHLogins opens SSH Login terminals (stepca.Module).
+type SSHLogins interface {
+	// RequireSSH reports a Server that allows only SSH Login terminals.
+	RequireSSH(ctx context.Context, envID string) bool
+	NeedsStepUp(ctx context.Context, user platform.User, envID, login string) bool
+	Open(ctx context.Context, user platform.User, envID, agentID, login, session string, cols, rows int) (terminal.Session, error)
 }
 
 type session struct {
@@ -118,8 +135,11 @@ func (m *Module) live() *platform.Registry {
 
 // stillAllowed is a live terminal's own check: its kind of terminal is
 // still enabled and its server still allows terminals (DenyTerminals).
-func (m *Module) stillAllowed(envID, target string) func(ctx context.Context) error {
+func (m *Module) stillAllowed(envID, target, login string) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
+		if target == "server" && login == "" && m.SSH != nil && m.SSH.RequireSSH(ctx, envID) {
+			return errors.New("This Server allows only SSH Login terminals")
+		}
 		if s, err := m.settings(ctx); err == nil && (target == "server" && !s.ServerEnabled || target == "container" && !s.ContainerEnabled) {
 			return errors.New("Administrators have disabled " + target + " terminals")
 		}
@@ -327,6 +347,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	case len([]rune(in.Name)) > 80 || !validShell(in.Shell):
 		platform.Error(w, 400, "Use a name of up to 80 characters and a shell path without arguments")
 		return
+	case in.Login != "" && (in.Target != "server" || m.SSH == nil):
+		platform.Error(w, 400, "SSH Logins need a server terminal and the step-ca add-on")
+		return
 	}
 	settings, err := m.settings(r.Context())
 	if err != nil {
@@ -349,6 +372,16 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	agentID, agent := strings.CutPrefix(env.Endpoint, "agent://")
 	if in.Target == "server" && !agent {
 		platform.Error(w, 400, "Server terminals need an agent-managed server; direct engine connections only support container terminals")
+		return
+	}
+	if in.Target == "server" && in.Login == "" && m.SSH != nil && m.SSH.RequireSSH(r.Context(), env.ID) {
+		platform.Error(w, 403, "This Server allows only SSH Login terminals")
+		return
+	}
+	if in.Login != "" && m.SSH.NeedsStepUp(r.Context(), platform.CurrentUser(r), env.ID, in.Login) && (m.StepUp == nil || !m.StepUp(w, r)) {
+		if m.StepUp == nil {
+			platform.Error(w, 403, "This SSH Login needs a recent sign-in")
+		}
 		return
 	}
 	shell := in.Shell
@@ -392,7 +425,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	u := platform.CurrentUser(r)
-	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Login: in.Login, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -401,7 +434,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	var backend terminal.Session
-	if agent {
+	if in.Login != "" {
+		backend, err = m.SSH.Open(ctx, u, env.ID, agentID, in.Login, s.info.ID, spec.Cols, spec.Rows)
+	} else if agent {
 		if m.Agent == nil {
 			err = errors.New("Agent terminals are unavailable")
 		} else {
@@ -435,7 +470,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		server = env.ID
 	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env.ID, in.Target),
+		Check: m.stillAllowed(env.ID, in.Target, in.Login),
 		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
 	s.mu.Lock()
 	s.backend = backend

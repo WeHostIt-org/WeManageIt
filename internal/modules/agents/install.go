@@ -120,6 +120,9 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		OSUpdates bool
 		// Uptime runs uptime checks for Status (-uptime).
 		Uptime bool
+		// SSHCertificates lets sshd trust the SSH Login certificates Core
+		// issues through step-ca (--ssh-certificates; systemd only).
+		SSHCertificates bool
 		// Kernel, Initrd and Squashfs are a live system's for the recovery
 		// method's iPXE script, all HTTPS (the squashfs defaults to
 		// filesystem.squashfs next to the kernel).
@@ -240,7 +243,7 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--uptime", in.Uptime}} {
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"}} {
 			if f.on {
 				args = append(args, f.flag)
 			}

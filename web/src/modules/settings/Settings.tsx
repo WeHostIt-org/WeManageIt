@@ -19,6 +19,7 @@ import { InstanceConfig } from "./InstanceConfig";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { AgentTrust } from "./AgentTrust";
+import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
 import { SearchSettings } from "../search/SearchSettings";
@@ -335,6 +336,7 @@ export default function Settings({
         {admin && <Encryption />}
         {admin && <HTTPS />}
         {admin && <AgentTrust />}
+        {admin && <AgentCertificates />}
         {admin && <Replicas />}
         {admin && <MailServer />}
         {admin && <Versions />}

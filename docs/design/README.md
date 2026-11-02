@@ -31,6 +31,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
 | [Observe collectors and Grafana parity](observe-collectors.md) | C1 built; C2–C8 and G1–G11 planned | [Observability](../OBSERVABILITY.md#collectors) |
 | [OpenBao](openbao.md) | Built on its branch (parts a to c); later phases not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
+| [step-ca](step-ca.md) | Built (next steps) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
 
 ## Approved Graphite evolution
 

@@ -283,3 +283,45 @@ func TestInstallUpgrade(t *testing.T) {
 		t.Fatal("a mismatched agent was installed")
 	}
 }
+
+// --ssh-certificates adds the sshd drop-in, -tunnel and the directory the
+// agent writes; --update-options without it takes them away again.
+func TestInstallSSHCertificates(t *testing.T) {
+	h := newInstallHost(t)
+	os.MkdirAll(filepath.Join(h.root, "etc/ssh"), 0755)
+	h.write("etc/ssh/sshd_config", "Port 22\n")
+	h.write("etc/ssh/ssh_host_ed25519_key.pub", "ssh-ed25519 AAAA host\n")
+	if out, err := h.run(nil, "--update-options", "--ssh-certificates"); err == nil || !strings.Contains(out, "Include /etc/ssh/sshd_config.d/*.conf") {
+		t.Fatalf("sshd_config without Include accepted: %s", out)
+	}
+	h.write("etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\nPort 22\n")
+	out, err := h.run(nil, "--update-options", "--terminal", "--ssh-certificates")
+	if err != nil {
+		t.Fatal(out, err)
+	}
+	dropin := h.read("etc/ssh/sshd_config.d/50-wemanageit.conf")
+	for _, want := range []string{"TrustedUserCAKeys /etc/ssh/wemanageit/user_cas.pub", "HostCertificate /etc/ssh/wemanageit/ssh_host_ed25519_key-cert.pub", "AuthorizedPrincipalsFile /etc/ssh/wemanageit/principals/%u"} {
+		if !strings.Contains(dropin, want) {
+			t.Fatalf("drop-in misses %q:\n%s", want, dropin)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(h.root, "etc/ssh/wemanageit/user_cas.pub")); err != nil || len(b) != 0 {
+		t.Fatal("user authorities should start empty", err)
+	}
+	install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, " -terminal -tunnel") || !strings.Contains(install, "ReadWritePaths=/etc/ssh/wemanageit") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+	if log, _ := os.ReadFile(h.systemctl); !strings.Contains(string(log), "reload ssh") {
+		t.Fatalf("sshd not reloaded: %s", log)
+	}
+	if out, err = h.run(nil, "--update-options", "--terminal"); err != nil {
+		t.Fatal(out, err)
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "etc/ssh/sshd_config.d/50-wemanageit.conf")); !os.IsNotExist(err) {
+		t.Fatal("drop-in kept without --ssh-certificates")
+	}
+	if install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); strings.Contains(install, "-tunnel") || strings.Contains(install, "/etc/ssh") {
+		t.Fatalf("install.conf keeps SSH certificates:\n%s", install)
+	}
+}

@@ -48,10 +48,16 @@ export type Agent = { asleep: boolean; certificateExpires: string; checkinSecond
 export type AgentApprove = { fingerprint?: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
+export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
+export type AgentMigration = { builtIn: number; requested: number; servers: number; stepCa: number; };
+export type AgentRenewGrace = { days: number; };
+export type AgentRenewal = { servers: number; };
+export type AgentRenewalInput = { all?: boolean; ids?: string[]; tag?: string; };
 export type AgentTrust = { mode: string; public: { checkedAt: string; error: string; issuer: string; trusted: boolean; url: string; } | null; servers: ({ id: string; lastSeen: string; name: string; online: boolean; problem: { at: string; issuer: string; } | null; trust: string; })[] | null; updatedAt: string | null; updatedBy: string; warning: string; };
+export type AgentTrustAnchor = { addedAt: string; addedBy: string; fingerprint: string; id: string; notAfter: string; retiredAt: string | null; retiredBy: string; role: string; servers: number; source: string; state: string; subject: string; };
+export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; migration: AgentMigration; renewGraceDays: number; };
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
@@ -829,6 +835,12 @@ export type Runbook = { alertTypes: string[] | null; assetId: string; id: string
 export type RunbookList = { runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; };
 export type SBOMDocument = Record<string, unknown>;
 export type SBOMImport = { content: string; name: string; };
+export type SSHHost = { certExpires: string | null; enabled: boolean; environmentId: string; hostKey: string; lastError: string; logins: string[] | null; port: number; principals: string[] | null; requireSsh: boolean; state: string; updatedAt: string | null; updatedBy: string; };
+export type SSHHostInput = { requireSsh: boolean; };
+export type SSHLogin = { login: string; stepUp: boolean; };
+export type SSHLoginRule = { createdAt: string; createdBy: string; id: string; logins: string[] | null; serverTags: string[] | null; stepUp: boolean; subject: string; subjectKind: string; subjectName: string; updatedAt: string; };
+export type SSHLoginRuleInput = { logins: string[]; serverTags?: string[]; stepUp?: boolean; subject: string; subjectKind: string; };
+export type SSHLoginsMine = { enabled: boolean; logins: SSHLogin[]; ready: boolean; requireSsh: boolean; };
 export type SavedSearch = { createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; };
 export type SavedSearchInput = { name?: string; pinned?: boolean; query?: string; scope?: string; sharedWith?: string[] | null; version?: number; };
 export type SavedSearchList = { items: ({ createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; })[] | null; };
@@ -908,6 +920,11 @@ export type StatusPageAsset = { contentType: string; id: string; name: string; s
 export type StatusPageAssetInput = { data: string; name?: string; };
 export type StatusPageInput = { css?: string; description?: string; footer?: string; groups?: ({ id?: string; monitors?: ({ displayName?: string; monitorId?: string; showUrl?: boolean; })[] | null; name?: string; })[] | null; logo?: string | null; name?: string; options?: { analytics?: { id?: string; integrity?: string; provider?: string; url?: string; } | null; embed?: boolean; externalImages?: boolean; incidentDays?: number; noindex?: boolean; refreshSeconds?: number; showCertExpiry?: boolean; showDetails?: boolean; showPoweredBy?: boolean; showTags?: boolean; }; published?: boolean; slug: string; theme?: string; title: string; version?: number; };
 export type StatusPageLink = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; state?: string; title?: string; uptimeIncidentId?: string; };
+export type StepCAInit = { recoveryKit: StepCARecoveryKit; status: StepCAStatus; warning: string; };
+export type StepCAInitInput = { installation?: string; };
+export type StepCARecoveryKit = { password: string; rootFingerprint: string; sshHostCa: string; sshUserCa: string; };
+export type StepCASettings = { access: string; address?: string; agentLifetimeDays: number; useAgents: boolean; useSsh: boolean; };
+export type StepCAStatus = { access: string; address: string; agentLifetimeDays: number; builtInActive: boolean; checkedAt: string | null; detail: string; environment: string; healthyAt: string | null; initializedAt: string | null; initializedBy: string; installation: string; installations: ({ address: string; environment: string; id: string; status: string; })[] | null; intermediate: { fingerprint: string; notAfter: string; subject: string; } | null; issuerReady: boolean; migration: { builtIn: number; requested: number; servers: number; stepCa: number; } | null; pendingRevocations: number; root: { fingerprint: string; notAfter: string; subject: string; } | null; sshFailed: number; sshHostCa: string; sshHosts: number; sshUserCa: string; state: string; updatedAt: string | null; updatedBy: string; useAgents: boolean; useSsh: boolean; };
 export type StepUpFinish = { challenge?: string; code?: string; password?: string; };
 export type StepUpInput = { operation?: string; };
 export type StepUpOptions = { challenge: string; options: Record<string, unknown>; passkey: boolean; password: boolean; totp: boolean; };
@@ -960,9 +977,9 @@ export type Telemetry = { collector: string; enabled: boolean; error: string; la
 export type TelemetryInput = { collector: string; enabled?: boolean; version: number; };
 export type TelemetryReport = { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
-export type TerminalInput = { cols?: number; container?: string; environmentId: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; };
+export type TerminalInput = { cols?: number; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
-export type TerminalSession = { attached: number; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; name: string; owner: string; ownerId: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; };
+export type TerminalSession = { attached: number; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
 export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
@@ -5779,7 +5796,7 @@ export interface Operations {
   listTerminals(query?: Query): Promise<TerminalSession[]>;
   /**
    * Open a terminal.
-   * target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.
+   * target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does); a Server set to Require SSH Login refuses host shells (403). At most 32 open terminals, 8 per environment.
    * `POST /api/terminals` · requires administrator.
    */
   openTerminal(body: TerminalInput): Promise<TerminalSession>;
@@ -6105,6 +6122,108 @@ export interface Operations {
    * `DELETE /api/addons/{id}/installations/{installation}` · requires administrator.
    */
   uninstallCoreAddOn(id: string, installation: string): Promise<AddonUninstall>;
+  /**
+   * List agent trust anchors.
+   * The authorities whose agent certificates Core accepts (built-in, and step-ca's root and intermediates once the step-ca add-on issues them), with how many Servers hold an unexpired certificate from each, how far Servers have moved to step-ca (migration), which authority issues now (built-in, step-ca, or step-ca-pending while a live Core has not loaded step-ca's anchors) and renewGraceDays.
+   * `GET /api/agents/trust-anchors` · requires administrator.
+   */
+  listAgentTrustAnchors(query?: Query): Promise<AgentTrustAnchors>;
+  /**
+   * Retire or reactivate an agent trust anchor.
+   * action is retire or reactivate. Retiring is refused (409, naming them) while a Server holds an unexpired certificate from the anchor, and for the last active root. After the built-in authority is retired, a renewal while step-ca is unreachable fails and alerts. Needs a recent sign-in (step-up). Audited (agent.trust.anchor.retire, agent.trust.anchor.reactivate).
+   * `POST /api/agents/trust-anchors/{id}/{action}` · requires administrator.
+   */
+  retireOrReactivateAgentTrustAnchor(id: string, action: string): Promise<OK>;
+  /**
+   * Ask Servers to renew their agent certificates.
+   * Servers (by ids, all with tag, or all) renew at their next trust check, within an hour, from the authority that issues now: how Servers move to step-ca. Agents older than this release renew only in their certificate's last 7 days. servers is how many were asked.
+   * `POST /api/agents/renewals` · requires administrator.
+   */
+  askServersToRenewTheirAgentCertificates(body: AgentRenewalInput): Promise<AgentRenewal>;
+  /**
+   * Set the agent renewal grace period.
+   * days (0–365, default 0 = off): a non-revoked Server whose newest certificate expired at most this many days ago may still renew with it, as when it was switched off. Needs a recent sign-in (step-up). Audited.
+   * `PUT /api/agents/renew-grace` · requires administrator.
+   */
+  setAgentRenewalGracePeriod(body: AgentRenewGrace): Promise<AgentRenewGrace>;
+  /**
+   * Read the step-ca add-on.
+   * state is not-installed, not-initialised, ready or unreachable (checked now, at most 5 seconds). Its authorities, Use For switches, how Core reaches it, agent migration progress, issuerReady (false while a live Core has not loaded step-ca's anchors), SSH host counts and revocations not yet reported.
+   * `GET /api/addons/step-ca/status` · requires administrator.
+   */
+  readStepCaAddOn(query?: Query): Promise<StepCAStatus>;
+  /**
+   * Initialise the step-ca add-on.
+   * Reads the installation's root, intermediate and SSH authority keys from its container, writes ca.json with Core's own provisioners (wmi-agents, wmi-ssh; their keys are sealed in Core) and restarts step-ca. On the first initialisation of an installation the recovery kit (password, root fingerprint, SSH authority keys) is returned once; it is redacted in the audit trail. warning is set when step-ca did not answer within a minute. Needs a recent sign-in (step-up). Audited (addon.stepca.init).
+   * `POST /api/addons/step-ca/initialise` · requires administrator.
+   */
+  initialiseStepCaAddOn(body: StepCAInitInput): Promise<StepCAInit>;
+  /**
+   * Configure the step-ca add-on.
+   * useAgents first trusts step-ca's root and intermediate for agent certificates; Servers move once every live Core has loaded them, as they renew or are asked to. useSsh turns on SSH Logins. agentLifetimeDays 14–30 (default 30) rewrites ca.json and restarts step-ca. access is direct (address, default the installation's) or agent (through the Server's agent tunnel). Needs a recent sign-in (step-up). Audited (addon.stepca.configure).
+   * `PUT /api/addons/step-ca/settings` · requires administrator.
+   */
+  configureStepCaAddOn(body: StepCASettings): Promise<StepCAStatus>;
+  /**
+   * Trust step-ca's new intermediate.
+   * After rotating the intermediate in step-ca: reads it from the container, checks it is signed by the root Core trusts, and trusts it alongside the old one. Needs a recent sign-in (step-up). Audited.
+   * `POST /api/addons/step-ca/intermediate` · requires administrator.
+   */
+  trustStepCaSNewIntermediate(): Promise<StepCAStatus>;
+  /**
+   * Read a Server's SSH certificates.
+   * state is none, pending, ready, failed or removed; enabled reports step-ca is used for SSH Logins.
+   * `GET /api/servers/{id}/ssh` · requires any role.
+   */
+  readServerSSSHCertificates(id: string, query?: Query): Promise<SSHHost>;
+  /**
+   * Set up SSH certificates on a Server.
+   * The Server must have run install.sh --ssh-certificates (its agent runs with -tunnel). Core signs a host certificate for the Server's host key (pinned on first setup), and its agent writes it with step-ca's user authority and the logins the SSH Login rules allow there, then reloads sshd. Core renews it with a third of its 30 days left. Needs a recent sign-in (step-up). Audited (ssh.host.setup).
+   * `POST /api/servers/{id}/ssh` · requires administrator.
+   */
+  setUpSSHCertificatesOnServer(id: string): Promise<SSHHost>;
+  /**
+   * Configure a Server's SSH certificates.
+   * requireSsh allows only SSH Login terminals on the Server (Host Shell terminals are refused and open ones close). Needs a recent sign-in (step-up). Audited.
+   * `PUT /api/servers/{id}/ssh` · requires administrator.
+   */
+  configureServerSSSHCertificates(id: string, body: SSHHostInput): Promise<SSHHost>;
+  /**
+   * Remove SSH certificates from a Server.
+   * The agent empties the user authorities and principals, so certificates log in no more; the record stays, marked removed. Needs a recent sign-in (step-up). Audited (ssh.host.remove).
+   * `DELETE /api/servers/{id}/ssh` · requires administrator.
+   */
+  removeSSHCertificatesFromServer(id: string): Promise<SSHHost>;
+  /**
+   * List SSH Login rules.
+   * Who (a user, a group or a role) may log in as which Unix logins, on Servers with any of serverTags (none: every Server).
+   * `GET /api/ssh-logins` · requires administrator.
+   */
+  listSSHLoginRules(query?: Query): Promise<SSHLoginRule[]>;
+  /**
+   * Create an SSH Login rule.
+   * logins are 1–32 Unix login names; root is allowed only where a rule names it. stepUp asks for a recent sign-in before such a login. Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.create).
+   * `POST /api/ssh-logins` · requires administrator.
+   */
+  createSSHLoginRule(body: SSHLoginRuleInput): Promise<SSHLoginRule>;
+  /**
+   * Update an SSH Login rule.
+   * Needs a recent sign-in (step-up). Audited (ssh.login.rule.update).
+   * `PUT /api/ssh-logins/{id}` · requires administrator.
+   */
+  updateSSHLoginRule(id: string, body: SSHLoginRuleInput): Promise<SSHLoginRule>;
+  /**
+   * Remove an SSH Login rule.
+   * Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.delete).
+   * `DELETE /api/ssh-logins/{id}` · requires administrator.
+   */
+  removeSSHLoginRule(id: string): Promise<OK>;
+  /**
+   * List my SSH Logins on a Server.
+   * server is the Server's ID. The logins the caller may use there, whether SSH Logins are enabled and the Server is set up, and requireSsh.
+   * `GET /api/ssh-logins/mine` · requires any role.
+   */
+  listMySSHLoginsOnServer(query?: Query): Promise<SSHLoginsMine>;
   /**
    * List container registries.
    * Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
@@ -9197,6 +9316,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
+  askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachAlert: ["POST","/api/incidents/{id}/signals",["id"],true],
@@ -9286,6 +9406,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   complianceOfOneAsset: ["GET","/api/compliance/assets/{asset}",["asset"],false],
   complianceOverview: ["GET","/api/compliance/overview",[],false],
+  configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
+  configureStepCaAddOn: ["PUT","/api/addons/step-ca/settings",[],true],
   confirmOrRejectSuggestedRelationship: ["POST","/api/inventory/edges/{id}/decision",["id"],true],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
@@ -9363,6 +9485,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createRule: ["POST","/api/observe/rules",[],true],
   createRuleFromThreshold: ["POST","/api/observe/rules/from-threshold",[],true],
   createSLO: ["POST","/api/observe/slos",[],true],
+  createSSHLoginRule: ["POST","/api/ssh-logins",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   createScheduledReport: ["POST","/api/observe/reports",[],true],
   createScrapeJob: ["POST","/api/observe/scrape-jobs",[],true],
@@ -9555,6 +9678,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   incidentMetrics: ["GET","/api/incidents/reports",[],false],
   initialiseOpenBaoInstallation: ["POST","/api/addons/openbao/installations/{installation}/init",["installation"],false],
+  initialiseStepCaAddOn: ["POST","/api/addons/step-ca/initialise",[],true],
   insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
@@ -9584,6 +9708,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAdmissionDecisions: ["GET","/api/compliance/admissions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
   listAgentLogCollection: ["GET","/api/observe/agent-logs",[],false],
+  listAgentTrustAnchors: ["GET","/api/agents/trust-anchors",[],false],
   listAlertAndRecordingRules: ["GET","/api/observe/rules",[],false],
   listAlertDeliveries: ["GET","/api/alert-deliveries",[],false],
   listAlerterDestinationKinds: ["GET","/api/alerters/kinds",[],false],
@@ -9714,6 +9839,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMonitorSBeats: ["GET","/api/uptime/monitors/{id}/beats",["id"],false],
   listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
+  listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
   listOnCallSchedules: ["GET","/api/oncall/schedules",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listOverrides: ["GET","/api/oncall/schedules/{id}/overrides",["id"],false],
@@ -9755,6 +9881,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSLOs: ["GET","/api/observe/slos",[],false],
+  listSSHLoginRules: ["GET","/api/ssh-logins",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
   listSavedSearches: ["GET","/api/search/saved",[],false],
@@ -10073,6 +10200,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSSSHCertificates: ["GET","/api/servers/{id}/ssh",["id"],false],
   readServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}",["id"],false],
   readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
   readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
@@ -10087,6 +10215,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
   readStatusPageSDesign: ["GET","/api/uptime/pages/{id}/design",["id"],false],
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
+  readStepCaAddOn: ["GET","/api/addons/step-ca/status",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
   readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
@@ -10175,6 +10304,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeResponder: ["DELETE","/api/incidents/{id}/responders/{user}",["id","user"],false],
+  removeSSHCertificatesFromServer: ["DELETE","/api/servers/{id}/ssh",["id"],false],
+  removeSSHLoginRule: ["DELETE","/api/ssh-logins/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeStatusPageDomain: ["DELETE","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],false],
   removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
@@ -10221,6 +10352,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
   restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
+  retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
@@ -10325,6 +10457,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
   sendTestTraceAndLog: ["POST","/api/opentelemetry/test",[],false],
+  setAgentRenewalGracePeriod: ["PUT","/api/agents/renew-grace",[],true],
   setAgentTrust: ["PUT","/api/agents/trust",[],true],
   setAutomaticCertificates: ["PUT","/api/tls/acme",[],true],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
@@ -10344,6 +10477,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
   setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
+  setUpSSHCertificatesOnServer: ["POST","/api/servers/{id}/ssh",["id"],false],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSErrorHandler: ["PUT","/api/workspaces/{id}/error-handler",["id"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
@@ -10383,6 +10517,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
+  trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOffICSFeed: ["DELETE","/api/oncall/schedules/{id}/ics",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
@@ -10457,6 +10592,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateRow: ["PUT","/api/workspaces/{id}/datatables/rows",["id"],true],
   updateRule: ["PUT","/api/observe/rules/{uid}",["uid"],true],
   updateSLO: ["PUT","/api/observe/slos/{id}",["id"],true],
+  updateSSHLoginRule: ["PUT","/api/ssh-logins/{id}",["id"],true],
   updateSavedInventoryView: ["PUT","/api/inventory/views/{id}",["id"],true],
   updateSavedSearch: ["PUT","/api/search/saved/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],

@@ -1,0 +1,36 @@
+services:
+  step-ca:
+    image: smallstep/step-ca:0.30.2@sha256:a2b17872915c193259b75a5474c398326f41bd199f0842093e52cf4182bc8270
+    restart: unless-stopped
+    # The image's own first-start script prints the password to the log, so
+    # this one runs step ca init quietly. Core replaces ca.json when you
+    # initialise the add-on in WeManageIt.
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -eu
+        export STEPPATH=/home/step
+        if [ ! -f "$$STEPPATH/secrets/intermediate_ca_key" ]; then
+          umask 077
+          printf '%s' "$$STEP_CA_PASSWORD" > /tmp/password
+          step ca init --deployment-type standalone --name "$$STEP_CA_NAME" --dns "$$STEP_CA_DNS" --address :9000 \
+            --provisioner wmi-bootstrap --password-file /tmp/password --provisioner-password-file /tmp/password --ssh >/dev/null
+          mv /tmp/password "$$STEPPATH/secrets/password"
+        fi
+        unset STEP_CA_PASSWORD
+        exec /usr/local/bin/step-ca --password-file "$$STEPPATH/secrets/password" "$$STEPPATH/config/ca.json"
+    environment:
+      STEP_CA_NAME: ${CA_NAME}
+      STEP_CA_DNS: step-ca,${ADDRESS}
+      STEP_CA_PASSWORD: ${PASSWORD}
+    ports:
+      - "${BIND_ADDRESS}:${PORT}:9000"
+    volumes:
+      - step:/home/step
+    healthcheck:
+      test: ["CMD-SHELL", "step ca health 2>/dev/null | grep -q '^ok'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  step:

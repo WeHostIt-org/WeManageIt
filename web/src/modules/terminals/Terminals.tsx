@@ -1,5 +1,19 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
-import { Plus, RotateCcw, Settings2, SquareTerminal, X } from "lucide-react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  KeyRound,
+  Plus,
+  RotateCcw,
+  Settings2,
+  SquareTerminal,
+  X,
+} from "lucide-react";
 import {
   api,
   message,
@@ -16,6 +30,8 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import type { ConnectionState } from "./TerminalView";
+import { SSHLogins, type MySSHLogins } from "./SSHLogins";
+import { useLive } from "../../lib/live";
 
 const TerminalView = lazy(() => import("./TerminalView"));
 
@@ -27,6 +43,8 @@ type Session = {
   target: "server" | "container";
   container?: string;
   shell: string;
+  // login is the Unix user of an SSH Login terminal.
+  login?: string;
   owner: string;
   state: "starting" | "running" | "exited";
   exitCode: number | null;
@@ -62,7 +80,8 @@ export default function Terminals({
       detail?: string;
     }>({ state: "connecting" }),
     [attempt, setAttempt] = useState(0),
-    [confirmClose, setConfirmClose] = useState(false);
+    [confirmClose, setConfirmClose] = useState(false),
+    [rules, setRules] = useState(false);
   async function load() {
     try {
       const list = await api<Session[]>("/terminals");
@@ -120,6 +139,10 @@ export default function Terminals({
         description="Shells on your Servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them."
         action={
           <div className="toolbar">
+            <button onClick={() => setRules(true)}>
+              <KeyRound size={16} />
+              SSH Logins
+            </button>
             <button onClick={() => setEditing(true)}>
               <Settings2 size={16} />
               Terminal Settings
@@ -146,7 +169,11 @@ export default function Terminals({
             >
               <strong>{s.name}</strong>
               <small>
-                {s.target === "server" ? "Server" : "Container " + s.container}{" "}
+                {s.target !== "server"
+                  ? "Container " + s.container
+                  : s.login
+                    ? "SSH Login as " + s.login
+                    : "Server"}{" "}
                 · {s.environment}
               </small>
               <small>
@@ -178,10 +205,13 @@ export default function Terminals({
               <div>
                 <strong>{current.name}</strong>
                 <small>
-                  {current.target === "server"
-                    ? "Host shell"
-                    : "Container " + current.container}{" "}
-                  · {current.environment} · {current.shell}
+                  {current.target !== "server"
+                    ? "Container " + current.container
+                    : current.login
+                      ? "SSH Login as " + current.login
+                      : "Host shell"}{" "}
+                  · {current.environment}
+                  {!current.login && " · " + current.shell}
                 </small>
               </div>
               <span className="terminal-status" role="status">
@@ -236,6 +266,7 @@ export default function Terminals({
           }}
         />
       )}
+      {rules && <SSHLogins onClose={() => setRules(false)} />}
       {editing && settings && (
         <SettingsDialog
           settings={settings}
@@ -286,11 +317,39 @@ function NewTerminal({
     [name, setName] = useState(""),
     [shell, setShell] = useState(""),
     [containers, setContainers] = useState<Container[]>([]),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [ssh, setSSH] = useState<MySSHLogins | null>(null),
+    [login, setLogin] = useState("");
   const env = environments.find((e) => e.id === environmentId);
   const agent = env?.endpoint.startsWith("agent://");
+  // SSH Logins this person may use on the Server (step-ca add-on).
+  const loadSSH = useCallback(async () => {
+    if (!agent || !environmentId) {
+      setSSH(null);
+      return;
+    }
+    try {
+      setSSH(
+        await api<MySSHLogins>(
+          "/ssh-logins/mine?server=" + encodeURIComponent(environmentId),
+        ),
+      );
+    } catch {
+      setSSH(null);
+    }
+  }, [agent, environmentId]);
+  useEffect(() => void loadSSH(), [loadSSH]);
+  useLive(
+    ["api:/ssh-logins", "api:/servers/" + environmentId + "/ssh"],
+    loadSSH,
+  );
+  const sshLogins =
+    ssh?.enabled && ssh.ready ? ssh.logins.map((l) => l.login) : [];
+  const sshOnly = !!ssh?.requireSsh;
+  const chosen = target === "server" ? login : "";
   useEffect(() => {
     setContainers([]);
+    setLogin("");
     if (!environmentId) return;
     api<Container[]>("/environments/" + environmentId + "/containers")
       .then((list) => setContainers(list.filter((c) => c.State === "running")))
@@ -299,7 +358,14 @@ function NewTerminal({
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    await onOpen({ environmentId, target, container, name, shell });
+    await onOpen({
+      environmentId,
+      target,
+      container,
+      name,
+      shell,
+      login: chosen || undefined,
+    });
     setBusy(false);
   }
   return (
@@ -344,6 +410,33 @@ function NewTerminal({
             <code>-terminal</code>.
           </p>
         )}
+        {target === "server" && (sshLogins.length > 0 || sshOnly) && (
+          <Field
+            label="Log In As"
+            hint={
+              sshOnly
+                ? "This Server allows only SSH Logins: Core logs in to its sshd with a certificate that lasts 5 minutes."
+                : "An SSH Login logs in to the Server's sshd as this user with a certificate that lasts 5 minutes. A host shell runs as the agent's user."
+            }
+          >
+            <select
+              value={chosen}
+              required={sshOnly}
+              onChange={(e) => setLogin(e.target.value)}
+            >
+              {sshOnly ? (
+                <option value="">Choose a login</option>
+              ) : (
+                <option value="">Host shell (agent)</option>
+              )}
+              {sshLogins.map((l) => (
+                <option key={l} value={l}>
+                  SSH Login as {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {target === "container" && (
           <Field label="Container">
             <select
@@ -373,15 +466,17 @@ function NewTerminal({
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <Field
-          label="Shell"
-          hint={
-            "Optional path such as /bin/bash. Default: " +
-            (settings?.defaultShell || "bash when available, otherwise sh")
-          }
-        >
-          <input value={shell} onChange={(e) => setShell(e.target.value)} />
-        </Field>
+        {!chosen && (
+          <Field
+            label="Shell"
+            hint={
+              "Optional path such as /bin/bash. Default: " +
+              (settings?.defaultShell || "bash when available, otherwise sh")
+            }
+          >
+            <input value={shell} onChange={(e) => setShell(e.target.value)} />
+          </Field>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
