@@ -23,6 +23,7 @@ import {
 import Stacks from "../stacks/Stacks";
 import GitInfo from "../stacks/GitInfo";
 import LogViewer from "../containers/LogViewer";
+import SoftwareTab from "../software/SoftwareTab";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { exploreFor } from "../observe/inventory";
 import ObserveTab from "./ObserveTab";
@@ -96,6 +97,7 @@ export default function StackWorkspace({
   onTerminal,
   onPage,
   onFindings,
+  admin = false,
   onBackups,
 }: {
   stack: Stack;
@@ -108,6 +110,7 @@ export default function StackWorkspace({
   onPage: (page: string) => void;
   onFindings: (focus: FindingFocus) => void;
   onBackups: (server: string) => void;
+  admin?: boolean;
 }) {
   const [services, setServices] = useState<Service[] | null>(null),
     [health, setHealth] = useState("unknown"),
@@ -149,6 +152,7 @@ export default function StackWorkspace({
     { id: "overview", label: "Overview" },
     ...(git ? [{ id: "info", label: "Info" }] : []),
     { id: "configuration", label: "Configuration" },
+    { id: "software", label: "Software" },
     { id: "logs", label: "Logs" },
     { id: "observe", label: "Observe" },
   ];
@@ -558,6 +562,15 @@ export default function StackWorkspace({
               only={stack.id}
             />
           </div>
+        )}
+        {tab === "software" && (
+          <SoftwareTab
+            kind="stack"
+            id={stack.id}
+            serverId={stack.environmentId}
+            name={stack.name}
+            admin={admin}
+          />
         )}
         {tab === "logs" && (
           <Panel

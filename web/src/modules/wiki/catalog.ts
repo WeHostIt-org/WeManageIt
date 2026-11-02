@@ -234,7 +234,7 @@ const specs: SectionSpec[] = [
       {
         file: "VULNERABILITIES.md",
         label: "Vulnerabilities",
-        pages: ["Vulnerabilities"],
+        pages: ["Vulnerabilities", "Software"],
       },
       {
         file: "COMPLIANCE.md",

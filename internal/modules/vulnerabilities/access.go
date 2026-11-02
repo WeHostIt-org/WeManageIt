@@ -80,3 +80,10 @@ func redact(s string) string {
 	s = userinfo.ReplaceAllString(s, "${1}[redacted]@")
 	return tokens.ReplaceAllString(s, "${1}=[redacted]")
 }
+
+// ServerScope reports the servers u may see in vulnerability data, for
+// modules that read it (the software inventory).
+func (m *Module) ServerScope(ctx context.Context, u platform.User) (all bool, envs []string, err error) {
+	s, err := m.scopeOf(ctx, u)
+	return s.all, s.envs, err
+}

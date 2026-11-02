@@ -72,6 +72,7 @@ var recreated = map[string]bool{
 	"trigger vuln_plans_live":       true,
 	"trigger vuln_runs_live":        true,
 	"trigger vuln_findings_live":    true,
+	"trigger vuln_links_live":       true,
 }
 
 // derived are tables Core rebuilds from the others (the search index):

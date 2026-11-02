@@ -70,6 +70,7 @@ import (
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
+	"wemanageit/internal/modules/software"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
@@ -126,6 +127,7 @@ type App struct {
 	Moves     *moves.Module
 	Policies  *backuppolicies.Module
 	Vulns     *vulnerabilities.Module
+	Software  *software.Module
 	// Compliance scores benchmarks and policies, detects drift and keeps
 	// waivers.
 	Compliance *compliance.Module
@@ -675,6 +677,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
+	// The software inventory indexes the SBOMs vulnerability scans store.
+	softwareModule, err := software.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	softwareModule.Scope = vulnModule.ServerScope
+	vulnModule.ArtifactSaved = softwareModule.Saved
+	softwareModule.Register(private)
 	pluginModule.Host.ExposureChanged = func(ctx context.Context) {
 		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
 			log.Printf("Could not update vulnerability priorities after a plugin's exposure changed: %v", err)
@@ -1188,6 +1198,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	searchModule.CanRun = a.Can
 	searchModule.Live = a.LivePermits
 	searchModule.Legacy = resourceModule.Search
+	searchModule.RegisterTextSource(softwareModule.TextSource(a.CanReadPath))
+	searchModule.Annotate(softwareModule.Annotate, "sbom")
 	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
 		res, err := pluginModule.Run(ctx, plugin, handler, args)
 		if err == nil && res.Error != "" {
@@ -1683,7 +1695,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
+	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

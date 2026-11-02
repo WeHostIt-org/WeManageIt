@@ -10742,6 +10742,51 @@ impl Client {
         self.call("GET", &crate::path("/api/vulnerabilities/artifacts/{id}/sbom", &[("id", id)]), query, None).await
     }
 
+    /// Search the software inventory.
+    ///
+    /// Packages of the SBOMs vulnerability scans keep, grouped by name, version and ecosystem, across the Servers in the caller's vulnerability scope, with how many Servers and Stacks run each and up to 25 places it runs. Query: q (words in the name, source package or purl), name (exact, also matching the source package, so openssl finds libssl3), version (a prefix such as 3.0 or 3.0.*, or a comparison such as >=3.0.0 or <3.1), ecosystem (deb, apk, rpm, npm, pypi, golang…), license, server, stack, limit (1–5000, default 100) and offset.
+    ///
+    /// `GET /api/vulnerabilities/software` · requires any role.
+    pub async fn search_software_inventory(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/software", query, None).await
+    }
+
+    /// Read a Server's software.
+    ///
+    /// The Server's host packages and each image its containers run, with their packages (a page: limit, default 100, and offset; filters q, name, version, ecosystem, license, artifact). host is the last scan's host coverage: covered, failed or not-agent. 404 outside the caller's scope.
+    ///
+    /// `GET /api/vulnerabilities/software/servers/{id}` · requires any role.
+    pub async fn read_server_s_software(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/software/servers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Export a Server's software.
+    ///
+    /// One document for the whole Server: format cyclonedx (CycloneDX 1.6, default; a component per SBOM with its packages nested) or spdx (SPDX 2.3 JSON; the Server CONTAINS each SBOM, which CONTAINS its packages). Audited.
+    ///
+    /// `GET /api/vulnerabilities/software/servers/{id}/export` · requires any role.
+    pub async fn export_server_s_software(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/software/servers/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Stack's software.
+    ///
+    /// The images the Stack's containers run on its Server, with their packages; the same query as a Server's software.
+    ///
+    /// `GET /api/vulnerabilities/software/stacks/{id}` · requires any role.
+    pub async fn read_stack_s_software(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/software/stacks/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Export a Stack's software.
+    ///
+    /// As the Server export, for the Stack's images. Audited.
+    ///
+    /// `GET /api/vulnerabilities/software/stacks/{id}/export` · requires any role.
+    pub async fn export_stack_s_software(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/software/stacks/{id}/export", &[("id", id)]), query, None).await
+    }
+
     /// Delete an SBOM.
     ///
     /// Deletes the SBOM with its findings and history. An image or server still in use gets a new SBOM at its next scan.

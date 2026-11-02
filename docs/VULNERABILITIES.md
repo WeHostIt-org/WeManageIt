@@ -144,6 +144,21 @@ KEV and EPSS are downloaded daily when automatic downloads are on. Offline insta
 
 A server without findings is only clean if it was scanned.
 
+## Software inventory
+
+Every SBOM a scan stores is also indexed package by package, so you can see what software runs where, not only what is vulnerable.
+
+- **Software tab** on each Server and Stack:
+  - the Server's host packages (agent with `-host-root`) and the contents of every image its containers run; a Stack shows its own images
+  - filters for name, ecosystem, version, license and which SBOM the package is in
+  - **Refresh Inventory** (administrators) runs a vulnerability scan of the Server
+  - **Export CycloneDX** and **Export SPDX** download one document for the whole Server or Stack: CycloneDX 1.6 with a component per SBOM and its packages nested, or SPDX 2.3 where the Server or Stack CONTAINS each SBOM and each SBOM CONTAINS its packages. Exports are audited (`software.export`).
+- **Software page** (Security & Access): packages across every Server in your vulnerability scope, grouped by name and version, with how many Servers and Stacks run each. Expand a row to see where it runs.
+- **Versions:** `3.0` matches 3.0, 3.0.x and 3.0-1 (not 3.01 or 3.10); `3.0.*` matches only 3.0.x; `>=3.0.10` and `<3.1` compare. Comparison pads numbers and ignores dpkg/rpm epochs, so it is close to, not exactly, each distribution's ordering.
+- **Source packages:** searching by name also matches the source package Trivy reports, so `openssl` finds `libssl3`.
+- **Search:** `in:software name:openssl version:3.0.*`, with `ecosystem:`, `license:`, `purl:` and `server:`. `type:server -has:sbom` lists Servers without an inventory yet.
+- The inventory follows the scans: it updates when a Server is scanned (after deployments, and at least every `maxAgeHours`). Views update live. SBOMs stored before the inventory existed are indexed in the background when Core starts.
+
 ## Workflow
 
 Operators and administrators work on findings:
