@@ -23,7 +23,7 @@ func TestAuditSecretRoutesExist(t *testing.T) {
 	}
 }
 
-// Alerter, monitor, backup repository and policy, registry, plugin
+// Alerter, contact method, monitor, backup repository and policy, registry, plugin
 // connection and Uptime Kuma import secrets never reach the details the
 // audit trail stores for a request (the recorder stores RedactRoute of the
 // body). Every secret below contains SECRET; nothing else does.
@@ -31,11 +31,15 @@ func TestAuditSecretsNeverReachTheTrail(t *testing.T) {
 	kuma := `{"version":"1.23","notificationList":[{"config":"{\"discordWebhookUrl\":\"https://discord.com/api/webhooks/SECRET-k1\"}"}],"monitorList":[{"name":"db","databaseConnectionString":"postgres://u:SECRET-k2@db/x"}]}`
 	quoted, _ := json.Marshal(kuma)
 	for route, body := range map[string]string{
-		"POST /api/alerters":           `{"name":"ops","kind":"slack","destination":{"url":"https://hooks.slack.com/services/T0/B0/SECRET-a1","channel":"#ops"}}`,
-		"PUT /api/alerters/{id}":       `{"name":"ops","kind":"webhook","destination":{"url":"https://example.com/hook?key=SECRET-a2","secret":"SECRET-a3","headers":{"X-API-Key":"SECRET-a4"}}}`,
-		"POST /api/alerters#apprise":   `{"name":"ops","kind":"apprise","destination":{"targets":"discord://SECRET-a5@1234"}}`,
-		"POST /api/alerters#pagerduty": `{"name":"ops","kind":"pagerduty","destination":{"fields":{"routingKey":"SECRET-a6","integrationUrl":"https://events.example/SECRET-a7","region":"us"}}}`,
-		"POST /api/uptime/monitors":    `{"name":"api","type":"http","spec":{"url":"https://example.com","body":"{\"user\":\"SECRET-m1\"}","headers":{"Authorization":"SECRET-m2","X-API-Key":"SECRET-m3"}}}`,
+		"POST /api/alerters":               `{"name":"ops","kind":"slack","destination":{"url":"https://hooks.slack.com/services/T0/B0/SECRET-a1","channel":"#ops"}}`,
+		"PUT /api/alerters/{id}":           `{"name":"ops","kind":"webhook","destination":{"url":"https://example.com/hook?key=SECRET-a2","secret":"SECRET-a3","headers":{"X-API-Key":"SECRET-a4"}}}`,
+		"POST /api/alerters#apprise":       `{"name":"ops","kind":"apprise","destination":{"targets":"discord://SECRET-a5@1234"}}`,
+		"POST /api/alerters#apprise-tag":   `{"name":"ops","kind":"apprise","destination":{"url":"http://wmi:SECRET-a8@apprise:8000/notify/alerts","tag":"oncall"}}`,
+		"POST /api/me/contact-methods":     `{"kind":"apprise","label":"Matrix","fields":{"url":"http://wmi:SECRET-cm1@apprise:8000/notify","targets":"matrix://ada:SECRET-cm2@matrix.example/!room"}}`,
+		"PUT /api/me/contact-methods/{id}": `{"kind":"apprise","label":"Signal","version":2,"fields":{"url":"https://apprise.example/notify/SECRET-cm3","tag":"SECRET-cm4"}}`,
+		"POST /api/me/contact-methods#sms": `{"kind":"sms","label":"Phone","fields":{"number":"+44770090SECRET"}}`,
+		"POST /api/alerters#pagerduty":     `{"name":"ops","kind":"pagerduty","destination":{"fields":{"routingKey":"SECRET-a6","integrationUrl":"https://events.example/SECRET-a7","region":"us"}}}`,
+		"POST /api/uptime/monitors":        `{"name":"api","type":"http","spec":{"url":"https://example.com","body":"{\"user\":\"SECRET-m1\"}","headers":{"Authorization":"SECRET-m2","X-API-Key":"SECRET-m3"}}}`,
 		"PUT /api/uptime/monitors/{id}": `{"name":"db","type":"postgres","spec":{"databaseConnectionString":"postgres://u:SECRET-m4@db/x","snmp":{"community":"SECRET-m5","authKey":"SECRET-m6","privKey":"SECRET-m7"},
 			"grpc":{"metadata":{"x-token":"SECRET-m8"},"body":"SECRET-m9"},"auth":{"tlsKey":"SECRET-m10"},"remoteBrowser":"ws://SECRET-m11"}}`,
 		"POST /api/uptime/imports":                  `{"source":"file","file":` + string(quoted) + `}`,

@@ -60,9 +60,10 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 
 - **Schedules.** A schedule has layers (daily, weekly or custom rotations) with time-of-day restrictions, plus overrides. Daily and weekly handoffs follow the wall clock across daylight saving changes. Participants can cover shifts themselves, and a private ICS feed is available.
 - **Escalation policies.** Each step pages people, schedules or groups, then waits for an acknowledgement. Steps nobody can be paged on are skipped. When nobody acknowledges, administrators get an **incident_unrouted** alert, which closes once someone takes the incident.
-- **Contact methods.** These are your own: email, SMS, ntfy, Pushover, Slack, Discord, Teams, Telegram, Matrix or a webhook.
-  - They are stored sealed, and only a hint is ever shown.
+- **Contact methods.** These are your own: email, SMS, ntfy, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise or a webhook.
+  - They are stored sealed, and only a hint is ever shown. The audit trail never keeps their fields.
   - Addresses on private networks are refused unless an administrator allows the host.
+  - **Apprise** reaches any service Apprise supports (`matrix://`, `signal://`, `msteams://`, `gotify://` and over 100 more) through an Apprise API server: the [Apprise add-on](ADDONS.md#apprise) or your own. Enter its address with a saved configuration's key (`http://user:password@apprise:8000/notify/<key>`), optionally with a tag. Or enter `/notify` with your own Apprise URLs. Pages carry the title, the body with the incident's links, and a type that follows the severity. Apprise URLs whose hosts are private addresses are refused too, because the Apprise server would reach them for you.
   - Email and SMS are verified with a code; the others by a test that succeeds.
 - **Notification rules** say which method is paged at once and which after a delay, for each urgency. Pages not sent yet are cancelled once someone acknowledges.
 - **Paging providers.** Email and SMS go out through a paging provider. That is the incident's team's provider, then its asset owner's, then its workspace's, then the instance's. Email falls back to the instance mail settings.

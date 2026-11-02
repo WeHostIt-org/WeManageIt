@@ -129,7 +129,7 @@ func (m *Module) Deliver(ctx context.Context) error {
 			}
 			if err == nil {
 				sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-				err = m.send(sendCtx, alerter, Notification{Event: d.event, Alert: a})
+				err = m.send(sendCtx, alerter, Notification{Event: d.event, Alert: a, Links: m.links(ctx)})
 				cancel()
 			}
 			if ctx.Err() != nil {
@@ -240,15 +240,11 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		}
 		return postJSON(ctx, m, strings.TrimRight(d.URL, "/")+"/message", map[string]string{"X-Gotify-Key": d.Token}, map[string]any{"title": title, "message": body, "priority": priority})
 	case "apprise":
-		kind := map[string]string{"info": "info", "warning": "warning", "critical": "failure"}[n.Alert.Level]
-		if n.Event == "resolve" {
-			kind = "success"
+		// Apprise can echo the URLs it failed on, credentials and all.
+		if err := postJSON(ctx, m, d.URL, nil, apprisePayload(n, d)); err != nil {
+			return errors.New(RedactURLs(err.Error()))
 		}
-		payload := map[string]any{"title": title, "body": body, "type": kind}
-		if d.Targets != "" {
-			payload["urls"] = d.Targets
-		}
-		return postJSON(ctx, m, d.URL, nil, payload)
+		return nil
 	case "webhook":
 		fields := map[string]any{"event": n.Event, "title": title, "body": body, "alert": n.Alert, "sentAt": m.now().UTC()}
 		if len(n.Links) > 0 {
@@ -272,6 +268,18 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		return k.Send(ctx, m, d.Fields, n)
 	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
+}
+
+// links point a notification back at Alerts in the web app.
+func (m *Module) links(ctx context.Context) []Link {
+	if m.Base == nil {
+		return nil
+	}
+	base := strings.TrimRight(m.Base(ctx), "/")
+	if base == "" {
+		return nil
+	}
+	return []Link{{Kind: "open", Label: "Open", URL: base + "/#Alerts"}}
 }
 
 // ntfyActions renders links as ntfy action buttons: acknowledge links as
