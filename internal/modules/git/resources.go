@@ -136,7 +136,16 @@ func (m *Module) DeleteRepository(ctx context.Context, id string, actor platform
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `DELETE FROM git_repositories WHERE id=$1`, id); err != nil {
-		return errors.New("Repository is still referenced, for example by a resource sync")
+		pg, ok := foreignKeyViolation(err)
+		if !ok {
+			return err
+		}
+		// A sync applies with administrator rights, so it names everything.
+		u, uerr := m.RepositoryUsages(ctx, id, func(string, string) bool { return true })
+		if uerr != nil || !u.Blocked() {
+			return errors.New("Repository is still referenced by " + pg.TableName)
+		}
+		return errors.New("Repository is used by " + u.Summary() + "; remove or reassign them first")
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'git.repository.delete',$2,'success')`, actor.Username, id); err != nil {
 		return err

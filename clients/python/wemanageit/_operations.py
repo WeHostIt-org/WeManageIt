@@ -3447,11 +3447,20 @@ class Operations:
     def delete_git_account(self, id: str) -> Any:
         """Delete a Git account.
 
-        Referenced accounts cannot be deleted.
+        Referenced accounts cannot be deleted: 409 lists the repositories using it in usages.
 
         ``DELETE /api/git/accounts/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/git/accounts/{id}", {"id": id}), None, None)
+
+    def list_what_uses_git_account(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what uses a Git account.
+
+        The repositories that keep it from being deleted; items the caller may not view are counted in hidden.
+
+        ``GET /api/git/accounts/{id}/usages`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/git/accounts/{id}/usages", {"id": id}), query, None)
 
     def list_git_repositories(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Git repositories.
@@ -3586,9 +3595,20 @@ class Operations:
     def delete_git_repository(self, id: str) -> Any:
         """Delete a Git repository.
 
+        Refused with 409 while anything uses it; the body lists them in usages.
+
         ``DELETE /api/git/repositories/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/git/repositories/{id}", {"id": id}), None, None)
+
+    def list_what_uses_git_repository(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what uses a Git repository.
+
+        Stacks, Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites that keep it from being deleted; items the caller may not view are counted in hidden.
+
+        ``GET /api/git/repositories/{id}/usages`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/git/repositories/{id}/usages", {"id": id}), query, None)
 
     def read_fetched_compose_snapshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a fetched Compose snapshot.

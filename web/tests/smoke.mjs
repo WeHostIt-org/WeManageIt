@@ -619,9 +619,13 @@ try {
     await page
       .locator(".git-card")
       .filter({ has: page.getByRole("heading", { name, exact: true }) })
-      .getByRole("button", { name: "Forget", exact: true })
+      .getByRole("button", { name: "Delete", exact: true })
       .click();
-    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    // Delete turns on once the dialog has checked that nothing uses it.
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete Repository", exact: true })
+      .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await page.getByRole("button", { name: /^Accounts/ }).click();
@@ -644,7 +648,10 @@ try {
       .filter({ has: page.getByRole("heading", { name, exact: true }) })
       .getByRole("button", { name: "Remove Account", exact: true })
       .click();
-    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Remove Account", exact: true })
+      .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await go(page, "Containers");

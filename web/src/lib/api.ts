@@ -379,7 +379,12 @@ export async function api<T = unknown>(
       const next = await stepUp(data.operation || "", data.error || "");
       if (next !== null) return api<T>(path, method, body, next || "");
     }
-    throw new Error(data.error || "Request failed");
+    // The body stays on the error for callers that read structured
+    // refusals, such as a 409 listing what still uses something.
+    throw Object.assign(new Error(data.error || "Request failed"), {
+      status: response.status,
+      body: data,
+    });
   }
   return data;
 }

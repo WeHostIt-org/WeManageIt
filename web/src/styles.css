@@ -2065,6 +2065,42 @@ td.mono {
 .git-card .button-row {
   flex-wrap: wrap;
 }
+/* What uses a repository or account: its card's Used By section and the
+   delete dialog's list, grouped by kind. */
+.git-card .used-by {
+  margin-top: 18px;
+  border-top: 1px solid var(--line, var(--border-d8ded8));
+  padding-top: 12px;
+  font-size: 0.875rem;
+}
+.git-card .used-by summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.usage-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.usage-list h3 {
+  font-size: 0.875rem;
+  margin: 0 0 4px;
+}
+.usage-list ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.usage-list li {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.usage-list small,
+.usage-list .usage-more,
+.usage-hidden {
+  color: var(--muted, var(--text-666677));
+}
 .git-card-heading > div {
   min-width: 0;
 }

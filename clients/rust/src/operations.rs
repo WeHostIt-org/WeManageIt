@@ -3594,11 +3594,20 @@ impl Client {
 
     /// Delete a Git account.
     ///
-    /// Referenced accounts cannot be deleted.
+    /// Referenced accounts cannot be deleted: 409 lists the repositories using it in usages.
     ///
     /// `DELETE /api/git/accounts/{id}` · requires administrator.
     pub async fn delete_git_account(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/git/accounts/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List what uses a Git account.
+    ///
+    /// The repositories that keep it from being deleted; items the caller may not view are counted in hidden.
+    ///
+    /// `GET /api/git/accounts/{id}/usages` · requires administrator.
+    pub async fn list_what_uses_git_account(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/git/accounts/{id}/usages", &[("id", id)]), query, None).await
     }
 
     /// List Git repositories.
@@ -3738,9 +3747,20 @@ impl Client {
 
     /// Delete a Git repository.
     ///
+    /// Refused with 409 while anything uses it; the body lists them in usages.
+    ///
     /// `DELETE /api/git/repositories/{id}` · requires administrator.
     pub async fn delete_git_repository(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/git/repositories/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List what uses a Git repository.
+    ///
+    /// Stacks, Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites that keep it from being deleted; items the caller may not view are counted in hidden.
+    ///
+    /// `GET /api/git/repositories/{id}/usages` · requires administrator.
+    pub async fn list_what_uses_git_repository(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/git/repositories/{id}/usages", &[("id", id)]), query, None).await
     }
 
     /// Read a fetched Compose snapshot.
