@@ -89,6 +89,12 @@ type Module struct {
 	Changed func(ctx context.Context, e Change)
 	// Timeline readers from other modules, filtered as the viewer.
 	Related func(r *http.Request, in RelatedQuery) ([]TimelineItem, error)
+	// RunbookSuggestions are the Runbooks offered on an incident and its
+	// Runbook runs (package runbooks), added to the detail read.
+	RunbookSuggestions func(r *http.Request, i *Incident) any
+	// RunbookLink is the best Runbook for an incident: its name and an
+	// in-app address (#runbook/<id>), for notifications.
+	RunbookLink func(ctx context.Context, i *Incident) (name, hash string)
 	// SendMail sends email through the instance's mail settings, for email
 	// pages when no paging provider applies.
 	SendMail func(ctx context.Context, to, subject, body string) error

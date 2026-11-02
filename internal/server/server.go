@@ -65,6 +65,7 @@ import (
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
+	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/servicelogs"
@@ -153,6 +154,8 @@ type App struct {
 	Builders *builders.Module
 	// Incidents owns incidents, on-call and paging.
 	Incidents *incidents.Module
+	// Runbooks holds Runbooks and their runs.
+	Runbooks *runbooks.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
@@ -1300,6 +1303,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return level >= 2
 	}
 	incidentModule.Register(private, public)
+	// Runbooks: step-by-step procedures people work through, suggested on
+	// incidents, with Run steps that run Actions, Procedures and Flows.
+	runbookModule, err := runbooks.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule, incidents: incidentModule, alerts: alertModule,
+		approvals: approvalModule, canRead: a.CanRead, canRun: incidentModule.CanRun}.wire(runbookModule)
+	runbookModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
@@ -1595,7 +1608,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
+	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

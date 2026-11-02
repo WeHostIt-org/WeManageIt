@@ -209,13 +209,13 @@ func (m *Module) validRunbook(ctx context.Context, b *Runbook) error {
 		if err != nil || !(u.Scheme == "https" && u.Host != "" || (base != "" && strings.HasPrefix(b.URL, base+"/"))) {
 			return errors.New("runbook links are https:// addresses or pages of this instance")
 		}
-	case "wiki", "action", "flow", "procedure":
+	case "wiki", "action", "flow", "procedure", "runbook":
 		if b.RefID == "" || len(b.RefID) > 100 {
 			return errors.New("name the " + b.Kind)
 		}
 		b.URL = ""
 	default:
-		return errors.New("kind must be url, wiki, action, flow or procedure")
+		return errors.New("kind must be url, wiki, action, flow, procedure or runbook")
 	}
 	if b.AlertTypes == nil {
 		b.AlertTypes = []string{}

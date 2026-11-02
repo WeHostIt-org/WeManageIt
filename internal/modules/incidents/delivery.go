@@ -125,6 +125,10 @@ func (m *Module) notification(ctx context.Context, i Incident, event string) ale
 	_ = m.DB.QueryRow(ctx, `SELECT b.url FROM asset_runbooks b JOIN incident_resources r ON r.asset_id=b.asset_id WHERE r.incident_id::text=$1 AND b.kind='url' ORDER BY b.position LIMIT 1`, i.ID).Scan(&runbook)
 	if runbook != "" {
 		n.Links = append(n.Links, alerts.Link{Kind: "runbook", Label: "Runbook", URL: runbook})
+	} else if m.RunbookLink != nil {
+		if name, hash := m.RunbookLink(ctx, &i); hash != "" {
+			n.Links = append(n.Links, alerts.Link{Kind: "runbook", Label: "Runbook: " + name, URL: m.base(ctx) + "/" + hash})
+		}
 	}
 	return n
 }

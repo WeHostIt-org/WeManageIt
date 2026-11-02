@@ -8079,6 +8079,197 @@ impl Client {
         self.call("GET", &crate::path("/api/procedures/runs/{id}/children", &[("id", id)]), query, None).await
     }
 
+    /// List Runbooks.
+    ///
+    /// Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit).
+    ///
+    /// `GET /api/runbooks` · requires any role.
+    pub async fn list_runbooks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/runbooks", query, None).await
+    }
+
+    /// Create a Runbook.
+    ///
+    /// Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it.
+    ///
+    /// `POST /api/runbooks` · requires any role.
+    ///
+    /// Body schema: `RunbookInput` in the OpenAPI contract.
+    pub async fn create_runbook<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/runbooks", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Suggest Runbooks.
+    ///
+    /// incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10.
+    ///
+    /// `GET /api/runbooks/suggest` · requires any role.
+    pub async fn suggest_runbooks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/runbooks/suggest", query, None).await
+    }
+
+    /// Read a Runbook.
+    ///
+    /// With the published definition, the draft and the links.
+    ///
+    /// `GET /api/runbooks/{id}` · requires any role.
+    pub async fn read_runbook(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/runbooks/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Save a Runbook.
+    ///
+    /// Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed.
+    ///
+    /// `PUT /api/runbooks/{id}` · requires any role.
+    ///
+    /// Body schema: `RunbookInput` in the OpenAPI contract.
+    pub async fn save_runbook<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/runbooks/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Runbook.
+    ///
+    /// Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required.
+    ///
+    /// `DELETE /api/runbooks/{id}` · requires any role.
+    ///
+    /// Body schema: `RunbookVersionRef` in the OpenAPI contract.
+    pub async fn delete_runbook<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/runbooks/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore a Runbook.
+    ///
+    /// Current version required.
+    ///
+    /// `POST /api/runbooks/{id}/restore` · requires any role.
+    ///
+    /// Body schema: `RunbookVersionRef` in the OpenAPI contract.
+    pub async fn restore_runbook<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/runbooks/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a Runbook's draft.
+    ///
+    /// Current version required.
+    ///
+    /// `DELETE /api/runbooks/{id}/draft` · requires any role.
+    ///
+    /// Body schema: `RunbookVersionRef` in the OpenAPI contract.
+    pub async fn discard_runbook_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/runbooks/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Publish a Runbook's draft.
+    ///
+    /// Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required.
+    ///
+    /// `POST /api/runbooks/{id}/publish` · requires any role.
+    ///
+    /// Body schema: `RunbookPublish` in the OpenAPI contract.
+    pub async fn publish_runbook_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/runbooks/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Runbook's versions.
+    ///
+    /// Newest first, without definitions.
+    ///
+    /// `GET /api/runbooks/{id}/versions` · requires any role.
+    pub async fn list_runbook_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/runbooks/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Runbook version.
+    ///
+    /// `GET /api/runbooks/{id}/versions/{version}` · requires any role.
+    pub async fn read_runbook_version(&self, id: &str, version: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/runbooks/{id}/versions/{version}", &[("id", id), ("version", version)]), query, None).await
+    }
+
+    /// Replace a Runbook's links.
+    ///
+    /// Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to.
+    ///
+    /// `PUT /api/runbooks/{id}/links` · requires any role.
+    ///
+    /// Body schema: `RunbookLinks` in the OpenAPI contract.
+    pub async fn replace_runbook_s_links<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/runbooks/{id}/links", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start a Runbook run.
+    ///
+    /// Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
+    ///
+    /// `POST /api/runbooks/{id}/runs` · requires any role.
+    ///
+    /// Body schema: `RunbookStart` in the OpenAPI contract.
+    pub async fn start_runbook_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/runbooks/{id}/runs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Runbook runs.
+    ///
+    /// runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
+    ///
+    /// `GET /api/runbook-runs` · requires any role.
+    pub async fn list_runbook_runs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/runbook-runs", query, None).await
+    }
+
+    /// Read a Runbook run.
+    ///
+    /// id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run).
+    ///
+    /// `GET /api/runbook-runs/{id}` · requires any role.
+    pub async fn read_runbook_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/runbook-runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Run step's output.
+    ///
+    /// The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it.
+    ///
+    /// `GET /api/runbook-runs/{id}/steps/{step}/output` · requires any role.
+    pub async fn read_run_step_s_output(&self, id: &str, step: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/runbook-runs/{id}/steps/{step}/output", &[("id", id), ("step", step)]), query, None).await
+    }
+
+    /// Act on a Runbook step.
+    ///
+    /// action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers.
+    ///
+    /// `POST /api/runbook-runs/{id}/steps/{step}/{action}` · requires any role.
+    ///
+    /// Body schema: `RunbookStepInput` in the OpenAPI contract.
+    pub async fn act_on_runbook_step<B: Serialize + ?Sized>(&self, id: &str, step: &str, action: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/runbook-runs/{id}/steps/{step}/{action}", &[("id", id), ("step", step), ("action", action)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Finish a Runbook run.
+    ///
+    /// Completed when every step is done or skipped; failed=true finishes it as failed. note is kept.
+    ///
+    /// `POST /api/runbook-runs/{id}/finish` · requires any role.
+    ///
+    /// Body schema: `RunbookFinish` in the OpenAPI contract.
+    pub async fn finish_runbook_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/runbook-runs/{id}/finish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Abandon a Runbook run.
+    ///
+    /// Workspace operators. note (the reason) required. Cancels running steps and waiting approvals.
+    ///
+    /// `POST /api/runbook-runs/{id}/abandon` · requires any role.
+    ///
+    /// Body schema: `RunbookFinish` in the OpenAPI contract.
+    pub async fn abandon_runbook_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/runbook-runs/{id}/abandon", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Flows.
     ///
     /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
@@ -11778,11 +11969,11 @@ impl Client {
 
     /// Replace an asset's runbooks.
     ///
-    /// kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
+    /// kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
     ///
     /// `PUT /api/incident-assets/{asset}/runbooks` · requires any role.
     ///
-    /// Body schema: `RunbookList` in the OpenAPI contract.
+    /// Body schema: `AssetRunbookList` in the OpenAPI contract.
     pub async fn replace_asset_s_runbooks<B: Serialize + ?Sized>(&self, asset: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/incident-assets/{asset}/runbooks", &[("asset", asset)]), &[], Some(serde_json::to_value(body)?)).await
     }

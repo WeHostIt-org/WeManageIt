@@ -11220,6 +11220,268 @@
     "Status": 200
   },
   {
+    "Name": "listRunbooks",
+    "Method": "GET",
+    "Path": "/api/runbooks",
+    "Title": "List Runbooks",
+    "Note": "Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit).",
+    "Access": "user",
+    "Input": "",
+    "Output": "Runbook[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRunbook",
+    "Method": "POST",
+    "Path": "/api/runbooks",
+    "Title": "Create a Runbook",
+    "Note": "Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it.",
+    "Access": "user",
+    "Input": "RunbookInput",
+    "Output": "Runbook",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "suggestRunbooks",
+    "Method": "GET",
+    "Path": "/api/runbooks/suggest",
+    "Title": "Suggest Runbooks",
+    "Note": "incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookSuggestions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRunbook",
+    "Method": "GET",
+    "Path": "/api/runbooks/{id}",
+    "Title": "Read a Runbook",
+    "Note": "With the published definition, the draft and the links.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveRunbook",
+    "Method": "PUT",
+    "Path": "/api/runbooks/{id}",
+    "Title": "Save a Runbook",
+    "Note": "Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed.",
+    "Access": "user",
+    "Input": "RunbookInput",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteRunbook",
+    "Method": "DELETE",
+    "Path": "/api/runbooks/{id}",
+    "Title": "Delete a Runbook",
+    "Note": "Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required.",
+    "Access": "user",
+    "Input": "RunbookVersionRef",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreRunbook",
+    "Method": "POST",
+    "Path": "/api/runbooks/{id}/restore",
+    "Title": "Restore a Runbook",
+    "Note": "Current version required.",
+    "Access": "user",
+    "Input": "RunbookVersionRef",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardRunbookSDraft",
+    "Method": "DELETE",
+    "Path": "/api/runbooks/{id}/draft",
+    "Title": "Discard a Runbook's draft",
+    "Note": "Current version required.",
+    "Access": "user",
+    "Input": "RunbookVersionRef",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishRunbookSDraft",
+    "Method": "POST",
+    "Path": "/api/runbooks/{id}/publish",
+    "Title": "Publish a Runbook's draft",
+    "Note": "Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required.",
+    "Access": "user",
+    "Input": "RunbookPublish",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRunbookSVersions",
+    "Method": "GET",
+    "Path": "/api/runbooks/{id}/versions",
+    "Title": "List a Runbook's versions",
+    "Note": "Newest first, without definitions.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRunbookVersion",
+    "Method": "GET",
+    "Path": "/api/runbooks/{id}/versions/{version}",
+    "Title": "Read a Runbook version",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceRunbookSLinks",
+    "Method": "PUT",
+    "Path": "/api/runbooks/{id}/links",
+    "Title": "Replace a Runbook's links",
+    "Note": "Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to.",
+    "Access": "user",
+    "Input": "RunbookLinks",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startRunbookRun",
+    "Method": "POST",
+    "Path": "/api/runbooks/{id}/runs",
+    "Title": "Start a Runbook run",
+    "Note": "Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.",
+    "Access": "user",
+    "Input": "RunbookStart",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listRunbookRuns",
+    "Method": "GET",
+    "Path": "/api/runbook-runs",
+    "Title": "List Runbook runs",
+    "Note": "runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookRunList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRunbookRun",
+    "Method": "GET",
+    "Path": "/api/runbook-runs/{id}",
+    "Title": "Read a Runbook run",
+    "Note": "id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run).",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRunStepSOutput",
+    "Method": "GET",
+    "Path": "/api/runbook-runs/{id}/steps/{step}/output",
+    "Title": "Read a Run step's output",
+    "Note": "The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookOutput",
+    "Params": [
+      "id",
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "actOnRunbookStep",
+    "Method": "POST",
+    "Path": "/api/runbook-runs/{id}/steps/{step}/{action}",
+    "Title": "Act on a Runbook step",
+    "Note": "action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers.",
+    "Access": "user",
+    "Input": "RunbookStepInput",
+    "Output": "RunbookRun",
+    "Params": [
+      "id",
+      "step",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "finishRunbookRun",
+    "Method": "POST",
+    "Path": "/api/runbook-runs/{id}/finish",
+    "Title": "Finish a Runbook run",
+    "Note": "Completed when every step is done or skipped; failed=true finishes it as failed. note is kept.",
+    "Access": "user",
+    "Input": "RunbookFinish",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "abandonRunbookRun",
+    "Method": "POST",
+    "Path": "/api/runbook-runs/{id}/abandon",
+    "Title": "Abandon a Runbook run",
+    "Note": "Workspace operators. note (the reason) required. Cancels running steps and waiting approvals.",
+    "Access": "user",
+    "Input": "RunbookFinish",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listFlows",
     "Method": "GET",
     "Path": "/api/flows",
@@ -16154,7 +16416,7 @@
     "Note": "",
     "Access": "user",
     "Input": "",
-    "Output": "Runbook[]",
+    "Output": "AssetRunbook[]",
     "Params": [
       "asset"
     ],
@@ -16165,10 +16427,10 @@
     "Method": "PUT",
     "Path": "/api/incident-assets/{asset}/runbooks",
     "Title": "Replace an asset's runbooks",
-    "Note": "kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.",
+    "Note": "kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.",
     "Access": "user",
-    "Input": "RunbookList",
-    "Output": "Runbook[]",
+    "Input": "AssetRunbookList",
+    "Output": "AssetRunbook[]",
     "Params": [
       "asset"
     ],

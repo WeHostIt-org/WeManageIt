@@ -7745,6 +7745,186 @@ class Operations:
         """
         return self.call("GET", self._path("/api/procedures/runs/{id}/children", {"id": id}), query, None)
 
+    def list_runbooks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Runbooks.
+
+        Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit).
+
+        ``GET /api/runbooks`` · requires any role.
+        """
+        return self.call("GET", "/api/runbooks", query, None)
+
+    def create_runbook(self, body: Any) -> Any:
+        """Create a Runbook.
+
+        Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it.
+
+        ``POST /api/runbooks`` · requires any role.
+        Body schema: ``RunbookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/runbooks", None, body)
+
+    def suggest_runbooks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest Runbooks.
+
+        incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10.
+
+        ``GET /api/runbooks/suggest`` · requires any role.
+        """
+        return self.call("GET", "/api/runbooks/suggest", query, None)
+
+    def read_runbook(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Runbook.
+
+        With the published definition, the draft and the links.
+
+        ``GET /api/runbooks/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbooks/{id}", {"id": id}), query, None)
+
+    def save_runbook(self, id: str, body: Any) -> Any:
+        """Save a Runbook.
+
+        Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed.
+
+        ``PUT /api/runbooks/{id}`` · requires any role.
+        Body schema: ``RunbookInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/runbooks/{id}", {"id": id}), None, body)
+
+    def delete_runbook(self, id: str, body: Any) -> Any:
+        """Delete a Runbook.
+
+        Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required.
+
+        ``DELETE /api/runbooks/{id}`` · requires any role.
+        Body schema: ``RunbookVersionRef`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/runbooks/{id}", {"id": id}), None, body)
+
+    def restore_runbook(self, id: str, body: Any) -> Any:
+        """Restore a Runbook.
+
+        Current version required.
+
+        ``POST /api/runbooks/{id}/restore`` · requires any role.
+        Body schema: ``RunbookVersionRef`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbooks/{id}/restore", {"id": id}), None, body)
+
+    def discard_runbook_s_draft(self, id: str, body: Any) -> Any:
+        """Discard a Runbook's draft.
+
+        Current version required.
+
+        ``DELETE /api/runbooks/{id}/draft`` · requires any role.
+        Body schema: ``RunbookVersionRef`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/runbooks/{id}/draft", {"id": id}), None, body)
+
+    def publish_runbook_s_draft(self, id: str, body: Any) -> Any:
+        """Publish a Runbook's draft.
+
+        Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required.
+
+        ``POST /api/runbooks/{id}/publish`` · requires any role.
+        Body schema: ``RunbookPublish`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbooks/{id}/publish", {"id": id}), None, body)
+
+    def list_runbook_s_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Runbook's versions.
+
+        Newest first, without definitions.
+
+        ``GET /api/runbooks/{id}/versions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbooks/{id}/versions", {"id": id}), query, None)
+
+    def read_runbook_version(self, id: str, version: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Runbook version.
+
+        ``GET /api/runbooks/{id}/versions/{version}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbooks/{id}/versions/{version}", {"id": id, "version": version}), query, None)
+
+    def replace_runbook_s_links(self, id: str, body: Any) -> Any:
+        """Replace a Runbook's links.
+
+        Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to.
+
+        ``PUT /api/runbooks/{id}/links`` · requires any role.
+        Body schema: ``RunbookLinks`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/runbooks/{id}/links", {"id": id}), None, body)
+
+    def start_runbook_run(self, id: str, body: Any) -> Any:
+        """Start a Runbook run.
+
+        Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
+
+        ``POST /api/runbooks/{id}/runs`` · requires any role.
+        Body schema: ``RunbookStart`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbooks/{id}/runs", {"id": id}), None, body)
+
+    def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Runbook runs.
+
+        runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
+
+        ``GET /api/runbook-runs`` · requires any role.
+        """
+        return self.call("GET", "/api/runbook-runs", query, None)
+
+    def read_runbook_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Runbook run.
+
+        id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run).
+
+        ``GET /api/runbook-runs/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbook-runs/{id}", {"id": id}), query, None)
+
+    def read_run_step_s_output(self, id: str, step: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Run step's output.
+
+        The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it.
+
+        ``GET /api/runbook-runs/{id}/steps/{step}/output`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbook-runs/{id}/steps/{step}/output", {"id": id, "step": step}), query, None)
+
+    def act_on_runbook_step(self, id: str, step: str, action: str, body: Any) -> Any:
+        """Act on a Runbook step.
+
+        action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers.
+
+        ``POST /api/runbook-runs/{id}/steps/{step}/{action}`` · requires any role.
+        Body schema: ``RunbookStepInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbook-runs/{id}/steps/{step}/{action}", {"id": id, "step": step, "action": action}), None, body)
+
+    def finish_runbook_run(self, id: str, body: Any) -> Any:
+        """Finish a Runbook run.
+
+        Completed when every step is done or skipped; failed=true finishes it as failed. note is kept.
+
+        ``POST /api/runbook-runs/{id}/finish`` · requires any role.
+        Body schema: ``RunbookFinish`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbook-runs/{id}/finish", {"id": id}), None, body)
+
+    def abandon_runbook_run(self, id: str, body: Any) -> Any:
+        """Abandon a Runbook run.
+
+        Workspace operators. note (the reason) required. Cancels running steps and waiting approvals.
+
+        ``POST /api/runbook-runs/{id}/abandon`` · requires any role.
+        Body schema: ``RunbookFinish`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbook-runs/{id}/abandon", {"id": id}), None, body)
+
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
 
@@ -11282,10 +11462,10 @@ class Operations:
     def replace_asset_s_runbooks(self, asset: str, body: Any) -> Any:
         """Replace an asset's runbooks.
 
-        kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
+        kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
 
         ``PUT /api/incident-assets/{asset}/runbooks`` · requires any role.
-        Body schema: ``RunbookList`` in the OpenAPI contract.
+        Body schema: ``AssetRunbookList`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/incident-assets/{asset}/runbooks", {"asset": asset}), None, body)
 
