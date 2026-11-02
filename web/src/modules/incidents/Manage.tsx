@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Plus, Send } from "lucide-react";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { SeverityTag, StateText } from "./Incidents";
 import {
   duration,
@@ -23,14 +24,56 @@ const contactKinds: [string, string, string[]][] = [
   ["discord", "Discord webhook", ["url"]],
   ["teams", "Teams workflow", ["webhookUrl"]],
   ["telegram", "Telegram", ["token", "chatId"]],
+  ["apprise", "Apprise", ["url", "targets", "tag"]],
   ["webhook", "Webhook", ["url", "secret"]],
 ];
+
+type FieldInfo = { label: string; hint?: string; placeholder?: string; optional?: boolean; secret?: boolean; lines?: boolean };
+
+// fieldInfo labels a contact method's field; secret fields are masked and
+// optional ones may stay empty.
+function fieldInfo(kind: string, key: string): FieldInfo {
+  if (kind === "apprise") {
+    return (
+      {
+        url: {
+          label: "Apprise API address",
+          hint: "The Apprise Core add-on or your own Apprise API: /notify/<key> for a saved configuration, or /notify with your Apprise URLs below. Put credentials in the address.",
+          placeholder: "http://wmi:password@apprise:8000/notify/oncall",
+        },
+        targets: {
+          label: "Apprise URLs",
+          hint: "Only with /notify: one per line, such as matrix://…, signal://…, msteams://… or gotify://…",
+          optional: true,
+          lines: true,
+        },
+        tag: {
+          label: "Tag",
+          hint: "Only with /notify/<key>: send to the saved URLs with this tag. Commas mean any, spaces all.",
+          optional: true,
+        },
+      } as Record<string, FieldInfo>
+    )[key];
+  }
+  const labels: Record<string, FieldInfo> = {
+    address: { label: "Email address" },
+    number: { label: "Phone number", hint: "International form, such as +447700900123" },
+    url: { label: "URL" },
+    token: { label: "Token", optional: true, secret: true },
+    secret: { label: "Signing secret", optional: true, secret: true },
+    chatId: { label: "Chat ID" },
+    userKey: { label: "User key", secret: true },
+    appToken: { label: "App token", secret: true },
+    webhookUrl: { label: "Webhook URL" },
+  };
+  return labels[key] ?? { label: key, secret: /token|secret|key/i.test(key) };
+}
 
 // MyOnCall is the person's own page: shifts, incidents, contact methods
 // and notification rules.
 export function MyOnCall() {
   const [me, setMe] = useState<{ shifts: Shift[]; incidents: Incident[]; onCallNow: boolean } | null>(null);
-  const [methods, setMethods] = useState<ContactMethod[]>([]);
+  const [methods, setMethods] = useState<ContactMethod[] | null>(null);
   const [rules, setRules] = useState<{ high: { delayMinutes: number; contactMethodId: string }[]; low: { delayMinutes: number; contactMethodId: string }[] }>({ high: [], low: [] });
   const [adding, setAdding] = useState(false);
   const [verifying, setVerifying] = useState<ContactMethod | null>(null);
@@ -48,6 +91,7 @@ export function MyOnCall() {
       .catch(() => {});
   }, []);
   useEffect(load, [load]);
+  useLive(["api:/me/contact-methods", "api:/me/notification-rules", "api:/me/oncall"], load);
   async function test(c: ContactMethod) {
     try {
       const r = await api<{ ok: boolean; message: string; codeSent: boolean }>(`/me/contact-methods/${c.id}/test`, "POST", {});
@@ -112,6 +156,20 @@ export function MyOnCall() {
         }
         flush
       >
+        {methods?.length === 0 ? (
+          <Empty
+            title="No Contact Methods"
+            action={
+              <button type="button" className="primary" onClick={() => setAdding(true)}>
+                <Plus size={16} aria-hidden="true" /> Add a Contact Method
+              </button>
+            }
+          >
+            Add how incident pages reach you: email, SMS, a push app, chat,
+            Apprise or a webhook. Send a test to verify each one, then choose
+            when it pages you for each urgency.
+          </Empty>
+        ) : (
         <div className="table-wrap">
           <table className="inc-table">
             <caption className="sr-only">Contact methods and when each pages you</caption>
@@ -127,7 +185,7 @@ export function MyOnCall() {
               </tr>
             </thead>
             <tbody>
-              {methods.map((c) => (
+              {methods?.map((c) => (
                 <tr key={c.id}>
                   <td>
                     {c.label} <small>{c.kind} · {c.hint}</small>
@@ -166,6 +224,7 @@ export function MyOnCall() {
             </tbody>
           </table>
         </div>
+        )}
       </Panel>
       {adding && (
         <AddContact
@@ -223,17 +282,31 @@ function AddContact({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
         <Field label="Label">
           <input required maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
         </Field>
-        {keys.map((k) => (
-          <Field key={k} label={k} hint={k === "number" ? "International form, such as +447700900123" : undefined}>
-            <input
-              required={k !== "token" && k !== "secret"}
-              type={/token|secret|key/i.test(k) ? "password" : "text"}
-              autoComplete="off"
-              value={fields[k] ?? ""}
-              onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
-            />
-          </Field>
-        ))}
+        {keys.map((k) => {
+          const info = fieldInfo(kind, k);
+          return (
+            <Field key={kind + k} label={info.optional ? info.label + " (optional)" : info.label} hint={info.hint}>
+              {info.lines ? (
+                <textarea
+                  rows={3}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={fields[k] ?? ""}
+                  onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
+                />
+              ) : (
+                <input
+                  required={!info.optional}
+                  type={info.secret ? "password" : "text"}
+                  autoComplete="off"
+                  placeholder={info.placeholder}
+                  value={fields[k] ?? ""}
+                  onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
+                />
+              )}
+            </Field>
+          );
+        })}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
