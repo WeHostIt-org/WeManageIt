@@ -276,3 +276,10 @@ func short(s string) string {
 	}
 	return s
 }
+
+// Compile checks an expression, for other modules that evaluate Flow
+// expressions (Runbooks' pass-when).
+func Compile(expr string) error { return compile(expr) }
+
+// Truthy evaluates an expression as a condition over vars.
+func Truthy(expr string, vars map[string]any) (bool, error) { return truthy(expr, vars) }

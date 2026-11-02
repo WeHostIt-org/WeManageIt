@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   GitBranch,
   Workflow,
+  BookOpenCheck,
   CalendarClock,
   BadgeCheck,
   AppWindow,
@@ -255,6 +256,9 @@ import Triggers from "./modules/triggers/Triggers";
 import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
 // The Wiki carries every page of the documentation, so it loads on first use.
 const Wiki = lazy(() => import("./modules/wiki/Wiki"));
+// Runbooks read step text with the Wiki's Markdown reader, so they load
+// on first use too.
+const Runbooks = lazy(() => import("./modules/runbooks/Runbooks"));
 // Observe pages load on first use; Explore and the panels pull in Monaco,
 // uPlot and Apache Arrow, which stay out of the main bundle.
 const ObserveExplore = lazy(() => import("./modules/observe/pages/Explore"));
@@ -1224,6 +1228,7 @@ export default function App() {
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
+          ["Runbooks", BookOpenCheck] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
           ["Flows", Waypoints] as [Page, typeof Server],
           ["Apps", AppWindow] as [Page, typeof Server],
@@ -1701,6 +1706,11 @@ export default function App() {
             )}
             {page === "Procedures" && admin && (
               <Procedures workspace={workspaceId || undefined} />
+            )}
+            {page === "Runbooks" && (
+              <Suspense fallback={<p className="muted">Loading Runbooks…</p>}>
+                <Runbooks workspace={workspaceId || undefined} />
+              </Suspense>
             )}
             {page === "Actions" && admin && (
               <Actions

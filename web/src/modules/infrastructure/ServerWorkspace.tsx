@@ -37,6 +37,7 @@ import Hosts from "../hosts/Hosts";
 import ObserveTab from "./ObserveTab";
 import SoftwareTab from "../software/SoftwareTab";
 import { ServerFail2ban } from "../fail2ban/Fail2ban";
+import { RunbooksPanel } from "../runbooks/Panels";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -402,6 +403,10 @@ export default function ServerWorkspace({
                 />
               </Panel>
             </div>
+            <RunbooksPanel
+              query={"environment=" + id}
+              subject={{ kind: "environment", id }}
+            />
             <Panel title="Operational Context">
               <ul className="context-links">
                 <li>

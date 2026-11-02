@@ -205,6 +205,11 @@ func postJSON(ctx context.Context, m *Module, address string, headers map[string
 
 // send delivers one notification through an Alerter.
 func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
+	if m.RunbookLink != nil && n.Alert.Type != "incident" && !slices.ContainsFunc(n.Links, func(l Link) bool { return l.Kind == "runbook" }) {
+		if name, url := m.RunbookLink(ctx, a.ID, n.Alert.Type); url != "" {
+			n.Links = append(n.Links, Link{Kind: "runbook", Label: "Runbook: " + name, URL: url})
+		}
+	}
 	d := a.Destination
 	title, body := n.title(), n.body()
 	switch a.Kind {

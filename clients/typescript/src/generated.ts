@@ -89,6 +89,8 @@ export type AppTypesInput = { files?: Record<string, string> | null; tables?: st
 export type Approval = { canRespond: boolean; createdAt: string; description: string; disallowSelf: boolean; expiresAt: string; form: unknown; groups: string[] | null; id: string; key: string; kind: string; message: string; requireAuth: boolean; resolvedAt: string | null; responder: string; response: Record<string, unknown> | null; roles: string[] | null; runId: string; sourceId: string; sourceName: string; startedBy: string; state: string; title: string; urls: { cancel: string; page: string; resume: string; } | null; why: string; workspaceId: string; };
 export type ApproveInput = { payload?: Record<string, unknown> | null; };
 export type ArtifactDetail = { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scans: ({ adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
+export type AssetRunbook = { alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; };
+export type AssetRunbookList = { runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; };
 export type AssignmentInput = { expiresAt?: string | null; principal?: string; };
 export type Attention = { generatedAt: string; items: ({ at: string; detail: string; environmentId: string; id: string; level: string; page: string; reason: string; resourceId: string; resourceKind: string; resourceName: string; source: string; title: string; })[] | null; unavailable: string[] | null; };
 export type AuditDestination = { address: string; auditCursor: number; ca: string; categories: string[] | null; createdBy: string; enabled: boolean; failures: number; format: string; hasHeader: boolean; headerName: string; id: string; kind: string; lag: number; lastError: string; lastSuccess: string | null; logCursor: number; name: string; sources: string[] | null; transport: string; version: number; };
@@ -405,14 +407,14 @@ export type ImportSource = { address?: string; files?: ({ content?: string; name
 export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
 export type Inbox = { items: ({ alertId: number; createdAt: string; environment: string; event: string; id: number; level: string; message: string; readAt: string | null; title: string; type: string; })[] | null; unread: number; };
 export type InboxSettings = { minLevel: string; types?: string[] | null; };
-export type Incident = { acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; };
+export type Incident = { acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; suggestedRunbooks: unknown; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; };
 export type IncidentAssetSettings = { assetId?: string; defaultSeverity?: number; escalationPolicyId?: string; runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; updatedAt?: string; version?: number; };
-export type IncidentContext = { impact: unknown; incident: { acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null; onCall: ({ delayMinutes: number; people: ({ id: string; name: string; schedule: string; until: string | null; })[] | null; position: number; problems: string[] | null; })[] | null; proposals: ({ approvalId: string; arguments: unknown; createdAt: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; incidentId: string; jobId: string; kind: string; proposedBy: string; rationale: string; result: string; state: string; target: unknown; })[] | null; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; signals: ({ alertId: number; details: Record<string, string> | null; level: string; message: string; resolvedAt: string | null; startedAt: string; title: string; type: string; })[] | null; similar: ({ number: number; resolvedAt: string | null; reviewSummary: string; title: string; })[] | null; timeline: ({ actor: string; at: string; data: Record<string, unknown> | null; event: { actorId: string; actorKind: string; actorName: string; at: string; body: string; data: Record<string, unknown> | null; deleted: boolean; editedAt: string | null; id: number; kind: string; pinned: boolean; } | null; kind: string; link: string; outcome: string; source: string; title: string; })[] | null; };
+export type IncidentContext = { impact: unknown; incident: { acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; suggestedRunbooks: unknown; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null; onCall: ({ delayMinutes: number; people: ({ id: string; name: string; schedule: string; until: string | null; })[] | null; position: number; problems: string[] | null; })[] | null; proposals: ({ approvalId: string; arguments: unknown; createdAt: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; incidentId: string; jobId: string; kind: string; proposedBy: string; rationale: string; result: string; state: string; target: unknown; })[] | null; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; signals: ({ alertId: number; details: Record<string, string> | null; level: string; message: string; resolvedAt: string | null; startedAt: string; title: string; type: string; })[] | null; similar: ({ number: number; resolvedAt: string | null; reviewSummary: string; title: string; })[] | null; timeline: ({ actor: string; at: string; data: Record<string, unknown> | null; event: { actorId: string; actorKind: string; actorName: string; at: string; body: string; data: Record<string, unknown> | null; deleted: boolean; editedAt: string | null; id: number; kind: string; pinned: boolean; } | null; kind: string; link: string; outcome: string; source: string; title: string; })[] | null; };
 export type IncidentEvent = { actorId: string; actorKind: string; actorName: string; at: string; body: string; data: Record<string, unknown> | null; deleted: boolean; editedAt: string | null; id: number; kind: string; pinned: boolean; };
 export type IncidentInput = { assetIds?: string[] | null; escalationPolicyId?: string; resources?: ({ assetId?: string; environmentId?: string; id?: string; kind?: string; name?: string; })[] | null; responders?: ({ page?: boolean; role?: string; userId?: string; })[] | null; severity: number; summary?: string; title: string; };
 export type IncidentIntegration = { assetId?: string; defaultSeverity?: number; enabled?: boolean; endpoint?: string; escalationPolicyId?: string; eventsTotal?: number; format: string; id?: string; lastError?: string; lastEventAt?: string | null; name: string; tokenHint?: string; version?: number; };
 export type IncidentIntegrationCreated = { assetId: string; defaultSeverity: number; enabled: boolean; endpoint: string; escalationPolicyId: string; eventsTotal: number; format: string; id: string; lastError: string; lastEventAt: string | null; name: string; token: string; tokenHint: string; version: number; };
-export type IncidentPage = { items: ({ acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null)[] | null; next: number; };
+export type IncidentPage = { items: ({ acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; suggestedRunbooks: unknown; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null)[] | null; next: number; };
 export type IncidentPageDelivery = { alerter: string; attempts: number; due: string; error: string; event: string; hint: string; id: number; kind: string; provider: string; round: number; sentAt: string | null; state: string; step: number; username: string; };
 export type IncidentPatch = { assetIds?: string[] | null; escalationPolicyId?: string | null; severity?: number | null; summary?: string | null; title?: string | null; urgency?: string | null; version: number; };
 export type IncidentProposal = { approvalId: string; arguments: unknown; createdAt: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; incidentId: string; jobId: string; kind: string; proposedBy: string; rationale: string; result: string; state: string; target: unknown; };
@@ -599,7 +601,7 @@ export type MoveInput = { retire?: boolean; };
 export type MovePlan = { binds: ({ copy: boolean; reason: string; source: string; target: string; })[] | null; blockers: string[] | null; containers: ({ image: string; name: string; service: string; state: string; })[] | null; deployed: boolean; destination: { id: string; name: string; }; kind: string; name: string; networks: ({ action: string; name: string; })[] | null; ports: string[] | null; source: { id: string; name: string; }; volumes: ({ copy: boolean; driver: string; name: string; reason: string; target: string; })[] | null; warnings: string[] | null; };
 export type MoveRequest = { container?: string; destination: string; environmentId?: string; id?: string; kind: "stack" | "git" | "container"; removeSource?: boolean; };
 export type MoveResult = { from: string; moved: boolean; provider: string; retired: boolean; to: string; };
-export type MyOnCall = { actionItems: ({ createdAt: string; doneAt: string | null; dueOn: string; externalUrl: string; id: string; incidentId: string; number: number; owner: string; ownerId: string; priority: string; state: string; title: string; version: number; })[] | null; incidents: ({ acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null)[] | null; onCallNow: boolean; shifts: ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null; };
+export type MyOnCall = { actionItems: ({ createdAt: string; doneAt: string | null; dueOn: string; externalUrl: string; id: string; incidentId: string; number: number; owner: string; ownerId: string; priority: string; state: string; title: string; version: number; })[] | null; incidents: ({ acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; suggestedRunbooks: unknown; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null)[] | null; onCallNow: boolean; shifts: ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null; };
 export type MyReviews = { items: Record<string, unknown>; people: Record<string, unknown>; };
 export type Name = { name: string; };
 export type Names = string[];
@@ -838,8 +840,19 @@ export type RuleTestResult = { action: string; dedupKey: string; escalationPolic
 export type RunLink = { createdAt: string; createdBy: string; expiresAt: string; url: string; };
 export type RunLinkInput = { hours?: number; };
 export type RunRequest = { override?: string; procedures?: Record<string, string> | null; when: string; };
-export type Runbook = { alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; };
-export type RunbookList = { runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; };
+export type Runbook = { can: string[] | null; definition: { steps: ({ answers: ({ label: string; pass: boolean; })[] | null; arguments: Record<string, unknown> | null; body: string; changes: boolean | null; fields: ({ choices: string[] | null; label: string; name: string; required: boolean; type: string; })[] | null; groups: string[] | null; hours: number; id: string; item: string; kind: string; minutes: number; noteRequired: boolean; onFail: string; optional: boolean; passWhen: string; roles: string[] | null; section: string; title: string; })[] | null; } | null; deletedAt: string | null; description: string; draft: { steps: ({ answers: ({ label: string; pass: boolean; })[] | null; arguments: Record<string, unknown> | null; body: string; changes: boolean | null; fields: ({ choices: string[] | null; label: string; name: string; required: boolean; type: string; })[] | null; groups: string[] | null; hours: number; id: string; item: string; kind: string; minutes: number; noteRequired: boolean; onFail: string; optional: boolean; passWhen: string; roles: string[] | null; section: string; title: string; })[] | null; } | null; draftAt: string | null; draftBy: string; folderId: string | null; id: string; lastRun: { id: string; number: number; progress: { current: string; done: number; total: number; }; startedAt: string; state: string; } | null; links: ({ kind: string; name: string; ref: string; })[] | null; name: string; openRuns: number; owner: string; published: number; updatedAt: string; version: number; workspaceId: string; };
+export type RunbookFinish = { failed?: boolean; note?: string; rev?: number; };
+export type RunbookInput = { description?: string; draft?: { steps?: ({ answers?: ({ label?: string; pass?: boolean; })[] | null; arguments?: Record<string, unknown> | null; body?: string; changes?: boolean | null; fields?: ({ choices?: string[] | null; label?: string; name?: string; required?: boolean; type?: string; })[] | null; groups?: string[] | null; hours?: number; id?: string; item?: string; kind?: string; minutes?: number; noteRequired?: boolean; onFail?: string; optional?: boolean; passWhen?: string; roles?: string[] | null; section?: string; title?: string; })[] | null; } | null; folderId?: string | null; name: string; version?: number; workspaceId?: string; };
+export type RunbookLinks = { links: ({ kind?: string; name?: string; ref?: string; })[] | null; };
+export type RunbookOutput = { output: string; state: string; };
+export type RunbookPublish = { changeNote?: string; version: number; };
+export type RunbookRun = { can: string[] | null; current: number; definition: { steps: ({ answers: ({ label: string; pass: boolean; })[] | null; arguments: Record<string, unknown> | null; body: string; changes: boolean | null; fields: ({ choices: string[] | null; label: string; name: string; required: boolean; type: string; })[] | null; groups: string[] | null; hours: number; id: string; item: string; kind: string; minutes: number; noteRequired: boolean; onFail: string; optional: boolean; passWhen: string; roles: string[] | null; section: string; title: string; })[] | null; } | null; finishNote: string; finishedAt: string | null; finishedBy: string; id: string; incident: { id: string; number: number; } | null; inputs: Record<string, unknown> | null; number: number; participants: string[] | null; progress: { current: string; done: number; total: number; }; rev: number; runbookId: string; runbookName: string; startedAt: string; startedBy: string; state: string; steps: ({ actor: string; answer: unknown; approvalId: string; attempt: number; attempts: ({ actor: string; answer: unknown; attempt: number; finishedAt: string | null; jobId: string; message: string; note: string; startedAt: string | null; state: string; })[] | null; claimedBy: string; finishedAt: string | null; jobId: string; message: string; note: string; output: string; position: number; result: unknown; startedAt: string | null; state: string; stepId: string; })[] | null; subject: { id: string; kind: string; name: string; serverId: string; } | null; test: boolean; title: string; version: number; workspaceId: string; };
+export type RunbookRunList = { runs: ({ can: string[] | null; current: number; definition: { steps: ({ answers: ({ label: string; pass: boolean; })[] | null; arguments: Record<string, unknown> | null; body: string; changes: boolean | null; fields: ({ choices: string[] | null; label: string; name: string; required: boolean; type: string; })[] | null; groups: string[] | null; hours: number; id: string; item: string; kind: string; minutes: number; noteRequired: boolean; onFail: string; optional: boolean; passWhen: string; roles: string[] | null; section: string; title: string; })[] | null; } | null; finishNote: string; finishedAt: string | null; finishedBy: string; id: string; incident: { id: string; number: number; } | null; inputs: Record<string, unknown> | null; number: number; participants: string[] | null; progress: { current: string; done: number; total: number; }; rev: number; runbookId: string; runbookName: string; startedAt: string; startedBy: string; state: string; steps: ({ actor: string; answer: unknown; approvalId: string; attempt: number; attempts: ({ actor: string; answer: unknown; attempt: number; finishedAt: string | null; jobId: string; message: string; note: string; startedAt: string | null; state: string; })[] | null; claimedBy: string; finishedAt: string | null; jobId: string; message: string; note: string; output: string; position: number; result: unknown; startedAt: string | null; state: string; stepId: string; })[] | null; subject: { id: string; kind: string; name: string; serverId: string; } | null; test: boolean; title: string; version: number; workspaceId: string; })[] | null; };
+export type RunbookStart = { draft?: boolean; incident?: string; subjectId?: string; subjectKind?: string; title?: string; };
+export type RunbookStepInput = { answer?: string; note?: string; rev?: number; user?: string; values?: Record<string, unknown> | null; };
+export type RunbookSuggestions = { runbooks: ({ can: string[] | null; description: string; name: string; reason: string; runbookId: string; score: number; })[] | null; runs: ({ can: string[] | null; current: number; definition: { steps: ({ answers: ({ label: string; pass: boolean; })[] | null; arguments: Record<string, unknown> | null; body: string; changes: boolean | null; fields: ({ choices: string[] | null; label: string; name: string; required: boolean; type: string; })[] | null; groups: string[] | null; hours: number; id: string; item: string; kind: string; minutes: number; noteRequired: boolean; onFail: string; optional: boolean; passWhen: string; roles: string[] | null; section: string; title: string; })[] | null; } | null; finishNote: string; finishedAt: string | null; finishedBy: string; id: string; incident: { id: string; number: number; } | null; inputs: Record<string, unknown> | null; number: number; participants: string[] | null; progress: { current: string; done: number; total: number; }; rev: number; runbookId: string; runbookName: string; startedAt: string; startedBy: string; state: string; steps: ({ actor: string; answer: unknown; approvalId: string; attempt: number; attempts: ({ actor: string; answer: unknown; attempt: number; finishedAt: string | null; jobId: string; message: string; note: string; startedAt: string | null; state: string; })[] | null; claimedBy: string; finishedAt: string | null; jobId: string; message: string; note: string; output: string; position: number; result: unknown; startedAt: string | null; state: string; stepId: string; })[] | null; subject: { id: string; kind: string; name: string; serverId: string; } | null; test: boolean; title: string; version: number; workspaceId: string; })[] | null; };
+export type RunbookVersion = { changeNote: string; definition: { steps: ({ answers: ({ label: string; pass: boolean; })[] | null; arguments: Record<string, unknown> | null; body: string; changes: boolean | null; fields: ({ choices: string[] | null; label: string; name: string; required: boolean; type: string; })[] | null; groups: string[] | null; hours: number; id: string; item: string; kind: string; minutes: number; noteRequired: boolean; onFail: string; optional: boolean; passWhen: string; roles: string[] | null; section: string; title: string; })[] | null; } | null; publishedAt: string; publishedBy: string; version: number; };
+export type RunbookVersionRef = { version: number; };
 export type SBOMDocument = Record<string, unknown>;
 export type SBOMImport = { content: string; name: string; };
 export type SSHHost = { certExpires: string | null; enabled: boolean; environmentId: string; hostKey: string; lastError: string; logins: string[] | null; port: number; principals: string[] | null; requireSsh: boolean; state: string; updatedAt: string | null; updatedBy: string; };
@@ -6393,6 +6406,119 @@ export interface Operations {
    */
   readProcedureChildExecutions(id: string, query?: Query): Promise<Job[]>;
   /**
+   * List Runbooks.
+   * Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit).
+   * `GET /api/runbooks` · requires any role.
+   */
+  listRunbooks(query?: Query): Promise<Runbook[]>;
+  /**
+   * Create a Runbook.
+   * Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it.
+   * `POST /api/runbooks` · requires any role.
+   */
+  createRunbook(body: RunbookInput): Promise<Runbook>;
+  /**
+   * Suggest Runbooks.
+   * incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10.
+   * `GET /api/runbooks/suggest` · requires any role.
+   */
+  suggestRunbooks(query?: Query): Promise<RunbookSuggestions>;
+  /**
+   * Read a Runbook.
+   * With the published definition, the draft and the links.
+   * `GET /api/runbooks/{id}` · requires any role.
+   */
+  readRunbook(id: string, query?: Query): Promise<Runbook>;
+  /**
+   * Save a Runbook.
+   * Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed.
+   * `PUT /api/runbooks/{id}` · requires any role.
+   */
+  saveRunbook(id: string, body: RunbookInput): Promise<Runbook>;
+  /**
+   * Delete a Runbook.
+   * Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required.
+   * `DELETE /api/runbooks/{id}` · requires any role.
+   */
+  deleteRunbook(id: string, body: RunbookVersionRef): Promise<Runbook>;
+  /**
+   * Restore a Runbook.
+   * Current version required.
+   * `POST /api/runbooks/{id}/restore` · requires any role.
+   */
+  restoreRunbook(id: string, body: RunbookVersionRef): Promise<Runbook>;
+  /**
+   * Discard a Runbook's draft.
+   * Current version required.
+   * `DELETE /api/runbooks/{id}/draft` · requires any role.
+   */
+  discardRunbookSDraft(id: string, body: RunbookVersionRef): Promise<Runbook>;
+  /**
+   * Publish a Runbook's draft.
+   * Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required.
+   * `POST /api/runbooks/{id}/publish` · requires any role.
+   */
+  publishRunbookSDraft(id: string, body: RunbookPublish): Promise<Runbook>;
+  /**
+   * List a Runbook's versions.
+   * Newest first, without definitions.
+   * `GET /api/runbooks/{id}/versions` · requires any role.
+   */
+  listRunbookSVersions(id: string, query?: Query): Promise<RunbookVersion[]>;
+  /**
+   * Read a Runbook version.
+   * `GET /api/runbooks/{id}/versions/{version}` · requires any role.
+   */
+  readRunbookVersion(id: string, version: string, query?: Query): Promise<RunbookVersion>;
+  /**
+   * Replace a Runbook's links.
+   * Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to.
+   * `PUT /api/runbooks/{id}/links` · requires any role.
+   */
+  replaceRunbookSLinks(id: string, body: RunbookLinks): Promise<Runbook>;
+  /**
+   * Start a Runbook run.
+   * Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
+   * `POST /api/runbooks/{id}/runs` · requires any role.
+   */
+  startRunbookRun(id: string, body: RunbookStart): Promise<RunbookRun>;
+  /**
+   * List Runbook runs.
+   * runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
+   * `GET /api/runbook-runs` · requires any role.
+   */
+  listRunbookRuns(query?: Query): Promise<RunbookRunList>;
+  /**
+   * Read a Runbook run.
+   * id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run).
+   * `GET /api/runbook-runs/{id}` · requires any role.
+   */
+  readRunbookRun(id: string, query?: Query): Promise<RunbookRun>;
+  /**
+   * Read a Run step's output.
+   * The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it.
+   * `GET /api/runbook-runs/{id}/steps/{step}/output` · requires any role.
+   */
+  readRunStepSOutput(id: string, step: string, query?: Query): Promise<RunbookOutput>;
+  /**
+   * Act on a Runbook step.
+   * action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers.
+   * `POST /api/runbook-runs/{id}/steps/{step}/{action}` · requires any role.
+   */
+  actOnRunbookStep(id: string, step: string, action: string, body: RunbookStepInput): Promise<RunbookRun>;
+  /**
+   * Finish a Runbook run.
+   * Completed when every step is done or skipped; failed=true finishes it as failed. note is kept.
+   * `POST /api/runbook-runs/{id}/finish` · requires any role.
+   */
+  finishRunbookRun(id: string, body: RunbookFinish): Promise<RunbookRun>;
+  /**
+   * Abandon a Runbook run.
+   * Workspace operators. note (the reason) required. Cancels running steps and waiting approvals.
+   * `POST /api/runbook-runs/{id}/abandon` · requires any role.
+   */
+  abandonRunbookRun(id: string, body: RunbookFinish): Promise<RunbookRun>;
+  /**
    * List Flows.
    * workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
    * `GET /api/flows` · requires administrator.
@@ -8656,13 +8782,13 @@ export interface Operations {
    * List an asset's runbooks.
    * `GET /api/incident-assets/{asset}/runbooks` · requires any role.
    */
-  listAssetSRunbooks(asset: string, query?: Query): Promise<Runbook[]>;
+  listAssetSRunbooks(asset: string, query?: Query): Promise<AssetRunbook[]>;
   /**
    * Replace an asset's runbooks.
-   * kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
+   * kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
    * `PUT /api/incident-assets/{asset}/runbooks` · requires any role.
    */
-  replaceAssetSRunbooks(asset: string, body: RunbookList): Promise<Runbook[]>;
+  replaceAssetSRunbooks(asset: string, body: AssetRunbookList): Promise<AssetRunbook[]>;
   /**
    * Read a review.
    * With the incident's pinned timeline entries; 404 when none exists yet.
@@ -9346,11 +9472,13 @@ export interface Operations {
 
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  abandonRunbookRun: ["POST","/api/runbook-runs/{id}/abandon",["id"],true],
   acceptDriftIntoBaseline: ["POST","/api/compliance/baselines/{id}/accept",["id"],true],
   acceptOrRejectIdentityMatch: ["POST","/api/inventory/matches/{id}/decision",["id"],true],
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   acknowledgeIncident: ["POST","/api/incidents/{id}/acknowledge",["id"],true],
   acknowledgeInstanceHealthAlert: ["POST","/api/health/instance/alerts/{id}/acknowledge",["id"],false],
+  actOnRunbookStep: ["POST","/api/runbook-runs/{id}/steps/{step}/{action}",["id","step","action"],true],
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
@@ -9565,6 +9693,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createResourceType: ["POST","/api/resource-types",[],true],
   createRule: ["POST","/api/observe/rules",[],true],
   createRuleFromThreshold: ["POST","/api/observe/rules/from-threshold",[],true],
+  createRunbook: ["POST","/api/runbooks",[],true],
   createSLO: ["POST","/api/observe/slos",[],true],
   createSSHLoginRule: ["POST","/api/ssh-logins",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
@@ -9657,6 +9786,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
   deleteRow: ["DELETE","/api/workspaces/{id}/datatables/rows",["id"],true],
   deleteRule: ["DELETE","/api/observe/rules/{uid}",["uid"],false],
+  deleteRunbook: ["DELETE","/api/runbooks/{id}",["id"],true],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSLO: ["DELETE","/api/observe/slos/{id}",["id"],false],
   deleteSavedInventoryView: ["DELETE","/api/inventory/views/{id}",["id"],false],
@@ -9693,6 +9823,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   diffDriftedFile: ["GET","/api/stacks/{id}/drift/file",["id"],false],
   disablePluginForWorkspace: ["DELETE","/api/plugins/{id}/workspaces/{ws}",["id","ws"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
+  discardRunbookSDraft: ["DELETE","/api/runbooks/{id}/draft",["id"],true],
   discardStatusPageSDesignDraft: ["DELETE","/api/uptime/pages/{id}/design/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
@@ -9734,6 +9865,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
+  finishRunbookRun: ["POST","/api/runbook-runs/{id}/finish",["id"],true],
   followLogsLive: ["GET","/api/observe/tail",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
@@ -9963,6 +10095,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
+  listRunbookRuns: ["GET","/api/runbook-runs",[],false],
+  listRunbookSVersions: ["GET","/api/runbooks/{id}/versions",["id"],false],
+  listRunbooks: ["GET","/api/runbooks",[],false],
   listSLOs: ["GET","/api/observe/slos",[],false],
   listSSHLoginRules: ["GET","/api/ssh-logins",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
@@ -10101,6 +10236,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
   publishReview: ["POST","/api/incidents/{id}/review/publish",["id"],false],
+  publishRunbookSDraft: ["POST","/api/runbooks/{id}/publish",["id"],true],
   publishStatusPageSDesignDraft: ["POST","/api/uptime/pages/{id}/design/publish",["id"],true],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
@@ -10273,6 +10409,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRule: ["GET","/api/observe/rules/{uid}",["uid"],false],
   readRuleSInstances: ["GET","/api/observe/rules/{uid}/state",["uid"],false],
   readRuleSStateHistory: ["GET","/api/observe/rules/{uid}/history",["uid"],false],
+  readRunStepSOutput: ["GET","/api/runbook-runs/{id}/steps/{step}/output",["id","step"],false],
+  readRunbook: ["GET","/api/runbooks/{id}",["id"],false],
+  readRunbookRun: ["GET","/api/runbook-runs/{id}",["id"],false],
+  readRunbookVersion: ["GET","/api/runbooks/{id}/versions/{version}",["id","version"],false],
   readSBOM: ["GET","/api/vulnerabilities/artifacts/{id}",["id"],false],
   readSLO: ["GET","/api/observe/slos/{id}",["id"],false],
   readSLOSReport: ["GET","/api/observe/slos/{id}/report",["id"],false],
@@ -10416,6 +10556,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceAssetSRunbooks: ["PUT","/api/incident-assets/{asset}/runbooks",["asset"],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceFolderPermissions: ["PUT","/api/dashboard-folders/{id}/permissions",["id"],true],
+  replaceRunbookSLinks: ["PUT","/api/runbooks/{id}/links",["id"],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -10437,6 +10578,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
+  restoreRunbook: ["POST","/api/runbooks/{id}/restore",["id"],true],
   restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
   restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
@@ -10513,6 +10655,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveReview: ["PUT","/api/incidents/{id}/review",["id"],true],
+  saveRunbook: ["PUT","/api/runbooks/{id}",["id"],true],
   saveSearch: ["POST","/api/search/saved",[],true],
   saveSearchSettings: ["PUT","/api/search/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
@@ -10576,11 +10719,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
+  startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   suggestFieldValues: ["GET","/api/search/suggest",[],false],
+  suggestRunbooks: ["GET","/api/runbooks/suggest",[],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
   summarizeExecutionQueue: ["GET","/api/jobs/summary",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],

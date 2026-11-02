@@ -60,6 +60,7 @@ import (
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
+	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/servicelogs"
@@ -1236,6 +1237,26 @@ var catalog = []route{
 	{"POST", "/api/procedures/{id}/run", "Queue a Procedure", "Version", "Job", "admin", 202, "Current version required. Resolves immutable target snapshots at submission."},
 	{"POST", "/api/procedures/{id}/webhook-secret", "Rotate a Procedure webhook secret", "", "Secret", "admin", 200, "Returned once."},
 	{"GET", "/api/procedures/runs/{id}/children", "Read Procedure child executions", "", "Job[]", "admin", 200, "id is the parent job ID."},
+	// runbooks (docs/RUNBOOKS.md): workspace items; viewers read, operators run, developers edit
+	{"GET", "/api/runbooks", "List Runbooks", "", "Runbook[]", "user", 200, "Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit)."},
+	{"POST", "/api/runbooks", "Create a Runbook", "RunbookInput", "Runbook", "user", 201, "Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it."},
+	{"GET", "/api/runbooks/suggest", "Suggest Runbooks", "", "RunbookSuggestions", "user", 200, "incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10."},
+	{"GET", "/api/runbooks/{id}", "Read a Runbook", "", "Runbook", "user", 200, "With the published definition, the draft and the links."},
+	{"PUT", "/api/runbooks/{id}", "Save a Runbook", "RunbookInput", "Runbook", "user", 200, "Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed."},
+	{"DELETE", "/api/runbooks/{id}", "Delete a Runbook", "RunbookVersionRef", "Runbook", "user", 200, "Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required."},
+	{"POST", "/api/runbooks/{id}/restore", "Restore a Runbook", "RunbookVersionRef", "Runbook", "user", 200, "Current version required."},
+	{"DELETE", "/api/runbooks/{id}/draft", "Discard a Runbook's draft", "RunbookVersionRef", "Runbook", "user", 200, "Current version required."},
+	{"POST", "/api/runbooks/{id}/publish", "Publish a Runbook's draft", "RunbookPublish", "Runbook", "user", 200, "Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required."},
+	{"GET", "/api/runbooks/{id}/versions", "List a Runbook's versions", "", "RunbookVersion[]", "user", 200, "Newest first, without definitions."},
+	{"GET", "/api/runbooks/{id}/versions/{version}", "Read a Runbook version", "", "RunbookVersion", "user", 200, ""},
+	{"PUT", "/api/runbooks/{id}/links", "Replace a Runbook's links", "RunbookLinks", "Runbook", "user", 200, "Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to."},
+	{"POST", "/api/runbooks/{id}/runs", "Start a Runbook run", "RunbookStart", "RunbookRun", "user", 201, "Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it."},
+	{"GET", "/api/runbook-runs", "List Runbook runs", "", "RunbookRunList", "user", 200, "runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook."},
+	{"GET", "/api/runbook-runs/{id}", "Read a Runbook run", "", "RunbookRun", "user", 200, "id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run)."},
+	{"GET", "/api/runbook-runs/{id}/steps/{step}/output", "Read a Run step's output", "", "RunbookOutput", "user", 200, "The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it."},
+	{"POST", "/api/runbook-runs/{id}/steps/{step}/{action}", "Act on a Runbook step", "RunbookStepInput", "RunbookRun", "user", 200, "action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers."},
+	{"POST", "/api/runbook-runs/{id}/finish", "Finish a Runbook run", "RunbookFinish", "RunbookRun", "user", 200, "Completed when every step is done or skipped; failed=true finishes it as failed. note is kept."},
+	{"POST", "/api/runbook-runs/{id}/abandon", "Abandon a Runbook run", "RunbookFinish", "RunbookRun", "user", 200, "Workspace operators. note (the reason) required. Cancels running steps and waiting approvals."},
 	{"GET", "/api/flows", "List Flows", "", "Flow[]", "admin", 200, "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run."},
 	{"POST", "/api/flows", "Create a Flow", "FlowInput", "Flow", "admin", 200, "definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace."},
 	{"GET", "/api/flows/languages", "List Flow step languages", "", "FlowLanguage[]", "admin", 200, "OpenFlow languages and the Action runtimes they run on."},
@@ -1623,8 +1644,8 @@ var catalog = []route{
 	{"POST", "/api/incident-integrations/{id}/token", "Rotate an integration token", "", "IncidentIntegrationCreated", "admin", 200, "The old token stops at once; the new one is returned once."},
 	{"GET", "/api/incident-assets/{asset}", "Read an asset's incident settings", "", "IncidentAssetSettings", "user", 200, "Escalation policy, default severity and runbooks of an inventory asset."},
 	{"PUT", "/api/incident-assets/{asset}", "Save an asset's incident settings", "IncidentAssetSettings", "IncidentAssetSettings", "user", 200, "Incident management, administrators, or a manager of the asset's owner group. Current version required."},
-	{"GET", "/api/incident-assets/{asset}/runbooks", "List an asset's runbooks", "", "Runbook[]", "user", 200, ""},
-	{"PUT", "/api/incident-assets/{asset}/runbooks", "Replace an asset's runbooks", "RunbookList", "Runbook[]", "user", 200, "kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30."},
+	{"GET", "/api/incident-assets/{asset}/runbooks", "List an asset's runbooks", "", "AssetRunbook[]", "user", 200, ""},
+	{"PUT", "/api/incident-assets/{asset}/runbooks", "Replace an asset's runbooks", "AssetRunbookList", "AssetRunbook[]", "user", 200, "kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30."},
 	{"GET", "/api/incidents/{id}/review", "Read a review", "", "IncidentReview", "user", 200, "With the incident's pinned timeline entries; 404 when none exists yet."},
 	{"PUT", "/api/incidents/{id}/review", "Save a review", "IncidentReview", "IncidentReview", "user", 200, "sections summary, impact, rootCause, trigger, resolution, wentWell, wentBadly and lucky (Markdown); ownerId; state draft or in_review. Current version required; published reviews are read-only."},
 	{"POST", "/api/incidents/{id}/review/publish", "Publish a review", "", "IncidentReview", "user", 200, "The commander, the review's owner or Incident management."},
@@ -2048,7 +2069,7 @@ func schemas() schema {
 		"EscalationPolicy": required(typed(incidents.Policy{}), "name", "steps"), "ContactMethod": typed(incidents.ContactMethod{}), "ContactMethodInput": required(typed(incidents.ContactMethodInput{}), "kind", "label"),
 		"VerifyInput": required(typed(incidents.VerifyInput{}), "code"), "IncidentTestResult": typed(incidents.TestResult{}), "NotificationRules": typed(incidents.NotificationRules{}), "ContactSummary": typed(incidents.ContactSummary{}),
 		"ApiScope": typed(ScopeInfo{}), "IncidentIntegration": required(typed(incidents.Integration{}), "name", "format"), "IncidentIntegrationCreated": typed(incidents.IntegrationCreated{}),
-		"IncidentAssetSettings": typed(incidents.AssetSettings{}), "Runbook": typed(incidents.Runbook{}), "RunbookList": typed(incidents.RunbookList{}), "IncidentReview": typed(incidents.Review{}),
+		"IncidentAssetSettings": typed(incidents.AssetSettings{}), "AssetRunbook": typed(incidents.Runbook{}), "AssetRunbookList": typed(incidents.RunbookList{}), "IncidentReview": typed(incidents.Review{}),
 		"ActionItem": typed(incidents.ActionItem{}), "ActionItemInput": typed(incidents.ActionItemInput{}), "StatusPageLink": typed(incidents.StatusPageLink{}), "IncidentReport": typed(incidents.IncidentReport{}),
 		"IncidentProposal": typed(incidents.Proposal{}), "ProposalInput": required(typed(incidents.ProposalInput{}), "kind", "target", "rationale"), "IncidentContext": typed(incidents.IncidentContext{}),
 		"PagingProvider": typed(incidents.PagingProvider{}), "PagingProviderInput": required(typed(incidents.PagingProviderInput{}), "name", "scope", "channel", "kind"),
@@ -2122,6 +2143,10 @@ func schemas() schema {
 		"WebsiteDraftInput": required(schema{"type": "object", "properties": schema{"version": schema{"type": "integer"}, "baseCommit": schema{"type": "string"}, "operations": array(ref("WebsiteOperation"))}, "additionalProperties": false}, "version", "baseCommit", "operations"), "WebsiteRebaseInput": required(fields("version:int"), "version"), "WebsiteReviewInput": required(fields("version:int action note"), "version", "action"),
 		"WebsitePublishInput": required(fields("version:int message"), "version", "message"), "WebsitePublished": fields("release"), "WebsiteRelease": typed(websites.Release{}), "WebsiteMember": required(typed(websites.Member{}), "userId", "role"), "WebsiteMembersInput": required(schema{"type": "object", "properties": schema{"members": array(ref("WebsiteMember"))}, "additionalProperties": false}, "members"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId builderId onClone onPull command env:object version:int"), "name", "repositoryId"), "Builder": typed(builders.Builder{}), "BuilderInput": required(typed(builders.Builder{}), "name", "kind"), "BuilderCheck": fields("ok:bool message"), "CheckoutRun": fields("command"),
+		"Runbook": typed(runbooks.Runbook{}), "RunbookInput": required(typed(runbooks.Input{}), "name"), "RunbookVersionRef": required(typed(runbooks.VersionRef{}), "version"),
+		"RunbookPublish": required(typed(runbooks.PublishInput{}), "version"), "RunbookVersion": typed(runbooks.Version{}), "RunbookLinks": required(typed(runbooks.LinkList{}), "links"),
+		"RunbookSuggestions": typed(runbooks.Suggestions{}), "RunbookStart": typed(runbooks.StartInput{}), "RunbookRun": typed(runbooks.Run{}), "RunbookRunList": typed(runbooks.RunList{}),
+		"RunbookOutput": fields("output state"), "RunbookStepInput": typed(runbooks.StepInput{}), "RunbookFinish": typed(runbooks.FinishInput{}),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId actionId kind expression timezone runAt missedPolicy enabled:bool args:object primary:bool checkActionId errorHandlerId recoveryHandlerId version:int"), "name", "missedPolicy"),
 		"ResourceType": typed(connresources.Type{}), "ResourceTypeInput": required(typed(connresources.TypeInput{}), "name", "schema"),
 		"ConnectionResource": typed(connresources.Resource{}), "ConnectionResourceInput": required(typed(connresources.Input{}), "name", "type"),

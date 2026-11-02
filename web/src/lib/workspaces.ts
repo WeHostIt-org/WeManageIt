@@ -52,6 +52,7 @@ export const pageAreas = {
   "Resource syncs": "Automation",
   "GitOps automation": "Automation",
   Procedures: "Automation",
+  Runbooks: "Automation",
   Actions: "Automation",
   Flows: "Automation",
   Apps: "Automation",
@@ -257,6 +258,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Status pages": ["public", "uptime"],
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
+  Runbooks: ["playbooks", "checklists", "how to"],
 };
 
 // Sections of the Settings page, by heading, for the palette.
@@ -352,6 +354,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#dashboard/")) return "Dashboard";
   // A monitor's page opens over the Monitors list.
   if (location.hash.startsWith("#monitor/")) return "Monitors";
+  // A Runbook (#runbook/<id>) or a run of one (#runbook-run/<n>).
+  if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.

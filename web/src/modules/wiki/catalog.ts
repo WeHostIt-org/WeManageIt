@@ -160,6 +160,7 @@ const specs: SectionSpec[] = [
       { file: "SCRIPT-ISOLATION.md", label: "Script isolation" },
       { file: "FLOWS.md", label: "Flows", pages: ["Flows"] },
       { file: "PROCEDURES.md", label: "Procedures", pages: ["Procedures"] },
+      { file: "RUNBOOKS.md", label: "Runbooks", pages: ["Runbooks"] },
       { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },
       { file: "TRIGGERS.md", label: "Triggers", pages: ["Triggers"] },
       { file: "APPROVALS.md", label: "Approvals", pages: ["Approvals"] },

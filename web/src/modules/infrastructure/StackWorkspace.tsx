@@ -22,6 +22,7 @@ import {
 } from "../../components/workspace";
 import Stacks from "../stacks/Stacks";
 import GitInfo from "../stacks/GitInfo";
+import { RunbooksPanel } from "../runbooks/Panels";
 import LogViewer from "../containers/LogViewer";
 import SoftwareTab from "../software/SoftwareTab";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
@@ -500,6 +501,10 @@ export default function StackWorkspace({
                 )}
               </Panel>
             </div>
+            <RunbooksPanel
+              query={"stack=" + stack.id}
+              subject={{ kind: "stack", id: stack.id }}
+            />
             <Panel title="Operational Context">
               <ul className="context-links">
                 <li>

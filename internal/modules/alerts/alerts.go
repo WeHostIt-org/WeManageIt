@@ -263,6 +263,9 @@ type Module struct {
 	// higher level ("escalate") or resolves ("resolve"), inside the
 	// transaction that writes it. Incidents queues its signals here.
 	OnChange func(ctx context.Context, tx pgx.Tx, id int64, event string) error
+	// RunbookLink is the best Runbook for an alert sent through an Alerter
+	// (package runbooks): its name and absolute address, or "".
+	RunbookLink func(ctx context.Context, alerter, alertType string) (name, url string)
 }
 
 const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,
