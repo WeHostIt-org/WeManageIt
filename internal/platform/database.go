@@ -328,6 +328,13 @@ CREATE TABLE IF NOT EXISTS stack_deployments (
  deployed_at timestamptz NOT NULL DEFAULT now(), record text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS stack_deployments_stack ON stack_deployments(stack_id,id DESC);
+-- Pull Images runs: each service's image before and after, per execution
+-- (the last ten of each Stack are kept).
+CREATE TABLE IF NOT EXISTS stack_image_pulls (
+ job_id uuid PRIMARY KEY, stack_id uuid NOT NULL REFERENCES stacks(id) ON DELETE CASCADE,
+ pulled_at timestamptz NOT NULL DEFAULT now(), result jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stack_image_pulls_stack ON stack_image_pulls(stack_id,pulled_at DESC);
 CREATE TABLE IF NOT EXISTS stack_values (
  name text PRIMARY KEY, value text NOT NULL, secret boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 1
 );

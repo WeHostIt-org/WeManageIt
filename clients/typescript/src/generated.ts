@@ -859,7 +859,8 @@ export type Stack = { configuration: { additionalEnvFiles: ({ path: string; trac
 export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
 export type StackGitInfo = { behind: number; branch: string; deployed: { author: string; message: string; sha: string; time: string; url: string; } | null; deployedAt: string | null; deployedBy: string; deployments: ({ actor: string; branch: string; commit: string; config: string; deployedAt: string; env: ({ content: string; path: string; })[] | null; files: ({ content: string; path: string; })[] | null; id: number; rendered: boolean; })[] | null; fetchedAt: string; files: ({ deployed: string | null; deployedError: string; kind: string; latest: string | null; latestError: string; missingAtLatest: boolean; path: string; })[] | null; latest: { author: string; message: string; sha: string; time: string; url: string; } | null; pinned: string; repository: string; repositoryId: string; revealed: boolean; runDirectory: string; unknown: boolean; url: string; };
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
-export type StackRun = { services?: string[]; version?: number; };
+export type StackPull = { failed: string; jobId: string; pulledAt: string; services: ({ after: { digest: string; id: string; }; before: { digest: string; id: string; }; image: string; recreate: boolean; running: { digest: string; id: string; }; service: string; state: string; })[] | null; stackId: string; };
+export type StackRun = { local?: boolean; pull?: boolean; services?: string[]; version?: number; };
 export type StackServices = { health: string; services: ComposeService[]; };
 export type StackSource = { files: string[] | null; git: { branch: string; deployed: string; latest: string; pinned: string; repository: string; repositoryId: string; runDirectory: string; url: string; } | null; hostFiles: string[] | null; mode: string; owner: { appliedAt: string | null; appliedCommit: string; branch: string; drift: boolean; gitOnly: boolean; id: string; kind: string; name: string; path: string; repository: string; url: string; } | null; updated: string; version: number; };
 export type StackStatus = { containers: number; health: string; id: string; lastDeploy: { finished: string; state: string; } | null; running: number; state: string; };
@@ -3166,10 +3167,16 @@ export interface Operations {
   forgetComposeStack(id: string): Promise<OK>;
   /**
    * Queue a Compose action.
-   * Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.
+   * Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy pulls only images missing on the Server unless pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).
    * `POST /api/stacks/{id}/{action}` · requires administrator.
    */
   queueComposeAction(id: string, action: string, body?: StackRun): Promise<Job>;
+  /**
+   * Read a Stack's latest Pull Images result.
+   * The newest Pull Images result, or the one of job=<execution>; null before the first pull. For each service: the image its containers run, the image its reference named before and after the pull (ID and registry digest), state (updated, current, built, pinned, missing or unknown) and recreate when its containers run another image than the one the reference now names. The last ten pulls of each Stack are kept.
+   * `GET /api/stacks/{id}/pull` · requires administrator.
+   */
+  readStackSLatestPullImagesResult(id: string, query?: Query): Promise<StackPull>;
   /**
    * Set a Git Stack's webhook secret.
    * Without a secret, generates one and returns it once; a custom secret (24–256 characters) is never returned. deploy and refresh are the webhook paths: /hooks/stack/{id}/deploy deploys a push to the Stack's branch at its commit (skipping the deployed commit unless Force Deploy is on), refresh records it. The setter becomes the actor for webhook runs.
@@ -9838,6 +9845,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceMap: ["GET","/api/inventory/graph",[],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
+  readStackSLatestPullImagesResult: ["GET","/api/stacks/{id}/pull",["id"],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],

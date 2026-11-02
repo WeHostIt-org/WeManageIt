@@ -3,6 +3,7 @@ import LogViewer from "../containers/LogViewer";
 import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
+import PullImages from "./PullImages";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -15,6 +16,7 @@ import {
   SquareTerminal,
   ScrollText,
   ArrowRightLeft,
+  Download,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -167,6 +169,11 @@ export default function Stacks({
       .catch(() => setRepositories([]));
   }, []);
   const [moving, setMoving] = useState(false);
+  // pulling holds the services Pull Images opens with (all when empty);
+  // pullFirst makes Deploy pull every image again, so a moved tag such as
+  // latest gets its new image instead of the one already on the Server.
+  const [pulling, setPulling] = useState<string[] | null>(null),
+    [pullFirst, setPullFirst] = useState(true);
   const [services, setServices] = useState<Service[]>([]),
     [health, setHealth] = useState("unknown"),
     [serviceError, setServiceError] = useState(""),
@@ -400,7 +407,11 @@ export default function Stacks({
         const result = await api<Job>(
           "/stacks/" + selected + "/" + action,
           "POST",
-          { version, services: serviceTarget ? [serviceTarget] : [] },
+          {
+            version,
+            services: serviceTarget ? [serviceTarget] : [],
+            ...(action === "deploy" && pullFirst ? { pull: true } : {}),
+          },
         );
         setOutput("Execution queued. Progress is available in Executions.");
         setJobId(result.id);
@@ -412,8 +423,35 @@ export default function Stacks({
       setServiceTarget("");
     }
   }
+  const current = stacks.find((x) => x.id === selected);
+  // Pull Images lists the services the definition declares and those
+  // running (a Git Stack's definition is in its repository).
+  const serviceNames = [
+    ...new Set([
+      ...(current?.services ?? []).map((s) => s.name),
+      ...services.map((s) => s.name),
+    ]),
+  ].sort();
+  const updatesAvailable = !!rows.find((r) => r.stack.id === selected)?.updates;
   return (
     <>
+      {pulling && current && (
+        <PullImages
+          stack={current.id}
+          name={current.name}
+          server={
+            environments.find((e) => e.id === current.environmentId)?.name ?? ""
+          }
+          version={version}
+          services={serviceNames}
+          initial={pulling}
+          onClose={() => setPulling(null)}
+          onQueued={(id) => {
+            setPulling(null);
+            setJobId(id);
+          }}
+        />
+      )}
       {jobId && (
         <JobDialog
           id={jobId}
@@ -828,6 +866,18 @@ export default function Stacks({
               manages the exact project name on the selected engine. Upgrade
               agents before using advanced Stack settings.
             </p>
+            {selected && updatesAvailable && !dirty && (
+              <p className="notice pull-notice">
+                A newer image is available for this Stack.{" "}
+                <button
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => setPulling([])}
+                >
+                  Pull Images
+                </button>
+              </p>
+            )}
             <div className="editor-actions">
               <button
                 className="primary"
@@ -856,6 +906,14 @@ export default function Stacks({
               >
                 <Upload size={16} />
                 Deploy
+              </button>
+              <button
+                title="Pull the Stack's images again on its Server"
+                disabled={busy || !selected || dirty}
+                onClick={() => setPulling([])}
+              >
+                <Download size={16} />
+                Pull Images
               </button>
               <button
                 title="Start existing services"
@@ -1002,6 +1060,13 @@ export default function Stacks({
                           </button>
                         ))}
                         <button
+                          disabled={busy || dirty}
+                          onClick={() => setPulling([s.name])}
+                        >
+                          <Download size={16} />
+                          Pull {s.name}
+                        </button>
+                        <button
                           disabled={busy}
                           onClick={() =>
                             changeConfiguration({
@@ -1052,9 +1117,23 @@ export default function Stacks({
                 : serviceTarget
                   ? `This ${confirm} targets only ${serviceTarget}. Service deployment does not start dependencies or remove project orphans.`
                   : confirm === "deploy"
-                    ? "This applies the saved definition, pulls missing images, and may recreate services or remove orphan containers in this project."
+                    ? "This applies the saved definition and may recreate services or remove orphan containers in this project."
                     : "This changes the state of the existing services in this project."}
           </p>
+          {confirm === "deploy" && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={pullFirst}
+                onChange={(e) => setPullFirst(e.target.checked)}
+              />
+              <span>
+                Pull latest images first. Without it, only missing images are
+                pulled, so a tag such as latest keeps the image already on the
+                Server.
+              </span>
+            </label>
+          )}
           {confirm !== "forget" && confirm !== "start" && !serviceTarget && (
             <ImpactGate
               route={{

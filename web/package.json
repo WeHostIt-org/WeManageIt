@@ -17,6 +17,7 @@
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",
     "test:stacks": "node tests/stacks.mjs",
+    "test:pull-images": "node tests/pull-images.mjs",
     "test:hosts": "node tests/hosts.mjs",
     "test:monitoring": "node tests/monitoring.mjs",
     "test:api": "node tests/api.mjs",

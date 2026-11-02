@@ -472,6 +472,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	updateModule.RemoteDigest = registryModule.RemoteDigest
 	updateModule.UpdateContainer = containerModule.PrepareUpdate
 	updateModule.UpdateStack = stackModule.PrepareUpdate
+	stackModule.RefreshUpdates = updateModule.Refresh
 	updateModule.States = func(ctx context.Context, id string, names []string) ([]updates.ContainerState, error) {
 		list, err := containerModule.States(ctx, id, names)
 		out := make([]updates.ContainerState, len(list))

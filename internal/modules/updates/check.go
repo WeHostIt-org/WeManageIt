@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
 )
 
@@ -71,7 +72,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	var found []Status
 	failed, available, queued := 0, 0, 0
 	for _, e := range envs {
-		updates, fresh, err := m.scan(ctx, e.id, e.name, out)
+		updates, fresh, err := m.scan(ctx, e.id, e.name, out, true)
 		if err != nil {
 			failed++
 			fmt.Fprintf(out, "%s: could not check: %v\n", e.name, err)
@@ -94,9 +95,47 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	return nil
 }
 
+// Refresh checks one environment's images again and stores the result, as
+// Stacks do after pulling images (online: asking each registry) or after a
+// deploy (offline: comparing what now runs with the digests the last check
+// found, without registry requests). Nothing is applied automatically.
+func (m *Module) Refresh(ctx context.Context, environmentID string, online bool) error {
+	if m.Containers == nil || m.Images == nil || (online && m.RemoteDigest == nil) {
+		return nil
+	}
+	var name string
+	if err := m.DB.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1 AND kind<>'kubernetes'`, environmentID).Scan(&name); err != nil {
+		return errors.New("Environment unavailable")
+	}
+	_, fresh, err := m.scan(ctx, environmentID, name, io.Discard, online)
+	if err != nil {
+		return err
+	}
+	if online {
+		m.notify(ctx, fresh, io.Discard)
+	}
+	return live.Publish(ctx, m.DB, "/image-updates")
+}
+
 // scan checks one environment and stores the result. It returns the
-// references with updates and those found for the first time.
-func (m *Module) scan(ctx context.Context, envID, envName string, out io.Writer) ([]outdated, []Status, error) {
+// references with updates and those found for the first time. Offline, it
+// reuses the registry digests stored by the last check and leaves references
+// that have none as they are.
+func (m *Module) scan(ctx context.Context, envID, envName string, out io.Writer, online bool) ([]outdated, []Status, error) {
+	known := map[string]string{}
+	if !online {
+		rows, err := m.DB.Query(ctx, `SELECT image,remote_digest FROM image_update_status WHERE environment_id=$1::uuid AND state IN ('current','available') AND remote_digest<>''`, envID)
+		if err != nil {
+			return nil, nil, err
+		}
+		for rows.Next() {
+			var image, digest string
+			if rows.Scan(&image, &digest) == nil {
+				known[image] = digest
+			}
+		}
+		rows.Close()
+	}
 	list, err := m.Containers(ctx, envID)
 	if err != nil {
 		return nil, nil, err
@@ -148,6 +187,20 @@ func (m *Module) scan(ctx context.Context, envID, envName string, out io.Writer)
 	}
 	results := make([]Status, len(refs))
 	stale := make([][]container, len(refs))
+	skip := make([]bool, len(refs))
+	compare := func(i int, ref, remote string) {
+		s := &results[i]
+		s.RemoteDigest, s.State = remote, "current"
+		for _, c := range uses[ref] {
+			if !slices.ContainsFunc(digests[c.ImageID], func(d string) bool { return strings.HasSuffix(d, "@"+remote) }) {
+				stale[i] = append(stale[i], c)
+				s.Outdated = append(s.Outdated, c.Name)
+			}
+		}
+		if len(stale[i]) > 0 {
+			s.State = "available"
+		}
+	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 4)
 	at := m.now()
@@ -170,6 +223,14 @@ func (m *Module) scan(ctx context.Context, envID, envName string, out io.Writer)
 			s.State, s.Message = "local", "Built or loaded on this engine; there is no registry digest to compare"
 			continue
 		}
+		if !online {
+			if remote, ok := known[ref]; ok {
+				compare(i, ref, remote)
+			} else {
+				skip[i] = true
+			}
+			continue
+		}
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
@@ -180,22 +241,16 @@ func (m *Module) scan(ctx context.Context, envID, envName string, out io.Writer)
 				s.State, s.Message = "error", err.Error()
 				return
 			}
-			s.RemoteDigest, s.State = remote, "current"
-			for _, c := range uses[ref] {
-				if !slices.ContainsFunc(digests[c.ImageID], func(d string) bool { return strings.HasSuffix(d, "@"+remote) }) {
-					stale[i] = append(stale[i], c)
-					s.Outdated = append(s.Outdated, c.Name)
-				}
-			}
-			if len(stale[i]) > 0 {
-				s.State = "available"
-			}
+			compare(i, ref, remote)
 		})
 	}
 	wg.Wait()
 	var updates []outdated
 	var fresh []Status
 	for i, s := range results {
+		if skip[i] {
+			continue
+		}
 		var notified string
 		targets, _ := json.Marshal(s.Targets)
 		err := m.DB.QueryRow(ctx, `INSERT INTO image_update_status(environment_id,image,state,remote_digest,message,containers,outdated,checked_at,available_since,targets)
