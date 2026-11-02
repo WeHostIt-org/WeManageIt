@@ -25,6 +25,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { ParameterField } from "../templates/Browse";
+import { StepCAPanel } from "./StepCA";
 import type { Parameter } from "../templates/types";
 
 export type AddonStatus =
@@ -285,8 +286,7 @@ export function AddonDetail({
         kind="Core add-on"
         meta={
           <>
-            v{a.version} · {a.license} ·{" "}
-            <AddonState status={a.status} />
+            v{a.version} · {a.license} · <AddonState status={a.status} />
           </>
         }
         actions={
@@ -361,6 +361,7 @@ export function AddonDetail({
               </p>
             )}
           </Panel>
+          {a.id === "step-ca" && <StepCAPanel />}
           <Panel title="Installations" flush={a.installations.length > 0}>
             {a.installations.length === 0 ? (
               <Empty

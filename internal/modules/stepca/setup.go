@@ -16,9 +16,8 @@ import (
 	ca "wemanageit/internal/stepca"
 )
 
-// The add-on's password and the provisioner keys never reach the audit
-// trail; the recovery kit is only in the Initialise answer.
-var _ = platform.AuditSecrets("POST /api/addons/step-ca/initialise", "recoveryKit.*")
+// The provisioner keys never leave Core unsealed. The recovery kit is only
+// in the Initialise answer, which the audit trail does not record.
 
 // Status is the add-on page's state.
 type Status struct {

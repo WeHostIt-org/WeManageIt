@@ -3619,6 +3619,9 @@
           "osUpdates": {
             "type": "boolean"
           },
+          "sshCertificates": {
+            "type": "boolean"
+          },
           "tags": {
             "items": {
               "type": "string"

@@ -32,6 +32,8 @@
 #   --os-updates        package upgrades and restarts from remediation runs
 #                       (implies --host-management; systemd only)
 #   --uptime            uptime checks for Status (a vantage point)
+#   --ssh-certificates  SSH Logins from Terminals: sshd trusts the SSH
+#                       certificates Core issues through step-ca (systemd only)
 #   --system-roots      also trust the system's certificate authorities for
 #                       Core when its own authority is pinned, as while Core
 #                       moves to a publicly trusted certificate
@@ -41,10 +43,10 @@
 #   --update-options    set the agent's options to exactly the ones given
 #                       (--host-management, --backups, --machine-backups,
 #                       --builds, --terminal, --os-updates, --uptime,
-#                       --system-roots), keeping its identity and any other
-#                       flags, and restart it; --projects and --stack-dirs
-#                       replace its projects and stack directories, which
-#                       are kept otherwise
+#                       --system-roots, --ssh-certificates), keeping its
+#                       identity and any other flags, and restart it;
+#                       --projects and --stack-dirs replace its projects and
+#                       stack directories, which are kept otherwise
 #   --upgrade           replace the agent with Core's version, keeping the
 #                       previous binary; it is put back if the new one does
 #                       not start
@@ -60,7 +62,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= projects= stack_dirs= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= projects= stack_dirs= mode=install
 # WMI_INSTALL_ROOT moves the files --update-options and --upgrade change
 # under another directory, for the installer's tests.
 root=${WMI_INSTALL_ROOT:-}
@@ -154,6 +156,66 @@ fetch_agent() {
 	version=$("$tmp" -version) || fail "the downloaded agent does not run on this server"
 }
 
+# SSH Logins (Terminals): sshd trusts WeManageIt's SSH certificates
+# through this drop-in, and the agent writes the files it names.
+ssh_dropin=$root/etc/ssh/sshd_config.d/50-wemanageit.conf
+ssh_dir=$root/etc/ssh/wemanageit
+
+# sshd_ok checks sshd's configuration (skipped under WMI_INSTALL_ROOT).
+sshd_ok() {
+	[ -n "$root" ] && return 0
+	sshd -t
+}
+
+reload_sshd() {
+	systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || warn "could not reload sshd; restart it to apply the change"
+}
+
+# setup_ssh_certificates makes sshd trust the SSH certificates Core
+# issues through step-ca: the user authorities, this server's host
+# certificate and one principals file per login, all written later by the
+# agent in /etc/ssh/wemanageit. Until Core sets the server up there are no
+# authorities, so nothing logs in with a certificate. sshd's own keys and
+# authorized_keys keep working. A configuration sshd refuses is put back.
+setup_ssh_certificates() {
+	[ -f "$root/etc/ssh/ssh_host_ed25519_key.pub" ] || fail "--ssh-certificates needs OpenSSH and its Ed25519 host key (/etc/ssh/ssh_host_ed25519_key; create it with ssh-keygen -A)"
+	grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*(\.conf)?' "$root/etc/ssh/sshd_config" 2>/dev/null ||
+		fail "--ssh-certificates: /etc/ssh/sshd_config does not include /etc/ssh/sshd_config.d/*.conf; add 'Include /etc/ssh/sshd_config.d/*.conf' at its top and run this again"
+	install -d -m 0755 "$ssh_dir" "$ssh_dir/principals" "${ssh_dropin%/*}"
+	[ -f "$ssh_dir/user_cas.pub" ] || { : >"$ssh_dir/user_cas.pub"; chmod 0644 "$ssh_dir/user_cas.pub"; }
+	had=
+	if [ -f "$ssh_dropin" ]; then cp -p "$ssh_dropin" "$ssh_dropin.bak"; had=1; fi
+	{
+		echo "# Written by the WeManageIt installer (--ssh-certificates): SSH Logins"
+		echo "# from Terminals. Remove with install.sh --update-options without it."
+		echo "TrustedUserCAKeys /etc/ssh/wemanageit/user_cas.pub"
+		echo "HostCertificate /etc/ssh/wemanageit/ssh_host_ed25519_key-cert.pub"
+		echo "AuthorizedPrincipalsFile /etc/ssh/wemanageit/principals/%u"
+	} >"$ssh_dropin.new"
+	chmod 0644 "$ssh_dropin.new"
+	mv "$ssh_dropin.new" "$ssh_dropin"
+	if ! sshd_ok; then
+		if [ -n "$had" ]; then mv "$ssh_dropin.bak" "$ssh_dropin"; else rm -f "$ssh_dropin"; fi
+		fail "sshd refused the configuration for SSH certificates, so it was put back as it was; check sshd -t"
+	fi
+	rm -f "$ssh_dropin.bak"
+	reload_sshd
+	say "sshd trusts WeManageIt's SSH certificates once Core sets this server up (Server › SSH Certificates)"
+}
+
+# remove_ssh_certificates stops sshd trusting them. The files in
+# /etc/ssh/wemanageit stay, unused.
+remove_ssh_certificates() {
+	[ -f "$ssh_dropin" ] || return 0
+	mv "$ssh_dropin" "$ssh_dropin.removed"
+	if ! sshd_ok; then
+		mv "$ssh_dropin.removed" "$ssh_dropin"
+		fail "sshd refused its configuration without the SSH certificates drop-in, so it was left in place; check sshd -t"
+	fi
+	reload_sshd
+	say "sshd no longer trusts WeManageIt's SSH certificates (the old drop-in is $ssh_dropin.removed)"
+}
+
 # managed_flags prints the agent flags for the options given.
 managed_flags() {
 	f=
@@ -167,6 +229,7 @@ managed_flags() {
 	[ -z "$os_updates" ] || f="$f -os-updates"
 	[ -z "$uptime" ] || f="$f -uptime"
 	[ -z "$system_roots" ] || f="$f -system-roots"
+	[ -z "$ssh_certificates" ] || f="$f -tunnel"
 	printf '%s' "$f"
 }
 
@@ -201,6 +264,8 @@ write_options() {
 		[ -z "$os_updates" ] || echo "ProtectSystem=false"
 		# Shells behave like an SSH session, so they leave the sandbox.
 		[ -z "$terminal" ] || printf '%s\n' ProtectSystem=false ProtectHome=false PrivateTmp=false NoNewPrivileges=false
+		# SSH Logins: the agent writes sshd's certificate files.
+		[ -z "$ssh_certificates" ] || echo "ReadWritePaths=/etc/ssh/wemanageit"
 	} >"$dropin.new"
 	chmod 0644 "$dropin.new"
 	mv "$dropin.new" "$dropin"
@@ -274,7 +339,7 @@ update_options() {
 		case "$t" in
 		-host-root | -projects | -stack-dirs) skip=$t ;;
 		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
-		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots) ;;
+		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots | -tunnel) ;;
 		*) kept="$kept $t" ;;
 		esac
 	done
@@ -294,6 +359,7 @@ update_options() {
 		cp -p "$dropins/install.conf" "$dropins/install.conf.$stamp.bak"
 		had_install=1
 	fi
+	if [ -n "$ssh_certificates" ]; then setup_ssh_certificates; else remove_ssh_certificates; fi
 	write_options "$kept"
 	after=$(managed_flags)$kept
 	say "Agent options: ${before# }"
@@ -415,6 +481,7 @@ UNIT
 		install -m 0644 "$ca_file" /etc/wemanageit/core-ca.pem
 		kept=" -ca /etc/wemanageit/core-ca.pem"
 	fi
+	[ -z "$ssh_certificates" ] || setup_ssh_certificates
 	write_options "$kept"
 	chmod 0644 "$unit"
 
@@ -484,6 +551,7 @@ install_docker() {
 	fi
 	[ -n "$image" ] || fail "--image is required with --method docker"
 	[ -z "$terminal" ] || warn "host shells need the systemd service; skipping --terminal"
+	[ -z "$ssh_certificates" ] || warn "SSH certificates need the systemd service; skipping --ssh-certificates"
 	[ -z "$os_updates" ] || warn "OS updates need the systemd service here (see docs/AGENT-SETUP.md for containers); skipping --os-updates"
 	dir=/opt/wemanageit-agent
 	if [ -f "$dir/compose.yaml" ]; then
@@ -559,6 +627,7 @@ main() {
 		--uptime) uptime=1; shift ;;
 		--os-updates) os_updates=1 host_management=1; shift ;;
 		--system-roots) system_roots=1; shift ;;
+		--ssh-certificates) ssh_certificates=1; shift ;;
 		--update-options) mode=update; shift ;;
 		--upgrade) mode=upgrade; shift ;;
 		--force) force=1; shift ;;

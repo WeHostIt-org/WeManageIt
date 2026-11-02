@@ -195,6 +195,8 @@ export type TerminalRequest = {
   target: "server" | "container";
   container?: string;
   name?: string;
+  // login opens an SSH Login as this Unix user (step-ca add-on).
+  login?: string;
 };
 export type Role = "viewer" | "operator" | "admin";
 export type Settings = {

@@ -28,6 +28,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Search](search.md) | Built (v1.20.0) | [Search](../SEARCH.md) |
 | [Compliance and drift](compliance-drift.md) | Built (v1.20.0) | [Compliance](../COMPLIANCE.md) |
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
+| [step-ca](step-ca.md) | Built (next steps) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
 
 ## Approved Graphite evolution
 
