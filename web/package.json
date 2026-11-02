@@ -25,6 +25,7 @@
     "test:terminals": "node tests/terminals.mjs",
     "test:registries": "node tests/registries.mjs",
     "test:images": "node tests/images.mjs",
+    "test:container-removal": "node tests/container-removal.mjs",
     "test:automation": "node tests/automation.mjs",
     "test:connections": "node tests/connections.mjs",
     "test:storage": "node tests/storage.mjs",

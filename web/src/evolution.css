@@ -854,6 +854,56 @@ td {
 .action-menu-list button.destructive {
   color: var(--status-bad);
 }
+.action-menu-list button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* Why a menu action is unavailable, under it. */
+.action-menu-list .menu-hint {
+  display: block;
+  max-width: 18rem;
+  padding: 0 0.75rem 0.5rem 2.25rem;
+  color: var(--muted);
+  font-size: var(--text-detail);
+  white-space: normal;
+}
+
+/* Container removal */
+.removal-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+.removal-facts dt {
+  color: var(--muted);
+}
+.removal-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.removal-volumes ul,
+.removal-list,
+.removal-results {
+  margin: 0.25rem 0 1rem;
+  padding-left: 1.25rem;
+}
+.removal-list {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.removal-results .good {
+  color: var(--status-good);
+}
+.removal-results .bad {
+  color: var(--status-bad);
+}
+.bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
 .action-error {
   color: var(--status-bad);
   font-size: var(--text-detail);

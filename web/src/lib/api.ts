@@ -189,6 +189,27 @@ export type Container = {
   Ports: { PublicPort?: number; PrivatePort: number; Type: string }[];
   Labels: Record<string, string>;
   Created?: number;
+  // ManagedBy is set when a Stack, Compose, Swarm, Kubernetes or another
+  // tool owns the container, so WeManageIt will not remove it.
+  ManagedBy?: ContainerManager;
+};
+export type ContainerManager = {
+  kind: "stack" | "compose" | "swarm" | "kubernetes" | "tool";
+  name?: string;
+  reason: string;
+};
+// ContainerRemoval previews what removing a container does.
+export type ContainerRemoval = {
+  id: string;
+  name: string;
+  image: string;
+  server: string;
+  state: string;
+  running: boolean;
+  stopTimeout: number;
+  allowed: boolean;
+  managedBy?: ContainerManager;
+  volumes: { name: string; destination: string; anonymous: boolean }[];
 };
 export type TerminalRequest = {
   environmentId: string;

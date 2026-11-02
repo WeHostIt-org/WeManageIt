@@ -49,6 +49,13 @@ export default function Settings({
   useEffect(() => {
     if (admin) void loadUsers();
   }, [admin]);
+  // #Settings?focus=container-removal, from a disabled Remove, shows the switch.
+  useEffect(() => {
+    if (!location.hash.includes("focus=container-removal")) return;
+    const input = document.getElementById("allow-container-removal");
+    input?.scrollIntoView({ block: "center" });
+    input?.focus({ preventScroll: true });
+  }, []);
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -146,6 +153,7 @@ export default function Settings({
               </Field>
               <label className="check">
                 <input
+                  id="allow-container-removal"
                   type="checkbox"
                   checked={form.allowContainerRemoval}
                   onChange={(e) =>
@@ -158,7 +166,9 @@ export default function Settings({
                 Allow administrators to remove containers
               </label>
               <p className="muted small">
-                Removal still requires confirmation. Running containers must be
+                Only standalone containers can be removed; Stack, Compose, Swarm
+                and Kubernetes containers are removed where they are managed.
+                Removal asks for confirmation, and running containers are
                 stopped first.
               </p>
               <Field

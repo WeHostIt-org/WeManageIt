@@ -576,11 +576,20 @@ impl Client {
 
     /// Run a container lifecycle action.
     ///
-    /// start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.
+    /// start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires the administrator role and container removal on in Settings (403), and removes only standalone containers: Stack, Compose, Swarm, Kubernetes and Komodo or Coolify containers are refused (409) with the reason. A running container needs force=true, which sends its stop signal, waits up to its stop timeout (at most 180 s) and then kills it; volumes=true also removes its anonymous volumes. Named volumes are always kept. Audited with force and volumes.
     ///
     /// `POST /api/environments/{id}/containers/{container}/{action}` · requires operator or administrator.
     pub async fn run_container_lifecycle_action(&self, id: &str, container: &str, action: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/{action}", &[("id", id), ("container", container), ("action", action)]), &[], None).await
+    }
+
+    /// Preview a container removal.
+    ///
+    /// Name, image, Server, state and stop timeout, whether removal is on in Settings (allowed), what manages the container when it is not standalone (managedBy, with the reason), and its volumes, anonymous or named.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/removal` · requires administrator.
+    pub async fn preview_container_removal(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/removal", &[("id", id), ("container", container)]), query, None).await
     }
 
     /// Read bounded container logs.

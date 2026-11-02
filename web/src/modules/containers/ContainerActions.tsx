@@ -20,6 +20,8 @@ import {
 import ContainerEditor, { type Definition } from "./ContainerEditor";
 import { ImpactGate } from "../../components/ImpactSummary";
 import LogViewer from "./LogViewer";
+import { RemoveContainer } from "./RemoveContainer";
+import { removalOff, settingsLink } from "./removal";
 import MoveDialog from "../moves/MoveDialog";
 import { JobDialog, type Job } from "../jobs/Executions";
 import {
@@ -30,6 +32,7 @@ import {
   allows,
   api,
   message,
+  type ContainerManager,
   type Environment,
   type Settings,
   type TerminalRequest,
@@ -43,6 +46,8 @@ export type ActionTarget = {
   name: string;
   state: string;
   project?: string;
+  // managedBy names what owns a container that is not standalone.
+  managedBy?: ContainerManager;
 };
 
 // What each lifecycle action does, so confirmations explain the impact.
@@ -53,8 +58,6 @@ const impact: Record<string, string> = {
   pause: "Freezes its processes without stopping them. Unpause to continue.",
   start: "Starts the existing container with its current configuration.",
   unpause: "Resumes the frozen processes.",
-  remove:
-    "Deletes the container and its writable layer. Named volumes and bind-mounted data are preserved. This cannot be undone.",
 };
 
 // ContainerActions offers every action on one container with its dialogs.
@@ -70,6 +73,7 @@ export default function ContainerActions({
   onTerminal,
   onChanged,
   onLogs,
+  onRemoved,
 }: {
   target: ActionTarget;
   environment: string;
@@ -81,6 +85,8 @@ export default function ContainerActions({
   onChanged: () => void;
   // onLogs replaces the logs dialog, for a page with its own Logs tab.
   onLogs?: () => void;
+  // onRemoved replaces onChanged after the container is removed.
+  onRemoved?: () => void;
 }) {
   const [impactReady, setImpactReady] = useState(true);
   const [confirm, setConfirm] = useState(""),
@@ -106,6 +112,7 @@ export default function ContainerActions({
     panels = useContributions("containerPanel").list ?? [],
     [moving, setMoving] = useState(false),
     [signal, setSignal] = useState<string | null>(null),
+    [removing, setRemoving] = useState(false),
     [copy, setCopy] = useState<{
       name: string;
       keepPorts: boolean;
@@ -254,7 +261,8 @@ export default function ContainerActions({
     unpause: Play,
   };
   // More: everything that is not a routine action.
-  const more: [string, typeof Square, () => void, boolean?][] = [
+  // The fifth item, when set, disables the action and says why.
+  const more: [string, typeof Square, () => void, boolean?, string?][] = [
     ...(operator && running
       ? [
           ["Pause", Pause, () => setConfirm("pause")] as [
@@ -334,14 +342,17 @@ export default function ContainerActions({
           ] as [string, typeof Square, () => void],
         ]
       : []),
-    ...(admin && settings.allowContainerRemoval
+    ...(admin
       ? [
-          ["Remove", Trash2, () => setConfirm("remove"), true] as [
-            string,
-            typeof Square,
-            () => void,
-            boolean,
-          ],
+          [
+            "Remove",
+            Trash2,
+            () => setRemoving(true),
+            true,
+            !settings.allowContainerRemoval
+              ? removalOff
+              : target.managedBy?.reason,
+          ] as [string, typeof Square, () => void, boolean, string?],
         ]
       : []),
   ];
@@ -426,11 +437,13 @@ export default function ContainerActions({
               }
             }}
           >
-            {more.map(([label, Icon, run, danger]) => (
-              <li key={label}>
+            {more.map(([label, Icon, run, danger, why]) => (
+              <li key={label} title={why}>
                 <button
                   type="button"
                   className={danger ? "destructive" : ""}
+                  disabled={!!why}
+                  aria-describedby={why ? `why-${target.id}` : undefined}
                   onClick={() => {
                     setMenu(null);
                     run();
@@ -439,6 +452,17 @@ export default function ContainerActions({
                   <Icon size={16} aria-hidden="true" />
                   {label}
                 </button>
+                {why && (
+                  <small className="menu-hint" id={`why-${target.id}`}>
+                    {why === removalOff ? (
+                      <a href={settingsLink} onClick={() => setMenu(null)}>
+                        {why}
+                      </a>
+                    ) : (
+                      why
+                    )}
+                  </small>
+                )}
               </li>
             ))}
           </ul>
@@ -458,7 +482,7 @@ export default function ContainerActions({
           }}
         >
           <p>{impact[confirm]}</p>
-          {["stop", "restart", "remove", "pause"].includes(confirm) && (
+          {["stop", "restart", "pause"].includes(confirm) && (
             <ImpactGate
               route={{
                 method: "POST",
@@ -479,7 +503,7 @@ export default function ContainerActions({
             </button>
             <button
               type="button"
-              className={confirm === "remove" ? "danger" : "primary"}
+              className="primary"
               disabled={busy || !impactReady}
               onClick={act}
             >
@@ -489,6 +513,18 @@ export default function ContainerActions({
             </button>
           </div>
         </Modal>
+      )}
+      {removing && (
+        <RemoveContainer
+          environment={environment}
+          id={target.id}
+          name={target.name}
+          onClose={() => setRemoving(false)}
+          onRemoved={() => {
+            setRemoving(false);
+            (onRemoved ?? onChanged)();
+          }}
+        />
       )}
       {jobId && (
         <JobDialog
