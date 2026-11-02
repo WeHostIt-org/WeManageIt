@@ -168,6 +168,9 @@ type App struct {
 
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
+	// Addons is the Core add-on catalog; RunValkey connects every Core to
+	// the Valkey add-on when it is in use.
+	Addons *addons.Module
 
 	leader []func(ctx context.Context) error
 	// stopLeader ends the background work New started, for Close.
@@ -441,7 +444,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	templateModule.Delete = kubernetesModule.Delete
 	templateModule.Register(private)
 	// Core add-ons deploy through the templates module, as stacks.
-	addonModule, err := addons.New(db, templateModule, stackModule)
+	addonModule, err := addons.New(migrationCtx, db, templateModule, stackModule)
 	if err != nil {
 		return nil, errors.New("add-on catalog: " + err.Error())
 	}
@@ -1532,6 +1535,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	addonModule.CoreID = func() string { return replicaModule.ID }
 	replicaModule.Trust = certificateModule.Own
 	replicaModule.Register(private)
 	probes(public, db, queue, scheduleModule, replicaModule)
@@ -1595,7 +1599,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
+	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

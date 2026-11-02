@@ -7922,6 +7922,26 @@ impl Client {
         self.call("POST", &crate::path("/api/addons/{id}/install", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Get Core's use of Valkey.
+    ///
+    /// Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.
+    ///
+    /// `GET /api/addons/valkey/core` · requires administrator.
+    pub async fn get_core_s_use_of_valkey(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/addons/valkey/core", query, None).await
+    }
+
+    /// Set Core's use of Valkey.
+    ///
+    /// Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.
+    ///
+    /// `PUT /api/addons/valkey/core` · requires administrator.
+    ///
+    /// Body schema: `ValkeyInput` in the OpenAPI contract.
+    pub async fn set_core_s_use_of_valkey<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/addons/valkey/core", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Uninstall a Core add-on.
     ///
     /// Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.

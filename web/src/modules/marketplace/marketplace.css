@@ -1940,3 +1940,49 @@ div.plugin-pager {
 .addon-note {
   margin: 0.75rem 0 0;
 }
+/* Core's use of the Valkey add-on. */
+.valkey-core .facts {
+  margin-bottom: 1rem;
+}
+.valkey-memory {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.valkey-memory meter {
+  width: 8rem;
+  max-width: 100%;
+}
+.valkey-cores-title {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-sm, 0.875rem);
+}
+.valkey-cores {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+.valkey-cores li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+  min-width: 0;
+}
+.valkey-cores code {
+  overflow-wrap: anywhere;
+}
+.valkey-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 32rem;
+}
+.valkey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}

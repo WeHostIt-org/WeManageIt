@@ -75,6 +75,10 @@ Core connects to the first host that accepts writes.
 - Store `DATA_DIR`'s other contents on storage every Core reaches when you use features that keep files there: database backups (`DATA_DIR/backups`), Actions code (`DATA_DIR/actions`) and the Deno cache. On Kubernetes, use a ReadWriteMany volume. With Docker or native installs, use NFS or SMB.
 - Without shared storage, those files exist only on the Core that wrote them. Executions run on the active Core, so they reach only that Core's files.
 
+## Shared state (optional)
+
+Sign-in rate limits per client address are kept in each Core's memory, so a takeover starts them afresh. The optional [Valkey add-on](ADDONS.md#valkey-shared-state-for-core-replicas) shares them between Cores, carries live updates for API changes and wakes the execution dispatcher as soon as an execution is queued. Install it on a private address every Core reaches and turn it on under **Use for Core**. Without it, or while it is unreachable, Core works as described above.
+
 ## Kubernetes
 
 Run Core as a Deployment with 2 or 3 replicas, `WMI_HA=on`, and (the image listens on 8080):

@@ -7595,6 +7595,25 @@ class Operations:
         """
         return self.call("POST", self._path("/api/addons/{id}/install", {"id": id}), None, body)
 
+    def get_core_s_use_of_valkey(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get Core's use of Valkey.
+
+        Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.
+
+        ``GET /api/addons/valkey/core`` · requires administrator.
+        """
+        return self.call("GET", "/api/addons/valkey/core", query, None)
+
+    def set_core_s_use_of_valkey(self, body: Any) -> Any:
+        """Set Core's use of Valkey.
+
+        Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.
+
+        ``PUT /api/addons/valkey/core`` · requires administrator.
+        Body schema: ``ValkeyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/addons/valkey/core", None, body)
+
     def uninstall_core_add_on(self, id: str, installation: str) -> Any:
         """Uninstall a Core add-on.
 

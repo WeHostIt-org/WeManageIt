@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/shared"
 )
 
 type Handler func(context.Context, json.RawMessage, io.Writer) error
@@ -149,6 +150,15 @@ func (m *Module) lead(ctx context.Context) error {
 	ticker := time.NewTicker(m.PollInterval)
 	defer ticker.Stop()
 	defer m.beat.Store(0)
+	// A queued execution published through the Valkey add-on wakes the
+	// dispatcher before its next poll.
+	woken := make(chan struct{}, 1)
+	defer shared.Handle(shared.TopicJobs, func(string) {
+		select {
+		case woken <- struct{}{}:
+		default:
+		}
+	})()
 	var checked time.Time
 	for {
 		if ctx.Err() != nil {
@@ -178,6 +188,7 @@ func (m *Module) lead(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+		case <-woken:
 		}
 	}
 }

@@ -28,16 +28,41 @@ type Module struct {
 	// Containers lists an environment's containers (containers.Module.List
 	// rows), for the health of installed add-ons.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// CoreID names this Core (replicas.Module.ID) to Valkey.
+	CoreID     func() string
 	catalog    Catalog
+	link       valkeyLink
+	valkeyKick chan struct{}
 }
 
-// New loads the catalog and lets the templates module resolve add-ons.
-func New(db *pgxpool.Pool, t *templates.Module, s *stacks.Module) (*Module, error) {
+// New loads the catalog, creates the add-ons' own settings and lets the
+// templates module resolve add-ons.
+func New(ctx context.Context, db *pgxpool.Pool, t *templates.Module, s *stacks.Module) (*Module, error) {
 	c, err := Load()
 	if err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Templates: t, Stacks: s, catalog: c}
+	m := &Module{DB: db, Templates: t, Stacks: s, catalog: c, valkeyKick: make(chan struct{}, 1)}
+	var schema string
+	if err = db.QueryRow(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		return nil, err
+	}
+	// Keys and channels carry the schema, so instances can share a server.
+	m.link.prefix = "wmi:" + schema + ":"
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.addons.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, valkeySchema); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	t.Addon = func(id string) (templates.Template, bool) {
 		a, ok := m.find(id)
 		if !ok {
@@ -53,6 +78,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/addons/{id}", m.get)
 	mux.HandleFunc("POST /api/addons/{id}/install", m.install)
 	mux.HandleFunc("DELETE /api/addons/{id}/installations/{installation}", m.uninstall)
+	mux.HandleFunc("GET /api/addons/valkey/core", m.getValkey)
+	mux.HandleFunc("PUT /api/addons/valkey/core", m.putValkey)
 }
 
 func (m *Module) find(id string) (Addon, bool) {

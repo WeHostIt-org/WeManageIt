@@ -11005,6 +11005,30 @@
     "Status": 202
   },
   {
+    "Name": "getCoreSUseOfValkey",
+    "Method": "GET",
+    "Path": "/api/addons/valkey/core",
+    "Title": "Get Core's use of Valkey",
+    "Note": "Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ValkeyStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setCoreSUseOfValkey",
+    "Method": "PUT",
+    "Path": "/api/addons/valkey/core",
+    "Title": "Set Core's use of Valkey",
+    "Note": "Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.",
+    "Access": "admin",
+    "Input": "ValkeyInput",
+    "Output": "ValkeyStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "uninstallCoreAddOn",
     "Method": "DELETE",
     "Path": "/api/addons/{id}/installations/{installation}",

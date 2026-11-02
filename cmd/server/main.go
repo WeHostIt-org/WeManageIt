@@ -184,6 +184,10 @@ func main() {
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
+	// Every Core, active or standby, connects to the Valkey add-on when an
+	// administrator turned it on.
+	valkeyDone := make(chan struct{})
+	go func() { defer close(valkeyDone); app.Addons.RunValkey(workerCtx) }()
 	// A starved connection pool is logged before Core stops answering.
 	go platform.WatchPool(workerCtx, db)
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
@@ -283,6 +287,7 @@ func main() {
 	stopWorker()
 	<-leaderDone
 	<-replicasDone
+	<-valkeyDone
 	<-logsDone
 	<-otelDone
 	<-exportDone
