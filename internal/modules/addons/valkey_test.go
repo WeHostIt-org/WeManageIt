@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS core_replicas(id text PRIMARY KEY,url text NOT NULL,r
 func (m *Module) installValkey(t *testing.T, vault *platform.Vault, addr, password string) {
 	t.Helper()
 	host, port, _ := net.SplitHostPort(addr)
-	params, _ := json.Marshal(map[string]string{"BIND_ADDRESS": host, "PORT": port, "PASSWORD": password})
+	// Stored the way templates.DeployAddon seals a deployment.
+	params, _ := json.Marshal(map[string]any{"values": map[string]string{"BIND_ADDRESS": host, "PORT": port, "PASSWORD": password}, "rendered": ""})
 	env := platform.ID()
 	ctx := context.Background()
 	if _, err := m.DB.Exec(ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'docker-1','tcp://10.0.0.9:2376')`, env); err != nil {
