@@ -243,17 +243,17 @@ func TestScrapeDiscoveryRelabel(t *testing.T) {
 	if err := m.Store.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	res := m.instant(t, `app_hits_total{team="pay",container="billing",job="containers"}`)
+	res := m.queryLabels(t, `app_hits_total{team="pay",container="billing",job="containers"}`)
 	if len(res) != 1 {
 		t.Fatalf("relabelled series missing: %v", res)
 	}
-	if got := m.instant(t, `app_debug`); len(got) != 0 {
+	if got := m.queryLabels(t, `app_debug`); len(got) != 0 {
 		t.Errorf("metric relabel ignored: %v", got)
 	}
 }
 
-// instant runs an instant query as admin and returns the series' labels.
-func (m *Module) instant(t *testing.T, expr string) []map[string]string {
+// queryLabels runs an instant query as admin and returns the series' labels.
+func (m *Module) queryLabels(t *testing.T, expr string) []map[string]string {
 	t.Helper()
 	private, _ := mux(m)
 	w := call(t, private, "GET", "/api/prom/api/v1/query?query="+url.QueryEscape(expr), nil, adminUser, nil)
@@ -300,11 +300,11 @@ func TestAgentScrapeRelabel(t *testing.T) {
 	if err := m.Store.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.instant(t, `redis_up{instance="ctr-cache",container="cache",job="edge"}`); len(got) != 1 {
-		t.Errorf("container series labels: %v", m.instant(t, `redis_up`))
+	if got := m.queryLabels(t, `redis_up{instance="ctr-cache",container="cache",job="edge"}`); len(got) != 1 {
+		t.Errorf("container series labels: %v", m.queryLabels(t, `redis_up`))
 	}
-	if got := m.instant(t, `node_up{instance="10.0.0.1:9100",job="edge"}`); len(got) != 1 {
-		t.Errorf("static series labels: %v", m.instant(t, `node_up`))
+	if got := m.queryLabels(t, `node_up{instance="10.0.0.1:9100",job="edge"}`); len(got) != 1 {
+		t.Errorf("static series labels: %v", m.queryLabels(t, `node_up`))
 	}
 }
 
