@@ -79,6 +79,8 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 - **Search.** `in:oncall` searches incidents' text in [Search](SEARCH.md#logs-executions-and-history), with the same visibility as the Incidents list.
 - **Reports** show MTTA, MTTR and time to mitigate (mean, median and p90), the share acknowledged within five minutes, and pages per person including those outside 08:00–20:00 UTC. Merged, wholly suppressed and retroactive incidents are left out.
 
+- **Runbooks.** An incident's page suggests [Runbooks](RUNBOOKS.md#where-runbooks-are-offered) linked to its alert types, Servers, Stacks, assets and tags, and lists runs started from it. Their steps appear on the timeline, and the commander and responders may do a run's manual steps. Incident notifications link to the best match.
+
 ## Automated responders
 
 - **Scoped keys.** API keys can carry **scopes**: one model for every route, `group:verb`. The verb is read for GET and write otherwise, or a finer verb. `GET /api/auth/scopes` lists them. The incident scopes are:

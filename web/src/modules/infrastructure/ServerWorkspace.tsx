@@ -34,6 +34,7 @@ import Networks from "../containers/Networks";
 import Volumes from "../containers/Volumes";
 import Images from "../containers/Images";
 import Hosts from "../hosts/Hosts";
+import { RunbooksPanel } from "../runbooks/Panels";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -396,6 +397,10 @@ export default function ServerWorkspace({
                 />
               </Panel>
             </div>
+            <RunbooksPanel
+              query={"environment=" + id}
+              subject={{ kind: "environment", id }}
+            />
             <Panel title="Operational Context">
               <ul className="context-links">
                 <li>
