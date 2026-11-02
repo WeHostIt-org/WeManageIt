@@ -101,6 +101,8 @@ export const alertTypes: [string, string][] = [
   ["compliance", "Critical compliance findings"],
   ["incident_unrouted", "Incident nobody could be paged for"],
   ["observability_rule", "Observe alert rule"],
+  ["observability_datasource", "Observe data source failing"],
+  ["observability_report", "Scheduled dashboard report"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

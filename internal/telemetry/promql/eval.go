@@ -25,6 +25,41 @@ func (f QuerierFunc) Select(ctx context.Context, mint, maxt int64, ms []*Matcher
 	return f(ctx, mint, maxt, ms)
 }
 
+// Aggregates a range function can read from pre-aggregated data (rollups).
+// Each returned sample stands for the raw samples of one bucket: its
+// minimum, maximum, sum, or count. Raw samples stand for themselves (a
+// count of 1).
+const (
+	AggMin   = "min"
+	AggMax   = "max"
+	AggSum   = "sum"
+	AggCount = "count"
+)
+
+// AggQuerier is a Querier that can serve a bucket aggregate instead of the
+// last value of each bucket when it reads rollups, so max_over_time,
+// min_over_time, sum_over_time, count_over_time and avg_over_time stay
+// right over downsampled data.
+type AggQuerier interface {
+	Querier
+	SelectAgg(ctx context.Context, mint, maxt int64, matchers []*Matcher, agg string) ([]model.Series, error)
+}
+
+// AsCounts turns raw series into the count aggregate: stale markers go,
+// and every other sample counts once.
+func AsCounts(ss []model.Series) []model.Series {
+	for i := range ss {
+		kept := ss[i].Samples[:0:0]
+		for _, p := range ss[i].Samples {
+			if !model.IsStale(p.V) {
+				kept = append(kept, model.Sample{T: p.T, V: 1})
+			}
+		}
+		ss[i].Samples = kept
+	}
+	return ss
+}
+
 // Engine evaluates expressions with limits.
 type Engine struct {
 	Lookback   time.Duration // default 5m
@@ -197,6 +232,9 @@ type evaluator struct {
 	lookback   int64
 	samples    int64
 	maxSamples int64
+	// agg is the bucket aggregate the range function being evaluated wants
+	// from its matrix selector ("" for the last value).
+	agg string
 }
 
 func (ev *evaluator) n() int { return len(ev.steps) }
@@ -282,7 +320,21 @@ func minMax(ts []int64) (int64, int64) {
 }
 
 func (ev *evaluator) load(mint, maxt int64, ms []*Matcher) ([]model.Series, error) {
-	ss, err := ev.q.Select(ev.ctx, mint, maxt, ms)
+	return ev.loadAgg(mint, maxt, ms, "")
+}
+
+// loadAgg reads series, as a bucket aggregate when agg is set.
+func (ev *evaluator) loadAgg(mint, maxt int64, ms []*Matcher, agg string) ([]model.Series, error) {
+	var ss []model.Series
+	var err error
+	if aq, ok := ev.q.(AggQuerier); ok && agg != "" {
+		ss, err = aq.SelectAgg(ev.ctx, mint, maxt, ms, agg)
+	} else {
+		ss, err = ev.q.Select(ev.ctx, mint, maxt, ms)
+		if err == nil && agg == AggCount {
+			ss = AsCounts(ss)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +409,7 @@ func (ev *evaluator) selectMatrix(ms *MatrixSelector) (*value, error) {
 	ts := ev.times(ms.Selector.Offset, ms.Selector.At)
 	lo, hi := minMax(ts)
 	rng := ms.Range.Milliseconds()
-	ss, err := ev.load(lo-rng+1, hi, ms.Selector.Matchers)
+	ss, err := ev.loadAgg(lo-rng+1, hi, ms.Selector.Matchers, ev.agg)
 	if err != nil {
 		return nil, err
 	}
@@ -928,4 +980,38 @@ func quantile(q float64, vs []float64) float64 {
 	hi := math.Min(n-1, lo+1)
 	w := rank - math.Floor(rank)
 	return s[int(lo)]*(1-w) + s[int(hi)]*w
+}
+
+// rangeAggs are the range functions that read a bucket aggregate when
+// their argument is a plain selector over stored data.
+var rangeAggs = map[string]string{
+	"max_over_time":   AggMax,
+	"min_over_time":   AggMin,
+	"sum_over_time":   AggSum,
+	"count_over_time": AggCount,
+}
+
+// evalMatrix evaluates a range function's matrix argument, asking for the
+// bucket aggregate agg when it is a plain selector (a subquery's samples
+// are computed, not stored). counted reports that samples are counts.
+func (ev *evaluator) evalMatrix(e Expr, agg string) (*value, bool, error) {
+	ms, ok := e.(*MatrixSelector)
+	if !ok || agg == "" {
+		v, err := ev.eval(e)
+		return v, false, err
+	}
+	prev := ev.agg
+	ev.agg = agg
+	defer func() { ev.agg = prev }()
+	v, err := ev.selectMatrix(ms)
+	return v, agg == AggCount, err
+}
+
+// sumSamples adds sample values with compensated summation.
+func sumSamples(s []model.Sample) float64 {
+	vs := make([]float64, len(s))
+	for i, p := range s {
+		vs[i] = p.V
+	}
+	return kahanSum(vs)
 }

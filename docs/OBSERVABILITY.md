@@ -40,6 +40,8 @@ Every browser page has **Open in Explore**, which carries its query over.
 | Logs | Core's service logs, agent container and journal logs (warnings and errors by default), log files you allow, OpenTelemetry logs | 7 days |
 | Traces | Core's own executions (10 % of traces; its API and outbound requests only while OpenTelemetry export is on), OpenTelemetry traces | 3 days |
 
+Each 5-minute and hourly rollup keeps the bucket's last value, minimum, maximum, sum and count, so `max_over_time`, `min_over_time`, `sum_over_time`, `count_over_time` and `avg_over_time` give the same answer over old, rolled-up ranges as over raw data (other functions read the last value).
+
 Retention is set under **Observe → Telemetry Storage → Retention**: raw samples up to 400 days, each rollup at least as long as the one before, logs up to 400 days and traces up to 90. The same form sets the **Default agent log collection** (warnings and errors, everything, or off). Data is kept in Postgres in partitions that are dropped whole, so retention never slows the database. Retention applies to the Postgres store; engines keep their own.
 
 ### Bigger installations
@@ -56,6 +58,8 @@ Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`obser
 
 Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel.
 
+**Exemplars** (in the PromQL options of a range query) draws the exemplars stored with the series, from OpenTelemetry or remote write, as diamonds on the time series panel; choosing one opens its trace (`trace_id` label). The same data is served at `/api/prom/api/v1/query_exemplars` for Grafana. With an external metrics store, exemplars are not shown.
+
 WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`.
 
 ## Data sources
@@ -66,6 +70,7 @@ Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, 
 - Every connection goes through Core's outbound guard: cloud metadata addresses are never reachable, private addresses only when allowed for that source, and a redirect from a public address to a private one is refused.
 - SQL sources run read-only transactions with a timeout and a row limit; use a read-only database user as well.
 - A source can use a plugin connection's credential (Zabbix, AWS) when the plugin offers it, so the secret is entered once.
+- **Connect through** a server sends the source's requests from that server's agent, for sources on that server's private network. The agent must run with `-plugin-relay`. Core still refuses cloud metadata addresses, URLs with credentials in them and request bodies over 2 MiB, and the agent applies its own rules to what it dials.
 
 ## Ingestion
 
@@ -78,7 +83,13 @@ Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, 
 
 Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has a ready-to-copy Prometheus `remote_write` configuration and **Your Own Collector**, which writes a Grafana Alloy or OpenTelemetry Collector configuration for the signals you choose (and syslog, if you like) with Core's address filled in. OTLP over gRPC needs the Alloy Gateway Core add-on.
 
-**Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. **Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
+**Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. A job's targets come from its static list, Prometheus HTTP service discovery, and, with **Discovery**, the running containers of a server:
+
+- **Containers** finds containers labelled `prometheus.io/scrape=true` on the agent's server (agent jobs) or on the server the data is labelled with (Core jobs). `prometheus.io/port` picks the port (otherwise the lowest exposed TCP port), `prometheus.io/path` the path and `prometheus.io/scheme` the scheme. An agent scrapes the container's address on its Docker network; Core scrapes the port published on the server's address, or the container's address when the job allows private addresses. Each series gets a `container` label with the container's name.
+- **Target relabelling** runs Prometheus `relabel_configs` on each target before it is scraped, by Core or by an agent. Rules see `__address__`, `__scheme__`, `__metrics_path__`, `__param_<name>` and the discovery labels: `__meta_docker_container_id`, `__meta_docker_container_name`, `__meta_docker_container_label_<label>` (unsafe characters as `_`), `__meta_docker_network_name`, `__meta_docker_network_ip`, `__meta_docker_port_private` and `__meta_docker_port_public`. Labels starting with `__` are dropped afterwards; `instance` defaults to the address. A target left without an address is skipped. **Metric relabelling** then runs on the scraped series.
+- Agents scrape at most 100 targets per job. Agents older than this release scrape only plain `host:port` targets; a target whose scheme, path or parameters were changed by discovery or relabelling needs an updated agent.
+
+**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
 
 ## Collectors
 
@@ -109,6 +120,8 @@ A correlation turns a field in one data source's results into a link to a query 
 ## Snapshots
 
 A snapshot freezes a dashboard with the data its panels showed, for every signed-in person who has the link, for up to 30 days. Take one from a dashboard's **Share → Snapshot**. Keys are stored only as a digest, so a snapshot opens from its link (paste it under **Open a snapshot link**). Each panel of an open snapshot has **Download CSV**. Deleting a snapshot stops its link working.
+
+[Scheduled reports](DASHBOARDS.md) send a link to a fresh snapshot through chosen Alerters. Email Alerters attach each chosen panel's CSV to the message (up to 5 MiB a file and 15 MiB a report); other Alerters send a link to each CSV instead.
 
 ## Coming from Grafana
 

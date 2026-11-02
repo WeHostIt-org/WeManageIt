@@ -5018,6 +5018,24 @@ class Operations:
         """
         return self.call("POST", "/api/prom/api/v1/query_range", None, None)
 
+    def prometheus_compatible_exemplar_query(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Prometheus-compatible exemplar query.
+
+        query, start and end as Prometheus takes them: the exemplars of the query's series selectors, within the caller's environments.
+
+        ``GET /api/prom/api/v1/query_exemplars`` · requires any role.
+        """
+        return self.call("GET", "/api/prom/api/v1/query_exemplars", query, None)
+
+    def prometheus_compatible_exemplar_query_form(self) -> Any:
+        """Prometheus-compatible exemplar query (form).
+
+        As the GET form.
+
+        ``POST /api/prom/api/v1/query_exemplars`` · requires any role.
+        """
+        return self.call("POST", "/api/prom/api/v1/query_exemplars", None, None)
+
     def prometheus_compatible_series(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Prometheus-compatible series.
 

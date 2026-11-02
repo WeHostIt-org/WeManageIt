@@ -436,6 +436,21 @@ svg.tone-bad {
 .obs-annotation:focus-visible {
   outline: 2px solid var(--cyan);
 }
+/* Exemplars: the canvas draws the diamond; this is its hit area. */
+.obs-exemplar {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+.obs-exemplar:hover,
+.obs-exemplar:focus-visible {
+  outline: 2px solid var(--cyan);
+}
 
 /* ---- legend ---------------------------------------------------------- */
 .obs-legend {

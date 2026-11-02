@@ -305,6 +305,7 @@ func init() {
 		if name == "predict_linear" {
 			args = []ValueType{TypeMatrix, TypeScalar}
 		}
+		agg := rangeAggs[name]
 		register(&Function{Name: name, Args: args, Return: TypeVector, call: func(ev *evaluator, a []Expr) (*value, error) {
 			var mExpr Expr
 			var sExprs []Expr
@@ -323,9 +324,14 @@ func init() {
 				}
 				ps = append(ps, p)
 			}
-			mv, err := ev.eval(mExpr)
+			mv, counted, err := ev.evalMatrix(mExpr, agg)
 			if err != nil {
 				return nil, err
+			}
+			fn := f
+			if counted {
+				// Samples are counts of raw samples: count_over_time adds them.
+				fn = func(s []model.Sample, _, _ int64, _ []float64) (float64, bool) { return sumSamples(s), true }
 			}
 			m := mv.matrix
 			out := &value{t: TypeVector}
@@ -345,7 +351,7 @@ func init() {
 					for k := range ps {
 						argv[k] = ps[k].scalar[i]
 					}
-					r, ok := f(w, end-m.rng, end, argv)
+					r, ok := fn(w, end-m.rng, end, argv)
 					if ok {
 						y.vals[i], y.has[i] = r, true
 						any = true
@@ -410,7 +416,50 @@ func init() {
 			return f(vs), true
 		})
 	}
-	over("avg_over_time", func(v []float64) float64 { return kahanSum(v) / float64(len(v)) })
+	// avg_over_time is the sum over the count, so it stays right over
+	// rollups whose buckets hold different numbers of samples.
+	register(&Function{Name: "avg_over_time", Args: []ValueType{TypeMatrix}, Return: TypeVector, call: func(ev *evaluator, a []Expr) (*value, error) {
+		mv, _, err := ev.evalMatrix(a[0], AggSum)
+		if err != nil {
+			return nil, err
+		}
+		var counts map[string][]model.Sample
+		if _, sel := a[0].(*MatrixSelector); sel {
+			cv, _, err := ev.evalMatrix(a[0], AggCount)
+			if err != nil {
+				return nil, err
+			}
+			counts = map[string][]model.Sample{}
+			for _, s := range cv.matrix.series {
+				counts[s.Labels.Key()] = s.Samples
+			}
+		}
+		m := mv.matrix
+		out := &value{t: TypeVector}
+		for _, s := range m.series {
+			y := newVec(s.Labels.Without(model.MetricName), ev.n())
+			any := false
+			for i, end := range m.ends {
+				w := window(s.Samples, end, m.rng)
+				if len(w) == 0 {
+					continue
+				}
+				n := float64(len(w))
+				if counts != nil {
+					n = sumSamples(window(counts[s.Labels.Key()], end, m.rng))
+				}
+				if n == 0 {
+					continue
+				}
+				y.vals[i], y.has[i] = sumSamples(w)/n, true
+				any = true
+			}
+			if any {
+				out.vecs = append(out.vecs, y)
+			}
+		}
+		return out, nil
+	}})
 	over("sum_over_time", kahanSum)
 	over("count_over_time", func(v []float64) float64 { return float64(len(v)) })
 	over("min_over_time", func(v []float64) float64 {

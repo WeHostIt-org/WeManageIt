@@ -30,6 +30,8 @@ func (m *Module) registerCompat(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/prom/api/v1/query", m.promQuery(false))
 	mux.HandleFunc("GET /api/prom/api/v1/query_range", m.promQuery(true))
 	mux.HandleFunc("POST /api/prom/api/v1/query_range", m.promQuery(true))
+	mux.HandleFunc("GET /api/prom/api/v1/query_exemplars", m.promExemplars)
+	mux.HandleFunc("POST /api/prom/api/v1/query_exemplars", m.promExemplars)
 	mux.HandleFunc("GET /api/prom/api/v1/series", m.promSeries)
 	mux.HandleFunc("POST /api/prom/api/v1/series", m.promSeries)
 	mux.HandleFunc("GET /api/prom/api/v1/labels", m.promLabels)
@@ -146,6 +148,46 @@ func (m *Module) promQuery(isRange bool) http.HandlerFunc {
 		}
 		promOK(w, out)
 	}
+}
+
+// promExemplars is Prometheus' query_exemplars: the exemplars of the
+// query's series selectors between start and end (default: the last hour).
+func (m *Module) promExemplars(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	release, err := m.limiter.acquire(user(r).ID)
+	if err != nil {
+		promErr(w, 429, "too_many_requests", err)
+		return
+	}
+	defer release()
+	now := time.Now()
+	start, err1 := promTime(r.Form.Get("start"), now.Add(-time.Hour))
+	end, err2 := promTime(r.Form.Get("end"), now)
+	if err := errors.Join(err1, err2); err != nil || end.Before(start) {
+		promErr(w, 400, "bad_data", fmt.Errorf("invalid start or end"))
+		return
+	}
+	scope, err := query.ScopeFor(r, m.DB, false)
+	if err != nil {
+		promErr(w, 500, "internal", err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(m.Current().Budgets.TimeoutSeconds)*time.Second)
+	defer cancel()
+	list, err := m.Engine.Exemplars(ctx, r.Form.Get("query"), scope, start, end)
+	if err != nil {
+		promErr(w, 400, "bad_data", err)
+		return
+	}
+	out := []map[string]any{}
+	for _, s := range list {
+		ex := make([]map[string]any, len(s.Exemplars))
+		for i, e := range s.Exemplars {
+			ex[i] = map[string]any{"labels": e.Labels.Map(), "value": strconv.FormatFloat(e.V, 'f', -1, 64), "timestamp": float64(e.T) / 1000}
+		}
+		out = append(out, map[string]any{"seriesLabels": s.Labels.Map(), "exemplars": ex})
+	}
+	promOK(w, out)
 }
 
 func (m *Module) seriesFor(r *http.Request) ([]model.Labels, error) {

@@ -870,6 +870,8 @@ var catalog = []route{
 	{"POST", "/api/prom/api/v1/query", "Prometheus-compatible instant query (form)", "", "ObserveAny", "user", 200, "As the GET form."},
 	{"GET", "/api/prom/api/v1/query_range", "Prometheus-compatible range query", "", "ObserveAny", "user", 200, "start, end and step as Prometheus takes them."},
 	{"POST", "/api/prom/api/v1/query_range", "Prometheus-compatible range query (form)", "", "ObserveAny", "user", 200, "As the GET form."},
+	{"GET", "/api/prom/api/v1/query_exemplars", "Prometheus-compatible exemplar query", "", "ObserveAny", "user", 200, "query, start and end as Prometheus takes them: the exemplars of the query's series selectors, within the caller's environments."},
+	{"POST", "/api/prom/api/v1/query_exemplars", "Prometheus-compatible exemplar query (form)", "", "ObserveAny", "user", 200, "As the GET form."},
 	{"GET", "/api/prom/api/v1/series", "Prometheus-compatible series", "", "ObserveAny", "user", 200, "match[] selectors."},
 	{"POST", "/api/prom/api/v1/series", "Prometheus-compatible series (form)", "", "ObserveAny", "user", 200, "As the GET form."},
 	{"GET", "/api/prom/api/v1/labels", "Prometheus-compatible label names", "", "ObserveAny", "user", 200, "Label names of the caller's series."},

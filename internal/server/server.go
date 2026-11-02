@@ -1483,7 +1483,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
 	toAlert := func(e observability.Event) alerts.Event {
-		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details}
+		files := make([]alerts.Attachment, len(e.Attachments))
+		for i, f := range e.Attachments {
+			files[i] = alerts.Attachment{Name: f.Name, ContentType: f.ContentType, Data: f.Data, Detail: f.Detail}
+		}
+		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details, Attachments: files, Route: e.Route}
 	}
 	obsModule.Raise = func(ctx context.Context, e observability.Event) error { return alertModule.Raise(ctx, toAlert(e)) }
 	obsModule.Resolve = alertModule.Resolve
@@ -1505,6 +1509,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(obsModule.AgentConfigFor(ctx, env))
 	}
 	obsModule.PushAgentConfig = agentModule.PushTelemetryConfig
+	// Data sources marked "reach through agent" go out as the agent's
+	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
+	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
+	// Container scrape discovery reads the Server's live container list.
+	obsModule.Containers = containerModule.List
+	obsModule.ServerHost = func(ctx context.Context, environmentID string) string {
+		e, _, err := env.Get(ctx, environmentID)
+		if err != nil {
+			return ""
+		}
+		return observability.EndpointHost(e.Endpoint)
+	}
 	obsModule.Addons = func(ctx context.Context) []observability.AddonState {
 		engines, err := addonModule.Engines(ctx)
 		if err != nil {

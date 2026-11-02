@@ -63,7 +63,7 @@ A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query 
 - **Link**: a link to the dashboard (or panel), optionally locked to the current time range. Links are for signed-in people only.
 - **Snapshot**: stores the data the panels show now, not the queries, for anyone signed in who has the link, until it expires (at most 30 days). Your snapshots are listed there and under [Observe → Snapshots](OBSERVABILITY.md#snapshots).
 - **Export**: the dashboard as JSON.
-- **Scheduled Reports**: every hour, day or week, send a link to a fresh snapshot, with a CSV of chosen panels, through chosen Alerters. Reports run with their creator's access.
+- **Scheduled Reports**: every hour, day or week, send a link to a fresh snapshot, with a CSV of chosen panels (attached to emails, linked elsewhere), through chosen Alerters. Reports run with their creator's access.
 
 ## Grafana dashboards
 

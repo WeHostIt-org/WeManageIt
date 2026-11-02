@@ -30,6 +30,20 @@ type Event struct {
 	Key, Type, Level, Message string
 	EnvironmentID             string
 	Details                   map[string]string
+	// Attachments go with Notify: Alerters that carry files (email) attach
+	// them in place of the detail that links to each.
+	Attachments []Attachment
+	// Route names the Alerters that deliver the event (a report's
+	// recipients) instead of every matching one.
+	Route []string
+}
+
+// Attachment is a file sent with a notification (mirrors alerts.Attachment).
+type Attachment struct {
+	Name, ContentType string
+	Data              []byte
+	// Detail is the key of the detail that links to the same content.
+	Detail string
 }
 
 // Module is the observability backend.
@@ -49,6 +63,12 @@ type Module struct {
 	// AgentHTTP sends an HTTP request through an agent's server (data
 	// sources reached via an agent, agent-side scrapes).
 	AgentHTTP func(ctx context.Context, environmentID string, req *http.Request) (*http.Response, error)
+	// Containers lists a server's containers as its engine reports them
+	// (containers module), for scrape discovery from container labels.
+	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// ServerHost is the host name Core reaches a server's published ports
+	// on ("" when it has none, such as agent servers).
+	ServerHost func(ctx context.Context, environmentID string) string
 	// PluginSecret opens a plugin connection field for a linked data
 	// source (§7.5); nil until plugin API 6 provides it.
 	PluginSecret func(ctx context.Context, pluginID, connection, kind, field string) (string, error)

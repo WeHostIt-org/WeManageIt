@@ -85,11 +85,17 @@ const (
 	// ObservabilityRule is an Observe alert rule firing (key obs:<fingerprint>;
 	// details are label.<name>, annotation.<name>, rule_uid and value).
 	ObservabilityRule = "observability_rule"
-	Test              = "test"
+	// ObservabilityDatasource is a data source that failed three health
+	// checks in a row (warning), open until it is healthy again.
+	ObservabilityDatasource = "observability_datasource"
+	// ObservabilityReport is a scheduled dashboard report (info, one-time):
+	// a snapshot link, with panel CSVs attached to emails.
+	ObservabilityReport = "observability_report"
+	Test                = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -129,6 +135,10 @@ type Event struct {
 	// Tags are the tag IDs of the monitor an uptime alert is about, for
 	// allowlists and blocklists of monitor tags.
 	Tags []string
+	// Attachments are files sent with the notification by Alerters that
+	// carry attachments (email); others send the details' links instead.
+	// Only Notify stores them.
+	Attachments []Attachment
 }
 
 // Alert is a stored alert.
@@ -328,6 +338,9 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 			return nil, err
 		}
 	}
+	if _, err = tx.Exec(ctx, attachmentSchema); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -395,7 +408,9 @@ func (m *Module) signal() {
 // matches reports whether an Alerter's rules select an alert.
 func (a Alerter) matches(e Event) bool {
 	if len(e.Route) > 0 {
-		return a.Enabled && slices.Contains(e.Route, a.ID) && levels[e.Level] >= levels[a.MinLevel]
+		// A scheduled report goes to the Alerters it names whatever their
+		// minimum level: it is info, and choosing them was the point.
+		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport)
 	}
 	if !a.Enabled || (len(a.Types) > 0 && !slices.Contains(a.Types, e.Type)) || levels[e.Level] < levels[a.MinLevel] {
 		return false
@@ -568,6 +583,9 @@ func (m *Module) Notify(ctx context.Context, e Event) error {
 	at := m.now()
 	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at,details,route,tags) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12::uuid[],$13) RETURNING id`,
 		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at, details(e), list(e.Route), list(e.Tags)).Scan(&id); err != nil {
+		return err
+	}
+	if err = storeAttachments(ctx, tx, id, e.Attachments); err != nil {
 		return err
 	}
 	if err = m.queue(ctx, tx, id, e, "open"); err != nil {

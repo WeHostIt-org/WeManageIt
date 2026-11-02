@@ -7357,6 +7357,30 @@
     "Status": 200
   },
   {
+    "Name": "prometheusCompatibleExemplarQuery",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/query_exemplars",
+    "Title": "Prometheus-compatible exemplar query",
+    "Note": "query, start and end as Prometheus takes them: the exemplars of the query's series selectors, within the caller's environments.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleExemplarQueryForm",
+    "Method": "POST",
+    "Path": "/api/prom/api/v1/query_exemplars",
+    "Title": "Prometheus-compatible exemplar query (form)",
+    "Note": "As the GET form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "prometheusCompatibleSeries",
     "Method": "GET",
     "Path": "/api/prom/api/v1/series",
