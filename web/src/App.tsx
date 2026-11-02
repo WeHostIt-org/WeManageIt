@@ -35,6 +35,7 @@ import {
   Plus,
   ShieldCheck,
   ShieldAlert,
+  ShieldBan,
   Menu,
   X,
   Code2,
@@ -241,6 +242,7 @@ import Identity from "./modules/auth/Identity";
 import StepUp from "./modules/auth/StepUp";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Compliance from "./modules/compliance/Compliance";
+import Fail2banPage from "./modules/fail2ban/Fail2ban";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
@@ -1201,6 +1203,7 @@ export default function App() {
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
     ["Compliance", ShieldCheck],
+    ["Fail2ban", ShieldBan],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -1964,6 +1967,14 @@ export default function App() {
             {page === "Azure containers" && <AzureContainers user={user} />}
             {page === "Compliance" && (
               <Compliance role={user.role} userId={user.id} />
+            )}
+            {page === "Fail2ban" && (
+              <Fail2banPage
+                user={user}
+                onOpenServer={(id) =>
+                  openDetail({ kind: "server", environment: id, tab: "fail2ban" })
+                }
+              />
             )}
             {page === "Vulnerabilities" && (
               <Vulnerabilities

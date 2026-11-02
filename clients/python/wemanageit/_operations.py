@@ -2975,6 +2975,123 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/updates", {"id": id}), query, None)
 
+    def read_server_s_fail_2ban(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's Fail2ban.
+
+        Jails, banned addresses (at most 10,000; more is set beyond), bans per hour over 7 days and the latest Ban and Unban requests, as last read through the agent (every 5 minutes while host management is on). state is unknown before the first read, then ok, not_installed, not_running, unavailable or error.
+
+        ``GET /api/environments/{id}/fail2ban`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/fail2ban", {"id": id}), query, None)
+
+    def list_server_s_fail_2ban_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Server's Fail2ban history.
+
+        Newest first: bans and expiries Fail2ban made, and bans and unbans made from WeManageIt (source wemanageit, with who). limit (default 200, at most 1,000), before (an event id) pages; q filters to one address or jail. Kept 30 days by default.
+
+        ``GET /api/environments/{id}/fail2ban/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/fail2ban/events", {"id": id}), query, None)
+
+    def read_server_s_fail_2ban_now(self, id: str) -> Any:
+        """Read a Server's Fail2ban now.
+
+        Runs read-only fail2ban-client commands through the agent and keeps the result. Needs host management on and the agent's -host-root, or Fail2ban in a container.
+
+        ``POST /api/environments/{id}/fail2ban/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fail2ban/refresh", {"id": id}), None, None)
+
+    def ban_address_with_fail_2ban(self, id: str, body: Any) -> Any:
+        """Ban an address with Fail2ban.
+
+        Bans one IPv4 or IPv6 address in jail, as a request that runs in the background and records each step (see Fail2ban requests). Addresses on the Never Ban list, WeManageIt's own and the caller's are refused. Waits for an approval when the Fail2ban approval policy asks (state approval). Audited.
+
+        ``POST /api/environments/{id}/fail2ban/ban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fail2ban/ban", {"id": id}), None, body)
+
+    def unban_address_with_fail_2ban(self, id: str, body: Any) -> Any:
+        """Unban an address with Fail2ban.
+
+        Lifts the address's ban in jail, or in every jail of the Server without one, as a request that runs in the background. Waits for an approval when the policy asks. Audited.
+
+        ``POST /api/environments/{id}/fail2ban/unban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fail2ban/unban", {"id": id}), None, body)
+
+    def read_fleet_s_fail_2ban(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the fleet's Fail2ban.
+
+        Servers whose Fail2ban was read (only those the caller may read), with banned addresses, bans in 24 hours, the busiest jail's bans in 15 minutes and whether that is a spike, and bans per hour over 7 days.
+
+        ``GET /api/fail2ban`` · requires any role.
+        """
+        return self.call("GET", "/api/fail2ban", query, None)
+
+    def list_addresses_fail_2ban_bans_across_fleet(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List addresses Fail2ban bans across the fleet.
+
+        Each address with the Servers and jails banning it, most widely banned first, at most 1,000. q narrows to an address or range.
+
+        ``GET /api/fail2ban/addresses`` · requires any role.
+        """
+        return self.call("GET", "/api/fail2ban/addresses", query, None)
+
+    def list_fail_2ban_ban_and_unban_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Fail2ban Ban and Unban requests.
+
+        Newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.
+
+        ``GET /api/fail2ban/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/fail2ban/requests", query, None)
+
+    def ban_address_on_several_servers(self, body: Any) -> Any:
+        """Ban an address on several Servers.
+
+        Ban Everywhere: bans the address in jail on each of servers that has it and the caller may run things on. Several Servers need a recent sign-in unless the settings turn that off. Same protection, approvals and audit as on one Server.
+
+        ``POST /api/fail2ban/ban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/fail2ban/ban", None, body)
+
+    def unban_address_on_several_servers(self, body: Any) -> Any:
+        """Unban an address on several Servers.
+
+        Unban Everywhere: lifts the address's bans on servers, or on every Server banning it without servers, optionally in one jail.
+
+        ``POST /api/fail2ban/unban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/fail2ban/unban", None, body)
+
+    def read_fail_2ban_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Fail2ban settings.
+
+        History and count retention, ban spike thresholds, the Never Ban list and the approval policy.
+
+        ``GET /api/fail2ban/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/fail2ban/settings", query, None)
+
+    def save_fail_2ban_settings(self, body: Any) -> Any:
+        """Save the Fail2ban settings.
+
+        Current version required. Audited.
+
+        ``PUT /api/fail2ban/settings`` · requires administrator.
+        Body schema: ``Fail2banSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/fail2ban/settings", None, body)
+
     def list_package_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List package update plans.
 

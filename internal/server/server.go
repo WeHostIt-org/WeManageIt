@@ -38,6 +38,7 @@ import (
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -1278,6 +1279,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Proposals from responders wait in approvals and run as the approver.
 	incidentModule.OpenApproval, incidentModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	approvalModule.RegisterKind("incident", approvals.Kind{Resolved: incidentModule.ApprovalResolved})
+	// Fail2ban: jails and bans read through agents, bans and unbans as
+	// audited requests behind Approvals when its policy asks, spike alerts.
+	fail2banModule, err := fail2ban.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	fail2banModule.Status, fail2banModule.Act = agentModule.Fail2banStatus, agentModule.Fail2banAction
+	fail2banModule.OpenApproval, fail2banModule.Raise, fail2banModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
+	fail2banModule.CanRead, fail2banModule.CanExecute, fail2banModule.StepUp = a.CanRead, a.CanExecute, a.Recent
+	fail2banModule.PublicURL = actionModule.PublicURL
+	approvalModule.RegisterKind(fail2ban.ApprovalKind, approvals.Kind{Resolved: fail2banModule.ApprovalResolved})
+	fail2banModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go fail2banModule.Run(ctx); return nil })
 	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
 		prepare := actionModule.PrepareScheduled
 		if kind == "flow" {
