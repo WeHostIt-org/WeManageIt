@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 
 type Mail = {
   host: string;
@@ -18,16 +19,26 @@ type Mail = {
 // as password reset links. Resets also need the public address.
 export function MailServer() {
   const [mail, setMail] = useState<Mail | null>(null),
+    [saved, setSaved] = useState<Mail | null>(null),
     [password, setPassword] = useState(""),
     [to, setTo] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  function show(m: Mail) {
+    setMail(m);
+    setSaved(m);
+  }
+  const load = () => api<Mail>("/authentication/mail").then(show);
   useEffect(() => {
-    void api<Mail>("/authentication/mail")
-      .then(setMail)
-      .catch((e) => setError(message(e)));
+    load().catch((e) => setError(message(e)));
   }, []);
+  const live = useSettingsCard(
+    "mail",
+    ["api:/authentication/mail"],
+    load,
+    password !== "" || JSON.stringify(mail) !== JSON.stringify(saved),
+  );
   async function act(fn: () => Promise<void>, done: string) {
     setBusy(true);
     try {
@@ -46,7 +57,7 @@ export function MailServer() {
     e.preventDefault();
     if (!mail) return;
     void act(async () => {
-      setMail(
+      show(
         await api<Mail>("/authentication/mail", "PUT", {
           ...mail,
           password,
@@ -67,6 +78,7 @@ export function MailServer() {
         public address is set under Authentication, and they have an email
         address.
       </p>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={save}>

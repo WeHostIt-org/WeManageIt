@@ -1,6 +1,6 @@
 // Generates src/generated/search-static.json, the command palette's static
 // index (docs/design/search.md §8.4): every page with its area and
-// keywords, the Settings sections, and the H1–H3 headings of docs/*.md
+// keywords, the Settings categories and cards, and the H1–H3 headings of docs/*.md
 // with the anchors the in-app Wiki gives them, so a doc hit opens
 // #wiki/<page>/<heading>. `npm run build` runs it first.
 //
@@ -27,7 +27,11 @@ const pages = [...Object.entries(registry.pageAreas), ["Settings", "Settings"]]
     keywords: registry.pageKeywords[page] ?? [],
     admin: admin.has(page),
   }));
-const settings = registry.settingsSections;
+// Settings categories and cards come from their own registry.
+const catalog = await import(
+  pathToFileURL(path.join(web, "src", "lib", "settings-catalog.ts")).href
+);
+const settings = catalog.paletteSettings();
 
 // The Wiki's own choice of documents (src/modules/wiki/catalog.ts): every
 // docs/*.md but the maintainers' trackers, and the README as Introduction.

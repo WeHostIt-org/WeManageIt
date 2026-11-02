@@ -2,6 +2,11 @@
 // Overview's "Continue working" list. Storage may be unavailable; then the
 // list is simply empty.
 import { areaTitle, pageAreas, pageTitle, type Page } from "./workspaces";
+import {
+  isSettingsHash,
+  parseSettingsHash,
+  settingsCategories,
+} from "./settings-catalog";
 
 export type Visit = {
   // hash is the location to return to, without the leading "#".
@@ -31,6 +36,12 @@ export function recentVisits(user: string): Visit[] {
 function retitle(v: Visit): Visit {
   if (v.hash === "Settings")
     return { ...v, title: pageTitle("Settings"), kind: "Settings" };
+  // A Settings category: settings/<category>.
+  if (isSettingsHash("#" + v.hash)) {
+    const slug = parseSettingsHash("#" + v.hash).category;
+    const c = settingsCategories.find((x) => x.slug === slug);
+    return c ? { ...v, title: c.title, kind: "Settings" } : v;
+  }
   if (!Object.hasOwn(pageAreas, v.hash)) return v;
   const page = v.hash as Exclude<Page, "Settings">;
   return { ...v, title: pageTitle(page), kind: areaTitle(pageAreas[page]) };

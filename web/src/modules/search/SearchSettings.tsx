@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { api, message } from "../../lib/api";
 import type { SearchStatus } from "../../lib/search";
 import { Badge, ErrorBox } from "../../components/ui";
+import { useSettingsCard } from "../settings/shell";
 
 const when = (t: string | null) => (t ? new Date(t).toLocaleString() : "Never");
 
@@ -24,12 +25,21 @@ export function SearchSettings() {
       setError(message(e));
     }
   }
-  useEffect(() => {
-    void load();
-    void api<{ auditQueryText: boolean }>("/search/settings")
+  const loadAudit = () =>
+    api<{ auditQueryText: boolean }>("/search/settings")
       .then((v) => setAudit(v.auditQueryText))
       .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+    void loadAudit();
   }, []);
+  // Another administrator's rebuild or audit choice shows here too.
+  useSettingsCard(
+    "search",
+    ["api:/search/rebuild", "api:/search/settings"],
+    () => Promise.all([load(), loadAudit()]),
+    false,
+  );
   // While a rebuild runs, its progress is read again every few seconds.
   useEffect(() => {
     if (!s?.rebuilding) return;

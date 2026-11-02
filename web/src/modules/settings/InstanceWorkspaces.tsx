@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Boxes } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { Status } from "../../components/workspace";
 
 type Member = { userId: string; username?: string; role: string };
@@ -64,10 +65,17 @@ export function InstanceWorkspaces() {
     setInst(v);
     setDefaults(v.defaults);
   }
+  const load = () => api<Instance>("/instance/workspaces").then(show);
+  const live = useSettingsCard(
+    "workspaces",
+    ["api:/instance/workspace*", "api:/workspaces"],
+    load,
+    !!inst &&
+      !!defaults &&
+      JSON.stringify(defaults) !== JSON.stringify(inst.defaults),
+  );
   useEffect(() => {
-    void api<Instance>("/instance/workspaces")
-      .then(show)
-      .catch((e) => setError(message(e)));
+    load().catch((e) => setError(message(e)));
     void api<User[]>("/users")
       .then((list) => setPeople(list.filter((u) => u.role !== "admin")))
       .catch(() => {});
@@ -127,6 +135,7 @@ export function InstanceWorkspaces() {
         <Boxes size={20} />
         Workspaces Across the Instance
       </h3>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <p className="muted">
         Every automation workspace&apos;s settings in one place. Super
         administrators change them for many workspaces at once and choose what

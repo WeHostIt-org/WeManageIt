@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Activity } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { Facts, Status, Ago } from "../../components/workspace";
 
 type Settings = {
@@ -32,11 +33,16 @@ export function Metrics() {
     setNetworks(v.networks.join("\n"));
     setLoopback(v.loopback);
   }
+  const reload = () => api<Settings>("/metrics/settings").then(load);
   useEffect(() => {
-    void api<Settings>("/metrics/settings")
-      .then(load)
-      .catch((e) => setError(message(e)));
+    reload().catch((e) => setError(message(e)));
   }, []);
+  const live = useSettingsCard(
+    "metrics",
+    ["api:/metrics"],
+    reload,
+    !!s && (networks !== s.networks.join("\n") || loopback !== s.loopback),
+  );
   async function act(fn: () => Promise<Settings>, done: string) {
     setBusy(true);
     setError("");
@@ -96,6 +102,7 @@ export function Metrics() {
           <Status tone="neutral">Off: /metrics answers 404</Status>
         )}
       </p>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">

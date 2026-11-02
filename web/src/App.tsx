@@ -158,6 +158,8 @@ import SwarmPage from "./modules/swarm/Swarm";
 import Stacks from "./modules/stacks/Stacks";
 import { SharedValues } from "./modules/stacks/StackConfiguration";
 import Settings from "./modules/settings/Settings";
+import { leave } from "./lib/leave-guard";
+import { leavesSettings, settingsHash } from "./lib/settings-catalog";
 import Audit from "./modules/settings/Audit";
 import {
   UpgradeProgress,
@@ -377,7 +379,11 @@ export default function App() {
     // The search page's query and time range, from #Search?q=….
     [searchRoute, setSearchRoute] = useState(() =>
       parseSearchHash(location.hash),
-    );
+    ),
+    // Settings' link, #settings/<category>?card=…, which it reads itself.
+    [settingsLink, setSettingsLink] = useState(() => location.hash);
+  // The hash on screen, so leaving Settings can be undone when it asks.
+  const shownHash = useRef(location.hash);
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
   // retryNow ends the wait before the next start-up attempt.
   const retryNow = useRef<() => void>(() => {});
@@ -396,6 +402,23 @@ export default function App() {
   }, [user]);
   useEffect(() => {
     const navigate = () => {
+      // Back, Forward or a link away from a Settings category with unsaved
+      // changes asks first; staying puts the address back.
+      const next = location.hash,
+        back = shownHash.current;
+      if (pageRef.current === "Settings" && leavesSettings(back, next))
+        return leave(
+          () => {
+            shownHash.current = next;
+            apply();
+          },
+          () => history.pushState(null, "", back),
+        );
+      shownHash.current = next;
+      apply();
+    };
+    const apply = () => {
+      setSettingsLink(location.hash);
       const w = wikiFromLocation();
       setWiki(w);
       setMobile(false);
@@ -673,11 +696,12 @@ export default function App() {
       });
   }, [user?.id, detail, environments.length, stacks.length]);
   useEffect(() => {
-    if (user && page !== "Overview" && !detail)
+    // Settings records its categories itself.
+    if (user && page !== "Overview" && page !== "Settings" && !detail)
       recordVisit(user.id, {
         hash: page,
         title: pageTitle(page),
-        kind: page === "Settings" ? "Settings" : areaTitle(pageAreas[page]),
+        kind: areaTitle(pageAreas[page]),
       });
   }, [user?.id, page, detail]);
   // People who chose it start on their dashboard after signing in.
@@ -689,9 +713,48 @@ export default function App() {
       })
       .catch(() => undefined);
   }, [user?.id]);
+  // guarded runs a navigation away from Settings once its unsaved changes
+  // are discarded (Settings asks); elsewhere it runs at once.
+  function guarded(fn: () => void) {
+    if (pageRef.current === "Settings") leave(fn);
+    else fn();
+  }
+  // openSettings opens a Settings category, and a card in it, or the
+  // person's default category. Within the same category it only moves to
+  // the card, so it asks nothing.
+  function openSettings(category = "", card?: string) {
+    const hash = category ? settingsHash(category, card) : pageHash("Settings");
+    const show = () => {
+      setWiki(null);
+      setDetail(null);
+      setPage("Settings");
+      setMobile(false);
+      if (location.hash !== hash) history.pushState(null, "", hash);
+      shownHash.current = hash;
+      setSettingsLink(hash);
+    };
+    if (
+      pageRef.current === "Settings" &&
+      leavesSettings(shownHash.current, hash)
+    )
+      leave(show);
+    else show();
+  }
+  // settingsNavigate is Settings moving between its own categories, once
+  // it has asked about unsaved changes; replace corrects the address
+  // without a history entry.
+  function settingsNavigate(hash: string, replace = false) {
+    if (replace) history.replaceState(null, "", hash);
+    else if (location.hash !== hash) history.pushState(null, "", hash);
+    shownHash.current = hash;
+    setSettingsLink(hash);
+  }
   // openDetail opens a resource's page over its list, remembering where the
   // list was scrolled.
   function openDetail(d: Detail) {
+    guarded(() => openDetailNow(d));
+  }
+  function openDetailNow(d: Detail) {
     setWiki(null);
     if (!detail) scrolls.current[page] = window.scrollY;
     const hash = detailHash(d);
@@ -715,6 +778,9 @@ export default function App() {
   }
   // openPlugin opens an installed plugin's page under Integrations.
   function openPlugin(id: string, tab = "") {
+    guarded(() => openPluginNow(id, tab));
+  }
+  function openPluginNow(id: string, tab: string) {
     setWiki(null);
     setDetail(null);
     setPage("Plugin");
@@ -726,18 +792,20 @@ export default function App() {
     window.scrollTo(0, 0);
   }
   function go(p: Page) {
+    if (p === "Settings") return openSettings();
+    guarded(() => goNow(p));
+  }
+  function goNow(p: Exclude<Page, "Settings">) {
     setWiki(null);
     setDetail(null);
     setPage(p);
     // #Search alone is an empty search; openSearch carries a query.
     if (p === "Search") setSearchRoute({ q: "", from: "", to: "" });
-    if (p !== "Settings") {
-      setArea(pageAreas[p]);
-      lastPages.current[pageAreas[p]] = p;
-    }
+    setArea(pageAreas[p]);
+    lastPages.current[pageAreas[p]] = p;
     const hash = pageHash(p);
-    if (location.hash.split("?")[0] !== hash)
-      history.pushState(null, "", hash);
+    if (location.hash.split("?")[0] !== hash) history.pushState(null, "", hash);
+    shownHash.current = location.hash;
     setMobile(false);
   }
   // closeWiki returns to the page the Wiki was opened over.
@@ -795,6 +863,9 @@ export default function App() {
   }
   // openSearch opens the search page on a query.
   function openSearch(q: string) {
+    guarded(() => openSearchNow(q));
+  }
+  function openSearchNow(q: string) {
     const route = { q, from: "", to: "" };
     setSearchRoute(route);
     setWiki(null);
@@ -892,24 +963,9 @@ export default function App() {
   function open(d: Destination) {
     switch (d.kind) {
       case "page":
-        go(d.page as Page);
-        if (d.section) {
-          // A Settings section: bring its heading into view and focus.
-          const section = d.section;
-          setTimeout(() => {
-            const h = [
-              ...document.querySelectorAll<HTMLElement>("main h3"),
-            ].find(
-              (x) =>
-                x.textContent?.trim().toLowerCase() === section.toLowerCase(),
-            );
-            if (!h) return;
-            h.tabIndex = -1;
-            h.scrollIntoView({ block: "start" });
-            h.focus({ preventScroll: true });
-          }, 300);
-        }
-        return;
+        // A Settings entry opens its category, and its card there.
+        if (d.page === "Settings") return openSettings(d.category, d.section);
+        return go(d.page as Page);
       case "hit":
         return openHit(d.hit);
       case "doc":
@@ -1468,15 +1524,7 @@ export default function App() {
             onOpen={open}
           />
           {admin && (
-            <UpdateNotice
-              onOpen={() => {
-                go("Settings");
-                setTimeout(
-                  () => document.getElementById("versions")?.scrollIntoView(),
-                  300,
-                );
-              }}
-            />
+            <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
           )}
           <AccountActions
             user={user}
@@ -1487,7 +1535,7 @@ export default function App() {
                 : undefined
             }
             onSecurity={() => go("Security")}
-            onReading={() => go("Settings")}
+            onReading={() => openSettings("account", "reading")}
             onAlerts={() => go("Alerts")}
             onLogout={logout}
             wikiOpen={!!wiki}
@@ -1609,7 +1657,14 @@ export default function App() {
               />
             )}
             {page === "Settings" && (
-              <Settings settings={settings} onSaved={setSettings} user={user} />
+              <Settings
+                settings={settings}
+                onSaved={setSettings}
+                user={user}
+                link={settingsLink}
+                onNavigate={settingsNavigate}
+                onOpenPage={(hash) => openLink(hash)}
+              />
             )}
             {page === "Executions" && admin && (
               <Executions
@@ -1905,14 +1960,20 @@ export default function App() {
             )}
             {page === "Status pages" && <StatusPages role={user.role} />}
             {page === "Status page incidents" && <Incidents role={user.role} />}
-            {page === "Incidents overview" && <IncidentsOverview role={user.role} />}
+            {page === "Incidents overview" && (
+              <IncidentsOverview role={user.role} />
+            )}
             {page === "Incidents" && <IncidentsRoute role={user.role} />}
             {page === "On-call" && <OnCall role={user.role} />}
-            {page === "Escalation policies" && <EscalationPolicies role={user.role} />}
+            {page === "Escalation policies" && (
+              <EscalationPolicies role={user.role} />
+            )}
             {page === "My on-call" && <MyOnCall />}
             {page === "Incident reports" && <IncidentReports />}
             {page === "Incident rules" && admin && <IncidentRules />}
-            {page === "Inbound integrations" && admin && <IncidentIntegrations />}
+            {page === "Inbound integrations" && admin && (
+              <IncidentIntegrations />
+            )}
             {page === "Incident settings" && admin && <IncidentSettings />}
             {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
             {page === "Vantage points" && <VantagePoints role={user.role} />}

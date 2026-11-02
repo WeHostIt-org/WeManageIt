@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Waypoints, Plus, X } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { Ago, Facts, Status } from "../../components/workspace";
 
 type Stats = {
@@ -49,11 +50,23 @@ export function OpenTelemetry() {
       v.headers.map((h) => ({ name: h.name, value: "", stored: h.hasValue })),
     );
   }
+  const load = () => api<Settings>("/opentelemetry").then(show);
   useEffect(() => {
-    void api<Settings>("/opentelemetry")
-      .then(show)
-      .catch((e) => setError(message(e)));
+    load().catch((e) => setError(message(e)));
   }, []);
+  const live = useSettingsCard(
+    "opentelemetry",
+    ["api:/opentelemetry"],
+    load,
+    !!s &&
+      (endpoint !== s.endpoint ||
+        service !== s.serviceName ||
+        ratio !== Math.round(s.sampleRatio * 100) ||
+        traces !== s.traces ||
+        logs !== s.logs ||
+        headers.length !== s.headers.length ||
+        headers.some((h, i) => h.value !== "" || h.name !== s.headers[i].name)),
+  );
   if (!s)
     return (
       <section className="panel" aria-label="OpenTelemetry">
@@ -123,6 +136,7 @@ export function OpenTelemetry() {
           <Status tone="good">Exporting to {s.endpoint}</Status>
         )}
       </p>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">

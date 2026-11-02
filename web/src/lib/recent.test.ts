@@ -42,3 +42,14 @@ test("resource visits keep their stored names", () => {
   assert.equal(v.title, "my-stack");
   assert.equal(v.context, "prod");
 });
+
+test("a Settings category visit shows the category's current title", () => {
+  stored([
+    { hash: "settings/platform", title: "Platform", kind: "Settings", at: 2 },
+    { hash: "Settings", title: "settings", kind: "Settings", at: 1 },
+  ]);
+  const [a, b] = recentVisits("u1");
+  assert.equal(a.title, "Updates & Platform");
+  assert.equal(a.kind, "Settings");
+  assert.equal(b.title, "Settings");
+});

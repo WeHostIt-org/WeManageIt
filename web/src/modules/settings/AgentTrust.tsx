@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
+import { useSettingsCard } from "./shell";
 
 type Mode = "" | "pinned" | "both" | "public";
 type TrustOverview = {
@@ -52,11 +53,12 @@ export function AgentTrust() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
+  const load = () => api<TrustOverview>("/agents/trust").then(setO);
   useEffect(() => {
-    void api<TrustOverview>("/agents/trust")
-      .then(setO)
-      .catch((e) => setError(message(e)));
+    load().catch((e) => setError(message(e)));
   }, []);
+  // Choices apply at once, so there is never unsaved input to keep.
+  useSettingsCard("agent-trust", ["api:/agents/trust"], load, false);
   async function set(mode: Mode, done: string) {
     setBusy(true);
     setError("");
