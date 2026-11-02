@@ -97,7 +97,7 @@ func TestAddons(t *testing.T) {
 	call(operator, "GET", "/api/addons", nil, 403)
 	var list addons.List
 	json.Unmarshal(call(admin, "GET", "/api/addons", nil, 200), &list)
-	if list.Version < 1 || len(list.Addons) != 12 {
+	if list.Version < 1 || len(list.Addons) != 13 {
 		t.Fatalf("catalog %d %d", list.Version, len(list.Addons))
 	}
 	// Core's use of Valkey: off until an administrator turns it on, and

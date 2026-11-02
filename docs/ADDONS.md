@@ -26,6 +26,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: the trace store under **Observe → Telemetry Storage** (experimental; Jaeger is the stable choice); Core's own traces through OpenTelemetry export |
 | [Jaeger](https://www.jaegertracing.io/) | Trace storage (Jaeger v2 with local Badger storage) beyond what Postgres keeps comfortably | 0.5 vCPU, 200–600 MB | **Today**: the stable trace store under **Observe → Telemetry Storage**, and a Jaeger data source |
 | [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind, and personal on-call contact methods whose pages carry an Acknowledge button ([Incidents and on-call](INCIDENTS.md#paging)) |
+| [Apprise API](https://appriseit.com/) | One gateway to over 100 notification services (Matrix, Signal, Teams, Gotify, Pushover, email and more) | 0.1 vCPU, 100–200 MB | **Today**: the Apprise Alerter kind, and personal Apprise contact methods for on-call pages ([Apprise](#apprise)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
 | [PgBouncer](https://www.pgbouncer.org/) | Postgres connection pooling for HA and many workers | 0.1 vCPU, 10–50 MB | **Today**: in **session** mode, by pointing `DATABASE_URL` at it |
 | [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
@@ -42,6 +43,16 @@ Each card shows its integration state honestly:
 - **Not used by Core**: install it only for your own use.
 
 An add-on's page lists the Core features that use it under **Used By**, each marked **Today** or **Planned**. Under **Connect It** are the steps and addresses that point Core at an installation. For Garage that is the S3 endpoint, region and path-style addressing. For the VictoriaMetrics, VictoriaLogs, Jaeger and VictoriaTraces stores it is choosing the installation under **Observe → Telemetry Storage**; VictoriaLogs and VictoriaTraces also give the endpoint for **Settings → OpenTelemetry**.
+
+### Apprise
+
+The Apprise add-on runs [Apprise API](https://github.com/caronc/apprise-api) 2.0.2 with authentication turned on. Its user is `wmi`, with a generated admin password you can read in the stack definition. Health checks sign in with it as well. Saved configurations stay in the `config` volume, attachments are off and Apprise does not follow redirects.
+
+1. Open `http://<server>:8000/cfg/alerts`, sign in, and save your Apprise URLs under the key `alerts`. Tag them (`devops`, `oncall`) if different people or rules should reach different services.
+2. In **Alerts → Alerters → New → Apprise**, enter the address `http://wmi:<password>@<server>:8000/notify/alerts`. Add a tag if you want to send to some of the saved URLs only.
+3. People add their own Apprise contact method under **Incidents → My On-Call**, with the same kind of address (their own key, or a tag) or `/notify` with their own Apprise URLs. Contact methods refuse private addresses, so an administrator adds the server to the private hosts in **Incidents → Settings**.
+
+You don't need the add-on to use Apprise. The Alerter and contact methods accept any Apprise API server's address, and the same address rules apply. See [Alerts](ALERTS.md#destinations) and [Incidents and on-call](INCIDENTS.md#paging).
 
 ## Installing
 

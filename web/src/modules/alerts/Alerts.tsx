@@ -55,6 +55,7 @@ type Destination = {
   secret: string;
   headers: Record<string, string> | null;
   targets: string;
+  tag?: string;
   host: string;
   port: number;
   security: string;
@@ -891,18 +892,31 @@ function AlerterEditor({
           </div>
         )}
         {a.kind === "apprise" && (
-          <Field
-            label="Apprise URLs"
-            hint={
-              kept("targets") ??
-              "Optional, for the stateless /notify endpoint: services separated by spaces or commas."
-            }
-          >
-            <input
-              value={d.targets}
-              onChange={(e) => set({ targets: e.target.value })}
-            />
-          </Field>
+          <div className="form-grid">
+            <Field
+              label="Apprise URLs"
+              hint={
+                kept("targets") ??
+                "For the stateless /notify endpoint: services such as matrix://… or signal://…, separated by spaces or commas."
+              }
+            >
+              <input
+                autoComplete="off"
+                value={d.targets}
+                onChange={(e) => set({ targets: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Tag"
+              hint="Optional, with /notify/<key>: send to the saved URLs with this tag. Commas mean any, spaces all."
+            >
+              <input
+                value={d.tag ?? ""}
+                maxLength={200}
+                onChange={(e) => set({ tag: e.target.value })}
+              />
+            </Field>
+          </div>
         )}
         {a.kind === "webhook" && (
           <div className="form-grid">

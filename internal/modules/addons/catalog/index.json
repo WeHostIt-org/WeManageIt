@@ -6,6 +6,7 @@
     "victoriatraces",
     "jaeger",
     "ntfy",
+    "apprise",
     "garage",
     "pgbouncer",
     "guacd",

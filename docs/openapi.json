@@ -4179,6 +4179,9 @@
               "security": {
                 "type": "string"
               },
+              "tag": {
+                "type": "string"
+              },
               "targets": {
                 "type": "string"
               },
@@ -4491,6 +4494,9 @@
                 "type": "string"
               },
               "security": {
+                "type": "string"
+              },
+              "tag": {
                 "type": "string"
               },
               "targets": {
@@ -57703,6 +57709,9 @@
               "security": {
                 "type": "string"
               },
+              "tag": {
+                "type": "string"
+              },
               "targets": {
                 "type": "string"
               },
@@ -100241,7 +100250,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
+        "description": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/\u003ckey\u003e address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
         "operationId": "post_api_alerters",
         "parameters": [
           {
@@ -207132,7 +207141,7 @@
         "x-access": "session"
       },
       "post": {
-        "description": "kind email (fields.address) or sms (fields.number, +international), sent through the paging provider that applies; or ntfy, gotify, pushover, slack, discord, teams, telegram, matrix or webhook with that kind's fields. Addresses that resolve to private or metadata addresses are refused unless an administrator allowed the host. At most 10.",
+        "description": "kind email (fields.address) or sms (fields.number, +international), sent through the paging provider that applies; or ntfy, gotify, pushover, slack, discord, teams, telegram, matrix, apprise or webhook with that kind's fields. apprise takes fields.url (an Apprise API /notify/\u003ckey\u003e address, or /notify with fields.targets, the person's Apprise URLs) and optionally fields.tag. Addresses that resolve to private or metadata addresses are refused unless an administrator allowed the host, and so are Apprise URLs whose hosts do. Fields are write-only and redacted in the audit trail. At most 10.",
         "operationId": "post_api_me_contact_methods",
         "parameters": [
           {

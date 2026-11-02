@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/templates"
 )
@@ -15,7 +17,7 @@ func TestCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "ntfy", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey"}
+	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey"}
 	got := []string{}
 	for _, a := range c.Addons {
 		got = append(got, a.ID)
@@ -205,5 +207,68 @@ func TestStatus(t *testing.T) {
 	}
 	if overall(nil) != "not-installed" || overall([]Installation{{Status: "running"}, {Status: "unhealthy"}}) != "unhealthy" || overall([]Installation{{Status: "running"}, {Status: "installed"}}) != "installed" {
 		t.Error("overall status")
+	}
+}
+
+// Apprise API runs with authentication, keeps its saved configurations in
+// a volume and checks its health with the generated admin password.
+func TestApprise(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, ok := find(c, "apprise")
+	if !ok {
+		t.Fatal("no apprise add-on")
+	}
+	if a.Category != "notifications" || a.Integration.State != "available" || len(a.Integration.UsedBy) != 2 {
+		t.Fatalf("apprise %s %s %v", a.Category, a.Integration.State, a.Integration.UsedBy)
+	}
+	if !slices.Equal(a.Generated, []string{"ADMIN_PASSWORD", "SECRET_KEY"}) {
+		t.Fatalf("generated %v", a.Generated)
+	}
+	values, err := a.values(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range a.Parameters {
+		if values[p.Name] == "" {
+			values[p.Name] = p.Default
+		}
+	}
+	out, err := templates.Render(a.Definition, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]struct {
+			Environment map[string]any `yaml:"environment"`
+			Ports       []string       `yaml:"ports"`
+			Volumes     []string       `yaml:"volumes"`
+			Healthcheck struct {
+				Test []string `yaml:"test"`
+			} `yaml:"healthcheck"`
+		} `yaml:"services"`
+		Volumes map[string]any `yaml:"volumes"`
+	}
+	if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	s := doc.Services["apprise"]
+	if s.Environment["APPRISE_AUTH_REQUIRED"] != "yes" || s.Environment["APPRISE_PASSWORD"] != values["ADMIN_PASSWORD"] || s.Environment["STRICT_MODE"] != "yes" {
+		t.Errorf("environment %v", s.Environment)
+	}
+	if !slices.Equal(s.Ports, []string{"127.0.0.1:8000:8000"}) || !slices.Equal(s.Volumes, []string{"config:/config"}) || doc.Volumes == nil {
+		t.Errorf("ports %v volumes %v", s.Ports, s.Volumes)
+	}
+	health := strings.Join(s.Healthcheck.Test, " ")
+	if !strings.Contains(health, "wmi:"+values["ADMIN_PASSWORD"]) || !strings.HasSuffix(health, "http://127.0.0.1:8000/status") {
+		t.Errorf("health check %q", health)
+	}
+	// The password never shows in what the catalog displays.
+	for _, line := range append([]string{a.Note}, a.Connect...) {
+		if strings.Contains(a.display(line), values["ADMIN_PASSWORD"]) {
+			t.Errorf("%q shows the password", line)
+		}
 	}
 }

@@ -22,7 +22,9 @@ import (
 //	1: write-only fields declared per operation; webhook and Apprise
 //	   addresses, header values, connection strings, SNMP keys and
 //	   integration keys by name.
-const RedactionVersion = 1
+//	2: every field of a contact method (Apprise and webhook addresses,
+//	   Apprise URLs, tokens, email addresses and numbers).
+const RedactionVersion = 2
 
 // Reredact applies the current redaction rules to stored entries, once
 // per RedactionVersion.

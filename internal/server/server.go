@@ -1261,6 +1261,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	incidentModule.Alerts = alertModule
 	incidentModule.Base = actionModule.PublicURL
+	alertModule.Base = actionModule.PublicURL
 	incidentModule.HasRight = a.HasRight
 	incidentModule.CanRead = a.CanRead
 	incidentModule.SendMail = a.SendInstanceMail

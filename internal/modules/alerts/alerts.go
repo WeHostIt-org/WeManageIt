@@ -176,19 +176,21 @@ type Ref struct {
 // write-only: the API returns them empty, listed in Configured, and an empty
 // value on update keeps the saved one.
 type Destination struct {
-	URL      string            `json:"url"`
-	Token    string            `json:"token"`
-	ChatID   string            `json:"chatId"`
-	Secret   string            `json:"secret"`
-	Headers  map[string]string `json:"headers"`
-	Targets  string            `json:"targets"`
-	Host     string            `json:"host"`
-	Port     int               `json:"port"`
-	Security string            `json:"security"`
-	Username string            `json:"username"`
-	Password string            `json:"password"`
-	From     string            `json:"from"`
-	To       []string          `json:"to"`
+	URL     string            `json:"url"`
+	Token   string            `json:"token"`
+	ChatID  string            `json:"chatId"`
+	Secret  string            `json:"secret"`
+	Headers map[string]string `json:"headers"`
+	Targets string            `json:"targets"`
+	// Tag selects the URLs of an Apprise configuration that have it.
+	Tag      string   `json:"tag,omitempty"`
+	Host     string   `json:"host"`
+	Port     int      `json:"port"`
+	Security string   `json:"security"`
+	Username string   `json:"username"`
+	Password string   `json:"password"`
+	From     string   `json:"from"`
+	To       []string `json:"to"`
 	// Fields hold a registered kind's settings by key; its secret fields
 	// are write-only like the others.
 	Fields map[string]string `json:"fields,omitempty"`
@@ -223,6 +225,9 @@ type Module struct {
 	Now    func() time.Time
 	// Telegram is the Bot API address (https://api.telegram.org).
 	Telegram string
+	// Base is the public address of the web app, for the link back to
+	// Alerts in each notification; nil or empty sends none.
+	Base func(ctx context.Context) string
 	// Watch reads environments, containers and stacks for the poller.
 	Watch   Sources
 	wake    chan struct{}
@@ -896,6 +901,11 @@ func validate(a Alerter) error {
 		if err := checkURL(d.URL, "The address", true); err != nil {
 			return err
 		}
+		if a.Kind == "apprise" {
+			if err := checkApprise(d); err != nil {
+				return err
+			}
+		}
 	case "telegram":
 		if d.Token == "" || !chatPattern.MatchString(d.ChatID) {
 			return errors.New("Telegram needs a bot token and a chat ID (a number or @channel)")
@@ -925,12 +935,15 @@ func validate(a Alerter) error {
 			return errors.New("Enter the SMTP user name for the password")
 		}
 	}
+	if d.Tag != "" && a.Kind != "apprise" {
+		return errors.New("Only Apprise destinations take a tag")
+	}
 	for k, v := range d.Headers {
 		if !headerName.MatchString(k) || strings.ContainsAny(v, "\r\n") || len(v) > 4096 {
 			return errors.New("Header names use letters, digits and hyphens; values are single lines")
 		}
 	}
-	if len(d.Headers) > 20 || len(d.Token)+len(d.Secret)+len(d.Password)+len(d.Targets)+len(d.ChatID)+len(d.Username) > 16384 {
+	if len(d.Headers) > 20 || len(d.Token)+len(d.Secret)+len(d.Password)+len(d.Targets)+len(d.ChatID)+len(d.Username)+len(d.Tag) > 16384 {
 		return errors.New("The destination is too large")
 	}
 	return nil
@@ -1050,7 +1063,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		if a.ID != r.PathValue("id") {
 			continue
 		}
-		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from WeManageIt", Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}}
+		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from WeManageIt", Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}, Links: m.links(r.Context())}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		if err := m.send(ctx, a, n); err != nil {

@@ -45,11 +45,14 @@ type ContactMethod struct {
 // contactKinds are the kinds a person may page themselves with. email and
 // sms hold only an address or number and go out through a paging
 // provider; the others hold the person's own destination.
-var contactKinds = []string{"email", "sms", "ntfy", "gotify", "pushover", "slack", "discord", "teams", "telegram", "matrix", "webhook"}
+var contactKinds = []string{"email", "sms", "ntfy", "gotify", "pushover", "slack", "discord", "teams", "telegram", "matrix", "apprise", "webhook"}
 
 // builtinContact are the contact kinds that use the alerts module's own
 // Destination fields rather than a registered kind's Fields.
-var builtinContact = map[string][]string{"ntfy": {"url", "token"}, "gotify": {"url", "token"}, "slack": {"url"}, "discord": {"url"}, "telegram": {"token", "chatId"}, "webhook": {"url", "secret"}}
+var builtinContact = map[string][]string{"ntfy": {"url", "token"}, "gotify": {"url", "token"}, "slack": {"url"}, "discord": {"url"}, "telegram": {"token", "chatId"}, "webhook": {"url", "secret"},
+	// Apprise: an Apprise API address (/notify/<key>, or /notify with the
+	// person's own Apprise URLs in targets), and optionally a tag.
+	"apprise": {"url", "targets", "tag"}}
 
 var phone = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 
@@ -80,6 +83,10 @@ func destinationOf(kind string, f map[string]string) alerts.Destination {
 				d.ChatID = f["chatId"]
 			case "secret":
 				d.Secret = f["secret"]
+			case "targets":
+				d.Targets = f["targets"]
+			case "tag":
+				d.Tag = f["tag"]
 			}
 		}
 		return d
@@ -148,12 +155,18 @@ func (m *Module) checkContact(ctx context.Context, kind string, f map[string]str
 	if err := alerts.ValidateDestination(kind, destinationOf(kind, f)); err != nil {
 		return err
 	}
-	for _, v := range f {
+	for k, v := range f {
+		if kind == "apprise" && k == "targets" {
+			continue
+		}
 		if u, err := url.Parse(v); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 			if err := m.guardHost(ctx, u.Hostname()); err != nil {
 				return err
 			}
 		}
+	}
+	if kind == "apprise" {
+		return m.guardTargets(ctx, f["targets"])
 	}
 	return nil
 }
@@ -486,8 +499,10 @@ func (m *Module) recordTest(ctx context.Context, userID, contact string) error {
 	return err
 }
 
-// scrub drops addresses and tokens from an error before it is stored.
-var addressLike = regexp.MustCompile(`(?i)(https?://\S+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+|\+?[0-9]{7,15})`)
+// scrub drops addresses and tokens from an error before it is stored:
+// URLs of any scheme (Apprise's matrix://, signal:// … carry credentials),
+// email addresses and phone numbers.
+var addressLike = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]{1,31}://\S+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+|\+?[0-9]{7,15})`)
 
 func scrub(s string) string {
 	s = addressLike.ReplaceAllString(s, "[address]")

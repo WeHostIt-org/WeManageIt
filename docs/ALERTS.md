@@ -73,11 +73,13 @@ Administrators add Alerters under **Alerts → Add Alerter**:
 | Telegram | Bot token and chat ID; optionally a self-hosted Bot API URL |
 | ntfy | Topic URL; an access token or user name and password. Priority follows the level. |
 | Gotify | Server URL and application token |
-| Apprise | Apprise API notify URL (`/notify/<key>`), or `/notify` with Apprise URLs |
+| Apprise | Apprise API notify URL (`/notify/<key>`, optionally with a tag), or `/notify` with Apprise URLs. Put credentials in the address (`http://user:password@host/notify/<key>`). The type follows the level (info, warning, failure) and resolutions are sent as success. The [Apprise add-on](ADDONS.md#apprise) runs an Apprise API for you. |
 | Email | SMTP host, port, STARTTLS, TLS or none (local relays), optional user name and password, sender and up to 20 recipients |
 | Custom webhook | URL, optional headers, and optional signing secret |
 
-A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times) and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body. See [Notification recipes](NOTIFICATION-RECIPES.md) for example payloads and recipes for Slack, Discord, n8n and Zapier.
+Every notification ends with an **Open** link to Alerts once the instance's public address is set. ntfy shows it as a button.
+
+A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times), `links` and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body. See [Notification recipes](NOTIFICATION-RECIPES.md) for example payloads and recipes for Slack, Discord, n8n and Zapier.
 
 ### Destinations
 
