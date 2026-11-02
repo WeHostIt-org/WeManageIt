@@ -4771,3 +4771,33 @@ pre.draft {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Teleport (Settings, Approval Rules) */
+.teleport-connections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.teleport-connections > li {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.teleport-setup pre {
+  max-height: 260px;
+  overflow: auto;
+}
+.teleport-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto;
+  gap: 8px 12px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+@media (max-width: 720px) {
+  .teleport-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

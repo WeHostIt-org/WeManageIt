@@ -32,6 +32,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Observe collectors and Grafana parity](observe-collectors.md) | C1 built; C2–C8 and G1–G11 planned | [Observability](../OBSERVABILITY.md#collectors) |
 | [OpenBao](openbao.md) | Built on its branch (parts a to c); later phases not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
 | [step-ca](step-ca.md) | Built (next steps) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
+| [Teleport](teleport.md) | Built (unreleased), except T5 | [Teleport](../TELEPORT.md) |
 
 ## Approved Graphite evolution
 
@@ -84,6 +85,7 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 - [Git Stack drift](git-stack-drift.md): Git Stacks compared with their repository: behind origin, files and env changed on the Server, diffs and Redeploy from Git.
 - [Observability](observability-workspace.md): the Observe area with Explore, alert rules, silences, SLOs, data sources, ingestion and telemetry storage, and Grafana-compatible dashboard panels.
 - [Observe collectors and Grafana parity](observe-collectors.md): Grafana Alloy as a Core-managed collector (the Alloy Gateway, then edge collectors), a gap analysis against Grafana, and the roadmap including Pyroscope.
+- [Teleport](teleport.md): an optional access path: Server terminals through Teleport, Teleport nodes matched to Servers, access requests answered in Approvals and Teleport's audit log in Audit and Observe.
 
 ## Maintenance
 

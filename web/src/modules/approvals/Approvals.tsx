@@ -15,17 +15,19 @@ import SchemaForm, {
   type Values,
 } from "../actions/SchemaForm";
 import { Markdown } from "../actions/ResultView";
+import { ApprovalTeleport } from "../teleport/ApprovalTeleport";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
   flow: "Flow",
   remediation: "Remediation plan",
+  teleport: "Teleport access request",
 };
 
 export type Approval = {
   id: string;
   workspaceId: string;
-  kind: "workflow" | "flow" | "remediation";
+  kind: "workflow" | "flow" | "remediation" | "teleport";
   runId: string;
   key: string;
   sourceId: string;
@@ -113,6 +115,9 @@ export function Respond({
         · expires {new Date(approval.expiresAt).toLocaleString()} ·{" "}
         {rules(approval)}
       </p>
+      {approval.kind === "teleport" && (
+        <ApprovalTeleport approvalId={approval.id} state={approval.state} />
+      )}
       <ErrorBox error={error} />
       {approval.state !== "waiting" ? (
         <p>

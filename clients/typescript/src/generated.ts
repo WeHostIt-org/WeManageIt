@@ -291,9 +291,9 @@ export type EmailRoute = { email: string; };
 export type EmergencyInput = { emergency: boolean; };
 export type EmergencyResult = { emergency: boolean; };
 export type EncryptionReport = { checks: ({ area: string; detail: string; fix: string; id: string; items: string[] | null; name: string; page: string; state: string; })[] | null; counts: Record<string, number> | null; generatedAt: string; };
-export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; security: { denyBindMounts: boolean; denyCapabilities: boolean; denyDevices: boolean; denyHostNamespaces: boolean; denyPrivileged: boolean; denyTerminals: boolean; }; tags: string[] | null; };
+export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; security: { denyBindMounts: boolean; denyCapabilities: boolean; denyDevices: boolean; denyHostNamespaces: boolean; denyHostShells: boolean; denyPrivileged: boolean; denyTeleport: boolean; denyTerminals: boolean; }; tags: string[] | null; };
 export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; cloud?: { accessKeyId?: string; clientId?: string; clientSecret?: string; cluster?: string; location?: string; project?: string; provider?: string; region?: string; resourceGroup?: string; secretAccessKey?: string; serviceAccountJson?: string; subscriptionId?: string; tenantId?: string; } | null; key?: string; token?: string; } | null; };
-export type EnvironmentSecurity = { denyBindMounts?: boolean; denyCapabilities?: boolean; denyDevices?: boolean; denyHostNamespaces?: boolean; denyPrivileged?: boolean; denyTerminals?: boolean; };
+export type EnvironmentSecurity = { denyBindMounts?: boolean; denyCapabilities?: boolean; denyDevices?: boolean; denyHostNamespaces?: boolean; denyHostShells?: boolean; denyPrivileged?: boolean; denyTeleport?: boolean; denyTerminals?: boolean; };
 export type Error = { error: string; };
 export type EscalationPolicy = { ackTimeoutMinutes?: number; alerterIds?: string[] | null; description?: string; fallback?: string; id?: string; name: string; now?: ({ delayMinutes?: number; people?: ({ id?: string; name?: string; schedule?: string; until?: string | null; })[] | null; position?: number; problems?: string[] | null; })[] | null; repeats?: number; steps: ({ delayMinutes?: number; position?: number; targets?: ({ id?: string; kind?: string; })[] | null; })[] | null; team?: string; teamId?: string; updatedAt?: string; version?: number; warnings?: string[] | null; };
 export type EventStream = string;
@@ -996,10 +996,20 @@ export type TOTPFinish = { challenge: string; code: string; };
 export type Telemetry = { collector: string; enabled: boolean; error: string; lastReport: { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; } | null; sentAt: string | null; version: number; };
 export type TelemetryInput = { collector: string; enabled?: boolean; version: number; };
 export type TelemetryReport = { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; };
+export type TeleportApprovalStatus = { applyState: string; connection: string; error: string; name: string; request: string; state: string; webUrl: string; };
+export type TeleportConnection = { approvalWorkspace: string; auditLevel: string; checkedAt: string | null; checks: Record<string, string> | null; cluster: string; connectAs: string; createdAt: string; createdBy: string; defaultApprovers: string[] | null; disconnectedAt: string | null; hasIdentity: boolean; healthyAt: string | null; id: string; identityExpires: string | null; identityMode: string; identityPath: string; identityUser: string; lastError: string; lastEventAt: string | null; mappedNodes: number; name: string; nodes: number; pendingApply: number; proxyAddress: string; serviceLogins: string[] | null; state: string; unmatched: number; updatedAt: string; updatedBy: string; useEvents: boolean; useRequests: boolean; useServers: boolean; useTerminals: boolean; userMapping: string; version: string; };
+export type TeleportConnectionInput = { approvalWorkspace?: string; auditLevel?: string; connectAs?: string; defaultApprovers?: string[] | null; identity?: string; identityMode: string; identityPath?: string; name: string; proxyAddress: string; serviceLogins?: string[] | null; useEvents?: boolean; useRequests?: boolean; useServers?: boolean; useTerminals?: boolean; userMapping?: string; };
+export type TeleportLogins = { as: string; connection: string; logins: string[] | null; name: string; node: string; user: string; };
+export type TeleportNode = { addr: string; candidates: number; connection: string; firstSeen: string; goneAt: string | null; hostname: string; id: string; labels: Record<string, string> | null; lastSeen: string; manual: boolean; match: string; serverId: string; serverName: string; subKind: string; version: string; };
+export type TeleportNodeMapping = { serverId?: string; };
+export type TeleportRule = { groups: string[] | null; match: string; suggestedOnly?: boolean; };
+export type TeleportRules = TeleportRule[];
+export type TeleportServerAccess = { nodes: ({ addr: string; candidates: number; cluster: string; connection: string; connectionName: string; firstSeen: string; goneAt: string | null; hostname: string; id: string; labels: Record<string, string> | null; lastSeen: string; manual: boolean; match: string; serverId: string; serverName: string; subKind: string; version: string; webUrl: string; })[] | null; sessions: ({ connection: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; startedAt: string; terminalId: string; user: string; })[] | null; terminals: ({ connectAs: string; connection: string; name: string; node: string; })[] | null; };
+export type TeleportSetup = { botCommand: string; compose: string; helm: string; identityPath: string; role: string; systemd: string; tbotConfig: string; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
-export type TerminalInput = { cols?: number; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; };
+export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
-export type TerminalSession = { attached: number; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; };
+export type TerminalSession = { as: string; attached: number; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
 export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
@@ -1446,7 +1456,7 @@ export interface Operations {
   forgetEnvironment(id: string): Promise<OK>;
   /**
    * Set security restrictions.
-   * Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
+   * Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands; denyHostShells refuses only the agent's own Server shells (so Teleport terminals stay allowed) and denyTeleport refuses Server terminals through Teleport. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
    * `PUT /api/environments/{id}/security` · requires administrator.
    */
   setSecurityRestrictions(id: string, body: EnvironmentSecurity): Promise<EnvironmentSecurity>;
@@ -5888,10 +5898,94 @@ export interface Operations {
   listTerminals(query?: Query): Promise<TerminalSession[]>;
   /**
    * Open a terminal.
-   * target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does); a Server set to Require SSH Login refuses host shells (403). At most 32 open terminals, 8 per environment.
+   * target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment.
    * `POST /api/terminals` · requires administrator.
    */
   openTerminal(body: TerminalInput): Promise<TerminalSession>;
+  /**
+   * List Teleport connections.
+   * Connected Teleport clusters, disconnected ones included, with state (connected, unreachable, identity-expiring, checking or disconnected), the cluster and version, the identity's user and expiry, checks (per Use For switch, empty when the identity's role allows it), node counts, answers not yet applied in Teleport and the newest audit event read. Never the identity file.
+   * `GET /api/teleport/connections` · requires administrator.
+   */
+  listTeleportConnections(query?: Query): Promise<TeleportConnection[]>;
+  /**
+   * Connect a Teleport cluster.
+   * proxyAddress is the web proxy (host:port). identityMode tbot reads identityPath (tbot's identity output, read again as tbot renews it); file stores the uploaded identity (sealed, never shown again). Core connects first: a Use For switch is refused (409) while Core cannot reach the cluster or the identity's role does not allow it. Needs a recent sign-in (step-up). Audited (teleport.connection.create, without the identity).
+   * `POST /api/teleport/connections` · requires administrator.
+   */
+  connectTeleportCluster(body: TeleportConnectionInput): Promise<TeleportConnection>;
+  /**
+   * Read a Teleport connection.
+   * As in the list.
+   * `GET /api/teleport/connections/{id}` · requires administrator.
+   */
+  readTeleportConnection(id: string, query?: Query): Promise<TeleportConnection>;
+  /**
+   * Change a Teleport connection.
+   * As creating; an empty identity keeps the stored one. Needs a recent sign-in (step-up). Audited (teleport.connection.update).
+   * `PUT /api/teleport/connections/{id}` · requires administrator.
+   */
+  changeTeleportConnection(id: string, body: TeleportConnectionInput): Promise<TeleportConnection>;
+  /**
+   * Disconnect or reconnect a Teleport connection.
+   * action disconnect stops all syncing and Teleport Terminals through it; its nodes, mappings, sessions and history are kept. reconnect starts again. Needs a recent sign-in (step-up). Audited.
+   * `POST /api/teleport/connections/{id}/{action}` · requires administrator.
+   */
+  disconnectOrReconnectTeleportConnection(id: string, action: string): Promise<TeleportConnection>;
+  /**
+   * List a Teleport cluster's nodes.
+   * Each node with the Server it is matched to and how: label (wemanageit/server = the Server's ID or name), hostname, address, manual, ambiguous (candidates Servers fit) or none. goneAt is set for nodes no longer listed.
+   * `GET /api/teleport/connections/{id}/nodes` · requires administrator.
+   */
+  listTeleportClusterSNodes(id: string, query?: Query): Promise<TeleportNode[]>;
+  /**
+   * Map a Teleport node to a Server.
+   * A manual mapping, kept over automatic matching; an empty serverId keeps the node matched to no Server. Audited (teleport.node.map).
+   * `PUT /api/teleport/connections/{id}/nodes/{node}` · requires administrator.
+   */
+  mapTeleportNodeToServer(id: string, node: string, body: TeleportNodeMapping): Promise<TeleportNode>;
+  /**
+   * Match a Teleport node automatically again.
+   * Drops the manual mapping; the next sync matches the node again. Audited (teleport.node.unmap).
+   * `DELETE /api/teleport/connections/{id}/nodes/{node}` · requires administrator.
+   */
+  matchTeleportNodeAutomaticallyAgain(id: string, node: string): Promise<OK>;
+  /**
+   * List approval rules for Teleport access requests.
+   * In order: the first rule whose match (a glob over the requested roles and resources, such as prod-* or node/db-*) fits names the groups that approve.
+   * `GET /api/teleport/connections/{id}/rules` · requires administrator.
+   */
+  listApprovalRulesForTeleportAccessRequests(id: string, query?: Query): Promise<TeleportRule[]>;
+  /**
+   * Replace approval rules for Teleport access requests.
+   * Groups must exist in the connection's approval workspace. Requests no rule fits are approved by the connection's default approvers, or administrators. Needs a recent sign-in (step-up). Audited (teleport.rules.update).
+   * `PUT /api/teleport/connections/{id}/rules` · requires administrator.
+   */
+  replaceApprovalRulesForTeleportAccessRequests(id: string, body: TeleportRules): Promise<TeleportRule[]>;
+  /**
+   * Read the Teleport setup snippets.
+   * The wemanageit role, the bot command, a tbot configuration and how to run tbot next to Core (Compose, systemd, Helm). proxy fills in the proxy address.
+   * `GET /api/teleport/setup` · requires administrator.
+   */
+  readTeleportSetupSnippets(query?: Query): Promise<TeleportSetup>;
+  /**
+   * Read a Teleport access request's Approval status.
+   * For an Approval of kind teleport you can see: the request's state in Teleport, and whether the answer given in WeManageIt is applied (applyState pending while Teleport cannot be reached, then applied, failed or conflict), with a link to the request in Teleport.
+   * `GET /api/teleport/approvals/{id}` · requires any role.
+   */
+  readTeleportAccessRequestSApprovalStatus(id: string, query?: Query): Promise<TeleportApprovalStatus>;
+  /**
+   * Read a Server's Teleport access.
+   * The Teleport nodes matched to the Server, its 20 latest Teleport sessions with links to their recordings in Teleport, and the connections a Teleport Terminal can open through.
+   * `GET /api/servers/{id}/teleport` · requires administrator.
+   */
+  readServerSTeleportAccess(id: string, query?: Query): Promise<TeleportServerAccess>;
+  /**
+   * List the logins Teleport allows you on a Server.
+   * Core asks Teleport for a 5-minute certificate for you (as user, the default, by impersonation) or for its own identity (as wemanageit, limited to the connection's service logins) and lists the logins in it. 409 with the reason when Teleport is unreachable, you have no Teleport user, or Teleport refuses.
+   * `GET /api/servers/{id}/teleport/logins` · requires administrator.
+   */
+  listLoginsTeleportAllowsYouOnServer(id: string, query?: Query): Promise<TeleportLogins>;
   /**
    * Read terminal settings.
    * `GET /api/terminals/settings` · requires administrator.
@@ -9581,6 +9675,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSwarmNode: ["PUT","/api/swarms/{id}/nodes/{node}",["id","node"],true],
   changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
   changeSwarmService: ["PUT","/api/swarms/{id}/services/{service}",["id","service"],true],
+  changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
@@ -9623,6 +9718,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   connectPrometheusToKubernetesCluster: ["PUT","/api/environments/{id}/kubernetes/prometheus",["id"],true],
   connectSideroOmni: ["PUT","/api/kubernetes/omni",[],true],
+  connectTeleportCluster: ["POST","/api/teleport/connections",[],true],
   connectWebsite: ["POST","/api/websites/sites",[],true],
   convertFleetsPolicy: ["POST","/api/compliance/policies/convert",[],true],
   convertRepositoryDeploymentToGitStack: ["POST","/api/git/repositories/{id}/convert",["id"],true],
@@ -9828,6 +9924,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
   disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
+  disconnectOrReconnectTeleportConnection: ["POST","/api/teleport/connections/{id}/{action}",["id","action"],false],
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
@@ -9932,6 +10029,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
   listApplicationDeployments: ["GET","/api/templates/deployments",[],false],
   listApplicationTemplates: ["GET","/api/templates",[],false],
+  listApprovalRulesForTeleportAccessRequests: ["GET","/api/teleport/connections/{id}/rules",["id"],false],
   listApprovals: ["GET","/api/approvals",[],false],
   listApps: ["GET","/api/apps",[],false],
   listAssetKinds: ["GET","/api/inventory/kinds",[],false],
@@ -10049,6 +10147,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
+  listLoginsTeleportAllowsYouOnServer: ["GET","/api/servers/{id}/teleport/logins",["id"],false],
   listMaintenanceWindows: ["GET","/api/uptime/maintenance",[],false],
   listManagedServers: ["GET","/api/agents",[],false],
   listMonitorSBeats: ["GET","/api/uptime/monitors/{id}/beats",["id"],false],
@@ -10136,6 +10235,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSwarmVolumes: ["GET","/api/swarms/{id}/volumes",["id"],false],
   listTLSEndpoints: ["GET","/api/compliance/endpoints",[],false],
   listTableVersions: ["GET","/api/pipelines/{id}/snapshots",["id"],false],
+  listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
+  listTeleportConnections: ["GET","/api/teleport/connections",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
@@ -10171,12 +10272,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  mapTeleportNodeToServer: ["PUT","/api/teleport/connections/{id}/nodes/{node}",["id","node"],true],
   mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
   markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
   markIncidentInvestigating: ["POST","/api/incidents/{id}/investigate",["id"],true],
   markIncidentMitigated: ["POST","/api/incidents/{id}/mitigate",["id"],true],
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
+  matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
@@ -10430,6 +10533,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServerSFail2banNow: ["POST","/api/environments/{id}/fail2ban/refresh",["id"],false],
   readServerSSSHCertificates: ["GET","/api/servers/{id}/ssh",["id"],false],
   readServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}",["id"],false],
+  readServerSTeleportAccess: ["GET","/api/servers/{id}/teleport",["id"],false],
   readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
   readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
@@ -10453,6 +10557,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTablesHistory: ["GET","/api/workspaces/{id}/datatables/assets",["id"],false],
   readTelemetrySettings: ["GET","/api/telemetry",[],false],
   readTelemetryStorage: ["GET","/api/observe/storage",[],false],
+  readTeleportAccessRequestSApprovalStatus: ["GET","/api/teleport/approvals/{id}",["id"],false],
+  readTeleportConnection: ["GET","/api/teleport/connections/{id}",["id"],false],
+  readTeleportSetupSnippets: ["GET","/api/teleport/setup",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -10553,6 +10660,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reorderIncidentRules: ["POST","/api/incident-rules/reorder",[],true],
   reorderYourDashboards: ["PUT","/api/dashboards/order",[],true],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
+  replaceApprovalRulesForTeleportAccessRequests: ["PUT","/api/teleport/connections/{id}/rules",["id"],true],
   replaceAssetSRunbooks: ["PUT","/api/incident-assets/{asset}/runbooks",["asset"],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceFolderPermissions: ["PUT","/api/dashboard-folders/{id}/permissions",["id"],true],
