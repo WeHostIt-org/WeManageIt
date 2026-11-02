@@ -4765,6 +4765,34 @@ class Operations:
         """
         return self.call("GET", "/api/observe/ingest/stats", query, None)
 
+    def list_collectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List collectors.
+
+        Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.
+
+        ``GET /api/observe/collectors`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/collectors", query, None)
+
+    def read_collector_s_configuration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a collector's configuration.
+
+        The Alloy configuration Core rendered for an installed collector, with its SHA-256. It holds no secrets: the token and Core's authority come from the environment.
+
+        ``GET /api/observe/collectors/{id}/config`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/observe/collectors/{id}/config", {"id": id}), query, None)
+
+    def render_collector_configuration(self, body: Any) -> Any:
+        """Render collector configuration.
+
+        Configuration for a collector you run yourself: Grafana Alloy (alloy) or the OpenTelemetry Collector (otelcol), sending the chosen signals, and optionally syslog, to Core with the token in WMI_INGEST_TOKEN.
+
+        ``POST /api/observe/collectors/render`` · requires administrator.
+        Body schema: ``ObserveCollectorRender`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/collectors/render", None, body)
+
     def list_agent_log_collection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List agent log collection.
 

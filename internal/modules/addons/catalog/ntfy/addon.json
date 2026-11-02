@@ -14,6 +14,7 @@
     "disk": "Under 1 GB (message cache and attachments)",
     "note": "Phones must reach it: publish it through your reverse proxy at the base URL."
   },
+  "limits": {"memory": "256m", "cpus": "0.5", "pids": 256},
   "integration": {
     "state": "available",
     "summary": "Alerts send to ntfy through an ntfy Alerter pointing at this server, and people add it as an on-call contact method under Incidents › My On-Call, where pages carry a one-tap Acknowledge button.",

@@ -1,10 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "addons": [
     "victoriametrics",
     "victorialogs",
     "victoriatraces",
     "jaeger",
+    "alloy-gateway",
     "ntfy",
     "garage",
     "pgbouncer",

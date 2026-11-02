@@ -58,6 +58,7 @@
     "test:apps": "node tests/apps.mjs",
     "test:plugins": "node tests/plugins.mjs",
     "test:addons": "node tests/addons.mjs",
+    "test:collectors": "node tests/collectors.mjs",
     "test:webviews": "node tests/web-views.mjs",
     "test:dashboard": "node tests/dashboard.mjs",
     "test:websites": "node tests/websites.mjs",

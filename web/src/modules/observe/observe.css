@@ -654,3 +654,16 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
   gap: var(--gap);
 }
+
+/* Collectors: the options for your own collector line up at the top, and
+   a configuration's digest wraps inside its dialog. */
+.ox-grid.ox-collector-options {
+  align-items: start;
+}
+.ox-collector-options .ox-checks {
+  margin: 0;
+  height: 100%;
+}
+.ox-hash {
+  overflow-wrap: anywhere;
+}

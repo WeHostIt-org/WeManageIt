@@ -12,9 +12,9 @@ import (
 	"wemanageit/internal/definitions"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/aci"
-	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
+	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/apps"
@@ -843,6 +843,9 @@ var catalog = []route{
 	{"POST", "/api/observe/ingest-tokens", "Create an ingest token", "ObserveIngestTokenInput", "ObserveIngestTokenCreated", "admin", 201, "Needs a recent step-up sign-in. The token is shown once and stored hashed. Data sent with it is labelled with its server and workspace whatever the payload says."},
 	{"DELETE", "/api/observe/ingest-tokens/{id}", "Revoke an ingest token", "", "OK", "admin", 200, "Takes effect within 5 seconds on every Core."},
 	{"GET", "/api/observe/ingest/stats", "Read ingestion statistics", "", "ObserveIngestStats", "admin", 200, "Samples, lines and spans written and dropped, and active series by sender."},
+	{"GET", "/api/observe/collectors", "List collectors", "", "ObserveCollectors", "admin", 200, "Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one."},
+	{"GET", "/api/observe/collectors/{id}/config", "Read a collector's configuration", "", "ObserveCollectorConfig", "admin", 200, "The Alloy configuration Core rendered for an installed collector, with its SHA-256. It holds no secrets: the token and Core's authority come from the environment."},
+	{"POST", "/api/observe/collectors/render", "Render collector configuration", "ObserveCollectorRender", "ObserveCollectorConfig", "admin", 200, "Configuration for a collector you run yourself: Grafana Alloy (alloy) or the OpenTelemetry Collector (otelcol), sending the chosen signals, and optionally syslog, to Core with the token in WMI_INGEST_TOKEN."},
 	{"GET", "/api/observe/agent-logs", "List agent log collection", "", "ObserveAgentLogs[]", "user", 200, "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval."},
 	{"PUT", "/api/observe/agent-logs/{environmentId}", "Set a server's log collection", "ObserveAgentLogs", "OK", "user", 200, "Needs write access to the server. File sources must be under allowed paths; secret files are never readable."},
 	{"GET", "/api/observe/scrape-jobs", "List scrape jobs", "", "ObserveScrapeJob[]", "admin", 200, "Prometheus scrape jobs run by Core or by an agent, with their last result."},
@@ -2031,6 +2034,7 @@ func schemas() schema {
 		"ObserveSettings": typed(observability.Settings{}), "ObserveStorage": schema{"type": "object", "additionalProperties": true}, "ObserveBackendInput": required(typed(observability.BackendInput{}), "kind"),
 		"ObserveBackends": typed(observability.Backends{}), "ObserveCardinality": schema{"type": "object", "additionalProperties": true}, "ObserveIngestToken": typed(observability.IngestToken{}),
 		"ObserveIngestTokenInput": required(typed(observability.TokenInput{}), "name", "signals"), "ObserveIngestTokenCreated": fields("id token"), "ObserveIngestStats": schema{"type": "object", "additionalProperties": true},
+		"ObserveCollectors": typed(observability.CollectorsView{}), "ObserveCollectorRender": required(typed(observability.RenderInput{}), "format", "signals"), "ObserveCollectorConfig": fields("format config"),
 		"ObserveAgentLogs": typed(observability.AgentLogSettings{}), "ObserveScrapeJob": typed(observability.ScrapeJob{}), "ObserveScrapeJobInput": required(typed(observability.ScrapeJobInput{}), "name", "scraper"),
 		"ObserveTarget": typed(observability.TargetState{}), "ObserveSnapshot": typed(observability.Snapshot{}), "ObserveSnapshotInput": required(typed(observability.SnapshotInput{}), "name", "acknowledgeDataSharing"),
 		"ObserveSnapshotCreated": fields("id key url"), "ObserveSnapshotData": schema{"type": "object", "additionalProperties": true}, "ObserveReport": typed(observability.Report{}),

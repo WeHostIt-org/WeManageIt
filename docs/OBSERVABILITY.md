@@ -16,7 +16,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
-| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs** and **Stats** ([Ingestion](#ingestion)) |
+| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
 | **Snapshots** | `#observe/snapshots` | Dashboard snapshots you made (every snapshot, for administrators), and **Open a snapshot link** ([Snapshots](#snapshots)) |
@@ -74,10 +74,27 @@ Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, 
 | OpenTelemetry Collector, SDKs | `POST /otlp/v1/metrics`, `/otlp/v1/logs`, `/otlp/v1/traces` (protobuf or JSON, gzip) | `Authorization: Bearer wmi_ingest_…` |
 | Prometheus, Alloy, vmagent, Telegraf, k6 | `POST /ingest/v1/write` (remote write 1.0) | same |
 | Scripts | `POST /ingest/v1/import/prometheus` (exposition text) | same |
+| OpenTelemetry SDKs and collectors over gRPC | Core's own address (OTLP/gRPC), passed to the [Alloy Gateway](#collectors) | same |
 
-Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has ready-to-copy OpenTelemetry Collector and Prometheus `remote_write` configurations. gRPC OTLP is not served; put an OpenTelemetry Collector in front.
+Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has a ready-to-copy Prometheus `remote_write` configuration and **Your Own Collector**, which writes a Grafana Alloy or OpenTelemetry Collector configuration for the signals you choose (and syslog, if you like) with Core's address filled in. OTLP over gRPC needs the Alloy Gateway Core add-on.
 
 **Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. **Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
+
+## Collectors
+
+The agent already collects each Server's metrics, container metrics and logs. A collector adds what the agent does not: OTLP over gRPC, network syslog, and batching and memory limits in front of Core. WeManageIt uses [Grafana Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) for the collectors it runs.
+
+**The Alloy Gateway** is a [Core add-on](ADDONS.md). Install it from **Integrations → Marketplace → Core Add-Ons** on the server Core runs on, or on any server Core can reach.
+
+- **WeManageIt writes its configuration** when you install it: OTLP receivers on gRPC (4317) and HTTP (4318), a memory limiter and batching, forwarding to Core's OTLP/HTTP, and optionally syslog (RFC 5424 or RFC 3164, TCP and UDP). You can read it under **Collectors → View Configuration**. It holds no secrets.
+- **Each sender keeps its own token.** The gateway forwards every sender's `Authorization` header to Core, which checks the token again and labels the data with that token's server and workspace. A sender without a valid token is refused by Core.
+- **Its own token** is issued at install and is used only for the gateway's own data: syslog lines and its own metrics, labelled `collector="<name>"`. It shows on the Tokens tab as managed by WeManageIt, and it is revoked when you uninstall the gateway.
+- **OTLP over gRPC at Core's address.** Core accepts OTLP/gRPC calls on its own address (HTTPS, or HTTP/2 without TLS when `TLS=off`). It checks the token, then passes the call to a running gateway on the gateway's private address. With the default listen address, 127.0.0.1, that works when the gateway runs on Core's server; choose the server's private address otherwise. Without a running gateway, gRPC calls are refused as unavailable.
+- **Limits.** The gateway's container is limited to 512 MB and 1 CPU by default (settings at install); the memory limiter refuses data at 75 % of that, and senders retry. It runs with a read-only file system, no Linux capabilities, and no Docker socket.
+
+**Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
+
+To change a gateway's settings today, uninstall it and install it again; updating add-ons in place is planned. Collectors on each server, span metrics, tail sampling and profiles follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
 
 ## Alerting
 

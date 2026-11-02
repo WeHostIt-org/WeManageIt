@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +30,28 @@ type Module struct {
 	// Containers lists an environment's containers (containers.Module.List
 	// rows), for the health of installed add-ons.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
-	catalog    Catalog
+	// Provide fills in an add-on's provided parameters at install, by
+	// add-on ID; Removed is told when an installation is removed.
+	Provide map[string]func(ctx context.Context, in Provision) (Provided, error)
+	Removed map[string]func(ctx context.Context, deployment string)
+	catalog Catalog
+}
+
+// Provision is an install request, for the feature that provides an
+// add-on's values. Values hold the defaults and what was entered.
+type Provision struct {
+	Addon         string
+	EnvironmentID string
+	Name          string
+	Values        map[string]string
+}
+
+// Provided are the values a feature filled in. Installed is called with
+// the deployment once it exists; Failed when it could not be made.
+type Provided struct {
+	Values    map[string]string
+	Installed func(ctx context.Context, deployment string)
+	Failed    func(ctx context.Context)
 }
 
 // New loads the catalog and lets the templates module resolve add-ons.
@@ -149,6 +172,8 @@ func (m *Module) view(a Addon, installs []Installation) View {
 		connect[i] = a.display(c)
 	}
 	a.Connect = connect
+	// Parameters Core fills in are not shown.
+	a.Parameters = slices.DeleteFunc(slices.Clone(a.Parameters), func(p templates.Parameter) bool { return slices.Contains(a.Provided, p.Name) })
 	if installs == nil {
 		installs = []Installation{}
 	}
@@ -189,12 +214,43 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	installed, failed := func(context.Context, string) {}, func(context.Context) {}
+	if len(a.Provided) > 0 {
+		provide := m.Provide[a.ID]
+		if provide == nil {
+			platform.Error(w, 503, "WeManageIt cannot set up this add-on: the feature that uses it is not available")
+			return
+		}
+		req := Provision{Addon: a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: map[string]string{}}
+		for _, p := range a.Parameters {
+			req.Values[p.Name] = p.Default
+		}
+		for k, v := range values {
+			req.Values[k] = v
+		}
+		p, err := provide(r.Context(), req)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		for _, name := range a.Provided {
+			values[name] = p.Values[name]
+		}
+		if p.Installed != nil {
+			installed = p.Installed
+		}
+		if p.Failed != nil {
+			failed = p.Failed
+		}
+	}
 	u := platform.CurrentUser(r)
 	d, err := m.Templates.DeployAddon(r.Context(), u, templates.DeployInput{TemplateID: "addon:" + a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: values})
 	if err != nil {
+		failed(context.WithoutCancel(r.Context()))
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
 	}
+	installed(context.WithoutCancel(r.Context()), d.ID)
 	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
 	installs, _ := m.installations(r.Context(), a.ID)
 	for _, i := range installs[a.ID] {
@@ -211,7 +267,20 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 func (a Addon) values(entered map[string]string) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range entered {
+		if slices.Contains(a.Provided, k) {
+			return nil, &inputError{k + " is set by WeManageIt"}
+		}
 		out[k] = v
+	}
+	if a.Limits != nil {
+		if v := out["MEMORY_LIMIT"]; v != "" && !memRe.MatchString(v) {
+			return nil, &inputError{"Memory limit: enter a size such as 512m or 1g"}
+		}
+		if v := out["CPU_LIMIT"]; v != "" {
+			if cpus, err := strconv.ParseFloat(v, 64); err != nil || cpus < 0.1 || cpus > 64 {
+				return nil, &inputError{"CPU limit: enter 0.1–64"}
+			}
+		}
 	}
 	for _, name := range a.Generated {
 		v := out[name]
@@ -251,6 +320,9 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	if d, err = m.Templates.RemoveDeployment(r.Context(), platform.CurrentUser(r), d); err != nil {
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
+	}
+	if removed := m.Removed[a.ID]; removed != nil {
+		removed(context.WithoutCancel(r.Context()), d.ID)
 	}
 	platform.Audit(m.DB, r, "addon.uninstall", a.ID+"/"+d.ID, "success")
 	platform.JSON(w, 200, map[string]any{"id": d.ID, "state": d.State, "jobId": d.JobID})

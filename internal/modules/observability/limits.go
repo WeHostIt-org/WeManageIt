@@ -91,6 +91,9 @@ type IngestToken struct {
 	LastUsedAt    *time.Time        `json:"lastUsedAt"`
 	ExpiresAt     *time.Time        `json:"expiresAt"`
 	RevokedAt     *time.Time        `json:"revokedAt"`
+	// ManagedBy names what WeManageIt issued the token for, such as
+	// "addon:<deployment>"; empty for tokens people create.
+	ManagedBy string `json:"managedBy,omitempty"`
 }
 
 // tokenCache remembers token lookups for 5 s, so revocation takes effect

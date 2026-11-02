@@ -14,6 +14,7 @@
     "disk": "About 1 byte per sample; 5–20 GB for a year of a small fleet",
     "note": "Single node. Memory grows with active series (roughly 1 KB each)."
   },
+  "limits": {"memory": "1g", "cpus": "1", "pids": 512},
   "integration": {
     "state": "available",
     "summary": "Connected: choose it under Observe › Telemetry storage as the metrics store. Core writes with remote write and queries it with PromQL (MetricsQL), scoped to each viewer.",
