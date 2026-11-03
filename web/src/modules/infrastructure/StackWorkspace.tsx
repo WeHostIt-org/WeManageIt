@@ -23,6 +23,7 @@ import {
 import Stacks from "../stacks/Stacks";
 import GitInfo from "../stacks/GitInfo";
 import { RunbooksPanel } from "../runbooks/Panels";
+import { FrozenChip } from "../changes/Gate";
 import LogViewer from "../containers/LogViewer";
 import SoftwareTab from "../software/SoftwareTab";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
@@ -173,6 +174,7 @@ export default function StackWorkspace({
                 : health[0].toUpperCase() + health.slice(1)}
             </Status>{" "}
             · version {stack.version} saved <Ago at={stack.updated} />
+            <FrozenChip stacks={[stack.id]} />
             {(stack.configuration.links ?? []).length > 0 && (
               <span className="stack-header-links">
                 {(stack.configuration.links ?? []).map((l) => (

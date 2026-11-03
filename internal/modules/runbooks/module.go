@@ -58,6 +58,11 @@ type ChangeRequest struct {
 	SubjectID   string
 	IncidentID  string
 	Actor       platform.User
+	// Manual is a step done by hand (no execution): the change calendar
+	// records it as the change; Run steps are recorded by their execution.
+	Manual bool
+	// Title names the step, for the change calendar.
+	Title string
 }
 
 // Decision is a change gate's answer: Allow, or Reason why not.

@@ -119,6 +119,10 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 
 Stack saves and shared-value mutations are transactionally audited. Stack settings and resolved bindings are included in encrypted job input. Resolved bundles are limited to 2 MiB. Cancellation/restart recovery follows [JOBS.md](JOBS.md); changes already made by Docker cannot be rolled back.
 
+## Freeze windows
+
+Deploy, start, stop, down and Pull Images (`compose.*` executions other than validate and test) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull And Redeploy is held the same way.
+
 ## Verification and live acceptance
 
 Git Stack tests cover validation, the pipeline on Core's local engine and on an agent (ordered files, env files, the written environment, deploy steps, reclone, service deploys), a real HTTPS Git fetch with its files, webhook secrets and pushes, conversion and the Komodo importer's mapping. Automated checks also cover encrypted persistence, hidden/retained secrets, stale writes, shared-value snapshots, reserved arguments/environment names, project filtering, health exclusions, imports, service locks, actual subprocess arguments/temp cleanup, and agent v2 routing. An optional `TEST_COMPOSE_BINARY` check runs real `docker compose config` to verify ordered-file merging and interpolation without a daemon. A Linux-only subprocess test checks that host-file execution preserves the working directory and leaves host files intact. Browser tests use the real app API and an HTTPS Docker fixture, with the queue paused; they do not operate real containers.

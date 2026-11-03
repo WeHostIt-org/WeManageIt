@@ -402,9 +402,28 @@ func (m *Module) startScheduled(ctx context.Context) error {
 		list = append(list, d)
 	}
 	rows.Close()
+	// Freeze windows that hold automatic changes hold scheduled runs.
+	ctx = platform.WithChangeOrigin(ctx, platform.OriginRemediation)
 	for _, d := range list {
 		j, err := m.Jobs.Enqueue(ctx, d.u, "vulnerability.remediate", "vulnerability-remediation:"+d.plan, "Remediate: run "+d.id[:8], struct{ RunID string }{d.id})
 		if errors.Is(err, jobs.ErrBusy) {
+			continue
+		}
+		if deferral, until, frozen := platform.FrozenChange(err); frozen {
+			// During a change freeze the run waits for the first maintenance
+			// window after it, or is cancelled when the freeze skips.
+			if deferral == "skip" {
+				_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='cancelled',finished_at=now() WHERE id=$1`, d.id)
+				continue
+			}
+			next := m.now().Add(15 * time.Minute)
+			if until != nil {
+				next = *until
+			}
+			if g, gerr := m.governance(ctx); gerr == nil {
+				next = maintenance.NextStart(g.Windows, next)
+			}
+			_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET scheduled_for=$2 WHERE id=$1`, d.id, next)
 			continue
 		}
 		if err != nil {

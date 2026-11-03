@@ -365,6 +365,8 @@ Old plans are **archived** rather than deleted. The **Plans** tab filters plans 
 
 ## Remediation runs
 
+Scheduled runs respect [freeze windows](CHANGE-CALENDAR.md): a freeze that holds remediation moves the run to the next allowed window after it ends, or cancels it when the freeze skips automatic changes.
+
 An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
 
 **Where it runs:** each step records, when the plan is made, the servers (in the plan's scope) and containers that run its images, and the review or approval shows them. A run changes only those that still run them. If the images start running anywhere else in the plan's scope (another server, or another container), the step is stale and the plan has to be made again. See [security/08-remediation-scope.md](security/08-remediation-scope.md).

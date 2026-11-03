@@ -14,7 +14,7 @@ Steps run in order. Each has a title, optional Markdown text (read with the Wiki
 - **Run Action**, **Run Procedure** and **Run Flow**: run an existing item **as the person who runs the step, with their own access**. Action and Flow steps take JSON arguments with placeholders: `{{subject.id}}`, `{{subject.kind}}`, `{{subject.name}}`, `{{subject.serverId}}`, `{{incident.id}}`, `{{incident.number}}`, `{{incident.title}}`, `{{run.id}}`, `{{run.number}}` and earlier inputs. An optional **Pass when** is a [Flow expression](FLOWS.md) over `result`, such as `result.healthy === true`. The step's output is captured, masked as all job output is, and shown live beside the step.
 - **Approval**: waits in [Approvals](APPROVALS.md) for someone else. It can be limited to workspace groups and to Administrators or Operators, and waits up to the hours set (24 by default). Whoever asks for the approval never approves it.
 
-A step may be **optional** (skipped without a reason). Run steps **make a change** unless marked otherwise, and other steps can be marked as making one; a run with a change is checked against the change gate, which leaves room for freeze windows. A Runbook has at most 100 steps.
+A step may be **optional** (skipped without a reason). Run steps **make a change** unless marked otherwise, and other steps can be marked as making one; [freeze windows](CHANGE-CALENDAR.md#runbooks) hold them: blocking freezes refuse new runs, steps done by hand that make a change ask the gate when marked done, and Run steps are held when their execution starts. A Runbook has at most 100 steps.
 
 ## Versions
 

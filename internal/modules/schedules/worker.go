@@ -120,6 +120,8 @@ func unreviewed(err error) bool {
 }
 
 func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error {
+	// Freeze windows that hold automatic changes hold Schedules.
+	ctx = platform.WithChangeOrigin(ctx, platform.OriginSchedule)
 	next := s.NextRun
 	if s.Kind != "once" {
 		c, err := parse(s.Expression, s.Timezone)
@@ -217,7 +219,13 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 			if err = nested.Rollback(ctx); err != nil {
 				return err
 			}
-			if errors.Is(enqueueErr, jobs.ErrBusy) {
+			if deferral, _, frozen := platform.FrozenChange(enqueueErr); frozen && deferral != "skip" {
+				// The occurrence waits for the freeze to end: it stays due
+				// and runs once when the change calendar allows it.
+				return nil
+			} else if frozen {
+				outcome, detail = "skipped", enqueueErr.Error()
+			} else if errors.Is(enqueueErr, jobs.ErrBusy) {
 				outcome, detail = "skipped", title(target)+" already pending or running; overlapping occurrence skipped"
 			} else if unreviewed(enqueueErr) {
 				outcome, detail = "blocked", enqueueErr.Error()

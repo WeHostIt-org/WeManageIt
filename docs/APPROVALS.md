@@ -46,6 +46,10 @@ Python has `approval(name, title=…, description=…, form=…, timeout_seconds
 
 A [Runbook](RUNBOOKS.md#steps)'s Approval step waits here. It can be limited to workspace groups and to Administrators or Operators, and whoever asked for it never answers it. Approving lets the run go on; rejecting fails the step, which can be retried.
 
+## Change requests
+
+When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
+
 ## Who may respond
 
 | Option | Effect |

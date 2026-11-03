@@ -30,6 +30,7 @@ import (
 	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
+	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
@@ -162,6 +163,7 @@ type App struct {
 	Incidents *incidents.Module
 	// Runbooks holds Runbooks and their runs.
 	Runbooks *runbooks.Module
+	Changes  *changes.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
@@ -1540,6 +1542,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	inventorySources{db: db, auth: a, env: env, agents: agentModule, containers: containerModule, kubernetes: kubernetesModule, stacks: stackModule, alerts: alertModule, git: gitModule}.wire(inventoryModule)
 	inventoryModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { inventoryModule.Start(ctx); return nil })
+	// The change calendar: freeze windows every execution and Runbook step
+	// that changes something asks first, overrides, change requests and the
+	// ledger. It reads the modules above for planned changes and windows.
+	changeModule, err := changes.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
+		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	changeModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
 	// them; the active Core serves the streams, as standbys forward them.
@@ -1551,7 +1564,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	liveModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// Every API operation is recorded before it runs (see the audit module).
-	recorded := auditModule.Inner(searchModule.Watch(liveModule.Watch(guarded)))
+	// A change the change calendar refuses answers 423 (or 409 for an
+	// approval) with the decision, whatever error the handler wrote.
+	recorded := auditModule.Inner(searchModule.Watch(liveModule.Watch(changes.Refusals(guarded))))
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
 	// Dashboards read their widgets' data in process, through the same
 	// authentication, authorization and filtering as the API.
@@ -1752,7 +1767,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

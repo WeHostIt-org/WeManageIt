@@ -617,6 +617,18 @@ func (m *Module) stepAction(w http.ResponseWriter, r *http.Request) {
 			if def.Kind != Instruction || !slices.Contains([]string{"pending", "failed"}, step.State) {
 				return httpError{409, "Only a pending instruction can be marked done"}
 			}
+			if def.MakesChange() {
+				c := ChangeRequest{Kind: "runbook.step", WorkspaceID: run.WorkspaceID, RunbookID: run.RunbookID, RunID: run.ID, StepID: def.ID, Actor: u, Manual: true, Title: run.Title + " · " + def.Title}
+				if run.Subject != nil {
+					c.SubjectKind, c.SubjectID = run.Subject.Kind, run.Subject.ID
+				}
+				if run.Incident != nil {
+					c.IncidentID = run.Incident.ID
+				}
+				if err := m.gate(ctx, c); err != nil {
+					return err
+				}
+			}
 			set["state"], event, body = "done", "runbook.step", "Done: "+def.Title
 		case "answer":
 			if def.Kind != Check || !slices.Contains([]string{"pending", "failed"}, step.State) {
@@ -664,7 +676,7 @@ func (m *Module) stepAction(w http.ResponseWriter, r *http.Request) {
 				return httpError{403, "You need run access to this " + kindWord(def.Kind) + "; someone who has it can run this step"}
 			}
 			if def.MakesChange() {
-				c := ChangeRequest{Kind: "runbook.step", WorkspaceID: run.WorkspaceID, RunbookID: run.RunbookID, RunID: run.ID, StepID: def.ID, Actor: u}
+				c := ChangeRequest{Kind: "runbook.step", WorkspaceID: run.WorkspaceID, RunbookID: run.RunbookID, RunID: run.ID, StepID: def.ID, Actor: u, Title: run.Title + " · " + def.Title}
 				if run.Subject != nil {
 					c.SubjectKind, c.SubjectID = run.Subject.Kind, run.Subject.ID
 				}

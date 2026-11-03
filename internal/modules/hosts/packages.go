@@ -472,6 +472,23 @@ func (m *Module) enqueue(ctx context.Context, u platform.User, run, env string) 
 	var name string
 	_ = m.DB.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1`, env).Scan(&name)
 	j, err := m.Jobs.Enqueue(ctx, u, "host.packages", "host:"+env, "Package updates · "+name, packageJob{RunID: run})
+	if deferral, until, frozen := platform.FrozenChange(err); frozen && deferral != "" {
+		// A scheduled run during a change freeze waits for the first
+		// window after the freeze, or is cancelled when the freeze skips.
+		if deferral == "skip" {
+			_, _ = m.DB.Exec(ctx, `UPDATE host_package_runs SET status='cancelled',finished_at=$2,message=$3 WHERE id::text=$1`, run, m.now(), err.Error())
+			return j, err
+		}
+		next := m.now().Add(15 * time.Minute)
+		if until != nil {
+			next = *until
+		}
+		if s, serr := m.packageSettings(ctx); serr == nil {
+			next = maintenance.NextStart(s.Windows, next)
+		}
+		_, _ = m.DB.Exec(ctx, `UPDATE host_package_runs SET scheduled_for=$2,message=$3 WHERE id::text=$1`, run, next, err.Error())
+		return j, err
+	}
 	if err != nil {
 		_, _ = m.DB.Exec(ctx, `UPDATE host_package_runs SET status='failed',finished_at=$2,message=$3 WHERE id::text=$1`, run, m.now(), err.Error())
 		return j, err
@@ -499,6 +516,7 @@ func (m *Module) due(ctx context.Context) {
 	if m.Jobs == nil {
 		return
 	}
+	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
 	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.environment_id::text,COALESCE(u.id::text,''),COALESCE(u.username,''),COALESCE(u.role,'') FROM host_package_runs r
  LEFT JOIN users u ON u.id=r.requested_by_id AND u.status='active' AND u.role='admin' WHERE r.status='scheduled' AND r.scheduled_for<=$1`, m.now())
 	if err != nil {

@@ -351,7 +351,9 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 		}
 		var j jobs.Job
 		if err == nil {
-			j, err = m.Jobs.Enqueue(ctx, owner, p.Kind, p.Resource, p.Label, p.Payload)
+			// An automatic update: freeze windows that hold automatic changes
+			// hold it, and the next check tries again.
+			j, err = m.Jobs.Enqueue(platform.WithChangeOrigin(ctx, platform.OriginAutomation), owner, p.Kind, p.Resource, p.Label, p.Payload)
 		}
 		if err != nil {
 			// Not recorded as queued, so the next check tries again.

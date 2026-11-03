@@ -68,6 +68,9 @@ func (m *Module) EnqueueStage(ctx context.Context, parent string, stage int, act
 	if err != nil {
 		return nil, errors.New("Procedure owner is no longer an active administrator")
 	}
+	// The coordinator was checked against freeze windows when it was
+	// queued; its children are part of the same change.
+	ctx = platform.WithChangeChecked(ctx)
 	out := []Job{}
 	for _, a := range actions {
 		if slices.Contains(Coordinators, a.Kind) {
