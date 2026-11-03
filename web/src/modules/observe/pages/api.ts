@@ -82,6 +82,7 @@ export const UID = {
   metrics: "wmi-metrics",
   logs: "wmi-logs",
   traces: "wmi-traces",
+  profiles: "wmi-profiles",
   inventory: "wmi-inventory",
   annotations: "wmi-annotations",
 };

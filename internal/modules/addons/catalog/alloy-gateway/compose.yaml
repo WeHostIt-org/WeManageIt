@@ -1,0 +1,36 @@
+services:
+  alloy:
+    image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      # Read by the configuration with sys.env, so neither appears in it.
+      WMI_INGEST_TOKEN: ${WMI_INGEST_TOKEN}
+      WMI_CORE_CA: ${CORE_CA}
+    configs:
+      - source: alloy
+        target: /etc/alloy/config.alloy
+    ports:
+      - "${BIND_ADDRESS}:${OTLP_GRPC_PORT}:4317"
+      - "${BIND_ADDRESS}:${OTLP_HTTP_PORT}:4318"
+      - "${BIND_ADDRESS}:${SYSLOG_PORT}:1514/tcp"
+      - "${BIND_ADDRESS}:${SYSLOG_PORT}:1514/udp"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - data:/var/lib/alloy/data
+configs:
+  alloy:
+    content: ${ALLOY_CONFIG}
+volumes:
+  data:

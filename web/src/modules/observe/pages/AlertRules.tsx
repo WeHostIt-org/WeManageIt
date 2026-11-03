@@ -18,7 +18,7 @@ import {
   type Frame,
   type Target,
 } from "./api";
-import { Pairs, useLoad, Viz } from "./common";
+import { LiveForm, Pairs, useLiveForm, useLoad, Viz } from "./common";
 import { newTarget, nextRefId, QueryEditor } from "./QueryEditors";
 
 export type RuleInput = {
@@ -91,8 +91,9 @@ const labelsText = (l: Record<string, string>) =>
 
 export default function AlertRules({ user }: { user: User }) {
   const canWrite = allows(user.role, "operator");
-  const rules = useLoad(() => api<Rule[]>("/observe/rules"));
-  const folders = useLoad(loadFolders);
+  // States change as rules evaluate (published at most every few seconds).
+  const rules = useLoad(() => api<Rule[]>("/observe/rules"), [], { keys: ["api:/observe/rules"] });
+  const folders = useLoad(loadFolders, [], { keys: ["api:/dashboard-folders"] });
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState(() => hashParams().get("uid") ?? "");
@@ -149,6 +150,7 @@ export default function AlertRules({ user }: { user: User }) {
     return (
       <RuleEditor
         rule={editing === "new" ? null : editing}
+        latest={editing === "new" ? null : rules.data?.find((r) => r.uid === editing.uid)}
         folders={folders.data ?? []}
         onCancel={() => setEditing(null)}
         onSaved={(r) => {
@@ -340,8 +342,9 @@ function RuleDetail({
   error: string;
 }) {
   const [tab, setTab] = useState("state");
-  const state = useLoad(() => api<Instance[]>(`/observe/rules/${rule.uid}/state`), [rule.uid, rule.lastEval]);
-  const hist = useLoad(() => api<HistoryItem[]>(`/observe/rules/${rule.uid}/history`), [rule.uid]);
+  const keys = [`api:/observe/rules/${rule.uid}`];
+  const state = useLoad(() => api<Instance[]>(`/observe/rules/${rule.uid}/state`), [rule.uid], { keys });
+  const hist = useLoad(() => api<HistoryItem[]>(`/observe/rules/${rule.uid}/history`), [rule.uid], { keys });
   const [ht, hw] = healthTone[rule.paused ? "paused" : rule.health] ?? ["unknown", "Unknown"];
   return (
     <div className="workspace-page ox-page">
@@ -518,24 +521,42 @@ const blankRule = (): RuleInput => ({
 
 export function RuleEditor({
   rule,
+  latest = rule,
   folders,
   onCancel,
   onSaved,
   initial,
 }: {
   rule: Rule | null;
+  /** latest is the rule as it is now, undefined once deleted. */
+  latest?: Rule | null;
   folders: Folder[];
   onCancel: () => void;
   onSaved: (r: Rule) => void;
   initial?: Partial<RuleInput>;
 }) {
-  const sources = useLoad(loadSources);
-  const windows = useLoad(() => api<Window[]>("/uptime/maintenance").catch(() => [] as Window[]));
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources"] });
+  const windows = useLoad(() => api<Window[]>("/uptime/maintenance").catch(() => [] as Window[]), [], { keys: ["api:/uptime/maintenance"] });
   const [r, setR] = useState<RuleInput>(() => (rule ? { ...rule } : { ...blankRule(), ...initial }));
   const [labels, setLabels] = useState(() => toPairs(r.labels).filter(([k]) => k !== "severity"));
   const [extra, setExtra] = useState(() => toPairs(r.annotations).filter(([k]) => !["summary", "description", "runbook_url"].includes(k)));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const pairs = (x: RuleInput) => ({
+    r: { ...x },
+    labels: toPairs(x.labels).filter(([k]) => k !== "severity"),
+    extra: toPairs(x.annotations).filter(([k]) => !["summary", "description", "runbook_url"].includes(k)),
+  });
+  const live = useLiveForm(latest, {
+    values: { r, labels, extra },
+    init: (x: Rule) => pairs(x),
+    apply: (v) => {
+      setR(v.r);
+      setLabels(v.labels);
+      setExtra(v.extra);
+    },
+    version: (x) => x.version,
+  });
   const [preview, setPreview] = useState<{ instances: { labels: Record<string, string>; state: string; value: number | null }[]; frames: Record<string, Frame[]>; error?: string } | null>(null);
   const alerting = (sources.data ?? []).filter((s) => s.capabilities?.alerting);
   // A new rule starts with a query on the first alerting source, a reduce
@@ -568,7 +589,7 @@ export function RuleEditor({
     setError("");
     try {
       const body = input();
-      const saved = rule ? await api<Rule>(`/observe/rules/${rule.uid}`, "PUT", { ...body, version: rule.version }) : await api<Rule>("/observe/rules", "POST", body);
+      const saved = rule ? await api<Rule>(`/observe/rules/${rule.uid}`, "PUT", { ...body, version: live.base?.version ?? rule.version }) : await api<Rule>("/observe/rules", "POST", body);
       onSaved(saved);
     } catch (e) {
       setError(message(e));
@@ -734,6 +755,7 @@ export function RuleEditor({
           )}
         </Panel>
         <ErrorBox error={error || sources.error} />
+        <LiveForm form={live} />
         <div className="button-row ox-actions">
           <button type="submit" className="primary" disabled={busy}>
             {busy ? "Saving…" : rule ? "Save the Rule" : "Create the Rule"}

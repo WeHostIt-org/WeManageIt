@@ -458,7 +458,7 @@ class Operations:
     def set_security_restrictions(self, id: str, body: Any) -> Any:
         """Set security restrictions.
 
-        Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
+        Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands; denyHostShells refuses only the agent's own Server shells (so Teleport terminals stay allowed) and denyTeleport refuses Server terminals through Teleport. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
 
         ``PUT /api/environments/{id}/security`` · requires administrator.
         Body schema: ``EnvironmentSecurity`` in the OpenAPI contract.
@@ -555,11 +555,20 @@ class Operations:
     def run_container_lifecycle_action(self, id: str, container: str, action: str) -> Any:
         """Run a container lifecycle action.
 
-        start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.
+        start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires the administrator role and container removal on in Settings (403), and removes only standalone containers: Stack, Compose, Swarm, Kubernetes and Komodo or Coolify containers are refused (409) with the reason. A running container needs force=true, which sends its stop signal, waits up to its stop timeout (at most 180 s) and then kills it; volumes=true also removes its anonymous volumes. Named volumes are always kept. Audited with force and volumes.
 
         ``POST /api/environments/{id}/containers/{container}/{action}`` · requires operator or administrator.
         """
         return self.call("POST", self._path("/api/environments/{id}/containers/{container}/{action}", {"id": id, "container": container, "action": action}), None, None)
+
+    def preview_container_removal(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview a container removal.
+
+        Name, image, Server, state and stop timeout, whether removal is on in Settings (allowed), what manages the container when it is not standalone (managedBy, with the reason), and its volumes, anonymous or named.
+
+        ``GET /api/environments/{id}/containers/{container}/removal`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/containers/{container}/removal", {"id": id, "container": container}), query, None)
 
     def read_bounded_container_logs(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read bounded container logs.
@@ -2843,7 +2852,7 @@ class Operations:
     def discover_proxmox_cluster(self, id: str) -> Any:
         """Discover a Proxmox cluster.
 
-        Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+        Polls the cluster now instead of waiting for the background poll: nodes, virtual machines, LXC containers and storage, every guest's configuration (storage volumes and each storage's guests), health and the token's capabilities, and keeps them. 502 with why when the cluster cannot be read.
 
         ``POST /api/proxmox/{id}/discover`` · requires administrator.
         """
@@ -2857,6 +2866,97 @@ class Operations:
         ``GET /api/proxmox/{id}/inventory`` · requires administrator.
         """
         return self.call("GET", self._path("/api/proxmox/{id}/inventory", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's health.
+
+        The last background poll (every 30 seconds): quorum, version, each node's health, HA resources and what the token may do (capabilities, from /access/permissions), why polling fails and how many times in a row, the WeManageIt Servers the inventory matched guests with (servers, by guest ID), and the guests an operation is queued or running on (busy).
+
+        ``GET /api/proxmox/{id}/status`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/status", {"id": id}), query, None)
+
+    def list_proxmox_guest_operations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox guest operations.
+
+        The 50 latest power changes, migrations and snapshot changes, newest first; vmid filters to one guest.
+
+        ``GET /api/proxmox/{id}/operations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/operations", {"id": id}), query, None)
+
+    def read_proxmox_guest(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox guest.
+
+        The discovered guest and what Proxmox says now: status, lock, HA state, IP addresses (QEMU guest agent or container interfaces), snapshots and the one it runs from (current), its WeManageIt Server and its 10 latest operations. errors lists what could not be read.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}", {"id": id, "vmid": vmid}), query, None)
+
+    def change_proxmox_guest_s_power_state(self, id: str, vmid: str, body: Any) -> Any:
+        """Change a Proxmox guest's power state.
+
+        action start, shutdown, reboot, stop, reset (virtual machines), suspend or resume. stop and reset need confirm, the guest's name. Templates are refused; 409 while another execution works on the guest.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/power`` · requires administrator.
+        Body schema: ``ProxmoxPowerInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/power", {"id": id, "vmid": vmid}), None, body)
+
+    def check_where_proxmox_guest_can_move(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check where a Proxmox guest can move.
+
+        Each other node, whether Proxmox allows the move and why not, the guest's local disks and resources, whether it runs and whether HA manages it.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/migrate`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/migrate", {"id": id, "vmid": vmid}), query, None)
+
+    def migrate_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
+        """Migrate a Proxmox guest.
+
+        Moves the guest to target, an online node: a running virtual machine live, with its local disks; a running container by restarting it.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/migrate`` · requires administrator.
+        Body schema: ``ProxmoxMigrateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/migrate", {"id": id, "vmid": vmid}), None, body)
+
+    def take_proxmox_snapshot(self, id: str, vmid: str, body: Any) -> Any:
+        """Take a Proxmox snapshot.
+
+        name: 2–40 letters, digits, - or _, starting with a letter. ram keeps a running virtual machine's memory.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/snapshots`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots", {"id": id, "vmid": vmid}), None, body)
+
+    def roll_proxmox_guest_back_to_snapshot(self, id: str, vmid: str, snapshot: str, body: Any) -> Any:
+        """Roll a Proxmox guest back to a snapshot.
+
+        confirm is the guest's name; start starts it afterwards. Everything written since the snapshot is lost.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotChange`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback", {"id": id, "vmid": vmid, "snapshot": snapshot}), None, body)
+
+    def delete_proxmox_snapshot(self, id: str, vmid: str, snapshot: str, body: Any) -> Any:
+        """Delete a Proxmox snapshot.
+
+        confirm is the guest's name.
+
+        ``DELETE /api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotChange`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}", {"id": id, "vmid": vmid, "snapshot": snapshot}), None, body)
 
     def list_proxmox_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox backups.
@@ -2974,6 +3074,300 @@ class Operations:
         ``GET /api/environments/{id}/host/updates`` · requires administrator.
         """
         return self.call("GET", self._path("/api/environments/{id}/host/updates", {"id": id}), query, None)
+
+    def read_server_s_fail_2ban(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's Fail2ban.
+
+        Jails, banned addresses (at most 10,000; more is set beyond), bans per hour over 7 days and the latest Ban and Unban requests, as last read through the agent (every 5 minutes while host management is on). state is unknown before the first read, then ok, not_installed, not_running, unavailable or error.
+
+        ``GET /api/environments/{id}/fail2ban`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/fail2ban", {"id": id}), query, None)
+
+    def list_server_s_fail_2ban_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Server's Fail2ban history.
+
+        Newest first: bans and expiries Fail2ban made, and bans and unbans made from WeManageIt (source wemanageit, with who). limit (default 200, at most 1,000), before (an event id) pages; q filters to one address or jail. Kept 30 days by default.
+
+        ``GET /api/environments/{id}/fail2ban/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/fail2ban/events", {"id": id}), query, None)
+
+    def read_server_s_fail_2ban_now(self, id: str) -> Any:
+        """Read a Server's Fail2ban now.
+
+        Runs read-only fail2ban-client commands through the agent and keeps the result. Needs host management on and the agent's -host-root, or Fail2ban in a container.
+
+        ``POST /api/environments/{id}/fail2ban/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fail2ban/refresh", {"id": id}), None, None)
+
+    def ban_address_with_fail_2ban(self, id: str, body: Any) -> Any:
+        """Ban an address with Fail2ban.
+
+        Bans one IPv4 or IPv6 address in jail, as a request that runs in the background and records each step (see Fail2ban requests). Addresses on the Never Ban list, WeManageIt's own and the caller's are refused. Waits for an approval when the Fail2ban approval policy asks (state approval). Audited.
+
+        ``POST /api/environments/{id}/fail2ban/ban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fail2ban/ban", {"id": id}), None, body)
+
+    def unban_address_with_fail_2ban(self, id: str, body: Any) -> Any:
+        """Unban an address with Fail2ban.
+
+        Lifts the address's ban in jail, or in every jail of the Server without one, as a request that runs in the background. Waits for an approval when the policy asks. Audited.
+
+        ``POST /api/environments/{id}/fail2ban/unban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fail2ban/unban", {"id": id}), None, body)
+
+    def read_fleet_s_fail_2ban(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the fleet's Fail2ban.
+
+        Servers whose Fail2ban was read (only those the caller may read), with banned addresses, bans in 24 hours, the busiest jail's bans in 15 minutes and whether that is a spike, and bans per hour over 7 days.
+
+        ``GET /api/fail2ban`` · requires any role.
+        """
+        return self.call("GET", "/api/fail2ban", query, None)
+
+    def list_addresses_fail_2ban_bans_across_fleet(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List addresses Fail2ban bans across the fleet.
+
+        Each address with the Servers and jails banning it, most widely banned first, at most 1,000. q narrows to an address or range.
+
+        ``GET /api/fail2ban/addresses`` · requires any role.
+        """
+        return self.call("GET", "/api/fail2ban/addresses", query, None)
+
+    def list_fail_2ban_ban_and_unban_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Fail2ban Ban and Unban requests.
+
+        Newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.
+
+        ``GET /api/fail2ban/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/fail2ban/requests", query, None)
+
+    def ban_address_on_several_servers(self, body: Any) -> Any:
+        """Ban an address on several Servers.
+
+        Ban Everywhere: bans the address in jail on each of servers that has it and the caller may run things on. Several Servers need a recent sign-in unless the settings turn that off. Same protection, approvals and audit as on one Server.
+
+        ``POST /api/fail2ban/ban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/fail2ban/ban", None, body)
+
+    def unban_address_on_several_servers(self, body: Any) -> Any:
+        """Unban an address on several Servers.
+
+        Unban Everywhere: lifts the address's bans on servers, or on every Server banning it without servers, optionally in one jail.
+
+        ``POST /api/fail2ban/unban`` · requires operator or administrator.
+        Body schema: ``Fail2banActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/fail2ban/unban", None, body)
+
+    def read_fail_2ban_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Fail2ban settings.
+
+        History and count retention, ban spike thresholds, the Never Ban list and the approval policy.
+
+        ``GET /api/fail2ban/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/fail2ban/settings", query, None)
+
+    def save_fail_2ban_settings(self, body: Any) -> Any:
+        """Save the Fail2ban settings.
+
+        Current version required. Audited.
+
+        ``PUT /api/fail2ban/settings`` · requires administrator.
+        Body schema: ``Fail2banSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/fail2ban/settings", None, body)
+
+    def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cost overview.
+
+        A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
+
+        ``GET /api/costs/summary`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/summary", query, None)
+
+    def read_costs_by_dimension(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read costs by a dimension.
+
+        Rows by server, stack, provider, source, service, tag, environment or unattached (by), with forecast, last month, change and six months of trend. A cost on a Server with several tags counts under each tag. Unattached needs Manage Costs.
+
+        ``GET /api/costs/breakdown`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/breakdown", query, None)
+
+    def read_cost_trend(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the cost trend.
+
+        The last months' spend (months, default 13, at most 25), each split by by (default provider).
+
+        ``GET /api/costs/trend`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/trend", query, None)
+
+    def read_server_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's costs.
+
+        A Server's Cost tab: its provider lines and manual costs, its split over Stacks with the basis and days estimated for want of usage data, 13 months of trend and the budgets that cover it.
+
+        ``GET /api/costs/servers/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/costs/servers/{id}", {"id": id}), query, None)
+
+    def read_stack_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Stack's costs.
+
+        A saved Stack's part of its Server's cost, split over its containers, with trend and budgets.
+
+        ``GET /api/costs/stacks/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/costs/stacks/{id}", {"id": id}), query, None)
+
+    def list_what_costs_and_budgets_can_name(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what costs and budgets can name.
+
+        Servers, Stacks and (Manage Costs) tags, environments, providers, sources and Proxmox nodes, and the currencies with rates.
+
+        ``GET /api/costs/options`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/options", query, None)
+
+    def export_cost_lines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export cost lines.
+
+        Every stored line of a month as plugins sent it, with its attribution; format=csv downloads it as CSV. Needs Manage Costs.
+
+        ``GET /api/costs/lines`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/lines", query, None)
+
+    def list_cost_budgets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cost budgets.
+
+        Budgets with this month's spend, forecast, percentages, level and the last six months. People without Manage Costs see budgets on Servers and Stacks they can read.
+
+        ``GET /api/costs/budgets`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/budgets", query, None)
+
+    def add_cost_budget(self, body: Any) -> Any:
+        """Add a cost budget.
+
+        A monthly amount over all, a provider, source, Server, Stack (<server>/<name>), tag or environment, with Warn At and Alert At percentages and whether a forecast past Alert At warns. Raises Cost budget alerts. Audited.
+
+        ``POST /api/costs/budgets`` · requires administrator.
+        Body schema: ``CostBudget`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/costs/budgets", None, body)
+
+    def change_cost_budget(self, id: str, body: Any) -> Any:
+        """Change a cost budget.
+
+        Current version required. Audited.
+
+        ``PUT /api/costs/budgets/{id}`` · requires administrator.
+        Body schema: ``CostBudget`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/costs/budgets/{id}", {"id": id}), None, body)
+
+    def archive_cost_budget(self, id: str) -> Any:
+        """Archive a cost budget.
+
+        Stops its alerts and keeps its history. Audited.
+
+        ``POST /api/costs/budgets/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/costs/budgets/{id}/archive", {"id": id}), None, None)
+
+    def list_manual_costs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List manual costs.
+
+        Licences, colocation, a fixed price per Server or Stack, costs split over a tag's Servers or a Proxmox node's Guests. Needs Manage Costs.
+
+        ``GET /api/costs/manual`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/manual", query, None)
+
+    def add_manual_cost(self, body: Any) -> Any:
+        """Add a manual cost.
+
+        Monthly, yearly (a twelfth a month) or once, from a month and optionally until one. Audited.
+
+        ``POST /api/costs/manual`` · requires administrator.
+        Body schema: ``CostManual`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/costs/manual", None, body)
+
+    def change_manual_cost(self, id: str, body: Any) -> Any:
+        """Change a manual cost.
+
+        Current version required. Audited.
+
+        ``PUT /api/costs/manual/{id}`` · requires administrator.
+        Body schema: ``CostManual`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/costs/manual/{id}", {"id": id}), None, body)
+
+    def end_manual_cost(self, id: str) -> Any:
+        """End a manual cost.
+
+        Ends it after a month (ends, default this month); it stays in the months it ran and is never deleted. Audited.
+
+        ``POST /api/costs/manual/{id}/end`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/costs/manual/{id}/end", {"id": id}), None, None)
+
+    def assign_unattached_cost_to_server(self, body: Any) -> Any:
+        """Assign an unattached cost to a Server.
+
+        Ties every cost of a resource the inventory could not match (ref as the unattached cost shows it) to a Server. Audited.
+
+        ``POST /api/costs/assignments`` · requires administrator.
+        Body schema: ``CostAssignInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/costs/assignments", None, body)
+
+    def read_cost_source_now(self, id: str) -> Any:
+        """Read a cost source now.
+
+        Reads a plugin connection's cost lines for the current and previous month (and open months) now. Audited.
+
+        ``POST /api/costs/sources/{id}/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/costs/sources/{id}/refresh", {"id": id}), None, None)
+
+    def read_cost_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cost settings.
+
+        Reporting currency, allocation basis and per-Server overrides, idle capacity, the environment tag, ECB rates and overrides, tax and whether budget alerts carry amounts.
+
+        ``GET /api/costs/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/settings", query, None)
+
+    def save_cost_settings(self, body: Any) -> Any:
+        """Save the Cost settings.
+
+        Needs a recent sign-in. Current version required (0 the first time). Audited.
+
+        ``PUT /api/costs/settings`` · requires administrator.
+        Body schema: ``CostSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/costs/settings", None, body)
 
     def list_package_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List package update plans.
@@ -3275,13 +3669,22 @@ class Operations:
     def queue_compose_action(self, id: str, action: str, body: Any = None) -> Any:
         """Queue a Compose action.
 
-        Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.
+        Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy pulls only images missing on the Server unless pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).
 
         ``POST /api/stacks/{id}/{action}`` · requires administrator.
         Body schema: ``StackRun`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/stacks/{id}/{action}", {"id": id, "action": action}), None, body)
+
+    def read_stack_s_latest_pull_images_result(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Stack's latest Pull Images result.
+
+        The newest Pull Images result, or the one of job=<execution>; null before the first pull. For each service: the image its containers run, the image its reference named before and after the pull (ID and registry digest), state (updated, current, built, pinned, missing or unknown) and recreate when its containers run another image than the one the reference now names. The last ten pulls of each Stack are kept.
+
+        ``GET /api/stacks/{id}/pull`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/pull", {"id": id}), query, None)
 
     def set_git_stack_s_webhook_secret(self, id: str, body: Any) -> Any:
         """Set a Git Stack's webhook secret.
@@ -3320,6 +3723,34 @@ class Operations:
         ``GET /api/stacks/{id}/git`` · requires administrator.
         """
         return self.call("GET", self._path("/api/stacks/{id}/git", {"id": id}), query, None)
+
+    def read_git_stack_s_drift(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Git Stack's drift.
+
+        The last drift check (commits compared, the directory read on the Server, how far behind the branch the Stack is) and its open drift: behind, commit, files, env and unchecked items from the git-stack detector, images and services from the stack detector. Items within the grace period are pending (no finding yet). Env values are never included: env items name keys only.
+
+        ``GET /api/stacks/{id}/drift`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/drift", {"id": id}), query, None)
+
+    def check_stack_for_drift_now(self, id: str) -> Any:
+        """Check a Stack for drift now.
+
+        Execution compliance.drift for the Stack (stack and git-stack detectors). The Server is read through its agent, read-only: tracked files as Git blob hashes, env values as HMACs.
+
+        ``POST /api/stacks/{id}/drift/check`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/drift/check", {"id": id}), None, None)
+
+    def diff_drifted_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Diff a drifted file.
+
+        path (a file the repository tracks, or one of the Stack's env files) as in Git (against=deployed, the default, or head) and as on the Server, read on demand through the agent and audited. Env files are masked on both sides.
+
+        ``GET /api/stacks/{id}/drift/file`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/drift/file", {"id": id}), query, None)
 
     def read_stack_services_and_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read stack services and health.
@@ -3447,11 +3878,20 @@ class Operations:
     def delete_git_account(self, id: str) -> Any:
         """Delete a Git account.
 
-        Referenced accounts cannot be deleted.
+        Referenced accounts cannot be deleted: 409 lists the repositories using it in usages.
 
         ``DELETE /api/git/accounts/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/git/accounts/{id}", {"id": id}), None, None)
+
+    def list_what_uses_git_account(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what uses a Git account.
+
+        The repositories that keep it from being deleted; items the caller may not view are counted in hidden.
+
+        ``GET /api/git/accounts/{id}/usages`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/git/accounts/{id}/usages", {"id": id}), query, None)
 
     def list_git_repositories(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Git repositories.
@@ -3586,9 +4026,20 @@ class Operations:
     def delete_git_repository(self, id: str) -> Any:
         """Delete a Git repository.
 
+        Refused with 409 while anything uses it; the body lists them in usages.
+
         ``DELETE /api/git/repositories/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/git/repositories/{id}", {"id": id}), None, None)
+
+    def list_what_uses_git_repository(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what uses a Git repository.
+
+        Stacks, Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites that keep it from being deleted; items the caller may not view are counted in hidden.
+
+        ``GET /api/git/repositories/{id}/usages`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/git/repositories/{id}/usages", {"id": id}), query, None)
 
     def read_fetched_compose_snapshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a fetched Compose snapshot.
@@ -4765,6 +5216,138 @@ class Operations:
         """
         return self.call("GET", "/api/observe/ingest/stats", query, None)
 
+    def list_collectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List collectors.
+
+        Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.
+
+        ``GET /api/observe/collectors`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/collectors", query, None)
+
+    def read_collector_s_configuration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a collector's configuration.
+
+        The Alloy configuration Core rendered for an installed collector, with its SHA-256. It holds no secrets: the token and Core's authority come from the environment.
+
+        ``GET /api/observe/collectors/{id}/config`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/observe/collectors/{id}/config", {"id": id}), query, None)
+
+    def render_collector_configuration(self, body: Any) -> Any:
+        """Render collector configuration.
+
+        Configuration for a collector you run yourself: Grafana Alloy (alloy) or the OpenTelemetry Collector (otelcol), sending the chosen signals, and optionally syslog, to Core with the token in WMI_INGEST_TOKEN.
+
+        ``POST /api/observe/collectors/render`` · requires administrator.
+        Body schema: ``ObserveCollectorRender`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/collectors/render", None, body)
+
+    def read_profiling_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read profiling status.
+
+        The Pyroscope add-on in use as the profile store, the Alloy Gateways (administrators; profiles false means reinstall it to collect Core's own profiles) and the Alloy Profilers on Servers the caller reaches.
+
+        ``GET /api/observe/profiles/status`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/profiles/status", query, None)
+
+    def list_profile_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List profile types.
+
+        Profile types seen from= to= (now-1h to now by default; at most 7 days), CPU first. 404 while no Pyroscope add-on is in use.
+
+        ``GET /api/observe/profiles/types`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/profiles/types", query, None)
+
+    def list_profile_label_names(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List profile label names.
+
+        Label names of the profiles the caller may read, narrowed by selector= (a label selector such as {service_name="api"}).
+
+        ``GET /api/observe/profiles/labels`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/profiles/labels", query, None)
+
+    def list_profile_label_values(self, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List profile label values.
+
+        Values of one label, narrowed by selector=.
+
+        ``GET /api/observe/profiles/labels/{name}/values`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/profiles/labels/{name}/values", {"name": name}), query, None)
+
+    def read_flame_graph(self, body: Any) -> Any:
+        """Read a flame graph.
+
+        Merges the profiles of one type over a range (at most 7 days) into a flame graph: nodes in depth-first order with their level, total and self. spans (16 hexadecimal characters each, at most 100) narrows to those spans. Core adds the caller's Server scope; profiles that name no Server are for administrators.
+
+        ``POST /api/observe/profiles/flamegraph`` · requires any role.
+        Body schema: ``ObserveProfileQuery`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/flamegraph", None, body)
+
+    def compare_two_ranges_of_profiles(self, body: Any) -> Any:
+        """Compare two ranges of profiles.
+
+        One profile type, a baseline and a comparison (selector, from, to each): total and self are the baseline, totalRight and selfRight the comparison.
+
+        ``POST /api/observe/profiles/diff`` · requires any role.
+        Body schema: ``ObserveProfileDiffInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/diff", None, body)
+
+    def read_profile_totals_over_time(self, body: Any) -> Any:
+        """Read profile totals over time.
+
+        The profile type's total per step (about 300 points), per label set when groupBy (up to 5 labels) is given.
+
+        ``POST /api/observe/profiles/series`` · requires any role.
+        Body schema: ``ObserveProfileQuery`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/series", None, body)
+
+    def list_profile_targets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Profile Targets.
+
+        Go pprof endpoints the Alloy Gateway scrapes.
+
+        ``GET /api/observe/profiles/targets`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/profiles/targets", query, None)
+
+    def add_profile_target(self, body: Any) -> Any:
+        """Add a Profile Target.
+
+        service (service_name), url (http or https, host and port, optional path prefix before /debug/pprof), environmentId (the Server its profiles are labelled with; empty keeps them for administrators) and enabled. The Gateway picks it up within 30 seconds. Audited.
+
+        ``POST /api/observe/profiles/targets`` · requires administrator.
+        Body schema: ``ObserveProfileTargetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/targets", None, body)
+
+    def update_profile_target(self, id: str, body: Any) -> Any:
+        """Update a Profile Target.
+
+        Current version required (409 otherwise). Audited.
+
+        ``PUT /api/observe/profiles/targets/{id}`` · requires administrator.
+        Body schema: ``ObserveProfileTargetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/profiles/targets/{id}", {"id": id}), None, body)
+
+    def remove_profile_target(self, id: str) -> Any:
+        """Remove a Profile Target.
+
+        Stops scraping it; profiles already kept stay until the store's retention removes them. Audited.
+
+        ``DELETE /api/observe/profiles/targets/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/profiles/targets/{id}", {"id": id}), None, None)
+
     def list_agent_log_collection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List agent log collection.
 
@@ -4989,6 +5572,24 @@ class Operations:
         ``POST /api/prom/api/v1/query_range`` · requires any role.
         """
         return self.call("POST", "/api/prom/api/v1/query_range", None, None)
+
+    def prometheus_compatible_exemplar_query(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Prometheus-compatible exemplar query.
+
+        query, start and end as Prometheus takes them: the exemplars of the query's series selectors, within the caller's environments.
+
+        ``GET /api/prom/api/v1/query_exemplars`` · requires any role.
+        """
+        return self.call("GET", "/api/prom/api/v1/query_exemplars", query, None)
+
+    def prometheus_compatible_exemplar_query_form(self) -> Any:
+        """Prometheus-compatible exemplar query (form).
+
+        As the GET form.
+
+        ``POST /api/prom/api/v1/query_exemplars`` · requires any role.
+        """
+        return self.call("POST", "/api/prom/api/v1/query_exemplars", None, None)
 
     def prometheus_compatible_series(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Prometheus-compatible series.
@@ -6628,6 +7229,81 @@ class Operations:
         """
         return self.call("POST", self._path("/api/secret-backends/{id}/test", {"id": id}), None, body)
 
+    def get_default_open_bao_backend(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get the default OpenBao backend.
+
+        Which backend bao://<mount>/<path>#<key> references read: the backend marked as default, else the OpenBao add-on's, else the only OpenBao or Vault backend. available is false, with a message, when there is none or the workspace (workspaceId, required unless an administrator acting as themselves asks) may not use it; prefix is the workspace's path prefix. Never credentials.
+
+        ``GET /api/secret-references/backend`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-references/backend", query, None)
+
+    def browse_open_bao_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse OpenBao secrets.
+
+        Names under path (<mount>[/<path>], default secret, or the workspace's prefix): folders and secrets, never values. Administrators acting as themselves browse everything; workspace admins and developers (workspaceId) browse what the default backend serves their workspace, within its prefix.
+
+        ``GET /api/secret-references/browse`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-references/browse", query, None)
+
+    def list_secret_s_keys(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a secret's keys.
+
+        The key names of the secret at path (<mount>/<path>), with its version and when it was written. Core reads the secret and answers with names only. Same access as browse.
+
+        ``GET /api/secret-references/keys`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-references/keys", query, None)
+
+    def test_bao_reference(self, body: Any) -> Any:
+        """Test a bao:// reference.
+
+        Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.
+
+        ``POST /api/secret-references/test`` · requires any role.
+        Body schema: ``SecretReferenceTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-references/test", None, body)
+
+    def create_open_bao_secret(self, body: Any) -> Any:
+        """Create an OpenBao secret.
+
+        Writes a new KV version 2 secret at path (<mount>/<path>) in the default backend with data's keys (1–32, values up to 64 KiB) and returns its reference (key value when given, else the first key). Never overwrites: 409 when a secret exists there. Values never reach WeManageIt's storage or audit trail. Same access as browse.
+
+        ``POST /api/secret-references`` · requires any role.
+        Body schema: ``SecretReferenceCreate`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-references", None, body)
+
+    def get_open_bao_installation_s_state(self, installation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get an OpenBao installation's state.
+
+        Reads seal status from the installation (5 seconds at most): state is unreachable, uninitialized, sealed or unsealed. coreHoldsKeys is set once Core initialised it; backend is the managed secret backend; snapshot is the container source a backup policy uses for raft snapshots.
+
+        ``GET /api/addons/openbao/installations/{installation}/status`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/addons/openbao/installations/{installation}/status", {"installation": installation}), query, None)
+
+    def initialise_open_bao_installation(self, installation: str) -> Any:
+        """Initialise an OpenBao installation.
+
+        Once: creates 5 unseal key shares (threshold 3), keeps them sealed with Core's master key and unseals, enables KV version 2 at secret/, AppRole and a stdout audit device, creates Core's AppRole (policy wmi-core) and the snapshot token (policy wmi-snapshot), registers the managed secret backend (default unless another is), then revokes the root token. recoveryKit, the 5 shares, is shown only in this answer; warning is set when a step after initialisation failed. 400 when it is already initialised or unreachable; 409 while another Initialise runs.
+
+        ``POST /api/addons/openbao/installations/{installation}/init`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/addons/openbao/installations/{installation}/init", {"installation": installation}), None, None)
+
+    def unseal_open_bao(self, installation: str, body: Any) -> Any:
+        """Unseal OpenBao.
+
+        Without a share, Unseal Now: Core unseals it with the keys it holds. With one, for when those cannot: sends the share to OpenBao, never stores it, and answers with the new state and progress.
+
+        ``POST /api/addons/openbao/installations/{installation}/unseal`` · requires administrator.
+        Body schema: ``OpenBaoShare`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/addons/openbao/installations/{installation}/unseal", {"installation": installation}), None, body)
+
     def read_workspace_key_s_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the workspace key's status.
 
@@ -7103,12 +7779,142 @@ class Operations:
     def open_terminal(self, body: Any) -> Any:
         """Open a terminal.
 
-        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.
+        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment.
 
         ``POST /api/terminals`` · requires administrator.
         Body schema: ``TerminalInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/terminals", None, body)
+
+    def list_teleport_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Teleport connections.
+
+        Connected Teleport clusters, disconnected ones included, with state (connected, unreachable, identity-expiring, checking or disconnected), the cluster and version, the identity's user and expiry, checks (per Use For switch, empty when the identity's role allows it), node counts, answers not yet applied in Teleport and the newest audit event read. Never the identity file.
+
+        ``GET /api/teleport/connections`` · requires administrator.
+        """
+        return self.call("GET", "/api/teleport/connections", query, None)
+
+    def connect_teleport_cluster(self, body: Any) -> Any:
+        """Connect a Teleport cluster.
+
+        proxyAddress is the web proxy (host:port). identityMode tbot reads identityPath (tbot's identity output, read again as tbot renews it); file stores the uploaded identity (sealed, never shown again). Core connects first: a Use For switch is refused (409) while Core cannot reach the cluster or the identity's role does not allow it. Needs a recent sign-in (step-up). Audited (teleport.connection.create, without the identity).
+
+        ``POST /api/teleport/connections`` · requires administrator.
+        Body schema: ``TeleportConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/teleport/connections", None, body)
+
+    def read_teleport_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Teleport connection.
+
+        As in the list.
+
+        ``GET /api/teleport/connections/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/teleport/connections/{id}", {"id": id}), query, None)
+
+    def change_teleport_connection(self, id: str, body: Any) -> Any:
+        """Change a Teleport connection.
+
+        As creating; an empty identity keeps the stored one. Needs a recent sign-in (step-up). Audited (teleport.connection.update).
+
+        ``PUT /api/teleport/connections/{id}`` · requires administrator.
+        Body schema: ``TeleportConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/teleport/connections/{id}", {"id": id}), None, body)
+
+    def disconnect_or_reconnect_teleport_connection(self, id: str, action: str) -> Any:
+        """Disconnect or reconnect a Teleport connection.
+
+        action disconnect stops all syncing and Teleport Terminals through it; its nodes, mappings, sessions and history are kept. reconnect starts again. Needs a recent sign-in (step-up). Audited.
+
+        ``POST /api/teleport/connections/{id}/{action}`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/teleport/connections/{id}/{action}", {"id": id, "action": action}), None, None)
+
+    def list_teleport_cluster_s_nodes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Teleport cluster's nodes.
+
+        Each node with the Server it is matched to and how: label (wemanageit/server = the Server's ID or name), hostname, address, manual, ambiguous (candidates Servers fit) or none. goneAt is set for nodes no longer listed.
+
+        ``GET /api/teleport/connections/{id}/nodes`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/teleport/connections/{id}/nodes", {"id": id}), query, None)
+
+    def map_teleport_node_to_server(self, id: str, node: str, body: Any) -> Any:
+        """Map a Teleport node to a Server.
+
+        A manual mapping, kept over automatic matching; an empty serverId keeps the node matched to no Server. Audited (teleport.node.map).
+
+        ``PUT /api/teleport/connections/{id}/nodes/{node}`` · requires administrator.
+        Body schema: ``TeleportNodeMapping`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/teleport/connections/{id}/nodes/{node}", {"id": id, "node": node}), None, body)
+
+    def match_teleport_node_automatically_again(self, id: str, node: str) -> Any:
+        """Match a Teleport node automatically again.
+
+        Drops the manual mapping; the next sync matches the node again. Audited (teleport.node.unmap).
+
+        ``DELETE /api/teleport/connections/{id}/nodes/{node}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/teleport/connections/{id}/nodes/{node}", {"id": id, "node": node}), None, None)
+
+    def list_approval_rules_for_teleport_access_requests(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List approval rules for Teleport access requests.
+
+        In order: the first rule whose match (a glob over the requested roles and resources, such as prod-* or node/db-*) fits names the groups that approve.
+
+        ``GET /api/teleport/connections/{id}/rules`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/teleport/connections/{id}/rules", {"id": id}), query, None)
+
+    def replace_approval_rules_for_teleport_access_requests(self, id: str, body: Any) -> Any:
+        """Replace approval rules for Teleport access requests.
+
+        Groups must exist in the connection's approval workspace. Requests no rule fits are approved by the connection's default approvers, or administrators. Needs a recent sign-in (step-up). Audited (teleport.rules.update).
+
+        ``PUT /api/teleport/connections/{id}/rules`` · requires administrator.
+        Body schema: ``TeleportRules`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/teleport/connections/{id}/rules", {"id": id}), None, body)
+
+    def read_teleport_setup_snippets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Teleport setup snippets.
+
+        The wemanageit role, the bot command, a tbot configuration and how to run tbot next to Core (Compose, systemd, Helm). proxy fills in the proxy address.
+
+        ``GET /api/teleport/setup`` · requires administrator.
+        """
+        return self.call("GET", "/api/teleport/setup", query, None)
+
+    def read_teleport_access_request_s_approval_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Teleport access request's Approval status.
+
+        For an Approval of kind teleport you can see: the request's state in Teleport, and whether the answer given in WeManageIt is applied (applyState pending while Teleport cannot be reached, then applied, failed or conflict), with a link to the request in Teleport.
+
+        ``GET /api/teleport/approvals/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/teleport/approvals/{id}", {"id": id}), query, None)
+
+    def read_server_s_teleport_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's Teleport access.
+
+        The Teleport nodes matched to the Server, its 20 latest Teleport sessions with links to their recordings in Teleport, and the connections a Teleport Terminal can open through.
+
+        ``GET /api/servers/{id}/teleport`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/servers/{id}/teleport", {"id": id}), query, None)
+
+    def list_logins_teleport_allows_you_on_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the logins Teleport allows you on a Server.
+
+        Core asks Teleport for a 5-minute certificate for you (as user, the default, by impersonation) or for its own identity (as wemanageit, limited to the connection's service logins) and lists the logins in it. 409 with the reason when Teleport is unreachable, you have no Teleport user, or Teleport refuses.
+
+        ``GET /api/servers/{id}/teleport/logins`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/servers/{id}/teleport/logins", {"id": id}), query, None)
 
     def read_terminal_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read terminal settings.
@@ -7595,6 +8401,25 @@ class Operations:
         """
         return self.call("POST", self._path("/api/addons/{id}/install", {"id": id}), None, body)
 
+    def get_core_s_use_of_valkey(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get Core's use of Valkey.
+
+        Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.
+
+        ``GET /api/addons/valkey/core`` · requires administrator.
+        """
+        return self.call("GET", "/api/addons/valkey/core", query, None)
+
+    def set_core_s_use_of_valkey(self, body: Any) -> Any:
+        """Set Core's use of Valkey.
+
+        Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.
+
+        ``PUT /api/addons/valkey/core`` · requires administrator.
+        Body schema: ``ValkeyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/addons/valkey/core", None, body)
+
     def uninstall_core_add_on(self, id: str, installation: str) -> Any:
         """Uninstall a Core add-on.
 
@@ -7603,6 +8428,166 @@ class Operations:
         ``DELETE /api/addons/{id}/installations/{installation}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/addons/{id}/installations/{installation}", {"id": id, "installation": installation}), None, None)
+
+    def list_agent_trust_anchors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List agent trust anchors.
+
+        The authorities whose agent certificates Core accepts (built-in, and step-ca's root and intermediates once the step-ca add-on issues them), with how many Servers hold an unexpired certificate from each, how far Servers have moved to step-ca (migration), which authority issues now (built-in, step-ca, or step-ca-pending while a live Core has not loaded step-ca's anchors) and renewGraceDays.
+
+        ``GET /api/agents/trust-anchors`` · requires administrator.
+        """
+        return self.call("GET", "/api/agents/trust-anchors", query, None)
+
+    def retire_or_reactivate_agent_trust_anchor(self, id: str, action: str) -> Any:
+        """Retire or reactivate an agent trust anchor.
+
+        action is retire or reactivate. Retiring is refused (409, naming them) while a Server holds an unexpired certificate from the anchor, and for the last active root. After the built-in authority is retired, a renewal while step-ca is unreachable fails and alerts. Needs a recent sign-in (step-up). Audited (agent.trust.anchor.retire, agent.trust.anchor.reactivate).
+
+        ``POST /api/agents/trust-anchors/{id}/{action}`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/agents/trust-anchors/{id}/{action}", {"id": id, "action": action}), None, None)
+
+    def ask_servers_to_renew_their_agent_certificates(self, body: Any) -> Any:
+        """Ask Servers to renew their agent certificates.
+
+        Servers (by ids, all with tag, or all) renew at their next trust check, within an hour, from the authority that issues now: how Servers move to step-ca. Agents older than this release renew only in their certificate's last 7 days. servers is how many were asked.
+
+        ``POST /api/agents/renewals`` · requires administrator.
+        Body schema: ``AgentRenewalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/agents/renewals", None, body)
+
+    def set_agent_renewal_grace_period(self, body: Any) -> Any:
+        """Set the agent renewal grace period.
+
+        days (0–365, default 0 = off): a non-revoked Server whose newest certificate expired at most this many days ago may still renew with it, as when it was switched off. Needs a recent sign-in (step-up). Audited.
+
+        ``PUT /api/agents/renew-grace`` · requires administrator.
+        Body schema: ``AgentRenewGrace`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/agents/renew-grace", None, body)
+
+    def read_step_ca_add_on(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the step-ca add-on.
+
+        state is not-installed, not-initialised, ready or unreachable (checked now, at most 5 seconds). Its authorities, Use For switches, how Core reaches it, agent migration progress, issuerReady (false while a live Core has not loaded step-ca's anchors), SSH host counts and revocations not yet reported.
+
+        ``GET /api/addons/step-ca/status`` · requires administrator.
+        """
+        return self.call("GET", "/api/addons/step-ca/status", query, None)
+
+    def initialise_step_ca_add_on(self, body: Any) -> Any:
+        """Initialise the step-ca add-on.
+
+        Reads the installation's root, intermediate and SSH authority keys from its container, writes ca.json with Core's own provisioners (wmi-agents, wmi-ssh; their keys are sealed in Core) and restarts step-ca. On the first initialisation of an installation the recovery kit (password, root fingerprint, SSH authority keys) is returned once; it is redacted in the audit trail. warning is set when step-ca did not answer within a minute. Needs a recent sign-in (step-up). Audited (addon.stepca.init).
+
+        ``POST /api/addons/step-ca/initialise`` · requires administrator.
+        Body schema: ``StepCAInitInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/addons/step-ca/initialise", None, body)
+
+    def configure_step_ca_add_on(self, body: Any) -> Any:
+        """Configure the step-ca add-on.
+
+        useAgents first trusts step-ca's root and intermediate for agent certificates; Servers move once every live Core has loaded them, as they renew or are asked to. useSsh turns on SSH Logins. agentLifetimeDays 14–30 (default 30) rewrites ca.json and restarts step-ca. access is direct (address, default the installation's) or agent (through the Server's agent tunnel). Needs a recent sign-in (step-up). Audited (addon.stepca.configure).
+
+        ``PUT /api/addons/step-ca/settings`` · requires administrator.
+        Body schema: ``StepCASettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/addons/step-ca/settings", None, body)
+
+    def trust_step_ca_s_new_intermediate(self) -> Any:
+        """Trust step-ca's new intermediate.
+
+        After rotating the intermediate in step-ca: reads it from the container, checks it is signed by the root Core trusts, and trusts it alongside the old one. Needs a recent sign-in (step-up). Audited.
+
+        ``POST /api/addons/step-ca/intermediate`` · requires administrator.
+        """
+        return self.call("POST", "/api/addons/step-ca/intermediate", None, None)
+
+    def read_server_s_s_s_h_certificates(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's SSH certificates.
+
+        state is none, pending, ready, failed or removed; enabled reports step-ca is used for SSH Logins.
+
+        ``GET /api/servers/{id}/ssh`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/servers/{id}/ssh", {"id": id}), query, None)
+
+    def set_up_s_s_h_certificates_on_server(self, id: str) -> Any:
+        """Set up SSH certificates on a Server.
+
+        The Server must have run install.sh --ssh-certificates (its agent runs with -tunnel). Core signs a host certificate for the Server's host key (pinned on first setup), and its agent writes it with step-ca's user authority and the logins the SSH Login rules allow there, then reloads sshd. Core renews it with a third of its 30 days left. Needs a recent sign-in (step-up). Audited (ssh.host.setup).
+
+        ``POST /api/servers/{id}/ssh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/servers/{id}/ssh", {"id": id}), None, None)
+
+    def configure_server_s_s_s_h_certificates(self, id: str, body: Any) -> Any:
+        """Configure a Server's SSH certificates.
+
+        requireSsh allows only SSH Login terminals on the Server (Host Shell terminals are refused and open ones close). Needs a recent sign-in (step-up). Audited.
+
+        ``PUT /api/servers/{id}/ssh`` · requires administrator.
+        Body schema: ``SSHHostInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/servers/{id}/ssh", {"id": id}), None, body)
+
+    def remove_s_s_h_certificates_from_server(self, id: str) -> Any:
+        """Remove SSH certificates from a Server.
+
+        The agent empties the user authorities and principals, so certificates log in no more; the record stays, marked removed. Needs a recent sign-in (step-up). Audited (ssh.host.remove).
+
+        ``DELETE /api/servers/{id}/ssh`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/servers/{id}/ssh", {"id": id}), None, None)
+
+    def list_s_s_h_login_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List SSH Login rules.
+
+        Who (a user, a group or a role) may log in as which Unix logins, on Servers with any of serverTags (none: every Server).
+
+        ``GET /api/ssh-logins`` · requires administrator.
+        """
+        return self.call("GET", "/api/ssh-logins", query, None)
+
+    def create_s_s_h_login_rule(self, body: Any) -> Any:
+        """Create an SSH Login rule.
+
+        logins are 1–32 Unix login names; root is allowed only where a rule names it. stepUp asks for a recent sign-in before such a login. Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.create).
+
+        ``POST /api/ssh-logins`` · requires administrator.
+        Body schema: ``SSHLoginRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ssh-logins", None, body)
+
+    def update_s_s_h_login_rule(self, id: str, body: Any) -> Any:
+        """Update an SSH Login rule.
+
+        Needs a recent sign-in (step-up). Audited (ssh.login.rule.update).
+
+        ``PUT /api/ssh-logins/{id}`` · requires administrator.
+        Body schema: ``SSHLoginRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ssh-logins/{id}", {"id": id}), None, body)
+
+    def remove_s_s_h_login_rule(self, id: str) -> Any:
+        """Remove an SSH Login rule.
+
+        Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.delete).
+
+        ``DELETE /api/ssh-logins/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/ssh-logins/{id}", {"id": id}), None, None)
+
+    def list_my_s_s_h_logins_on_server(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List my SSH Logins on a Server.
+
+        server is the Server's ID. The logins the caller may use there, whether SSH Logins are enabled and the Server is set up, and requireSsh.
+
+        ``GET /api/ssh-logins/mine`` · requires any role.
+        """
+        return self.call("GET", "/api/ssh-logins/mine", query, None)
 
     def list_container_registries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List container registries.
@@ -7744,6 +8729,343 @@ class Operations:
         ``GET /api/procedures/runs/{id}/children`` · requires administrator.
         """
         return self.call("GET", self._path("/api/procedures/runs/{id}/children", {"id": id}), query, None)
+
+    def list_runbooks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Runbooks.
+
+        Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit).
+
+        ``GET /api/runbooks`` · requires any role.
+        """
+        return self.call("GET", "/api/runbooks", query, None)
+
+    def create_runbook(self, body: Any) -> Any:
+        """Create a Runbook.
+
+        Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it.
+
+        ``POST /api/runbooks`` · requires any role.
+        Body schema: ``RunbookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/runbooks", None, body)
+
+    def suggest_runbooks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest Runbooks.
+
+        incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10.
+
+        ``GET /api/runbooks/suggest`` · requires any role.
+        """
+        return self.call("GET", "/api/runbooks/suggest", query, None)
+
+    def read_runbook(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Runbook.
+
+        With the published definition, the draft and the links.
+
+        ``GET /api/runbooks/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbooks/{id}", {"id": id}), query, None)
+
+    def save_runbook(self, id: str, body: Any) -> Any:
+        """Save a Runbook.
+
+        Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed.
+
+        ``PUT /api/runbooks/{id}`` · requires any role.
+        Body schema: ``RunbookInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/runbooks/{id}", {"id": id}), None, body)
+
+    def delete_runbook(self, id: str, body: Any) -> Any:
+        """Delete a Runbook.
+
+        Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required.
+
+        ``DELETE /api/runbooks/{id}`` · requires any role.
+        Body schema: ``RunbookVersionRef`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/runbooks/{id}", {"id": id}), None, body)
+
+    def restore_runbook(self, id: str, body: Any) -> Any:
+        """Restore a Runbook.
+
+        Current version required.
+
+        ``POST /api/runbooks/{id}/restore`` · requires any role.
+        Body schema: ``RunbookVersionRef`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbooks/{id}/restore", {"id": id}), None, body)
+
+    def discard_runbook_s_draft(self, id: str, body: Any) -> Any:
+        """Discard a Runbook's draft.
+
+        Current version required.
+
+        ``DELETE /api/runbooks/{id}/draft`` · requires any role.
+        Body schema: ``RunbookVersionRef`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/runbooks/{id}/draft", {"id": id}), None, body)
+
+    def publish_runbook_s_draft(self, id: str, body: Any) -> Any:
+        """Publish a Runbook's draft.
+
+        Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required.
+
+        ``POST /api/runbooks/{id}/publish`` · requires any role.
+        Body schema: ``RunbookPublish`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbooks/{id}/publish", {"id": id}), None, body)
+
+    def list_runbook_s_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Runbook's versions.
+
+        Newest first, without definitions.
+
+        ``GET /api/runbooks/{id}/versions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbooks/{id}/versions", {"id": id}), query, None)
+
+    def read_runbook_version(self, id: str, version: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Runbook version.
+
+        ``GET /api/runbooks/{id}/versions/{version}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbooks/{id}/versions/{version}", {"id": id, "version": version}), query, None)
+
+    def replace_runbook_s_links(self, id: str, body: Any) -> Any:
+        """Replace a Runbook's links.
+
+        Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to.
+
+        ``PUT /api/runbooks/{id}/links`` · requires any role.
+        Body schema: ``RunbookLinks`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/runbooks/{id}/links", {"id": id}), None, body)
+
+    def start_runbook_run(self, id: str, body: Any) -> Any:
+        """Start a Runbook run.
+
+        Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
+
+        ``POST /api/runbooks/{id}/runs`` · requires any role.
+        Body schema: ``RunbookStart`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbooks/{id}/runs", {"id": id}), None, body)
+
+    def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Runbook runs.
+
+        runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
+
+        ``GET /api/runbook-runs`` · requires any role.
+        """
+        return self.call("GET", "/api/runbook-runs", query, None)
+
+    def read_runbook_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Runbook run.
+
+        id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run).
+
+        ``GET /api/runbook-runs/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbook-runs/{id}", {"id": id}), query, None)
+
+    def read_run_step_s_output(self, id: str, step: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Run step's output.
+
+        The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it.
+
+        ``GET /api/runbook-runs/{id}/steps/{step}/output`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/runbook-runs/{id}/steps/{step}/output", {"id": id, "step": step}), query, None)
+
+    def act_on_runbook_step(self, id: str, step: str, action: str, body: Any) -> Any:
+        """Act on a Runbook step.
+
+        action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers.
+
+        ``POST /api/runbook-runs/{id}/steps/{step}/{action}`` · requires any role.
+        Body schema: ``RunbookStepInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbook-runs/{id}/steps/{step}/{action}", {"id": id, "step": step, "action": action}), None, body)
+
+    def finish_runbook_run(self, id: str, body: Any) -> Any:
+        """Finish a Runbook run.
+
+        Completed when every step is done or skipped; failed=true finishes it as failed. note is kept.
+
+        ``POST /api/runbook-runs/{id}/finish`` · requires any role.
+        Body schema: ``RunbookFinish`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbook-runs/{id}/finish", {"id": id}), None, body)
+
+    def abandon_runbook_run(self, id: str, body: Any) -> Any:
+        """Abandon a Runbook run.
+
+        Workspace operators. note (the reason) required. Cancels running steps and waiting approvals.
+
+        ``POST /api/runbook-runs/{id}/abandon`` · requires any role.
+        Body schema: ``RunbookFinish`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/runbook-runs/{id}/abandon", {"id": id}), None, body)
+
+    def list_freeze_windows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List freeze windows.
+
+        archived=true lists archived ones instead. Each has on, the current occurrence and the next.
+
+        ``GET /api/changes/freezes`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/freezes", query, None)
+
+    def create_freeze_window(self, body: Any) -> Any:
+        """Create a freeze window.
+
+        Administrators and the Change management right. title, schedule (strategy manual, single, recurring-interval, recurring-weekday, recurring-day-of-month or cron, as planned maintenance), scope (everything, or servers, stacks, tags, environments: Server tags env:<name>), classes (deploys, updates, remediation, restores, automation, runbooks, other; empty is all; new freezes leave restores out), appliesTo (all or automatic), mode (block, approval or warn), deferred (wait or skip, for automatic changes), approval (workspace, groups, roles, allowSelf, expiresHours, passMinutes) and override (allowed, maxMinutes, requireIncident).
+
+        ``POST /api/changes/freezes`` · requires administrator.
+        Body schema: ``FreezeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/freezes", None, body)
+
+    def list_freeze_windows_on_now(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the freeze windows on now.
+
+        For banners. Others than administrators see only the Servers and Stacks they may read.
+
+        ``GET /api/changes/freezes/active`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/freezes/active", query, None)
+
+    def read_freeze_window(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a freeze window.
+
+        ``GET /api/changes/freezes/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/changes/freezes/{id}", {"id": id}), query, None)
+
+    def save_freeze_window(self, id: str, body: Any) -> Any:
+        """Save a freeze window.
+
+        Administrators and the Change management right. As creating; version required, 409 when it changed or was archived.
+
+        ``PUT /api/changes/freezes/{id}`` · requires administrator.
+        Body schema: ``FreezeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/changes/freezes/{id}", {"id": id}), None, body)
+
+    def archive_freeze_window(self, id: str) -> Any:
+        """Archive a freeze window.
+
+        Administrators and the Change management right. Freezes are never deleted, so the ledger keeps naming them.
+
+        ``POST /api/changes/freezes/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/freezes/{id}/archive", {"id": id}), None, None)
+
+    def restore_freeze_window(self, id: str) -> Any:
+        """Restore a freeze window.
+
+        Administrators and the Change management right.
+
+        ``POST /api/changes/freezes/{id}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/freezes/{id}/restore", {"id": id}), None, None)
+
+    def check_change_against_freeze_windows(self, body: Any) -> Any:
+        """Check a change against freeze windows.
+
+        kind (an execution kind such as compose.deploy) or class, with the servers and stacks it touches. outcome is allow, warn, block or approval, with the freezes, until, reason, canOverride and, for approval, change (the body of a change request). Nothing is recorded. Refused executions answer 423 (blocked) or 409 (approval-required) with the same decision.
+
+        ``POST /api/changes/check`` · requires any role.
+        Body schema: ``ChangeCheck`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/check", None, body)
+
+    def read_change_calendar(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the change calendar.
+
+        from and to (dates or RFC 3339 times, at most 92 days; the last and next week by default), servers, stacks and classes filter (comma-separated), sources (events, planned, bands). Past changes from the ledger, planned changes (Schedules, runs waiting for a window, waiting GitOps automations, open Runbook runs) with what a freeze will do to them, freeze occurrences, maintenance and allow windows, change requests and overrides. Changes touching what you cannot read are left out.
+
+        ``GET /api/changes/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/calendar", query, None)
+
+    def list_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List changes.
+
+        The ledger, newest first: allowed, warned, approved, overridden, blocked, deferred and skipped changes. before (the at of the last one seen), limit (1–500, default 100), decision, servers, stacks, classes.
+
+        ``GET /api/changes/events`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/events", query, None)
+
+    def list_change_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List change requests.
+
+        state filters. Yours, and those touching only what you may read.
+
+        ``GET /api/changes/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/requests", query, None)
+
+    def ask_to_make_change_during_freeze(self, body: Any) -> Any:
+        """Ask to make a change during a freeze.
+
+        The change a refusal described (its decision.change) and reason (10 to 2000 characters). Opens an approval of kind change with the freeze's approvers; once approved, the same change may be started once within the freeze's pass time. 409 when no freeze holds it for approval now.
+
+        ``POST /api/changes/requests`` · requires any role.
+        Body schema: ``ChangeRequestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/requests", None, body)
+
+    def cancel_change_request(self, id: str) -> Any:
+        """Cancel a change request.
+
+        The requester or an administrator; closes its approval.
+
+        ``POST /api/changes/requests/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/changes/requests/{id}/cancel", {"id": id}), None, None)
+
+    def list_freeze_overrides(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List freeze overrides.
+
+        active=true lists those on now.
+
+        ``GET /api/changes/overrides`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/overrides", query, None)
+
+    def override_freeze_windows(self, body: Any) -> Any:
+        """Override freeze windows.
+
+        Emergency override: administrators (unless duties are separated) and the Freeze override right. freezeIds (empty: every blocking freeze on now that overlaps scope), scope, classes, minutes (up to the freezes' maximum, default 60), reason (10 to 2000 characters) and incident (ID or number; required when a freeze says so). Audited, sent to Alerters (alert type change_freeze) and the incident's timeline.
+
+        ``POST /api/changes/overrides`` · requires administrator.
+        Body schema: ``ChangeOverrideInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/changes/overrides", None, body)
+
+    def revoke_freeze_override(self, id: str) -> Any:
+        """Revoke a freeze override.
+
+        Administrators and the Freeze override right. Ends it now.
+
+        ``POST /api/changes/overrides/{id}/revoke`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/overrides/{id}/revoke", {"id": id}), None, None)
+
+    def say_whether_action_makes_changes(self, id: str, body: Any) -> Any:
+        """Say whether an Action makes changes.
+
+        makesChanges (true by default). Runs of Actions that do not make changes are never held by freeze windows.
+
+        ``PUT /api/changes/actions/{id}`` · requires administrator.
+        Body schema: ``ChangeAction`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/changes/actions/{id}", {"id": id}), None, body)
 
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
@@ -10031,6 +11353,51 @@ class Operations:
         """
         return self.call("GET", self._path("/api/vulnerabilities/artifacts/{id}/sbom", {"id": id}), query, None)
 
+    def search_software_inventory(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search the software inventory.
+
+        Packages of the SBOMs vulnerability scans keep, grouped by name, version and ecosystem, across the Servers in the caller's vulnerability scope, with how many Servers and Stacks run each and up to 25 places it runs. Query: q (words in the name, source package or purl), name (exact, also matching the source package, so openssl finds libssl3), version (a prefix such as 3.0 or 3.0.*, or a comparison such as >=3.0.0 or <3.1), ecosystem (deb, apk, rpm, npm, pypi, golang…), license, server, stack, limit (1–5000, default 100) and offset.
+
+        ``GET /api/vulnerabilities/software`` · requires any role.
+        """
+        return self.call("GET", "/api/vulnerabilities/software", query, None)
+
+    def read_server_s_software(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's software.
+
+        The Server's host packages and each image its containers run, with their packages (a page: limit, default 100, and offset; filters q, name, version, ecosystem, license, artifact). host is the last scan's host coverage: covered, failed or not-agent. 404 outside the caller's scope.
+
+        ``GET /api/vulnerabilities/software/servers/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/vulnerabilities/software/servers/{id}", {"id": id}), query, None)
+
+    def export_server_s_software(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a Server's software.
+
+        One document for the whole Server: format cyclonedx (CycloneDX 1.6, default; a component per SBOM with its packages nested) or spdx (SPDX 2.3 JSON; the Server CONTAINS each SBOM, which CONTAINS its packages). Audited.
+
+        ``GET /api/vulnerabilities/software/servers/{id}/export`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/vulnerabilities/software/servers/{id}/export", {"id": id}), query, None)
+
+    def read_stack_s_software(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Stack's software.
+
+        The images the Stack's containers run on its Server, with their packages; the same query as a Server's software.
+
+        ``GET /api/vulnerabilities/software/stacks/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/vulnerabilities/software/stacks/{id}", {"id": id}), query, None)
+
+    def export_stack_s_software(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a Stack's software.
+
+        As the Server export, for the Stack's images. Audited.
+
+        ``GET /api/vulnerabilities/software/stacks/{id}/export`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/vulnerabilities/software/stacks/{id}/export", {"id": id}), query, None)
+
     def delete_s_b_o_m(self, id: str) -> Any:
         """Delete an SBOM.
 
@@ -11282,10 +12649,10 @@ class Operations:
     def replace_asset_s_runbooks(self, asset: str, body: Any) -> Any:
         """Replace an asset's runbooks.
 
-        kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
+        kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
 
         ``PUT /api/incident-assets/{asset}/runbooks`` · requires any role.
-        Body schema: ``RunbookList`` in the OpenAPI contract.
+        Body schema: ``AssetRunbookList`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/incident-assets/{asset}/runbooks", {"asset": asset}), None, body)
 
@@ -11675,7 +13042,7 @@ class Operations:
     def create_alerter(self, body: Any) -> Any:
         """Create an Alerter.
 
-        kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.
+        kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/<key> address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.
 
         ``POST /api/alerters`` · requires administrator.
         Body schema: ``AlerterInput`` in the OpenAPI contract.

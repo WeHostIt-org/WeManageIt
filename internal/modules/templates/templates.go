@@ -83,6 +83,9 @@ type Parameter struct {
 	// Preset fixes the value to Default: people deploying the template
 	// cannot change it, and only administrators see it.
 	Preset bool `json:"preset,omitempty"`
+	// MaxLength raises the 4096-byte limit on a value, up to 32768, for
+	// values Core fills in such as a rendered configuration.
+	MaxLength int `json:"maxLength,omitempty"`
 }
 
 type Option struct {
@@ -267,7 +270,11 @@ func fill(values map[string]string) map[string]string {
 
 // check validates one value of a parameter.
 func (p Parameter) check(v string) error {
-	if len(v) > 4096 || strings.ContainsRune(v, 0) {
+	limit := 4096
+	if p.MaxLength > limit {
+		limit = min(p.MaxLength, 32768)
+	}
+	if len(v) > limit || strings.ContainsRune(v, 0) {
 		return errors.New("is too long")
 	}
 	switch p.Type {

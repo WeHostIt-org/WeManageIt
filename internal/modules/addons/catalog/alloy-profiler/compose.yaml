@@ -1,0 +1,34 @@
+services:
+  alloy:
+    image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12346
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      # Read by the configuration with sys.env, so neither appears in it.
+      WMI_INGEST_TOKEN: ${WMI_INGEST_TOKEN}
+      WMI_CORE_CA: ${CORE_CA}
+    configs:
+      - source: alloy
+        target: /etc/alloy/config.alloy
+    # eBPF needs root in the host's process namespace; the host network
+    # reaches containers' pprof ports. No Docker socket: Core lists the
+    # containers.
+    privileged: true
+    pid: host
+    network_mode: host
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /var/lib/alloy/data
+    volumes:
+      - /sys/kernel/tracing:/sys/kernel/tracing:ro
+configs:
+  alloy:
+    content: ${ALLOY_CONFIG}

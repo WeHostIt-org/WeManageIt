@@ -95,6 +95,8 @@ type Contributes struct {
 	// Search are types the plugin makes searchable in Core's search
 	// (search.go).
 	Search []SearchType `json:"search,omitempty"`
+	// Costs sends cost lines to the Cost view (API 6, api6.go).
+	Costs *CostsContribution `json:"costs,omitempty"`
 }
 
 // App is an application a plugin manages. Core matches it to Compose

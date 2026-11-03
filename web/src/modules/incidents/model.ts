@@ -60,7 +60,7 @@ export type Runbook = {
   id?: string;
   assetId?: string;
   title: string;
-  kind: "url" | "wiki" | "action" | "flow" | "procedure";
+  kind: "url" | "wiki" | "action" | "flow" | "procedure" | "runbook";
   url: string;
   refId: string;
   alertTypes: string[];

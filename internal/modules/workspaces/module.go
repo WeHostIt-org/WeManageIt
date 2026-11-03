@@ -42,6 +42,9 @@ var kinds = map[string]kindInfo{
 	"resource": {"connection_resources", ""},
 	// Pipelines (package pipelines) run as pipeline:<id>.
 	"pipeline": {"pipelines", "pipeline:"},
+	// Runbooks (package runbooks) are worked through by people; their runs
+	// are not executions. Deleting one keeps it, marked deleted.
+	"runbook": {"runbooks", ""},
 }
 
 const schema = `

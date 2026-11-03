@@ -160,9 +160,15 @@ const specs: SectionSpec[] = [
       { file: "SCRIPT-ISOLATION.md", label: "Script isolation" },
       { file: "FLOWS.md", label: "Flows", pages: ["Flows"] },
       { file: "PROCEDURES.md", label: "Procedures", pages: ["Procedures"] },
+      { file: "RUNBOOKS.md", label: "Runbooks", pages: ["Runbooks"] },
       { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },
       { file: "TRIGGERS.md", label: "Triggers", pages: ["Triggers"] },
       { file: "APPROVALS.md", label: "Approvals", pages: ["Approvals"] },
+      {
+        file: "CHANGE-CALENDAR.md",
+        label: "Change Calendar",
+        pages: ["Change calendar"],
+      },
       { file: "HTTP-ROUTES.md", label: "HTTP routes", pages: ["HTTP routes"] },
       { file: "APPS.md", label: "Apps", pages: ["Apps"] },
       {
@@ -234,7 +240,7 @@ const specs: SectionSpec[] = [
       {
         file: "VULNERABILITIES.md",
         label: "Vulnerabilities",
-        pages: ["Vulnerabilities"],
+        pages: ["Vulnerabilities", "Software"],
       },
       {
         file: "COMPLIANCE.md",
@@ -350,6 +356,7 @@ const specs: SectionSpec[] = [
           "Metrics browser",
           "Logs browser",
           "Traces",
+          "Profiles",
           "Alert rules",
           "Silences",
           "SLOs",

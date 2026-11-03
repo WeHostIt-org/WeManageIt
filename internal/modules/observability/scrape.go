@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,9 @@ func validJob(in *ScrapeJobInput) string {
 		if err := guard.ValidURL(in.Discovery.HTTPSD); err != nil {
 			return "discovery.httpSd: " + err.Error()
 		}
+	}
+	if in.Discovery.Containers && in.Scraper == "core" && in.EnvironmentID == "" {
+		return "discovery.containers: choose the Server whose containers are scraped (label data with Server)"
 	}
 	if in.SampleLimit == 0 {
 		in.SampleLimit = 50000
@@ -331,18 +335,41 @@ func (m *Module) scrapeTargets(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// agentScrapes lists the scrapes a server's agent runs.
+// agentScrapes lists the scrapes a server's agent runs: each job's
+// targets after discovery and target relabelling, in a stable order so the
+// settings' digest only changes when they do. It also remembers the labels
+// each target's series get when the agent sends them.
 func (m *Module) agentScrapes(ctx context.Context, environmentID string) []AgentScrapeJob {
 	jobs, _, err := m.loadJobs(ctx, `WHERE enabled AND scraper='agent' AND agent_environment::text=$1`, environmentID)
 	if err != nil {
 		return nil
 	}
 	var out []AgentScrapeJob
+	states := map[string]agentJobState{}
 	for _, j := range jobs {
-		out = append(out, AgentScrapeJob{Job: j.Name, Targets: j.Targets, Path: j.MetricsPath, Scheme: j.Scheme, Interval: j.IntervalS})
+		st := agentJobState{honor: j.HonorLabels, metric: j.MetricRelabel, targets: map[string]map[string]string{}}
+		targets := []string{}
+		for _, rt := range m.resolveTargets(ctx, j) {
+			t := agentTarget(j, rt)
+			if _, dup := st.targets[t]; dup {
+				continue
+			}
+			st.targets[t] = rt.Labels
+			targets = append(targets, t)
+		}
+		sort.Strings(targets)
+		if len(targets) > maxAgentTargets {
+			targets = targets[:maxAgentTargets]
+		}
+		states[j.Name] = st
+		out = append(out, AgentScrapeJob{Job: j.Name, Targets: targets, Path: j.MetricsPath, Scheme: j.Scheme, Interval: j.IntervalS})
 	}
+	rememberAgentTargets(environmentID, states)
 	return out
 }
+
+// maxAgentTargets is what an agent accepts for one job.
+const maxAgentTargets = 100
 
 // scrapeLoop runs Core-side scrape jobs on the active Core.
 func (m *Module) scrapeLoop(ctx context.Context) {
@@ -384,17 +411,14 @@ func (m *Module) scrapeJob(ctx context.Context, j ScrapeJob, sealed map[string]s
 		}
 		return plain
 	}
-	targets := append([]string{}, j.Targets...)
 	client := guard.Client(guard.Options{AllowPrivate: j.AllowPrivate, Timeout: time.Duration(j.TimeoutS) * time.Second})
-	if j.Discovery.HTTPSD != "" {
-		targets = append(targets, httpSD(ctx, client, j.Discovery.HTTPSD)...)
-	}
 	var states []TargetState
 	up, down := 0, 0
-	for _, target := range targets {
+	for _, rt := range m.resolveTargets(ctx, j) {
+		target := rt.Labels["instance"]
 		tctx, cancel := context.WithTimeout(ctx, time.Duration(j.TimeoutS)*time.Second)
 		b, rep, err := (&ingest.Scraper{}).Scrape(tctx, client, ingest.Target{
-			URL: j.Scheme + "://" + target + j.MetricsPath, Job: j.Name, Instance: target, Timeout: time.Duration(j.TimeoutS) * time.Second,
+			URL: rt.URL(), Instance: target, Labels: rt.Labels, Timeout: time.Duration(j.TimeoutS) * time.Second,
 			BasicAuthUser: sealed["basicUser"], BasicAuthPassword: open("basicPassword"), BearerToken: open("bearerToken"),
 			HonorLabels: j.HonorLabels, MetricRelabel: j.MetricRelabel, SampleLimit: j.SampleLimit,
 		})
@@ -413,8 +437,13 @@ func (m *Module) scrapeJob(ctx context.Context, j ScrapeJob, sealed map[string]s
 		wcancel()
 	}
 	targetMu.Lock()
+	changed := !sameTargets(targetStates[j.ID], states)
 	targetStates[j.ID] = states
 	targetMu.Unlock()
+	if changed {
+		// The job list counts targets up and down; Targets lists them.
+		defer m.publishSoon("/observe/scrape-jobs/" + j.ID)
+	}
 	errText := ""
 	if down > 0 && len(states) > 0 {
 		for _, s := range states {
@@ -429,8 +458,29 @@ func (m *Module) scrapeJob(ctx context.Context, j ScrapeJob, sealed map[string]s
 	_, _ = m.DB.Exec(c, `UPDATE obs_scrape_jobs SET last_scrape=now(), last_error=$2, targets_up=$3, targets_down=$4 WHERE id::text=$1`, j.ID, errText, up, down)
 }
 
+// sdTarget is one target from HTTP service discovery with its group's labels.
+type sdTarget struct {
+	target string
+	labels map[string]string
+}
+
+// sameTargets reports whether two scrapes found the same targets in the
+// same health, so a steady job publishes nothing.
+func sameTargets(a, b []TargetState) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Target != b[i].Target || a[i].Up != b[i].Up || a[i].Error != b[i].Error {
+			return false
+		}
+	}
+	return true
+}
+
 // httpSD reads Prometheus HTTP service discovery: [{targets:[...], labels:{}}].
-func httpSD(ctx context.Context, client *http.Client, u string) []string {
+// The group's labels (including __meta_* ones) go into target relabelling.
+func httpSD(ctx context.Context, client *http.Client, u string) []sdTarget {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return nil
@@ -445,16 +495,17 @@ func httpSD(ctx context.Context, client *http.Client, u string) []string {
 		return nil
 	}
 	var groups []struct {
-		Targets []string `json:"targets"`
+		Targets []string          `json:"targets"`
+		Labels  map[string]string `json:"labels"`
 	}
 	if json.Unmarshal(body, &groups) != nil {
 		return nil
 	}
-	var out []string
+	var out []sdTarget
 	for _, g := range groups {
 		for _, t := range g.Targets {
-			if !strings.ContainsAny(t, "/?#@") && len(out) < 1000 {
-				out = append(out, t)
+			if !strings.ContainsAny(t, "/?#@ ") && t != "" && len(out) < maxTargets {
+				out = append(out, sdTarget{t, g.Labels})
 			}
 		}
 	}

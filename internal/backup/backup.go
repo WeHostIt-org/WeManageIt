@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Header identifies a snapshot. It is the first line of every script.
@@ -72,6 +73,7 @@ var recreated = map[string]bool{
 	"trigger vuln_plans_live":       true,
 	"trigger vuln_runs_live":        true,
 	"trigger vuln_findings_live":    true,
+	"trigger vuln_links_live":       true,
 }
 
 // derived are tables Core rebuilds from the others (the search index):
@@ -405,8 +407,26 @@ func (c *copyData) drain() {
 
 // Restore replaces every table and sequence in the connection's current
 // schema with the snapshot's, in one transaction: on any error nothing
-// changes. The caller must make sure Core is not running.
+// changes. The caller must make sure Core is not running. Dropping and
+// creating every table holds about 18,000 locks for Core's full schema, more
+// than PostgreSQL's default lock table (64 per transaction times 100
+// connections) holds, so max_locks_per_transaction must be raised.
 func Restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) {
+	summary, err := restore(ctx, conn, r)
+	if tooManyLocks(err) {
+		err = fmt.Errorf("%w. The restore replaces every table in one transaction, which holds more locks than PostgreSQL allows by default. Raise max_locks_per_transaction to 256 or more on the PostgreSQL server, restart it and restore again", err)
+	}
+	return summary, err
+}
+
+// tooManyLocks reports PostgreSQL running out of lock table space
+// (max_locks_per_transaction), as opposed to running out of memory.
+func tooManyLocks(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "53200" && strings.Contains(pgErr.Hint, "max_locks_per_transaction")
+}
+
+func restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) {
 	var summary Summary
 	plain, err := Reader(r)
 	if err != nil {

@@ -83,3 +83,10 @@ const schemaV4 = `CREATE TABLE compliance_plans(id uuid PRIMARY KEY,name text NO
  workspace_id uuid);
 CREATE TABLE compliance_reports(id uuid PRIMARY KEY,kind text NOT NULL,format text NOT NULL CHECK(format IN ('pdf','csv','json')),params jsonb NOT NULL,sha256 text NOT NULL,
  size integer NOT NULL,actor text NOT NULL,at timestamptz NOT NULL DEFAULT now(),schedule_id uuid);`
+
+// schemaV5 keeps each Git Stack's last drift check: the commits compared,
+// the directory read and how far behind its branch it is.
+const schemaV5 = `CREATE TABLE compliance_stack_checks(stack_id text PRIMARY KEY,checked_at timestamptz NOT NULL DEFAULT now(),head text NOT NULL DEFAULT '',
+ deployed text NOT NULL DEFAULT '',pinned text NOT NULL DEFAULT '',compared text NOT NULL DEFAULT '',disk_commit text NOT NULL DEFAULT '',disk_source text NOT NULL DEFAULT '',
+ directory text NOT NULL DEFAULT '',behind integer NOT NULL DEFAULT 0,behind_unknown boolean NOT NULL DEFAULT false,files_checked integer NOT NULL DEFAULT 0,
+ note text NOT NULL DEFAULT '',error text NOT NULL DEFAULT '');`

@@ -186,6 +186,7 @@ type fakeImages struct {
 	images     map[string][]string // ID → packages
 	names      map[string]string   // ID → tag, when not derived from the ID
 	tags       map[string]string   // reference → ID, from image tag requests and pulls
+	pulls      map[string]string   // reference → the ID a pull gets; others fail
 	exports    map[string]int
 	removed    []string
 }
@@ -221,6 +222,13 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		d.tags[r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag")] = strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/tag")
 		w.WriteHeader(201)
+	case p == "/images/create" && r.Method == "POST" && d.pulls[r.URL.Query().Get("fromImage")] != "":
+		ref := r.URL.Query().Get("fromImage")
+		if d.tags == nil {
+			d.tags = map[string]string{}
+		}
+		d.tags[ref] = d.pulls[ref]
+		json.NewEncoder(w).Encode(map[string]string{"status": "Status: Image is up to date for " + ref})
 	case p == "/images/json":
 		list := []map[string]any{}
 		for id := range d.images {
@@ -229,8 +237,15 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(list)
 	case strings.HasPrefix(p, "/images/") && strings.HasSuffix(p, "/json"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/json")
-		// Docker also finds images by tag.
+		// Docker also finds images by tag: the image last pulled or tagged as
+		// it, or else the one named so.
+		if pulled := d.tags[id]; pulled != "" && d.images[pulled] != nil {
+			id = pulled
+		}
 		for known := range d.images {
+			if d.images[id] != nil {
+				break
+			}
 			tag := "ghcr.io/team/" + known[7:15] + ":1"
 			if d.names[known] != "" {
 				tag = d.names[known]
@@ -687,6 +702,54 @@ func TestVulnerabilities(t *testing.T) {
 	if b := send(viewer, "GET", "/api/vulnerabilities/artifacts/"+image+"/sbom?format=spdx", "", nil, 200); !bytes.Contains(b, []byte("SPDX-2.3")) {
 		t.Fatalf("spdx %s", b)
 	}
+	// The software inventory indexes each SBOM a scan stores.
+	var fleet struct {
+		Items []struct {
+			Name, Version string
+			Servers       int
+			Uses          []struct{ ServerID, Kind, Resource string }
+		}
+		Total, Servers int
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/vulnerabilities/software?name=openssl&version=3.0", nil, 200), &fleet)
+	if fleet.Total != 1 || fleet.Items[0].Version != "3.0.9-1" || fleet.Items[0].Servers != 1 || fleet.Items[0].Uses[0].ServerID != shop || fleet.Servers < 1 {
+		t.Fatalf("software fleet %+v", fleet)
+	}
+	for _, q := range []string{"name=openssl&version=3.1", "name=openssl&version=%3E%3D3.0.10", "q=no-such-package"} {
+		json.Unmarshal(call(viewer, "GET", "/api/vulnerabilities/software?"+q, nil, 200), &fleet)
+		if fleet.Total != 0 {
+			t.Fatalf("software %s %+v", q, fleet)
+		}
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/vulnerabilities/software?version=%3C3.0.10&name=openssl", nil, 200), &fleet)
+	if fleet.Total != 1 {
+		t.Fatalf("software below 3.0.10 %+v", fleet)
+	}
+	var inv struct {
+		Name      string
+		Artifacts []struct {
+			ID, Kind   string
+			Components int
+		}
+		Packages []struct{ Name, Version, ArtifactID string }
+		Total    int
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/vulnerabilities/software/servers/"+shop, nil, 200), &inv)
+	if inv.Name != "shop" || len(inv.Artifacts) < 2 || inv.Total < 3 || len(inv.Packages) != inv.Total {
+		t.Fatalf("server software %+v", inv)
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/vulnerabilities/software/servers/"+shop+"?q=busy&limit=1", nil, 200), &inv)
+	if inv.Total != 1 || inv.Packages[0].Name != "busybox" {
+		t.Fatalf("server software filter %+v", inv)
+	}
+	call(viewer, "GET", "/api/vulnerabilities/software/servers/"+platform.ID(), nil, 404)
+	if b := send(viewer, "GET", "/api/vulnerabilities/software/servers/"+shop+"/export", "", nil, 200); !bytes.Contains(b, []byte(`"specVersion": "1.6"`)) || !bytes.Contains(b, []byte(`"openssl"`)) {
+		t.Fatalf("software cyclonedx %s", b)
+	}
+	if b := send(viewer, "GET", "/api/vulnerabilities/software/servers/"+shop+"/export?format=spdx", "", nil, 200); !bytes.Contains(b, []byte(`"SPDX-2.3"`)) || !bytes.Contains(b, []byte(`"CONTAINS"`)) {
+		t.Fatalf("software spdx %s", b)
+	}
+	call(viewer, "GET", "/api/vulnerabilities/software/servers/"+shop+"/export?format=xml", nil, 400)
 	var artifact struct {
 		Digests []string
 		Scans   []struct{ Status, ScannerVersion string }

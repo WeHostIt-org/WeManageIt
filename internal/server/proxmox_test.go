@@ -42,6 +42,8 @@ func fakeProxmox(t *testing.T, token string, extra ...func(w http.ResponseWriter
 				{"type": "storage", "storage": "local-lvm", "node": "pve2", "plugintype": "lvmthin", "content": "images,rootdir", "status": "available", "shared": 0, "disk": 9 << 30, "maxdisk": 200 << 30},
 				{"type": "storage", "storage": "nfs-backups", "node": "pve1", "plugintype": "nfs", "content": "backup,images", "status": "available", "shared": 1, "disk": 500 << 30, "maxdisk": 2000 << 30},
 			})
+		case "/api2/json/cluster/status":
+			data(w, []map[string]any{{"type": "cluster", "name": "lab", "nodes": 2, "quorate": 1}, {"type": "node", "name": "pve1", "online": 1}, {"type": "node", "name": "pve2", "online": 1}})
 		case "/api2/json/nodes/pve1/qemu/100/config":
 			data(w, map[string]any{"name": "web", "scsi0": "local-lvm:vm-100-disk-0,iothread=1,size=32G", "ide2": "local:iso/debian.iso,media=cdrom", "net0": "virtio=AA:BB,bridge=vmbr0"})
 		case "/api2/json/nodes/pve2/lxc/101/config":

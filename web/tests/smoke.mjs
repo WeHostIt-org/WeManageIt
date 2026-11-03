@@ -619,9 +619,13 @@ try {
     await page
       .locator(".git-card")
       .filter({ has: page.getByRole("heading", { name, exact: true }) })
-      .getByRole("button", { name: "Forget", exact: true })
+      .getByRole("button", { name: "Delete", exact: true })
       .click();
-    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    // Delete turns on once the dialog has checked that nothing uses it.
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete Repository", exact: true })
+      .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await page.getByRole("button", { name: /^Accounts/ }).click();
@@ -644,7 +648,10 @@ try {
       .filter({ has: page.getByRole("heading", { name, exact: true }) })
       .getByRole("button", { name: "Remove Account", exact: true })
       .click();
-    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Remove Account", exact: true })
+      .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await go(page, "Containers");
@@ -938,6 +945,30 @@ try {
       .getByRole("navigation", { name: "Main navigation", exact: true })
       .getByRole("button", { name: "Git Repositories", exact: true })
       .count(),
+    0,
+  );
+  // A stale bundle after a deploy: the page's chunk is gone. The page
+  // boundary offers a reload, the navigation keeps working, and going
+  // elsewhere recovers.
+  await page.route(/\/assets\/MetricsBrowser-[^/]*\.js$/, (route) =>
+    route.abort(),
+  );
+  await page.evaluate(() => (location.hash = "#observe/metrics"));
+  await page.getByRole("heading", { name: "New Version Available" }).waitFor();
+  await expect(
+    page.getByRole("button", { name: "Reload Page", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copy Details", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation", exact: true }),
+  ).toBeVisible();
+  await page.unroute(/\/assets\/MetricsBrowser-[^/]*\.js$/);
+  await page.goBack();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: "New Version Available" }).count(),
     0,
   );
   assert.deepEqual(errors, []);

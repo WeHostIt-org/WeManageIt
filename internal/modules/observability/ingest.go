@@ -210,9 +210,16 @@ func (m *Module) AgentCheckin(ctx context.Context, environmentID string, raw []b
 		if err != nil {
 			continue
 		}
-		for i := range sb.Series {
-			sb.Series[i].Labels = sb.Series[i].Labels.With("job", s.Job).With("instance", s.Instance)
+		// The target's labels after relabelling, and the job's metric
+		// relabel rules, as for a scrape Core makes itself.
+		labels := map[string]string{"job": s.Job, "instance": s.Instance}
+		st, known := m.agentJob(ctx, environmentID, s.Job)
+		if known {
+			if tl, ok := st.targets[s.Instance]; ok {
+				labels = tl
+			}
 		}
+		sb = ingest.ApplyTarget(sb, labels, st.honor, st.metric)
 		b.Series = append(b.Series, sb.Series...)
 	}
 	_ = m.write(ctx, from, b)
@@ -430,7 +437,7 @@ func (m *Module) listTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT id::text, name, prefix, signals, coalesce(environment_id::text,''), coalesce(workspace_id::text,''), fixed_labels,
-		series_limit, bytes_per_s, created_by, created_at, last_used_at, expires_at, revoked_at FROM obs_ingest_tokens ORDER BY created_at DESC`)
+		series_limit, bytes_per_s, created_by, created_at, last_used_at, expires_at, revoked_at, managed_by FROM obs_ingest_tokens ORDER BY created_at DESC`)
 	if err != nil {
 		platform.Error(w, 500, "Tokens could not be read")
 		return
@@ -441,7 +448,7 @@ func (m *Module) listTokens(w http.ResponseWriter, r *http.Request) {
 		var t IngestToken
 		var labels []byte
 		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &t.EnvironmentID, &t.WorkspaceID, &labels, &t.SeriesLimit, &t.BytesPerS, &t.CreatedBy, &t.CreatedAt,
-			&t.LastUsedAt, &t.ExpiresAt, &t.RevokedAt); err == nil {
+			&t.LastUsedAt, &t.ExpiresAt, &t.RevokedAt, &t.ManagedBy); err == nil {
 			_ = json.Unmarshal(labels, &t.FixedLabels)
 			out = append(out, t)
 		}
@@ -475,12 +482,12 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.Signals) == 0 {
-		platform.Error(w, 400, "signals: at least one of metrics, logs, traces")
+		platform.Error(w, 400, "signals: at least one of metrics, logs, traces, profiles")
 		return
 	}
 	for _, s := range in.Signals {
-		if s != "metrics" && s != "logs" && s != "traces" {
-			platform.Error(w, 400, "signals: metrics, logs or traces")
+		if s != "metrics" && s != "logs" && s != "traces" && s != "profiles" {
+			platform.Error(w, 400, "signals: metrics, logs, traces or profiles")
 			return
 		}
 	}

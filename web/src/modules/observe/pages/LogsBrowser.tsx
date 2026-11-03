@@ -13,7 +13,7 @@ const quote = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 const preferred = ["service", "service_name", "app", "container", "job", "unit", "host"];
 
 export default function LogsBrowser(_props: { user: User }) {
-  const sources = useLoad(loadSources);
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources", "api:/observe/storage"] });
   const logSources = (sources.data ?? []).filter((s) => s.queryLanguage === "logql");
   const [uid, setUid] = useState("wmi-logs");
   const [range, setRange] = useState<Range>({ from: "now-6h", to: "now" });

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowUpCircle, PackageCheck, X } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
+import { Badge, ErrorBox, Field, LiveNotice, Modal } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 
 type Eligibility = {
@@ -109,6 +110,12 @@ export function Versions() {
   useEffect(() => {
     load().catch((e) => setError(message(e)));
   }, []);
+  const live = useSettingsCard(
+    "versions",
+    ["api:/versions"],
+    load,
+    !!o && (feed !== o.feed || token !== ""),
+  );
   // Follow agent upgrades while they run.
   const agentsRunning = !!o?.agents.some(
     (a) => a.lastUpgrade?.status === "running",
@@ -198,6 +205,7 @@ export function Versions() {
         <PackageCheck size={20} />
         Versions
       </h3>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {o.latest.error && (
         <div className="error" role="alert" aria-label="Release check">

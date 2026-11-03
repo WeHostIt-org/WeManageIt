@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 
 type Settings = {
   enabled: boolean;
@@ -21,18 +22,24 @@ export function Telemetry() {
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  function show(v: Settings) {
+    setS(v);
+    setCollector(v.collector);
+  }
+  const load = () => api<Settings>("/telemetry").then(show);
   useEffect(() => {
-    void api<Settings>("/telemetry")
-      .then((v) => {
-        setS(v);
-        setCollector(v.collector);
-      })
-      .catch((e) => setError(message(e)));
+    load().catch((e) => setError(message(e)));
   }, []);
+  const live = useSettingsCard(
+    "telemetry",
+    ["api:/telemetry"],
+    load,
+    !!s && collector !== s.collector,
+  );
   async function act(fn: () => Promise<Settings>, done: string) {
     setBusy(true);
     try {
-      setS(await fn());
+      show(await fn());
       setNotice(done);
       setError("");
     } catch (e) {
@@ -67,6 +74,7 @@ export function Telemetry() {
         Never names, addresses, credentials, backup contents or vulnerability
         findings. Turning it off forgets the ID.
       </p>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error || s.error} />
       {notice && <p role="status">{notice}</p>}
       <Field

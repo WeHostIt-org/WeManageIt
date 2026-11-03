@@ -1,0 +1,41 @@
+{
+  "id": "valkey",
+  "name": "Valkey",
+  "category": "database",
+  "summary": "An in-memory key-value store and message broker, the open-source fork of Redis.",
+  "improves": "Shared state for several Core replicas (high availability): sign-in rate limits, live-update fan-out and execution wake-ups.",
+  "upstream": "https://valkey.io/",
+  "source": "https://github.com/valkey-io/valkey",
+  "license": "BSD-3-Clause",
+  "version": "9.1.3",
+  "optIn": true,
+  "footprint": {
+    "cpu": "0.1 vCPU",
+    "memory": "20 MB, up to the memory limit",
+    "disk": "Under 1 GB (append-only file)",
+    "note": "Every Core replica must reach it: set the listen address to a private address unless Core runs on the same server."
+  },
+  "limits": {"memory": "512m", "cpus": "1", "pids": 256},
+  "integration": {
+    "state": "available",
+    "summary": "Optional. When it is installed and turned on under Use for Core, every Core shares sign-in rate limits, publishes live updates for API changes and wakes the execution dispatcher through it. Without it, or while it is unreachable, Core keeps that state in each process and in Postgres, as before.",
+    "design": "docs/ADDONS.md",
+    "usedBy": [
+      {"feature": "Sign-in rate limits: counted once for every Core replica", "state": "available"},
+      {"feature": "Live updates: API changes fan out to every Core's open pages through Valkey", "state": "available"},
+      {"feature": "Executions: queued executions wake the dispatcher at once instead of at its next poll", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Install it, then turn it on under Use for Core on this page; Core connects to ${BIND_ADDRESS}:${PORT} with the generated password",
+    "With several Core replicas, use a private listen address every replica reaches, or enter that address under Use for Core"
+  ],
+  "note": "Data is kept in an append-only file. When the memory limit is reached, writes are refused rather than keys evicted, and Core falls back to in-process state.",
+  "secrets": {"PASSWORD": 32},
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on; use a private address.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "Port", "type": "number", "default": "6379", "required": true},
+    {"name": "MAX_MEMORY_MB", "label": "Memory limit (MB)", "type": "number", "description": "Valkey refuses writes above this; Core then keeps state in process.", "default": "256", "required": true},
+    {"name": "PASSWORD", "label": "Password", "type": "password", "description": "Generated when left empty (at least 16 characters)."}
+  ]
+}

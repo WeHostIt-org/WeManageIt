@@ -1,0 +1,224 @@
+// Inventory ↔ Observe: the queries that show one Server, Stack or container
+// in Observe, and the way back from a series, log line or span to the
+// object its labels name. WeManageIt sets the labels itself (agents send
+// wmi_environment; container logs carry container and compose_project;
+// container metrics are cAdvisor-style), so none of this needs setup.
+import {
+  UID,
+  exploreHash,
+  fieldOf,
+  framesOf,
+  runQuery,
+  type Frame,
+  type Range,
+  type Target,
+} from "./pages/api";
+import type { Annotation } from "./panels/types";
+
+// ObjectRef names a Server, optionally narrowed to a Stack (its Compose
+// project) or a container.
+export type ObjectRef = {
+  environment: string;
+  stack?: string;
+  container?: string;
+};
+
+export type Signal = "metrics" | "logs" | "traces";
+
+const q = (s: string) => JSON.stringify(s);
+
+// The label keys that name each part of an object, by signal. Container
+// metrics use cAdvisor's names; logs and spans use WeManageIt's and
+// OpenTelemetry's.
+const metricKeys = (r: ObjectRef) =>
+  [
+    `wmi_environment=${q(r.environment)}`,
+    r.stack && `container_label_com_docker_compose_project=${q(r.stack)}`,
+    r.container && `name=${q(r.container)}`,
+  ].filter(Boolean);
+
+export function logSelector(r: ObjectRef) {
+  return (
+    "{" +
+    [
+      `wmi_environment=${q(r.environment)}`,
+      r.stack && `compose_project=${q(r.stack)}`,
+      r.container && `container=${q(r.container)}`,
+    ]
+      .filter(Boolean)
+      .join(", ") +
+    "}"
+  );
+}
+
+export function traceQL(r: ObjectRef) {
+  return (
+    "{ " +
+    [
+      `resource.wmi_environment = ${q(r.environment)}`,
+      r.stack && `resource.service.namespace = ${q(r.stack)}`,
+      r.container && `resource.container.name = ${q(r.container)}`,
+    ]
+      .filter(Boolean)
+      .join(" && ") +
+    " }"
+  );
+}
+
+// metricQueries are CPU and memory: the host's for a Server, its
+// containers' for a Stack or container.
+export function metricQueries(r: ObjectRef): { cpu: Target; memory: Target } {
+  const ds = { uid: UID.metrics };
+  if (!r.stack && !r.container) {
+    const env = `wmi_environment=${q(r.environment)}`;
+    return {
+      cpu: {
+        refId: "A",
+        datasource: ds,
+        expr: `100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle", ${env}}[5m])))`,
+        legendFormat: "CPU",
+      },
+      memory: {
+        refId: "B",
+        datasource: ds,
+        expr: `100 * (1 - sum(node_memory_MemAvailable_bytes{${env}}) / sum(node_memory_MemTotal_bytes{${env}}))`,
+        legendFormat: "Memory",
+      },
+    };
+  }
+  const sel = metricKeys(r).join(", ");
+  return {
+    cpu: {
+      refId: "A",
+      datasource: ds,
+      expr: `sum by (name) (rate(container_cpu_usage_seconds_total{${sel}}[5m]))`,
+      legendFormat: "{{name}}",
+    },
+    memory: {
+      refId: "B",
+      datasource: ds,
+      expr: `sum by (name) (container_memory_working_set_bytes{${sel}})`,
+      legendFormat: "{{name}}",
+    },
+  };
+}
+
+export const logQuery = (r: ObjectRef): Target => ({
+  refId: "A",
+  datasource: { uid: UID.logs },
+  expr: logSelector(r),
+});
+
+export const traceQuery = (r: ObjectRef): Target => ({
+  refId: "A",
+  datasource: { uid: UID.traces },
+  query: traceQL(r),
+  limit: 20,
+});
+
+// deployQuery reads the object's deploys and executions from the events
+// source, for annotations.
+export const deployQuery = (r: ObjectRef): Target => ({
+  refId: "Deploys",
+  datasource: { uid: UID.annotations },
+  type: "deploys",
+  environment: r.environment,
+  ...(r.stack ? { stack: r.stack } : {}),
+  ...(r.container ? { container: r.container } : {}),
+});
+
+// deployAnnotations reads an events frame (time, timeEnd, title, text,
+// tags) as annotations.
+export function deployAnnotations(frames: Frame[]): Annotation[] {
+  const out: Annotation[] = [];
+  for (const f of frames) {
+    const time = fieldOf(f, "time")?.values ?? [];
+    const end = fieldOf(f, "timeEnd")?.values ?? [];
+    const title = fieldOf(f, "title")?.values ?? [];
+    const text = fieldOf(f, "text")?.values ?? [];
+    time.forEach((t, i) => {
+      if (typeof t !== "number") return;
+      out.push({
+        id: `deploy-${t}-${i}`,
+        time: t,
+        timeEnd: typeof end[i] === "number" ? (end[i] as number) : undefined,
+        title: String(title[i] ?? "Deploy"),
+        text: text[i] ? `State: ${String(text[i])}` : "",
+        tags: ["deploy"],
+        color: "purple",
+        source: "Deploys",
+      });
+    });
+  }
+  return out.sort((a, b) => b.time - a.time);
+}
+
+// loadDeploys reads the deploys and executions of one or more objects.
+export async function loadDeploys(
+  refs: ObjectRef[],
+  range: Range,
+  signal?: AbortSignal,
+): Promise<Annotation[]> {
+  if (!refs.length) return [];
+  const r = await runQuery(
+    {
+      from: range.from,
+      to: range.to,
+      queries: refs.map((x, i) => ({ ...deployQuery(x), refId: "Deploys" + i })),
+    },
+    signal,
+  );
+  const seen = new Set<string>();
+  return deployAnnotations(framesOf(r)).filter((a) => {
+    const k = `${a.time}|${a.title}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// exploreFor is the Explore link for one signal of an object.
+export function exploreFor(
+  r: ObjectRef,
+  signal: Signal,
+  range: Range = { from: "now-1h", to: "now" },
+) {
+  if (signal === "metrics") {
+    const m = metricQueries(r);
+    return exploreHash({ ds: UID.metrics, queries: [m.cpu, m.memory], range });
+  }
+  if (signal === "logs")
+    return exploreHash({ ds: UID.logs, queries: [logQuery(r)], range });
+  return exploreHash({ ds: UID.traces, queries: [traceQuery(r)], range });
+}
+
+// refFromLabels reads the object a series, log line or span belongs to.
+// It needs the Server; the Stack and container are optional.
+export function refFromLabels(
+  labels: Record<string, unknown> | undefined | null,
+): ObjectRef | null {
+  if (!labels) return null;
+  const s = (k: string) => {
+    const v = labels[k];
+    return typeof v === "string" && v ? v : undefined;
+  };
+  const environment = s("wmi_environment");
+  if (!environment) return null;
+  const stack =
+    s("compose_project") ??
+    s("container_label_com_docker_compose_project") ??
+    s("wmi_stack") ??
+    s("service.namespace") ??
+    s("service_namespace");
+  // cAdvisor's "name" is the container only on container series.
+  const container =
+    s("container") ??
+    s("container.name") ??
+    (s("container_label_com_docker_compose_project") !== undefined || s("image")
+      ? s("name")
+      : undefined);
+  return { environment, ...(stack ? { stack } : {}), ...(container ? { container } : {}) };
+}
+
+export const refKey = (r: ObjectRef) =>
+  [r.environment, r.stack ?? "", r.container ?? ""].join("\u0000");

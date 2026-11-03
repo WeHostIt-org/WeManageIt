@@ -1,16 +1,23 @@
 {
-  "version": 1,
+  "version": 7,
   "addons": [
     "victoriametrics",
     "victorialogs",
     "victoriatraces",
     "jaeger",
+    "alloy-gateway",
+    "alloy-profiler",
+    "pyroscope",
     "ntfy",
+    "apprise",
     "garage",
     "pgbouncer",
     "guacd",
     "ollama",
     "crowdsec",
-    "meilisearch"
+    "meilisearch",
+    "valkey",
+    "openbao",
+    "step-ca"
   ]
 }

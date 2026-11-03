@@ -1,6 +1,6 @@
 # Core add-ons
 
-Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Redis, Elasticsearch and OpenSearch are not add-ons and are never required.
+Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Elasticsearch and OpenSearch are not add-ons, and nothing is ever required: even the Valkey add-on (the open-source Redis fork) is optional for instances with several Core replicas.
 
 They are listed in **Integrations → Marketplace → Core Add-Ons**, and in their own section at the end of **Discover**. That section is separate from the plugin shelves.
 
@@ -25,13 +25,20 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/) | Log search at scale; a lightweight alternative to Elasticsearch or OpenSearch | 0.5 vCPU, 200–500 MB | **Today**: the log store under **Observe → Telemetry Storage**, read by Explore, log panels, log alert rules and [Search](SEARCH.md); Core's own logs through OpenTelemetry export |
 | [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: the trace store under **Observe → Telemetry Storage** (experimental; Jaeger is the stable choice); Core's own traces through OpenTelemetry export |
 | [Jaeger](https://www.jaegertracing.io/) | Trace storage (Jaeger v2 with local Badger storage) beyond what Postgres keeps comfortably | 0.5 vCPU, 200–600 MB | **Today**: the stable trace store under **Observe → Telemetry Storage**, and a Jaeger data source |
+| [Alloy Gateway](https://grafana.com/oss/alloy-opentelemetry-collector/) | OpenTelemetry over gRPC and HTTP, and network syslog, into Observe, with batching and memory limits in front of Core | 0.25–1 vCPU, 100–400 MB | **Today**: WeManageIt writes its configuration and issues its token; **Observe → Ingestion → Collectors** shows it, and Core passes OTLP over gRPC at its own address to it ([Observability](OBSERVABILITY.md#collectors)) |
+| [Pyroscope](https://grafana.com/oss/pyroscope/) | Continuous profiling: flame graphs of where services spend CPU and memory | 0.25–1 vCPU, 300 MB–1 GB | **Today**: the profile store behind **Observe → Profiles** ([Observability](OBSERVABILITY.md#profiles)) |
+| [Alloy Profiler](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.ebpf/) | eBPF CPU profiles of every process on a Server, and pprof scrapes of labelled containers. **Privileged** | 0.1–0.5 vCPU, 100–256 MB | **Today**: WeManageIt writes its configuration and issues its Server-bound token ([Observability](OBSERVABILITY.md#profiles)) |
 | [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind, and personal on-call contact methods whose pages carry an Acknowledge button ([Incidents and on-call](INCIDENTS.md#paging)) |
+| [Apprise API](https://appriseit.com/) | One gateway to over 100 notification services (Matrix, Signal, Teams, Gotify, Pushover, email and more) | 0.1 vCPU, 100–200 MB | **Today**: the Apprise Alerter kind, and personal Apprise contact methods for on-call pages ([Apprise](#apprise)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
 | [PgBouncer](https://www.pgbouncer.org/) | Postgres connection pooling for HA and many workers | 0.1 vCPU, 10–50 MB | **Today**: in **session** mode, by pointing `DATABASE_URL` at it |
 | [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
 | [Ollama](https://ollama.com/) | Local AI models for future AI features | 4+ vCPU or a GPU, 8–16 GB. **Heavy and opt-in** | **Planned**: no design yet |
 | [CrowdSec Traefik bouncer](https://www.crowdsec.net/) | Protects WeManageIt's sign-in and API in front of Core | 0.25 vCPU, 100–250 MB | **Today**: as a ForwardAuth middleware on the Traefik router that serves WeManageIt |
+| [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in** | **Today**, once turned on under **Use for Core** on its page ([below](#valkey-shared-state-for-core-replicas)) |
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
+| [OpenBao](https://openbao.org/) | Keeps secrets out of WeManageIt, read by reference | 0.25 vCPU, 100–300 MB | **Today**: the default backend for `bao://` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources ([OpenBao](#openbao)) |
+| [step-ca](https://smallstep.com/docs/step-ca/) | Agent certificates from a dedicated authority, and SSH Logins with short-lived certificates | 0.1 vCPU, 30–80 MB | **Today**: agents' mTLS certificates and Terminals' SSH Login ([step-ca](#step-ca)) |
 
 Each card shows its integration state honestly:
 
@@ -42,6 +49,16 @@ Each card shows its integration state honestly:
 
 An add-on's page lists the Core features that use it under **Used By**, each marked **Today** or **Planned**. Under **Connect It** are the steps and addresses that point Core at an installation. For Garage that is the S3 endpoint, region and path-style addressing. For the VictoriaMetrics, VictoriaLogs, Jaeger and VictoriaTraces stores it is choosing the installation under **Observe → Telemetry Storage**; VictoriaLogs and VictoriaTraces also give the endpoint for **Settings → OpenTelemetry**.
 
+### Apprise
+
+The Apprise add-on runs [Apprise API](https://github.com/caronc/apprise-api) 2.0.2 with authentication turned on. Its user is `wmi`, with a generated admin password you can read in the stack definition. Health checks sign in with it as well. Saved configurations stay in the `config` volume, attachments are off and Apprise does not follow redirects.
+
+1. Open `http://<server>:8000/cfg/alerts`, sign in, and save your Apprise URLs under the key `alerts`. Tag them (`devops`, `oncall`) if different people or rules should reach different services.
+2. In **Alerts → Alerters → New → Apprise**, enter the address `http://wmi:<password>@<server>:8000/notify/alerts`. Add a tag if you want to send to some of the saved URLs only.
+3. People add their own Apprise contact method under **Incidents → My On-Call**, with the same kind of address (their own key, or a tag) or `/notify` with their own Apprise URLs. Contact methods refuse private addresses, so an administrator adds the server to the private hosts in **Incidents → Settings**.
+
+You don't need the add-on to use Apprise. The Alerter and contact methods accept any Apprise API server's address, and the same address rules apply. See [Alerts](ALERTS.md#destinations) and [Incidents and on-call](INCIDENTS.md#paging).
+
 ## Installing
 
 Administrators install an add-on from its page:
@@ -51,6 +68,12 @@ Administrators install an add-on from its page:
 3. Fill in the settings.
 
 Every add-on publishes its ports on `127.0.0.1` by default. Nothing is exposed until you choose an address, and the server's private address is usually right.
+
+**Resource limits.** Every add-on except Ollama caps each of its containers: **Memory limit** (such as `512m` or `1g`) and **CPU limit** (such as `0.5`) are settings you can change at install, and the number of processes is fixed. They become Compose `mem_limit`, `cpus` and `pids_limit`. The defaults sit above each add-on's footprint.
+
+**Settings WeManageIt fills in.** Some add-ons take values only Core can make, such as the Alloy Gateway's configuration and ingest token. These are not shown in the form and cannot be entered; Core creates them at install and stores them sealed like any other value. If the install fails, what Core created is removed again.
+
+**Privileged add-ons.** The Alloy Profiler runs privileged with the host's processes and network, because eBPF profiling needs it. Its page says so, and installing it asks you to confirm your sign-in.
 
 The install is an ordinary application deployment. It uses the same path as a template ([TEMPLATES.md](TEMPLATES.md)):
 
@@ -80,9 +103,154 @@ A card shows the most pressing status of its installations, or **Not installed**
 
 Status comes from the deploy execution and the stack's containers, read through the server's agent or Docker API for at most 5 seconds. Core makes no outbound health requests to the add-on's ports. A future check that does must go through the SSRF guard (`internal/probe/guard.go`).
 
+## Valkey: shared state for Core replicas
+
+Valkey is an in-memory store, the open-source fork of Redis. Core never needs it. With [several Core replicas](HIGH-AVAILABILITY.md) it lets them share state that otherwise lives in each process.
+
+The add-on runs Valkey 9.1 with:
+
+- **Password authentication**: the password is generated when left empty, sealed with the deployment like other add-on secrets, and passed through the environment, never on the command line.
+- **Persistence**: an append-only file (`appendfsync everysec`) in the `data` volume.
+- **A memory limit** (setting `MAX_MEMORY_MB`, default 256). When it is reached, Valkey refuses writes (`noeviction`) rather than evicting rate limit counters, and Core falls back to in-process state for those calls.
+- **A health check** (`valkey-cli ping`), which feeds the installation's status.
+
+### Turning it on
+
+Installing Valkey changes nothing by itself. On its page, **Use for Core** turns it on for every Core: each Core reads the setting within 10 seconds (the one that saved it at once), connects with the installation's password, and subscribes to Core's channels. Without the setting, or while Valkey is unreachable, Core behaves exactly as before.
+
+Core connects to the installation's listen address and port; when it listens on all addresses, Core uses its server's address. With Cores on other servers, publish Valkey on a private address they reach, or enter that address under **Address override**. Keys and channels start with `wmi:<schema>:`, so several WeManageIt instances can share one server.
+
+### What Core uses it for
+
+| Area | With Valkey | Without it, or while it is unreachable |
+|---|---|---|
+| Sign-in rate limits (the per-address limits on sign-in, passkeys, password reset, invitations, federation and step-up) | Counted once for every Core, in a sliding window on Valkey's clock. Each Core's own count still applies | Each Core counts alone. The per-account failure counter and lockout were already shared in Postgres |
+| Live updates after API writes | Published through Valkey to every Core's open pages | Published with Postgres `NOTIFY` |
+| Execution wake-ups | Queuing an execution wakes the dispatcher at once | The dispatcher finds it at its next poll |
+
+Some state stays where it is:
+
+- **Live updates from background writes** (executions, remediation plans and runs, findings) are still published by Postgres triggers, because `NOTIFY` is transactional: a rolled-back change publishes nothing.
+- **Executions queued inside another module's transaction** (for example a webhook delivery recorded with its execution) wait for the dispatcher's next poll, since Core cannot publish after a transaction it does not own commits.
+- **Other in-process limiters** (audit denials, trigger, web view and status preview limits, agent and plugin limits) are per Core.
+
+Delivery through Valkey is at most once. Whenever a Core's subscription starts, stops or is down while Valkey is in use, that Core's open pages are told to refetch, so nothing they show stays stale.
+
+When any command to Valkey fails, the Core stops using it at once and checks again; it uses Valkey again once it answers and the subscription is back.
+
+### Status
+
+The **Use for Core** panel shows this Core's connection (Not used by Core, Not installed, Connecting, Connected or Unreachable), and while connected:
+
+- the server's address, version and uptime;
+- memory used against the limit, and what happens when it is full;
+- whether the append-only file is on;
+- the number of clients, and the **Connected Cores** with their role and address, marking **This Core**.
+
+The panel follows changes to the setting as they happen and reads the server again every 10 seconds (every 3 while connecting). Changes are audited as `addon.valkey.configure`.
+## step-ca
+
+[step-ca](https://smallstep.com/docs/step-ca/) gives WeManageIt its own certificate authority, apart from Core. Core uses it for two things:
+
+- **Agent certificates.** Each Server's agent proves who it is to Core with a certificate. Without step-ca, Core's built-in authority issues them.
+- **SSH Logins.** A Terminal can log in to a Server's sshd as a Unix user, with a certificate that lasts 5 minutes. Core is the SSH client, through the agent; the private key never leaves Core.
+
+Teleport, later, builds on the same authority.
+
+### Setting it up
+
+1. Install step-ca from **Marketplace → Core Add-Ons**. **Address** is the name or address Core reaches it at. Keep **Listen address** on 127.0.0.1 when Core reaches it through the Server's agent.
+2. On its page, under **Set Up step-ca**, choose **Initialise**. Core reads the authority's certificates from the container, writes step-ca's configuration with Core's own two provisioners, and restarts it. It asks you to sign in again first.
+3. Save the **Recovery Kit**. It is shown once: the password that unlocks the authority's keys in a backup of the add-on's volume, the root's fingerprint and the SSH authority keys. Back up the volume as well.
+4. Under **Use For**, turn on **Agent certificates**, **SSH Logins** or both, and save.
+
+**Core reaches step-ca** directly at its address, or **through the Server's agent**. The second needs the agent's `-tunnel` option (`install.sh --ssh-certificates` sets it).
+
+### Moving Servers to step-ca
+
+Turning on agent certificates first makes Core trust step-ca's root and intermediate. Servers keep connecting with their current certificate. Each Server gets a step-ca certificate at its next renewal, once every Core has loaded the new authorities (within a minute). **Move All Servers** or **Move Servers by Tag** asks them to renew at their next hourly check. Agents older than this release renew only in their certificate's last 7 days.
+
+**Settings → HTTPS → Agent Certificates** lists the trusted authorities and how many Servers hold a certificate from each. Once no Server needs the built-in authority, **Retire** it. Core refuses while a Server still holds an unexpired certificate from it. After that, a renewal while step-ca is down fails and raises an alert; there is no fallback. **Trust Again** undoes a retirement.
+
+Agent certificates last 30 days by default (14 to 30). **Renewal Grace** lets a Server that was switched off past its certificate's expiry renew with it for that many days, if it is not revoked and the certificate is its newest. It is off (0) by default.
+
+Revoking or removing a Server refuses its certificates at once in Core, and Core reports them to step-ca too.
+
+### SSH Logins
+
+1. On each Server, run the installer with `--update-options --ssh-certificates` (and the Server's other options). sshd then trusts WeManageIt's SSH certificates, through `/etc/ssh/sshd_config.d/50-wemanageit.conf`. The installer checks the configuration with `sshd -t` and puts it back when sshd refuses it. The Server's own keys and `authorized_keys` keep working. New Servers can get it from **Add Server → SSH certificates**.
+2. In **Terminals → SSH Logins**, add rules: a user, a group or a role may log in as given Unix users, on every Server or on Servers with given tags. `root` is allowed only where a rule names it. A rule can ask people to sign in again first.
+3. On **Servers**, choose **SSH Certificates → Set Up SSH Certificates** for the Server. Core gets it a host certificate and writes the logins the rules allow there. Core renews host certificates with a third of their 30 days left, and writes rule changes within a minute.
+4. **New Terminal → On the Server → Log In As** offers the logins you may use.
+
+Core checks the Server's host certificate, and falls back to the host key it pinned at setup. The user certificate allows a terminal only (no forwarding) and only from the Server itself. Its key ID, `wmi:<user>:<terminal>`, appears in the Server's own sshd log.
+
+**Require SSH Login** on a Server refuses host shells there, so every terminal runs as a Unix user a rule allows. Open host shells close.
+
+### Alerts
+
+Core raises Instance health alerts when:
+
+- step-ca has not answered for 5 minutes (warning).
+- A Server's agent certificate expires within 3 days (critical): renewals are failing.
+- Host certificates expire within 3 days (warning).
+
 ## Uninstalling
 
-**Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere.
+**Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere. What Core issued for the add-on, such as the Alloy Gateway's ingest token, is revoked.
+
+## OpenBao
+
+[OpenBao](https://openbao.org/) is the community fork of HashiCorp Vault. Installed as an add-on, it becomes the default place for secrets that WeManageIt reads by reference, `bao://<mount>/<path>#<key>`, instead of storing them. The design and its decisions are in [design/openbao.md](design/openbao.md).
+
+### Setting it up
+
+1. Install it on a Docker server. **Listen address** and **Address Core uses** default to `127.0.0.1`. When Core runs on another machine, use the server's private address. Core generates a TLS certificate for that address, mounts it into the container and pins it: Core trusts only that certificate for this backend.
+2. When the installation is running, choose **Initialise OpenBao** in its panel on the add-on page. Core then does the following:
+   - Initialises OpenBao with 5 unseal keys, any 3 of which unseal it, and stores them sealed with Core's master key before anything else.
+   - Unseals OpenBao.
+   - Enables a KV version 2 store at `secret/`, AppRole sign-in and an audit log to the container's output.
+   - Writes the `wmi-core` policy (create and read under `secret/`, never update or delete) and creates Core's AppRole.
+   - Creates a snapshot token that may only take raft snapshots.
+   - Registers OpenBao as the Secret Backend `openbao`. It becomes the default unless another backend already is.
+   - Revokes the root token.
+3. Store the **recovery kit**. It is shown once: it lists the 5 unseal keys, hidden until you choose **Show Keys**, with **Copy** and **Download**. You must tick that you stored the keys before the dialog closes. Keep the kit offline, apart from WeManageIt's backups.
+4. In **Integrations → Shared Configuration → Secret Backends**, choose which workspaces may use `openbao`. Each workspace can get a path prefix, such as `secret/team-a`. Administrators may always use it.
+
+If something fails after OpenBao was initialised, the dialog still shows the kit, with a warning that says what to finish. The keys are never put in an error message.
+
+### Sealed and unsealed
+
+OpenBao starts **sealed** after every restart, so it cannot be read until it is unsealed. Core unseals it in three ways:
+
+- **At once on a read.** When a deploy or run reads a sealed OpenBao, Core unseals it once and reads again.
+- **From the watcher.** The leader Core checks every installation every 30 seconds and unseals any sealed one.
+- **Unseal Now** in the panel.
+
+Each unseal is audited as `addon.openbao.unseal`, by the actor `WeManageIt`. If an installation stays sealed or unreachable for 5 minutes, Core raises a critical alert of type **OpenBao sealed or unreachable**. The alert resolves when the installation is unsealed again.
+
+If Core's keys cannot unseal OpenBao, for example after a restore onto another Core, use **Unseal with the recovery kit** in the panel. Enter one key at a time. Each key goes to OpenBao and is never stored; the panel shows how many of the 3 have been given.
+
+Reads **fail closed**. A deploy or run that needs a sealed or unreachable OpenBao fails with an error that names the backend and where to unseal it. It never goes on with an empty value.
+
+### Backup and restore
+
+**Protect With Backups** in the panel creates a backup policy. The policy's container source runs `bao operator raft snapshot save` inside the OpenBao container, using the snapshot token, and then backs up the container's data, snapshot included. Choose a repository and a schedule: every hour, every 6 hours or daily.
+
+Snapshots are encrypted by OpenBao. A restore needs both the snapshot and the unseal keys. Core keeps the keys of each installation, by server and Stack name, even after an uninstall, and the recovery kit is your copy.
+
+To restore:
+
+1. Restore the backup in place from **Backups → Recovery**, onto the same server and Stack name.
+2. Start the Stack. If this Core initialised it, the watcher unseals it. Otherwise, unseal it with the recovery kit.
+3. If OpenBao does not start cleanly from the copied data, restore from the snapshot inside it:
+   - Generate a temporary root token with the recovery kit: `bao operator generate-root`.
+   - Run `bao operator raft snapshot restore -force /openbao/file/snapshots/wmi.snap` in the container.
+   - Revoke the temporary token.
+
+### Uninstalling OpenBao
+
+Uninstalling removes its Secret Backend, so `bao://` references fail until it is back. The data volume and Core's copy of the keys are kept. Installing again on the same server with the same Stack name brings the secrets back, and Core unseals them.
 
 ## API
 
@@ -92,14 +260,19 @@ Status comes from the deploy execution and the stack's containers, read through 
 | GET | `/api/addons/{id}` | One entry |
 | POST | `/api/addons/{id}/install` | `{environmentId, name, values}` → the installation (202) |
 | DELETE | `/api/addons/{id}/installations/{installation}` | Uninstall |
+| GET | `/api/addons/valkey/core` | Core's use of Valkey: the setting, this Core's connection, memory and connected Cores |
+| PUT | `/api/addons/valkey/core` | `{enabled, installation, address}`: turn Core's use of Valkey on or off |
+| GET | `/api/addons/openbao/installations/{installation}/status` | An OpenBao installation's state, keys, backend and snapshot source |
+| POST | `/api/addons/openbao/installations/{installation}/init` | Initialise; answers with the recovery kit, once |
+| POST | `/api/addons/openbao/installations/{installation}/unseal` | `{}` for Unseal Now with Core's keys, or `{share}` for one recovery-kit key |
 
-All four are for administrators. See [openapi.json](openapi.json).
+All of these are for administrators. Unseal keys are redacted from the audit trail. See [openapi.json](openapi.json).
 
 ## Adding an add-on
 
 An entry is a folder in `internal/modules/addons/catalog/<id>/` that holds two files:
 
-- `addon.json`: name, summary, what it improves, footprint, upstream and source links, license, version, integration, connect steps, parameters, and the password parameters to generate.
+- `addon.json`: name, summary, what it improves, footprint, `limits` (memory, cpus, pids), upstream and source links, license, version, integration, connect steps, parameters, the password parameters to generate, and the parameters Core provides (`provided`, filled in by a Core feature registered in `addons.Module.Provide`).
 - `compose.yaml`: the Compose definition.
 
 List the id in `catalog/index.json` and raise its `version`.
@@ -110,6 +283,7 @@ Core refuses to start, and the unit tests fail, when an entry has any of these p
 - A link is not https.
 - A planned integration names no features.
 - A generated secret is not a password parameter.
+- Limits are out of range, or a provided parameter has a default or is required.
 - The definition does not render with its defaults.
 
 Resolve digests from the registry for the multi-architecture index, not one platform's manifest.

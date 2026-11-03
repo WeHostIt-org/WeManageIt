@@ -17,7 +17,9 @@ const isTrace = (f: Frame) => f.meta?.type === "trace" || f.meta?.preferredVisua
 const isGraph = (f: Frame) => f.name === "nodes" || f.name === "edges" || f.meta?.type === "node-graph-nodes" || f.meta?.type === "node-graph-edges";
 const isGeo = (f: Frame) => f.fields.some((x) => /^(lat|latitude)$/i.test(x.name)) || f.fields.some((x) => /^geohash$/i.test(x.name));
 const isHeat = (f: Frame) => f.meta?.type === "heatmap-rows" || f.fields.some((x) => x.labels?.le !== undefined);
-const special = (frames: Frame[]) => has(frames, (f) => isLogs(f) || isTrace(f) || isGraph(f));
+const isFlame = (f: Frame) =>
+  f.name === "flamegraph" || f.meta?.preferredVisualisationType === "flamegraph" || (f.meta as { preferredVisual?: string } | undefined)?.preferredVisual === "flamegraph";
+const special = (frames: Frame[]) => has(frames, (f) => isLogs(f) || isTrace(f) || isGraph(f) || isFlame(f));
 
 export const panelTypes: Record<string, PanelTypeInfo> = {
   timeseries: {
@@ -103,6 +105,13 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
     component: lazy(() => import("./NodeGraph")),
     defaults: { options: {}, fieldConfig: fc({}) },
     suggest: (f) => (has(f, isGraph) ? 100 : 0),
+  },
+  flamegraph: {
+    name: "Flame graph",
+    description: "A profile's stacks by share, with the top functions",
+    component: lazy(() => import("./FlameGraph")),
+    defaults: { options: { view: "both" }, fieldConfig: fc({}) },
+    suggest: (f) => (has(f, isFlame) ? 100 : 0),
   },
   geomap: {
     name: "Geomap",

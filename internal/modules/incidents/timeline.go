@@ -60,7 +60,11 @@ func (m *Module) timeline(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			ev := e
-			items = append(items, TimelineItem{At: e.At, Source: "incident", Kind: e.Kind, Title: eventTitle(e), Actor: e.ActorName, Event: &ev})
+			item := TimelineItem{At: e.At, Source: "incident", Kind: e.Kind, Title: eventTitle(e), Actor: e.ActorName, Event: &ev}
+			if link, _ := e.Data["link"].(string); strings.HasPrefix(e.Kind, "runbook.") && strings.HasPrefix(link, "#runbook-run/") {
+				item.Link = link
+			}
+			items = append(items, item)
 		}
 		rows.Close()
 	}
@@ -158,6 +162,12 @@ func eventTitle(e Event) string {
 		return "Merged in"
 	case "suppressed":
 		return "Paging suppressed: " + str("reason")
+	case "runbook.start":
+		return "Runbook started"
+	case "runbook.step":
+		return "Runbook step"
+	case "runbook.finish":
+		return "Runbook " + map[string]string{"completed": "completed", "failed": "failed", "abandoned": "abandoned"}[str("state")]
 	}
 	return strings.ReplaceAll(e.Kind, "_", " ")
 }

@@ -14,6 +14,7 @@
     "disk": "None (session recordings if you enable them)",
     "note": "About 50 MB and 0.25 vCPU idle. Run it on a server that can reach the desktops."
   },
+  "limits": {"memory": "1g", "cpus": "1", "pids": 512},
   "integration": {
     "state": "planned",
     "summary": "Core integration planned: the Guacamole and Authentik RAC plugins will use an installed guacd instead of shipping their own. Their designs are in progress.",

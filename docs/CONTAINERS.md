@@ -4,7 +4,7 @@ Implemented on 2026-09-29. Automated verification uses Docker API fixtures and d
 
 ## A container's page
 
-Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**) and **Storage** (**Mounts**). The actions below are in its menu and in the container list.
+Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**), **Storage** (**Mounts**) and **Observe** (the container's metrics, stored logs and traces with its and its Stack's deploys marked, each with **Open in Explore**; see [Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). The actions below are in its menu and in the container list.
 
 ## Using the module
 
@@ -82,6 +82,17 @@ When saved [image builds](BUILDS.md) exist, the editor's **Image source** can be
 ## Kill and signals
 
 **Kill or send a signal** (operators and administrators, running containers) sends SIGKILL, which stops the container at once without a clean shutdown, or another signal to its main process, such as SIGHUP to reload configuration. The API is `POST …/containers/{id}/kill` with an optional `?signal=` name (SIGTERM, HUP) or number (1–64). Kills are recorded in Activity.
+
+## Removing a container
+
+**Remove** (administrators, under **More**) deletes a standalone container. It is off until **Allow administrators to remove containers** is turned on in Settings → Workspace; until then administrators see Remove disabled, with a link to the switch, and the API answers 403. Operators and viewers do not see it.
+
+- **Standalone only.** Containers of a Stack ("Managed by Stack blog; remove it from the Stack"), of another Compose project, Swarm tasks, Kubernetes pods and containers managed by Komodo or Coolify are refused, in the list and by the API (409 with the reason). Remove them where they are managed. Containers deployed only from Git keep the Git-only lock.
+- **The confirmation** shows the name, image, Server and state. A running container is removed with **Stop and Remove**, after its name is typed: it gets its stop signal, up to its stop timeout (at most 180 seconds) to exit, and is then stopped by force. **Also remove anonymous volumes** (off by default) removes the anonymous volumes with it; named volumes are always kept, and listed as kept. Bind-mounted data is never touched.
+- **Several at once:** select standalone containers in the Containers list and choose **Remove Selected**. Running ones are skipped unless **Stop the running containers first** is chosen, which asks for their count to be typed. Each container gets its own result.
+- Every removal and refusal is recorded in Activity as `container.remove`, with `force`, `volumes` and whether the container stopped by itself. The list and the container's page update when a container is removed; the page then shows **Removed** and a way back to the Server's containers.
+
+The API is `GET …/containers/{id}/removal` (what removal would do) and `POST …/containers/{id}/remove` with `?force=true` for a running container and `?volumes=true` for anonymous volumes. Container lists carry `ManagedBy` (kind, name and reason) for containers that are not standalone.
 
 ## Duplicating a container
 

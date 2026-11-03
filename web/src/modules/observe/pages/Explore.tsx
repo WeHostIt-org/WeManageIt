@@ -2,7 +2,8 @@
 // source, write queries with the language's builder or code, run them
 // (Shift+Enter) and read the results by type: graph and table for
 // metrics, volume and lines (with live tail) for logs, search and the
-// waterfall for traces. Two panes can sit side by side on one time range.
+// waterfall for traces, the timeline and flame graph for profiles. Two
+// panes can sit side by side on one time range.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Columns2,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { api, message, type User } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { ResourceHeader, Status, Tabs, Ago } from "../../../components/workspace";
 import {
@@ -46,7 +48,9 @@ import {
   type Target,
 } from "./api";
 import { FrameTable, TimePicker, useLoad, Viz } from "./common";
-import { newTarget, QueryList } from "./QueryEditors";
+import { isProfilesSource, newTarget, QueryList } from "./QueryEditors";
+import { isFlameFrame } from "../profiles/flame";
+import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
 
 type Pane = { ds: string; queries: Target[] };
 
@@ -69,7 +73,7 @@ function stateFromHash(): Partial<ExploreState> {
 }
 
 export default function Explore({ user }: { user: User }) {
-  const sources = useLoad(loadSources);
+  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources", "api:/observe/storage"] });
   const initial = useMemo(stateFromHash, []);
   const [range, setRange] = useState<Range>(initial.range ?? { from: "now-1h", to: "now" });
   const [panes, setPanes] = useState<Pane[]>(() => {
@@ -123,7 +127,7 @@ export default function Explore({ user }: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Explore" }]}
         title="Explore"
-        meta="Query metrics, logs and traces. Shift+Enter runs the queries."
+        meta="Query metrics, logs, traces and profiles. Shift+Enter runs the queries."
         actions={
           <>
             <TimePicker value={range} onChange={(r) => { setRange(r); setRunAll((n) => n + 1); }} onRefresh={() => setRunAll((n) => n + 1)} />
@@ -190,9 +194,10 @@ function history_replace(hash: string) {
   history.replaceState(history.state, "", hash);
 }
 
-type Kind = "metrics" | "logs" | "traces" | "table";
+type Kind = "metrics" | "logs" | "traces" | "table" | "profiles";
 
 function resultKind(ds: Datasource | undefined, frames: Frame[]): Kind {
+  if (isProfilesSource(ds) || frames.some(isFlameFrame)) return "profiles";
   if (frames.some((f) => f.meta?.type === "logs" || f.meta?.preferredVisualisationType === "logs")) return "logs";
   if (frames.some((f) => f.meta?.type === "trace" || (fieldOf(f, "traceID") && fieldOf(f, "rootService")))) return "traces";
   if (ds?.queryLanguage === "traceql") return "traces";
@@ -365,6 +370,11 @@ function ExplorePane({
       setTrace({ id, frames: [], error: message(e) });
     }
   };
+  // Objects the results' labels name: offered under Related, and their
+  // deploys marked on the charts.
+  const objects = useMemo(() => objectsIn(kind === "logs" && tail && live ? [live] : frames), [res, live, kind, tail]);
+  const deploys = useDeploys(objects.slice(0, 5), range);
+  const [related, setRelated] = useState<Record<string, string> | null>(null);
   const errors = errorsOf(res);
   const notices = frames.flatMap((f) => f.meta?.notices ?? []);
   const title = split ? `Pane ${index + 1}` : "Results";
@@ -464,12 +474,13 @@ function ExplorePane({
               </button>
             </div>
             {view === "graph" ? (
-              <Viz type="timeseries" title={title} frames={frames} range={range} height={320} onRange={onRange} />
+              <Viz type="timeseries" title={title} frames={frames} range={range} height={320} onRange={onRange} annotations={deploys.annotations} />
             ) : (
               frames.map((f, i) => <FrameTable key={i} frame={f} />)
             )}
           </div>
         )}
+        {res && objects.length > 0 && <RelatedStrip objects={objects} onOpen={setRelated} />}
         {res && frames.length > 0 && kind === "table" && frames.map((f, i) => <FrameTable key={i} frame={f} />)}
         {(kind === "logs" && (res || live)) && (
           <div className="ox-results">
@@ -481,6 +492,7 @@ function ExplorePane({
                 range={range}
                 height={140}
                 onRange={onRange}
+                annotations={deploys.annotations}
                 fieldConfig={{ defaults: { custom: { drawStyle: "bars", stacking: { mode: "normal" }, fillOpacity: 80 } }, overrides: [] }}
               />
             )}
@@ -504,16 +516,34 @@ function ExplorePane({
               height={480}
               options={{ showTime: true, wrapLogMessage: true, sortOrder: "Descending" }}
               onOpenTrace={(id) => void openTrace(id)}
+              onRelated={setRelated}
             />
           </div>
         )}
         {res && kind === "traces" && (
           <div className="ox-results">
             {frames.some((f) => f.meta?.type === "trace") ? (
-              <Viz type="traces" title="Trace" frames={frames.filter((f) => f.meta?.type === "trace")} range={range} height={520} />
+              <Viz type="traces" title="Trace" frames={frames.filter((f) => f.meta?.type === "trace")} range={range} height={520} onRelated={setRelated} />
             ) : (
               frames.map((f, i) => <TraceSearch key={i} frame={f} onOpen={(id) => void openTrace(id)} />)
             )}
+          </div>
+        )}
+        {res && kind === "profiles" && frames.length > 0 && (
+          <div className="ox-results">
+            {frames.some((f) => !isFlameFrame(f) && f.fields.some((x) => x.type === "time")) && (
+              <Viz
+                type="timeseries"
+                title={`${title}: Profile Timeline`}
+                frames={frames.filter((f) => !isFlameFrame(f))}
+                range={range}
+                height={150}
+                onRange={onRange}
+                annotations={deploys.annotations}
+                fieldConfig={{ defaults: { unit: profileUnit(frames), custom: { fillOpacity: 18 } }, overrides: [] }}
+              />
+            )}
+            {frames.some(isFlameFrame) && <Viz type="flamegraph" title={`${title}: Flame Graph`} frames={frames.filter(isFlameFrame)} range={range} height={620} />}
           </div>
         )}
         {trace && (
@@ -526,24 +556,31 @@ function ExplorePane({
             </header>
             <ErrorBox error={trace.error} />
             {!trace.error && !trace.frames.length && <p role="status">Loading the trace…</p>}
-            {trace.frames.length > 0 && <Viz type="traces" title={`Trace ${trace.id}`} frames={trace.frames} range={range} height={520} />}
+            {trace.frames.length > 0 && <Viz type="traces" title={`Trace ${trace.id}`} frames={trace.frames} range={range} height={520} onRelated={setRelated} />}
           </section>
         )}
       </div>
       {inspect && res && (
         <Inspector response={res} request={sent.current?.body} took={took} onClose={() => setInspect(false)} />
       )}
+      {related && <RelatedDialog labels={related} range={range} onClose={() => setRelated(null)} />}
       {adding && ds && (
         <AddToDashboard
           ds={ds}
           queries={pane.queries}
-          type={kind === "logs" ? "obs.logs" : kind === "table" ? "obs.table" : kind === "traces" ? "obs.table" : "obs.timeseries"}
+          type={kind === "profiles" ? "obs.flamegraph" : kind === "logs" ? "obs.logs" : kind === "table" ? "obs.table" : kind === "traces" ? "obs.table" : "obs.timeseries"}
           user={user}
           onClose={() => setAdding(false)}
         />
       )}
     </section>
   );
+}
+
+// profileUnit reads the panel unit of a profile result's timeline.
+function profileUnit(frames: Frame[]) {
+  const u = String(frames.find(isFlameFrame)?.meta?.custom?.unit ?? "");
+  return u === "nanoseconds" ? "ns" : u === "bytes" ? "bytes" : "short";
 }
 
 // TraceSearch lists found traces with a button to open each.
@@ -722,14 +759,17 @@ export function AddToDashboard({
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const readDashboards = () =>
     loadDashboards()
       .then((l) => {
         setList(l);
-        setChosen(l[0]?.id ?? "");
+        setChosen((c) => (c && l.some((d) => d.id === c) ? c : l[0]?.id ?? ""));
       })
       .catch((e) => setError(message(e)));
-  }, []);
+  useEffect(() => {
+    void readDashboards();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLive(["api:/dashboards"], readDashboards);
   const save = async () => {
     setBusy(true);
     setError("");
@@ -837,7 +877,7 @@ type HistoryEntry = { id: number; datasource: string; queries: Target[]; starred
 function HistoryDrawer({ sources, onClose, onUse }: { sources: Datasource[]; onClose: () => void; onUse: (ds: string, q: Target[]) => void }) {
   const [q, setQ] = useState("");
   const [starred, setStarred] = useState(false);
-  const h = useLoad(() => api<HistoryEntry[]>("/observe/history" + (q ? "?q=" + encodeURIComponent(q) : "")), [q]);
+  const h = useLoad(() => api<HistoryEntry[]>("/observe/history" + (q ? "?q=" + encodeURIComponent(q) : "")), [q], { keys: ["api:/observe/history"] });
   const update = (e: HistoryEntry, patch: Partial<HistoryEntry>) =>
     api(`/observe/history/${e.id}`, "PUT", { starred: patch.starred ?? e.starred, comment: patch.comment ?? e.comment })
       .then(() => h.reload())

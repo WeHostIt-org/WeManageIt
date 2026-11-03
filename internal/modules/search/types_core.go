@@ -26,6 +26,7 @@ type sqlSpec struct {
 }
 
 func (m *Module) sqlType(s sqlSpec) *Type {
+	m.sqlTables[s.name] = s.table
 	return &Type{Name: s.name, Label: s.label, Icon: s.icon, Fields: s.fields, Weight: s.weight, Paths: s.paths,
 		Load: func(ctx context.Context, ids []string) ([]Doc, error) {
 			if s.table != "" && !hasTable(ctx, m.DB, s.table) {
@@ -233,7 +234,7 @@ func (m *Module) coreTypes() {
 		// A plugin's page and its tabs, by title only.
 		query: `SELECT p.id||'/'||COALESCE(t.value->>'id',''),COALESCE(t.value->>'title',p.manifest->'page'->>'title',p.manifest->>'name',p.id),ARRAY[COALESCE(p.manifest->>'name',p.id)],'','{}'::text[],'{}'::text[],
  jsonb_build_object('plugin',p.id,'tab',COALESCE(t.value->>'id','')) FROM plugins p LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.manifest->'page'->'tabs')='array' THEN p.manifest->'page'->'tabs' WHEN jsonb_typeof(p.manifest->'tabs')='array' THEN p.manifest->'tabs' ELSE '[]'::jsonb END) t ON true
- WHERE p.manifest ? 'page' OR p.manifest ? 'tabs'`,
+ WHERE (p.manifest ? 'page' OR p.manifest ? 'tabs') AND ($1::text[] IS NULL OR p.id||'/'||COALESCE(t.value->>'id','')=ANY($1))`,
 		acl: onlyAdmin, minRole: "admin"}))
 	if m.Services != nil {
 		add(&Type{Name: "service", Label: "Stack services", Icon: "box", Paths: []string{"/api/stacks"}, Fields: []Field{serverRef, {Name: "image", Kind: "keyword", Label: "Image"}},

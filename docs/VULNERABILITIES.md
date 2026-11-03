@@ -14,6 +14,7 @@ Everyone can read findings; administrators scan, dispute findings, import SBOMs,
 1. **SBOMs.** WeManageIt makes an SBOM for each image it scans:
    - Core exports the image from its server (`docker save`, through the agent, TLS or the local socket) and Trivy turns it into a CycloneDX SBOM.
    - The export is a Docker archive, an OCI image layout, or both (Docker 25 and later). With Docker's containerd image store it can hold an index of every platform the image has, with attestations and only the local platform's blobs. Trivy is given a Docker archive with only the image (the export itself when it has one image), or else, or when Trivy cannot read that, the OCI layout with only the image's manifest for the server's platform.
+   - On Docker 28 (API 1.48) and later, Core exports only the platform it scans (that request uses API 1.48; Core otherwise uses 1.47 at most). Otherwise the containerd image store exports every platform of a multi-platform image, and fails part-way on platforms it never pulled. Docker can then only append its error to the archive it has started sending, so an export that is cut short fails with "Docker could not export the image: …" and Docker's reason, or "The image export is truncated or not a tar archive" when no reason was appended. Such exports are not given to Trivy. When Trivy itself fails, the error lists each way it tried to read the image, not only the last.
    - SBOMs are keyed by **image ID and platform**, not by tag, so an image is exported once. Its tags and repository digests are recorded with it, and retagging or pulling the same image again changes nothing.
    - For a server's own packages, its agent sends its package databases (dpkg, apk and rpm, with the OS release files) from `-host-root`, and Trivy makes the server's SBOM from them. Nothing else on the server is read.
 2. **Matching.** Every SBOM is matched against Trivy's advisory database on Core. That covers distribution advisories (Debian, Ubuntu, Alpine, Red Hat and others, including their backported fixes) and language ecosystems (npm, PyPI, Go, Maven, RubyGems, Cargo, NuGet and more).
@@ -143,6 +144,21 @@ KEV and EPSS are downloaded daily when automatic downloads are on. Offline insta
   - its gaps: images not scanned, unsupported SBOMs and stale data
 
 A server without findings is only clean if it was scanned.
+
+## Software inventory
+
+Every SBOM a scan stores is also indexed package by package, so you can see what software runs where, not only what is vulnerable.
+
+- **Software tab** on each Server and Stack:
+  - the Server's host packages (agent with `-host-root`) and the contents of every image its containers run; a Stack shows its own images
+  - filters for name, ecosystem, version, license and which SBOM the package is in
+  - **Refresh Inventory** (administrators) runs a vulnerability scan of the Server
+  - **Export CycloneDX** and **Export SPDX** download one document for the whole Server or Stack: CycloneDX 1.6 with a component per SBOM and its packages nested, or SPDX 2.3 where the Server or Stack CONTAINS each SBOM and each SBOM CONTAINS its packages. Exports are audited (`software.export`).
+- **Software page** (Security & Access): packages across every Server in your vulnerability scope, grouped by name and version, with how many Servers and Stacks run each. Expand a row to see where it runs.
+- **Versions:** `3.0` matches 3.0, 3.0.x and 3.0-1 (not 3.01 or 3.10); `3.0.*` matches only 3.0.x; `>=3.0.10` and `<3.1` compare. Comparison pads numbers and ignores dpkg/rpm epochs, so it is close to, not exactly, each distribution's ordering.
+- **Source packages:** searching by name also matches the source package Trivy reports, so `openssl` finds `libssl3`.
+- **Search:** `in:software name:openssl version:3.0.*`, with `ecosystem:`, `license:`, `purl:` and `server:`. `type:server -has:sbom` lists Servers without an inventory yet.
+- The inventory follows the scans: it updates when a Server is scanned (after deployments, and at least every `maxAgeHours`). Views update live. SBOMs stored before the inventory existed are indexed in the background when Core starts.
 
 ## Workflow
 
@@ -350,9 +366,19 @@ Old plans are **archived** rather than deleted. The **Plans** tab filters plans 
 
 ## Remediation runs
 
+Scheduled runs respect [freeze windows](CHANGE-CALENDAR.md): a freeze that holds remediation moves the run to the next allowed window after it ends, or cancels it when the freeze skips automatic changes.
+
 An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
 
 **Where it runs:** each step records, when the plan is made, the servers (in the plan's scope) and containers that run its images, and the review or approval shows them. A run changes only those that still run them. If the images start running anywhere else in the plan's scope (another server, or another container), the step is stale and the plan has to be made again. See [security/08-remediation-scope.md](security/08-remediation-scope.md).
+
+**Containers that changed since the plan:** Compose recreates containers, sometimes under another name (as from `project_service_1` to `project-service-1`), so a step looks for its containers again when it runs:
+
+- **Recreated by Compose:** a container of the same Compose project and service (from its name, `<project>-<service>-<n>` or `<project>_<service>_<n>`) that runs the step's images is the same workload. The step uses it, and it does not make the step stale. The log says so: "… is gone; … of the same Compose project runs the image now, so the step uses it". When several containers of the project could have replaced it, it is left to do by hand and the plan has to be made again.
+- **Gone:** a container that no longer exists, with nothing that replaced it running the image, is **not in use now**. A step with nothing else to change is *skipped*, not failed.
+- Containers outside Compose are never swapped for others.
+
+**One step per tag:** findings are grouped by image ID, so a tag that runs as several images (another digest on another server or container, as when one was pulled later) would get a step for each, which pull and redeploy the same tag. *Rebuild the image* and *Waiting on upstream* items of a tag are one step, which says how many images it covers and their IDs.
 
 **When it runs:**
 
@@ -388,7 +414,7 @@ A step that changes nothing is not a canary: the next step is. A canary fails on
    | Update the image | Its changes: containers are recreated with the candidate's reference, pulled first and keeping their configuration, with the original kept stopped until the step is healthy; saved stacks get the new image in their Compose file (version-checked) and their services are redeployed with a fresh pull; rebuilt tags of stack services are redeployed with a fresh pull; apps run their plugin's update step; plugins are updated from their catalog. A merge request ends the step as **proposed**: it counts as done, and its findings are verified once it runs |
    | Deploy the fixed image | Each container or Compose service using the image is redeployed with a fresh pull of its configured tag |
    | Run the build again | The saved build runs, then the workloads are redeployed with its image |
-   | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere |
+   | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere. A container outside Compose has its image pulled first: when the pull gets the image it already runs, it is not recreated at all ("the pull got … the image it already runs, so it is not recreated") |
    | Any step | A Procedure chosen for the step runs instead, such as a GitOps deployment that changes an image tag. It runs as the run's requester. Substitutions are set on the plan and approved with it, like the override |
 
    Deployments during a run go through the deployment gate like any other.
@@ -396,7 +422,7 @@ A step that changes nothing is not a canary: the next step is. A canary fails on
    **Step time.** The change itself (a Compose up, which may wait for health checks or `depends_on` conditions, a container recreate, an upgrade, a build or a Procedure) gets *Step time* (default 30 minutes, 5–240). One that has not finished by then is stopped and the step fails with "timed out after 30m0s, the policy's step time", then rolls back. A run as a whole is not limited by the execution timeout under Settings; its steps' times bound it (at most 24 hours).
 
 4. **Health.** The containers must be running, and healthy if they have a health check, for *Health wait* (default 60 seconds).
-5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. A rollback gets *Step time* of its own, even when the step ran out of it or was cancelled. Stacks are redeployed with `--pull never` and without their *Pull before deploy* or *Build before deploy* steps, so a moving tag such as `:latest` is not pulled back to the new image. (Agents from before this version still pull before deploying.) A container recreated on its own keeps its original stopped as `wmi-backup-…`; once the step is healthy it is removed. Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. Saved stacks get their previous Compose file back. App and plugin updates are not undone automatically; the step says to restore from its backup. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
+5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. A rollback gets *Step time* of its own, even when the step ran out of it or was cancelled. Stacks are redeployed with `--pull never` and without their *Pull before deploy* or *Build before deploy* steps, so a moving tag such as `:latest` is not pulled back to the new image. (Agents from before this version still pull before deploying.) A container recreated on its own keeps its original stopped as `wmi-backup-…`; once the step is healthy it is removed, and the log says "Removed wmi-backup-…, the stopped previous …" (or why it is kept). Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. Saved stacks get their previous Compose file back. App and plugin updates are not undone automatically; the step says to restore from its backup. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
 6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
 7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails, unless excluded or unmanaged containers still run the image: then it is *manual*.
 
@@ -523,7 +549,7 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
 - `internal/vulnscan` covers:
   - reading Trivy reports, from a real Debian report: aliases, backported fixed versions, provisional IDs, end of support, unsupported systems and language-only reports
   - merging advisories under their CVE, and the offline database upload
-- `internal/vulnscan` `TestScanExport` gives Trivy exports as Docker writes them: a Docker archive, both formats (Docker 25), and the containerd image store's multi-platform index with attestations and only the local blobs, with and without `manifest.json`, and falls back to the OCI layout when Trivy cannot read the Docker archive.
+- `internal/vulnscan` `TestScanExport` gives Trivy exports as Docker writes them: a Docker archive, both formats (Docker 25), and the containerd image store's multi-platform index with attestations and only the local blobs, with and without `manifest.json`, and falls back to the OCI layout when Trivy cannot read the Docker archive. Exports Docker cut short (with its error appended, truncated, or empty) are refused with the reason. `TestTrivyError` keeps every error Trivy lists, and `internal/modules/vulnerabilities` `TestExportPath` asks API 1.48 and later for one platform.
 - `TestTrivy` runs real Trivy and its database (with `WMI_TEST_TRIVY` and `WMI_TEST_TRIVY_CACHE`). It covers:
   - SBOMs of a docker save archive and of a Debian root filesystem
   - an Alpine release past its end of support
@@ -554,6 +580,7 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
 - `internal/server` `TestRemediationReview` covers a plan before it runs: its summary (clears, remains with reasons, risk, downtime), a plan for one finding, dry runs that pass and that find a moved tag, approval in Approvals (only administrators, not the requester, rejection, review refused in that mode), an automatic rule that plans and schedules a patch tag for the next window, a step that went out of date, and the suggestions and rechecks of findings without a fix.
 - `internal/server` `TestRemediationStuckRecreate`: a redeploy that never finishes fails after the step time with a message that says so, its rollback still runs with time of its own, and the run ends failed rather than cancelled by the execution timeout; a container recreated on its own has its stopped original removed once healthy; a run whose execution ended without finishing it is finished when read, and one still running is left alone. `internal/modules/stacks` `TestGitStackDeploy` checks that a rollback deploy skips pre-pull and build and runs `up --pull never`.
 - `internal/server` `TestRemediationNoOpCanary`: a step whose pull finds the image that already runs ends **unchanged** with "No fixed image published yet", without a health check, rollback or failure; the next step is the canary and succeeds, the run succeeds, and the next plan has the image as **Waiting on upstream** instead of a step.
+- `internal/server` `TestRemediationStaleInventory`: a container outside Compose whose pull gets the image it runs is not recreated and the step is **unchanged** ("Nothing was recreated"); a Compose container recreated under another name before the run is found by its project and service and redeployed; a container that is gone is *not in use now* and skipped, not failed; a tag running as two images is one step, both containers are replaced, and their stopped originals are removed. `internal/modules/vulnerabilities` `TestPinnedPlaces` checks that a Compose container recreated under another name is within the step's approval and another service is not.
 - `internal/server` `TestRemediationUnmanaged` runs a plan on a server whose containers are partly managed elsewhere: a Compose project that is not a saved Stack excluded when the plan is made, one whose project the scan did not record left to a person by the dry run and the run, the canary moving on to the first step that changes something, a step a person excluded (review kept, audited), and including it again (back to draft, reviewed by someone else with four eyes).
 - `internal/server` `TestVulnerabilityHostChurn` scans a server through a real agent with a fake apt: upgrades that leave packages affected keep their findings (changed, not resolved and new), only a replaced kernel package is new and resolved, kernel advisories count once per source package, and the dry run names the repository that fails its refresh and a package upgraded outside the plan. `internal/agent` `TestRepositoryProblems` reads failing repositories from apt, dnf, apk and zypper, and names apt's by their sources file. `internal/modules/vulnerabilities` `TestSplitPlaces` and `TestScanCounts` check exclusions and the counts.
 - `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:

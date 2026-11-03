@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -27,6 +28,7 @@ var engineSignals = map[string]struct{ signal, port string }{
 	"victorialogs":    {"logs", "PORT"},
 	"victoriatraces":  {"traces", "PORT"},
 	"jaeger":          {"traces", "OTLP_PORT"},
+	"pyroscope":       {"profiles", "PORT"},
 }
 
 // Engines lists installed telemetry engines. The address is the add-on's
@@ -47,21 +49,88 @@ func (m *Module) Engines(ctx context.Context) ([]Engine, error) {
 		for _, i := range list {
 			e := Engine{Installation: i.ID, Addon: addon, Signal: es.signal, Environment: i.Environment, Status: i.Status, Detail: i.Detail}
 			params, endpoint := m.deploymentValues(ctx, i.ID, i.EnvironmentID)
-			host := params["BIND_ADDRESS"]
-			if host == "" || host == "0.0.0.0" || host == "::" {
-				if u, err := url.Parse(endpoint); err == nil && u.Hostname() != "" {
-					host = u.Hostname()
-				}
-			}
-			if host == "127.0.0.1" || host == "localhost" {
-				e.Detail = strings.TrimSpace(e.Detail + " Listens on 127.0.0.1: reachable only when Core runs on " + i.Environment + ".")
-			}
-			if port := params[es.port]; host != "" && port != "" {
-				e.URL = "http://" + net.JoinHostPort(host, port)
-			}
+			var urls []string
+			urls, e.Detail = address(params, endpoint, i, e.Detail, es.port)
+			e.URL = urls[0]
 			out = append(out, e)
 		}
 	}
+	return out, nil
+}
+
+// address is where Core reaches an installation's ports: its listen
+// address, or the server's own address when it listens on all addresses.
+// It returns one URL per port ("" when unknown) and the detail, with a
+// note when the add-on listens on 127.0.0.1.
+func address(params map[string]string, endpoint string, i Installation, detail string, ports ...string) ([]string, string) {
+	host := params["BIND_ADDRESS"]
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		if u, err := url.Parse(endpoint); err == nil && u.Hostname() != "" {
+			host = u.Hostname()
+		}
+	}
+	if host == "127.0.0.1" || host == "localhost" {
+		detail = strings.TrimSpace(detail + " Listens on 127.0.0.1: reachable only when Core runs on " + i.Environment + ".")
+	}
+	urls := make([]string, len(ports))
+	for n, p := range ports {
+		if port := params[p]; host != "" && port != "" {
+			urls[n] = "http://" + net.JoinHostPort(host, port)
+		}
+	}
+	return urls, detail
+}
+
+// Collector is an installed telemetry collector (the Alloy Gateway): the
+// addresses of its OTLP gRPC and HTTP receivers, and the configuration
+// Core rendered for it. Config holds no secrets.
+type Collector struct {
+	Installation  string
+	Addon         string
+	Name          string
+	Environment   string
+	EnvironmentID string
+	Status        string
+	Detail        string
+	GRPC          string
+	HTTP          string
+	Config        string
+	// Values are its shown parameters, without passwords.
+	Values map[string]string
+}
+
+// collectorPorts are the collector add-ons, with their OTLP gRPC and HTTP
+// port parameters.
+var collectorPorts = map[string][2]string{"alloy-gateway": {"OTLP_GRPC_PORT", "OTLP_HTTP_PORT"}}
+
+// Collectors lists installed collectors.
+func (m *Module) Collectors(ctx context.Context) ([]Collector, error) {
+	installs, err := m.installations(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []Collector
+	for addon, list := range installs {
+		ports, ok := collectorPorts[addon]
+		if !ok {
+			continue
+		}
+		a, _ := m.find(addon)
+		for _, i := range list {
+			c := Collector{Installation: i.ID, Addon: addon, Name: i.Name, Environment: i.Environment, EnvironmentID: i.EnvironmentID, Status: i.Status, Values: map[string]string{}}
+			params, endpoint := m.deploymentValues(ctx, i.ID, i.EnvironmentID)
+			var urls []string
+			urls, c.Detail = address(params, endpoint, i, i.Detail, ports[0], ports[1])
+			c.GRPC, c.HTTP, c.Config = urls[0], urls[1], params["ALLOY_CONFIG"]
+			for _, p := range a.Parameters {
+				if p.Type != "password" && !slices.Contains(a.Provided, p.Name) {
+					c.Values[p.Name] = params[p.Name]
+				}
+			}
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b Collector) int { return strings.Compare(a.Name+a.Installation, b.Name+b.Installation) })
 	return out, nil
 }
 
@@ -78,6 +147,17 @@ func (m *Module) deploymentValues(ctx context.Context, deployment, environment s
 	if err != nil {
 		return values, endpoint
 	}
-	_ = json.Unmarshal([]byte(plain), &values)
-	return values, endpoint
+	return storedValues(plain), endpoint
+}
+
+// storedValues reads the values of an opened deployment, which stores
+// {"values": {...}, "rendered": "..."}.
+func storedValues(plain string) map[string]string {
+	var stored struct {
+		Values map[string]string `json:"values"`
+	}
+	if json.Unmarshal([]byte(plain), &stored) != nil || stored.Values == nil {
+		return map[string]string{}
+	}
+	return stored.Values
 }

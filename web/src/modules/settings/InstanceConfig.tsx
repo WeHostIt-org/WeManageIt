@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileCode2, Download } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { Status } from "../../components/workspace";
 
 type Plan = {
@@ -27,6 +28,8 @@ export function InstanceConfig() {
     [plan, setPlan] = useState<Plan | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // A pasted document counts as unsaved until it is applied or cleared.
+  useSettingsCard("config", [], () => {}, doc.trim() !== "" && !plan?.applied);
   async function run(path: string) {
     setBusy(true);
     setError("");

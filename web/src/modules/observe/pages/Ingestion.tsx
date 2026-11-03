@@ -1,18 +1,21 @@
 // Ingestion (#observe/ingestion, administrators): what agents collect,
 // the OpenTelemetry and remote-write endpoints with ready-made
-// configuration, ingest tokens, scrape jobs and their targets, and the
-// write counters.
-import { useState } from "react";
+// configuration, ingest tokens, scrape jobs and their targets, Profile
+// Targets and the profile pipeline's status, and the write counters.
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type Environment, type User } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, MetricStrip, Panel, ResourceHeader, Status, Tabs } from "../../../components/workspace";
-import { CopyButton, Note, Pairs, splitList, useLoad } from "./common";
+import { CopyButton, LiveForm, Note, Pairs, splitList, useLiveForm, useLoad } from "./common";
 import { fromPairs } from "./api";
+import { CollectorsTab, OwnCollector } from "./Collectors";
+import { ProfilesTab } from "../profiles/ProfilesIngestion";
 
 type LogSource = { kind: "journald" | "file" | "containers"; units?: string[]; paths?: string[]; labels?: string[]; mode?: string; multilineStart?: string };
 type AgentLogs = { environmentId: string; name: string; mode: "all" | "errors" | "off"; sources: LogSource[] | null; allowPaths: string[] | null; redact: boolean; metricsIntervalSeconds: number; default: boolean; version: number };
-type Token = { id: string; name: string; prefix: string; signals: string[]; environmentId: string; workspaceId: string; fixedLabels: Record<string, string> | null; seriesLimit: number; bytesPerSecond: number; createdBy: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null };
+type Token = { id: string; name: string; prefix: string; signals: string[]; environmentId: string; workspaceId: string; fixedLabels: Record<string, string> | null; seriesLimit: number; bytesPerSecond: number; createdBy: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; managedBy?: string };
 type ScrapeJob = {
   id: string;
   name: string;
@@ -46,23 +49,27 @@ export default function Ingestion({ environments }: { user: User; environments: 
   const [tab, setTab] = useState("agents");
   return (
     <div className="workspace-page ox-page">
-      <ResourceHeader crumbs={[{ label: "Observe" }, { label: "Ingestion" }]} title="Ingestion" meta="How metrics, logs and traces reach WeManageIt" />
+      <ResourceHeader crumbs={[{ label: "Observe" }, { label: "Ingestion" }]} title="Ingestion" meta="How metrics, logs, traces and profiles reach WeManageIt" />
       <Tabs
         label="Ingestion"
         active={tab}
         onChange={setTab}
         tabs={[
           { id: "agents", label: "Agents" },
+          { id: "collectors", label: "Collectors" },
           { id: "otlp", label: "OTLP and Remote Write" },
           { id: "tokens", label: "Tokens" },
           { id: "scrape", label: "Scrape Jobs" },
+          { id: "profiles", label: "Profiles" },
           { id: "stats", label: "Stats" },
         ]}
       >
         {tab === "agents" && <Agents />}
+        {tab === "collectors" && <CollectorsTab />}
         {tab === "otlp" && <Endpoints />}
         {tab === "tokens" && <Tokens environments={environments} />}
         {tab === "scrape" && <ScrapeJobs environments={environments} />}
+        {tab === "profiles" && <ProfilesTab environments={environments} />}
         {tab === "stats" && <IngestStats />}
       </Tabs>
     </div>
@@ -72,7 +79,7 @@ export default function Ingestion({ environments }: { user: User; environments: 
 const modeWords: Record<string, string> = { errors: "Warnings and errors", all: "Everything", off: "Off" };
 
 function Agents() {
-  const list = useLoad(() => api<AgentLogs[]>("/observe/agent-logs"));
+  const list = useLoad(() => api<AgentLogs[]>("/observe/agent-logs"), [], { keys: ["api:/observe/agent-logs", "api:/environments"] });
   const [editing, setEditing] = useState<AgentLogs | null>(null);
   return (
     <>
@@ -117,6 +124,7 @@ function Agents() {
       {editing && (
         <AgentForm
           agent={editing}
+          latest={list.data?.find((a) => a.environmentId === editing.environmentId)}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -128,9 +136,14 @@ function Agents() {
   );
 }
 
-function AgentForm({ agent, onClose, onSaved }: { agent: AgentLogs; onClose: () => void; onSaved: () => void }) {
-  const [a, setA] = useState<AgentLogs>({ ...agent, sources: agent.sources ?? [], allowPaths: agent.allowPaths ?? [] });
+const agentInit = (x: AgentLogs): AgentLogs => ({ ...x, sources: x.sources ?? [], allowPaths: x.allowPaths ?? [] });
+
+function AgentForm({ agent, latest, onClose, onSaved }: { agent: AgentLogs; latest: AgentLogs | undefined; onClose: () => void; onSaved: () => void }) {
+  const [a, setA] = useState<AgentLogs>(agentInit(agent));
   const [error, setError] = useState("");
+  // Saving sends a's version, so input kept over a change elsewhere is
+  // refused rather than overwriting it.
+  const live = useLiveForm(latest, { values: a, init: agentInit, apply: setA, version: (x) => x.version });
   const setSource = (i: number, s: LogSource) => setA({ ...a, sources: (a.sources ?? []).map((x, j) => (j === i ? s : x)) });
   const save = () =>
     api(`/observe/agent-logs/${a.environmentId}`, "PUT", a)
@@ -216,6 +229,7 @@ function AgentForm({ agent, onClose, onSaved }: { agent: AgentLogs; onClose: () 
           <textarea rows={3} value={(a.allowPaths ?? []).join("\n")} onChange={(e) => setA({ ...a, allowPaths: splitList(e.target.value) })} />
         </Field>
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary">Save</button>
           <button type="button" onClick={onClose}>Cancel</button>
@@ -227,16 +241,6 @@ function AgentForm({ agent, onClose, onSaved }: { agent: AgentLogs; onClose: () 
 
 function Endpoints() {
   const origin = location.origin;
-  const otel = `exporters:
-  otlphttp/wemanageit:
-    endpoint: ${origin}/otlp
-    headers:
-      Authorization: "Bearer \${env:WMI_INGEST_TOKEN}"
-service:
-  pipelines:
-    metrics: { receivers: [otlp], exporters: [otlphttp/wemanageit] }
-    logs:    { receivers: [otlp], exporters: [otlphttp/wemanageit] }
-    traces:  { receivers: [otlp], exporters: [otlphttp/wemanageit] }`;
   const prom = `remote_write:
   - url: ${origin}/ingest/v1/write
     authorization:
@@ -248,6 +252,7 @@ service:
     ["OTLP traces", `${origin}/otlp/v1/traces`],
     ["Prometheus remote write", `${origin}/ingest/v1/write`],
     ["Prometheus text import", `${origin}/ingest/v1/import/prometheus`],
+    ["OTLP over gRPC (through the Alloy Gateway)", location.host],
   ];
   return (
     <>
@@ -272,9 +277,7 @@ service:
           </tbody>
         </table>
       </div>
-      <Panel title="OpenTelemetry Collector" action={<CopyButton text={otel} label="Copy the configuration" />}>
-        <pre className="ox-pre">{otel}</pre>
-      </Panel>
+      <OwnCollector />
       <Panel title="Prometheus remote_write" action={<CopyButton text={prom} label="Copy the configuration" />}>
         <pre className="ox-pre">{prom}</pre>
       </Panel>
@@ -283,12 +286,13 @@ service:
 }
 
 function Tokens({ environments }: { environments: Environment[] }) {
-  const list = useLoad(() => api<Token[]>("/observe/ingest-tokens"));
+  const list = useLoad(() => api<Token[]>("/observe/ingest-tokens"), [], { keys: ["api:/observe/ingest-tokens"] });
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<string>("");
   const [error, setError] = useState("");
   const revoke = (t: Token) => {
-    if (!confirm(`Revoke ${t.name}? Senders using it are refused within seconds.`)) return;
+    const warning = t.managedBy ? " The Core add-on that uses it stops sending its own data until it is installed again." : "";
+    if (!confirm(`Revoke ${t.name}? Senders using it are refused within seconds.${warning}`)) return;
     api(`/observe/ingest-tokens/${t.id}`, "DELETE")
       .then(() => list.reload())
       .catch((e) => setError(message(e)));
@@ -335,7 +339,9 @@ function Tokens({ environments }: { environments: Environment[] }) {
                   <tr key={t.id}>
                     <th scope="row">
                       {t.name}
-                      <span className="ox-detail">{t.prefix}… · by {t.createdBy}</span>
+                      <span className="ox-detail">
+                        {t.prefix}… · {t.managedBy ? "managed by WeManageIt for a Core add-on" : `by ${t.createdBy}`}
+                      </span>
                     </th>
                     <td>{t.signals.join(", ")}</td>
                     <td>{envName(t.environmentId)}</td>
@@ -432,16 +438,18 @@ function TokenForm({ environments, onClose, onCreated }: { environments: Environ
 }
 
 function ScrapeJobs({ environments }: { environments: Environment[] }) {
-  const list = useLoad(() => api<ScrapeJob[]>("/observe/scrape-jobs"));
+  const list = useLoad(() => api<ScrapeJob[]>("/observe/scrape-jobs"), [], { keys: ["api:/observe/scrape-jobs"] });
   const [editing, setEditing] = useState<ScrapeJob | "new" | null>(null);
   const [targets, setTargets] = useState<{ job: ScrapeJob; list: Target[] | null; error: string } | null>(null);
   const [error, setError] = useState("");
-  const showTargets = (job: ScrapeJob) => {
-    setTargets({ job, list: null, error: "" });
-    api<Target[]>(`/observe/scrape-jobs/${job.id}/targets`)
-      .then((l) => setTargets({ job, list: l, error: "" }))
-      .catch((e) => setTargets({ job, list: [], error: message(e) }));
+  const showTargets = (job: ScrapeJob, quiet = false) => {
+    if (!quiet) setTargets({ job, list: null, error: "" });
+    return api<Target[]>(`/observe/scrape-jobs/${job.id}/targets`)
+      .then((l) => setTargets((t) => (t && t.job.id === job.id ? { job, list: l, error: "" } : t)))
+      .catch((e) => setTargets((t) => (t && t.job.id === job.id ? { job, list: t.list ?? [], error: message(e) } : t)));
   };
+  // Each scrape that changes a target's health publishes the job.
+  useLive(targets ? [`api:/observe/scrape-jobs/${targets.job.id}`] : [], () => targets && showTargets(targets.job, true));
   return (
     <>
       <div className="button-row">
@@ -545,6 +553,7 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
       {editing && (
         <ScrapeForm
           job={editing === "new" ? null : editing}
+          latest={editing === "new" ? null : list.data?.find((x) => x.id === editing.id)}
           environments={environments}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -557,7 +566,19 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
   );
 }
 
-function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | null; environments: Environment[]; onClose: () => void; onSaved: () => void }) {
+function ScrapeForm({
+  job,
+  latest,
+  environments,
+  onClose,
+  onSaved,
+}: {
+  job: ScrapeJob | null;
+  latest: ScrapeJob | null | undefined;
+  environments: Environment[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [j, setJ] = useState<Partial<ScrapeJob>>(
     job ?? { name: "", scraper: "core", agentServer: "", targets: [], discovery: { containers: false, httpSd: "" }, intervalSeconds: 60, timeoutSeconds: 10, metricsPath: "/metrics", scheme: "http", honorLabels: false, relabel: [], metricRelabel: [], basicUser: "", allowPrivate: false, sampleLimit: 0, environmentId: "", enabled: true },
   );
@@ -565,6 +586,17 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
   const [bearer, setBearer] = useState<string | undefined>(undefined);
   const [relabel, setRelabel] = useState(JSON.stringify(j.relabel ?? [], null, 2));
   const [error, setError] = useState("");
+  const live = useLiveForm(latest, {
+    values: { j, relabel, password, bearer },
+    init: (x: ScrapeJob) => ({ j: x as Partial<ScrapeJob>, relabel: JSON.stringify(x.relabel ?? [], null, 2), password: undefined as string | undefined, bearer: undefined as string | undefined }),
+    apply: (v) => {
+      setJ(v.j);
+      setRelabel(v.relabel);
+      setPassword(v.password);
+      setBearer(v.bearer);
+    },
+    version: (x) => x.version,
+  });
   const save = () => {
     let rl: unknown[] = [];
     try {
@@ -640,7 +672,7 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
           <legend>Discovery</legend>
           <label className="check">
             <input type="checkbox" checked={!!j.discovery?.containers} onChange={(e) => setJ({ ...j, discovery: { httpSd: j.discovery?.httpSd ?? "", containers: e.target.checked } })} />
-            Containers labelled for scraping on the agent's Server
+            Containers labelled prometheus.io/scrape=true on {j.scraper === "agent" ? "the agent's Server" : "the Server the data is labelled with"}
           </label>
           <Field label="HTTP service discovery address">
             <input type="url" value={j.discovery?.httpSd ?? ""} onChange={(e) => setJ({ ...j, discovery: { containers: !!j.discovery?.containers, httpSd: e.target.value } })} />
@@ -679,6 +711,7 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
           <textarea rows={4} className="ox-mono" value={relabel} onChange={(e) => setRelabel(e.target.value)} />
         </Field>
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary">{job ? "Save" : "Create the Job"}</button>
           <button type="button" onClick={onClose}>Cancel</button>
@@ -690,6 +723,13 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
 
 function IngestStats() {
   const s = useLoad(() => api<Stats>("/observe/ingest/stats"));
+  // Counters move with every write, so they are read again on a timer.
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === "visible" && void s.reload(), 15_000);
+    return () => clearInterval(t);
+    // s.reload is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const c = s.data?.counters ?? {};
   const n = (k: string) => (c[k] === undefined ? "Unknown" : c[k].toLocaleString());
   return (

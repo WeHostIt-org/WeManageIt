@@ -9,6 +9,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/JobDialog";
+import { useLive } from "../../lib/live";
 
 type Score = {
   effective: number | null;
@@ -1148,6 +1149,9 @@ function Admissions() {
   );
 }
 
+// detectorNames name drift detectors for people.
+const detectorNames: Record<string, string> = { "git-stack": "Git Stack" };
+
 function DriftTab({
   operator,
   onJob,
@@ -1163,6 +1167,8 @@ function DriftTab({
       .then(setList)
       .catch((e) => setError(message(e)));
   useEffect(load, []);
+  // Drift checks publish what they find, so the list follows them.
+  useLive(["api:/compliance/drift"], load);
   const check = async () => {
     try {
       const j = await api<{ id: string }>(
@@ -1199,7 +1205,9 @@ function DriftTab({
               <td>
                 {d.assetName ?? d.asset}
                 <br />
-                <small className="muted">{d.detector}</small>
+                <small className="muted">
+                  {detectorNames[d.detector] ?? d.detector}
+                </small>
               </td>
               <td>
                 {d.diff ? (
@@ -1544,12 +1552,37 @@ function SettingsTab({ admin }: { admin: boolean }) {
       />
     </Field>
   );
+  const gitStacks = (s.gitStacks ?? {}) as Record<string, number>;
+  const git = (k: string, label: string) => (
+    <Field label={label}>
+      <input
+        type="number"
+        min={0}
+        disabled={!admin}
+        value={String(gitStacks[k] ?? 0)}
+        onChange={(e) =>
+          setS({
+            ...s,
+            gitStacks: { ...gitStacks, [k]: Number(e.target.value) },
+          })
+        }
+      />
+    </Field>
+  );
   return (
     <form onSubmit={save}>
       <ErrorBox error={error} />
       {num("scanHours", "Hours between scheduled scans")}
       {num("tlsHours", "Hours between TLS checks")}
       {num("driftMinutes", "Minutes between drift checks")}
+      {git(
+        "graceMinutes",
+        "Minutes Git Stack drift lasts before it is a finding",
+      )}
+      {git(
+        "behindAlertHours",
+        "Hours behind origin before it is a medium finding (0: never)",
+      )}
       {num("resultDays", "Keep scan results (days)")}
       {num("scoreDays", "Keep score history (days)")}
       {admin && (

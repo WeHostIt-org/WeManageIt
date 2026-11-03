@@ -90,6 +90,7 @@ import {
   useListItems,
   useObsData,
   viewLayout,
+  withDeploys,
   type Instance,
   type PanelConfig,
   type RowConfig,
@@ -412,7 +413,14 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
   }, [view, sources, abs, colWidth, viewPanel, width]);
   const queryInput = { dashboard: board?.uid ?? "", range: abs, vars: varsPayload, adhoc, timezone, defaultDatasource: "" };
   const obs = useObsData(panelQueries, queryInput, tick, variables.ready && !editPanel && !settings);
-  const annotations = useAnnotations(shown?.annotations ?? [], annoOn, queryInput, tick);
+  // Deploys are marked on every dashboard with Observe panels, scoped by
+  // its Server, Stack or container variable.
+  const charts = !!shown?.widgets.some((w) => w.type.startsWith("obs."));
+  const annoQueries = useMemo(
+    () => (charts ? withDeploys(shown?.annotations ?? [], varsPayload) : (shown?.annotations ?? [])),
+    [charts, shown?.annotations, varsPayload],
+  );
+  const annotations = useAnnotations(annoQueries, annoOn, queryInput, tick);
   const listTypes = useMemo(() => view.layout.filter((it) => !it.hidden).map((it) => view.instances[it.i]?.widget.type ?? ""), [view]);
   const items = useListItems(listTypes, abs, tick);
 
@@ -964,7 +972,7 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
               Some variables use each other in a loop: {variables.cycles.join("; ")}
             </p>
           )}
-          <AnnotationToggles queries={shown.annotations ?? []} enabled={annoOn} onToggle={(n, on) => setAnnoOn((a) => ({ ...a, [n]: on }))} errors={annotations.errors} />
+          <AnnotationToggles queries={annoQueries} enabled={annoOn} onToggle={(n, on) => setAnnoOn((a) => ({ ...a, [n]: on }))} errors={annotations.errors} />
           {links.length > 0 && <DashboardLinks links={links} params={params} list={list} current={board?.id} />}
         </div>
       )}

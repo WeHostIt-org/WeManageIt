@@ -1,20 +1,23 @@
-// SecretBackends lists the external secret managers (HashiCorp Vault,
-// Azure Key Vault, AWS Secrets Manager) that resources read from with
-// $secret:<backend>/<key>. Administrators only; credentials are sealed on
-// Core and never come back to the browser.
+// SecretBackends lists the secret managers (OpenBao, HashiCorp Vault, Azure
+// Key Vault, AWS Secrets Manager) that resources read from with
+// $secret:<backend>/<key>; the default OpenBao or Vault backend also serves
+// bao://<mount>/<path>#<key> references. Administrators only; credentials
+// are sealed on Core and never come back to the browser.
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, Plus, Trash2, Vault } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import "./connections.css";
 
-type Kind = "vault" | "azure" | "aws";
+type Kind = "openbao" | "vault" | "azure" | "aws";
 type Config = {
   address?: string;
   namespace?: string;
   mount?: string;
   roleId?: string;
+  caCert?: string;
   vaultUrl?: string;
   tenantId?: string;
   clientId?: string;
@@ -30,6 +33,9 @@ type Backend = {
   config: Config;
   hasSecret: boolean;
   workspaces: string[];
+  prefixes: Record<string, string> | null;
+  default: boolean;
+  managed: boolean;
   version: number;
   updatedAt: string;
   updatedBy: string;
@@ -37,17 +43,21 @@ type Backend = {
 type Test = { ok: boolean; message: string; milliseconds: number };
 
 const kinds: Record<Kind, string> = {
+  openbao: "OpenBao",
   vault: "HashiCorp Vault",
   azure: "Azure Key Vault",
   aws: "AWS Secrets Manager",
 };
+const vaultLike = (k: Kind) => k === "vault" || k === "openbao";
 const where = (b: Backend) =>
-  b.kind === "vault"
+  vaultLike(b.kind)
     ? `${b.config.address} · ${b.config.mount}`
     : b.kind === "azure"
       ? (b.config.vaultUrl ?? "")
       : `${b.config.region}${b.config.endpoint ? " · " + b.config.endpoint : ""}`;
 const keyHint: Record<Kind, string> = {
+  openbao:
+    "A path in the mount, optionally with #field (default value): apps/db#password",
   vault:
     "A path in the mount, optionally with #field (default value): apps/db#password",
   azure: "A secret name: db-password",
@@ -70,7 +80,14 @@ function BackendForm({
     [config, setConfig] = useState<Config>(backend?.config ?? {}),
     [secret, setSecret] = useState(""),
     [allowed, setAllowed] = useState<string[]>(backend?.workspaces ?? []),
+    [prefixes, setPrefixes] = useState<Record<string, string>>(
+      backend?.prefixes ?? {},
+    ),
+    [isDefault, setDefault] = useState(backend?.default ?? false),
     [error, setError] = useState("");
+  // The OpenBao add-on's backend belongs to Core: only who may use it and
+  // whether it is the default can change here.
+  const managed = !!backend?.managed;
   const set = (k: keyof Config) => (e: { target: { value: string } }) =>
     setConfig({ ...config, [k]: e.target.value });
   const text = (
@@ -80,7 +97,12 @@ function BackendForm({
     required = false,
   ) => (
     <Field label={label} hint={hint}>
-      <input value={config[k] ?? ""} required={required} onChange={set(k)} />
+      <input
+        value={config[k] ?? ""}
+        required={required}
+        disabled={managed}
+        onChange={set(k)}
+      />
     </Field>
   );
   async function save(e: FormEvent) {
@@ -95,6 +117,12 @@ function BackendForm({
           config,
           secret,
           workspaces: allowed,
+          prefixes: Object.fromEntries(
+            Object.entries(prefixes).filter(
+              ([w, p]) => allowed.includes(w) && p.trim(),
+            ),
+          ),
+          default: vaultLike(kind) && isDefault,
           version: backend?.version ?? 0,
         },
       );
@@ -103,14 +131,15 @@ function BackendForm({
       setError(message(e));
     }
   }
-  const secretLabel =
-    kind === "vault"
-      ? config.roleId
-        ? "AppRole secret ID"
+  const secretLabel = vaultLike(kind)
+    ? config.roleId
+      ? "AppRole secret ID"
+      : kind === "openbao"
+        ? "OpenBao token"
         : "Vault token"
-      : kind === "azure"
-        ? "Client secret"
-        : "Secret access key";
+    : kind === "azure"
+      ? "Client secret"
+      : "Secret access key";
   return (
     <Modal
       title={backend ? `Edit ${backend.name}` : "Add a Secret Backend"}
@@ -126,6 +155,7 @@ function BackendForm({
               required
               pattern="[a-z][a-z0-9\-]*"
               maxLength={40}
+              disabled={managed}
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
@@ -143,17 +173,58 @@ function BackendForm({
             </select>
           </Field>
         </div>
-        {kind === "vault" && (
-          <div className="cn-row">
-            {text("address", "Address", "https://vault.example:8200", true)}
-            {text("mount", "KV version 2 mount", "secret when empty")}
-            {text("namespace", "Namespace", "Vault Enterprise only")}
-            {text(
-              "roleId",
-              "AppRole role ID",
-              "Leave empty to sign in with a token",
-            )}
-          </div>
+        {managed && (
+          <p className="muted small">
+            Core created this backend for the OpenBao add-on and keeps its
+            address, certificate and AppRole up to date. Manage the add-on in
+            Integrations › Marketplace › Core Add-Ons › OpenBao.
+          </p>
+        )}
+        {vaultLike(kind) && (
+          <>
+            <div className="cn-row">
+              {text(
+                "address",
+                "Address",
+                kind === "openbao"
+                  ? "https://bao.example:8200"
+                  : "https://vault.example:8200",
+                true,
+              )}
+              {text("mount", "KV version 2 mount", "secret when empty")}
+              {text(
+                "namespace",
+                "Namespace",
+                kind === "openbao" ? undefined : "Vault Enterprise only",
+              )}
+              {text(
+                "roleId",
+                "AppRole role ID",
+                "Leave empty to sign in with a token",
+              )}
+            </div>
+            <Field
+              label="CA certificate"
+              hint="PEM. Core trusts only this certificate for the server; leave empty to use the system's CAs."
+            >
+              <textarea
+                rows={managed ? 2 : 4}
+                spellCheck={false}
+                value={config.caCert ?? ""}
+                disabled={managed}
+                placeholder="-----BEGIN CERTIFICATE-----"
+                onChange={set("caCert")}
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={isDefault}
+                onChange={(e) => setDefault(e.target.checked)}
+              />
+              Default backend for bao:// references
+            </label>
+          </>
         )}
         {kind === "azure" && (
           <div className="cn-row">
@@ -193,7 +264,7 @@ function BackendForm({
             )}
           </div>
         )}
-        <div className="field cn-secret">
+        <div className="field cn-secret" hidden={managed}>
           <label>
             <span className="field-label">
               <KeyRound size={14} aria-hidden="true" />
@@ -216,22 +287,37 @@ function BackendForm({
           <p className="muted small">
             Members of these workspaces may refer to this backend in their
             resources. Administrators' resources may always.
+            {vaultLike(kind) &&
+              " A path prefix limits a workspace's bao:// references to one folder."}
           </p>
           {workspaces.map((w) => (
-            <label className="check" key={w.id}>
-              <input
-                type="checkbox"
-                checked={allowed.includes(w.id)}
-                onChange={(e) =>
-                  setAllowed(
-                    e.target.checked
-                      ? [...allowed, w.id]
-                      : allowed.filter((a) => a !== w.id),
-                  )
-                }
-              />
-              {w.name}
-            </label>
+            <div className="cn-workspace-row" key={w.id}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={allowed.includes(w.id)}
+                  onChange={(e) =>
+                    setAllowed(
+                      e.target.checked
+                        ? [...allowed, w.id]
+                        : allowed.filter((a) => a !== w.id),
+                    )
+                  }
+                />
+                {w.name}
+              </label>
+              {vaultLike(kind) && allowed.includes(w.id) && (
+                <input
+                  aria-label={`Path prefix for ${w.name}`}
+                  placeholder="Any path · or secret/team-a"
+                  pattern="[A-Za-z0-9_\-]+(/[A-Za-z0-9_.@+=\-]+)*"
+                  value={prefixes[w.id] ?? ""}
+                  onChange={(e) =>
+                    setPrefixes({ ...prefixes, [w.id]: e.target.value })
+                  }
+                />
+              )}
+            </div>
           ))}
         </fieldset>
         <div className="form-actions">
@@ -307,13 +393,14 @@ export default function SecretBackends() {
   useEffect(() => {
     void load();
   }, []);
+  useLive(["api:/secret-backends"], load);
   const names = (ids: string[]) =>
     ids.map((id) => workspaces.find((w) => w.id === id)?.name ?? id).join(", ");
   return (
     <Panel
       title="Secret Backends"
       className="cn-backends-panel"
-      meta="Resources read these with $secret:<backend>/<key>"
+      meta="Resources read these with $secret:<backend>/<key>; the default backend serves bao:// references"
       action={
         <button onClick={() => setEditing(null)}>
           <Plus size={16} />
@@ -325,9 +412,9 @@ export default function SecretBackends() {
       <ErrorBox error={error} />
       {list?.length === 0 && (
         <Empty title="No Secret Backends">
-          Add HashiCorp Vault, Azure Key Vault or AWS Secrets Manager to keep
-          secrets where they already live; connection resources read them for
-          each run and never store them.
+          Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager
+          to keep secrets where they already live; connection resources read
+          them for each run and never store them.
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -352,7 +439,11 @@ export default function SecretBackends() {
                     >
                       <Vault size={16} aria-hidden="true" /> {b.name}
                     </button>
-                    <small className="muted">{kinds[b.kind]}</small>
+                    <small className="muted">
+                      {kinds[b.kind]}
+                      {b.default && " · Default for bao://"}
+                      {b.managed && " · Managed by the OpenBao add-on"}
+                    </small>
                     <TestRow backend={b} />
                   </th>
                   <td>
@@ -367,13 +458,15 @@ export default function SecretBackends() {
                     <Ago at={b.updatedAt} />
                   </td>
                   <td>
-                    <button
-                      className="icon-button"
-                      aria-label={"Delete " + b.name}
-                      onClick={() => setRemoving(b)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {!b.managed && (
+                      <button
+                        className="icon-button"
+                        aria-label={"Delete " + b.name}
+                        onClick={() => setRemoving(b)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

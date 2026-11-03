@@ -42,6 +42,14 @@ Python has `approval(name, title=…, description=…, form=…, timeout_seconds
 
 [Vulnerability remediation plans](VULNERABILITIES.md#remediation-plans) can wait here too, when the vulnerability policy approves plans in Approvals. They need sign-in, only Core administrators may answer them (an approval's `roles`), and answering one marks the plan reviewed or rejected. They have no resume links.
 
+## Runbooks
+
+A [Runbook](RUNBOOKS.md#steps)'s Approval step waits here. It can be limited to workspace groups and to Administrators or Operators, and whoever asked for it never answers it. Approving lets the run go on; rejecting fails the step, which can be retried.
+
+## Change requests
+
+When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
+
 ## Who may respond
 
 | Option | Effect |

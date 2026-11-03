@@ -1,0 +1,39 @@
+{
+  "id": "alloy-profiler",
+  "name": "Alloy Profiler",
+  "category": "observability",
+  "summary": "Grafana Alloy on one Server, profiling every process there with eBPF and scraping the containers that ask for it.",
+  "improves": "Profiles for the Server it runs on: whole-host CPU profiles, labelled with the Server, Stack and container they come from, with no changes to your applications.",
+  "upstream": "https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.ebpf/",
+  "source": "https://github.com/grafana/alloy",
+  "license": "Apache-2.0",
+  "version": "1.21.3",
+  "privileged": true,
+  "footprint": {
+    "cpu": "0.1–0.5 vCPU",
+    "memory": "100–250 MB",
+    "disk": "A symbol cache in memory; nothing kept on disk",
+    "note": "Privileged: eBPF profiling needs root in the host's process namespace. Install it on each Server you want to profile. It sends only to Core."
+  },
+  "limits": {"memory": "256m", "cpus": "0.5", "pids": 512},
+  "integration": {
+    "state": "available",
+    "summary": "Connected: WeManageIt renders its configuration and issues its token at install, bound to this Server. It reads which containers to profile from Core, so it needs no Docker socket. Needs the Pyroscope add-on to keep profiles.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Observe › Profiles: CPU profiles of every process on the Server", "state": "available"},
+      {"feature": "Profiles of containers labelled wemanageit.profiles.scrape=true", "state": "available"},
+      {"feature": "Moves into the Edge collector on each Server", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "Label a container wemanageit.profiles.scrape=true, with wemanageit.profiles.port (and optionally wemanageit.profiles.path), to scrape its Go pprof endpoints too."
+  ],
+  "note": "This runs privileged, in the host's process and network namespaces, so installing it asks you to sign in again and is audited.",
+  "provided": ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA"],
+  "parameters": [
+    {"name": "ALLOY_CONFIG", "label": "Configuration", "maxLength": 16384},
+    {"name": "WMI_INGEST_TOKEN", "label": "Ingest token", "type": "password"},
+    {"name": "CORE_CA", "label": "Core's certificate authority"}
+  ]
+}

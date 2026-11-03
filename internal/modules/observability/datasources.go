@@ -248,7 +248,7 @@ func (m *Module) listSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := user(r)
-	out := builtinDatasources()
+	out := m.builtins(r.Context())
 	for i := range list {
 		if !m.canQuery(r.Context(), u, &list[i]) {
 			continue
@@ -265,7 +265,7 @@ func (m *Module) listSources(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) getSource(w http.ResponseWriter, r *http.Request) {
 	uid := r.PathValue("uid")
-	for _, b := range builtinDatasources() {
+	for _, b := range m.builtins(r.Context()) {
 		if b.UID == uid {
 			platform.JSON(w, 200, b)
 			return
@@ -587,6 +587,11 @@ func (m *Module) check(ctx context.Context, s *storedSource) Health {
 	if ok && s.Health.Failures >= 3 && m.Resolve != nil {
 		_ = m.Resolve(context.Background(), "obs:datasource:"+s.ID, "Data source "+s.Name+" is healthy again")
 	}
+	// The list shows health; it changes rarely, and checks run every few
+	// minutes, so only a change is published.
+	if s.Health.OK == nil || *s.Health.OK != ok || s.Health.Error != msg {
+		m.publishSoon("/observe/datasources/" + s.UID)
+	}
 	return Health{OK: &ok, Error: msg, At: &now, Failures: failures}
 }
 
@@ -680,4 +685,16 @@ func (m *Module) LinkedTo(ctx context.Context, kind, pluginID, connID string) bo
 	var linked bool
 	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM obs_datasources WHERE kind=$1 AND plugin_id=$2 AND plugin_connection=$3)`, kind, pluginID, connID).Scan(&linked)
 	return err == nil && linked
+}
+
+// builtins are the built-in sources, with WeManageIt profiles while a
+// Pyroscope add-on is the profile store.
+func (m *Module) builtins(ctx context.Context) []Datasource {
+	out := builtinDatasources()
+	if _, ok := m.profileStore(ctx); ok {
+		k, _ := sources.Lookup(query.UIDProfiles)
+		out = append(out, Datasource{ID: query.UIDProfiles, UID: query.UIDProfiles, Kind: query.UIDProfiles, Name: k.Name, Builtin: true, QueryLanguage: k.QueryLanguage,
+			Capabilities: k.Caps, Settings: map[string]any{}, Secrets: map[string]bool{}})
+	}
+	return out
 }

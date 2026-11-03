@@ -75,7 +75,11 @@ export class LiveFeed {
     if (!this.source && !this.o.hidden()) this.connect();
     return () => {
       this.listeners.delete(l);
-      if (!this.listeners.size) this.disconnect("off");
+      if (this.listeners.size) return;
+      this.disconnect("off");
+      // Nobody was listening while it was closed, so the next opening has
+      // nothing to catch up on: the views that subscribe then load afresh.
+      this.opened = false;
     };
   }
 

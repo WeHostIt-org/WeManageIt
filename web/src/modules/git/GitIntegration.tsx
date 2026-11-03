@@ -16,6 +16,14 @@ import {
   Badge,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import {
+  DeleteUsages,
+  UsedBy,
+  inUse,
+  useUsages,
+  usagesFrom,
+  type Usages,
+} from "./Usages";
 type Account = {
   id: string;
   name: string;
@@ -382,6 +390,70 @@ function RepoForm({
     </Modal>
   );
 }
+/** DeleteDialog deletes a repository or account once nothing uses it. It
+ * lists what does, kept current, and Delete stays off until the list is
+ * empty. */
+export function DeleteDialog({
+  of,
+  id,
+  name,
+  onClose,
+  onDeleted,
+  known = null,
+}: {
+  of: "repositories" | "accounts";
+  id: string;
+  name: string;
+  onClose: () => void;
+  onDeleted: () => void;
+  /** known is a list already in hand, shown until the fresh one loads. */
+  known?: Usages | null;
+}) {
+  const { usages, error, setUsages } = useUsages(of, id, true, known),
+    [busy, setBusy] = useState(false),
+    [failed, setFailed] = useState("");
+  const what = of === "repositories" ? "repository" : "account";
+  async function remove() {
+    setBusy(true);
+    try {
+      await api("/git/" + of + "/" + id, "DELETE");
+      onDeleted();
+    } catch (e) {
+      const refused = usagesFrom(e);
+      if (refused) setUsages(refused);
+      setFailed(refused && inUse(refused) ? "" : message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={of === "repositories" ? "Delete Repository?" : "Remove Account?"}
+      onClose={onClose}
+      medium
+    >
+      <p>
+        <strong>{name}</strong>
+      </p>
+      <DeleteUsages what={what} usages={usages} error={error} />
+      <ErrorBox error={failed} />
+      <div className="form-actions">
+        <button onClick={onClose}>Cancel</button>
+        <button
+          className="danger"
+          disabled={busy || !usages || inUse(usages)}
+          onClick={remove}
+        >
+          {busy
+            ? "Working…"
+            : of === "repositories"
+              ? "Delete Repository"
+              : "Remove Account"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
 export default function GitIntegration({
   environments,
 }: {
@@ -493,14 +565,7 @@ export default function GitIntegration({
             v.secret +
             "\n\nConfigure JSON push events with this secret in your Git provider. The secret is shown once; rotation invalidates the previous secret. Use an externally reachable HTTPS address in production.",
         });
-      } else
-        await api(
-          "/git/" +
-            (confirm.kind === "account" ? "accounts" : "repositories") +
-            "/" +
-            confirm.id,
-          "DELETE",
-        );
+      }
       setConfirm(null);
       await load();
     } catch (e) {
@@ -642,9 +707,10 @@ export default function GitIntegration({
                     setConfirm({ kind: "repository", id: r.id, name: r.name })
                   }
                 >
-                  Forget
+                  Delete
                 </button>
               </div>
+              <UsedBy id={r.id} />
             </article>
           ))}
           {repos.length === 0 && (
@@ -742,39 +808,49 @@ export default function GitIntegration({
           <pre className="log-output">{detail.content}</pre>
         </Modal>
       )}
-      {confirm && (
-        <Modal
-          title={
-            confirm.kind === "deploy"
-              ? "Deploy From Git?"
-              : confirm.kind === "convert"
-                ? "Convert to a Git Stack?"
-                : confirm.kind === "secret"
-                  ? "Generate a New Webhook Secret?"
-                  : "Remove Saved Configuration?"
-          }
+      {(confirm?.kind === "repository" || confirm?.kind === "account") && (
+        <DeleteDialog
+          of={confirm.kind === "account" ? "accounts" : "repositories"}
+          id={confirm.id}
+          name={confirm.name}
           onClose={() => setConfirm(null)}
-        >
-          <p>
-            <strong>{confirm.name}</strong>
-          </p>
-          <p>
-            {confirm.kind === "deploy"
-              ? "This fetches the configured branch or pinned commit and deploys its Compose file. It may change running services and remove orphan services in the target project."
-              : confirm.kind === "convert"
-                ? "The deployment becomes a Git Stack with the same Server, project and Compose file, so it gains several Compose files, an environment, webhooks and image updates. A saved Stack of the same project is adopted and its editor files are replaced; its environment, shared values and update policy are kept. This repository's automation and deploy triggers move to the Stack. Git Stacks always deploy with the repository's files. Nothing is deployed now."
-                : confirm.kind === "secret"
-                  ? "Any previous secret stops working immediately. Update your provider with the new secret before sending more events."
-                  : "Existing deployments are preserved. Pending jobs for a deleted repository will fail; running deployments may still finish. Accounts cannot be removed while repositories reference them."}
-          </p>
-          <div className="form-actions">
-            <button onClick={() => setConfirm(null)}>Cancel</button>
-            <button className="primary" disabled={busy} onClick={perform}>
-              {busy ? "Working…" : "Confirm"}
-            </button>
-          </div>
-        </Modal>
+          onDeleted={() => {
+            setConfirm(null);
+            void load();
+          }}
+        />
       )}
+      {confirm &&
+        confirm.kind !== "repository" &&
+        confirm.kind !== "account" && (
+          <Modal
+            title={
+              confirm.kind === "deploy"
+                ? "Deploy From Git?"
+                : confirm.kind === "convert"
+                  ? "Convert to a Git Stack?"
+                  : "Generate a New Webhook Secret?"
+            }
+            onClose={() => setConfirm(null)}
+          >
+            <p>
+              <strong>{confirm.name}</strong>
+            </p>
+            <p>
+              {confirm.kind === "deploy"
+                ? "This fetches the configured branch or pinned commit and deploys its Compose file. It may change running services and remove orphan services in the target project."
+                : confirm.kind === "convert"
+                  ? "The deployment becomes a Git Stack with the same Server, project and Compose file, so it gains several Compose files, an environment, webhooks and image updates. A saved Stack of the same project is adopted and its editor files are replaced; its environment, shared values and update policy are kept. This repository's automation and deploy triggers move to the Stack. Git Stacks always deploy with the repository's files. Nothing is deployed now."
+                  : "Any previous secret stops working immediately. Update your provider with the new secret before sending more events."}
+            </p>
+            <div className="form-actions">
+              <button onClick={() => setConfirm(null)}>Cancel</button>
+              <button className="primary" disabled={busy} onClick={perform}>
+                {busy ? "Working…" : "Confirm"}
+              </button>
+            </div>
+          </Modal>
+        )}
     </>
   );
 }

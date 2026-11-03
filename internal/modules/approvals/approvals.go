@@ -356,6 +356,23 @@ func (m *Module) Close(ctx context.Context, kind, run string) {
 	_, _ = m.DB.Exec(ctx, `UPDATE approvals SET state='cancelled',resolved_at=now() WHERE kind=$1 AND run_id=$2 AND state='waiting'`, kind, run)
 }
 
+// Settle records an answer given outside WeManageIt (Teleport resolving
+// one of its access requests): a waiting approval becomes approved,
+// rejected or cancelled with that responder. It does not call the kind's
+// Resolved, so the answer is not sent back where it came from. It reports
+// whether the approval was still waiting.
+func (m *Module) Settle(ctx context.Context, kind, run, key, state, responder, message string) (bool, error) {
+	if state != "approved" && state != "rejected" && state != "cancelled" {
+		return false, errors.New("settle an approval as approved, rejected or cancelled")
+	}
+	if len(message) > 2000 {
+		message = message[:2000]
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$4,message=$5,responder=$6,resolved_at=now() WHERE kind=$1 AND run_id=$2 AND key=$3 AND state='waiting'`,
+		kind, run, key, state, message, responder)
+	return err == nil && tag.RowsAffected() > 0, err
+}
+
 // Secret is a run's resume secret, created on first use. Approval tokens
 // are derived from it, so a run can hand out links before it waits.
 func (m *Module) Secret(ctx context.Context, kind, run string) (string, error) {

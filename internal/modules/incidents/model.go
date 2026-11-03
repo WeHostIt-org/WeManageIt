@@ -53,9 +53,11 @@ type Incident struct {
 	// review, manage.
 	Can []string `json:"can,omitempty"`
 	// Runbooks, Pages and the like are added by the detail read.
-	Runbooks  []Runbook     `json:"runbooks,omitempty"`
-	Pages     *PagesSummary `json:"pages,omitempty"`
-	Commander string        `json:"commander,omitempty"`
+	Runbooks []Runbook `json:"runbooks,omitempty"`
+	// SuggestedRunbooks are the Runbooks offered for it and its runs.
+	SuggestedRunbooks any           `json:"suggestedRunbooks,omitempty"`
+	Pages             *PagesSummary `json:"pages,omitempty"`
+	Commander         string        `json:"commander,omitempty"`
 }
 
 // Resource is something an incident is about: a permission kind (server,

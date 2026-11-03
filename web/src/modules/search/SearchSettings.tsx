@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { api, message } from "../../lib/api";
 import type { SearchStatus } from "../../lib/search";
 import { Badge, ErrorBox } from "../../components/ui";
+import { useSettingsCard } from "../settings/shell";
 
 const when = (t: string | null) => (t ? new Date(t).toLocaleString() : "Never");
 
@@ -24,12 +25,21 @@ export function SearchSettings() {
       setError(message(e));
     }
   }
-  useEffect(() => {
-    void load();
-    void api<{ auditQueryText: boolean }>("/search/settings")
+  const loadAudit = () =>
+    api<{ auditQueryText: boolean }>("/search/settings")
       .then((v) => setAudit(v.auditQueryText))
       .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+    void loadAudit();
   }, []);
+  // Another administrator's rebuild or audit choice shows here too.
+  useSettingsCard(
+    "search",
+    ["api:/search/rebuild", "api:/search/settings"],
+    () => Promise.all([load(), loadAudit()]),
+    false,
+  );
   // While a rebuild runs, its progress is read again every few seconds.
   useEffect(() => {
     if (!s?.rebuilding) return;
@@ -72,6 +82,9 @@ export function SearchSettings() {
     }
   }
   const types = Object.entries(s?.types ?? {}).sort((a, b) => b[1] - a[1]);
+  const failing = Object.entries(s?.typeErrors ?? {}).sort((a, b) =>
+    a[0].localeCompare(b[0]),
+  );
   return (
     <section className="panel search-settings" aria-label="Search">
       <h3>
@@ -89,6 +102,9 @@ export function SearchSettings() {
               <dd>
                 {s.rebuilding ? (
                   <Badge tone="warn">Rebuilding</Badge>
+                ) : failing.length > 0 &&
+                  failing.length < Object.keys(s.labels).length ? (
+                  <Badge tone="warn">Degraded</Badge>
                 ) : s.lastError ? (
                   <Badge tone="bad">Error</Badge>
                 ) : (
@@ -135,8 +151,24 @@ export function SearchSettings() {
               <dd>{s.trigram ? "Available" : "Not installed"}</dd>
             </div>
           </dl>
-          {s.lastError && (
-            <p className="muted small">Last error: {s.lastError}</p>
+          {failing.length > 0 ? (
+            <div>
+              <p className="muted small">
+                These types could not be indexed; search still finds everything
+                else.
+              </p>
+              <ul className="search-indexes">
+                {failing.map(([t, e]) => (
+                  <li key={t}>
+                    <strong>{s.labels[t] || t}</strong> <code>{t}</code>: {e}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            s.lastError && (
+              <p className="muted small">Last error: {s.lastError}</p>
+            )
           )}
           {types.length > 0 && (
             <details>

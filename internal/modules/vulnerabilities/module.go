@@ -43,6 +43,9 @@ type Module struct {
 	// Packages streams a server's package databases (agents.Module.Packages).
 	Packages func(ctx context.Context, id string, out io.Writer) error
 	Scanner  Scanner
+	// ArtifactSaved is told of each SBOM stored (the software inventory
+	// indexes it).
+	ArtifactSaved func(ctx context.Context, id string)
 	// Remediation: Redeploy recreates a container or stack services
 	// (pulling again, or from local images for rollbacks); RunBuild runs a
 	// saved build; OSUpdate upgrades a server's packages through its agent;

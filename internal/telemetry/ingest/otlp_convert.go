@@ -583,6 +583,10 @@ func convertLogs(rls []resourceLogs) Batch {
 		for _, a := range rl.res {
 			switch {
 			case a.key == "service.name":
+			case a.key == "container.name":
+				// The agent's key, so a container's logs share one selector
+				// whoever sent them.
+				lm["container"] = a.val.String()
 			case logLabelAttr(a.key):
 				lm[sanitizeLabel(a.key)] = a.val.String()
 			default:

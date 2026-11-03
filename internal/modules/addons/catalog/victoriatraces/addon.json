@@ -14,6 +14,7 @@
     "disk": "Grows with span volume; a few GB per week for a small fleet at 10% sampling",
     "note": "Pre-1.0 upstream. Jaeger v2 with Badger storage is the alternative if you need a stable release."
   },
+  "limits": {"memory": "1g", "cpus": "1", "pids": 512},
   "integration": {
     "state": "available",
     "summary": "Connected, as an experiment: choose it under Observe › Telemetry storage as the trace store (confirm the experimental flag). Jaeger is the stable choice.",

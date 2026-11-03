@@ -1,0 +1,680 @@
+// The Settings registry: its categories (the bar across the top of
+// Settings), the cards each holds with the labels of their fields, and the
+// settings that live on other pages. Settings, its filter and the command
+// palette's static index (scripts/search-static.mjs, which reads this file
+// with Node's type stripping, so it imports nothing) all read it.
+
+export type SettingsCard = {
+  id: string;
+  title: string;
+  /** Field labels and other words the filter matches. */
+  fields: string[];
+  admin: boolean;
+};
+
+/** A setting on another page, linked from its category. */
+export type SettingsElsewhere = {
+  title: string;
+  /** The page it lives on, as named in pageAreas. */
+  page: string;
+  /** The page's own state after "?", such as tab=policy. */
+  query?: string;
+  description: string;
+  keywords: string[];
+  admin: boolean;
+};
+
+export type SettingsCategory = {
+  slug: string;
+  title: string;
+  intro: string;
+  /** Who sees the category: everyone, or administrators only. */
+  admin: boolean;
+  cards: SettingsCard[];
+  elsewhere: SettingsElsewhere[];
+};
+
+const card = (
+  id: string,
+  title: string,
+  fields: string[],
+  admin = true,
+): SettingsCard => ({ id, title, fields, admin });
+const away = (
+  title: string,
+  page: string,
+  description: string,
+  keywords: string[] = [],
+  query?: string,
+  admin = true,
+): SettingsElsewhere => ({
+  title,
+  page,
+  description,
+  keywords,
+  admin,
+  ...(query ? { query } : {}),
+});
+
+export const settingsCategories: SettingsCategory[] = [
+  {
+    slug: "general",
+    title: "General",
+    intro:
+      "The workspace itself: its name and refresh, Automation workspaces and configuration as code.",
+    admin: true,
+    cards: [
+      card("workspace", "Workspace", [
+        "Workspace name",
+        "Refresh interval (seconds)",
+        "instance name",
+      ]),
+      card("workspaces", "Workspaces Across the Instance", [
+        "Automation workspaces",
+        "Keep deleted items (days)",
+        "Colour",
+        "New workspaces start with",
+        "Add a default member",
+      ]),
+      card("config", "Configuration as Code", [
+        "Apply a configuration",
+        "export",
+        "yaml",
+        "plan",
+      ]),
+    ],
+    elsewhere: [
+      away(
+        "Workspace Settings",
+        "Workspace settings",
+        "Members, groups, error handler and encryption key of each workspace.",
+        ["members", "error handler", "encryption key"],
+      ),
+    ],
+  },
+  {
+    slug: "account",
+    title: "Your Account",
+    intro: "How WeManageIt looks to you, and your own password and sign-in.",
+    admin: false,
+    cards: [
+      card(
+        "reading",
+        "Appearance & Reading",
+        ["Text preset", "Spacing", "Theme", "Contrast", "dark mode", "density"],
+        false,
+      ),
+      card(
+        "password",
+        "Your Password",
+        ["Current password", "New password", "change password"],
+        false,
+      ),
+      card(
+        "sign-in",
+        "Sign-In and Security",
+        [
+          "Authenticator app",
+          "Passkeys",
+          "Recovery codes",
+          "API keys",
+          "Signed-in sessions",
+          "two-factor",
+          "mfa",
+        ],
+        false,
+      ),
+    ],
+    elsewhere: [
+      away(
+        "My On-Call",
+        "My on-call",
+        "Your contact methods and how you are paged.",
+        ["contact methods", "paging", "notification rules"],
+        undefined,
+        false,
+      ),
+    ],
+  },
+  {
+    slug: "access",
+    title: "People & Access",
+    intro:
+      "Who can sign in, and what each role may see and do with containers.",
+    admin: false,
+    cards: [
+      card("people", "People", [
+        "New username",
+        "Initial password",
+        "Role",
+        "Email for password resets",
+        "Reset second factors",
+        "users",
+        "accounts",
+      ]),
+      card("containers", "Container Access", [
+        "Allow administrators to remove containers",
+        "Who can read logs",
+        "Who can inspect containers",
+        "Never reveal environment values in inspections",
+        "logs role",
+      ]),
+      card(
+        "boundaries",
+        "Access Boundaries",
+        ["Administrator", "Operator", "Viewer", "roles"],
+        false,
+      ),
+    ],
+    elsewhere: [
+      away(
+        "Sign-In Providers",
+        "Identity & access",
+        "SSO, OIDC, SAML and LDAP providers, and sign-in settings.",
+        ["sso", "oidc", "saml", "ldap", "public address"],
+        "tab=providers",
+      ),
+      away(
+        "Groups & Permissions",
+        "Identity & access",
+        "Groups, resource permissions and role templates.",
+        ["groups", "permissions", "role templates"],
+        "tab=access",
+      ),
+      away(
+        "Security Policy",
+        "Identity & access",
+        "Session length, required factors, step-up and emergency access.",
+        ["session", "idle", "step-up", "passwordless", "elevation"],
+        "tab=policy",
+      ),
+      away(
+        "Service Accounts",
+        "Identity & access",
+        "Machine identities and trusted JWT issuers.",
+        ["jwt", "machine"],
+        "tab=services",
+      ),
+      away(
+        "Invitations",
+        "Identity & access",
+        "Invite people by email.",
+        ["invite"],
+        "tab=invitations",
+      ),
+    ],
+  },
+  {
+    slug: "security",
+    title: "Security",
+    intro:
+      "Certificates, agent trust, Teleport, encryption and the audit trail.",
+    admin: true,
+    cards: [
+      card("https", "HTTPS Certificate", [
+        "Public names",
+        "Contact email (optional)",
+        "Hostnames and addresses",
+        "Certificate (PEM)",
+        "Private key (PEM)",
+        "tls",
+        "ssl",
+        "acme",
+        "let's encrypt",
+      ]),
+      card("agent-trust", "Agent Trust", [
+        "certificate authority",
+        "system roots",
+        "agents",
+      ]),
+      card("agent-certificates", "Agent Certificates", [
+        "certificate authorities",
+        "step-ca",
+        "renewal",
+        "retire",
+        "agents",
+      ]),
+      card("teleport", "Teleport", [
+        "Connect Cluster",
+        "access requests",
+        "terminals",
+        "nodes",
+        "approval rules",
+        "audit log",
+      ]),
+      card("encryption", "Encryption", [
+        "at rest",
+        "in transit",
+        "keys",
+        "vault",
+      ]),
+      card("audit-retention", "Recording and Retention", [
+        "Keep entries for (days)",
+        "audit",
+        "activity",
+      ]),
+      card("audit-forwarding", "Forwarding to Syslog and SIEM", [
+        "audit",
+        "syslog",
+        "siem",
+        "destination",
+      ]),
+    ],
+    elsewhere: [
+      away(
+        "Vulnerability Scanning",
+        "Vulnerabilities",
+        "Automatic scans, their scope and the advisory database.",
+        ["trivy", "advisory", "scan"],
+      ),
+      away(
+        "Compliance Settings",
+        "Compliance",
+        "Scan, TLS and drift intervals, and how long results are kept.",
+        ["drift", "scan interval"],
+      ),
+      away(
+        "Secret Backends",
+        "Shared configuration",
+        "HashiCorp Vault and other external secret managers.",
+        ["vault", "secrets"],
+      ),
+      away(
+        "Activity",
+        "Activity",
+        "The audit log itself and its chain verification.",
+        ["audit log", "verify"],
+      ),
+    ],
+  },
+  {
+    slug: "notifications",
+    title: "Notifications",
+    intro: "How WeManageIt sends mail, and where alert channels are set up.",
+    admin: true,
+    cards: [
+      card("mail", "Mail Server", [
+        "SMTP host",
+        "Port",
+        "Security",
+        "SMTP username",
+        "SMTP password",
+        "Sender",
+        "Send a test message",
+        "email",
+      ]),
+    ],
+    elsewhere: [
+      away(
+        "Alerters",
+        "Alerts",
+        "Slack, Discord, Telegram, ntfy and webhook channels for alerts.",
+        ["slack", "discord", "telegram", "ntfy", "webhook", "channels"],
+      ),
+      away(
+        "Incident Settings",
+        "Incident settings",
+        "Grouping and reopen windows, acknowledgement links and retention.",
+        ["paging", "acknowledge"],
+      ),
+      away(
+        "Incident Rules",
+        "Incident rules",
+        "Which alerts open incidents, and who is paged.",
+        ["routing", "critical alerts"],
+      ),
+      away(
+        "Status Settings",
+        "Status settings",
+        "Check history, custom domains and the Alerters new monitors use.",
+        ["uptime", "monitors", "domains"],
+      ),
+    ],
+  },
+  {
+    slug: "observability",
+    title: "Observability",
+    intro:
+      "What Core reports about itself: traces, metrics and anonymous telemetry.",
+    admin: true,
+    cards: [
+      card("opentelemetry", "OpenTelemetry", [
+        "Collector endpoint",
+        "Service name",
+        "Sample traces (%)",
+        "otel",
+        "traces",
+        "headers",
+      ]),
+      card("metrics", "Prometheus Metrics", [
+        "New scrape token",
+        "Allowed networks",
+        "scrape",
+        "prometheus",
+      ]),
+      card("telemetry", "Anonymous Telemetry", ["Collector", "usage"]),
+    ],
+    elsewhere: [
+      away(
+        "Telemetry Storage",
+        "Telemetry storage",
+        "Retention, engines and thresholds for metrics, logs and traces.",
+        ["retention", "engines"],
+      ),
+      away(
+        "Service Logs",
+        "Service logs",
+        "How long Core and worker logs are kept, and their archive.",
+        ["log retention", "archive", "s3"],
+      ),
+      away(
+        "Monitoring",
+        "Monitoring",
+        "How often Server metrics are collected, and for how long they are kept.",
+        ["collection interval", "metrics retention"],
+      ),
+    ],
+  },
+  {
+    slug: "search",
+    title: "Search",
+    intro: "The search index: its health, rebuilds and auditing.",
+    admin: true,
+    cards: [
+      card("search", "Search", [
+        "index",
+        "rebuild",
+        "reindex",
+        "audit query",
+        "search text",
+      ]),
+    ],
+    elsewhere: [],
+  },
+  {
+    slug: "platform",
+    title: "Updates & Platform",
+    intro:
+      "Core and agent versions, Core replicas, and platform settings on other pages.",
+    admin: true,
+    cards: [
+      card("versions", "Versions", [
+        "upgrade",
+        "update",
+        "release",
+        "Release feed",
+        "Access token",
+        "agent upgrades",
+      ]),
+      card("replicas", "Core Replicas", ["high availability", "ha", "cluster"]),
+    ],
+    elsewhere: [
+      away(
+        "Execution Queue",
+        "Executions",
+        "Concurrency, timeouts, pausing and how long executions are kept.",
+        ["queue", "concurrency", "timeout"],
+      ),
+      away(
+        "Dependencies",
+        "Dependencies",
+        "Private package registries and the dependency cache.",
+        ["registries", "cache"],
+      ),
+      away(
+        "Terminals",
+        "Terminals",
+        "Whether terminals are on, the default shell and idle timeout.",
+        ["shell", "idle"],
+      ),
+      away(
+        "Image Updates",
+        "Image updates",
+        "Automatic image checks, their interval and notifications.",
+        ["auto-check", "interval"],
+      ),
+      away(
+        "Host Package Plans",
+        "Hosts",
+        "Maintenance windows and reboot timing for package updates.",
+        ["maintenance window", "reboot"],
+      ),
+      away(
+        "Proxmox Guest Updates",
+        "Proxmox",
+        "Second approver, windows and health checks for guest updates.",
+        ["approver", "guests"],
+      ),
+      away(
+        "Inventory Sources",
+        "Inventory",
+        "Collection interval, inference, DNS enrichment and ownership rules.",
+        ["dns", "warranty", "owner"],
+        "tab=settings",
+      ),
+      away(
+        "App Publishing",
+        "Apps",
+        "Whether apps may be published to anyone without signing in.",
+        ["anonymous", "public"],
+      ),
+      away(
+        "Embed Policy",
+        "Embed policy",
+        "What people may embed in web views.",
+        ["web views", "iframe"],
+      ),
+      away(
+        "Marketplace Catalogs",
+        "Marketplace",
+        "Plugin catalogs and their access tokens.",
+        ["plugins", "catalog"],
+      ),
+    ],
+  },
+];
+
+/** Who is looking: only administrators see administrator-only entries. */
+export type SettingsViewer = { admin: boolean };
+
+const sees = (v: SettingsViewer, e: { admin: boolean }) => v.admin || !e.admin;
+
+/** visibleCategories is the bar a person sees: categories with something
+ * for them, and within each only the cards and links they may open. */
+export function visibleCategories(v: SettingsViewer): SettingsCategory[] {
+  return settingsCategories
+    .filter((c) => sees(v, c))
+    .map((c) => ({
+      ...c,
+      cards: c.cards.filter((x) => sees(v, x)),
+      elsewhere: c.elsewhere.filter((x) => sees(v, x)),
+    }))
+    .filter((c) => c.cards.length > 0);
+}
+
+/** defaultCategory is where #settings opens: General for administrators,
+ * Your Account for everyone else. */
+export const defaultCategory = (v: SettingsViewer) =>
+  v.admin ? "general" : "account";
+
+export type SettingsRoute = { category: string; card?: string };
+
+/** settingsHash is a category's link, optionally to one card in it. */
+export function settingsHash(category: string, card?: string) {
+  return (
+    "#settings/" +
+    encodeURIComponent(category) +
+    (card ? "?card=" + encodeURIComponent(card) : "")
+  );
+}
+
+/** isSettingsHash reports whether a location hash is a Settings link:
+ * #settings, #settings/<category>, or the older #Settings. */
+export const isSettingsHash = (hash: string) =>
+  /^#settings(\/|\?|$)/i.test(hash);
+
+/** parseSettingsHash reads a Settings link. category is "" for #settings
+ * alone, which opens the person's default category. */
+export function parseSettingsHash(hash: string): SettingsRoute {
+  if (!isSettingsHash(hash)) return { category: "" };
+  const [path, search = ""] = hash.slice("#settings".length).split("?");
+  let category = "";
+  try {
+    category = decodeURIComponent(path.replace(/^\//, "").split("/")[0]);
+  } catch {
+    /* An undecodable category opens the default one. */
+  }
+  const q = new URLSearchParams(search);
+  // The older link to the container removal switch, from a disabled Remove.
+  if (!category && q.get("focus") === "container-removal")
+    return { category: "access", card: "containers" };
+  const card = q.get("card") ?? undefined;
+  return card ? { category, card } : { category };
+}
+
+/** leavesSettings reports whether going from one location hash to another
+ * leaves the Settings category on screen: another page, or another
+ * category. Moving to a card in the same category does not. */
+export function leavesSettings(from: string, to: string) {
+  if (!isSettingsHash(to)) return true;
+  return parseSettingsHash(from).category !== parseSettingsHash(to).category;
+}
+
+/** resolveSettingsRoute decides what a link opens for this person: the
+ * category itself, or their default when it is missing, unknown or not
+ * theirs to see (denied says which, so Settings can explain). */
+export function resolveSettingsRoute(
+  route: SettingsRoute,
+  v: SettingsViewer,
+): SettingsRoute & { denied: boolean } {
+  const visible = visibleCategories(v);
+  const found = visible.find((c) => c.slug === route.category);
+  if (found) {
+    const card =
+      route.card && found.cards.some((c) => c.id === route.card)
+        ? route.card
+        : undefined;
+    return card
+      ? { category: found.slug, card, denied: false }
+      : { category: found.slug, denied: false };
+  }
+  return {
+    category: defaultCategory(v),
+    denied:
+      route.category !== "" &&
+      settingsCategories.some((c) => c.slug === route.category),
+  };
+}
+
+export type SettingsMatch =
+  | {
+      kind: "card";
+      category: string;
+      categoryTitle: string;
+      card: string;
+      title: string;
+      /** The field that matched, when it was not the card's title. */
+      field?: string;
+      score: number;
+    }
+  | {
+      kind: "elsewhere";
+      title: string;
+      page: string;
+      query?: string;
+      description: string;
+      score: number;
+    };
+
+// rank scores one text for a query: every word must appear; a whole-text
+// or word-start match ranks above a match inside a word. 0 is no match.
+function rank(query: string, text: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const t = text.toLowerCase();
+  if (!words.length) return 0;
+  let total = t === query.trim().toLowerCase() ? 50 : 0;
+  for (const w of words) {
+    if (t.split(/[^\p{L}\p{N}]+/u).some((p) => p.startsWith(w))) total += 20;
+    else if (t.includes(w)) total += 10;
+    else return 0;
+  }
+  return total;
+}
+
+/** findSettings is the Settings filter: cards whose title or a field
+ * matches, best first and in category order on ties, then settings on
+ * other pages. Entries the person cannot see are left out. */
+export function findSettings(
+  query: string,
+  v: SettingsViewer,
+): SettingsMatch[] {
+  if (!query.trim()) return [];
+  const cards: SettingsMatch[] = [];
+  const away: SettingsMatch[] = [];
+  for (const c of visibleCategories(v)) {
+    for (const x of c.cards) {
+      const byTitle = rank(query, x.title);
+      let best = byTitle ? byTitle + 5 : 0,
+        field: string | undefined;
+      if (!byTitle)
+        for (const f of x.fields) {
+          const s = rank(query, f);
+          if (s > best) {
+            best = s;
+            field = f;
+          }
+        }
+      if (best)
+        cards.push({
+          kind: "card",
+          category: c.slug,
+          categoryTitle: c.title,
+          card: x.id,
+          title: x.title,
+          ...(field ? { field } : {}),
+          score: best,
+        });
+    }
+    for (const e of c.elsewhere) {
+      const s = Math.max(
+        rank(query, e.title),
+        ...e.keywords.map((k) => rank(query, k)),
+        rank(query, e.page),
+      );
+      if (s)
+        away.push({
+          kind: "elsewhere",
+          title: e.title,
+          page: e.page,
+          ...(e.query ? { query: e.query } : {}),
+          description: e.description,
+          score: s,
+        });
+    }
+  }
+  // Array.sort is stable, so equal scores keep category order.
+  return [
+    ...cards.sort((a, b) => b.score - a.score),
+    ...away.sort((a, b) => b.score - a.score),
+  ];
+}
+
+/** paletteSettings is what the command palette's static index lists under
+ * Settings: each category, and each card with its fields as keywords. */
+export function paletteSettings() {
+  return settingsCategories.flatMap((c) => [
+    {
+      title: c.title,
+      keywords: ["settings", ...c.cards.map((x) => x.title.toLowerCase())],
+      admin: c.admin,
+      category: c.slug,
+    },
+    ...c.cards.map((x) => ({
+      title: x.title,
+      keywords: x.fields.map((f) => f.toLowerCase()),
+      admin: c.admin || x.admin,
+      category: c.slug,
+      card: x.id,
+    })),
+  ]);
+}

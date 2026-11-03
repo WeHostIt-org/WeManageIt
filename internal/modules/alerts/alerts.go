@@ -57,6 +57,10 @@ const (
 	// SwarmHealth is a Docker Swarm degraded (warning) or down
 	// (critical), open until it is healthy again.
 	SwarmHealth = "swarm_health"
+	// ProxmoxHealth is a Proxmox VE cluster unreachable, without quorum, a
+	// node down (critical), storage nearly full (warning, critical at 95%)
+	// or an HA resource in error (warning), open until it clears.
+	ProxmoxHealth = "proxmox_health"
 	// UptimeMonitor is an uptime monitor down (critical), open until it is
 	// up again; reminders while it stays down are info events.
 	UptimeMonitor = "uptime_monitor"
@@ -85,11 +89,33 @@ const (
 	// ObservabilityRule is an Observe alert rule firing (key obs:<fingerprint>;
 	// details are label.<name>, annotation.<name>, rule_uid and value).
 	ObservabilityRule = "observability_rule"
-	Test              = "test"
+	// ObservabilityDatasource is a data source that failed three health
+	// checks in a row (warning), open until it is healthy again.
+	ObservabilityDatasource = "observability_datasource"
+	// ObservabilityReport is a scheduled dashboard report (info, one-time):
+	// a snapshot link, with panel CSVs attached to emails.
+	ObservabilityReport = "observability_report"
+	// SecretBackend is the OpenBao add-on sealed or unreachable for five
+	// minutes (critical), open until it is unsealed again.
+	SecretBackend = "secret_backend"
+	// Fail2ban is a ban spike in a Server's Fail2ban jail, a protected
+	// address banned (critical) or Fail2ban no longer answering, each open
+	// until it clears (details jail, bans, baseline).
+	Fail2ban = "fail2ban"
+	// ChangeFreeze is a change freeze window that started (info, open while
+	// it is on) or an emergency override of one (warning, open until it
+	// ends or is revoked).
+	ChangeFreeze = "change_freeze"
+	// CostBudget is a Cost view budget at its warning threshold or forecast
+	// to pass its limit (warning), or past its limit (critical), for one
+	// month (key cost_budget:<budget>:<month>); a cost source failing for a
+	// day is a warning (key cost_source:<source>).
+	CostBudget = "cost_budget"
+	Test       = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -129,6 +155,10 @@ type Event struct {
 	// Tags are the tag IDs of the monitor an uptime alert is about, for
 	// allowlists and blocklists of monitor tags.
 	Tags []string
+	// Attachments are files sent with the notification by Alerters that
+	// carry attachments (email); others send the details' links instead.
+	// Only Notify stores them.
+	Attachments []Attachment
 }
 
 // Alert is a stored alert.
@@ -176,19 +206,21 @@ type Ref struct {
 // write-only: the API returns them empty, listed in Configured, and an empty
 // value on update keeps the saved one.
 type Destination struct {
-	URL      string            `json:"url"`
-	Token    string            `json:"token"`
-	ChatID   string            `json:"chatId"`
-	Secret   string            `json:"secret"`
-	Headers  map[string]string `json:"headers"`
-	Targets  string            `json:"targets"`
-	Host     string            `json:"host"`
-	Port     int               `json:"port"`
-	Security string            `json:"security"`
-	Username string            `json:"username"`
-	Password string            `json:"password"`
-	From     string            `json:"from"`
-	To       []string          `json:"to"`
+	URL     string            `json:"url"`
+	Token   string            `json:"token"`
+	ChatID  string            `json:"chatId"`
+	Secret  string            `json:"secret"`
+	Headers map[string]string `json:"headers"`
+	Targets string            `json:"targets"`
+	// Tag selects the URLs of an Apprise configuration that have it.
+	Tag      string   `json:"tag,omitempty"`
+	Host     string   `json:"host"`
+	Port     int      `json:"port"`
+	Security string   `json:"security"`
+	Username string   `json:"username"`
+	Password string   `json:"password"`
+	From     string   `json:"from"`
+	To       []string `json:"to"`
 	// Fields hold a registered kind's settings by key; its secret fields
 	// are write-only like the others.
 	Fields map[string]string `json:"fields,omitempty"`
@@ -223,6 +255,9 @@ type Module struct {
 	Now    func() time.Time
 	// Telegram is the Bot API address (https://api.telegram.org).
 	Telegram string
+	// Base is the public address of the web app, for the link back to
+	// Alerts in each notification; nil or empty sends none.
+	Base func(ctx context.Context) string
 	// Watch reads environments, containers and stacks for the poller.
 	Watch   Sources
 	wake    chan struct{}
@@ -237,6 +272,9 @@ type Module struct {
 	// higher level ("escalate") or resolves ("resolve"), inside the
 	// transaction that writes it. Incidents queues its signals here.
 	OnChange func(ctx context.Context, tx pgx.Tx, id int64, event string) error
+	// RunbookLink is the best Runbook for an alert sent through an Alerter
+	// (package runbooks): its name and absolute address, or "".
+	RunbookLink func(ctx context.Context, alerter, alertType string) (name, url string)
 }
 
 const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,
@@ -323,6 +361,9 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 			return nil, err
 		}
 	}
+	if _, err = tx.Exec(ctx, attachmentSchema); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -390,7 +431,9 @@ func (m *Module) signal() {
 // matches reports whether an Alerter's rules select an alert.
 func (a Alerter) matches(e Event) bool {
 	if len(e.Route) > 0 {
-		return a.Enabled && slices.Contains(e.Route, a.ID) && levels[e.Level] >= levels[a.MinLevel]
+		// A scheduled report goes to the Alerters it names whatever their
+		// minimum level: it is info, and choosing them was the point.
+		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport)
 	}
 	if !a.Enabled || (len(a.Types) > 0 && !slices.Contains(a.Types, e.Type)) || levels[e.Level] < levels[a.MinLevel] {
 		return false
@@ -463,6 +506,24 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
+}
+
+// OpenKeys lists the keys of open alerts that start with prefix.
+func (m *Module) OpenKeys(ctx context.Context, prefix string) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT key FROM alerts WHERE resolved_at IS NULL AND starts_with(key,$1)`, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var k string
+		if err = rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 // Raise opens an alert for a condition, or changes the level of the open
@@ -563,6 +624,9 @@ func (m *Module) Notify(ctx context.Context, e Event) error {
 	at := m.now()
 	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at,details,route,tags) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12::uuid[],$13) RETURNING id`,
 		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at, details(e), list(e.Route), list(e.Tags)).Scan(&id); err != nil {
+		return err
+	}
+	if err = storeAttachments(ctx, tx, id, e.Attachments); err != nil {
 		return err
 	}
 	if err = m.queue(ctx, tx, id, e, "open"); err != nil {
@@ -896,6 +960,11 @@ func validate(a Alerter) error {
 		if err := checkURL(d.URL, "The address", true); err != nil {
 			return err
 		}
+		if a.Kind == "apprise" {
+			if err := checkApprise(d); err != nil {
+				return err
+			}
+		}
 	case "telegram":
 		if d.Token == "" || !chatPattern.MatchString(d.ChatID) {
 			return errors.New("Telegram needs a bot token and a chat ID (a number or @channel)")
@@ -925,12 +994,15 @@ func validate(a Alerter) error {
 			return errors.New("Enter the SMTP user name for the password")
 		}
 	}
+	if d.Tag != "" && a.Kind != "apprise" {
+		return errors.New("Only Apprise destinations take a tag")
+	}
 	for k, v := range d.Headers {
 		if !headerName.MatchString(k) || strings.ContainsAny(v, "\r\n") || len(v) > 4096 {
 			return errors.New("Header names use letters, digits and hyphens; values are single lines")
 		}
 	}
-	if len(d.Headers) > 20 || len(d.Token)+len(d.Secret)+len(d.Password)+len(d.Targets)+len(d.ChatID)+len(d.Username) > 16384 {
+	if len(d.Headers) > 20 || len(d.Token)+len(d.Secret)+len(d.Password)+len(d.Targets)+len(d.ChatID)+len(d.Username)+len(d.Tag) > 16384 {
 		return errors.New("The destination is too large")
 	}
 	return nil
@@ -1050,7 +1122,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		if a.ID != r.PathValue("id") {
 			continue
 		}
-		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from WeManageIt", Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}}
+		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from WeManageIt", Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}, Links: m.links(r.Context())}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		if err := m.send(ctx, a, n); err != nil {

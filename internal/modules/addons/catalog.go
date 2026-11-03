@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -31,6 +32,15 @@ type Footprint struct {
 	Memory string `json:"memory"`
 	Disk   string `json:"disk"`
 	Note   string `json:"note,omitempty"`
+}
+
+// Limits cap every service of an add-on. Memory and CPUs become the
+// parameters MEMORY_LIMIT and CPU_LIMIT, so an administrator can change
+// them when installing; Pids is fixed.
+type Limits struct {
+	Memory string `json:"memory"` // such as 512m or 1g
+	CPUs   string `json:"cpus"`   // such as 0.5
+	Pids   int    `json:"pids"`
 }
 
 // Use is one Core feature that consumes an add-on; State is available
@@ -66,16 +76,30 @@ type Addon struct {
 	Version string `json:"version"`
 	// Heavy add-ons need much memory or a GPU; OptIn ones are not
 	// suggested by default.
-	Heavy       bool        `json:"heavy"`
-	OptIn       bool        `json:"optIn"`
-	Footprint   Footprint   `json:"footprint"`
+	Heavy bool `json:"heavy"`
+	OptIn bool `json:"optIn"`
+	// Privileged add-ons run with host privileges (eBPF); installing one
+	// needs a fresh sign-in.
+	Privileged bool      `json:"privileged,omitempty"`
+	Footprint  Footprint `json:"footprint"`
+	// Limits are applied to every service; nil leaves them unlimited.
+	Limits      *Limits     `json:"limits,omitempty"`
 	Integration Integration `json:"integration"`
 	// Connect says how to point Core (or its users) at an installation.
 	Connect []string `json:"connect"`
 	Note    string   `json:"note"`
 	// Generated names the password parameters Core generates when left
 	// empty.
-	Generated  []string              `json:"generated"`
+	Generated []string `json:"generated"`
+	// Provided names the parameters Core fills in at install, such as a
+	// configuration it renders or a token it issues. They are not shown
+	// and cannot be entered.
+	Provided []string `json:"provided,omitempty"`
+	// Lifecycle names the setup Core runs for the add-on after it is
+	// installed, such as "openbao"; Managed are the parameters that setup
+	// fills, which are not shown or entered.
+	Lifecycle  string                `json:"lifecycle,omitempty"`
+	Managed    []string              `json:"managed,omitempty"`
 	Parameters []templates.Parameter `json:"parameters"`
 	// Images are the pinned image references; Definition is the Compose
 	// file.
@@ -93,6 +117,7 @@ type manifest struct {
 var (
 	idRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 	pinned   = regexp.MustCompile(`^[a-z0-9]+([._/-][a-z0-9]+)*(:[0-9]+)?(/[a-z0-9]+([._-][a-z0-9]+)*)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[a-f0-9]{64}$`)
+	memRe    = regexp.MustCompile(`^[1-9][0-9]{0,5}[mg]$`)
 	refRe    = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 	states   = []string{"available", "partial", "planned", "none"}
 	useState = []string{"available", "planned"}
@@ -161,6 +186,14 @@ func load(id string) (Addon, error) {
 	}
 	a := m.Addon
 	a.Definition, a.secrets = string(definition), m.Secrets
+	if a.Limits != nil {
+		if a.Definition, err = a.Limits.apply(a.Definition); err != nil {
+			return Addon{}, err
+		}
+		a.Parameters = append(a.Parameters,
+			templates.Parameter{Name: "MEMORY_LIMIT", Label: "Memory limit", Description: "Most memory each container may use, such as 512m or 1g.", Default: a.Limits.Memory, Required: true},
+			templates.Parameter{Name: "CPU_LIMIT", Label: "CPU limit", Description: "Most CPUs each container may use, such as 0.5.", Type: "number", Default: a.Limits.CPUs, Required: true})
+	}
 	if a.Connect == nil {
 		a.Connect = []string{}
 	}
@@ -225,6 +258,23 @@ func (a *Addon) check(id string) error {
 		a.Generated = append(a.Generated, name)
 	}
 	slices.Sort(a.Generated)
+	for _, name := range a.Provided {
+		p, ok := params[name]
+		switch {
+		case !ok:
+			return fmt.Errorf("provided %s is not a parameter", name)
+		case p.Required || p.Default != "" || slices.Contains(a.Generated, name):
+			return fmt.Errorf("provided %s is filled in by Core: no default, not required, not generated", name)
+		}
+	}
+	if a.Lifecycle != "" && a.Lifecycle != "openbao" {
+		return fmt.Errorf("unknown lifecycle %s", a.Lifecycle)
+	}
+	for _, name := range a.Managed {
+		if p, ok := params[name]; !ok || p.Type != "password" || p.Required || a.Lifecycle == "" {
+			return fmt.Errorf("managed %s must be an optional password parameter of an add-on with a lifecycle", name)
+		}
+	}
 	for _, text := range append(append([]string{a.Note}, a.Connect...), a.Footprint.Note) {
 		for _, m := range refRe.FindAllStringSubmatch(text, -1) {
 			if p, ok := params[m[1]]; !ok || p.Type == "password" {
@@ -271,6 +321,75 @@ func composeImages(definition string) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// check validates limits.
+func (l Limits) check() error {
+	cpus, err := strconv.ParseFloat(l.CPUs, 64)
+	switch {
+	case !memRe.MatchString(l.Memory):
+		return fmt.Errorf("limits: memory %q must be like 512m or 1g", l.Memory)
+	case err != nil || cpus < 0.1 || cpus > 64:
+		return fmt.Errorf("limits: cpus %q must be 0.1–64", l.CPUs)
+	case l.Pids < 16 || l.Pids > 65536:
+		return errors.New("limits: pids must be 16–65536")
+	}
+	return nil
+}
+
+// apply adds the limits to every service of a Compose file. A service
+// that sets a limit itself keeps its own.
+func (l Limits) apply(definition string) (string, error) {
+	if err := l.check(); err != nil {
+		return "", err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(definition), &doc); err != nil {
+		return "", fmt.Errorf("compose.yaml: %w", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return "", errors.New("compose.yaml is not a mapping")
+	}
+	root := doc.Content[0]
+	var services *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "services" {
+			services = root.Content[i+1]
+		}
+	}
+	if services == nil || services.Kind != yaml.MappingNode {
+		return "", errors.New("compose.yaml has no services")
+	}
+	scalar := func(v, tag string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: v, Tag: tag} }
+	for i := 1; i < len(services.Content); i += 2 {
+		svc := services.Content[i]
+		if svc.Kind != yaml.MappingNode {
+			continue
+		}
+		set := map[string]bool{}
+		for j := 0; j+1 < len(svc.Content); j += 2 {
+			set[svc.Content[j].Value] = true
+		}
+		for _, kv := range [][2]*yaml.Node{
+			{scalar("mem_limit", "!!str"), scalar("${MEMORY_LIMIT}", "!!str")},
+			{scalar("cpus", "!!str"), scalar("${CPU_LIMIT}", "")},
+			{scalar("pids_limit", "!!str"), scalar(strconv.Itoa(l.Pids), "!!int")},
+		} {
+			if !set[kv[0].Value] {
+				svc.Content = append(svc.Content, kv[0], kv[1])
+			}
+		}
+	}
+	var out strings.Builder
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return "", err
+	}
+	if err := enc.Close(); err != nil {
+		return "", err
+	}
+	return out.String(), nil
 }
 
 // Template is the add-on as a template, for the deployment path.

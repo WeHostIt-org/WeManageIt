@@ -79,3 +79,17 @@ func Open(windows []Window, now time.Time) (bool, *time.Time) {
 	}
 	return false, next
 }
+
+// NextStart is when a change deferred until t may start: t itself when
+// no windows are defined or t is inside one, otherwise the next window's
+// start (t when none comes up within a week).
+func NextStart(windows []Window, t time.Time) time.Time {
+	if len(windows) == 0 {
+		return t
+	}
+	open, next := Open(windows, t)
+	if open || next == nil {
+		return t
+	}
+	return *next
+}

@@ -654,3 +654,228 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr));
   gap: var(--gap);
 }
+
+/* Collectors: the options for your own collector line up at the top, and
+   a configuration's digest wraps inside its dialog. */
+.ox-grid.ox-collector-options {
+  align-items: start;
+}
+.ox-collector-options .ox-checks {
+  margin: 0;
+  height: 100%;
+}
+.ox-hash {
+  overflow-wrap: anywhere;
+}
+/* Inventory ↔ Observe: the Observe tab of a Server, Stack or container,
+   the Related list and the recent deploys list. */
+.ox-object {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.ox-object-bar {
+  align-items: center;
+}
+.ox-object-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--gap);
+}
+.ox-related,
+.ox-deploys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ox-related li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.ox-related li:last-child {
+  border-bottom: 0;
+}
+.ox-deploys li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-data, 0.9375rem);
+}
+.ox-deploys li > :first-child {
+  color: var(--secondary);
+}
+.ox-deploys li > span {
+  overflow-wrap: anywhere;
+}
+.ox-related-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+a.button.ox-explore-link {
+  white-space: nowrap;
+}
+.ox-deploys li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.ox-deploys li > small {
+  grid-column: 1 / -1;
+  color: var(--secondary);
+}
+
+/* Profiles: the shared viewer (search, zoom breadcrumb, Top Table and the
+   canvas flame graph, whose colours come from the chart palette tokens). */
+.ox-profile {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.ox-profile-tools,
+.ox-flame-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+.ox-profile-mode {
+  margin-left: auto;
+}
+.ox-profile-mode [aria-pressed="true"] {
+  border-color: var(--cyan);
+  color: var(--foreground);
+}
+.ox-profile-search {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 1 1 16rem;
+  max-width: 28rem;
+  color: var(--secondary);
+}
+.ox-profile-search input {
+  flex: 1;
+  min-width: 0;
+}
+.ox-flame-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-detail, 0.875rem);
+  min-width: 0;
+}
+.ox-flame-crumbs li + li::before {
+  content: "›";
+  margin-right: 0.25rem;
+  color: var(--secondary);
+}
+.ox-flame-crumbs [aria-current="true"] {
+  font-weight: 600;
+}
+.ox-flame-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+.ox-key-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  opacity: 0.7;
+}
+.ox-key-swatch.worse {
+  background: var(--obs-c-red);
+}
+.ox-key-swatch.better {
+  background: var(--obs-c-green);
+  margin-left: 0.5rem;
+}
+.ox-profile-body {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.ox-profile-body.side {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+}
+.ox-flame {
+  position: relative;
+  overflow: auto;
+  min-width: 0;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.ox-flame canvas {
+  display: block;
+  cursor: pointer;
+}
+.ox-flame canvas:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.ox-flame-tip strong {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.25rem;
+}
+.ox-flame-tip dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.125rem 0.75rem;
+  margin: 0;
+}
+.ox-flame-tip dt {
+  color: var(--secondary);
+}
+.ox-flame-tip dd {
+  margin: 0;
+  text-align: right;
+}
+.ox-top-table {
+  overflow: auto;
+}
+.ox-top-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.ox-top-table tr.selected > * {
+  background: var(--selected);
+}
+.ox-fn {
+  max-width: 36rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-detail-inline {
+  color: var(--secondary);
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-worse {
+  color: var(--status-bad);
+}
+.ox-better {
+  color: var(--status-good);
+}
+.ox-profile-filters .ox-pairs {
+  margin: 0.25rem 0 0.75rem;
+}

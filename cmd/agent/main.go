@@ -38,6 +38,7 @@ func main() {
 	flag.BoolVar(&config.RequireSignedTasks, "require-signed-tasks", os.Getenv("WMI_REQUIRE_SIGNED_TASKS") == "true", "Refuse every task Core has not signed, from the first one (by default the agent requires signatures once it has seen a signed task)")
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
+	flag.BoolVar(&config.Tunnel, "tunnel", os.Getenv("WMI_TUNNEL") == "true", "Allow Core to open TCP tunnels to this server's loopback ports (Terminals › SSH Login, step-ca through the agent) and to keep its SSH certificates in /etc/ssh/wemanageit")
 	flag.BoolVar(&config.Async, "async", false, "Check in on an interval with a snapshot instead of staying connected (for intermittent or outbound-only links)")
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")

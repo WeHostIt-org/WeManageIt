@@ -42,6 +42,15 @@ type Module struct {
 	// Git Stack's repository when it is saved. The git module sets both.
 	GitFetch      GitFetch
 	GitRepository func(ctx context.Context, id string) error
+	// RefreshUpdates checks an environment's image updates again after a
+	// pull (online, asking registries) or a deploy (from the digests the
+	// last check found).
+	RefreshUpdates func(ctx context.Context, environmentID string, online bool) error
+	// RemoteDigest returns the digest a registry serves for an image tag;
+	// deploys pull the services whose cached image is older.
+	RemoteDigest func(ctx context.Context, environmentID, image string) (string, error)
+	// snapshot replaces reading the engine's images in tests.
+	snapshot func(ctx context.Context, environmentID, project string) (imageSnapshot, error)
 }
 type Stack struct {
 	ID            string        `json:"id"`
@@ -61,10 +70,14 @@ type Stack struct {
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
-	for _, action := range []string{"validate", "deploy", "create", "start", "stop", "down"} {
+	for _, action := range []string{"validate", "create", "start", "stop", "down"} {
 		m.Jobs.Handle("compose."+action, m.execute)
 	}
+	m.Jobs.Handle("compose.deploy", m.deploy)
+	m.Jobs.Handle("compose.pull", m.pull)
+	m.Jobs.Inspect("compose.pull", nil, m.pullResult)
 	mux.HandleFunc("GET /api/stacks", m.list)
+	mux.HandleFunc("GET /api/stacks/{id}/pull", m.latestPull)
 	mux.HandleFunc("GET /api/stacks/status", m.status)
 	mux.HandleFunc("POST /api/stacks", m.save)
 	mux.HandleFunc("PUT /api/stacks/{id}", m.save)
@@ -240,7 +253,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := m.resolve(r.Context(), c); err != nil {
+	if err := m.check(r.Context(), c); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}

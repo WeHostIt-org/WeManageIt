@@ -168,6 +168,44 @@ func (a *AssetsContribution) AssetType(id string) (AssetType, bool) {
 	return AssetType{}, false
 }
 
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// CostsContribution is contributes.costs: the read handler Core asks for
+// a month's cost lines ({month, cursor} → {lines, cursor, months,
+// generatedAt}), how often, and how many months back on the first read.
+type CostsContribution struct {
+	Source   string `json:"source"`
+	Interval string `json:"every,omitempty"`
+	Months   int    `json:"months,omitempty"`
+	// Currency is informational: "account" or an ISO 4217 code.
+	Currency string `json:"currency,omitempty"`
+}
+
+// Every is how often Core reads the costs: 1h to 24h, 6h by default; 0
+// when the value is not valid.
+func (c *CostsContribution) Every() time.Duration {
+	if c.Interval == "" {
+		return 6 * time.Hour
+	}
+	d, err := time.ParseDuration(c.Interval)
+	if err != nil || d < time.Hour || d > 24*time.Hour {
+		return 0
+	}
+	return d
+}
+
+// History is how many months the first read goes back: 1 to 25, 13 by
+// default; 0 when the value is not valid.
+func (c *CostsContribution) History() int {
+	switch {
+	case c.Months == 0:
+		return 13
+	case c.Months < 1 || c.Months > 25:
+		return 0
+	}
+	return c.Months
+}
+
 // Provisioner creates storage for one of Core's own consumers: Handler, a
 // write handler, returns the location and its credentials to Core only.
 type Provisioner struct {
@@ -705,6 +743,9 @@ func (m *Manifest) coreRuns() map[string]string {
 	if c.Assets != nil {
 		add(c.Assets.Source, "contributes.assets")
 	}
+	if c.Costs != nil {
+		add(c.Costs.Source, "contributes.costs")
+	}
 	for _, f := range c.ComplianceFacts {
 		add(f.Handler, "compliance facts "+f.Family)
 	}
@@ -727,11 +768,11 @@ func (m *Manifest) api6Problems(conn map[string]Field, handler func(where, name,
 	}
 	m.eachConfirm(func(_, t string) { uses = uses || t != "" })
 	if c != nil {
-		uses = uses || c.Assets != nil || len(c.Provisioners) > 0 || len(c.Imports) > 0 || len(c.ComplianceFacts) > 0 || len(c.ComplianceChecks) > 0 || len(c.ComplianceBenchmarks) > 0
+		uses = uses || c.Assets != nil || c.Costs != nil || len(c.Provisioners) > 0 || len(c.Imports) > 0 || len(c.ComplianceFacts) > 0 || len(c.ComplianceChecks) > 0 || len(c.ComplianceBenchmarks) > 0
 	}
 	if m.API < 6 {
 		if uses {
-			bad("connection scopes, auth and share, handler approval and workspaceRole, confirmText, and contributes.assets, provisioners, imports and compliance need api 6")
+			bad("connection scopes, auth and share, handler approval and workspaceRole, confirmText, and contributes.assets, costs, provisioners, imports and compliance need api 6")
 		}
 		return
 	}
@@ -910,6 +951,18 @@ func (m *Manifest) confirmProblems(bad func(string, ...any)) {
 
 // contributionProblems6 checks API 6 contributions.
 func (m *Manifest) contributionProblems6(c *Contributes, conn map[string]Field, handler func(where, name, mode string), fields func(string, []Field) map[string]Field, bad func(string, ...any)) {
+	if x := c.Costs; x != nil {
+		handler("contributes.costs", x.Source, "read")
+		if x.Every() == 0 {
+			bad("contributes.costs: every is a duration from 1h to 24h")
+		}
+		if x.History() == 0 {
+			bad("contributes.costs: months is 1-25")
+		}
+		if x.Currency != "" && x.Currency != "account" && !currencyCode.MatchString(x.Currency) {
+			bad(`contributes.costs: currency is "account" or a three-letter ISO 4217 code`)
+		}
+	}
 	if a := c.Assets; a != nil {
 		handler("contributes.assets", a.Source, "read")
 		if a.Every() == 0 {
@@ -1074,6 +1127,9 @@ func (m *Manifest) grants6() []string {
 	}
 	if c.Assets != nil {
 		out = append(out, "assets")
+	}
+	if c.Costs != nil {
+		out = append(out, "costs")
 	}
 	for _, p := range c.Provisioners {
 		out = append(out, "provisioner:"+p.ID)

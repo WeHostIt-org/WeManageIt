@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
 )
 
@@ -149,6 +150,11 @@ func (m *Module) Collect(ctx context.Context, s Source) error {
 	}
 	if changed {
 		m.bump()
+		// Collection is background work the API does not see, so open asset
+		// pages (and their Relationships panels) are told here.
+		if err := live.Publish(ctx, m.DB, "/inventory/assets"); err != nil {
+			log.Printf("Inventory: could not publish a live update: %v", err)
+		}
 	}
 	if s.Name == "import:backstage" {
 		m.applyImported(ctx)

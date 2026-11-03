@@ -38,14 +38,39 @@ type Model = {
   frame?: Frame;
 };
 
+// Exemplars: sample points linked to a trace, sent as frames of type
+// "exemplar" (Time, Value, series, then the exemplar's labels).
+type ExemplarPoint = { time: number; value: number; series: string; traceId: string; labels: Record<string, string> };
+
+const isExemplarFrame = (f: Frame) => f.meta?.type === "exemplar";
+
+function exemplarsOf(frames: Frame[]): ExemplarPoint[] {
+  const out: ExemplarPoint[] = [];
+  for (const f of frames.filter(isExemplarFrame)) {
+    const time = f.fields.find((x) => x.type === "time");
+    const value = f.fields.find((x) => x.type === "number");
+    if (!time || !value) continue;
+    const rest = f.fields.filter((x) => x !== time && x !== value);
+    time.values.forEach((t, i) => {
+      const v = value.values[i];
+      if (typeof t !== "number" || typeof v !== "number" || !Number.isFinite(v)) return;
+      const labels: Record<string, string> = {};
+      for (const x of rest) if (x.name !== "series" && x.values[i]) labels[x.name] = String(x.values[i]);
+      const series = String(rest.find((x) => x.name === "series")?.values[i] ?? "");
+      out.push({ time: t, value: v, series, traceId: labels.trace_id ?? labels.traceID ?? labels.traceId ?? "", labels });
+    });
+  }
+  return out.slice(0, 2000);
+}
+
 function buildModel(frames: Frame[], keepColours: boolean | undefined, timeZone: string | undefined): Model {
-  const withTime = frames.filter((f) => f.fields.some((x) => x.type === "time") && f.fields.some((x) => x.type === "number"));
+  const withTime = frames.filter((f) => !isExemplarFrame(f) && f.fields.some((x) => x.type === "time") && f.fields.some((x) => x.type === "number"));
   let frame: Frame | undefined;
   let isTime = true;
   if (withTime.length) frame = joinFrames(withTime);
   else {
     // XY: a numeric x field (the first number field) against the rest.
-    const f = frames.find((fr) => fr.fields.filter((x) => x.type === "number").length >= 2);
+    const f = frames.find((fr) => !isExemplarFrame(fr) && fr.fields.filter((x) => x.type === "number").length >= 2);
     if (f) {
       const x = f.fields.find((v) => v.type === "number")!;
       const order = [...x.values.keys()].sort((a, b) => (x.values[a] ?? 0) - (x.values[b] ?? 0));
@@ -156,9 +181,10 @@ function pathsFor(custom: Record<string, any>) {
 }
 
 export default function TimeSeriesPanel(props: PanelProps) {
-  const { frames, options = {}, width, height, timeRange, timeZone, title, onChangeTimeRange, keepColours, annotations } = props;
+  const { frames, options = {}, width, height, timeRange, timeZone, title, onChangeTimeRange, keepColours, annotations, onOpenTrace } = props;
   const themeV = useThemeVersion();
   const model = useMemo(() => buildModel(frames, keepColours, timeZone), [frames, keepColours, timeZone]);
+  const exemplars = useMemo(() => exemplarsOf(frames), [frames]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [cursor, setCursor] = useState<{ idx: number; left: number; top: number } | null>(null);
   const [box, setBox] = useState<{ box: PlotBox; min: number; max: number } | null>(null);
@@ -185,11 +211,23 @@ export default function TimeSeriesPanel(props: PanelProps) {
         ? { time: true, range: () => [timeRange.from, timeRange.to] as uPlot.Range.MinMax }
         : { time: false },
     };
+    // Exemplars sit on the first value scale, which stretches to show them.
+    let exLo = Infinity,
+      exHi = -Infinity;
+    if (model.isTime)
+      for (const e of exemplars)
+        if (e.time >= timeRange.from && e.time <= timeRange.to) {
+          exLo = Math.min(exLo, e.value);
+          exHi = Math.max(exHi, e.value);
+        }
     for (const s of model.scales) {
+      const withEx = s.key === model.scales[0]?.key && exLo <= exHi;
       scales[s.key] = {
         distr: s.log ? 3 : 1,
         log: (s.log ?? 10) as uPlot.Scale.LogBase,
-        range: (_u, dmin, dmax) => {
+        range: (_u, rmin, rmax) => {
+          const dmin = withEx ? Math.min(Number.isFinite(rmin) ? rmin : exLo, exLo) : rmin,
+            dmax = withEx ? Math.max(Number.isFinite(rmax) ? rmax : exHi, exHi) : rmax;
           if (s.log) return uPlot.rangeLog(Math.max(dmin || 1, 1e-9), Math.max(dmax || 1, 1e-9), s.log as uPlot.Scale.LogBase, true);
           const dlo = Number.isFinite(dmin) ? dmin : 0,
             dhi = Number.isFinite(dmax) ? dmax : 1;
@@ -315,6 +353,34 @@ export default function TimeSeriesPanel(props: PanelProps) {
       }
       ctx.restore();
     };
+    // Exemplars as small diamonds on the first value axis.
+    const exemplarScale = model.scales[0]?.key;
+    const drawExemplars = (u: uPlot) => {
+      if (!exemplars.length || !model.isTime || !exemplarScale) return;
+      const { ctx } = u;
+      const { left, top, width: w, height: h } = u.bbox;
+      const r = (uPlot.pxRatio || 1) * 4;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, w, h);
+      ctx.clip();
+      ctx.fillStyle = resolveColour(cssColour("orange", keepColours));
+      ctx.strokeStyle = theme.panel;
+      ctx.lineWidth = uPlot.pxRatio || 1;
+      for (const e of exemplars) {
+        const x = u.valToPos(e.time, "x", true),
+          y = u.valToPos(e.value, exemplarScale, true);
+        ctx.beginPath();
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
     const o: Omit<uPlot.Options, "width" | "height"> = {
       ms: 1,
       tzDate: tzDateFor(timeZone),
@@ -335,7 +401,7 @@ export default function TimeSeriesPanel(props: PanelProps) {
       focus: { alpha: 0.4 },
       hooks: {
         drawAxes: [(u) => drawThresholds(u, true)],
-        draw: [(u) => drawThresholds(u, false), drawAnnotations],
+        draw: [(u) => drawThresholds(u, false), drawAnnotations, drawExemplars],
         setCursor: [
           (u) => {
             const idx = u.cursor.idx;
@@ -360,7 +426,7 @@ export default function TimeSeriesPanel(props: PanelProps) {
     return o;
     // hidden is applied through setSeries below once the chart exists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, themeV, timeRange.from, timeRange.to, timeZone, keepColours, annotations, onChangeTimeRange]);
+  }, [model, themeV, timeRange.from, timeRange.to, timeZone, keepColours, annotations, exemplars, onChangeTimeRange]);
 
   const onCreate = useCallback((u: uPlot | null) => {
     plotRef.current = u;
@@ -401,7 +467,8 @@ export default function TimeSeriesPanel(props: PanelProps) {
     });
     const more = model.series.length > 12 ? `. And ${model.series.length - 12} more series` : "";
     const ann = annotations?.length ? `. ${annotations.length} annotation${annotations.length === 1 ? "" : "s"}` : "";
-    return `${title}: ${model.series.length} series${span}. ${parts.join(". ")}${more}${ann}.`;
+    const ex = exemplars.length ? `. ${exemplars.length} exemplar${exemplars.length === 1 ? "" : "s"}` : "";
+    return `${title}: ${model.series.length} series${span}. ${parts.join(". ")}${more}${ann}${ex}.`;
   })();
 
   // Tooltip rows.
@@ -476,6 +543,34 @@ export default function TimeSeriesPanel(props: PanelProps) {
           .filter(Boolean)
       : null;
 
+  // Exemplar markers open their trace; the canvas draws the diamonds.
+  const exemplarScale = model.scales[0]?.key;
+  const openTrace = (id: string) => (onOpenTrace ? onOpenTrace(id) : (location.hash = `#observe/traces/${encodeURIComponent(id)}`));
+  const exemplarLabel = (e: ExemplarPoint) =>
+    `Exemplar at ${dateTimeIso(e.time, timeZone)}, value ${e.value}${e.series ? `, series ${e.series}` : ""}${e.traceId ? `, trace ${e.traceId}` : ""}`;
+  const exMarkers =
+    box && exemplars.length && model.isTime && exemplarScale && plotRef.current
+      ? exemplars
+          .map((e, k) => {
+            const u = plotRef.current!;
+            const x = u.valToPos(e.time, "x"),
+              y = u.valToPos(e.value, exemplarScale);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > box.box.width || y < 0 || y > box.box.height || !e.traceId) return null;
+            return (
+              <button
+                type="button"
+                key={`ex${k}`}
+                className="obs-exemplar"
+                style={{ left: box.box.left + x - 6, top: box.box.top + y - 6 }}
+                title={`${exemplarLabel(e)}. Open the trace.`}
+                aria-label={`${exemplarLabel(e)}. Open the trace`}
+                onClick={() => openTrace(e.traceId)}
+              />
+            );
+          })
+          .filter(Boolean)
+      : null;
+
   const annotationTable = annotations?.length ? (
     <div className="table-scroll" tabIndex={0} role="region" aria-label={`${title} annotations`}>
       <table>
@@ -514,6 +609,7 @@ export default function TimeSeriesPanel(props: PanelProps) {
             <p className="obs-empty">No series to draw.</p>
           )}
           {annMarkers}
+          {exMarkers}
           {tip}
         </div>
         {legend}

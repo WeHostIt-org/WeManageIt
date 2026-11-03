@@ -24,7 +24,11 @@ import {
   Status,
   type Tone,
 } from "../../components/workspace";
+import { useLive } from "../../lib/live";
 import { ParameterField } from "../templates/Browse";
+import { ValkeyCore } from "./ValkeyCore";
+import { OpenBaoPanel } from "./OpenBao";
+import { StepCAPanel } from "./StepCA";
 import type { Parameter } from "../templates/types";
 
 export type AddonStatus =
@@ -272,6 +276,14 @@ export function AddonDetail({
     const t = window.setTimeout(() => void onChanged(), 3000);
     return () => window.clearTimeout(t);
   }, [a, settling, onChanged]);
+  // Installs, uninstalls and their executions made elsewhere show here.
+  useLive(
+    [
+      "api:/addons*",
+      ...a.installations.flatMap((i) => (i.jobId ? [`job:${i.jobId}`] : [])),
+    ],
+    onChanged,
+  );
   return (
     <div className="plugin-page addon-page">
       <ResourceHeader
@@ -285,8 +297,7 @@ export function AddonDetail({
         kind="Core add-on"
         meta={
           <>
-            v{a.version} · {a.license} ·{" "}
-            <AddonState status={a.status} />
+            v{a.version} · {a.license} · <AddonState status={a.status} />
           </>
         }
         actions={
@@ -361,6 +372,7 @@ export function AddonDetail({
               </p>
             )}
           </Panel>
+          {a.id === "step-ca" && <StepCAPanel />}
           <Panel title="Installations" flush={a.installations.length > 0}>
             {a.installations.length === 0 ? (
               <Empty
@@ -404,6 +416,13 @@ export function AddonDetail({
               </ul>
             )}
           </Panel>
+          {a.id === "valkey" && a.installations.length > 0 && (
+            <ValkeyCore installations={a.installations} />
+          )}
+          {a.id === "openbao" &&
+            a.installations
+              .filter((i) => i.status !== "pending")
+              .map((i) => <OpenBaoPanel key={i.id} installation={i} />)}
           {a.connect.length > 0 && (
             <Panel title="Connect It">
               <ol className="addon-connect">
@@ -663,6 +682,14 @@ function UninstallAddon({
         installing again with the same Stack name picks up the data. Core
         features pointed at it stop working until you point them elsewhere.
       </p>
+      {a.id === "openbao" && (
+        <p>
+          Its Secret Backend is removed, so bao:// references fail until you
+          install it again. Core keeps the unseal keys for this Stack name, and
+          the data stays in its volume: installing again with the same name
+          brings the secrets back.
+        </p>
+      )}
       <div className="form-actions">
         <button type="button" onClick={onClose}>
           Cancel

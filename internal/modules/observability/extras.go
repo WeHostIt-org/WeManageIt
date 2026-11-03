@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -260,6 +261,12 @@ func (m *Module) saveReport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "recipients: 1–20 Alerter IDs")
 		return
 	}
+	for _, id := range in.Recipients {
+		if _, err := uuid.Parse(id); err != nil {
+			platform.Error(w, 400, "recipients: 1–20 Alerter IDs")
+			return
+		}
+	}
 	if m.Dashboard != nil {
 		if _, _, err := m.Dashboard(r.Context(), in.DashboardID, user(r).ID); err != nil {
 			platform.Error(w, 404, "Dashboard not found")
@@ -390,7 +397,7 @@ func (m *Module) runReport(ctx context.Context, rep reportRow) (string, error) {
 	rng, _ := promql.ParseDuration(rep.rng)
 	to := time.Now()
 	from := to.Add(-rng)
-	panels, err := m.panelsOf(dash)
+	panels, titles, err := panelsAndTitles(dash)
 	if err != nil {
 		return "", err
 	}
@@ -406,43 +413,83 @@ func (m *Module) runReport(ctx context.Context, rep reportRow) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var csvLinks []string
-	for _, p := range rep.panels {
-		if _, ok := results[p]; ok {
-			csvLinks = append(csvLinks, "#observe/snapshot/"+key+"?csv="+url.QueryEscape(p))
-		}
-	}
 	var rec []string
 	_ = json.Unmarshal(rep.recipients, &rec)
 	link := "#observe/snapshot/" + key
 	details := map[string]string{"report": rep.name, "dashboard": title, "snapshot": link, "range": rep.rng, "recipients": strings.Join(rec, ",")}
-	for i, l := range csvLinks {
-		details["csv."+strconv.Itoa(i+1)] = l
+	files, total := []Attachment{}, 0
+	n := 0
+	for _, p := range rep.panels {
+		frames, ok := results[p]
+		if !ok {
+			continue
+		}
+		n++
+		detail := "csv." + strconv.Itoa(n)
+		details[detail] = "#observe/snapshot/" + key + "?csv=" + url.QueryEscape(p)
+		// Email attaches the CSV; a file over the limits stays a link only.
+		data := FramesCSV(frames)
+		if len(data) <= maxReportCSV && total+len(data) <= maxReportCSVTotal {
+			total += len(data)
+			name := titles[p]
+			if name == "" {
+				name = p
+			}
+			files = append(files, Attachment{Name: csvName(rep.name, name, n), ContentType: "text/csv; charset=utf-8", Data: data, Detail: detail})
+		}
 	}
 	err = m.Notify(ctx, Event{Key: "obs:report:" + rep.id, Type: "observability_report", Level: "info",
-		Message: fmt.Sprintf("Report %s: %s, last %s", rep.name, title, rep.rng), Details: details})
+		Message: fmt.Sprintf("Report %s: %s, last %s", rep.name, title, rep.rng), Details: details, Attachments: files, Route: rec})
 	return link, err
 }
 
-// panelsOf extracts each observability panel's targets from a dashboard.
-func (m *Module) panelsOf(dash json.RawMessage) (map[string][]json.RawMessage, error) {
+// Report CSV attachment limits (the alerts module refuses more).
+const (
+	maxReportCSV      = 5 << 20
+	maxReportCSVTotal = 15 << 20
+)
+
+var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// csvName is a report CSV's file name: the report and panel, safe for a
+// MIME header.
+func csvName(report, panel string, n int) string {
+	name := strings.Trim(unsafeFileChars.ReplaceAllString(report+"-"+panel, "-"), "-._")
+	if len(name) > 100 {
+		name = name[:100]
+	}
+	if name == "" {
+		name = "panel-" + strconv.Itoa(n)
+	}
+	return name + ".csv"
+}
+
+// panelsAndTitles extracts each observability panel's targets and title
+// (for CSV file names) from a dashboard.
+func panelsAndTitles(dash json.RawMessage) (map[string][]json.RawMessage, map[string]string, error) {
 	var d struct {
 		Widgets []struct {
 			ID     string `json:"id"`
 			Type   string `json:"type"`
+			Title  string `json:"title"`
 			Config struct {
+				Title      string            `json:"title"`
 				Datasource json.RawMessage   `json:"datasource"`
 				Targets    []json.RawMessage `json:"targets"`
 			} `json:"config"`
 		} `json:"widgets"`
 	}
 	if err := json.Unmarshal(dash, &d); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string][]json.RawMessage{}
+	out, titles := map[string][]json.RawMessage{}, map[string]string{}
 	for _, wd := range d.Widgets {
 		if !strings.HasPrefix(wd.Type, "obs.") || len(wd.Config.Targets) == 0 {
 			continue
+		}
+		titles[wd.ID] = wd.Title
+		if titles[wd.ID] == "" {
+			titles[wd.ID] = wd.Config.Title
 		}
 		var ts []json.RawMessage
 		for _, t := range wd.Config.Targets {
@@ -460,7 +507,7 @@ func (m *Module) panelsOf(dash json.RawMessage) (map[string][]json.RawMessage, e
 		}
 		out[wd.ID] = ts
 	}
-	return out, nil
+	return out, titles, nil
 }
 
 // scopeOfUser builds a stored user's scope (for reports and rules).
@@ -762,6 +809,7 @@ func (m *Module) readGrafana(ctx context.Context, id, base, token string, allowP
 	}
 	b, _ := json.Marshal(plan)
 	_, _ = m.DB.Exec(context.Background(), `UPDATE obs_migrations SET plan=$2, state='planned', updated_at=now() WHERE id=$1`, id, b)
+	m.publishNow("/observe/migrations/" + id)
 }
 
 func (m *Module) getMigration(w http.ResponseWriter, r *http.Request) {

@@ -644,7 +644,7 @@
     "Method": "PUT",
     "Path": "/api/environments/{id}/security",
     "Title": "Set security restrictions",
-    "Note": "Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.",
+    "Note": "Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands; denyHostShells refuses only the agent's own Server shells (so Teleport terminals stay allowed) and denyTeleport refuses Server terminals through Teleport. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.",
     "Access": "admin",
     "Input": "EnvironmentSecurity",
     "Output": "EnvironmentSecurity",
@@ -788,7 +788,7 @@
     "Method": "POST",
     "Path": "/api/environments/{id}/containers/{container}/{action}",
     "Title": "Run a container lifecycle action",
-    "Note": "start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.",
+    "Note": "start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires the administrator role and container removal on in Settings (403), and removes only standalone containers: Stack, Compose, Swarm, Kubernetes and Komodo or Coolify containers are refused (409) with the reason. A running container needs force=true, which sends its stop signal, waits up to its stop timeout (at most 180 s) and then kills it; volumes=true also removes its anonymous volumes. Named volumes are always kept. Audited with force and volumes.",
     "Access": "operator",
     "Input": "",
     "Output": "OK",
@@ -796,6 +796,21 @@
       "id",
       "container",
       "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewContainerRemoval",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/containers/{container}/removal",
+    "Title": "Preview a container removal",
+    "Note": "Name, image, Server, state and stop timeout, whether removal is on in Settings (allowed), what manages the container when it is not standalone (managedBy, with the reason), and its volumes, anonymous or named.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ContainerRemoval",
+    "Params": [
+      "id",
+      "container"
     ],
     "Status": 200
   },
@@ -4276,7 +4291,7 @@
     "Method": "POST",
     "Path": "/api/proxmox/{id}/discover",
     "Title": "Discover a Proxmox cluster",
-    "Note": "Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.",
+    "Note": "Polls the cluster now instead of waiting for the background poll: nodes, virtual machines, LXC containers and storage, every guest's configuration (storage volumes and each storage's guests), health and the token's capabilities, and keeps them. 502 with why when the cluster cannot be read.",
     "Access": "admin",
     "Input": "",
     "Output": "ProxmoxInventory",
@@ -4298,6 +4313,141 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSHealth",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/status",
+    "Title": "Read a Proxmox cluster's health",
+    "Note": "The last background poll (every 30 seconds): quorum, version, each node's health, HA resources and what the token may do (capabilities, from /access/permissions), why polling fails and how many times in a row, the WeManageIt Servers the inventory matched guests with (servers, by guest ID), and the guests an operation is queued or running on (busy).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOverview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxGuestOperations",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/operations",
+    "Title": "List Proxmox guest operations",
+    "Note": "The 50 latest power changes, migrations and snapshot changes, newest first; vmid filters to one guest.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOperation[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxGuest",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}",
+    "Title": "Read a Proxmox guest",
+    "Note": "The discovered guest and what Proxmox says now: status, lock, HA state, IP addresses (QEMU guest agent or container interfaces), snapshots and the one it runs from (current), its WeManageIt Server and its 10 latest operations. errors lists what could not be read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxGuest",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxGuestSPowerState",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/power",
+    "Title": "Change a Proxmox guest's power state",
+    "Note": "action start, shutdown, reboot, stop, reset (virtual machines), suspend or resume. stop and reset need confirm, the guest's name. Templates are refused; 409 while another execution works on the guest.",
+    "Access": "admin",
+    "Input": "ProxmoxPowerInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "checkWhereProxmoxGuestCanMove",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/migrate",
+    "Title": "Check where a Proxmox guest can move",
+    "Note": "Each other node, whether Proxmox allows the move and why not, the guest's local disks and resources, whether it runs and whether HA manages it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxMigrateCheck",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "migrateProxmoxGuest",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/migrate",
+    "Title": "Migrate a Proxmox guest",
+    "Note": "Moves the guest to target, an online node: a running virtual machine live, with its local disks; a running container by restarting it.",
+    "Access": "admin",
+    "Input": "ProxmoxMigrateInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "takeProxmoxSnapshot",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/snapshots",
+    "Title": "Take a Proxmox snapshot",
+    "Note": "name: 2–40 letters, digits, - or _, starting with a letter. ram keeps a running virtual machine's memory.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "rollProxmoxGuestBackToSnapshot",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback",
+    "Title": "Roll a Proxmox guest back to a snapshot",
+    "Note": "confirm is the guest's name; start starts it afterwards. Everything written since the snapshot is lost.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotChange",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid",
+      "snapshot"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "deleteProxmoxSnapshot",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}",
+    "Title": "Delete a Proxmox snapshot",
+    "Note": "confirm is the guest's name.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotChange",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid",
+      "snapshot"
+    ],
+    "Status": 202
   },
   {
     "Name": "listProxmoxBackups",
@@ -4461,6 +4611,402 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFail2ban",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fail2ban",
+    "Title": "Read a Server's Fail2ban",
+    "Note": "Jails, banned addresses (at most 10,000; more is set beyond), bans per hour over 7 days and the latest Ban and Unban requests, as last read through the agent (every 5 minutes while host management is on). state is unknown before the first read, then ok, not_installed, not_running, unavailable or error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listServerSFail2banHistory",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fail2ban/events",
+    "Title": "List a Server's Fail2ban history",
+    "Note": "Newest first: bans and expiries Fail2ban made, and bans and unbans made from WeManageIt (source wemanageit, with who). limit (default 200, at most 1,000), before (an event id) pages; q filters to one address or jail. Kept 30 days by default.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFail2banNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fail2ban/refresh",
+    "Title": "Read a Server's Fail2ban now",
+    "Note": "Runs read-only fail2ban-client commands through the agent and keeps the result. Needs host management on and the agent's -host-root, or Fail2ban in a container.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressWithFail2ban",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fail2ban/ban",
+    "Title": "Ban an address with Fail2ban",
+    "Note": "Bans one IPv4 or IPv6 address in jail, as a request that runs in the background and records each step (see Fail2ban requests). Addresses on the Never Ban list, WeManageIt's own and the caller's are refused. Waits for an approval when the Fail2ban approval policy asks (state approval). Audited.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressWithFail2ban",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fail2ban/unban",
+    "Title": "Unban an address with Fail2ban",
+    "Note": "Lifts the address's ban in jail, or in every jail of the Server without one, as a request that runs in the background. Waits for an approval when the policy asks. Audited.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readFleetSFail2ban",
+    "Method": "GET",
+    "Path": "/api/fail2ban",
+    "Title": "Read the fleet's Fail2ban",
+    "Note": "Servers whose Fail2ban was read (only those the caller may read), with banned addresses, bans in 24 hours, the busiest jail's bans in 15 minutes and whether that is a spike, and bans per hour over 7 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banFleet",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAddressesFail2banBansAcrossFleet",
+    "Method": "GET",
+    "Path": "/api/fail2ban/addresses",
+    "Title": "List addresses Fail2ban bans across the fleet",
+    "Note": "Each address with the Servers and jails banning it, most widely banned first, at most 1,000. q narrows to an address or range.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banAddress[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFail2banBanAndUnbanRequests",
+    "Method": "GET",
+    "Path": "/api/fail2ban/requests",
+    "Title": "List Fail2ban Ban and Unban requests",
+    "Note": "Newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Fail2banRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressOnSeveralServers",
+    "Method": "POST",
+    "Path": "/api/fail2ban/ban",
+    "Title": "Ban an address on several Servers",
+    "Note": "Ban Everywhere: bans the address in jail on each of servers that has it and the caller may run things on. Several Servers need a recent sign-in unless the settings turn that off. Same protection, approvals and audit as on one Server.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressOnSeveralServers",
+    "Method": "POST",
+    "Path": "/api/fail2ban/unban",
+    "Title": "Unban an address on several Servers",
+    "Note": "Unban Everywhere: lifts the address's bans on servers, or on every Server banning it without servers, optionally in one jail.",
+    "Access": "operator",
+    "Input": "Fail2banActionInput",
+    "Output": "Fail2banRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "readFail2banSettings",
+    "Method": "GET",
+    "Path": "/api/fail2ban/settings",
+    "Title": "Read the Fail2ban settings",
+    "Note": "History and count retention, ban spike thresholds, the Never Ban list and the approval policy.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Fail2banSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFail2banSettings",
+    "Method": "PUT",
+    "Path": "/api/fail2ban/settings",
+    "Title": "Save the Fail2ban settings",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "Fail2banSettings",
+    "Output": "Fail2banSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostOverview",
+    "Method": "GET",
+    "Path": "/api/costs/summary",
+    "Title": "Read the Cost overview",
+    "Note": "A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostSummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostsByDimension",
+    "Method": "GET",
+    "Path": "/api/costs/breakdown",
+    "Title": "Read costs by a dimension",
+    "Note": "Rows by server, stack, provider, source, service, tag, environment or unattached (by), with forecast, last month, change and six months of trend. A cost on a Server with several tags counts under each tag. Unattached needs Manage Costs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostBreakdown",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostTrend",
+    "Method": "GET",
+    "Path": "/api/costs/trend",
+    "Title": "Read the cost trend",
+    "Note": "The last months' spend (months, default 13, at most 25), each split by by (default provider).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostTrendMonth[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSCosts",
+    "Method": "GET",
+    "Path": "/api/costs/servers/{id}",
+    "Title": "Read a Server's costs",
+    "Note": "A Server's Cost tab: its provider lines and manual costs, its split over Stacks with the basis and days estimated for want of usage data, 13 months of trend and the budgets that cover it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readStackSCosts",
+    "Method": "GET",
+    "Path": "/api/costs/stacks/{id}",
+    "Title": "Read a Stack's costs",
+    "Note": "A saved Stack's part of its Server's cost, split over its containers, with trend and budgets.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostStack",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatCostsAndBudgetsCanName",
+    "Method": "GET",
+    "Path": "/api/costs/options",
+    "Title": "List what costs and budgets can name",
+    "Note": "Servers, Stacks and (Manage Costs) tags, environments, providers, sources and Proxmox nodes, and the currencies with rates.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostOptions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportCostLines",
+    "Method": "GET",
+    "Path": "/api/costs/lines",
+    "Title": "Export cost lines",
+    "Note": "Every stored line of a month as plugins sent it, with its attribution; format=csv downloads it as CSV. Needs Manage Costs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostLine[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCostBudgets",
+    "Method": "GET",
+    "Path": "/api/costs/budgets",
+    "Title": "List cost budgets",
+    "Note": "Budgets with this month's spend, forecast, percentages, level and the last six months. People without Manage Costs see budgets on Servers and Stacks they can read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostBudgetList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCostBudget",
+    "Method": "POST",
+    "Path": "/api/costs/budgets",
+    "Title": "Add a cost budget",
+    "Note": "A monthly amount over all, a provider, source, Server, Stack (\u003cserver\u003e/\u003cname\u003e), tag or environment, with Warn At and Alert At percentages and whether a forecast past Alert At warns. Raises Cost budget alerts. Audited.",
+    "Access": "admin",
+    "Input": "CostBudget",
+    "Output": "CostBudget",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeCostBudget",
+    "Method": "PUT",
+    "Path": "/api/costs/budgets/{id}",
+    "Title": "Change a cost budget",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "CostBudget",
+    "Output": "CostBudget",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCostBudget",
+    "Method": "POST",
+    "Path": "/api/costs/budgets/{id}/archive",
+    "Title": "Archive a cost budget",
+    "Note": "Stops its alerts and keeps its history. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listManualCosts",
+    "Method": "GET",
+    "Path": "/api/costs/manual",
+    "Title": "List manual costs",
+    "Note": "Licences, colocation, a fixed price per Server or Stack, costs split over a tag's Servers or a Proxmox node's Guests. Needs Manage Costs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostManual[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addManualCost",
+    "Method": "POST",
+    "Path": "/api/costs/manual",
+    "Title": "Add a manual cost",
+    "Note": "Monthly, yearly (a twelfth a month) or once, from a month and optionally until one. Audited.",
+    "Access": "admin",
+    "Input": "CostManual",
+    "Output": "CostManual",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeManualCost",
+    "Method": "PUT",
+    "Path": "/api/costs/manual/{id}",
+    "Title": "Change a manual cost",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "CostManual",
+    "Output": "CostManual",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endManualCost",
+    "Method": "POST",
+    "Path": "/api/costs/manual/{id}/end",
+    "Title": "End a manual cost",
+    "Note": "Ends it after a month (ends, default this month); it stays in the months it ran and is never deleted. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "assignUnattachedCostToServer",
+    "Method": "POST",
+    "Path": "/api/costs/assignments",
+    "Title": "Assign an unattached cost to a Server",
+    "Note": "Ties every cost of a resource the inventory could not match (ref as the unattached cost shows it) to a Server. Audited.",
+    "Access": "admin",
+    "Input": "CostAssignInput",
+    "Output": "CostAssignInput",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostSourceNow",
+    "Method": "POST",
+    "Path": "/api/costs/sources/{id}/refresh",
+    "Title": "Read a cost source now",
+    "Note": "Reads a plugin connection's cost lines for the current and previous month (and open months) now. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCostSettings",
+    "Method": "GET",
+    "Path": "/api/costs/settings",
+    "Title": "Read the Cost settings",
+    "Note": "Reporting currency, allocation basis and per-Server overrides, idle capacity, the environment tag, ECB rates and overrides, tax and whether budget alerts carry amounts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveCostSettings",
+    "Method": "PUT",
+    "Path": "/api/costs/settings",
+    "Title": "Save the Cost settings",
+    "Note": "Needs a recent sign-in. Current version required (0 the first time). Audited.",
+    "Access": "admin",
+    "Input": "CostSettings",
+    "Output": "CostSettings",
+    "Params": [],
     "Status": 200
   },
   {
@@ -4884,7 +5430,7 @@
     "Method": "POST",
     "Path": "/api/stacks/{id}/{action}",
     "Title": "Queue a Compose action",
-    "Note": "Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.",
+    "Note": "Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy pulls only images missing on the Server unless pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).",
     "Access": "admin",
     "Input": "StackRun",
     "Output": "Job",
@@ -4893,6 +5439,20 @@
       "action"
     ],
     "Status": 202
+  },
+  {
+    "Name": "readStackSLatestPullImagesResult",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/pull",
+    "Title": "Read a Stack's latest Pull Images result",
+    "Note": "The newest Pull Images result, or the one of job=\u003cexecution\u003e; null before the first pull. For each service: the image its containers run, the image its reference named before and after the pull (ID and registry digest), state (updated, current, built, pinned, missing or unknown) and recreate when its containers run another image than the one the reference now names. The last ten pulls of each Stack are kept.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackPull",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "setGitStackSWebhookSecret",
@@ -4941,6 +5501,48 @@
     "Access": "admin",
     "Input": "",
     "Output": "StackGitInfo",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGitStackSDrift",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/drift",
+    "Title": "Read a Git Stack's drift",
+    "Note": "The last drift check (commits compared, the directory read on the Server, how far behind the branch the Stack is) and its open drift: behind, commit, files, env and unchecked items from the git-stack detector, images and services from the stack detector. Items within the grace period are pending (no finding yet). Env values are never included: env items name keys only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StackDriftSummary",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkStackForDriftNow",
+    "Method": "POST",
+    "Path": "/api/stacks/{id}/drift/check",
+    "Title": "Check a Stack for drift now",
+    "Note": "Execution compliance.drift for the Stack (stack and git-stack detectors). The Server is read through its agent, read-only: tracked files as Git blob hashes, env values as HMACs.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "diffDriftedFile",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/drift/file",
+    "Title": "Diff a drifted file",
+    "Note": "path (a file the repository tracks, or one of the Stack's env files) as in Git (against=deployed, the default, or head) and as on the Server, read on demand through the agent and audited. Env files are masked on both sides.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackDriftFile",
     "Params": [
       "id"
     ],
@@ -5125,10 +5727,24 @@
     "Method": "DELETE",
     "Path": "/api/git/accounts/{id}",
     "Title": "Delete a Git account",
-    "Note": "Referenced accounts cannot be deleted.",
+    "Note": "Referenced accounts cannot be deleted: 409 lists the repositories using it in usages.",
     "Access": "admin",
     "Input": "",
     "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatUsesGitAccount",
+    "Method": "GET",
+    "Path": "/api/git/accounts/{id}/usages",
+    "Title": "List what uses a Git account",
+    "Note": "The repositories that keep it from being deleted; items the caller may not view are counted in hidden.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "GitUsages",
     "Params": [
       "id"
     ],
@@ -5337,10 +5953,24 @@
     "Method": "DELETE",
     "Path": "/api/git/repositories/{id}",
     "Title": "Delete a Git repository",
-    "Note": "",
+    "Note": "Refused with 409 while anything uses it; the body lists them in usages.",
     "Access": "admin",
     "Input": "",
     "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatUsesGitRepository",
+    "Method": "GET",
+    "Path": "/api/git/repositories/{id}/usages",
+    "Title": "List what uses a Git repository",
+    "Note": "Stacks, Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites that keep it from being deleted; items the caller may not view are counted in hidden.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "GitUsages",
     "Params": [
       "id"
     ],
@@ -7007,6 +7637,182 @@
     "Status": 200
   },
   {
+    "Name": "listCollectors",
+    "Method": "GET",
+    "Path": "/api/observe/collectors",
+    "Title": "List collectors",
+    "Note": "Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveCollectors",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCollectorSConfiguration",
+    "Method": "GET",
+    "Path": "/api/observe/collectors/{id}/config",
+    "Title": "Read a collector's configuration",
+    "Note": "The Alloy configuration Core rendered for an installed collector, with its SHA-256. It holds no secrets: the token and Core's authority come from the environment.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveCollectorConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "renderCollectorConfiguration",
+    "Method": "POST",
+    "Path": "/api/observe/collectors/render",
+    "Title": "Render collector configuration",
+    "Note": "Configuration for a collector you run yourself: Grafana Alloy (alloy) or the OpenTelemetry Collector (otelcol), sending the chosen signals, and optionally syslog, to Core with the token in WMI_INGEST_TOKEN.",
+    "Access": "admin",
+    "Input": "ObserveCollectorRender",
+    "Output": "ObserveCollectorConfig",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readProfilingStatus",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/status",
+    "Title": "Read profiling status",
+    "Note": "The Pyroscope add-on in use as the profile store, the Alloy Gateways (administrators; profiles false means reinstall it to collect Core's own profiles) and the Alloy Profilers on Servers the caller reaches.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveProfilesStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileTypes",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/types",
+    "Title": "List profile types",
+    "Note": "Profile types seen from= to= (now-1h to now by default; at most 7 days), CPU first. 404 while no Pyroscope add-on is in use.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveProfileType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileLabelNames",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/labels",
+    "Title": "List profile label names",
+    "Note": "Label names of the profiles the caller may read, narrowed by selector= (a label selector such as {service_name=\"api\"}).",
+    "Access": "user",
+    "Input": "",
+    "Output": "Names",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileLabelValues",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/labels/{name}/values",
+    "Title": "List profile label values",
+    "Note": "Values of one label, narrowed by selector=.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Names",
+    "Params": [
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFlameGraph",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/flamegraph",
+    "Title": "Read a flame graph",
+    "Note": "Merges the profiles of one type over a range (at most 7 days) into a flame graph: nodes in depth-first order with their level, total and self. spans (16 hexadecimal characters each, at most 100) narrows to those spans. Core adds the caller's Server scope; profiles that name no Server are for administrators.",
+    "Access": "user",
+    "Input": "ObserveProfileQuery",
+    "Output": "ObserveFlameGraph",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "compareTwoRangesOfProfiles",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/diff",
+    "Title": "Compare two ranges of profiles",
+    "Note": "One profile type, a baseline and a comparison (selector, from, to each): total and self are the baseline, totalRight and selfRight the comparison.",
+    "Access": "user",
+    "Input": "ObserveProfileDiffInput",
+    "Output": "ObserveFlameGraph",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readProfileTotalsOverTime",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/series",
+    "Title": "Read profile totals over time",
+    "Note": "The profile type's total per step (about 300 points), per label set when groupBy (up to 5 labels) is given.",
+    "Access": "user",
+    "Input": "ObserveProfileQuery",
+    "Output": "ObserveProfileSeries",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileTargets",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/targets",
+    "Title": "List Profile Targets",
+    "Note": "Go pprof endpoints the Alloy Gateway scrapes.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveProfileTarget[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProfileTarget",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/targets",
+    "Title": "Add a Profile Target",
+    "Note": "service (service_name), url (http or https, host and port, optional path prefix before /debug/pprof), environmentId (the Server its profiles are labelled with; empty keeps them for administrators) and enabled. The Gateway picks it up within 30 seconds. Audited.",
+    "Access": "admin",
+    "Input": "ObserveProfileTargetInput",
+    "Output": "ObserveProfileTarget",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateProfileTarget",
+    "Method": "PUT",
+    "Path": "/api/observe/profiles/targets/{id}",
+    "Title": "Update a Profile Target",
+    "Note": "Current version required (409 otherwise). Audited.",
+    "Access": "admin",
+    "Input": "ObserveProfileTargetInput",
+    "Output": "ObserveProfileTarget",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProfileTarget",
+    "Method": "DELETE",
+    "Path": "/api/observe/profiles/targets/{id}",
+    "Title": "Remove a Profile Target",
+    "Note": "Stops scraping it; profiles already kept stay until the store's retention removes them. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listAgentLogCollection",
     "Method": "GET",
     "Path": "/api/observe/agent-logs",
@@ -7311,6 +8117,30 @@
     "Method": "POST",
     "Path": "/api/prom/api/v1/query_range",
     "Title": "Prometheus-compatible range query (form)",
+    "Note": "As the GET form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleExemplarQuery",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/query_exemplars",
+    "Title": "Prometheus-compatible exemplar query",
+    "Note": "query, start and end as Prometheus takes them: the exemplars of the query's series selectors, within the caller's environments.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleExemplarQueryForm",
+    "Method": "POST",
+    "Path": "/api/prom/api/v1/query_exemplars",
+    "Title": "Prometheus-compatible exemplar query (form)",
     "Note": "As the GET form.",
     "Access": "user",
     "Input": "",
@@ -9637,6 +10467,108 @@
     "Status": 200
   },
   {
+    "Name": "getDefaultOpenBaoBackend",
+    "Method": "GET",
+    "Path": "/api/secret-references/backend",
+    "Title": "Get the default OpenBao backend",
+    "Note": "Which backend bao://\u003cmount\u003e/\u003cpath\u003e#\u003ckey\u003e references read: the backend marked as default, else the OpenBao add-on's, else the only OpenBao or Vault backend. available is false, with a message, when there is none or the workspace (workspaceId, required unless an administrator acting as themselves asks) may not use it; prefix is the workspace's path prefix. Never credentials.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReferenceBackend",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "browseOpenBaoSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-references/browse",
+    "Title": "Browse OpenBao secrets",
+    "Note": "Names under path (\u003cmount\u003e[/\u003cpath\u003e], default secret, or the workspace's prefix): folders and secrets, never values. Administrators acting as themselves browse everything; workspace admins and developers (workspaceId) browse what the default backend serves their workspace, within its prefix.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReferenceFolder",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecretSKeys",
+    "Method": "GET",
+    "Path": "/api/secret-references/keys",
+    "Title": "List a secret's keys",
+    "Note": "The key names of the secret at path (\u003cmount\u003e/\u003cpath\u003e), with its version and when it was written. Core reads the secret and answers with names only. Same access as browse.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReferenceKeys",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testBaoReference",
+    "Method": "POST",
+    "Path": "/api/secret-references/test",
+    "Title": "Test a bao:// reference",
+    "Note": "Resolves the reference as a run of workspaceId would (workspace list and path prefix included) and says whether that worked, with the secret's version and when it was written: never the value or its length. Audited as secret.reference.test.",
+    "Access": "user",
+    "Input": "SecretReferenceTest",
+    "Output": "SecretReferenceTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createOpenBaoSecret",
+    "Method": "POST",
+    "Path": "/api/secret-references",
+    "Title": "Create an OpenBao secret",
+    "Note": "Writes a new KV version 2 secret at path (\u003cmount\u003e/\u003cpath\u003e) in the default backend with data's keys (1–32, values up to 64 KiB) and returns its reference (key value when given, else the first key). Never overwrites: 409 when a secret exists there. Values never reach WeManageIt's storage or audit trail. Same access as browse.",
+    "Access": "user",
+    "Input": "SecretReferenceCreate",
+    "Output": "SecretReferenceCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "getOpenBaoInstallationSState",
+    "Method": "GET",
+    "Path": "/api/addons/openbao/installations/{installation}/status",
+    "Title": "Get an OpenBao installation's state",
+    "Note": "Reads seal status from the installation (5 seconds at most): state is unreachable, uninitialized, sealed or unsealed. coreHoldsKeys is set once Core initialised it; backend is the managed secret backend; snapshot is the container source a backup policy uses for raft snapshots.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenBaoStatus",
+    "Params": [
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "initialiseOpenBaoInstallation",
+    "Method": "POST",
+    "Path": "/api/addons/openbao/installations/{installation}/init",
+    "Title": "Initialise an OpenBao installation",
+    "Note": "Once: creates 5 unseal key shares (threshold 3), keeps them sealed with Core's master key and unseals, enables KV version 2 at secret/, AppRole and a stdout audit device, creates Core's AppRole (policy wmi-core) and the snapshot token (policy wmi-snapshot), registers the managed secret backend (default unless another is), then revokes the root token. recoveryKit, the 5 shares, is shown only in this answer; warning is set when a step after initialisation failed. 400 when it is already initialised or unreachable; 409 while another Initialise runs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenBaoInit",
+    "Params": [
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "unsealOpenBao",
+    "Method": "POST",
+    "Path": "/api/addons/openbao/installations/{installation}/unseal",
+    "Title": "Unseal OpenBao",
+    "Note": "Without a share, Unseal Now: Core unseals it with the keys it holds. With one, for when those cannot: sends the share to OpenBao, never stores it, and answers with the new state and progress.",
+    "Access": "admin",
+    "Input": "OpenBaoShare",
+    "Output": "OpenBaoStatus",
+    "Params": [
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWorkspaceKeySStatus",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/encryption-key",
@@ -10323,12 +11255,205 @@
     "Method": "POST",
     "Path": "/api/terminals",
     "Title": "Open a terminal",
-    "Note": "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.",
+    "Note": "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment.",
     "Access": "admin",
     "Input": "TerminalInput",
     "Output": "TerminalSession",
     "Params": [],
     "Status": 201
+  },
+  {
+    "Name": "listTeleportConnections",
+    "Method": "GET",
+    "Path": "/api/teleport/connections",
+    "Title": "List Teleport connections",
+    "Note": "Connected Teleport clusters, disconnected ones included, with state (connected, unreachable, identity-expiring, checking or disconnected), the cluster and version, the identity's user and expiry, checks (per Use For switch, empty when the identity's role allows it), node counts, answers not yet applied in Teleport and the newest audit event read. Never the identity file.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectTeleportCluster",
+    "Method": "POST",
+    "Path": "/api/teleport/connections",
+    "Title": "Connect a Teleport cluster",
+    "Note": "proxyAddress is the web proxy (host:port). identityMode tbot reads identityPath (tbot's identity output, read again as tbot renews it); file stores the uploaded identity (sealed, never shown again). Core connects first: a Use For switch is refused (409) while Core cannot reach the cluster or the identity's role does not allow it. Needs a recent sign-in (step-up). Audited (teleport.connection.create, without the identity).",
+    "Access": "admin",
+    "Input": "TeleportConnectionInput",
+    "Output": "TeleportConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readTeleportConnection",
+    "Method": "GET",
+    "Path": "/api/teleport/connections/{id}",
+    "Title": "Read a Teleport connection",
+    "Note": "As in the list.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeTeleportConnection",
+    "Method": "PUT",
+    "Path": "/api/teleport/connections/{id}",
+    "Title": "Change a Teleport connection",
+    "Note": "As creating; an empty identity keeps the stored one. Needs a recent sign-in (step-up). Audited (teleport.connection.update).",
+    "Access": "admin",
+    "Input": "TeleportConnectionInput",
+    "Output": "TeleportConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectOrReconnectTeleportConnection",
+    "Method": "POST",
+    "Path": "/api/teleport/connections/{id}/{action}",
+    "Title": "Disconnect or reconnect a Teleport connection",
+    "Note": "action disconnect stops all syncing and Teleport Terminals through it; its nodes, mappings, sessions and history are kept. reconnect starts again. Needs a recent sign-in (step-up). Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportConnection",
+    "Params": [
+      "id",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTeleportClusterSNodes",
+    "Method": "GET",
+    "Path": "/api/teleport/connections/{id}/nodes",
+    "Title": "List a Teleport cluster's nodes",
+    "Note": "Each node with the Server it is matched to and how: label (wemanageit/server = the Server's ID or name), hostname, address, manual, ambiguous (candidates Servers fit) or none. goneAt is set for nodes no longer listed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportNode[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mapTeleportNodeToServer",
+    "Method": "PUT",
+    "Path": "/api/teleport/connections/{id}/nodes/{node}",
+    "Title": "Map a Teleport node to a Server",
+    "Note": "A manual mapping, kept over automatic matching; an empty serverId keeps the node matched to no Server. Audited (teleport.node.map).",
+    "Access": "admin",
+    "Input": "TeleportNodeMapping",
+    "Output": "TeleportNode",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "matchTeleportNodeAutomaticallyAgain",
+    "Method": "DELETE",
+    "Path": "/api/teleport/connections/{id}/nodes/{node}",
+    "Title": "Match a Teleport node automatically again",
+    "Note": "Drops the manual mapping; the next sync matches the node again. Audited (teleport.node.unmap).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listApprovalRulesForTeleportAccessRequests",
+    "Method": "GET",
+    "Path": "/api/teleport/connections/{id}/rules",
+    "Title": "List approval rules for Teleport access requests",
+    "Note": "In order: the first rule whose match (a glob over the requested roles and resources, such as prod-* or node/db-*) fits names the groups that approve.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportRule[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceApprovalRulesForTeleportAccessRequests",
+    "Method": "PUT",
+    "Path": "/api/teleport/connections/{id}/rules",
+    "Title": "Replace approval rules for Teleport access requests",
+    "Note": "Groups must exist in the connection's approval workspace. Requests no rule fits are approved by the connection's default approvers, or administrators. Needs a recent sign-in (step-up). Audited (teleport.rules.update).",
+    "Access": "admin",
+    "Input": "TeleportRules",
+    "Output": "TeleportRule[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTeleportSetupSnippets",
+    "Method": "GET",
+    "Path": "/api/teleport/setup",
+    "Title": "Read the Teleport setup snippets",
+    "Note": "The wemanageit role, the bot command, a tbot configuration and how to run tbot next to Core (Compose, systemd, Helm). proxy fills in the proxy address.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportSetup",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTeleportAccessRequestSApprovalStatus",
+    "Method": "GET",
+    "Path": "/api/teleport/approvals/{id}",
+    "Title": "Read a Teleport access request's Approval status",
+    "Note": "For an Approval of kind teleport you can see: the request's state in Teleport, and whether the answer given in WeManageIt is applied (applyState pending while Teleport cannot be reached, then applied, failed or conflict), with a link to the request in Teleport.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TeleportApprovalStatus",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSTeleportAccess",
+    "Method": "GET",
+    "Path": "/api/servers/{id}/teleport",
+    "Title": "Read a Server's Teleport access",
+    "Note": "The Teleport nodes matched to the Server, its 20 latest Teleport sessions with links to their recordings in Teleport, and the connections a Teleport Terminal can open through.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportServerAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listLoginsTeleportAllowsYouOnServer",
+    "Method": "GET",
+    "Path": "/api/servers/{id}/teleport/logins",
+    "Title": "List the logins Teleport allows you on a Server",
+    "Note": "Core asks Teleport for a 5-minute certificate for you (as user, the default, by impersonation) or for its own identity (as wemanageit, limited to the connection's service logins) and lists the logins in it. 409 with the reason when Teleport is unreachable, you have no Teleport user, or Teleport refuses.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TeleportLogins",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "readTerminalSettings",
@@ -11005,6 +12130,30 @@
     "Status": 202
   },
   {
+    "Name": "getCoreSUseOfValkey",
+    "Method": "GET",
+    "Path": "/api/addons/valkey/core",
+    "Title": "Get Core's use of Valkey",
+    "Note": "Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ValkeyStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setCoreSUseOfValkey",
+    "Method": "PUT",
+    "Path": "/api/addons/valkey/core",
+    "Title": "Set Core's use of Valkey",
+    "Note": "Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.",
+    "Access": "admin",
+    "Input": "ValkeyInput",
+    "Output": "ValkeyStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "uninstallCoreAddOn",
     "Method": "DELETE",
     "Path": "/api/addons/{id}/installations/{installation}",
@@ -11017,6 +12166,225 @@
       "id",
       "installation"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listAgentTrustAnchors",
+    "Method": "GET",
+    "Path": "/api/agents/trust-anchors",
+    "Title": "List agent trust anchors",
+    "Note": "The authorities whose agent certificates Core accepts (built-in, and step-ca's root and intermediates once the step-ca add-on issues them), with how many Servers hold an unexpired certificate from each, how far Servers have moved to step-ca (migration), which authority issues now (built-in, step-ca, or step-ca-pending while a live Core has not loaded step-ca's anchors) and renewGraceDays.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentTrustAnchors",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "retireOrReactivateAgentTrustAnchor",
+    "Method": "POST",
+    "Path": "/api/agents/trust-anchors/{id}/{action}",
+    "Title": "Retire or reactivate an agent trust anchor",
+    "Note": "action is retire or reactivate. Retiring is refused (409, naming them) while a Server holds an unexpired certificate from the anchor, and for the last active root. After the built-in authority is retired, a renewal while step-ca is unreachable fails and alerts. Needs a recent sign-in (step-up). Audited (agent.trust.anchor.retire, agent.trust.anchor.reactivate).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "askServersToRenewTheirAgentCertificates",
+    "Method": "POST",
+    "Path": "/api/agents/renewals",
+    "Title": "Ask Servers to renew their agent certificates",
+    "Note": "Servers (by ids, all with tag, or all) renew at their next trust check, within an hour, from the authority that issues now: how Servers move to step-ca. Agents older than this release renew only in their certificate's last 7 days. servers is how many were asked.",
+    "Access": "admin",
+    "Input": "AgentRenewalInput",
+    "Output": "AgentRenewal",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setAgentRenewalGracePeriod",
+    "Method": "PUT",
+    "Path": "/api/agents/renew-grace",
+    "Title": "Set the agent renewal grace period",
+    "Note": "days (0–365, default 0 = off): a non-revoked Server whose newest certificate expired at most this many days ago may still renew with it, as when it was switched off. Needs a recent sign-in (step-up). Audited.",
+    "Access": "admin",
+    "Input": "AgentRenewGrace",
+    "Output": "AgentRenewGrace",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readStepCaAddOn",
+    "Method": "GET",
+    "Path": "/api/addons/step-ca/status",
+    "Title": "Read the step-ca add-on",
+    "Note": "state is not-installed, not-initialised, ready or unreachable (checked now, at most 5 seconds). Its authorities, Use For switches, how Core reaches it, agent migration progress, issuerReady (false while a live Core has not loaded step-ca's anchors), SSH host counts and revocations not yet reported.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StepCAStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "initialiseStepCaAddOn",
+    "Method": "POST",
+    "Path": "/api/addons/step-ca/initialise",
+    "Title": "Initialise the step-ca add-on",
+    "Note": "Reads the installation's root, intermediate and SSH authority keys from its container, writes ca.json with Core's own provisioners (wmi-agents, wmi-ssh; their keys are sealed in Core) and restarts step-ca. On the first initialisation of an installation the recovery kit (password, root fingerprint, SSH authority keys) is returned once; it is redacted in the audit trail. warning is set when step-ca did not answer within a minute. Needs a recent sign-in (step-up). Audited (addon.stepca.init).",
+    "Access": "admin",
+    "Input": "StepCAInitInput",
+    "Output": "StepCAInit",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "configureStepCaAddOn",
+    "Method": "PUT",
+    "Path": "/api/addons/step-ca/settings",
+    "Title": "Configure the step-ca add-on",
+    "Note": "useAgents first trusts step-ca's root and intermediate for agent certificates; Servers move once every live Core has loaded them, as they renew or are asked to. useSsh turns on SSH Logins. agentLifetimeDays 14–30 (default 30) rewrites ca.json and restarts step-ca. access is direct (address, default the installation's) or agent (through the Server's agent tunnel). Needs a recent sign-in (step-up). Audited (addon.stepca.configure).",
+    "Access": "admin",
+    "Input": "StepCASettings",
+    "Output": "StepCAStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "trustStepCaSNewIntermediate",
+    "Method": "POST",
+    "Path": "/api/addons/step-ca/intermediate",
+    "Title": "Trust step-ca's new intermediate",
+    "Note": "After rotating the intermediate in step-ca: reads it from the container, checks it is signed by the root Core trusts, and trusts it alongside the old one. Needs a recent sign-in (step-up). Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StepCAStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSSSHCertificates",
+    "Method": "GET",
+    "Path": "/api/servers/{id}/ssh",
+    "Title": "Read a Server's SSH certificates",
+    "Note": "state is none, pending, ready, failed or removed; enabled reports step-ca is used for SSH Logins.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SSHHost",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setUpSSHCertificatesOnServer",
+    "Method": "POST",
+    "Path": "/api/servers/{id}/ssh",
+    "Title": "Set up SSH certificates on a Server",
+    "Note": "The Server must have run install.sh --ssh-certificates (its agent runs with -tunnel). Core signs a host certificate for the Server's host key (pinned on first setup), and its agent writes it with step-ca's user authority and the logins the SSH Login rules allow there, then reloads sshd. Core renews it with a third of its 30 days left. Needs a recent sign-in (step-up). Audited (ssh.host.setup).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SSHHost",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "configureServerSSSHCertificates",
+    "Method": "PUT",
+    "Path": "/api/servers/{id}/ssh",
+    "Title": "Configure a Server's SSH certificates",
+    "Note": "requireSsh allows only SSH Login terminals on the Server (Host Shell terminals are refused and open ones close). Needs a recent sign-in (step-up). Audited.",
+    "Access": "admin",
+    "Input": "SSHHostInput",
+    "Output": "SSHHost",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSSHCertificatesFromServer",
+    "Method": "DELETE",
+    "Path": "/api/servers/{id}/ssh",
+    "Title": "Remove SSH certificates from a Server",
+    "Note": "The agent empties the user authorities and principals, so certificates log in no more; the record stays, marked removed. Needs a recent sign-in (step-up). Audited (ssh.host.remove).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SSHHost",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSSHLoginRules",
+    "Method": "GET",
+    "Path": "/api/ssh-logins",
+    "Title": "List SSH Login rules",
+    "Note": "Who (a user, a group or a role) may log in as which Unix logins, on Servers with any of serverTags (none: every Server).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SSHLoginRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSSHLoginRule",
+    "Method": "POST",
+    "Path": "/api/ssh-logins",
+    "Title": "Create an SSH Login rule",
+    "Note": "logins are 1–32 Unix login names; root is allowed only where a rule names it. stepUp asks for a recent sign-in before such a login. Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.create).",
+    "Access": "admin",
+    "Input": "SSHLoginRuleInput",
+    "Output": "SSHLoginRule",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateSSHLoginRule",
+    "Method": "PUT",
+    "Path": "/api/ssh-logins/{id}",
+    "Title": "Update an SSH Login rule",
+    "Note": "Needs a recent sign-in (step-up). Audited (ssh.login.rule.update).",
+    "Access": "admin",
+    "Input": "SSHLoginRuleInput",
+    "Output": "SSHLoginRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSSHLoginRule",
+    "Method": "DELETE",
+    "Path": "/api/ssh-logins/{id}",
+    "Title": "Remove an SSH Login rule",
+    "Note": "Servers' principals follow within a minute. Needs a recent sign-in (step-up). Audited (ssh.login.rule.delete).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listMySSHLoginsOnServer",
+    "Method": "GET",
+    "Path": "/api/ssh-logins/mine",
+    "Title": "List my SSH Logins on a Server",
+    "Note": "server is the Server's ID. The logins the caller may use there, whether SSH Logins are enabled and the Server is set up, and requireSsh.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SSHLoginsMine",
+    "Params": [],
     "Status": 200
   },
   {
@@ -11214,6 +12582,486 @@
     "Access": "admin",
     "Input": "",
     "Output": "Job[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRunbooks",
+    "Method": "GET",
+    "Path": "/api/runbooks",
+    "Title": "List Runbooks",
+    "Note": "Runbooks in workspaces you belong to that you may read. workspace filters by workspace ID; deleted=true lists deleted Runbooks instead. Definitions are left out; each has its links, last run, open run count and can (run, edit).",
+    "Access": "user",
+    "Input": "",
+    "Output": "Runbook[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRunbook",
+    "Method": "POST",
+    "Path": "/api/runbooks",
+    "Title": "Create a Runbook",
+    "Note": "Workspace developers. name (unique per workspace), description, folderId, workspaceId (the default workspace when empty) and draft (steps). It starts as a draft; publish it to run it.",
+    "Access": "user",
+    "Input": "RunbookInput",
+    "Output": "Runbook",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "suggestRunbooks",
+    "Method": "GET",
+    "Path": "/api/runbooks/suggest",
+    "Title": "Suggest Runbooks",
+    "Note": "incident (ID or number), stack or environment. Published Runbooks linked to it, best match first: alert type, then the Server, Stack or asset, then tags; with its runs. At most 10.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookSuggestions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRunbook",
+    "Method": "GET",
+    "Path": "/api/runbooks/{id}",
+    "Title": "Read a Runbook",
+    "Note": "With the published definition, the draft and the links.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveRunbook",
+    "Method": "PUT",
+    "Path": "/api/runbooks/{id}",
+    "Title": "Save a Runbook",
+    "Note": "Workspace developers. name, description, folderId and draft (null keeps the draft). Current version required; 409 when it changed.",
+    "Access": "user",
+    "Input": "RunbookInput",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteRunbook",
+    "Method": "DELETE",
+    "Path": "/api/runbooks/{id}",
+    "Title": "Delete a Runbook",
+    "Note": "Marks it deleted: it, its versions and its runs are kept, and it can be restored. Current version required.",
+    "Access": "user",
+    "Input": "RunbookVersionRef",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreRunbook",
+    "Method": "POST",
+    "Path": "/api/runbooks/{id}/restore",
+    "Title": "Restore a Runbook",
+    "Note": "Current version required.",
+    "Access": "user",
+    "Input": "RunbookVersionRef",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardRunbookSDraft",
+    "Method": "DELETE",
+    "Path": "/api/runbooks/{id}/draft",
+    "Title": "Discard a Runbook's draft",
+    "Note": "Current version required.",
+    "Access": "user",
+    "Input": "RunbookVersionRef",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishRunbookSDraft",
+    "Method": "POST",
+    "Path": "/api/runbooks/{id}/publish",
+    "Title": "Publish a Runbook's draft",
+    "Note": "Workspace developers. The draft becomes the next version, with changeNote. Runs keep the version they started on. Current version required.",
+    "Access": "user",
+    "Input": "RunbookPublish",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRunbookSVersions",
+    "Method": "GET",
+    "Path": "/api/runbooks/{id}/versions",
+    "Title": "List a Runbook's versions",
+    "Note": "Newest first, without definitions.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRunbookVersion",
+    "Method": "GET",
+    "Path": "/api/runbooks/{id}/versions/{version}",
+    "Title": "Read a Runbook version",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceRunbookSLinks",
+    "Method": "PUT",
+    "Path": "/api/runbooks/{id}/links",
+    "Title": "Replace a Runbook's links",
+    "Note": "Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to.",
+    "Access": "user",
+    "Input": "RunbookLinks",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startRunbookRun",
+    "Method": "POST",
+    "Path": "/api/runbooks/{id}/runs",
+    "Title": "Start a Runbook run",
+    "Note": "Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.",
+    "Access": "user",
+    "Input": "RunbookStart",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listRunbookRuns",
+    "Method": "GET",
+    "Path": "/api/runbook-runs",
+    "Title": "List Runbook runs",
+    "Note": "runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookRunList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRunbookRun",
+    "Method": "GET",
+    "Path": "/api/runbook-runs/{id}",
+    "Title": "Read a Runbook run",
+    "Note": "id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run).",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRunStepSOutput",
+    "Method": "GET",
+    "Path": "/api/runbook-runs/{id}/steps/{step}/output",
+    "Title": "Read a Run step's output",
+    "Note": "The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RunbookOutput",
+    "Params": [
+      "id",
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "actOnRunbookStep",
+    "Method": "POST",
+    "Path": "/api/runbook-runs/{id}/steps/{step}/{action}",
+    "Title": "Act on a Runbook step",
+    "Note": "action done (Instructions), answer (Checks: answer, note), input (Inputs: values; secret fields take a shared value's name), run (Run steps, as you, with your access; the change calendar may refuse), approval (ask for an Approval step's approval), retry (a failed step; the attempt is kept), cancel (a running step or a waiting approval), skip (note required unless optional) or assign (user). rev guards against stale writes (409). Responders on the run's incident may do manual steps as viewers.",
+    "Access": "user",
+    "Input": "RunbookStepInput",
+    "Output": "RunbookRun",
+    "Params": [
+      "id",
+      "step",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "finishRunbookRun",
+    "Method": "POST",
+    "Path": "/api/runbook-runs/{id}/finish",
+    "Title": "Finish a Runbook run",
+    "Note": "Completed when every step is done or skipped; failed=true finishes it as failed. note is kept.",
+    "Access": "user",
+    "Input": "RunbookFinish",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "abandonRunbookRun",
+    "Method": "POST",
+    "Path": "/api/runbook-runs/{id}/abandon",
+    "Title": "Abandon a Runbook run",
+    "Note": "Workspace operators. note (the reason) required. Cancels running steps and waiting approvals.",
+    "Access": "user",
+    "Input": "RunbookFinish",
+    "Output": "RunbookRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFreezeWindows",
+    "Method": "GET",
+    "Path": "/api/changes/freezes",
+    "Title": "List freeze windows",
+    "Note": "archived=true lists archived ones instead. Each has on, the current occurrence and the next.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Freeze[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createFreezeWindow",
+    "Method": "POST",
+    "Path": "/api/changes/freezes",
+    "Title": "Create a freeze window",
+    "Note": "Administrators and the Change management right. title, schedule (strategy manual, single, recurring-interval, recurring-weekday, recurring-day-of-month or cron, as planned maintenance), scope (everything, or servers, stacks, tags, environments: Server tags env:\u003cname\u003e), classes (deploys, updates, remediation, restores, automation, runbooks, other; empty is all; new freezes leave restores out), appliesTo (all or automatic), mode (block, approval or warn), deferred (wait or skip, for automatic changes), approval (workspace, groups, roles, allowSelf, expiresHours, passMinutes) and override (allowed, maxMinutes, requireIncident).",
+    "Access": "admin",
+    "Input": "FreezeInput",
+    "Output": "Freeze",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listFreezeWindowsOnNow",
+    "Method": "GET",
+    "Path": "/api/changes/freezes/active",
+    "Title": "List the freeze windows on now",
+    "Note": "For banners. Others than administrators see only the Servers and Stacks they may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Freeze[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFreezeWindow",
+    "Method": "GET",
+    "Path": "/api/changes/freezes/{id}",
+    "Title": "Read a freeze window",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveFreezeWindow",
+    "Method": "PUT",
+    "Path": "/api/changes/freezes/{id}",
+    "Title": "Save a freeze window",
+    "Note": "Administrators and the Change management right. As creating; version required, 409 when it changed or was archived.",
+    "Access": "admin",
+    "Input": "FreezeInput",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFreezeWindow",
+    "Method": "POST",
+    "Path": "/api/changes/freezes/{id}/archive",
+    "Title": "Archive a freeze window",
+    "Note": "Administrators and the Change management right. Freezes are never deleted, so the ledger keeps naming them.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFreezeWindow",
+    "Method": "POST",
+    "Path": "/api/changes/freezes/{id}/restore",
+    "Title": "Restore a freeze window",
+    "Note": "Administrators and the Change management right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Freeze",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkChangeAgainstFreezeWindows",
+    "Method": "POST",
+    "Path": "/api/changes/check",
+    "Title": "Check a change against freeze windows",
+    "Note": "kind (an execution kind such as compose.deploy) or class, with the servers and stacks it touches. outcome is allow, warn, block or approval, with the freezes, until, reason, canOverride and, for approval, change (the body of a change request). Nothing is recorded. Refused executions answer 423 (blocked) or 409 (approval-required) with the same decision.",
+    "Access": "user",
+    "Input": "ChangeCheck",
+    "Output": "ChangeDecision",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readChangeCalendar",
+    "Method": "GET",
+    "Path": "/api/changes/calendar",
+    "Title": "Read the change calendar",
+    "Note": "from and to (dates or RFC 3339 times, at most 92 days; the last and next week by default), servers, stacks and classes filter (comma-separated), sources (events, planned, bands). Past changes from the ledger, planned changes (Schedules, runs waiting for a window, waiting GitOps automations, open Runbook runs) with what a freeze will do to them, freeze occurrences, maintenance and allow windows, change requests and overrides. Changes touching what you cannot read are left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeCalendar",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listChanges",
+    "Method": "GET",
+    "Path": "/api/changes/events",
+    "Title": "List changes",
+    "Note": "The ledger, newest first: allowed, warned, approved, overridden, blocked, deferred and skipped changes. before (the at of the last one seen), limit (1–500, default 100), decision, servers, stacks, classes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeEvent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listChangeRequests",
+    "Method": "GET",
+    "Path": "/api/changes/requests",
+    "Title": "List change requests",
+    "Note": "state filters. Yours, and those touching only what you may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askToMakeChangeDuringFreeze",
+    "Method": "POST",
+    "Path": "/api/changes/requests",
+    "Title": "Ask to make a change during a freeze",
+    "Note": "The change a refusal described (its decision.change) and reason (10 to 2000 characters). Opens an approval of kind change with the freeze's approvers; once approved, the same change may be started once within the freeze's pass time. 409 when no freeze holds it for approval now.",
+    "Access": "user",
+    "Input": "ChangeRequestInput",
+    "Output": "ChangeRequest",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "cancelChangeRequest",
+    "Method": "POST",
+    "Path": "/api/changes/requests/{id}/cancel",
+    "Title": "Cancel a change request",
+    "Note": "The requester or an administrator; closes its approval.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFreezeOverrides",
+    "Method": "GET",
+    "Path": "/api/changes/overrides",
+    "Title": "List freeze overrides",
+    "Note": "active=true lists those on now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeOverride[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "overrideFreezeWindows",
+    "Method": "POST",
+    "Path": "/api/changes/overrides",
+    "Title": "Override freeze windows",
+    "Note": "Emergency override: administrators (unless duties are separated) and the Freeze override right. freezeIds (empty: every blocking freeze on now that overlaps scope), scope, classes, minutes (up to the freezes' maximum, default 60), reason (10 to 2000 characters) and incident (ID or number; required when a freeze says so). Audited, sent to Alerters (alert type change_freeze) and the incident's timeline.",
+    "Access": "admin",
+    "Input": "ChangeOverrideInput",
+    "Output": "ChangeOverride",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeFreezeOverride",
+    "Method": "POST",
+    "Path": "/api/changes/overrides/{id}/revoke",
+    "Title": "Revoke a freeze override",
+    "Note": "Administrators and the Freeze override right. Ends it now.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ChangeOverride",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhetherActionMakesChanges",
+    "Method": "PUT",
+    "Path": "/api/changes/actions/{id}",
+    "Title": "Say whether an Action makes changes",
+    "Note": "makesChanges (true by default). Runs of Actions that do not make changes are never held by freeze windows.",
+    "Access": "admin",
+    "Input": "ChangeAction",
+    "Output": "ChangeAction",
     "Params": [
       "id"
     ],
@@ -14388,6 +16236,74 @@
     "Status": 200
   },
   {
+    "Name": "searchSoftwareInventory",
+    "Method": "GET",
+    "Path": "/api/vulnerabilities/software",
+    "Title": "Search the software inventory",
+    "Note": "Packages of the SBOMs vulnerability scans keep, grouped by name, version and ecosystem, across the Servers in the caller's vulnerability scope, with how many Servers and Stacks run each and up to 25 places it runs. Query: q (words in the name, source package or purl), name (exact, also matching the source package, so openssl finds libssl3), version (a prefix such as 3.0 or 3.0.*, or a comparison such as \u003e=3.0.0 or \u003c3.1), ecosystem (deb, apk, rpm, npm, pypi, golang…), license, server, stack, limit (1–5000, default 100) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SoftwareFleetPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSSoftware",
+    "Method": "GET",
+    "Path": "/api/vulnerabilities/software/servers/{id}",
+    "Title": "Read a Server's software",
+    "Note": "The Server's host packages and each image its containers run, with their packages (a page: limit, default 100, and offset; filters q, name, version, ecosystem, license, artifact). host is the last scan's host coverage: covered, failed or not-agent. 404 outside the caller's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SoftwareInventory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportServerSSoftware",
+    "Method": "GET",
+    "Path": "/api/vulnerabilities/software/servers/{id}/export",
+    "Title": "Export a Server's software",
+    "Note": "One document for the whole Server: format cyclonedx (CycloneDX 1.6, default; a component per SBOM with its packages nested) or spdx (SPDX 2.3 JSON; the Server CONTAINS each SBOM, which CONTAINS its packages). Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SBOMDocument",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readStackSSoftware",
+    "Method": "GET",
+    "Path": "/api/vulnerabilities/software/stacks/{id}",
+    "Title": "Read a Stack's software",
+    "Note": "The images the Stack's containers run on its Server, with their packages; the same query as a Server's software.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SoftwareInventory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportStackSSoftware",
+    "Method": "GET",
+    "Path": "/api/vulnerabilities/software/stacks/{id}/export",
+    "Title": "Export a Stack's software",
+    "Note": "As the Server export, for the Stack's images. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SBOMDocument",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "deleteSBOM",
     "Method": "DELETE",
     "Path": "/api/vulnerabilities/artifacts/{id}",
@@ -16154,7 +18070,7 @@
     "Note": "",
     "Access": "user",
     "Input": "",
-    "Output": "Runbook[]",
+    "Output": "AssetRunbook[]",
     "Params": [
       "asset"
     ],
@@ -16165,10 +18081,10 @@
     "Method": "PUT",
     "Path": "/api/incident-assets/{asset}/runbooks",
     "Title": "Replace an asset's runbooks",
-    "Note": "kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.",
+    "Note": "kind url (https or this instance), wiki, action, flow, procedure or runbook (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.",
     "Access": "user",
-    "Input": "RunbookList",
-    "Output": "Runbook[]",
+    "Input": "AssetRunbookList",
+    "Output": "AssetRunbook[]",
     "Params": [
       "asset"
     ],
@@ -16761,7 +18677,7 @@
     "Method": "POST",
     "Path": "/api/alerters",
     "Title": "Create an Alerter",
-    "Note": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
+    "Note": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise (destination.url an Apprise API /notify/\u003ckey\u003e address, or /notify with destination.targets; optionally destination.tag), email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
     "Access": "admin",
     "Input": "AlerterInput",
     "Output": "Alerter",

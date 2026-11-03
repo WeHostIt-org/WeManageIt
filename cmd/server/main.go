@@ -184,6 +184,12 @@ func main() {
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
+	// Every Core, active or standby, connects to the Valkey add-on when an
+	// administrator turned it on.
+	valkeyDone := make(chan struct{})
+	go func() { defer close(valkeyDone); app.Addons.RunValkey(workerCtx) }()
+	// Agent trust anchors added on another Core load within a minute.
+	go app.Agents.RunAnchors(workerCtx)
 	// A starved connection pool is logged before Core stops answering.
 	go platform.WatchPool(workerCtx, db)
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
@@ -206,6 +212,11 @@ func main() {
 		}
 	} else {
 		srv.Handler = server.ObservePlain(app, func(p server.Plain) { app.Certificates.Observe(string(p)) })
+		// HTTP/2 without TLS as well, for OTLP over gRPC from senders and
+		// reverse proxies that speak it to Core.
+		srv.Protocols = new(http.Protocols)
+		srv.Protocols.SetHTTP1(true)
+		srv.Protocols.SetUnencryptedHTTP2(true)
 	}
 	for _, s := range extra {
 		go func() {
@@ -283,6 +294,7 @@ func main() {
 	stopWorker()
 	<-leaderDone
 	<-replicasDone
+	<-valkeyDone
 	<-logsDone
 	<-otelDone
 	<-exportDone
@@ -332,6 +344,7 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	go app.Versions.RunUpgrades(ctx)
 	run(func(ctx context.Context) { app.Hosts.Run(ctx, time.Minute) })
 	run(app.Vulns.Run)
+	run(app.Software.Run)
 	run(func(ctx context.Context) { app.Swarm.Run(ctx, time.Minute) })
 	run(app.Plugins.RunBackground)
 	// Builders terminate temporary instances left by ended executions.

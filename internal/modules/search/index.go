@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -205,25 +206,74 @@ func (m *Module) drain(ctx context.Context) error {
 // answering from the current rows meanwhile.
 func (m *Module) Rebuild(ctx context.Context) error {
 	var gen int
-	if err := m.DB.QueryRow(ctx, `UPDATE search_state SET generation=generation+1,rebuilding=true,rebuild_started=now(),last_error='' RETURNING generation`).Scan(&gen); err != nil {
+	if err := m.DB.QueryRow(ctx, `UPDATE search_state SET generation=generation+1,rebuilding=true,rebuild_started=now(),last_error='',type_errors='{}' RETURNING generation`).Scan(&gen); err != nil {
 		return err
 	}
 	m.mu.Lock()
 	m.gen = gen
 	m.mu.Unlock()
-	var failed []string
-	for _, t := range m.types.all() {
-		if err := m.refresh(ctx, t, nil); err != nil {
-			failed = append(failed, t.Name+": "+err.Error())
-		}
-	}
+	failed := m.refreshAll(ctx)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	m.reindexBlind(ctx, true)
-	msg := strings.Join(failed, "; ")
-	_, err := m.DB.Exec(ctx, `UPDATE search_state SET rebuilding=false,rebuild_done=now(),last_reconcile=now(),last_error=$1`, msg)
+	msg, errs := failed.summary()
+	_, err := m.DB.Exec(ctx, `UPDATE search_state SET rebuilding=false,rebuild_done=now(),last_reconcile=now(),last_error=$1,type_errors=$2`, msg, errs)
 	return err
+}
+
+// typeErrors are the types a full load could not read, by name.
+type typeErrors map[string]string
+
+func (f typeErrors) summary() (string, []byte) {
+	names := make([]string, 0, len(f))
+	for name := range f {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	parts := make([]string, len(names))
+	for i, name := range names {
+		parts[i] = name + ": " + f[name]
+	}
+	b, _ := json.Marshal(f)
+	return strings.Join(parts, "; "), b
+}
+
+// refreshAll reloads every type; a type that fails is recorded and the
+// others still load, so one broken type leaves the index degraded, not
+// stale.
+func (m *Module) refreshAll(ctx context.Context) typeErrors {
+	failed := typeErrors{}
+	for _, t := range m.types.all() {
+		if err := m.refresh(ctx, t, nil); err != nil {
+			failed[t.Name] = err.Error()
+		}
+	}
+	return failed
+}
+
+// Probe loads every query-backed type, all of it and then by ids, and
+// returns the types that failed: a query that does not take the id filter
+// as $1, say, or whose table is missing.
+func (m *Module) Probe(ctx context.Context, ids []string) map[string]error {
+	out := map[string]error{}
+	for name, table := range m.sqlTables {
+		t := m.types.get(name)
+		if t == nil {
+			continue
+		}
+		if table != "" && !hasTable(ctx, m.DB, table) {
+			out[name] = fmt.Errorf("table %s is missing", table)
+			continue
+		}
+		for _, filter := range [][]string{nil, ids} {
+			if _, err := t.Load(ctx, filter); err != nil {
+				out[name] = err
+				break
+			}
+		}
+	}
+	return out
 }
 
 // reconcile reloads every type, which repairs anything a missed Touch left
@@ -236,13 +286,8 @@ func (m *Module) reconcile(ctx context.Context) {
 			break
 		}
 	}
-	var failed []string
-	for _, t := range m.types.all() {
-		if err := m.refresh(ctx, t, nil); err != nil {
-			failed = append(failed, t.Name+": "+err.Error())
-		}
-	}
-	_, _ = m.DB.Exec(ctx, `UPDATE search_state SET last_reconcile=now(),last_error=$1`, strings.Join(failed, "; "))
+	msg, errs := m.refreshAll(ctx).summary()
+	_, _ = m.DB.Exec(ctx, `UPDATE search_state SET last_reconcile=now(),last_error=$1,type_errors=$2`, msg, errs)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM search_recent r WHERE NOT EXISTS(SELECT 1 FROM search_docs d WHERE d.type=r.type AND d.id=r.id)`)
 }
 

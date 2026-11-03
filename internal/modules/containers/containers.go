@@ -73,6 +73,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/inspect", m.inspect)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/processes", m.processes)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/summary", m.summary)
+	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/removal", m.removal)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/stats", m.stats)
 	mux.HandleFunc("GET /api/environments/{id}/stats", m.allStats)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/exec", m.runCommand)
@@ -132,6 +133,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
+	m.annotateManagers(r.Context(), r.PathValue("id"), rows)
 	platform.JSON(w, 200, rows)
 }
 
@@ -153,6 +155,7 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := r.PathValue("action")
+	var removal removeOptions
 	method := "POST"
 	path := "/containers/" + r.PathValue("container") + "/" + action
 	switch action {
@@ -170,14 +173,19 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 		if !platform.RequireRole(w, r, "admin") {
 			return
 		}
-		var allowed bool
-		err := m.DB.QueryRow(r.Context(), "SELECT COALESCE((value->>'allowContainerRemoval')::boolean,false) FROM settings WHERE key='general'").Scan(&allowed)
-		if err != nil || !allowed {
+		if !m.removalAllowed(r.Context()) {
 			platform.Error(w, 403, "Container removal is disabled in Settings")
 			return
 		}
-		method = "DELETE"
-		path = "/containers/" + r.PathValue("container") + "?force=false&v=false"
+		force, err := boolQuery(r, "force")
+		if err == nil {
+			removal.Volumes, err = boolQuery(r, "volumes")
+		}
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		removal.Force = force
 	default:
 		platform.Error(w, 400, "Unsupported operation")
 		return
@@ -204,11 +212,9 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer e.Close()
-	if action == "remove" && m.Guard != nil {
-		old, err := inspectContainer(r.Context(), e, r.PathValue("container"))
-		if err == nil && platform.Locked(w, r, m.Guard, gitKeys(env.ID, old)...) {
-			return
-		}
+	if action == "remove" {
+		m.remove(w, r, e, env.ID, env.Name, removal)
+		return
 	}
 	_, err = e.Call(r.Context(), method, path, nil)
 	outcome := "success"

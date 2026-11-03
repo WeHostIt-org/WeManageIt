@@ -103,9 +103,9 @@ try {
       /Unlike plugins, they don't manage an outside product; they extend Core\./,
     ),
   ).toBeVisible();
-  await expect(section.getByRole("article")).toHaveCount(10);
+  await expect(section.getByRole("article")).toHaveCount(11);
   await expect(section.getByText("Core add-on", { exact: true })).toHaveCount(
-    10,
+    11,
   );
   const card = (name) =>
     section.getByRole("article").filter({
@@ -128,7 +128,7 @@ try {
     .getByRole("navigation", { name: "Marketplace sections" })
     .getByRole("button", { name: /Core Add-Ons/ })
     .click();
-  await expect(addonsSection().getByRole("article")).toHaveCount(10);
+  await expect(addonsSection().getByRole("article")).toHaveCount(11);
   await page.getByRole("searchbox").fill("push notifications");
   await expect(addonsSection().getByRole("article")).toHaveCount(1);
   await expect(

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"time"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/shared"
 )
 
 var ErrBusy = errors.New("An execution is already pending or running for this resource")
@@ -220,7 +221,19 @@ func (m *Module) Enqueue(ctx context.Context, u platform.User, kind, resource, l
 	if err != nil {
 		return j, err
 	}
-	return j, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return j, err
+	}
+	wake(ctx)
+	return j, nil
+}
+
+// wake tells the dispatcher, through the Valkey add-on when it is in use,
+// that an execution was queued, so it starts now rather than at its next
+// poll. Executions queued in a caller's transaction (EnqueueTx) wait for
+// the poll, as do all of them without Valkey.
+func wake(ctx context.Context) {
+	shared.Publish(context.WithoutCancel(ctx), shared.TopicJobs, "")
 }
 
 // EnqueueTx permits callers to atomically record delivery deduplication with a job.
@@ -241,6 +254,12 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return Job{}, err
+	}
+	var record func(jobID string) error
+	if m.Gate != nil && !platform.ChangeChecked(ctx) {
+		if record, err = m.Gate(ctx, tx, Change{Kind: kind, Resource: resource, Label: label, Payload: b, Actor: u}); err != nil {
+			return Job{}, err
+		}
 	}
 	if err = lockResource(ctx, tx, resource); err != nil {
 		return Job{}, err
@@ -272,6 +291,11 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	}
 	if err = audit(ctx, tx, u.Username, "job.queued", j.ID, "pending"); err != nil {
 		return Job{}, err
+	}
+	if record != nil {
+		if err = record(j.ID); err != nil {
+			return Job{}, err
+		}
 	}
 	return j, nil
 }

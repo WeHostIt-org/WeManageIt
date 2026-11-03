@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
@@ -29,15 +30,18 @@ import (
 	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
+	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/costs"
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -65,11 +69,14 @@ import (
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
+	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
+	"wemanageit/internal/modules/software"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/stepca"
 	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
@@ -85,6 +92,7 @@ import (
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/tracing"
@@ -124,6 +132,7 @@ type App struct {
 	Moves     *moves.Module
 	Policies  *backuppolicies.Module
 	Vulns     *vulnerabilities.Module
+	Software  *software.Module
 	// Compliance scores benchmarks and policies, detects drift and keeps
 	// waivers.
 	Compliance *compliance.Module
@@ -153,6 +162,9 @@ type App struct {
 	Builders *builders.Module
 	// Incidents owns incidents, on-call and paging.
 	Incidents *incidents.Module
+	// Runbooks holds Runbooks and their runs.
+	Runbooks *runbooks.Module
+	Changes  *changes.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
@@ -168,6 +180,11 @@ type App struct {
 
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
+	// Addons is the Core add-on catalog and runs the OpenBao lifecycle;
+	// RunValkey connects every Core to the Valkey add-on when it is in use.
+	Addons *addons.Module
+	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
+	Agents *agents.Module
 
 	leader []func(ctx context.Context) error
 	// stopLeader ends the background work New started, for Close.
@@ -325,7 +342,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	live := platform.NewRegistry()
 	live.Permits = a.LivePermits
 	terminalModule.Live, kubernetesModule.Live, agentModule.Live = live, live, live
-	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
+	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig, RemoteDigest: registryModule.RemoteDigest}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
 		stackModule.ProjectsDir = filepath.Join(dir, "projects")
@@ -344,6 +361,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	gitModule.Register(private, public)
+	// Git Stack drift reads a Stack's directory through the Server's agent,
+	// or directly on Core's own engine.
+	gitModule.Probe = func(ctx context.Context, environmentID string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error) {
+		e, _, err := env.Get(ctx, environmentID)
+		if err != nil {
+			return agentprotocol.StackDriftResult{}, errors.New("the Stack's Server was not found")
+		}
+		switch {
+		case strings.HasPrefix(e.Endpoint, "agent://"):
+			in.EnvironmentID = ""
+			return agentModule.StackDrift(ctx, strings.TrimPrefix(e.Endpoint, "agent://"), in)
+		case strings.HasPrefix(e.Endpoint, "unix://"):
+			res := stackModule.Probe(in)
+			if res.Error != "" {
+				return res, errors.New(res.Error)
+			}
+			return res, nil
+		}
+		return agentprotocol.StackDriftResult{}, errors.New("the Server is reached through its Docker API, so its files cannot be read; run the agent on it")
+	}
 	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
 	if err == nil {
 		syncModule.Plugins = pluginModule
@@ -441,11 +478,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	templateModule.Delete = kubernetesModule.Delete
 	templateModule.Register(private)
 	// Core add-ons deploy through the templates module, as stacks.
-	addonModule, err := addons.New(db, templateModule, stackModule)
+	addonModule, err := addons.New(migrationCtx, db, templateModule, stackModule)
 	if err != nil {
 		return nil, errors.New("add-on catalog: " + err.Error())
 	}
 	addonModule.Containers = containerModule.List
+	if err := addons.Migrate(migrationCtx, db); err != nil {
+		return nil, err
+	}
+	// OpenBao: Core unseals the add-on when a bao:// read finds it sealed,
+	// and checks it every 30 seconds.
+	addonModule.Vault = vault
+	secretref.Unseal = addonModule.BaoUnseal
+	leader = append(leader, func(ctx context.Context) error { go addonModule.RunOpenBao(ctx, 30*time.Second); return nil })
 	addonModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
 	if err != nil {
@@ -472,6 +517,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	updateModule.RemoteDigest = registryModule.RemoteDigest
 	updateModule.UpdateContainer = containerModule.PrepareUpdate
 	updateModule.UpdateStack = stackModule.PrepareUpdate
+	stackModule.RefreshUpdates = updateModule.Refresh
 	updateModule.States = func(ctx context.Context, id string, names []string) ([]updates.ContainerState, error) {
 		list, err := containerModule.States(ctx, id, names)
 		out := make([]updates.ContainerState, len(list))
@@ -506,6 +552,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	alertModule.Register(private)
+	addonModule.Alert = func(ctx context.Context, open bool, key, environmentID, name, message string) error {
+		if !open {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: "critical", EnvironmentID: environmentID, ResourceKind: "container",
+			ResourceID: environmentID + "/" + name + "-openbao-1", ResourceName: name + "-openbao-1", Title: "OpenBao is sealed or unreachable", Message: message})
+	}
 	swarmModule, err := swarm.New(migrationCtx, db, vault, env, queue)
 	if err != nil {
 		return nil, err
@@ -520,6 +573,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SwarmHealth, Level: level, Title: title, Message: message, ResourceKind: "swarm", ResourceID: swarmID, ResourceName: name})
 	}
 	swarmModule.Register(private)
+	proxmoxModule.Alert = func(ctx context.Context, key, cluster, name, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.ProxmoxHealth, Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
+	}
+	proxmoxModule.OpenAlerts = alertModule.OpenKeys
+	leader = append(leader, func(ctx context.Context) error { proxmoxModule.Start(ctx); return nil })
 	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
 	}
@@ -627,6 +688,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
+	// The software inventory indexes the SBOMs vulnerability scans store.
+	softwareModule, err := software.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	softwareModule.Scope = vulnModule.ServerScope
+	vulnModule.ArtifactSaved = softwareModule.Saved
+	softwareModule.Register(private)
 	pluginModule.Host.ExposureChanged = func(ctx context.Context) {
 		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
 			log.Printf("Could not update vulnerability priorities after a plugin's exposure changed: %v", err)
@@ -1140,6 +1209,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	searchModule.CanRun = a.Can
 	searchModule.Live = a.LivePermits
 	searchModule.Legacy = resourceModule.Search
+	searchModule.RegisterTextSource(softwareModule.TextSource(a.CanReadPath))
+	searchModule.Annotate(softwareModule.Annotate, "sbom")
 	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
 		res, err := pluginModule.Run(ctx, plugin, handler, args)
 		if err == nil && res.Error != "" {
@@ -1258,6 +1329,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	incidentModule.Alerts = alertModule
 	incidentModule.Base = actionModule.PublicURL
+	alertModule.Base = actionModule.PublicURL
 	incidentModule.HasRight = a.HasRight
 	incidentModule.CanRead = a.CanRead
 	incidentModule.SendMail = a.SendInstanceMail
@@ -1278,6 +1350,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Proposals from responders wait in approvals and run as the approver.
 	incidentModule.OpenApproval, incidentModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	approvalModule.RegisterKind("incident", approvals.Kind{Resolved: incidentModule.ApprovalResolved})
+	// Fail2ban: jails and bans read through agents, bans and unbans as
+	// audited requests behind Approvals when its policy asks, spike alerts.
+	fail2banModule, err := fail2ban.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	fail2banModule.Status, fail2banModule.Act = agentModule.Fail2banStatus, agentModule.Fail2banAction
+	fail2banModule.OpenApproval, fail2banModule.Raise, fail2banModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
+	fail2banModule.CanRead, fail2banModule.CanExecute, fail2banModule.StepUp = a.CanRead, a.CanExecute, a.Recent
+	fail2banModule.PublicURL = actionModule.PublicURL
+	approvalModule.RegisterKind(fail2ban.ApprovalKind, approvals.Kind{Resolved: fail2banModule.ApprovalResolved})
+	fail2banModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go fail2banModule.Run(ctx); return nil })
 	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
 		prepare := actionModule.PrepareScheduled
 		if kind == "flow" {
@@ -1300,6 +1385,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return level >= 2
 	}
 	incidentModule.Register(private, public)
+	// Runbooks: step-by-step procedures people work through, suggested on
+	// incidents, with Run steps that run Actions, Procedures and Flows.
+	runbookModule, err := runbooks.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule, incidents: incidentModule, alerts: alertModule,
+		approvals: approvalModule, canRead: a.CanRead, canRun: incidentModule.CanRun}.wire(runbookModule)
+	runbookModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
@@ -1414,7 +1509,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
-		gitops: syncModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
+		gitops: syncModule, git: gitModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
 		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
 	complianceModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { complianceModule.Start(ctx); return nil })
@@ -1449,6 +1544,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	inventorySources{db: db, auth: a, env: env, agents: agentModule, containers: containerModule, kubernetes: kubernetesModule, stacks: stackModule, alerts: alertModule, git: gitModule}.wire(inventoryModule)
 	inventoryModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { inventoryModule.Start(ctx); return nil })
+	// The change calendar: freeze windows every execution and Runbook step
+	// that changes something asks first, overrides, change requests and the
+	// ledger. It reads the modules above for planned changes and windows.
+	changeModule, err := changes.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
+		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	changeModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
 	// them; the active Core serves the streams, as standbys forward them.
@@ -1460,7 +1566,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	liveModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// Every API operation is recorded before it runs (see the audit module).
-	recorded := auditModule.Inner(searchModule.Watch(liveModule.Watch(guarded)))
+	// A change the change calendar refuses answers 423 (or 409 for an
+	// approval) with the decision, whatever error the handler wrote.
+	recorded := auditModule.Inner(searchModule.Watch(liveModule.Watch(changes.Refusals(guarded))))
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
 	// Dashboards read their widgets' data in process, through the same
 	// authentication, authorization and filtering as the API.
@@ -1479,7 +1587,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
 	toAlert := func(e observability.Event) alerts.Event {
-		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details}
+		files := make([]alerts.Attachment, len(e.Attachments))
+		for i, f := range e.Attachments {
+			files[i] = alerts.Attachment{Name: f.Name, ContentType: f.ContentType, Data: f.Data, Detail: f.Detail}
+		}
+		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details, Attachments: files, Route: e.Route}
 	}
 	obsModule.Raise = func(ctx context.Context, e observability.Event) error { return alertModule.Raise(ctx, toAlert(e)) }
 	obsModule.Resolve = alertModule.Resolve
@@ -1501,6 +1613,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(obsModule.AgentConfigFor(ctx, env))
 	}
 	obsModule.PushAgentConfig = agentModule.PushTelemetryConfig
+	// Data sources marked "reach through agent" go out as the agent's
+	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
+	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
+	// Container scrape discovery reads the Server's live container list.
+	obsModule.Containers = containerModule.List
+	obsModule.ServerHost = func(ctx context.Context, environmentID string) string {
+		e, _, err := env.Get(ctx, environmentID)
+		if err != nil {
+			return ""
+		}
+		return observability.EndpointHost(e.Endpoint)
+	}
 	obsModule.Addons = func(ctx context.Context) []observability.AddonState {
 		engines, err := addonModule.Engines(ctx)
 		if err != nil {
@@ -1510,6 +1634,73 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		for _, e := range engines {
 			out = append(out, observability.AddonState{ID: e.Installation, Name: e.Addon, Signal: e.Signal, Installed: e.URL != "" && e.Status == "running",
 				Server: e.Environment, URL: e.URL, State: strings.TrimSpace(e.Status + " " + e.Detail)})
+		}
+		return out
+	}
+	// Cost view: plugin cost lines (contributes.costs), manual costs, ECB
+	// rates, Observe's container use for unit costs, budget alerts.
+	costModule, err := costs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	costModule.Sources = func(ctx context.Context) ([]costs.PluginSource, error) {
+		list, err := pluginModule.CostSources(ctx)
+		out := make([]costs.PluginSource, 0, len(list))
+		for _, s := range list {
+			out = append(out, costs.PluginSource{Plugin: s.Plugin, Name: s.Name, Connection: s.Connection, Label: s.Label, Every: s.Every, Months: s.Months})
+		}
+		return out, err
+	}
+	costModule.Lines = pluginModule.CostLines
+	costModule.Vector = func(ctx context.Context, expr string, at time.Time) ([]costs.Sample, error) {
+		list, err := obsModule.Vector(ctx, expr, at)
+		out := make([]costs.Sample, 0, len(list))
+		for _, s := range list {
+			out = append(out, costs.Sample{Labels: s.Labels, Value: s.Value})
+		}
+		return out, err
+	}
+	costModule.Raise, costModule.Resolve = alertModule.Raise, alertModule.Resolve
+	costModule.CanRead, costModule.HasRight, costModule.StepUp = a.CanRead, a.HasRight, a.Recent
+	costModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go costModule.Run(ctx); return nil })
+	// The Alloy Gateway add-on: Observe renders its configuration and
+	// issues its token at install, and revokes the token when it goes.
+	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust
+	obsModule.Collectors = func(ctx context.Context) []observability.CollectorState {
+		list, err := addonModule.Collectors(ctx)
+		if err != nil {
+			return nil
+		}
+		var out []observability.CollectorState
+		for _, c := range list {
+			out = append(out, observability.CollectorState{ID: c.Installation, Name: c.Name, Server: c.Environment, ServerID: c.EnvironmentID, Status: c.Status,
+				Detail: c.Detail, GRPC: c.GRPC, HTTP: c.HTTP, Config: c.Config, Values: c.Values})
+		}
+		return out
+	}
+	addonModule.Provide = map[string]func(context.Context, addons.Provision) (addons.Provided, error){
+		"alloy-gateway": func(ctx context.Context, in addons.Provision) (addons.Provided, error) {
+			values, installed, failed, err := obsModule.ProvisionGateway(ctx, in.Name, in.Values)
+			return addons.Provided{Values: values, Installed: installed, Failed: failed}, err
+		},
+		// The Alloy Profiler (eBPF, privileged): its token is bound to the
+		// Server it profiles.
+		"alloy-profiler": func(ctx context.Context, in addons.Provision) (addons.Provided, error) {
+			values, installed, failed, err := obsModule.ProvisionProfiler(ctx, in.EnvironmentID, in.Name)
+			return addons.Provided{Values: values, Installed: installed, Failed: failed}, err
+		},
+	}
+	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
+	addonModule.StepUp = a.Recent
+	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
+		list, err := addonModule.Deployments(ctx, "alloy-profiler")
+		if err != nil {
+			return nil
+		}
+		out := []observability.ProfilerState{}
+		for _, d := range list {
+			out = append(out, observability.ProfilerState{ID: d.ID, Name: d.Project, ServerID: d.EnvironmentID, Server: d.Environment, Status: d.Status})
 		}
 		return out
 	}
@@ -1532,9 +1723,37 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	addonModule.CoreID = func() string { return replicaModule.ID }
 	replicaModule.Trust = certificateModule.Own
 	replicaModule.Register(private)
+	// step-ca (Core add-on): agent certificates and SSH Logins through
+	// Core's own provisioners.
+	stepcaModule, err := stepca.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	stepcaModule.Agents, stepcaModule.Deployments, stepcaModule.Files = agentModule, addonModule.Deployments, containerModule
+	stepcaModule.Tunnel, stepcaModule.StepUp, stepcaModule.Instance = agentModule.Tunnel, a.Recent, obsModule.Instance
+	stepcaModule.Raise = func(ctx context.Context, key, level, title, message string) error {
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.InstanceHealth, Level: level, Title: title, Message: message, ResourceKind: "addon", ResourceID: stepca.Addon, ResourceName: "step-ca"})
+	}
+	stepcaModule.Resolve = alertModule.Resolve
+	stepcaModule.Register(private)
+	agentModule.StepCA = stepcaModule
+	agentModule.CoreID = func() string { return replicaModule.ID }
+	if err = agentModule.LoadAnchors(migrationCtx); err != nil {
+		return nil, err
+	}
+	terminalModule.SSH, terminalModule.StepUp = stepcaModule, a.Recent
+	leader = append(leader, func(ctx context.Context) error { go stepcaModule.Run(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
+	// Teleport (optional): Terminals through Teleport, access requests as
+	// Approvals, nodes as Servers, its audit log in Audit and Observe.
+	teleportModule, err := newTeleport(migrationCtx, db, vault, private, approvalModule, terminalModule, obsModule, alertModule, a.Recent)
+	if err != nil {
+		return nil, err
+	}
+	leader = append(leader, func(ctx context.Context) error { go teleportModule.Run(ctx); return nil })
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -1595,7 +1814,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

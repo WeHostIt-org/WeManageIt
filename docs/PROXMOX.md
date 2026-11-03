@@ -1,6 +1,6 @@
 # Proxmox VE
 
-WeManageIt reads Proxmox VE clusters: their nodes, virtual machines, LXC containers and storage, and which guests live on which storage. It uses an API token with a read-only role, so discovery cannot change anything on the cluster.
+WeManageIt runs Proxmox VE clusters day to day: it polls their health, nodes, virtual machines, LXC containers (Guests) and storage in the background, starts, stops, migrates and snapshots Guests, backs them up and updates them, and raises alerts when a node, quorum or storage needs attention. It uses an API token: with a read-only role it only reads, and each operation needs the privilege named below. Proxmox VE 9 is the target version.
 
 ## Create a scoped token
 
@@ -22,15 +22,65 @@ In **Infrastructure → Proxmox**, **Add Cluster**:
 | Token secret | Write-only: it is sealed like other credentials and never returned. Leave it empty when editing to keep it |
 | Certificate fingerprint | For the default self-signed certificate: its SHA-256 fingerprint (node → System → Certificates), with or without colons. WeManageIt then trusts that certificate alone. Empty: the certificate must be publicly trusted |
 
+## Polling and health
+
+Core polls every cluster **every 30 seconds** (only the active Core, with [high availability](HIGH-AVAILABILITY.md)). Each poll reads the cluster's resources and health; each Guest's configuration is read again every 10 minutes, when a Guest appears or moves, and on **Refresh**, which polls now. The page follows each poll as it lands.
+
+The **Overview** tab shows:
+
+- **Cluster**: quorate or not (a single node is always quorate), the Proxmox VE version, nodes online, Guests running and how many are linked to Servers, and storage near full.
+- **What the token may do**: read from `/access/permissions` on every full poll. Buttons the token cannot use are disabled with the privilege it lacks.
+- **Nodes**: status, CPU, memory, root disk, load, uptime, Proxmox VE version and kernel, from each online node's `/nodes/{node}/status`.
+- **High Availability**: the HA manager and each resource's state, when HA manages Guests.
+
+When polling fails, the page says why and how many polls in a row failed; the last inventory is kept.
+
+### Alerts
+
+The **Proxmox cluster, node or storage problem** alert type (`proxmox_health`) opens:
+
+| Alert | Level | Raised when | Resolved when |
+|---|---|---|---|
+| Unreachable | Critical | Three polls in a row fail (refused token, address, certificate pin) | A poll succeeds |
+| Lost quorum | Critical | The cluster is not quorate | It is quorate again |
+| Node down | Critical | A node is offline in two polls in a row | It is online again |
+| Storage nearly full | Warning at 85%, critical at 95% | A storage (per node; shared storage once) is that full | It is below 85% |
+| HA resource in error | Warning | An HA resource is in error, fence or recovery | It leaves that state |
+
+Alerters, silences and incident rules select it like any other type; see [Alerts](ALERTS.md).
+
 ## Discover
 
-**Discover** reads the cluster now and keeps what it found, with the time:
+**Refresh** (or the background poll) reads the cluster and keeps what it found, with the time:
 
 - **Nodes**: status, CPU use of their cores, memory.
 - **Virtual machines and containers**: ID, name, type, node, status (running, stopped, template), tags, CPU and memory use, and their **storage volumes**, from each guest's disks and mount points (`scsi0`, `rootfs`, `mp0`…). CD-ROMs and host bind mounts are not storage volumes. A guest whose configuration the token may not read says so.
 - **Storage**: type, content, use, whether it is shared, and the guests with volumes on it (local storage for its own node's guests, shared storage for any node's).
 
 When discovery fails, the cluster shows why: a refused token, a role missing on a path, an unreachable address, or a certificate that does not match the pinned fingerprint. The last inventory is kept.
+
+## Guests
+
+The **Guests** tab lists every virtual machine and container with its status, node, use and the **Server** it is: when the WeManageIt agent runs in a Guest, the [inventory](INVENTORY.md) links them by the Guest's SMBIOS UUID and network addresses, and the Server's name opens it. Search by ID, name, tag or Server, and filter by node, type, status and whether it is linked.
+
+Each Guest's menu, and the **Guest page** that opens from its name, offer what fits its state:
+
+| Action | What it does | Token privilege |
+|---|---|---|
+| **Start**, **Shut Down**, **Reboot** | Shut Down and Reboot ask the Guest to stop cleanly (180 seconds) | `VM.PowerMgmt` |
+| **Suspend**, **Resume** | Virtual machines only | `VM.PowerMgmt` |
+| **Stop**, **Reset** | Cut the power, or restart at once (Reset: virtual machines only). Type the Guest's name to confirm | `VM.PowerMgmt` |
+| **Migrate…** | Lists the other nodes and why Proxmox would refuse any. A running virtual machine moves live with its local disks; a running container restarts on the new node. With storage local to each node, disks always move with the Guest | `VM.Migrate` |
+| **Take Snapshot…** | Name, description and, for a running virtual machine, its memory | `VM.Snapshot` |
+| **Roll Back**, **Delete** (on the Snapshots tab) | Type the Guest's name to confirm. Rolling back a running Guest to a snapshot without memory starts it again | `VM.Snapshot.Rollback`, `VM.Snapshot` |
+
+Each action is an execution that follows the Proxmox task and keeps its log, so Execution Progress shows it, and the audit trail records it (`proxmox.guest.<action>`) with the Guest. One execution at a time works on a Guest; the list shows what it is doing (Migrating, Rolling back…). After the task, Core polls the cluster so every page shows the result. Templates are not operated on.
+
+The Guest page also shows the Guest's live status, lock and HA state, its IP addresses (from the QEMU guest agent, or the container's interfaces), disks, snapshots (and which one it runs from), and its operations. The **Operations** tab lists every Guest's.
+
+### An operator token
+
+Create a role for WeManageIt on the cluster (Datacenter → Permissions → Roles) with `VM.Audit`, `VM.PowerMgmt`, `VM.Migrate`, `VM.Snapshot`, `VM.Snapshot.Rollback`, `VM.Backup`, `VM.Console`, `Datastore.Audit`, `Datastore.AllocateSpace` and `Sys.Audit`, and give it to the token on `/` (or on `/vms` and `/storage`), alongside PVEAuditor. Privileges given only on some Guests (`/vms/<id>` or a pool) count as "some Guests".
 
 ## Backups and restores
 
@@ -75,9 +125,12 @@ The token needs more than PVEAuditor for updates: **VM.Snapshot** and **VM.Snaps
 
 ## API
 
-- `GET /api/proxmox`: clusters, without secrets, with the time and error of the last discovery.
+- `GET /api/proxmox`: clusters, without secrets, with the time and error of the last poll.
 - `POST /api/proxmox`, `PUT /api/proxmox/{id}` (current version), `DELETE /api/proxmox/{id}`.
-- `POST /api/proxmox/{id}/discover`: discover now; `GET /api/proxmox/{id}/inventory`: the last inventory.
+- `POST /api/proxmox/{id}/discover`: poll now, configurations included; `GET /api/proxmox/{id}/inventory`: the last inventory.
+- `GET /api/proxmox/{id}/status`: health from the last poll, polling failures, the Servers Guests are linked to (`servers`) and the Guests being operated on (`busy`).
+- `GET /api/proxmox/{id}/guests/{vmid}`: a Guest now. `POST …/guests/{vmid}/power` (`action`, and `confirm` for stop and reset); `GET|POST …/guests/{vmid}/migrate` (check, or `target`); `POST …/guests/{vmid}/snapshots` (`name`, `description`, `ram`); `POST …/snapshots/{name}/rollback` (`confirm`, `start`); `DELETE …/snapshots/{name}` (`confirm`). Each answers 202 with the execution.
+- `GET /api/proxmox/{id}/operations`: the 50 latest Guest operations (`vmid` filters).
 - `GET|POST /api/proxmox/{id}/update-plans`: plans with their runs, or plan one (`vmid`, `method` guest-agent or agent with `environmentId`, `reboot`, `healthUrl`, `rollback`).
 - `POST /api/proxmox-update-plans/{id}/decision` (`approve`, `note`); `POST /api/proxmox-update-plans/{id}/run` (`digest`, `override`).
 - `GET /api/proxmox/{id}/backups`: backups on the cluster's backup storages and WeManageIt's backup, restore and verification records; `POST /api/proxmox/{id}/backups` (`vmid`, `storage`, `mode`), `POST /api/proxmox/{id}/backups/verify` (`volid`, `node`, `storage`) and `POST /api/proxmox/{id}/backups/restore` (`volid`, `node`, `storage`, `targetVmid`, `overwrite`, `start`).
@@ -87,6 +140,8 @@ All need an administrator.
 
 ## Verification
 
+Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail.
+
 Discovery is tested against a fake of the Proxmox VE API over TLS that checks the token header, with a pinned self-signed certificate, a guest the token may not read, local and shared storage, a wrong pin and a refused token. Backups are tested against the same fake: a vzdump backup whose log shows the guest agent froze the file systems, the listing of two storages' backups, a verification that restores to a temporary guest, checks its disks and removes it, a restore as a new guest, and refusing to overwrite a running guest. Guest updates are tested against the same fake extended with snapshots, tasks, guest-agent commands, restarts and rollbacks: validation of what each method can update, the second approver, digests and required windows, a run that restarts and passes its health checks, a run rolled back after its health address fails, and a failed upgrade rolled back. Runs through a WeManageIt agent in a guest are covered by planning checks and the package update tests, not end to end.
 
-Live acceptance against a real cluster is tracked as PROXMOX-LIVE: discovery, and guest updates through the guest agent (form-encoded command arrays, VM.GuestAgent permissions on Proxmox VE 9) and through an agent in an LXC container, snapshots on LVM-thin, ZFS and Ceph, rollbacks of running guests, and restarts; vzdump to directory and Proxmox Backup Server storage in each mode, guest-agent freezing, verification and restores of virtual machines and containers.
+Live acceptance against a real cluster is tracked as PROXMOX-LIVE: discovery, polling and health on Proxmox VE 9, every power change, live migration with local ZFS disks between nodes, snapshots with memory, and guest updates through the guest agent (form-encoded command arrays, VM.GuestAgent permissions on Proxmox VE 9) and through an agent in an LXC container, snapshots on LVM-thin, ZFS and Ceph, rollbacks of running guests, and restarts; vzdump to directory and Proxmox Backup Server storage in each mode, guest-agent freezing, verification and restores of virtual machines and containers.

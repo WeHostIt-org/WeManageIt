@@ -4,33 +4,37 @@ import (
 	"net/http"
 	"strings"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
 )
 
 func (m *Module) listValues(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT name,value,secret,version FROM stack_values ORDER BY name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT name,value,secret,reference,version FROM stack_values ORDER BY name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load shared values")
 		return
 	}
 	defer rows.Close()
 	type value struct {
-		Name    string `json:"name"`
-		Value   string `json:"value,omitempty"`
-		Secret  bool   `json:"secret"`
-		Version int    `json:"version"`
+		Name   string `json:"name"`
+		Value  string `json:"value,omitempty"`
+		Secret bool   `json:"secret"`
+		// Reference values are bao:// references, shown: the reference is
+		// not the secret.
+		Reference bool `json:"reference"`
+		Version   int  `json:"version"`
 	}
 	out := []value{}
 	for rows.Next() {
 		var v value
 		var sealed string
-		if rows.Scan(&v.Name, &sealed, &v.Secret, &v.Version) != nil {
+		if rows.Scan(&v.Name, &sealed, &v.Secret, &v.Reference, &v.Version) != nil {
 			platform.Error(w, 500, "Could not read values")
 			return
 		}
-		if !v.Secret {
+		if !v.Secret || v.Reference {
 			v.Value, err = m.Vault.Open(sealed)
 			if err != nil {
 				platform.Error(w, 500, "Could not decrypt value")
@@ -50,14 +54,31 @@ func (m *Module) saveValue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Value   *string `json:"value"`
-		Secret  bool    `json:"secret"`
-		Version int     `json:"version"`
+		Value  *string `json:"value"`
+		Secret bool    `json:"secret"`
+		// Reference stores a bao:// reference, read from OpenBao whenever
+		// the value is used; it is always hidden like a secret.
+		Reference bool `json:"reference"`
+		Version   int  `json:"version"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
 	name := r.PathValue("name")
+	if in.Reference {
+		in.Secret = true
+		if in.Value == nil {
+			platform.Error(w, 400, "Give the bao:// reference")
+			return
+		}
+		ref, err := secretref.Parse(*in.Value)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		canonical := ref.String()
+		in.Value = &canonical
+	}
 	if !variableName.MatchString(name) || (in.Value != nil && (len(*in.Value) > 16384 || strings.ContainsRune(*in.Value, 0))) {
 		platform.Error(w, 400, "Use a valid variable name and value up to 16 KiB without NUL characters")
 		return
@@ -74,20 +95,20 @@ func (m *Module) saveValue(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "A value is required")
 			return
 		}
-		err = tx.QueryRow(r.Context(), `INSERT INTO stack_values(name,value,secret) VALUES($1,$2,$3) RETURNING version`, name, m.Vault.Seal(*in.Value), in.Secret).Scan(&version)
+		err = tx.QueryRow(r.Context(), `INSERT INTO stack_values(name,value,secret,reference) VALUES($1,$2,$3,$4) RETURNING version`, name, m.Vault.Seal(*in.Value), in.Secret, in.Reference).Scan(&version)
 	} else {
 		var sealed string
-		var secret bool
-		err = tx.QueryRow(r.Context(), `SELECT value,secret FROM stack_values WHERE name=$1 AND version=$2 FOR UPDATE`, name, in.Version).Scan(&sealed, &secret)
+		var secret, reference bool
+		err = tx.QueryRow(r.Context(), `SELECT value,secret,reference FROM stack_values WHERE name=$1 AND version=$2 FOR UPDATE`, name, in.Version).Scan(&sealed, &secret, &reference)
 		if err == nil {
-			if secret && !in.Secret && in.Value == nil {
+			if (secret || reference != in.Reference) && !in.Secret && in.Value == nil {
 				platform.Error(w, 400, "Provide a new value to convert a secret into a visible variable")
 				return
 			}
 			if in.Value != nil {
 				sealed = m.Vault.Seal(*in.Value)
 			}
-			err = tx.QueryRow(r.Context(), `UPDATE stack_values SET value=$2,secret=$3,version=version+1 WHERE name=$1 RETURNING version`, name, sealed, in.Secret).Scan(&version)
+			err = tx.QueryRow(r.Context(), `UPDATE stack_values SET value=$2,secret=$3,reference=$4,version=version+1 WHERE name=$1 RETURNING version`, name, sealed, in.Secret, in.Reference).Scan(&version)
 		}
 	}
 	if err != nil {

@@ -18,6 +18,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/git/accounts", m.saveAccount)
 	private.HandleFunc("PUT /api/git/accounts/{id}", m.saveAccount)
 	private.HandleFunc("DELETE /api/git/accounts/{id}", m.deleteAccount)
+	private.HandleFunc("GET /api/git/accounts/{id}/usages", m.accountUsages)
+	private.HandleFunc("GET /api/git/repositories/{id}/usages", m.repositoryUsages)
 	private.HandleFunc("GET /api/git/repositories", m.repositories)
 	private.HandleFunc("POST /api/git/repositories", m.saveRepo)
 	private.HandleFunc("PUT /api/git/repositories/{id}", m.saveRepo)
@@ -28,6 +30,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/git/repositories/{id}/{action}", m.run)
 	private.HandleFunc("POST /api/stacks/{id}/webhook/secret", m.stackSecret)
 	private.HandleFunc("GET /api/stacks/{id}/git", m.stackInfo)
+	private.HandleFunc("GET /api/stacks/{id}/drift/file", m.stackDriftFile)
 	public.HandleFunc("POST /hooks/git/{id}", m.webhook)
 	public.HandleFunc("POST /hooks/stack/{id}/{action}", m.stackHook)
 	m.Jobs.Handle("git.stack-refresh", m.refreshStack)
@@ -173,8 +176,17 @@ func (m *Module) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_accounts WHERE id=$1`, r.PathValue("id"))
+	if pg, ok := foreignKeyViolation(err); ok {
+		u, err := m.AccountUsages(r.Context(), r.PathValue("id"), platform.Reaching(r, "read"))
+		if err != nil {
+			platform.Error(w, 409, "Account is still used by repositories")
+			return
+		}
+		blockedError(w, "Account", u, pg)
+		return
+	}
 	if err != nil {
-		platform.Error(w, 409, "Remove or reassign repositories using this account first")
+		platform.Error(w, 500, "Could not delete account")
 		return
 	}
 	if tag.RowsAffected() == 0 {
@@ -316,8 +328,17 @@ func (m *Module) deleteRepo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_repositories WHERE id=$1`, r.PathValue("id"))
+	if pg, ok := foreignKeyViolation(err); ok {
+		u, err := m.RepositoryUsages(r.Context(), r.PathValue("id"), platform.Reaching(r, "read"))
+		if err != nil {
+			platform.Error(w, 409, "Repository is still used by other items")
+			return
+		}
+		blockedError(w, "Repository", u, pg)
+		return
+	}
 	if err != nil {
-		platform.Error(w, 409, "Could not delete repository. Remove the Git Stacks, Resource Syncs, checkouts and builds that use it first")
+		platform.Error(w, 500, "Could not delete repository")
 		return
 	}
 	if tag.RowsAffected() == 0 {

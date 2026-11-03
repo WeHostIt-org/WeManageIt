@@ -1,0 +1,41 @@
+{
+  "id": "pyroscope",
+  "name": "Pyroscope",
+  "category": "observability",
+  "summary": "Grafana Pyroscope as WeManageIt's profile store: continuous CPU, memory, goroutine, mutex and block profiles.",
+  "improves": "Profiles in the Observe workspace: flame graphs, the functions that use the most CPU or memory, and the difference between two time ranges, such as before and after a deploy.",
+  "upstream": "https://grafana.com/oss/pyroscope/",
+  "source": "https://github.com/grafana/pyroscope",
+  "license": "AGPL-3.0",
+  "version": "2.4.2",
+  "footprint": {
+    "cpu": "0.25–1 vCPU",
+    "memory": "300 MB–1 GB",
+    "disk": "Grows with the number of profiled services: a few GB per week for a small fleet",
+    "note": "It runs unmodified in its own container. WeManageIt talks to it over HTTP and links none of its code."
+  },
+  "limits": {"memory": "1g", "cpus": "1", "pids": 1024},
+  "integration": {
+    "state": "available",
+    "summary": "Connected: once installed and running it is the profile store. Profiles reach it only through Core, which checks the sender's ingest token and adds the labels a sender can't set. Observe › Profiles reads it with each person's own access.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Observe › Profiles: flame graphs, top functions and diffs", "state": "available"},
+      {"feature": "Profiles on Server and Stack pages, and from traces and metrics", "state": "available"},
+      {"feature": "Profiles collected by the Alloy Gateway and the Alloy Profiler", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Core reaches it at http://<server>:${PORT}. Senders never do: they push to Core's /push.v1.PusherService/Push or /ingest with an ingest token that may send profiles."
+  ],
+  "note": "The HTTP API has no authentication. It listens on ${BIND_ADDRESS}; keep the default (127.0.0.1) when Core runs on this server, otherwise the server's private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. 127.0.0.1 works when Core runs on this server; otherwise use its private address so Core can reach it.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "4040", "required": true},
+    {"name": "RETENTION", "label": "Keep profiles for", "type": "select", "default": "336h", "options": [
+      {"label": "7 days", "value": "168h"},
+      {"label": "14 days", "value": "336h"},
+      {"label": "30 days", "value": "720h"}
+    ]}
+  ]
+}

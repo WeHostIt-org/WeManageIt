@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Download, Send, ShieldCheck } from "lucide-react";
+import { Download, ScrollText, Send, ShieldCheck } from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   SectionTitle,
@@ -7,8 +7,11 @@ import {
   Badge,
   Empty,
   Field,
+  LiveNotice,
   Modal,
 } from "../../components/ui";
+import { settingsHash } from "../../lib/settings-catalog";
+import { useSettingsCard } from "./shell";
 
 type Event = {
   id: number;
@@ -315,8 +318,14 @@ export default function Audit() {
           <button onClick={() => void load(true)}>Load Older Activity</button>
         </div>
       )}
-      <Retention />
-      <Destinations categories={facets?.categories ?? []} />
+      <div className="notice">
+        How long activity is kept, and forwarding it to syslog or a SIEM, are
+        under{" "}
+        <a href={settingsHash("security", "audit-retention")}>
+          Settings › Security
+        </a>
+        .
+      </div>
     </>
   );
 }
@@ -416,20 +425,35 @@ function ChainStatus({ check }: { check: Verification }) {
   );
 }
 
-function Retention() {
+// AuditRetention is how long activity is kept and whether reads are
+// recorded, under Settings › Security.
+export function AuditRetention() {
   const [s, setS] = useState<AuditSettings | null>(null),
+    [saved, setSaved] = useState<AuditSettings | null>(null),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
+  function show(v: AuditSettings) {
+    setS(v);
+    setSaved(v);
+  }
+  const load = () => api<AuditSettings>("/audit/settings").then(show);
   useEffect(() => {
-    void api<AuditSettings>("/audit/settings")
-      .then(setS)
-      .catch((e) => setError(message(e)));
+    load().catch((e) => setError(message(e)));
   }, []);
+  const live = useSettingsCard(
+    "audit-retention",
+    ["api:/audit/settings"],
+    load,
+    !!s &&
+      !!saved &&
+      (s.retentionDays !== saved.retentionDays ||
+        s.recordReads !== saved.recordReads),
+  );
   if (!s) return <ErrorBox error={error} />;
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
-      setS(await api<AuditSettings>("/audit/settings", "PUT", s));
+      show(await api<AuditSettings>("/audit/settings", "PUT", s));
       setNotice("Audit settings saved.");
       setError("");
     } catch (err) {
@@ -438,7 +462,11 @@ function Retention() {
   }
   return (
     <section className="panel" aria-label="Audit settings">
-      <h3>Recording and Retention</h3>
+      <h3>
+        <ScrollText size={20} />
+        Recording and Retention
+      </h3>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={save}>
@@ -492,8 +520,11 @@ const blank: DestinationInput = {
   version: 0,
 };
 
-function Destinations({ categories }: { categories: string[] }) {
+// AuditForwarding sends activity to syslog servers and SIEM collectors,
+// under Settings › Security.
+export function AuditForwarding() {
   const [list, setList] = useState<Destination[]>([]),
+    [categories, setCategories] = useState<string[]>([]),
     [editing, setEditing] = useState<{
       id: string;
       input: DestinationInput;
@@ -509,7 +540,18 @@ function Destinations({ categories }: { categories: string[] }) {
   }
   useEffect(() => {
     void load();
+    void api<Facets>("/audit/facets")
+      .then((f) => setCategories(f.categories))
+      .catch(() => undefined);
   }, []);
+  // Reloading the list leaves an open destination form alone.
+  useSettingsCard(
+    "audit-forwarding",
+    ["api:/audit/destinations"],
+    load,
+    editing !== null,
+    true,
+  );
   async function act(fn: () => Promise<unknown>, done: string) {
     try {
       await fn();

@@ -173,6 +173,7 @@ test("each filter narrows the list, and filters combine", () => {
   );
   assert.deepEqual(pick({ branch: "dev" }), []);
   assert.deepEqual(pick({ behind: true }), ["staff01_vaultwarden"]);
+  assert.deepEqual(pick({ drifted: true }), []);
   assert.deepEqual(pick({ auto: "on" }), ["staff01_vaultwarden"]);
   assert.deepEqual(pick({ auto: "off" }), [
     "netsec01_crowdsec_manager",
@@ -206,6 +207,7 @@ test("the address round-trips and drops unknown values", () => {
     repository: "docker-compose_files",
     branch: "main",
     behind: true,
+    drifted: true,
     auto: "off",
     updates: true,
     webhook: true,
@@ -317,4 +319,16 @@ test("names break after separators only", () => {
     "latest",
   ]);
   assert.deepEqual(breakable("plain"), ["plain"]);
+});
+
+test("Stacks whose running config differs from Git", () => {
+  const drifted = row("drifted", { drift: 2 });
+  assert.ok(matches(drifted, f({ drifted: true }), now));
+  assert.ok(!matches(row("clean"), f({ drifted: true }), now));
+  assert.deepEqual(
+    chips(f({ drifted: true })).map((c) => c.label),
+    ["Drifted from Git"],
+  );
+  assert.equal(format(f({ drifted: true })), "drifted=1");
+  assert.equal(parse("drifted=1").drifted, true);
 });

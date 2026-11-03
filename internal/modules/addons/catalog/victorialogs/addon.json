@@ -14,6 +14,7 @@
     "disk": "1–3 GB per 50 million lines after compression",
     "note": "Single node."
   },
+  "limits": {"memory": "1g", "cpus": "1", "pids": 512},
   "integration": {
     "state": "available",
     "summary": "Connected: choose it under Observe › Telemetry storage as the log store. Core writes every log stream to it and reads lines back for Explore, dashboards, alert rules and Search, scoped to each viewer.",

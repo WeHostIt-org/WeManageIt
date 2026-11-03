@@ -487,7 +487,7 @@ func TestConvertModern(t *testing.T) {
 		"p7=obs.heatmap", "p8=obs.histogram", "p9=obs.logs", "p10=obs.traces", "p11=obs.nodegraph", "p12=obs.geomap",
 		"p13=obs.statetimeline", "p14=obs.statushistory", "p15=obs.text", "p16=obs.alertlist", "p17=obs.piechart",
 		"p18=obs.dashlist", "p19=obs.annolist", "p20=obs.timeseries", "p21=obs.timeseries", "p22=feed",
-		"p23=obs.placeholder", "p24=obs.placeholder", "p25=obs.placeholder", "p26=obs.placeholder", "p27=obs.timeseries",
+		"p23=obs.placeholder", "p24=obs.flamegraph", "p25=obs.placeholder", "p26=obs.placeholder", "p27=obs.timeseries",
 		"p28=obs.timeseries", "p29=obs.row", "p30=obs.timeseries", "p31=obs.stat", "p32=obs.row", "p33=obs.table",
 	}
 	if !reflect.DeepEqual(types, want) {
@@ -557,7 +557,6 @@ func TestConvertModern(t *testing.T) {
 	// Placeholders.
 	for id, reason := range map[string]string{
 		"p23": "Canvas panels aren't supported yet. The original is kept.",
-		"p24": "Flame graph panels aren't supported yet",
 		"p25": `Panel plugin "grafana-clock-panel" isn't supported`,
 		"p26": "library panel Old latency panel not found",
 	} {
@@ -601,7 +600,7 @@ func TestConvertModern(t *testing.T) {
 	}
 
 	// As-is panels.
-	for _, id := range []string{"p2", "p3", "p4", "p5", "p6", "p7", "p8", "p10", "p11", "p14", "p16", "p17", "p18", "p19", "p30", "p33"} {
+	for _, id := range []string{"p2", "p3", "p4", "p5", "p6", "p7", "p8", "p10", "p11", "p14", "p16", "p17", "p18", "p19", "p24", "p30", "p33"} {
 		if rp := report(t, r, id); rp.Outcome != OutcomeAsIs {
 			t.Errorf("%s outcome %s: %v", id, rp.Outcome, rp.Notes)
 		}
@@ -613,7 +612,7 @@ func TestConvertModern(t *testing.T) {
 		t.Errorf("state timeline already uses palette names: %+v", rp)
 	}
 
-	if r.Report.Placeholders != 4 || r.Report.AsIs+r.Report.Changed+r.Report.Placeholders != len(r.Report.Panels) {
+	if r.Report.Placeholders != 3 || r.Report.AsIs+r.Report.Changed+r.Report.Placeholders != len(r.Report.Panels) {
 		t.Errorf("counts %d as-is, %d changed, %d placeholders of %d", r.Report.AsIs, r.Report.Changed, r.Report.Placeholders, len(r.Report.Panels))
 	}
 }

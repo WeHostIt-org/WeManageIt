@@ -22,6 +22,8 @@ const (
 	UIDTraces      = "wmi-traces"
 	UIDInventory   = "wmi-inventory"
 	UIDAnnotations = "wmi-annotations"
+	// UIDProfiles is listed while a Pyroscope add-on is the profile store.
+	UIDProfiles = "wmi-profiles"
 )
 
 func init() {
@@ -41,6 +43,8 @@ func init() {
 		sources.Capabilities{Tables: true})
 	builtin(UIDAnnotations, "WeManageIt events", "Deploys, jobs, alerts, maintenance windows and other events, for annotations.", "annotations",
 		sources.Capabilities{Annotations: true})
+	builtin(UIDProfiles, "WeManageIt profiles", "Continuous profiles in the Pyroscope add-on: flame graphs of CPU, memory, goroutines, mutex and block time, and their totals over time.", "profiles",
+		sources.Capabilities{Metrics: true})
 }
 
 // BuiltinSource returns the built-in source for a UID (not inventory or
@@ -72,6 +76,8 @@ func (s metricsSource) Query(ctx context.Context, req sources.Request) ([]model.
 			Range        *bool  `json:"range"`
 			Format       string `json:"format"`
 			Interval     string `json:"interval"`
+			// Exemplar adds the selectors' exemplars as an "exemplar" frame.
+			Exemplar bool `json:"exemplar"`
 		}
 		_ = q.Decode(&t)
 		if strings.TrimSpace(t.Expr) == "" {
@@ -90,6 +96,15 @@ func (s metricsSource) Query(ctx context.Context, req sources.Request) ([]model.
 			return nil, fmt.Errorf("%s: %w", q.RefID, err)
 		}
 		out = append(out, frames...)
+		if t.Exemplar && !instant {
+			ex, err := s.e.Exemplars(ctx, t.Expr, req.Scope, req.From, req.To)
+			if err != nil {
+				return nil, fmt.Errorf("%s: exemplars: %w", q.RefID, err)
+			}
+			if len(ex) > 0 {
+				out = append(out, ExemplarFrame(q.RefID, ex))
+			}
+		}
 	}
 	return out, nil
 }
@@ -354,8 +369,18 @@ func TraceFrame(refID string, spans []model.Span) model.Frame {
 		if sp.Kind >= 0 && sp.Kind < len(kinds) {
 			kind = kinds[sp.Kind]
 		}
+		// The sending Server travels with the resource, so a span can lead
+		// to its Server's logs and metrics.
+		res := sp.Resource
+		if env := sp.Labels.Get(model.Environment); env != "" && res[model.Environment] == "" {
+			res = make(map[string]string, len(sp.Resource)+1)
+			for k, v := range sp.Resource {
+				res[k] = v
+			}
+			res[model.Environment] = env
+		}
 		rows = append(rows, []any{sp.TraceID, sp.SpanID, sp.ParentSpanID, sp.Name, sp.Service, float64(sp.Start) / 1e6, float64(sp.Duration) / 1e6,
-			float64(sp.Status), sp.StatusText, kv(sp.Attrs), kv(sp.Resource), logs, kind})
+			float64(sp.Status), sp.StatusText, kv(sp.Attrs), kv(res), logs, kind})
 	}
 	f := model.TableFrame(refID, cols, types, rows)
 	f.Meta.Type = "trace"
@@ -423,7 +448,7 @@ type TraceQL struct {
 
 // TraceCond is one condition.
 type TraceCond struct {
-	Field string // name, status, duration, resource.service.name, span.<attr>, .<attr>
+	Field string // name, status, duration, resource.service.name, resource.wmi_environment, resource.<attr>, span.<attr>, .<attr>
 	Op    string
 	Value string
 }
@@ -471,6 +496,13 @@ func (q *TraceQL) Apply(s *pgstore.TraceSearch) {
 		switch {
 		case c.Field == "resource.service.name" && c.Op == "=":
 			s.Service = c.Value
+		case c.Field == "resource."+model.Environment && c.Op == "=":
+			s.Environment = c.Value
+		case strings.HasPrefix(c.Field, "resource.") && c.Op == "=":
+			if s.Resource == nil {
+				s.Resource = map[string]string{}
+			}
+			s.Resource[strings.TrimPrefix(c.Field, "resource.")] = c.Value
 		case c.Field == "name" && c.Op == "=":
 			s.Name = c.Value
 		case c.Field == "status" && c.Op == "=" && c.Value == "error":

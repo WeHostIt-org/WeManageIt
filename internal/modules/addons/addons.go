@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,16 +30,75 @@ type Module struct {
 	// Containers lists an environment's containers (containers.Module.List
 	// rows), for the health of installed add-ons.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// CoreID names this Core (replicas.Module.ID) to Valkey.
+	CoreID func() string
+	// Provide fills in an add-on's provided parameters at install, by
+	// add-on ID; Removed is told when an installation is removed.
+	Provide map[string]func(ctx context.Context, in Provision) (Provided, error)
+	Removed map[string]func(ctx context.Context, deployment string)
+	// Vault seals what the OpenBao lifecycle keeps: its unseal keys, TLS
+	// key, snapshot token and Core's AppRole secret ID (openbao.go).
+	Vault *platform.Vault
+	// BaoClient, when set, reaches OpenBao installations instead of a
+	// client pinned to their certificate (tests).
+	BaoClient *http.Client
+	// Alert opens (open) or resolves the alert for an OpenBao
+	// installation that stays sealed or unreachable; nil raises none.
+	Alert func(ctx context.Context, open bool, key, environmentID, name, message string) error
+	// StepUp asks for a fresh sign-in before a privileged add-on is
+	// installed; it writes the error itself. Nil skips the check.
+	StepUp     func(w http.ResponseWriter, r *http.Request) bool
 	catalog    Catalog
+	link       valkeyLink
+	valkeyKick chan struct{}
+	bao        baoWatch
 }
 
-// New loads the catalog and lets the templates module resolve add-ons.
-func New(db *pgxpool.Pool, t *templates.Module, s *stacks.Module) (*Module, error) {
+// Provision is an install request, for the feature that provides an
+// add-on's values. Values hold the defaults and what was entered.
+type Provision struct {
+	Addon         string
+	EnvironmentID string
+	Name          string
+	Values        map[string]string
+}
+
+// Provided are the values a feature filled in. Installed is called with
+// the deployment once it exists; Failed when it could not be made.
+type Provided struct {
+	Values    map[string]string
+	Installed func(ctx context.Context, deployment string)
+	Failed    func(ctx context.Context)
+}
+
+// New loads the catalog, creates the add-ons' own settings and lets the
+// templates module resolve add-ons.
+func New(ctx context.Context, db *pgxpool.Pool, t *templates.Module, s *stacks.Module) (*Module, error) {
 	c, err := Load()
 	if err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Templates: t, Stacks: s, catalog: c}
+	m := &Module{DB: db, Templates: t, Stacks: s, catalog: c, valkeyKick: make(chan struct{}, 1)}
+	var schema string
+	if err = db.QueryRow(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		return nil, err
+	}
+	// Keys and channels carry the schema, so instances can share a server.
+	m.link.prefix = "wmi:" + schema + ":"
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.addons.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, valkeySchema); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	t.Addon = func(id string) (templates.Template, bool) {
 		a, ok := m.find(id)
 		if !ok {
@@ -53,6 +114,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/addons/{id}", m.get)
 	mux.HandleFunc("POST /api/addons/{id}/install", m.install)
 	mux.HandleFunc("DELETE /api/addons/{id}/installations/{installation}", m.uninstall)
+	mux.HandleFunc("GET /api/addons/valkey/core", m.getValkey)
+	mux.HandleFunc("PUT /api/addons/valkey/core", m.putValkey)
+	mux.HandleFunc("GET /api/addons/openbao/installations/{installation}/status", m.baoStatusHandler)
+	mux.HandleFunc("POST /api/addons/openbao/installations/{installation}/init", m.baoInit)
+	mux.HandleFunc("POST /api/addons/openbao/installations/{installation}/unseal", m.baoUnsealHandler)
 }
 
 func (m *Module) find(id string) (Addon, bool) {
@@ -149,6 +215,24 @@ func (m *Module) view(a Addon, installs []Installation) View {
 		connect[i] = a.display(c)
 	}
 	a.Connect = connect
+	// Parameters Core fills in (provided at install, or managed by a
+	// lifecycle) are neither shown nor entered.
+	a.Parameters = slices.DeleteFunc(slices.Clone(a.Parameters), func(p templates.Parameter) bool { return slices.Contains(a.Provided, p.Name) })
+	if len(a.Managed) > 0 {
+		shown := []templates.Parameter{}
+		for _, p := range a.Parameters {
+			if !slices.Contains(a.Managed, p.Name) {
+				shown = append(shown, p)
+			}
+		}
+		generated := []string{}
+		for _, g := range a.Generated {
+			if !slices.Contains(a.Managed, g) {
+				generated = append(generated, g)
+			}
+		}
+		a.Parameters, a.Generated = shown, generated
+	}
 	if installs == nil {
 		installs = []Installation{}
 	}
@@ -189,11 +273,54 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if a.Privileged && m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	installed, failed := func(context.Context, string) {}, func(context.Context) {}
+	if len(a.Provided) > 0 {
+		provide := m.Provide[a.ID]
+		if provide == nil {
+			platform.Error(w, 503, "WeManageIt cannot set up this add-on: the feature that uses it is not available")
+			return
+		}
+		req := Provision{Addon: a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: map[string]string{}}
+		for _, p := range a.Parameters {
+			req.Values[p.Name] = p.Default
+		}
+		for k, v := range values {
+			req.Values[k] = v
+		}
+		p, err := provide(r.Context(), req)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		for _, name := range a.Provided {
+			values[name] = p.Values[name]
+		}
+		if p.Installed != nil {
+			installed = p.Installed
+		}
+		if p.Failed != nil {
+			failed = p.Failed
+		}
+	}
+	if a.Lifecycle == "openbao" {
+		if err := m.baoPrepare(r.Context(), a, in.EnvironmentID, in.Name, values); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	u := platform.CurrentUser(r)
 	d, err := m.Templates.DeployAddon(r.Context(), u, templates.DeployInput{TemplateID: "addon:" + a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: values})
 	if err != nil {
+		failed(context.WithoutCancel(r.Context()))
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
+	}
+	installed(context.WithoutCancel(r.Context()), d.ID)
+	if a.Lifecycle == "openbao" {
+		m.baoDeployed(r.Context(), d.EnvironmentID, d.Name, d.ID)
 	}
 	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
 	installs, _ := m.installations(r.Context(), a.ID)
@@ -211,7 +338,20 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 func (a Addon) values(entered map[string]string) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range entered {
+		if slices.Contains(a.Provided, k) || (slices.Contains(a.Managed, k) && v != "") {
+			return nil, &inputError{k + " is set by WeManageIt"}
+		}
 		out[k] = v
+	}
+	if a.Limits != nil {
+		if v := out["MEMORY_LIMIT"]; v != "" && !memRe.MatchString(v) {
+			return nil, &inputError{"Memory limit: enter a size such as 512m or 1g"}
+		}
+		if v := out["CPU_LIMIT"]; v != "" {
+			if cpus, err := strconv.ParseFloat(v, 64); err != nil || cpus < 0.1 || cpus > 64 {
+				return nil, &inputError{"CPU limit: enter 0.1–64"}
+			}
+		}
 	}
 	for _, name := range a.Generated {
 		v := out[name]
@@ -251,6 +391,12 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	if d, err = m.Templates.RemoveDeployment(r.Context(), platform.CurrentUser(r), d); err != nil {
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
+	}
+	if removed := m.Removed[a.ID]; removed != nil {
+		removed(context.WithoutCancel(r.Context()), d.ID)
+	}
+	if a.Lifecycle == "openbao" {
+		m.baoRemoved(r.Context(), d.ID)
 	}
 	platform.Audit(m.DB, r, "addon.uninstall", a.ID+"/"+d.ID, "success")
 	platform.JSON(w, 200, map[string]any{"id": d.ID, "state": d.State, "jobId": d.JobID})

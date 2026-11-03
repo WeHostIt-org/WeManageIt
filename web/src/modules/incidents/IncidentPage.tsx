@@ -10,6 +10,9 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
+import { RunbooksPanel } from "../runbooks/Panels";
+import { runbookHash } from "../runbooks/model";
 import { SeverityTag, StateText } from "./Incidents";
 import {
   incidentHash,
@@ -90,9 +93,9 @@ export default function IncidentPage({
   }, [number]);
   useEffect(() => {
     load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
   }, [load]);
+  // Runbook runs started from it add to its timeline.
+  useLive(["api:/incidents", "api:/runbook-runs"], load);
   if (!i)
     return (
       <div className="workspace-page inc-page">
@@ -233,13 +236,16 @@ function Overview({ i }: { i: Incident }) {
           ))}
         </ul>
       </Panel>
+      <RunbooksPanel query={"incident=" + i.id} incident={i.id} />
       {i.runbooks && i.runbooks.length > 0 && (
-        <Panel title="Runbooks" flush>
+        <Panel title="Runbook Links" flush>
           <ul className="inc-list">
             {i.runbooks.map((b) => (
               <li key={b.id}>
                 <BookOpen size={14} aria-hidden="true" />{" "}
-                {b.kind === "url" ? (
+                {b.kind === "runbook" ? (
+                  <a href={runbookHash(b.refId)}>{b.title}</a>
+                ) : b.kind === "url" ? (
                   <a href={b.url} target="_blank" rel="noopener noreferrer">
                     {b.title}
                   </a>

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"syscall"
@@ -120,8 +121,18 @@ func scrapeClient(nets *scrapeNets) *http.Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-// scrapeURL builds a target's URL; the target is host:port.
+// scrapeURL builds a target's URL. The target is host:port, scraped with
+// the job's scheme and path, or a full http or https URL when Core's
+// discovery or relabelling gave it its own (a container's
+// prometheus.io/path). The dial check applies either way.
 func scrapeURL(job observeScrape, target string) (string, error) {
+	if strings.Contains(target, "://") {
+		u, err := url.Parse(target)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Fragment != "" || !strings.HasPrefix(u.Path, "/") {
+			return "", errors.New("invalid scrape target")
+		}
+		return u.String(), nil
+	}
 	scheme := job.Scheme
 	if scheme == "" {
 		scheme = "http"

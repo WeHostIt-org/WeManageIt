@@ -135,6 +135,9 @@ export type SearchStatus = {
   rebuildDone: string | null;
   lastReconcile: string | null;
   lastError: string;
+  // Types the last full load could not read, by name; the rest are indexed.
+  typeErrors: Record<string, string>;
+  labels: Record<string, string>;
   documents: number;
   blind: number;
   outbox: number;
@@ -157,7 +160,13 @@ export type TailLine = {
 
 // Where the palette or the search page sends the person; App.open() goes.
 export type Destination =
-  | { kind: "page"; page: string; section?: string }
+  | {
+      kind: "page";
+      page: string;
+      /** A Settings category (its slug) and card to open, for Settings. */
+      category?: string;
+      section?: string;
+    }
   | { kind: "hit"; hit: Hit }
   | { kind: "doc"; slug: string; anchor: string }
   | { kind: "search"; query: string }
@@ -368,6 +377,9 @@ export type StaticSetting = {
   title: string;
   keywords: string[];
   admin: boolean;
+  /** The Settings category it is in, and its card; none for a category. */
+  category?: string;
+  card?: string;
 };
 export type StaticDoc = {
   slug: string;
@@ -411,7 +423,13 @@ export function score(term: string, title: string, keywords: string[] = []) {
 
 export type StaticMatch =
   | { kind: "page"; page: string; area: string; score: number }
-  | { kind: "setting"; title: string; score: number }
+  | {
+      kind: "setting";
+      title: string;
+      category?: string;
+      card?: string;
+      score: number;
+    }
   | {
       kind: "doc";
       slug: string;
@@ -461,6 +479,8 @@ export function matchStatic(
           .map((s) => ({
             kind: "setting" as const,
             title: s.title,
+            category: s.category,
+            card: s.card,
             score: score(term, s.title, s.keywords),
           })),
         mode === "pages" ? 8 : limit.settings,

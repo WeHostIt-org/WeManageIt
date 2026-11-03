@@ -372,7 +372,8 @@ func (m *Module) saveSLO(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 	}
-	if err := dropEmptyGroups(ctx, tx); err != nil || tx.Commit(ctx) != nil {
+	// An SLO's burn rules show on Alert rules too.
+	if err := dropEmptyGroups(ctx, tx); err != nil || publish(ctx, tx, "/observe/rules") != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "The SLO could not be saved")
 		return
 	}
@@ -412,7 +413,8 @@ func (m *Module) deleteSLO(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "SLO not found")
 		return
 	}
-	if err := dropEmptyGroups(ctx, tx); err != nil || tx.Commit(ctx) != nil {
+	// An SLO's burn rules show on Alert rules too.
+	if err := dropEmptyGroups(ctx, tx); err != nil || publish(ctx, tx, "/observe/rules") != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "The SLO could not be deleted")
 		return
 	}

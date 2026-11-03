@@ -1,72 +1,179 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  Activity,
+  ArchiveRestore,
+  ArrowUpRight,
+  Box,
+  Boxes,
+  CircleDot,
+  GitBranch,
+  Globe,
+  HardDrive,
+  Layers,
+  Monitor,
+  Network,
+  Package,
+  Server,
+  type LucideIcon,
+} from "lucide-react";
 import { api } from "../../lib/api";
+import { useLive } from "../../lib/live";
+import { Badge } from "../../components/ui";
+import { Panel } from "../../components/workspace";
 import {
   assetHash,
   assetPath,
   edgeLabels,
+  healthLabels,
   mapHash,
+  type Edge,
+  type HealthState,
   type Relationships,
 } from "./types";
-import { HealthBadge } from "./shared";
+import { kindLabel, useKinds } from "./shared";
+
+// Each group shows this many relations; the rest are in the inventory.
+const shown = 8;
+
+// What an incoming relation means from this asset's side: a container that
+// runs on a server makes the server its host.
+const inverseLabels: Record<string, string> = {
+  "runs-on": "hosts",
+  "part-of": "contains",
+  "depends-on": "needed by",
+  "routes-to": "receives from",
+  "backed-up-by": "backs up",
+  "monitored-by": "monitors",
+  "stores-on": "holds data of",
+  provisions: "provisioned by",
+};
+
+const kindIcons: Record<string, LucideIcon> = {
+  server: Server,
+  "proxmox-node": Server,
+  "proxmox-guest": Monitor,
+  container: Box,
+  stack: Layers,
+  "swarm-stack": Layers,
+  service: Boxes,
+  "stack-service": Boxes,
+  volume: HardDrive,
+  "proxmox-storage": HardDrive,
+  network: Network,
+  cluster: Network,
+  "proxmox-cluster": Network,
+  website: Globe,
+  "uptime-monitor": Activity,
+  "backup-policy": ArchiveRestore,
+  repository: GitBranch,
+  registry: Package,
+};
+
+const healthTones: Record<HealthState, string> = {
+  down: "bad",
+  degraded: "warn",
+  maintenance: "neutral",
+  ok: "good",
+  unknown: "neutral",
+};
 
 // RelatedPanel shows, on a server, stack or container page, what the
-// inventory relates it to (§10.6). It shows nothing when the asset is not
-// in the inventory (not yet collected) or not readable.
+// inventory relates it to (§10.6), and follows inventory changes. It shows
+// nothing when the asset is not in the inventory (not yet collected) or not
+// readable.
 export default function RelatedPanel({ assetKey }: { assetKey: string }) {
   const [rels, setRels] = useState<Relationships | null>(null);
+  const kinds = useKinds();
+  const path = assetPath(assetKey) + "/relationships";
+  const load = useCallback(
+    () =>
+      api<Relationships>(path)
+        .then(setRels)
+        .catch(() => setRels(null)),
+    [path],
+  );
   useEffect(() => {
-    let live = true;
-    api<Relationships>(assetPath(assetKey) + "/relationships")
-      .then((r) => live && setRels(r))
-      .catch(() => live && setRels(null));
-    return () => {
-      live = false;
-    };
-  }, [assetKey]);
-  if (!rels || rels.edges.length === 0) return null;
-  const name = (id: string) => rels.nodes.find((n) => n.id === id);
+    setRels(null);
+    void load();
+  }, [load]);
+  useLive(["api:/inventory/assets"], load);
+  if (!rels) return null;
+  const node = (id: string) => rels.nodes.find((n) => n.id === id);
   const out = rels.edges.filter((e) => e.from === rels.asset);
   const inn = rels.edges.filter((e) => e.to === rels.asset);
-  const item = (id: string, label: string, key: string) => {
-    const n = name(id);
+  const row = (e: Edge, other: string, verb: string) => {
+    const n = node(other);
+    const name = n?.name ?? other;
+    const kind = n ? kindLabel(kinds, n.kind) : "";
+    const Icon = (n && kindIcons[n.kind]) || CircleDot;
     return (
-      <li key={key}>
-        {label} <a href={assetHash(id)}>{n?.name ?? id}</a>{" "}
-        {n && <HealthBadge state={n.health} />}
+      <li key={e.id} className="related-row">
+        <span className="related-verb">{verb}</span>
+        <a
+          className="related-target"
+          href={assetHash(other)}
+          title={kind ? `${kind} ${name}` : name}
+        >
+          <Icon size={16} aria-hidden="true" />
+          {kind && <span className="sr-only">{kind} </span>}
+          <span className="related-name">{name}</span>
+        </a>
+        {n && (
+          <Badge tone={healthTones[n.health]}>{healthLabels[n.health]}</Badge>
+        )}
       </li>
     );
   };
-  return (
-    <section className="panel inv-related" aria-label="Relationships">
-      <h2>Relationships</h2>
-      <div className="inv-facts">
-        {out.length > 0 && (
-          <div>
-            <h3 className="small">It Relies on ({out.length})</h3>
-            <ul>
-              {out
-                .slice(0, 8)
-                .map((e) => item(e.to, edgeLabels[e.type] ?? e.type, e.id))}
-            </ul>
-          </div>
-        )}
-        {inn.length > 0 && (
-          <div>
-            <h3 className="small">Relies on It ({inn.length})</h3>
-            <ul>
-              {inn
-                .slice(0, 8)
-                .map((e) =>
-                  item(e.from, "← " + (edgeLabels[e.type] ?? e.type), e.id),
-                )}
-            </ul>
-          </div>
+  const group = (label: string, edges: Edge[], item: (e: Edge) => ReactNode) =>
+    edges.length > 0 && (
+      <div className="related-group">
+        <h3>
+          {label} <span>· {edges.length}</span>
+        </h3>
+        <ul>{edges.slice(0, shown).map(item)}</ul>
+        {edges.length > shown && (
+          <p className="related-more">
+            {edges.length - shown} more in the inventory
+          </p>
         )}
       </div>
-      <p>
-        <a href={assetHash(rels.asset)}>Open in Inventory</a> ·{" "}
-        <a href={mapHash(rels.asset)}>Show on the map</a>
-      </p>
-    </section>
+    );
+  return (
+    <Panel
+      title="Relationships"
+      className="related-panel"
+      action={
+        <div className="related-actions">
+          <a className="text-button" href={assetHash(rels.asset)}>
+            Open in Inventory
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+          <a className="text-button" href={mapHash(rels.asset)}>
+            Show on Service Map
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </div>
+      }
+      flush
+    >
+      {rels.edges.length === 0 ? (
+        <div className="quiet-state">
+          <strong>No relationships yet</strong>
+          <p>
+            The inventory has not linked this to anything it runs on, stores on
+            or serves.
+          </p>
+        </div>
+      ) : (
+        <>
+          {group("Relies on", out, (e) =>
+            row(e, e.to, edgeLabels[e.type] ?? e.type),
+          )}
+          {group("Used by", inn, (e) =>
+            row(e, e.from, inverseLabels[e.type] ?? e.type),
+          )}
+        </>
+      )}
+    </Panel>
   );
 }
