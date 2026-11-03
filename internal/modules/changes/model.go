@@ -49,6 +49,16 @@ CREATE INDEX change_events_job ON change_events(job_id) WHERE job_id IS NOT NULL
 CREATE INDEX change_events_open ON change_events(job_id) WHERE state IN ('','pending','running');
 INSERT INTO module_migrations VALUES('changes',1);`
 
+// numbering numbers requests and overrides from sequences, as incidents
+// are, instead of identity columns, which database backups refuse.
+const numbering = `CREATE SEQUENCE change_request_number;
+SELECT setval('change_request_number',COALESCE(max(number),0)+1,false) FROM change_requests;
+ALTER TABLE change_requests ALTER COLUMN number DROP IDENTITY,ALTER COLUMN number SET DEFAULT nextval('change_request_number');
+CREATE SEQUENCE change_override_number;
+SELECT setval('change_override_number',COALESCE(max(number),0)+1,false) FROM change_overrides;
+ALTER TABLE change_overrides ALTER COLUMN number DROP IDENTITY,ALTER COLUMN number SET DEFAULT nextval('change_override_number');
+INSERT INTO module_migrations VALUES('changes',2);`
+
 // Change classes: what a freeze can be limited to.
 const (
 	Deploys     = "deploys"
@@ -261,6 +271,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='changes' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, numbering); err != nil {
 			return nil, err
 		}
 	}

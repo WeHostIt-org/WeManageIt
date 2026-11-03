@@ -42,6 +42,13 @@ CREATE TABLE runbook_run_attempts(run_id uuid NOT NULL REFERENCES runbook_runs(i
  started_at timestamptz,finished_at timestamptz,PRIMARY KEY(run_id,step_id,attempt));
 INSERT INTO module_migrations VALUES('runbooks',1);`
 
+// numbering numbers runs from a sequence, as incidents are, instead of an
+// identity column, which database backups refuse.
+const numbering = `CREATE SEQUENCE runbook_run_number;
+SELECT setval('runbook_run_number',COALESCE(max(number),0)+1,false) FROM runbook_runs;
+ALTER TABLE runbook_runs ALTER COLUMN number DROP IDENTITY,ALTER COLUMN number SET DEFAULT nextval('runbook_run_number');
+INSERT INTO module_migrations VALUES('runbooks',2);`
+
 // Starter starts a prepared run of an item inside a transaction, as u,
 // and returns its execution and the reference to follow it by.
 type Starter func(ctx context.Context, tx pgx.Tx, u platform.User) (job, ref string, err error)
@@ -137,6 +144,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='runbooks' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, numbering); err != nil {
 			return nil, err
 		}
 	}
