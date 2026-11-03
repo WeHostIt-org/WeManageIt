@@ -4753,6 +4753,248 @@
     "Status": 200
   },
   {
+    "Name": "readCostOverview",
+    "Method": "GET",
+    "Path": "/api/costs/summary",
+    "Title": "Read the Cost overview",
+    "Note": "A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostSummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostsByDimension",
+    "Method": "GET",
+    "Path": "/api/costs/breakdown",
+    "Title": "Read costs by a dimension",
+    "Note": "Rows by server, stack, provider, source, service, tag, environment or unattached (by), with forecast, last month, change and six months of trend. A cost on a Server with several tags counts under each tag. Unattached needs Manage Costs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostBreakdown",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostTrend",
+    "Method": "GET",
+    "Path": "/api/costs/trend",
+    "Title": "Read the cost trend",
+    "Note": "The last months' spend (months, default 13, at most 25), each split by by (default provider).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostTrendMonth[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSCosts",
+    "Method": "GET",
+    "Path": "/api/costs/servers/{id}",
+    "Title": "Read a Server's costs",
+    "Note": "A Server's Cost tab: its provider lines and manual costs, its split over Stacks with the basis and days estimated for want of usage data, 13 months of trend and the budgets that cover it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readStackSCosts",
+    "Method": "GET",
+    "Path": "/api/costs/stacks/{id}",
+    "Title": "Read a Stack's costs",
+    "Note": "A saved Stack's part of its Server's cost, split over its containers, with trend and budgets.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostStack",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatCostsAndBudgetsCanName",
+    "Method": "GET",
+    "Path": "/api/costs/options",
+    "Title": "List what costs and budgets can name",
+    "Note": "Servers, Stacks and (Manage Costs) tags, environments, providers, sources and Proxmox nodes, and the currencies with rates.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostOptions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportCostLines",
+    "Method": "GET",
+    "Path": "/api/costs/lines",
+    "Title": "Export cost lines",
+    "Note": "Every stored line of a month as plugins sent it, with its attribution; format=csv downloads it as CSV. Needs Manage Costs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostLine[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCostBudgets",
+    "Method": "GET",
+    "Path": "/api/costs/budgets",
+    "Title": "List cost budgets",
+    "Note": "Budgets with this month's spend, forecast, percentages, level and the last six months. People without Manage Costs see budgets on Servers and Stacks they can read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostBudgetList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCostBudget",
+    "Method": "POST",
+    "Path": "/api/costs/budgets",
+    "Title": "Add a cost budget",
+    "Note": "A monthly amount over all, a provider, source, Server, Stack (\u003cserver\u003e/\u003cname\u003e), tag or environment, with Warn At and Alert At percentages and whether a forecast past Alert At warns. Raises Cost budget alerts. Audited.",
+    "Access": "admin",
+    "Input": "CostBudget",
+    "Output": "CostBudget",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeCostBudget",
+    "Method": "PUT",
+    "Path": "/api/costs/budgets/{id}",
+    "Title": "Change a cost budget",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "CostBudget",
+    "Output": "CostBudget",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCostBudget",
+    "Method": "POST",
+    "Path": "/api/costs/budgets/{id}/archive",
+    "Title": "Archive a cost budget",
+    "Note": "Stops its alerts and keeps its history. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listManualCosts",
+    "Method": "GET",
+    "Path": "/api/costs/manual",
+    "Title": "List manual costs",
+    "Note": "Licences, colocation, a fixed price per Server or Stack, costs split over a tag's Servers or a Proxmox node's Guests. Needs Manage Costs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostManual[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addManualCost",
+    "Method": "POST",
+    "Path": "/api/costs/manual",
+    "Title": "Add a manual cost",
+    "Note": "Monthly, yearly (a twelfth a month) or once, from a month and optionally until one. Audited.",
+    "Access": "admin",
+    "Input": "CostManual",
+    "Output": "CostManual",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeManualCost",
+    "Method": "PUT",
+    "Path": "/api/costs/manual/{id}",
+    "Title": "Change a manual cost",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "CostManual",
+    "Output": "CostManual",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endManualCost",
+    "Method": "POST",
+    "Path": "/api/costs/manual/{id}/end",
+    "Title": "End a manual cost",
+    "Note": "Ends it after a month (ends, default this month); it stays in the months it ran and is never deleted. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "assignUnattachedCostToServer",
+    "Method": "POST",
+    "Path": "/api/costs/assignments",
+    "Title": "Assign an unattached cost to a Server",
+    "Note": "Ties every cost of a resource the inventory could not match (ref as the unattached cost shows it) to a Server. Audited.",
+    "Access": "admin",
+    "Input": "CostAssignInput",
+    "Output": "CostAssignInput",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCostSourceNow",
+    "Method": "POST",
+    "Path": "/api/costs/sources/{id}/refresh",
+    "Title": "Read a cost source now",
+    "Note": "Reads a plugin connection's cost lines for the current and previous month (and open months) now. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCostSettings",
+    "Method": "GET",
+    "Path": "/api/costs/settings",
+    "Title": "Read the Cost settings",
+    "Note": "Reporting currency, allocation basis and per-Server overrides, idle capacity, the environment tag, ECB rates and overrides, tax and whether budget alerts carry amounts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CostSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveCostSettings",
+    "Method": "PUT",
+    "Path": "/api/costs/settings",
+    "Title": "Save the Cost settings",
+    "Note": "Needs a recent sign-in. Current version required (0 the first time). Audited.",
+    "Access": "admin",
+    "Input": "CostSettings",
+    "Output": "CostSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listPackageUpdatePlans",
     "Method": "GET",
     "Path": "/api/environments/{id}/host/update-plans",

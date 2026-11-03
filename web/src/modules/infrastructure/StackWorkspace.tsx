@@ -29,6 +29,7 @@ import SoftwareTab from "../software/SoftwareTab";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { exploreFor } from "../observe/inventory";
 import ObserveTab from "./ObserveTab";
+import { StackCostTab } from "../costs/Cost";
 
 type Service = {
   name: string;
@@ -157,6 +158,7 @@ export default function StackWorkspace({
     { id: "software", label: "Software" },
     { id: "logs", label: "Logs" },
     { id: "observe", label: "Observe" },
+    { id: "cost", label: "Cost" },
   ];
   return (
     <div className="workspace-page">
@@ -610,6 +612,7 @@ export default function StackWorkspace({
             kind="Stack"
           />
         )}
+        {tab === "cost" && <StackCostTab id={stack.id} />}
       </Tabs>
     </div>
   );

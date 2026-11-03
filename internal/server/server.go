@@ -35,6 +35,7 @@ import (
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/costs"
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
@@ -1635,6 +1636,33 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
+	// Cost view: plugin cost lines (contributes.costs), manual costs, ECB
+	// rates, Observe's container use for unit costs, budget alerts.
+	costModule, err := costs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	costModule.Sources = func(ctx context.Context) ([]costs.PluginSource, error) {
+		list, err := pluginModule.CostSources(ctx)
+		out := make([]costs.PluginSource, 0, len(list))
+		for _, s := range list {
+			out = append(out, costs.PluginSource{Plugin: s.Plugin, Name: s.Name, Connection: s.Connection, Label: s.Label, Every: s.Every, Months: s.Months})
+		}
+		return out, err
+	}
+	costModule.Lines = pluginModule.CostLines
+	costModule.Vector = func(ctx context.Context, expr string, at time.Time) ([]costs.Sample, error) {
+		list, err := obsModule.Vector(ctx, expr, at)
+		out := make([]costs.Sample, 0, len(list))
+		for _, s := range list {
+			out = append(out, costs.Sample{Labels: s.Labels, Value: s.Value})
+		}
+		return out, err
+	}
+	costModule.Raise, costModule.Resolve = alertModule.Raise, alertModule.Resolve
+	costModule.CanRead, costModule.HasRight, costModule.StepUp = a.CanRead, a.HasRight, a.Recent
+	costModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go costModule.Run(ctx); return nil })
 	// The Alloy Gateway add-on: Observe renders its configuration and
 	// issues its token at install, and revokes the token when it goes.
 	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust

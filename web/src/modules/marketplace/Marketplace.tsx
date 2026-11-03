@@ -1268,6 +1268,7 @@ function grants(m: Manifest) {
     };
     contributes?: {
       assets?: unknown;
+      costs?: unknown;
       provisioners?: { id: string }[];
       imports?: { id: string }[];
       complianceFacts?: { family: string }[];
@@ -1281,6 +1282,7 @@ function grants(m: Manifest) {
     if ((h as { approval?: unknown }).approval) out.push(`approval:${name}`);
   const c = six.contributes;
   if (c?.assets) out.push("assets");
+  if (c?.costs) out.push("costs");
   for (const p of c?.provisioners ?? []) out.push(`provisioner:${p.id}`);
   for (const x of c?.imports ?? []) out.push(`import:${x.id}`);
   const share = six.connection.share;

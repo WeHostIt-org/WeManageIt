@@ -3320,6 +3320,189 @@ impl Client {
         self.call("PUT", "/api/fail2ban/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the Cost overview.
+    ///
+    /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
+    ///
+    /// `GET /api/costs/summary` · requires administrator.
+    pub async fn read_cost_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/summary", query, None).await
+    }
+
+    /// Read costs by a dimension.
+    ///
+    /// Rows by server, stack, provider, source, service, tag, environment or unattached (by), with forecast, last month, change and six months of trend. A cost on a Server with several tags counts under each tag. Unattached needs Manage Costs.
+    ///
+    /// `GET /api/costs/breakdown` · requires administrator.
+    pub async fn read_costs_by_dimension(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/breakdown", query, None).await
+    }
+
+    /// Read the cost trend.
+    ///
+    /// The last months' spend (months, default 13, at most 25), each split by by (default provider).
+    ///
+    /// `GET /api/costs/trend` · requires administrator.
+    pub async fn read_cost_trend(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/trend", query, None).await
+    }
+
+    /// Read a Server's costs.
+    ///
+    /// A Server's Cost tab: its provider lines and manual costs, its split over Stacks with the basis and days estimated for want of usage data, 13 months of trend and the budgets that cover it.
+    ///
+    /// `GET /api/costs/servers/{id}` · requires administrator.
+    pub async fn read_server_s_costs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/costs/servers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Stack's costs.
+    ///
+    /// A saved Stack's part of its Server's cost, split over its containers, with trend and budgets.
+    ///
+    /// `GET /api/costs/stacks/{id}` · requires administrator.
+    pub async fn read_stack_s_costs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/costs/stacks/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// List what costs and budgets can name.
+    ///
+    /// Servers, Stacks and (Manage Costs) tags, environments, providers, sources and Proxmox nodes, and the currencies with rates.
+    ///
+    /// `GET /api/costs/options` · requires administrator.
+    pub async fn list_what_costs_and_budgets_can_name(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/options", query, None).await
+    }
+
+    /// Export cost lines.
+    ///
+    /// Every stored line of a month as plugins sent it, with its attribution; format=csv downloads it as CSV. Needs Manage Costs.
+    ///
+    /// `GET /api/costs/lines` · requires administrator.
+    pub async fn export_cost_lines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/lines", query, None).await
+    }
+
+    /// List cost budgets.
+    ///
+    /// Budgets with this month's spend, forecast, percentages, level and the last six months. People without Manage Costs see budgets on Servers and Stacks they can read.
+    ///
+    /// `GET /api/costs/budgets` · requires administrator.
+    pub async fn list_cost_budgets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/budgets", query, None).await
+    }
+
+    /// Add a cost budget.
+    ///
+    /// A monthly amount over all, a provider, source, Server, Stack (<server>/<name>), tag or environment, with Warn At and Alert At percentages and whether a forecast past Alert At warns. Raises Cost budget alerts. Audited.
+    ///
+    /// `POST /api/costs/budgets` · requires administrator.
+    ///
+    /// Body schema: `CostBudget` in the OpenAPI contract.
+    pub async fn add_cost_budget<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/costs/budgets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a cost budget.
+    ///
+    /// Current version required. Audited.
+    ///
+    /// `PUT /api/costs/budgets/{id}` · requires administrator.
+    ///
+    /// Body schema: `CostBudget` in the OpenAPI contract.
+    pub async fn change_cost_budget<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/costs/budgets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a cost budget.
+    ///
+    /// Stops its alerts and keeps its history. Audited.
+    ///
+    /// `POST /api/costs/budgets/{id}/archive` · requires administrator.
+    pub async fn archive_cost_budget(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/costs/budgets/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List manual costs.
+    ///
+    /// Licences, colocation, a fixed price per Server or Stack, costs split over a tag's Servers or a Proxmox node's Guests. Needs Manage Costs.
+    ///
+    /// `GET /api/costs/manual` · requires administrator.
+    pub async fn list_manual_costs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/manual", query, None).await
+    }
+
+    /// Add a manual cost.
+    ///
+    /// Monthly, yearly (a twelfth a month) or once, from a month and optionally until one. Audited.
+    ///
+    /// `POST /api/costs/manual` · requires administrator.
+    ///
+    /// Body schema: `CostManual` in the OpenAPI contract.
+    pub async fn add_manual_cost<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/costs/manual", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a manual cost.
+    ///
+    /// Current version required. Audited.
+    ///
+    /// `PUT /api/costs/manual/{id}` · requires administrator.
+    ///
+    /// Body schema: `CostManual` in the OpenAPI contract.
+    pub async fn change_manual_cost<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/costs/manual/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a manual cost.
+    ///
+    /// Ends it after a month (ends, default this month); it stays in the months it ran and is never deleted. Audited.
+    ///
+    /// `POST /api/costs/manual/{id}/end` · requires administrator.
+    pub async fn end_manual_cost(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/costs/manual/{id}/end", &[("id", id)]), &[], None).await
+    }
+
+    /// Assign an unattached cost to a Server.
+    ///
+    /// Ties every cost of a resource the inventory could not match (ref as the unattached cost shows it) to a Server. Audited.
+    ///
+    /// `POST /api/costs/assignments` · requires administrator.
+    ///
+    /// Body schema: `CostAssignInput` in the OpenAPI contract.
+    pub async fn assign_unattached_cost_to_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/costs/assignments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a cost source now.
+    ///
+    /// Reads a plugin connection's cost lines for the current and previous month (and open months) now. Audited.
+    ///
+    /// `POST /api/costs/sources/{id}/refresh` · requires administrator.
+    pub async fn read_cost_source_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/costs/sources/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the Cost settings.
+    ///
+    /// Reporting currency, allocation basis and per-Server overrides, idle capacity, the environment tag, ECB rates and overrides, tax and whether budget alerts carry amounts.
+    ///
+    /// `GET /api/costs/settings` · requires administrator.
+    pub async fn read_cost_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/costs/settings", query, None).await
+    }
+
+    /// Save the Cost settings.
+    ///
+    /// Needs a recent sign-in. Current version required (0 the first time). Audited.
+    ///
+    /// `PUT /api/costs/settings` · requires administrator.
+    ///
+    /// Body schema: `CostSettings` in the OpenAPI contract.
+    pub async fn save_cost_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/costs/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List package update plans.
     ///
     /// The server's 10 latest reviewed plans, newest first, with their runs and evidence. stale marks plans a newer check replaced.
