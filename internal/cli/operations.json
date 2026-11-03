@@ -5727,10 +5727,24 @@
     "Method": "DELETE",
     "Path": "/api/git/accounts/{id}",
     "Title": "Delete a Git account",
-    "Note": "Referenced accounts cannot be deleted.",
+    "Note": "Referenced accounts cannot be deleted: 409 lists the repositories using it in usages.",
     "Access": "admin",
     "Input": "",
     "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatUsesGitAccount",
+    "Method": "GET",
+    "Path": "/api/git/accounts/{id}/usages",
+    "Title": "List what uses a Git account",
+    "Note": "The repositories that keep it from being deleted; items the caller may not view are counted in hidden.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "GitUsages",
     "Params": [
       "id"
     ],
@@ -5939,10 +5953,24 @@
     "Method": "DELETE",
     "Path": "/api/git/repositories/{id}",
     "Title": "Delete a Git repository",
-    "Note": "",
+    "Note": "Refused with 409 while anything uses it; the body lists them in usages.",
     "Access": "admin",
     "Input": "",
     "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatUsesGitRepository",
+    "Method": "GET",
+    "Path": "/api/git/repositories/{id}/usages",
+    "Title": "List what uses a Git repository",
+    "Note": "Stacks, Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites that keep it from being deleted; items the caller may not view are counted in hidden.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "GitUsages",
     "Params": [
       "id"
     ],

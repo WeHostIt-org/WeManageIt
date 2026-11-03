@@ -384,6 +384,7 @@ export type GitConvertInput = { version?: number; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
 export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
 export type GitSnapshot = { commit: string; content: string; };
+export type GitUsages = { hidden: number; items: ({ detail: string; id: string; kind: string; name: string; route: string; })[] | null; };
 export type GrafanaImportInput = { constants?: Record<string, string> | null; dashboard?: unknown; dryRun?: boolean; folderId?: string; gnetId?: number; inputs?: Record<string, string> | null; keepColours?: boolean; revision?: number; };
 export type GrafanaImportResult = { dashboard: { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; } | null; plan: { inputs: ({ declared: boolean; description: string; kind: string; label: string; name: string; pluginId: string; pluginName: string; type: string; usedBy: string[] | null; value: string; })[] | null; missing: string[] | null; result: { annotations: (Record<string, unknown> | null)[] | null; columns: number; description: string; draftRules: ({ conditions: unknown; datasource: unknown; execErrState: string; for: string; frequency: string; labels: Record<string, string> | null; message: string; noDataState: string; notes: string[] | null; panelId: number; targets: unknown; title: string; widgetId: string; })[] | null; keepColours: boolean; layout: ({ h: number; i: string; w: number; x: number; y: number; })[] | null; links: (Record<string, unknown> | null)[] | null; report: { asIs: number; changed: number; panels: ({ grafanaType: string; notes: string[] | null; outcome: string; panelId: number; title: string; widgetId: string; widgetType: string; })[] | null; placeholders: number; warnings: string[] | null; }; tags: string[] | null; time: { fiscalYearStartMonth: number; from: string; hidePicker: boolean; refresh: string; refreshIntervals: string[] | null; timezone: string; to: string; weekStart: string; }; title: string; uid: string; variables: (Record<string, unknown> | null)[] | null; widgets: ({ config: unknown; id: string; title: string; type: string; })[] | null; } | null; schemaVersion: number; title: string; uid: string; warnings: string[] | null; } | null; problems: string[] | null; };
 export type Group = { canManage: boolean; createdAt: string; createdBy: string; description: string; everyone: boolean; externalId: string; id: string; managers: ({ id: string; username: string; })[] | null; members: number; name: string; role: string; source: string; version: number; };
@@ -3652,10 +3653,16 @@ export interface Operations {
   updateGitAccount(id: string, body: GitAccountInput): Promise<ID>;
   /**
    * Delete a Git account.
-   * Referenced accounts cannot be deleted.
+   * Referenced accounts cannot be deleted: 409 lists the repositories using it in usages.
    * `DELETE /api/git/accounts/{id}` · requires administrator.
    */
   deleteGitAccount(id: string): Promise<OK>;
+  /**
+   * List what uses a Git account.
+   * The repositories that keep it from being deleted; items the caller may not view are counted in hidden.
+   * `GET /api/git/accounts/{id}/usages` · requires administrator.
+   */
+  listWhatUsesGitAccount(id: string, query?: Query): Promise<GitUsages>;
   /**
    * List Git repositories.
    * `GET /api/git/repositories` · requires administrator.
@@ -3741,9 +3748,16 @@ export interface Operations {
   updateGitRepository(id: string, body: Repository): Promise<ID>;
   /**
    * Delete a Git repository.
+   * Refused with 409 while anything uses it; the body lists them in usages.
    * `DELETE /api/git/repositories/{id}` · requires administrator.
    */
   deleteGitRepository(id: string): Promise<OK>;
+  /**
+   * List what uses a Git repository.
+   * Stacks, Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites that keep it from being deleted; items the caller may not view are counted in hidden.
+   * `GET /api/git/repositories/{id}/usages` · requires administrator.
+   */
+  listWhatUsesGitRepository(id: string, query?: Query): Promise<GitUsages>;
   /**
    * Read a fetched Compose snapshot.
    * May contain secrets.
@@ -10608,6 +10622,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWebsites: ["GET","/api/websites/sites",[],false],
   listWhatCostsAndBudgetsCanName: ["GET","/api/costs/options",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
+  listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
+  listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
