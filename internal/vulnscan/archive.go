@@ -2,6 +2,7 @@ package vulnscan
 
 import (
 	"archive/tar"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,7 +76,7 @@ func readExport(archive string) (*imageExport, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("The image export is not a tar archive: %w", err)
+			return nil, exportError(f, err)
 		}
 		name := path.Clean(strings.TrimPrefix(h.Name, "./"))
 		x.names[name] = true
@@ -83,10 +84,13 @@ func readExport(archive string) (*imageExport, error) {
 		if h.Typeflag == tar.TypeReg && h.Size <= metadataLimit && (name == "manifest.json" || name == "index.json" || strings.HasPrefix(name, "blobs/")) {
 			b, err := io.ReadAll(tr)
 			if err != nil {
-				return nil, err
+				return nil, exportError(f, err)
 			}
 			x.files[name] = b
 		}
+	}
+	if len(x.names) == 0 {
+		return nil, errors.New("The image export is empty: Docker sent no files")
 	}
 	if b, ok := x.files["manifest.json"]; ok {
 		if err = json.Unmarshal(b, &x.manifest); err != nil {
@@ -101,6 +105,35 @@ func readExport(archive string) (*imageExport, error) {
 		x.index, x.layout = index.Manifests, true
 	}
 	return x, nil
+}
+
+// exportError says why an export is not a whole tar archive. Docker streams
+// exports: when one fails after it has started (as the containerd image
+// store's does for a multi-platform image whose other platforms it does not
+// have), it can only append its error to what it sent.
+func exportError(f *os.File, err error) error {
+	size := int64(0)
+	if st, statErr := f.Stat(); statErr == nil {
+		size = st.Size()
+	}
+	tail := make([]byte, min(size, 64<<10))
+	if n, _ := f.ReadAt(tail, size-int64(len(tail))); n > 0 {
+		tail = tail[:n]
+		if i := bytes.LastIndex(tail, []byte(`{"errorDetail"`)); i >= 0 {
+			var m struct {
+				Error       string
+				ErrorDetail struct{ Message string }
+			}
+			if json.NewDecoder(bytes.NewReader(tail[i:])).Decode(&m) == nil && (m.ErrorDetail.Message != "" || m.Error != "") {
+				message := m.ErrorDetail.Message
+				if message == "" {
+					message = m.Error
+				}
+				return fmt.Errorf("Docker could not export the image: %s", message)
+			}
+		}
+	}
+	return fmt.Errorf("The image export is truncated or not a tar archive (%d bytes): %w", size, err)
 }
 
 func blobName(digest string) string {
@@ -321,7 +354,11 @@ func (x *imageExport) writeLayout(d descriptor, dir string) error {
 // and platform (os/architecture[/variant]) say which image it is.
 func ScanExport(archive, imageID, platform string, scan func(input string) error) error {
 	x, err := readExport(archive)
-	if err != nil || (len(x.manifest) == 0 && !x.layout) {
+	if err != nil {
+		// Trivy would only say it is neither format.
+		return err
+	}
+	if len(x.manifest) == 0 && !x.layout {
 		// Not a format this knows: Trivy says what it makes of it.
 		return scan(archive)
 	}

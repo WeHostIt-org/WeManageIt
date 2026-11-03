@@ -236,28 +236,8 @@ func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageI
 	}
 	defer os.RemoveAll(dir)
 	archive := filepath.Join(dir, "image.tar")
-	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+e.Prefix+"/images/"+url.PathEscape(image.ID)+"/get", nil)
-	if err != nil {
+	if err = exportImage(ctx, e, image.ID, platformName, archive); err != nil {
 		return "", false, err
-	}
-	res, err := e.HTTP.Do(req)
-	if err != nil {
-		return "", false, fmt.Errorf("Could not export the image: %w", err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return "", false, fmt.Errorf("Could not export the image (HTTP %d)", res.StatusCode)
-	}
-	f, err := os.Create(archive)
-	if err != nil {
-		return "", false, err
-	}
-	_, err = io.Copy(f, res.Body)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("Could not export the image: %w", err)
 	}
 	sbomPath := filepath.Join(dir, "sbom.json")
 	// Trivy reads Docker archives and OCI layouts; exports may be either.
@@ -271,6 +251,60 @@ func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageI
 	version, _, _ := m.Scanner.Version(ctx)
 	id, err = m.saveArtifact(ctx, "image", image.ID, platformName, name, image.RepoDigests, sbom, "trivy "+version)
 	return id, true, err
+}
+
+// exportPath is where an engine exports an image. From API 1.48 (Docker 28)
+// it asks for only the platform scanned: otherwise Docker's containerd
+// image store exports every platform of a multi-platform image, and fails
+// part-way on those it never pulled. Engines otherwise use API 1.47 at
+// most (prefix), so this request names 1.48 itself.
+func exportPath(prefix, apiVersion, imageID, platformName string) string {
+	path := "/images/" + url.PathEscape(imageID) + "/get"
+	var major, minor int
+	parts := strings.Split(platformName, "/")
+	if _, err := fmt.Sscanf(apiVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 48 || len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+		return prefix + path
+	}
+	p := "/v1.48" + path
+	spec := map[string]string{"os": parts[0], "architecture": parts[1]}
+	if len(parts) > 2 {
+		spec["variant"] = parts[2]
+	}
+	raw, _ := json.Marshal(spec)
+	return p + "?platform=" + url.QueryEscape(string(raw))
+}
+
+// exportImage saves an image (docker save) to archive.
+func exportImage(ctx context.Context, e *containers.Engine, imageID, platformName, archive string) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+exportPath(e.Prefix, e.APIVersion, imageID, platformName), nil)
+	if err != nil {
+		return err
+	}
+	res, err := e.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("Could not export the image: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		var m struct{ Message string }
+		if json.Unmarshal(b, &m) == nil && m.Message != "" {
+			return fmt.Errorf("Could not export the image (HTTP %d): %s", res.StatusCode, m.Message)
+		}
+		return fmt.Errorf("Could not export the image (HTTP %d)", res.StatusCode)
+	}
+	f, err := os.Create(archive)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, res.Body)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("Could not export the image: %w", err)
+	}
+	return nil
 }
 
 // hostArtifact makes the SBOM of a server's operating system packages from

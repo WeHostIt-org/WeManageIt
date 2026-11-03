@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -80,15 +81,41 @@ func (t *Trivy) run(ctx context.Context, stdout io.Writer, args ...string) error
 		case strings.Contains(message, "cannot be specified on the first run"):
 			return ErrNoDB
 		}
-		if i := strings.LastIndex(message, "\n"); i >= 0 {
-			message = message[i+1:]
-		}
+		message = trivyError(message)
 		if message == "" {
 			message = err.Error()
 		}
 		return errors.New("Trivy: " + message)
 	}
 	return nil
+}
+
+var trivyLog = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\S+\s+(FATAL|ERROR|WARN|INFO|DEBUG)\s+`)
+
+// trivyError is Trivy's error on one line: from its FATAL line on, which
+// with several sources tried lists each one's error ("* ..."), without the
+// log prefixes.
+func trivyError(stderr string) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	for i, l := range lines {
+		if strings.Contains(l, "FATAL") {
+			lines = lines[i:]
+			break
+		}
+	}
+	parts := []string{}
+	for _, l := range lines {
+		l = strings.TrimSpace(trivyLog.ReplaceAllString(strings.TrimSpace(l), ""))
+		l = strings.TrimSpace(strings.TrimPrefix(l, "Fatal error"))
+		if l != "" {
+			parts = append(parts, l)
+		}
+	}
+	message := strings.Join(parts, " ")
+	if len(message) > 4000 {
+		message = message[:4000] + "…"
+	}
+	return message
 }
 
 // Version reports Trivy's version and its database, if any.
