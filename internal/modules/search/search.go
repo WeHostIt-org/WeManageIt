@@ -60,10 +60,12 @@ type Module struct {
 	CanRun func(r *http.Request, method, path string) bool
 
 	// read runs searches (see New).
-	read       *pgxpool.Pool
-	types      registry
-	trgm       string
-	liveTypes  map[string]bool
+	read      *pgxpool.Pool
+	types     registry
+	trgm      string
+	liveTypes map[string]bool
+	// sqlTables are the query-backed types and the table each needs.
+	sqlTables  map[string]string
 	sources    []textSource
 	wake       chan struct{}
 	mu         sync.Mutex
@@ -77,7 +79,7 @@ type Module struct {
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
-	m := &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), liveTypes: map[string]bool{}, resting: map[string]time.Time{}}
+	m := &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), liveTypes: map[string]bool{}, sqlTables: map[string]string{}, resting: map[string]time.Time{}}
 	// Searches read through their own small pool: statements stop at the
 	// time budget, and parallel workers (whose start costs more than these
 	// small queries) are off.
@@ -165,9 +167,14 @@ type Status struct {
 	RebuildDone    *time.Time `json:"rebuildDone"`
 	LastReconcile  *time.Time `json:"lastReconcile"`
 	LastError      string     `json:"lastError"`
-	Documents      int        `json:"documents"`
-	Blind          int        `json:"blind"`
-	Outbox         int        `json:"outbox"`
+	// TypeErrors are the types the last full load could not read, by
+	// name, with why; the other types are still indexed.
+	TypeErrors map[string]string `json:"typeErrors"`
+	// Labels name the registered types, for the type errors.
+	Labels    map[string]string `json:"labels"`
+	Documents int               `json:"documents"`
+	Blind     int               `json:"blind"`
+	Outbox    int               `json:"outbox"`
 	// Lag is how long the oldest queued change has waited, in seconds.
 	Lag        float64        `json:"lag"`
 	Trigram    bool           `json:"trigram"`
@@ -186,16 +193,23 @@ type IndexState struct {
 
 func (m *Module) readStatus(ctx context.Context) (Status, error) {
 	var s Status
-	err := m.DB.QueryRow(ctx, `SELECT generation,rebuilding,rebuild_started,rebuild_done,last_reconcile,last_error,
+	err := m.DB.QueryRow(ctx, `SELECT generation,rebuilding,rebuild_started,rebuild_done,last_reconcile,last_error,type_errors,
  (SELECT count(*) FROM search_docs),(SELECT count(*) FROM search_blind),(SELECT count(*) FROM search_outbox),
  COALESCE(extract(epoch FROM now()-(SELECT min(at) FROM search_outbox)),0) FROM search_state`).
-		Scan(&s.Generation, &s.Rebuilding, &s.RebuildStarted, &s.RebuildDone, &s.LastReconcile, &s.LastError, &s.Documents, &s.Blind, &s.Outbox, &s.Lag)
+		Scan(&s.Generation, &s.Rebuilding, &s.RebuildStarted, &s.RebuildDone, &s.LastReconcile, &s.LastError, &s.TypeErrors, &s.Documents, &s.Blind, &s.Outbox, &s.Lag)
 	if err != nil {
 		return s, err
 	}
 	s.Trigram = m.trgm != ""
 	if !s.Trigram {
 		s.Warning = "PostgreSQL's pg_trgm extension is not available, so names are matched by word and substring (tsvector and ILIKE) without typo tolerance. Ask your database administrator to allow CREATE EXTENSION pg_trgm."
+	}
+	if s.TypeErrors == nil {
+		s.TypeErrors = map[string]string{}
+	}
+	s.Labels = map[string]string{}
+	for _, t := range m.types.all() {
+		s.Labels[t.Name] = t.Label
 	}
 	s.Types = map[string]int{}
 	rows, err := m.DB.Query(ctx, `SELECT type,count(*) FROM search_docs GROUP BY type`)
