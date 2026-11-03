@@ -419,7 +419,7 @@ WHERE id::text=$1 AND version=$11 AND archived_at IS NULL`, id, b.Name, b.ScopeK
 		audit(m, r, "cost.budget.update", id)
 	}
 	m.changed(ctx)
-	go m.checkBudgets(context.WithoutCancel(ctx))
+	m.background(func() { m.checkBudgets(context.WithoutCancel(ctx)) })
 	platform.JSON(w, 200, b)
 }
 
@@ -768,7 +768,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	audit(m, r, "cost.settings", "settings")
 	m.changed(ctx)
 	if s.ECB {
-		go func() { _ = m.fetchRates(context.WithoutCancel(ctx)) }()
+		m.background(func() { _ = m.fetchRates(context.WithoutCancel(ctx)) })
 	}
 	out, _ := m.settings(ctx)
 	platform.JSON(w, 200, out)

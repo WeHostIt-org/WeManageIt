@@ -123,6 +123,10 @@ type Module struct {
 	// Now is replaced in tests.
 	Now func() time.Time
 
+	// work tracks the checks and fetches a save starts in the background,
+	// so tests can wait for them.
+	work sync.WaitGroup
+
 	mu      sync.Mutex
 	running map[string]bool
 }
@@ -308,4 +312,13 @@ func (m *Module) Run(ctx context.Context) {
 // audit records a change.
 func audit(m *Module, r *http.Request, action, resource string) {
 	platform.Audit(m.DB, r, action, resource, "success")
+}
+
+// background runs f on its own goroutine, tracked by m.work.
+func (m *Module) background(f func()) {
+	m.work.Add(1)
+	go func() {
+		defer m.work.Done()
+		f()
+	}()
 }

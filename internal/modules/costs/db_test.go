@@ -243,7 +243,7 @@ func TestCostView(t *testing.T) {
 	if w := call("POST", "/api/costs/budgets", `{"name":"All","scopeKind":"all","amount":{"amount":"200","currency":"EUR"},"enabled":true,"onForecast":true}`, "admin1", "admin"); w.Code != 200 {
 		t.Fatalf("budget %d %s", w.Code, w.Body)
 	}
-	time.Sleep(200 * time.Millisecond) // the save checks budgets in the background
+	m.work.Wait() // the save checks budgets in the background
 	raised = nil
 	m.checkBudgets(ctx)
 	if len(raised) != 1 || raised[0].Level != "warning" || raised[0].Type != alerts.CostBudget || strings.Contains(raised[0].Message, "EUR") {
