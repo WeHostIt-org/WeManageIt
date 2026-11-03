@@ -9168,6 +9168,60 @@
     "Status": 200
   },
   {
+    "Name": "listCredentials",
+    "Method": "GET",
+    "Path": "/api/credentials",
+    "Title": "List credentials",
+    "Note": "The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CredentialList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCredential",
+    "Method": "GET",
+    "Path": "/api/credentials/{id}",
+    "Title": "Read a credential",
+    "Note": "Members who may read it. Secret values and tokens are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Credential",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startOAuth2SignIn",
+    "Method": "POST",
+    "Path": "/api/credentials/{id}/oauth/start",
+    "Title": "Start an OAuth2 sign-in",
+    "Note": "Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OAuthStart",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectOAuth2Credential",
+    "Method": "POST",
+    "Path": "/api/credentials/{id}/oauth/disconnect",
+    "Title": "Disconnect an OAuth2 credential",
+    "Note": "Members who may edit it. Forgets the stored tokens; the credential stays.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPipelines",
     "Method": "GET",
     "Path": "/api/pipelines",

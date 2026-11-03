@@ -12,9 +12,9 @@ import (
 	"wemanageit/internal/definitions"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/aci"
-	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
+	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/apps"
@@ -1013,6 +1013,10 @@ var catalog = []route{
 	{"GET", "/api/connection-resources/{id}", "Read a connection resource", "", "ConnectionResource", "user", 200, "Members who may read it. Secret values are never returned."},
 	{"PUT", "/api/connection-resources/{id}", "Update a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required."},
 	{"DELETE", "/api/connection-resources/{id}", "Delete a connection resource", "", "OK", "user", 200, "Members who may edit it. Moves it to the workspace's trash."},
+	{"GET", "/api/credentials", "List credentials", "", "CredentialList", "user", 200, "The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned."},
+	{"GET", "/api/credentials/{id}", "Read a credential", "", "Credential", "user", 200, "Members who may read it. Secret values and tokens are never returned."},
+	{"POST", "/api/credentials/{id}/oauth/start", "Start an OAuth2 sign-in", "", "OAuthStart", "user", 200, "Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens."},
+	{"POST", "/api/credentials/{id}/oauth/disconnect", "Disconnect an OAuth2 credential", "", "OK", "user", 200, "Members who may edit it. Forgets the stored tokens; the credential stays."},
 	{"GET", "/api/pipelines", "List pipelines", "", "Pipeline[]", "user", 200, "Pipelines of a workspace (workspaceId) the caller may read."},
 	{"POST", "/api/pipelines", "Create a pipeline", "PipelineInput", "PipelineDetail", "user", 200, "Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last."},
 	{"GET", "/api/pipelines/{id}", "Read a pipeline", "", "PipelineDetail", "user", 200, "Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs."},
@@ -2051,7 +2055,8 @@ func schemas() schema {
 		"ResourceType": typed(connresources.Type{}), "ResourceTypeInput": required(typed(connresources.TypeInput{}), "name", "schema"),
 		"ConnectionResource": typed(connresources.Resource{}), "ConnectionResourceInput": required(typed(connresources.Input{}), "name", "type"),
 		"ConnectionResourceTest": typed(connresources.TestResult{}),
-		"WorkspaceKeyStatus":     typed(connresources.KeyStatus{}), "WorkspaceKeyRotate": typed(connresources.RotateInput{}),
+		"Credential":             typed(connresources.Credential{}), "CredentialList": typed(connresources.CredentialList{}), "OAuthStart": typed(connresources.StartResult{}),
+		"WorkspaceKeyStatus": typed(connresources.KeyStatus{}), "WorkspaceKeyRotate": typed(connresources.RotateInput{}),
 		"WorkspaceKeyRotated": typed(connresources.RotateResult{}),
 		"SecretBackend":       typed(connresources.Backend{}), "SecretBackendInput": required(typed(connresources.BackendInput{}), "name", "kind"),
 		"SecretBackendTest": required(typed(connresources.BackendTest{}), "key"),

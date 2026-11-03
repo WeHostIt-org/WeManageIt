@@ -379,6 +379,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		keep = nil
 	}
 	value, print, err := m.prepare(ctx, u, in, keep)
+	if err == nil && IsCredentialType(in.Type) {
+		err = checkCredential(in.Type, value, in.Value, u.Role == "admin" && !workspaces.Delegated(ctx))
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -414,6 +417,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		platform.Error(w, 409, "A resource named "+in.Name+" already exists in this workspace")
 		return
+	}
+	if err == nil && (IsCredentialType(in.Type) || IsCredentialType(previous.Type)) {
+		err = noteSaved(ctx, tx, id, u.Role == "admin" && !workspaces.Delegated(ctx),
+			previous.Type != in.Type || in.Type == "oauth2" && oauthChanged(keep, value, in.Value))
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the resource")
