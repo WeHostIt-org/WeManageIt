@@ -1,5 +1,6 @@
 // The Observe tab of a Server, Stack or container: its metrics with its
-// deploys marked, its recent logs and traces, each with Open in Explore.
+// deploys marked, its recent logs and traces, each with Open in Explore,
+// and its top functions by CPU while a profile store is in use.
 // The queries come from the object itself (see inventory.ts), so nothing
 // needs setting up.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,6 +30,7 @@ import {
   type Signal,
 } from "./inventory";
 import { DeployList, RelatedDialog, useDeploys } from "./Related";
+import ProfilesCard from "./profiles/ProfilesCard";
 
 // useSignal runs one object's queries, again on every tick.
 function useSignal(queries: Target[], range: Range, tick: number) {
@@ -182,6 +184,7 @@ export default function ObjectTelemetry({
           </p>
         )}
       </Panel>
+      <ProfilesCard object={object} kind={kind} name={name} range={range} tick={tick} />
       {related && <RelatedDialog labels={related} range={range} onClose={() => setRelated(null)} />}
     </div>
   );

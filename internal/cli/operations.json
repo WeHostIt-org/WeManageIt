@@ -7618,6 +7618,144 @@
     "Status": 200
   },
   {
+    "Name": "readProfilingStatus",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/status",
+    "Title": "Read profiling status",
+    "Note": "The Pyroscope add-on in use as the profile store, the Alloy Gateways (administrators; profiles false means reinstall it to collect Core's own profiles) and the Alloy Profilers on Servers the caller reaches.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveProfilesStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileTypes",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/types",
+    "Title": "List profile types",
+    "Note": "Profile types seen from= to= (now-1h to now by default; at most 7 days), CPU first. 404 while no Pyroscope add-on is in use.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveProfileType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileLabelNames",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/labels",
+    "Title": "List profile label names",
+    "Note": "Label names of the profiles the caller may read, narrowed by selector= (a label selector such as {service_name=\"api\"}).",
+    "Access": "user",
+    "Input": "",
+    "Output": "Names",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileLabelValues",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/labels/{name}/values",
+    "Title": "List profile label values",
+    "Note": "Values of one label, narrowed by selector=.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Names",
+    "Params": [
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFlameGraph",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/flamegraph",
+    "Title": "Read a flame graph",
+    "Note": "Merges the profiles of one type over a range (at most 7 days) into a flame graph: nodes in depth-first order with their level, total and self. spans (16 hexadecimal characters each, at most 100) narrows to those spans. Core adds the caller's Server scope; profiles that name no Server are for administrators.",
+    "Access": "user",
+    "Input": "ObserveProfileQuery",
+    "Output": "ObserveFlameGraph",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "compareTwoRangesOfProfiles",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/diff",
+    "Title": "Compare two ranges of profiles",
+    "Note": "One profile type, a baseline and a comparison (selector, from, to each): total and self are the baseline, totalRight and selfRight the comparison.",
+    "Access": "user",
+    "Input": "ObserveProfileDiffInput",
+    "Output": "ObserveFlameGraph",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readProfileTotalsOverTime",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/series",
+    "Title": "Read profile totals over time",
+    "Note": "The profile type's total per step (about 300 points), per label set when groupBy (up to 5 labels) is given.",
+    "Access": "user",
+    "Input": "ObserveProfileQuery",
+    "Output": "ObserveProfileSeries",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProfileTargets",
+    "Method": "GET",
+    "Path": "/api/observe/profiles/targets",
+    "Title": "List Profile Targets",
+    "Note": "Go pprof endpoints the Alloy Gateway scrapes.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveProfileTarget[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProfileTarget",
+    "Method": "POST",
+    "Path": "/api/observe/profiles/targets",
+    "Title": "Add a Profile Target",
+    "Note": "service (service_name), url (http or https, host and port, optional path prefix before /debug/pprof), environmentId (the Server its profiles are labelled with; empty keeps them for administrators) and enabled. The Gateway picks it up within 30 seconds. Audited.",
+    "Access": "admin",
+    "Input": "ObserveProfileTargetInput",
+    "Output": "ObserveProfileTarget",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateProfileTarget",
+    "Method": "PUT",
+    "Path": "/api/observe/profiles/targets/{id}",
+    "Title": "Update a Profile Target",
+    "Note": "Current version required (409 otherwise). Audited.",
+    "Access": "admin",
+    "Input": "ObserveProfileTargetInput",
+    "Output": "ObserveProfileTarget",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProfileTarget",
+    "Method": "DELETE",
+    "Path": "/api/observe/profiles/targets/{id}",
+    "Title": "Remove a Profile Target",
+    "Note": "Stops scraping it; profiles already kept stay until the store's retention removes them. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listAgentLogCollection",
     "Method": "GET",
     "Path": "/api/observe/agent-logs",

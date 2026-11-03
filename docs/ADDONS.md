@@ -26,6 +26,8 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: the trace store under **Observe → Telemetry Storage** (experimental; Jaeger is the stable choice); Core's own traces through OpenTelemetry export |
 | [Jaeger](https://www.jaegertracing.io/) | Trace storage (Jaeger v2 with local Badger storage) beyond what Postgres keeps comfortably | 0.5 vCPU, 200–600 MB | **Today**: the stable trace store under **Observe → Telemetry Storage**, and a Jaeger data source |
 | [Alloy Gateway](https://grafana.com/oss/alloy-opentelemetry-collector/) | OpenTelemetry over gRPC and HTTP, and network syslog, into Observe, with batching and memory limits in front of Core | 0.25–1 vCPU, 100–400 MB | **Today**: WeManageIt writes its configuration and issues its token; **Observe → Ingestion → Collectors** shows it, and Core passes OTLP over gRPC at its own address to it ([Observability](OBSERVABILITY.md#collectors)) |
+| [Pyroscope](https://grafana.com/oss/pyroscope/) | Continuous profiling: flame graphs of where services spend CPU and memory | 0.25–1 vCPU, 300 MB–1 GB | **Today**: the profile store behind **Observe → Profiles** ([Observability](OBSERVABILITY.md#profiles)) |
+| [Alloy Profiler](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.ebpf/) | eBPF CPU profiles of every process on a Server, and pprof scrapes of labelled containers. **Privileged** | 0.1–0.5 vCPU, 100–256 MB | **Today**: WeManageIt writes its configuration and issues its Server-bound token ([Observability](OBSERVABILITY.md#profiles)) |
 | [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind, and personal on-call contact methods whose pages carry an Acknowledge button ([Incidents and on-call](INCIDENTS.md#paging)) |
 | [Apprise API](https://appriseit.com/) | One gateway to over 100 notification services (Matrix, Signal, Teams, Gotify, Pushover, email and more) | 0.1 vCPU, 100–200 MB | **Today**: the Apprise Alerter kind, and personal Apprise contact methods for on-call pages ([Apprise](#apprise)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
@@ -70,6 +72,8 @@ Every add-on publishes its ports on `127.0.0.1` by default. Nothing is exposed u
 **Resource limits.** Every add-on except Ollama caps each of its containers: **Memory limit** (such as `512m` or `1g`) and **CPU limit** (such as `0.5`) are settings you can change at install, and the number of processes is fixed. They become Compose `mem_limit`, `cpus` and `pids_limit`. The defaults sit above each add-on's footprint.
 
 **Settings WeManageIt fills in.** Some add-ons take values only Core can make, such as the Alloy Gateway's configuration and ingest token. These are not shown in the form and cannot be entered; Core creates them at install and stores them sealed like any other value. If the install fails, what Core created is removed again.
+
+**Privileged add-ons.** The Alloy Profiler runs privileged with the host's processes and network, because eBPF profiling needs it. Its page says so, and installing it asks you to confirm your sign-in.
 
 The install is an ordinary application deployment. It uses the same path as a template ([TEMPLATES.md](TEMPLATES.md)):
 

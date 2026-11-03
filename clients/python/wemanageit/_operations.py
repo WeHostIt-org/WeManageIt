@@ -5206,6 +5206,110 @@ class Operations:
         """
         return self.call("POST", "/api/observe/collectors/render", None, body)
 
+    def read_profiling_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read profiling status.
+
+        The Pyroscope add-on in use as the profile store, the Alloy Gateways (administrators; profiles false means reinstall it to collect Core's own profiles) and the Alloy Profilers on Servers the caller reaches.
+
+        ``GET /api/observe/profiles/status`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/profiles/status", query, None)
+
+    def list_profile_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List profile types.
+
+        Profile types seen from= to= (now-1h to now by default; at most 7 days), CPU first. 404 while no Pyroscope add-on is in use.
+
+        ``GET /api/observe/profiles/types`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/profiles/types", query, None)
+
+    def list_profile_label_names(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List profile label names.
+
+        Label names of the profiles the caller may read, narrowed by selector= (a label selector such as {service_name="api"}).
+
+        ``GET /api/observe/profiles/labels`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/profiles/labels", query, None)
+
+    def list_profile_label_values(self, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List profile label values.
+
+        Values of one label, narrowed by selector=.
+
+        ``GET /api/observe/profiles/labels/{name}/values`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/profiles/labels/{name}/values", {"name": name}), query, None)
+
+    def read_flame_graph(self, body: Any) -> Any:
+        """Read a flame graph.
+
+        Merges the profiles of one type over a range (at most 7 days) into a flame graph: nodes in depth-first order with their level, total and self. spans (16 hexadecimal characters each, at most 100) narrows to those spans. Core adds the caller's Server scope; profiles that name no Server are for administrators.
+
+        ``POST /api/observe/profiles/flamegraph`` · requires any role.
+        Body schema: ``ObserveProfileQuery`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/flamegraph", None, body)
+
+    def compare_two_ranges_of_profiles(self, body: Any) -> Any:
+        """Compare two ranges of profiles.
+
+        One profile type, a baseline and a comparison (selector, from, to each): total and self are the baseline, totalRight and selfRight the comparison.
+
+        ``POST /api/observe/profiles/diff`` · requires any role.
+        Body schema: ``ObserveProfileDiffInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/diff", None, body)
+
+    def read_profile_totals_over_time(self, body: Any) -> Any:
+        """Read profile totals over time.
+
+        The profile type's total per step (about 300 points), per label set when groupBy (up to 5 labels) is given.
+
+        ``POST /api/observe/profiles/series`` · requires any role.
+        Body schema: ``ObserveProfileQuery`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/series", None, body)
+
+    def list_profile_targets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Profile Targets.
+
+        Go pprof endpoints the Alloy Gateway scrapes.
+
+        ``GET /api/observe/profiles/targets`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/profiles/targets", query, None)
+
+    def add_profile_target(self, body: Any) -> Any:
+        """Add a Profile Target.
+
+        service (service_name), url (http or https, host and port, optional path prefix before /debug/pprof), environmentId (the Server its profiles are labelled with; empty keeps them for administrators) and enabled. The Gateway picks it up within 30 seconds. Audited.
+
+        ``POST /api/observe/profiles/targets`` · requires administrator.
+        Body schema: ``ObserveProfileTargetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/profiles/targets", None, body)
+
+    def update_profile_target(self, id: str, body: Any) -> Any:
+        """Update a Profile Target.
+
+        Current version required (409 otherwise). Audited.
+
+        ``PUT /api/observe/profiles/targets/{id}`` · requires administrator.
+        Body schema: ``ObserveProfileTargetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/profiles/targets/{id}", {"id": id}), None, body)
+
+    def remove_profile_target(self, id: str) -> Any:
+        """Remove a Profile Target.
+
+        Stops scraping it; profiles already kept stay until the store's retention removes them. Audited.
+
+        ``DELETE /api/observe/profiles/targets/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/profiles/targets/{id}", {"id": id}), None, None)
+
     def list_agent_log_collection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List agent log collection.
 

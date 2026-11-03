@@ -356,6 +356,7 @@ const specs: SectionSpec[] = [
           "Metrics browser",
           "Logs browser",
           "Traces",
+          "Profiles",
           "Alert rules",
           "Silences",
           "SLOs",

@@ -28,6 +28,7 @@ var engineSignals = map[string]struct{ signal, port string }{
 	"victorialogs":    {"logs", "PORT"},
 	"victoriatraces":  {"traces", "PORT"},
 	"jaeger":          {"traces", "OTLP_PORT"},
+	"pyroscope":       {"profiles", "PORT"},
 }
 
 // Engines lists installed telemetry engines. The address is the add-on's

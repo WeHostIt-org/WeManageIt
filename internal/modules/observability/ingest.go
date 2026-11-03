@@ -482,12 +482,12 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.Signals) == 0 {
-		platform.Error(w, 400, "signals: at least one of metrics, logs, traces")
+		platform.Error(w, 400, "signals: at least one of metrics, logs, traces, profiles")
 		return
 	}
 	for _, s := range in.Signals {
-		if s != "metrics" && s != "logs" && s != "traces" {
-			platform.Error(w, 400, "signals: metrics, logs or traces")
+		if s != "metrics" && s != "logs" && s != "traces" && s != "profiles" {
+			platform.Error(w, 400, "signals: metrics, logs, traces or profiles")
 			return
 		}
 	}

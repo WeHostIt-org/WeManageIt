@@ -47,6 +47,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  Flame,
   Plug,
   Archive,
   Table2,
@@ -272,6 +273,7 @@ const ObserveMetrics = lazy(
 );
 const ObserveLogs = lazy(() => import("./modules/observe/pages/LogsBrowser"));
 const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
+const ObserveProfiles = lazy(() => import("./modules/observe/pages/Profiles"));
 const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
 const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
@@ -1300,6 +1302,7 @@ export default function App() {
     ["Metrics browser", Gauge],
     ["Logs browser", ScrollText],
     ["Traces", Waypoints],
+    ["Profiles", Flame],
     ["Alert rules", BellRing],
     ["Silences", BellOff],
     ["SLOs", Target],
@@ -2070,6 +2073,7 @@ export default function App() {
                 {page === "Metrics browser" && <ObserveMetrics user={user} />}
                 {page === "Logs browser" && <ObserveLogs user={user} />}
                 {page === "Traces" && <ObserveTraces user={user} />}
+                {page === "Profiles" && <ObserveProfiles user={user} />}
                 {page === "Alert rules" && <ObserveRules user={user} />}
                 {page === "Silences" && <ObserveSilences user={user} />}
                 {page === "SLOs" && <ObserveSLOs user={user} />}

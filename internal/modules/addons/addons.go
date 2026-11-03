@@ -44,7 +44,10 @@ type Module struct {
 	BaoClient *http.Client
 	// Alert opens (open) or resolves the alert for an OpenBao
 	// installation that stays sealed or unreachable; nil raises none.
-	Alert      func(ctx context.Context, open bool, key, environmentID, name, message string) error
+	Alert func(ctx context.Context, open bool, key, environmentID, name, message string) error
+	// StepUp asks for a fresh sign-in before a privileged add-on is
+	// installed; it writes the error itself. Nil skips the check.
+	StepUp     func(w http.ResponseWriter, r *http.Request) bool
 	catalog    Catalog
 	link       valkeyLink
 	valkeyKick chan struct{}
@@ -268,6 +271,9 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 	values, err := a.values(in.Values)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if a.Privileged && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	installed, failed := func(context.Context, string) {}, func(context.Context) {}

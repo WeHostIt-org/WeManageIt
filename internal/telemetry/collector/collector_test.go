@@ -124,3 +124,70 @@ func TestCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestAlloyGatewayProfiles(t *testing.T) {
+	p := Plan{Name: "wmi-alloy-gateway", Core: "https://wmi.example.com/sub", CA: true, Signals: []string{"metrics", "logs", "traces"}, Passthrough: true, Syslog: "rfc3164", SelfMetrics: true, Profiles: true}
+	out, err := Alloy(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`url              = "https://wmi.example.com/sub/ingest/v1/profile-targets?kind=core"`,
+		`url              = "https://wmi.example.com/sub/ingest/v1/profile-targets?kind=http"`,
+		`url              = "https://wmi.example.com/sub/ingest/v1/profile-targets?kind=https"`,
+		"targets    = discovery.http.profile_core.targets",
+		`scheme     = "https"`,
+		"forward_to = [pyroscope.write.core.receiver]",
+		`url          = "https://wmi.example.com/sub"`,
+		"profile.mutex {",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "{") != strings.Count(out, "}") || strings.Contains(out, "$") {
+		t.Errorf("unbalanced or $:\n%s", out)
+	}
+	// The whole gateway configuration, with everything on, fits in its
+	// parameter (maxLength 16384).
+	if len(out) > 16384 {
+		t.Errorf("%d bytes", len(out))
+	}
+	// Only the Core scrape authenticates: Profile Targets get no token.
+	if n := strings.Count(out, "bearer_token = sys.env"); n != 3 { // the Core scrape, pyroscope.write and remote_write
+		t.Errorf("%d scrape/write tokens", n)
+	}
+}
+
+func TestProfiler(t *testing.T) {
+	out, err := Profiler(Plan{Name: "wmi-profiler", Core: "http://10.0.0.5:8080", Signals: []string{"logs"}, Syslog: "rfc5424"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`url              = "http://10.0.0.5:8080/ingest/v1/profile-targets?kind=containers"`,
+		`url              = "http://10.0.0.5:8080/ingest/v1/profile-targets?kind=scrape"`,
+		`discovery.process "host" { }`,
+		`replacement   = "host/$$1"`,
+		"targets    = array.concat(discovery.http.containers.targets, discovery.relabel.host.output)",
+		`pyroscope.ebpf "host" {`,
+		`pyroscope.write "core" {`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	// Nothing else: no OTLP, syslog, metrics; no TLS without a CA.
+	for _, not := range []string{"otelcol", "syslog", "prometheus.", "tls_config"} {
+		if strings.Contains(out, not) {
+			t.Errorf("unexpected %q", not)
+		}
+	}
+	// Every $ is doubled for Compose.
+	if strings.Contains(strings.ReplaceAll(out, "$$", ""), "$") || strings.Count(out, "{") != strings.Count(out, "}") {
+		t.Errorf("bad escaping:\n%s", out)
+	}
+	if len(out) > 4096 {
+		t.Errorf("%d bytes", len(out))
+	}
+}

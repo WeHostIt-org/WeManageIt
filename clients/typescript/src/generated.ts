@@ -35,10 +35,10 @@ export type ActionSummary = { description: string; folderId: string | null; id: 
 export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; sandbox: { cpus: number; hosts: string[] | null; memoryMb: number; mode: string; network: string; pids: number; readOnlyRoot: boolean; readPaths: string[] | null; runtime: string; user: string; writePaths: string[] | null; } | null; ssh: string; tag: string; volumes: ({ name: string; path: string; })[] | null; }; version: number; };
 export type ActionWindmillImport = { scripts: ({ description: string; dialect: string; folder: string; language: string; name: string; path: string; runtime: string; schema: Record<string, unknown> | null; script: string; warnings: string[] | null; })[] | null; skipped: ({ path: string; reason: string; })[] | null; };
 export type ActionWindmillImportInput = { files: ({ content?: string; path?: string; })[] | null; };
-export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; limits: { cpus: string; memory: string; pids: number; } | null; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
+export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; limits: { cpus: string; memory: string; pids: number; } | null; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; maxLength: number; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; privileged: boolean; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
 export type AddonInstallInput = { environmentId: string; name?: string; values?: Record<string, string> | null; };
 export type AddonInstallation = { containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; };
-export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; limits: { cpus: string; memory: string; pids: number; } | null; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
+export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; limits: { cpus: string; memory: string; pids: number; } | null; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; maxLength: number; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; privileged: boolean; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
@@ -71,14 +71,14 @@ export type App = { access: string; backends: ({ file: string; name: string; run
 export type AppBackendTest = { args?: Record<string, unknown> | null; file?: string; script?: string; };
 export type AppBuild = { backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; };
 export type AppCallResult = { error: string; jobId: string; result: unknown; };
-export type AppCatalog = { description?: string; entries?: ({ presets?: Record<string, string> | null; templateId?: string; })[] | null; groupIds?: string[] | null; id?: string; name?: string; published?: boolean; templates?: ({ categories?: string[] | null; definition?: string; description?: string; id?: string; kind?: string; logo?: string; name?: string; note?: string; parameters?: ({ default?: string; description?: string; label?: string; name?: string; options?: ({ label?: string; value?: string; })[] | null; preset?: boolean; required?: boolean; type?: string; })[] | null; source?: string; sourceUrl?: string; title?: string; updatedAt?: string | null; updatedBy?: string; version?: number; })[] | null; updatedAt?: string; updatedBy?: string; version?: number; };
+export type AppCatalog = { description?: string; entries?: ({ presets?: Record<string, string> | null; templateId?: string; })[] | null; groupIds?: string[] | null; id?: string; name?: string; published?: boolean; templates?: ({ categories?: string[] | null; definition?: string; description?: string; id?: string; kind?: string; logo?: string; name?: string; note?: string; parameters?: ({ default?: string; description?: string; label?: string; maxLength?: number; name?: string; options?: ({ label?: string; value?: string; })[] | null; preset?: boolean; required?: boolean; type?: string; })[] | null; source?: string; sourceUrl?: string; title?: string; updatedAt?: string | null; updatedBy?: string; version?: number; })[] | null; updatedAt?: string; updatedBy?: string; version?: number; };
 export type AppDeployInput = { catalogId?: string; environmentId: string; name: string; namespace?: string; templateId: string; values?: Record<string, string> | null; };
 export type AppDeployment = { catalogId: string; createdAt: string; decidedBy: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; kind: string; name: string; namespace: string; note: string; requestedBy: string; state: string; templateId: string; templateTitle: string; updatedAt: string; };
 export type AppInput = { access?: string; description?: string; files?: Record<string, string> | null; framework?: string; name: string; path: string; runAs?: string; settings?: { environmentId?: string; guestGroups?: string[] | null; guestProviders?: string[] | null; timeoutSeconds?: number; }; tables?: ({ columns?: string[] | null; connection?: string; dialect?: string; name?: string; operations?: string[] | null; table?: string; })[] | null; version?: number; workspaceId?: string; };
 export type AppPreview = { files?: Record<string, string>; };
 export type AppReject = { note?: string; };
 export type AppSettings = { anonymous?: boolean; };
-export type AppTemplate = { categories?: string[] | null; definition?: string; description?: string; id?: string; kind?: string; logo?: string; name?: string; note?: string; parameters?: ({ default?: string; description?: string; label?: string; name?: string; options?: ({ label?: string; value?: string; })[] | null; preset?: boolean; required?: boolean; type?: string; })[] | null; source?: string; sourceUrl?: string; title?: string; updatedAt?: string | null; updatedBy?: string; version?: number; };
+export type AppTemplate = { categories?: string[] | null; definition?: string; description?: string; id?: string; kind?: string; logo?: string; name?: string; note?: string; parameters?: ({ default?: string; description?: string; label?: string; maxLength?: number; name?: string; options?: ({ label?: string; value?: string; })[] | null; preset?: boolean; required?: boolean; type?: string; })[] | null; source?: string; sourceUrl?: string; title?: string; updatedAt?: string | null; updatedBy?: string; version?: number; };
 export type AppTemplateImport = { json?: string; url?: string; };
 export type AppTemplateImported = { imported: number; skipped: ({ reason: string; title: string; })[]; };
 export type AppTemplateRendered = { definition: string; };
@@ -655,6 +655,7 @@ export type ObserveCorrelationInput = { description?: string; field?: string; la
 export type ObserveDatasource = { allowPrivate: boolean; builtin: boolean; canEdit: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; groups: string[] | null; health: { at: string | null; error: string; failures: number; ok: boolean | null; }; id: string; isDefault: boolean; kind: string; name: string; pluginConnection: string; pluginId: string; provisionedFrom: string; queryLanguage: string; secrets: Record<string, boolean> | null; settings: Record<string, unknown> | null; uid: string; url: string; users: string[] | null; version: number; viaAgent: string; workspaceId: string; };
 export type ObserveDatasourceInput = { allowPrivate?: boolean; groups?: string[] | null; isDefault?: boolean; kind?: string; name: string; pluginConnection?: string; pluginId?: string; secrets?: Record<string, string | null> | null; settings?: Record<string, unknown> | null; url?: string; users?: string[] | null; version?: number; viaAgent?: string; workspaceId?: string; };
 export type ObserveEvents = string;
+export type ObserveFlameGraph = { nodes: ({ label: string; level: number; self: number; selfRight: number | null; total: number; totalRight: number | null; })[] | null; total: number; totalRight: number | null; unit: string; };
 export type ObserveFrames = (Record<string, unknown>)[];
 export type ObserveHealth = { at: string | null; error: string; failures: number; ok: boolean | null; };
 export type ObserveHistory = { at: string; comment: string; datasource: string; id: number; queries: unknown; starred: boolean; };
@@ -668,6 +669,13 @@ export type ObserveKind = { builtin: boolean; capabilities: { adHoc: boolean; al
 export type ObserveMigration = Record<string, unknown>;
 export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; rules?: boolean; };
 export type ObserveMigrationInput = { allowPrivate?: boolean; token: string; url: string; };
+export type ObserveProfileDiffInput = { baseline: { from?: string; selector?: string; to?: string; }; comparison: { from?: string; selector?: string; to?: string; }; maxNodes?: number; profileType: string; };
+export type ObserveProfileQuery = { from?: string; groupBy?: string[] | null; maxNodes?: number; profileType: string; selector?: string; spans?: string[] | null; step?: number; to?: string; };
+export type ObserveProfileSeries = { series: ({ labels: Record<string, string> | null; points: (number[] | null)[] | null; })[] | null; unit: string; };
+export type ObserveProfileTarget = { createdBy: string; enabled: boolean; environmentId: string; id: string; server: string; service: string; updatedAt: string; url: string; version: number; };
+export type ObserveProfileTargetInput = { enabled?: boolean; environmentId?: string; service: string; url: string; version?: number; };
+export type ObserveProfileType = { group: string; id: string; label: string; unit: string; };
+export type ObserveProfilesStatus = { admin: boolean; gateways: ({ id: string; name: string; profiles: boolean; server: string; })[] | null; profilers: ({ id: string; name: string; server: string; serverId: string; status: string; })[] | null; store: { id: string; installed: boolean; server: string; state: string; }; };
 export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; panels?: ({ id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
 export type ObserveQueryResult = { panels: Record<string, { from: number; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; to: number; }> | null; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; };
 export type ObserveReport = { createdBy?: string; dashboardId?: string; enabled?: boolean; id?: string; lastError?: string; lastRun?: string | null; name?: string; panelsCsv?: string[] | null; range?: string; recipients?: string[] | null; schedule?: string; version?: number; };
@@ -4490,6 +4498,72 @@ export interface Operations {
    * `POST /api/observe/collectors/render` · requires administrator.
    */
   renderCollectorConfiguration(body: ObserveCollectorRender): Promise<ObserveCollectorConfig>;
+  /**
+   * Read profiling status.
+   * The Pyroscope add-on in use as the profile store, the Alloy Gateways (administrators; profiles false means reinstall it to collect Core's own profiles) and the Alloy Profilers on Servers the caller reaches.
+   * `GET /api/observe/profiles/status` · requires any role.
+   */
+  readProfilingStatus(query?: Query): Promise<ObserveProfilesStatus>;
+  /**
+   * List profile types.
+   * Profile types seen from= to= (now-1h to now by default; at most 7 days), CPU first. 404 while no Pyroscope add-on is in use.
+   * `GET /api/observe/profiles/types` · requires any role.
+   */
+  listProfileTypes(query?: Query): Promise<ObserveProfileType[]>;
+  /**
+   * List profile label names.
+   * Label names of the profiles the caller may read, narrowed by selector= (a label selector such as {service_name="api"}).
+   * `GET /api/observe/profiles/labels` · requires any role.
+   */
+  listProfileLabelNames(query?: Query): Promise<Names>;
+  /**
+   * List profile label values.
+   * Values of one label, narrowed by selector=.
+   * `GET /api/observe/profiles/labels/{name}/values` · requires any role.
+   */
+  listProfileLabelValues(name: string, query?: Query): Promise<Names>;
+  /**
+   * Read a flame graph.
+   * Merges the profiles of one type over a range (at most 7 days) into a flame graph: nodes in depth-first order with their level, total and self. spans (16 hexadecimal characters each, at most 100) narrows to those spans. Core adds the caller's Server scope; profiles that name no Server are for administrators.
+   * `POST /api/observe/profiles/flamegraph` · requires any role.
+   */
+  readFlameGraph(body: ObserveProfileQuery): Promise<ObserveFlameGraph>;
+  /**
+   * Compare two ranges of profiles.
+   * One profile type, a baseline and a comparison (selector, from, to each): total and self are the baseline, totalRight and selfRight the comparison.
+   * `POST /api/observe/profiles/diff` · requires any role.
+   */
+  compareTwoRangesOfProfiles(body: ObserveProfileDiffInput): Promise<ObserveFlameGraph>;
+  /**
+   * Read profile totals over time.
+   * The profile type's total per step (about 300 points), per label set when groupBy (up to 5 labels) is given.
+   * `POST /api/observe/profiles/series` · requires any role.
+   */
+  readProfileTotalsOverTime(body: ObserveProfileQuery): Promise<ObserveProfileSeries>;
+  /**
+   * List Profile Targets.
+   * Go pprof endpoints the Alloy Gateway scrapes.
+   * `GET /api/observe/profiles/targets` · requires administrator.
+   */
+  listProfileTargets(query?: Query): Promise<ObserveProfileTarget[]>;
+  /**
+   * Add a Profile Target.
+   * service (service_name), url (http or https, host and port, optional path prefix before /debug/pprof), environmentId (the Server its profiles are labelled with; empty keeps them for administrators) and enabled. The Gateway picks it up within 30 seconds. Audited.
+   * `POST /api/observe/profiles/targets` · requires administrator.
+   */
+  addProfileTarget(body: ObserveProfileTargetInput): Promise<ObserveProfileTarget>;
+  /**
+   * Update a Profile Target.
+   * Current version required (409 otherwise). Audited.
+   * `PUT /api/observe/profiles/targets/{id}` · requires administrator.
+   */
+  updateProfileTarget(id: string, body: ObserveProfileTargetInput): Promise<ObserveProfileTarget>;
+  /**
+   * Remove a Profile Target.
+   * Stops scraping it; profiles already kept stay until the store's retention removes them. Audited.
+   * `DELETE /api/observe/profiles/targets/{id}` · requires administrator.
+   */
+  removeProfileTarget(id: string): Promise<OK>;
   /**
    * List agent log collection.
    * Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
@@ -9828,6 +9902,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addPagingProvider: ["POST","/api/incident-providers",[],true],
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
   addPluginConnection: ["POST","/api/plugins/{id}/connections",["id"],true],
+  addProfileTarget: ["POST","/api/observe/profiles/targets",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRelationship: ["POST","/api/inventory/edges",[],true],
@@ -9957,6 +10032,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
+  compareTwoRangesOfProfiles: ["POST","/api/observe/profiles/diff",[],true],
   complianceOfOneAsset: ["GET","/api/compliance/assets/{asset}",["asset"],false],
   complianceOverview: ["GET","/api/compliance/overview",[],false],
   configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
@@ -10432,6 +10508,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPolicyTemplates: ["GET","/api/compliance/policies/templates",[],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
+  listProfileLabelNames: ["GET","/api/observe/profiles/labels",[],false],
+  listProfileLabelValues: ["GET","/api/observe/profiles/labels/{name}/values",["name"],false],
+  listProfileTargets: ["GET","/api/observe/profiles/targets",[],false],
+  listProfileTypes: ["GET","/api/observe/profiles/types",[],false],
   listProjects: ["GET","/api/inventory/projects",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
   listProposals: ["GET","/api/incidents/{id}/proposals",["id"],false],
@@ -10699,6 +10779,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
+  readFlameGraph: ["POST","/api/observe/profiles/flamegraph",[],true],
   readFleetSFail2ban: ["GET","/api/fail2ban",[],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
@@ -10763,6 +10844,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readPolicy: ["GET","/api/compliance/policies/{id}",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
+  readProfileTotalsOverTime: ["POST","/api/observe/profiles/series",[],true],
+  readProfilingStatus: ["GET","/api/observe/profiles/status",[],false],
   readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSHealth: ["GET","/api/proxmox/{id}/status",["id"],false],
@@ -10905,6 +10988,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeOverride: ["DELETE","/api/oncall/schedules/{id}/overrides/{override}",["id","override"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
+  removeProfileTarget: ["DELETE","/api/observe/profiles/targets/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
@@ -11203,6 +11287,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updatePagingProvider: ["PUT","/api/incident-providers/{id}",["id"],true],
   updatePipeline: ["PUT","/api/pipelines/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
+  updateProfileTarget: ["PUT","/api/observe/profiles/targets/{id}",["id"],true],
   updateProject: ["PUT","/api/inventory/projects/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],

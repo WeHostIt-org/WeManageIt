@@ -12,6 +12,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Metrics Browser** | `#observe/metrics` | Search metric names, see a metric's labels, an overall chart and small multiples broken down by its labels. Administrators also see **Cardinality**: the metrics with the most series and the labels with the most values |
 | **Logs Browser** | `#observe/logs` | Services (or any label) found in the logs, volume by level over time, the latest lines of a chosen service, and the labels with the most values |
 | **Traces** | `#observe/traces` | Services with their requests, errors and p95 duration, the **Service Graph** of calls between them, and **Trace Search** by service, span name, minimum duration and errors only |
+| **Profiles** | `#observe/profiles` | Flame graphs of where services spend CPU and memory, a timeline to narrow the range, and **Diff** between two ranges, with the Pyroscope Core add-on ([Profiles](#profiles)) |
 | **Alert Rules** | `#observe/rules` | Alerting and recording rules by folder and group, with their state, health and last evaluation ([Alerting](#alerting)) |
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
@@ -39,6 +40,7 @@ Every browser page has **Open in Explore**, which carries its query over.
 | Metrics | Agents (node_exporter and cAdvisor names), Core itself (`job="wemanageit"`), scrape jobs, OpenTelemetry (OTLP/HTTP), Prometheus remote write, text import; history of servers, Kubernetes and uptime monitors read in place as `wmi_host_*`, `wmi_kube_*` and `wmi_uptime_*` | 15 days raw, 90 days at 5 minutes, 400 days hourly |
 | Logs | Core's service logs, agent container and journal logs (warnings and errors by default), log files you allow, OpenTelemetry logs | 7 days |
 | Traces | Core's own executions (10 % of traces; its API and outbound requests only while OpenTelemetry export is on), OpenTelemetry traces | 3 days |
+| Profiles | Only with the Pyroscope Core add-on: the Alloy Profiler on Servers, the Alloy Gateway (Core itself and Profile Targets), Pyroscope SDKs | 14 days (7 or 30 at install), in Pyroscope |
 
 Each 5-minute and hourly rollup keeps the bucket's last value, minimum, maximum, sum and count, so `max_over_time`, `min_over_time`, `sum_over_time`, `count_over_time` and `avg_over_time` give the same answer over old, rolled-up ranges as over raw data (other functions read the last value).
 
@@ -100,6 +102,7 @@ Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, 
 | Prometheus, Alloy, vmagent, Telegraf, k6 | `POST /ingest/v1/write` (remote write 1.0) | same |
 | Scripts | `POST /ingest/v1/import/prometheus` (exposition text) | same |
 | OpenTelemetry SDKs and collectors over gRPC | Core's own address (OTLP/gRPC), passed to the [Alloy Gateway](#collectors) | same |
+| Pyroscope SDKs, Alloy `pyroscope.write` | `POST /push.v1.PusherService/Push` (protobuf or JSON), and the older `POST /ingest?name=app{label=value}` ([Profiles](#profiles)) | same, a token that may send `profiles` |
 
 Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has a ready-to-copy Prometheus `remote_write` configuration and **Your Own Collector**, which writes a Grafana Alloy or OpenTelemetry Collector configuration for the signals you choose (and syslog, if you like) with Core's address filled in. OTLP over gRPC needs the Alloy Gateway Core add-on.
 
@@ -125,7 +128,25 @@ The agent already collects each Server's metrics, container metrics and logs. A 
 
 **Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
 
-To change a gateway's settings today, uninstall it and install it again; updating add-ons in place is planned. Collectors on each server, span metrics, tail sampling and profiles follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
+To change a gateway's settings today, uninstall it and install it again; updating add-ons in place is planned. A gateway installed before profiling was added does not collect Core's profiles or Profile Targets: **Observe → Ingestion → Profiles** says so, and reinstalling it fixes that. Span metrics and tail sampling follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
+
+## Profiles
+
+Continuous profiling shows where services spend CPU and memory, down to the function. It needs the **Pyroscope** [Core add-on](ADDONS.md), which keeps the profiles; Core never links Pyroscope's code and people never reach Pyroscope directly. Without it, **Observe → Profiles** offers to install it, and collectors that send profiles are told all is well while Core drops them.
+
+**Where profiles come from:**
+
+- **The Alloy Profiler** is a Core add-on installed per Server (or **Profile This Server** on a Server's Observe tab, for administrators). It profiles the CPU of every process on the Server with eBPF: containers are named after their Compose service (labels `service_name`, `container`, `compose_project`), processes outside containers `host/<executable>`. It also scrapes the Go `pprof` endpoints of containers labelled `wemanageit.profiles.scrape=true`, with `wemanageit.profiles.port` and optionally `wemanageit.profiles.path`. It needs `privileged`, the host's PID namespace and network, so installing it asks you to confirm your sign-in. Its token may send only profiles and is bound to its Server. It reads its list of containers from Core every 30 seconds, so new containers need nothing from you.
+- **The Alloy Gateway** scrapes Core's own Go profiles (CPU, memory, goroutines) from a path only its own token may read, and the **Profile Targets** under **Observe → Ingestion → Profiles**: Go `pprof` endpoints by address, each with a service name and optionally the Server it runs on. Profiles of Core and of Profile Targets without a Server are seen by administrators only.
+- **Pyroscope SDKs** push to Core's address with an ingest token that may send `profiles` (see [Ingestion](#ingestion)).
+
+Core labels every profile with the token's Server and workspace (`wmi_environment`, `wmi_tenant`) whatever the sender says, and everyone sees only the profiles of Servers they can reach.
+
+**The Profiles page** picks a service, a profile type (CPU first) and label filters, shows the total over time (drag to narrow the range) and the flame graph with a **Top Table**. **Diff** compares a baseline range with a comparison range: functions that grew are red, those that shrank green. For a Stack the ranges default to before and after its last deploy. Flame graphs merge at most 7 days.
+
+**Links.** Servers and Stacks show their top functions by CPU on their Observe tab, with **Open in Profiles**; Stacks add **Compare With Last Deploy**. Trace spans have **Profiles for This Span** (from SDKs that tag spans), and the Related strip links an object's profiles. Profiles are also a data source, **WeManageIt profiles**, for Explore and the **Flame graph** dashboard panel; an existing Pyroscope can be added as a **Pyroscope** data source. Grafana dashboards' flame graph panels import as Flame graph panels.
+
+**Limits.** Profile Targets are scraped without credentials. Core's profiles come from whichever replica answers, so with several replicas they are a mix. SDKs push to Core directly, not through the gateway.
 
 ## Alerting
 

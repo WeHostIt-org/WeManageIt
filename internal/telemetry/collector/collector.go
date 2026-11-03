@@ -34,6 +34,9 @@ type Plan struct {
 	Syslog string
 	// SelfMetrics sends the collector's own metrics with its own token.
 	SelfMetrics bool
+	// Profiles scrapes Core's own pprof endpoints and the Profile Targets
+	// Core lists, and sends the profiles with the collector's own token.
+	Profiles bool
 }
 
 // Fixed ports the collector listens on. In the add-on, Compose publishes
@@ -61,7 +64,7 @@ func (p Plan) Check() error {
 		return errors.New("the name has characters a configuration cannot hold")
 	case p.Syslog != "" && p.Syslog != "rfc5424" && p.Syslog != "rfc3164":
 		return errors.New("syslog must be rfc5424 or rfc3164")
-	case len(p.Signals) == 0 && p.Syslog == "" && !p.SelfMetrics:
+	case len(p.Signals) == 0 && p.Syslog == "" && !p.SelfMetrics && !p.Profiles:
 		return errors.New("choose at least one signal")
 	}
 	for _, s := range p.Signals {
@@ -270,6 +273,9 @@ func Alloy(p Plan) (string, error) {
 		}
 		w.line("}")
 		w.line("}")
+	}
+	if p.Profiles {
+		w.gatewayProfiles(p)
 	}
 	return w.b.String(), nil
 }

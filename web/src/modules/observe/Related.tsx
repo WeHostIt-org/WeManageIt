@@ -1,6 +1,6 @@
 // Related: from a log line, series or span whose labels name a Server,
-// Stack or container, offer that object's page, logs, metrics, traces and
-// recent deploys.
+// Stack or container, offer that object's page, logs, metrics, traces,
+// profiles and recent deploys.
 import { useEffect, useMemo, useState } from "react";
 import { api, message, type Environment, type Stack } from "../../lib/api";
 import { detailHash } from "../../lib/workspaces";
@@ -15,6 +15,8 @@ import {
 } from "./inventory";
 import type { Annotation } from "./panels/types";
 import type { Frame, Range } from "./pages/api";
+import { useProfilesStatus } from "./profiles/api";
+import { objectFilters, profilesHash } from "./profiles/state";
 
 // useDeploys reads deploy annotations for the objects, again whenever the
 // range or tick changes.
@@ -139,6 +141,8 @@ export function RelatedLinks({
   onFollow?: () => void;
 }) {
   const n = useNames();
+  // Profiles are offered only while a profile store is in use.
+  const profiles = useProfilesStatus().status?.store.installed ?? false;
   const env = n.environments.find((e) => e.id === ref_.environment);
   const stack = ref_.stack
     ? n.stacks.find(
@@ -199,6 +203,11 @@ export function RelatedLinks({
             <a className="button ox-explore-link" href={exploreFor(r.ref, "traces", range)} onClick={onFollow}>
               Traces
             </a>
+            {profiles && (
+              <a className="button ox-explore-link" href={profilesHash({ filters: objectFilters(r.ref), range })} onClick={onFollow}>
+                Profiles
+              </a>
+            )}
           </span>
         </li>
       ))}

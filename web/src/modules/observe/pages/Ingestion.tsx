@@ -1,7 +1,7 @@
 // Ingestion (#observe/ingestion, administrators): what agents collect,
 // the OpenTelemetry and remote-write endpoints with ready-made
-// configuration, ingest tokens, scrape jobs and their targets, and the
-// write counters.
+// configuration, ingest tokens, scrape jobs and their targets, Profile
+// Targets and the profile pipeline's status, and the write counters.
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type Environment, type User } from "../../../lib/api";
@@ -11,6 +11,7 @@ import { Ago, MetricStrip, Panel, ResourceHeader, Status, Tabs } from "../../../
 import { CopyButton, LiveForm, Note, Pairs, splitList, useLiveForm, useLoad } from "./common";
 import { fromPairs } from "./api";
 import { CollectorsTab, OwnCollector } from "./Collectors";
+import { ProfilesTab } from "../profiles/ProfilesIngestion";
 
 type LogSource = { kind: "journald" | "file" | "containers"; units?: string[]; paths?: string[]; labels?: string[]; mode?: string; multilineStart?: string };
 type AgentLogs = { environmentId: string; name: string; mode: "all" | "errors" | "off"; sources: LogSource[] | null; allowPaths: string[] | null; redact: boolean; metricsIntervalSeconds: number; default: boolean; version: number };
@@ -48,7 +49,7 @@ export default function Ingestion({ environments }: { user: User; environments: 
   const [tab, setTab] = useState("agents");
   return (
     <div className="workspace-page ox-page">
-      <ResourceHeader crumbs={[{ label: "Observe" }, { label: "Ingestion" }]} title="Ingestion" meta="How metrics, logs and traces reach WeManageIt" />
+      <ResourceHeader crumbs={[{ label: "Observe" }, { label: "Ingestion" }]} title="Ingestion" meta="How metrics, logs, traces and profiles reach WeManageIt" />
       <Tabs
         label="Ingestion"
         active={tab}
@@ -59,6 +60,7 @@ export default function Ingestion({ environments }: { user: User; environments: 
           { id: "otlp", label: "OTLP and Remote Write" },
           { id: "tokens", label: "Tokens" },
           { id: "scrape", label: "Scrape Jobs" },
+          { id: "profiles", label: "Profiles" },
           { id: "stats", label: "Stats" },
         ]}
       >
@@ -67,6 +69,7 @@ export default function Ingestion({ environments }: { user: User; environments: 
         {tab === "otlp" && <Endpoints />}
         {tab === "tokens" && <Tokens environments={environments} />}
         {tab === "scrape" && <ScrapeJobs environments={environments} />}
+        {tab === "profiles" && <ProfilesTab environments={environments} />}
         {tab === "stats" && <IngestStats />}
       </Tabs>
     </div>

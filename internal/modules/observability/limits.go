@@ -129,9 +129,9 @@ func (m *Module) lookupToken(ctx context.Context, raw string) (*IngestToken, err
 	var t IngestToken
 	var labels []byte
 	var env, ws *string
-	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, expires_at
+	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, expires_at, managed_by
 		FROM obs_ingest_tokens WHERE digest=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`, []byte(d)).
-		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ExpiresAt)
+		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ExpiresAt, &t.ManagedBy)
 	if err != nil {
 		return nil, err
 	}

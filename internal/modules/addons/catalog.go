@@ -76,9 +76,12 @@ type Addon struct {
 	Version string `json:"version"`
 	// Heavy add-ons need much memory or a GPU; OptIn ones are not
 	// suggested by default.
-	Heavy     bool      `json:"heavy"`
-	OptIn     bool      `json:"optIn"`
-	Footprint Footprint `json:"footprint"`
+	Heavy bool `json:"heavy"`
+	OptIn bool `json:"optIn"`
+	// Privileged add-ons run with host privileges (eBPF); installing one
+	// needs a fresh sign-in.
+	Privileged bool      `json:"privileged,omitempty"`
+	Footprint  Footprint `json:"footprint"`
 	// Limits are applied to every service; nil leaves them unlimited.
 	Limits      *Limits     `json:"limits,omitempty"`
 	Integration Integration `json:"integration"`
