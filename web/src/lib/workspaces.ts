@@ -273,45 +273,6 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
 };
 
-// Sections of the Settings page, by heading, for the palette.
-export const settingsSections: {
-  title: string;
-  keywords: string[];
-  admin: boolean;
-}[] = [
-  {
-    title: "Workspace",
-    keywords: ["name", "refresh", "logs role"],
-    admin: true,
-  },
-  { title: "Access boundaries", keywords: ["roles"], admin: false },
-  { title: "People", keywords: ["users", "accounts", "invite"], admin: true },
-  { title: "Encryption", keywords: ["keys", "vault"], admin: true },
-  { title: "HTTPS certificate", keywords: ["tls", "ssl", "acme"], admin: true },
-  { title: "Core replicas", keywords: ["ha", "cluster"], admin: true },
-  { title: "Mail server", keywords: ["smtp", "email", "mail"], admin: true },
-  {
-    title: "Versions",
-    keywords: ["upgrade", "update", "release"],
-    admin: true,
-  },
-  { title: "OpenTelemetry", keywords: ["otel", "traces"], admin: true },
-  { title: "Prometheus metrics", keywords: ["scrape"], admin: true },
-  {
-    title: "Workspaces across the instance",
-    keywords: ["automation workspaces"],
-    admin: true,
-  },
-  { title: "Configuration as code", keywords: ["export", "yaml"], admin: true },
-  { title: "Anonymous telemetry", keywords: ["usage"], admin: true },
-  {
-    title: "Search",
-    keywords: ["index", "rebuild", "reindex", "audit query"],
-    admin: true,
-  },
-  { title: "Your password", keywords: ["change password"], admin: false },
-];
-
 // Observe pages have their own links, #observe/<slug>, which may carry the
 // page's state after "?" (Explore keeps its queries there).
 export const observeSlugs: Record<string, Page> = {
@@ -331,8 +292,11 @@ export const observeSlugs: Record<string, Page> = {
   snapshot: "Snapshots",
 };
 
-// pageHash is the link of a page: #observe/<slug> for Observe pages.
+// pageHash is the link of a page: #observe/<slug> for Observe pages, and
+// #settings for Settings, whose categories are #settings/<category>
+// (lib/settings-catalog.ts).
 export function pageHash(p: Page) {
+  if (p === "Settings") return "#settings";
   const slug = Object.keys(observeSlugs).find(
     (s) => observeSlugs[s] === p && s !== "snapshot",
   );
@@ -378,6 +342,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#inventory/map")) return "Service map";
   if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
   if (location.hash.startsWith("#inventory")) return "Inventory";
+  // Settings: #settings, #settings/<category>, and the older #Settings.
+  if (/^#settings(\/|\?|$)/i.test(location.hash)) return "Settings";
   if (location.hash.startsWith("#observe/")) {
     const slug = location.hash.slice("#observe/".length).split(/[/?]/)[0];
     return observeSlugs[slug] ?? "Explore";

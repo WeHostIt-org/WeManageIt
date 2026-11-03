@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { Status, Ago, type Tone } from "../../components/workspace";
 
 type State = "encrypted" | "local" | "warning" | "plain";
@@ -55,6 +56,8 @@ export function Encryption() {
   useEffect(() => {
     void load();
   }, [load]);
+  // A new certificate or agent trust changes what the report finds.
+  useSettingsCard("encryption", ["api:/tls", "api:/agents/trust"], load, false);
   const plain = report?.counts.plain ?? 0,
     warning = report?.counts.warning ?? 0;
   return (

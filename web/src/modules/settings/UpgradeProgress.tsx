@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { Brand } from "../../components/ui";
+import { settingsHash } from "../../lib/settings-catalog";
 
 // An in-app upgrade of Core or an agent, as /api/versions/upgrades/{id}
 // reports it.
@@ -118,7 +119,7 @@ export function UpgradeProgress({ id }: { id: string }) {
   useEffect(() => {
     if (!succeeded) return;
     const t = setTimeout(() => {
-      location.hash = "#Settings";
+      location.hash = settingsHash("platform", "versions");
       location.reload();
     }, 4000);
     return () => clearTimeout(t);
@@ -283,7 +284,7 @@ export function UpgradeProgress({ id }: { id: string }) {
           <button
             className="primary"
             onClick={() => {
-              location.hash = "#Settings";
+              location.hash = settingsHash("platform", "versions");
               location.reload();
             }}
           >
