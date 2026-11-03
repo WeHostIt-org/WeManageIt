@@ -442,4 +442,3 @@ func modeText(mode string) string {
 	}
 	return "changes are blocked"
 }
-

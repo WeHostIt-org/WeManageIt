@@ -106,6 +106,7 @@ export const alertTypes: [string, string][] = [
   ["observability_report", "Scheduled dashboard report"],
   ["secret_backend", "OpenBao sealed or unreachable"],
   ["fail2ban", "Fail2ban ban spike or stopped"],
+  ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
 ];
 
