@@ -3183,6 +3183,183 @@ class Operations:
         """
         return self.call("PUT", "/api/fail2ban/settings", None, body)
 
+    def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cost overview.
+
+        A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
+
+        ``GET /api/costs/summary`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/summary", query, None)
+
+    def read_costs_by_dimension(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read costs by a dimension.
+
+        Rows by server, stack, provider, source, service, tag, environment or unattached (by), with forecast, last month, change and six months of trend. A cost on a Server with several tags counts under each tag. Unattached needs Manage Costs.
+
+        ``GET /api/costs/breakdown`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/breakdown", query, None)
+
+    def read_cost_trend(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the cost trend.
+
+        The last months' spend (months, default 13, at most 25), each split by by (default provider).
+
+        ``GET /api/costs/trend`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/trend", query, None)
+
+    def read_server_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's costs.
+
+        A Server's Cost tab: its provider lines and manual costs, its split over Stacks with the basis and days estimated for want of usage data, 13 months of trend and the budgets that cover it.
+
+        ``GET /api/costs/servers/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/costs/servers/{id}", {"id": id}), query, None)
+
+    def read_stack_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Stack's costs.
+
+        A saved Stack's part of its Server's cost, split over its containers, with trend and budgets.
+
+        ``GET /api/costs/stacks/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/costs/stacks/{id}", {"id": id}), query, None)
+
+    def list_what_costs_and_budgets_can_name(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what costs and budgets can name.
+
+        Servers, Stacks and (Manage Costs) tags, environments, providers, sources and Proxmox nodes, and the currencies with rates.
+
+        ``GET /api/costs/options`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/options", query, None)
+
+    def export_cost_lines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export cost lines.
+
+        Every stored line of a month as plugins sent it, with its attribution; format=csv downloads it as CSV. Needs Manage Costs.
+
+        ``GET /api/costs/lines`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/lines", query, None)
+
+    def list_cost_budgets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cost budgets.
+
+        Budgets with this month's spend, forecast, percentages, level and the last six months. People without Manage Costs see budgets on Servers and Stacks they can read.
+
+        ``GET /api/costs/budgets`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/budgets", query, None)
+
+    def add_cost_budget(self, body: Any) -> Any:
+        """Add a cost budget.
+
+        A monthly amount over all, a provider, source, Server, Stack (<server>/<name>), tag or environment, with Warn At and Alert At percentages and whether a forecast past Alert At warns. Raises Cost budget alerts. Audited.
+
+        ``POST /api/costs/budgets`` · requires administrator.
+        Body schema: ``CostBudget`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/costs/budgets", None, body)
+
+    def change_cost_budget(self, id: str, body: Any) -> Any:
+        """Change a cost budget.
+
+        Current version required. Audited.
+
+        ``PUT /api/costs/budgets/{id}`` · requires administrator.
+        Body schema: ``CostBudget`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/costs/budgets/{id}", {"id": id}), None, body)
+
+    def archive_cost_budget(self, id: str) -> Any:
+        """Archive a cost budget.
+
+        Stops its alerts and keeps its history. Audited.
+
+        ``POST /api/costs/budgets/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/costs/budgets/{id}/archive", {"id": id}), None, None)
+
+    def list_manual_costs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List manual costs.
+
+        Licences, colocation, a fixed price per Server or Stack, costs split over a tag's Servers or a Proxmox node's Guests. Needs Manage Costs.
+
+        ``GET /api/costs/manual`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/manual", query, None)
+
+    def add_manual_cost(self, body: Any) -> Any:
+        """Add a manual cost.
+
+        Monthly, yearly (a twelfth a month) or once, from a month and optionally until one. Audited.
+
+        ``POST /api/costs/manual`` · requires administrator.
+        Body schema: ``CostManual`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/costs/manual", None, body)
+
+    def change_manual_cost(self, id: str, body: Any) -> Any:
+        """Change a manual cost.
+
+        Current version required. Audited.
+
+        ``PUT /api/costs/manual/{id}`` · requires administrator.
+        Body schema: ``CostManual`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/costs/manual/{id}", {"id": id}), None, body)
+
+    def end_manual_cost(self, id: str) -> Any:
+        """End a manual cost.
+
+        Ends it after a month (ends, default this month); it stays in the months it ran and is never deleted. Audited.
+
+        ``POST /api/costs/manual/{id}/end`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/costs/manual/{id}/end", {"id": id}), None, None)
+
+    def assign_unattached_cost_to_server(self, body: Any) -> Any:
+        """Assign an unattached cost to a Server.
+
+        Ties every cost of a resource the inventory could not match (ref as the unattached cost shows it) to a Server. Audited.
+
+        ``POST /api/costs/assignments`` · requires administrator.
+        Body schema: ``CostAssignInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/costs/assignments", None, body)
+
+    def read_cost_source_now(self, id: str) -> Any:
+        """Read a cost source now.
+
+        Reads a plugin connection's cost lines for the current and previous month (and open months) now. Audited.
+
+        ``POST /api/costs/sources/{id}/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/costs/sources/{id}/refresh", {"id": id}), None, None)
+
+    def read_cost_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cost settings.
+
+        Reporting currency, allocation basis and per-Server overrides, idle capacity, the environment tag, ECB rates and overrides, tax and whether budget alerts carry amounts.
+
+        ``GET /api/costs/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/costs/settings", query, None)
+
+    def save_cost_settings(self, body: Any) -> Any:
+        """Save the Cost settings.
+
+        Needs a recent sign-in. Current version required (0 the first time). Audited.
+
+        ``PUT /api/costs/settings`` · requires administrator.
+        Body schema: ``CostSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/costs/settings", None, body)
+
     def list_package_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List package update plans.
 
