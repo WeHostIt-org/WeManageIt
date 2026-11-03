@@ -53,6 +53,7 @@ export const pageAreas = {
   "GitOps automation": "Automation",
   Procedures: "Automation",
   Runbooks: "Automation",
+  "Change calendar": "Automation",
   Actions: "Automation",
   Flows: "Automation",
   Apps: "Automation",
@@ -259,6 +260,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
+  "Change calendar": [
+    "freeze",
+    "change freeze",
+    "maintenance",
+    "override",
+    "change window",
+  ],
 };
 
 // Sections of the Settings page, by heading, for the palette.

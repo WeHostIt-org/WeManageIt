@@ -1,5 +1,6 @@
 import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
+import { ChangeGateNotice } from "../changes/Gate";
 import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
@@ -1102,6 +1103,9 @@ export default function Stacks({
               name={stacks.find((s) => s.id === selected)?.name ?? ""}
               onReady={(ok) => setImpactReady(ok)}
             />
+          )}
+          {confirm !== "forget" && selected && (
+            <ChangeGateNotice kind={"compose." + confirm} stacks={[selected]} />
           )}
           <div className="form-actions">
             <button onClick={() => setConfirm("")}>Cancel</button>

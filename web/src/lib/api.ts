@@ -340,6 +340,22 @@ export async function confirmIdentity(reason: string) {
   if (!stepUp) return false;
   return (await stepUp("", reason)) !== null;
 }
+// ChangeRefused is a change a freeze window refused: 423 when blocked, 409
+// when it needs an approved change request. decision says why and what may
+// be done (docs/CHANGE-CALENDAR.md); retry runs the same request again,
+// after an override or once a request is approved.
+export class ChangeRefused extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly decision: unknown,
+    readonly retry: () => Promise<unknown>,
+  ) {
+    super(message);
+  }
+}
+/** The app shows a dialog for every refused change, wherever it started. */
+export const changeRefusedEvent = "wmi-change-refused";
 export async function api<T = unknown>(
   path: string,
   method = "GET",
@@ -380,6 +396,22 @@ export async function api<T = unknown>(
     ) {
       const next = await stepUp(data.operation || "", data.error || "");
       if (next !== null) return api<T>(path, method, body, next || "");
+    }
+    if (
+      ((response.status === 423 && data.code === "frozen") ||
+        (response.status === 409 && data.code === "approval-required")) &&
+      data.decision
+    ) {
+      const refused = new ChangeRefused(
+        data.error || "A freeze window holds this change",
+        response.status,
+        data.decision,
+        () => api(path, method, body),
+      );
+      window.dispatchEvent(
+        new CustomEvent(changeRefusedEvent, { detail: refused }),
+      );
+      throw refused;
     }
     throw new Error(data.error || "Request failed");
   }

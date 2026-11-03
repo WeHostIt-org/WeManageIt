@@ -732,6 +732,14 @@ Also: 75 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0761 — Disallow self-approval.
 - [x] WMI-0762 — Restrict approvals to specified groups.
 
+#### Change Calendar
+
+[Change Calendar](CHANGE-CALENDAR.md)
+
+- [x] WMI-1300 — Change Calendar: past changes from a ledger and planned changes (Schedules, waiting package, remediation and GitOps runs, open Runbook runs) with freeze, maintenance and allow windows, in Month, Week, Day and Agenda views.
+- [x] WMI-1301 — Freeze windows, one-off or recurring, scoped to Servers, Stacks, tags or environments and to classes of change, that block changes, require an approved change request or warn; automatic changes wait or are skipped.
+- [x] WMI-1302 — Emergency freeze overrides with a reason and optional incident, audited, alerted and revocable.
+
 #### HTTP routes and webhooks
 
 [HTTP routes](HTTP-ROUTES.md) · Live check: `TRG-LIVE`

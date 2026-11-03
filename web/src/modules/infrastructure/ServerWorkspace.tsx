@@ -38,6 +38,7 @@ import ObserveTab from "./ObserveTab";
 import SoftwareTab from "../software/SoftwareTab";
 import { ServerFail2ban } from "../fail2ban/Fail2ban";
 import { RunbooksPanel } from "../runbooks/Panels";
+import { FrozenChip } from "../changes/Gate";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -263,6 +264,7 @@ export default function ServerWorkspace({
                   ? "Unreachable"
                   : "Checking"}
             </Status>
+            <FrozenChip servers={[environment.id]} />
             {checkedAt && (
               <>
                 {" · "}

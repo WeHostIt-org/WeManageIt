@@ -164,6 +164,11 @@ const specs: SectionSpec[] = [
       { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },
       { file: "TRIGGERS.md", label: "Triggers", pages: ["Triggers"] },
       { file: "APPROVALS.md", label: "Approvals", pages: ["Approvals"] },
+      {
+        file: "CHANGE-CALENDAR.md",
+        label: "Change Calendar",
+        pages: ["Change calendar"],
+      },
       { file: "HTTP-ROUTES.md", label: "HTTP routes", pages: ["HTTP routes"] },
       { file: "APPS.md", label: "Apps", pages: ["Apps"] },
       {

@@ -4,6 +4,7 @@ import {
   Workflow,
   BookOpenCheck,
   CalendarClock,
+  CalendarRange,
   BadgeCheck,
   AppWindow,
   PanelsTopLeft,
@@ -231,6 +232,7 @@ import Pipelines from "./modules/connections/Pipelines";
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
+import { ChangeRefusedDialog, FreezeBanner } from "./modules/changes/Gate";
 import Apps from "./modules/apps/Apps";
 import HTTPRoutes from "./modules/routes/Routes";
 import APIExplorer from "./modules/api/APIExplorer";
@@ -259,6 +261,7 @@ const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 // Runbooks read step text with the Wiki's Markdown reader, so they load
 // on first use too.
 const Runbooks = lazy(() => import("./modules/runbooks/Runbooks"));
+const ChangeCalendar = lazy(() => import("./modules/changes/ChangeCalendar"));
 // Observe pages load on first use; Explore and the panels pull in Monaco,
 // uPlot and Apache Arrow, which stay out of the main bundle.
 const ObserveExplore = lazy(() => import("./modules/observe/pages/Explore"));
@@ -1213,6 +1216,7 @@ export default function App() {
     ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
+    ["Change calendar", CalendarRange],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -1519,6 +1523,8 @@ export default function App() {
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
+          <FreezeBanner />
+          <ChangeRefusedDialog />
           <ErrorBox error={error} />
           <ErrorBoundary label="Page" resetKey={routeKey}>
           {wiki && (
@@ -1706,6 +1712,11 @@ export default function App() {
             )}
             {page === "Procedures" && admin && (
               <Procedures workspace={workspaceId || undefined} />
+            )}
+            {page === "Change calendar" && (
+              <Suspense fallback={<p className="muted">Loading the Change Calendar…</p>}>
+                <ChangeCalendar role={user.role} />
+              </Suspense>
             )}
             {page === "Runbooks" && (
               <Suspense fallback={<p className="muted">Loading Runbooks…</p>}>
