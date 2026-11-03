@@ -82377,6 +82377,19 @@
               }
             ]
           },
+          "labels": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lag": {
             "type": "number"
           },
@@ -82427,6 +82440,19 @@
           },
           "trigram": {
             "type": "boolean"
+          },
+          "typeErrors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "types": {
             "anyOf": [
