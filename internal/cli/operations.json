@@ -5415,7 +5415,7 @@
     "Method": "POST",
     "Path": "/api/stacks/{id}/{action}",
     "Title": "Queue a Compose action",
-    "Note": "Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.",
+    "Note": "Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy pulls only images missing on the Server unless pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).",
     "Access": "admin",
     "Input": "StackRun",
     "Output": "Job",
@@ -5424,6 +5424,20 @@
       "action"
     ],
     "Status": 202
+  },
+  {
+    "Name": "readStackSLatestPullImagesResult",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/pull",
+    "Title": "Read a Stack's latest Pull Images result",
+    "Note": "The newest Pull Images result, or the one of job=\u003cexecution\u003e; null before the first pull. For each service: the image its containers run, the image its reference named before and after the pull (ID and registry digest), state (updated, current, built, pinned, missing or unknown) and recreate when its containers run another image than the one the reference now names. The last ten pulls of each Stack are kept.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackPull",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "setGitStackSWebhookSecret",

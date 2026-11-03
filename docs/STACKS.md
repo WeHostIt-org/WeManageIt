@@ -95,6 +95,22 @@ Options are separate argument tokens, never shell commands. Enter one argument p
 
 File/project/endpoint overrides, arbitrary subcommands, attached output, volume deletion and unsupported flags are rejected. Compose itself reports conflicting supported options. Whole-stack deploy retains the existing `up -d --remove-orphans` behavior. Service-only deploy uses `up -d --no-deps` and never adds orphan removal. Start/stop can also target selected services. All service and whole-stack jobs share the endpoint/project lock, including Git-backed deployments.
 
+## Pulling images
+
+Compose's `up` pulls only images that are missing on the Server. A Stack that follows a moving tag such as `latest` therefore kept running the image it was first deployed with, even after a newer one was published and Image Updates reported it: Deploy found the old image under that tag and reused it.
+
+- **Deploy** (and redeploys from Git, webhooks and Procedures) now checks each service's image first. Core asks the registry, with the Server's registry credentials, which digest the image's tag names now, and compares it with the image under that tag on the Server:
+  - a newer image in the registry: Core pulls just those services (`compose pull --ignore-buildable`), then deploys, so `latest` and other moving tags deploy their newest image;
+  - the cached image is the latest: it is deployed as it is, without pulling;
+  - the registry cannot be reached, or the pull fails: the cached image is deployed and the log says so;
+  - images pinned by digest (`@sha256:`), built images, images built or loaded on the Server without a registry digest, and references Core cannot resolve (`${VAR}`) are never pulled by this check; Compose still pulls images that are missing.
+
+  The deploy log has one line per service with the decision, for example `web: nginx:latest has a newer image in its registry (d1 → d2); pulling it.` A Git Stack's services are checked from its running containers, because its Compose files are fetched when the deploy runs. **Recreate** and rollbacks deploy from the images on the Server and skip the check. The API's `pull: true` still pulls every image (`up --pull always`), and `local: true` never pulls.
+- **Pull Images** (Stack actions, and **Pull {service}** on each service) pulls the images of the Stack, or of the chosen services, without recreating anything (`compose pull --ignore-buildable`). The dialog shows each image as Compose pulls it, then a table with the image each service runs, the image its reference named before and after the pull (digest, or ID when there is none), and its state: newer image pulled, already latest, built on the Server, pinned by digest, not on the Server, or unknown. Services whose containers run an older image than the one now pulled can be recreated from there: **Recreate** deploys just those services from the images on the Server (`up --pull never --no-deps`). **Pull and Redeploy** pulls and deploys in one step.
+- Pull Images is queued like other Stack actions: administrators (or people a permission raises), the Git-only lock and the per-project lock apply, and it is audited as `stack.pull` (Pull and Redeploy and Recreate as `stack.redeploy`). The last ten results of each Stack are kept; `GET /api/stacks/{id}/pull` returns the latest, or one execution's with `job=`.
+- After a pull, Core checks the Server's images against their registries again, so Image Updates shows the new digest. After every deploy it compares what now runs with the digests it last found (without asking registries), so a recreated service stops showing an update straight away.
+- Agents too old for automatic image updates do not know `pull` and fetch only missing images; upgrade them.
+
 ## Services, health and import
 
 **Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use **Refresh Services** to update the view.

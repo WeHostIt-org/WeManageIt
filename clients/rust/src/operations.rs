@@ -3814,7 +3814,7 @@ impl Client {
 
     /// Queue a Compose action.
     ///
-    /// Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.
+    /// Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy pulls only images missing on the Server unless pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).
     ///
     /// `POST /api/stacks/{id}/{action}` · requires administrator.
     ///
@@ -3822,6 +3822,15 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn queue_compose_action<B: Serialize + ?Sized>(&self, id: &str, action: &str, body: Option<&B>) -> Result<Value> {
         self.call("POST", &crate::path("/api/stacks/{id}/{action}", &[("id", id), ("action", action)]), &[], match body { Some(b) => Some(serde_json::to_value(b)?), None => None }).await
+    }
+
+    /// Read a Stack's latest Pull Images result.
+    ///
+    /// The newest Pull Images result, or the one of job=<execution>; null before the first pull. For each service: the image its containers run, the image its reference named before and after the pull (ID and registry digest), state (updated, current, built, pinned, missing or unknown) and recreate when its containers run another image than the one the reference now names. The last ten pulls of each Stack are kept.
+    ///
+    /// `GET /api/stacks/{id}/pull` · requires administrator.
+    pub async fn read_stack_s_latest_pull_images_result(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/pull", &[("id", id)]), query, None).await
     }
 
     /// Set a Git Stack's webhook secret.

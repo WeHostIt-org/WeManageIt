@@ -16,6 +16,8 @@ A check looks at every Docker environment, or one when started from a Procedure 
 
 Containers run by image ID or pinned to a digest (`image@sha256:…`) are skipped, because there is nothing to follow. At most 100 references are checked per environment and run. Kubernetes clusters are not checked.
 
+A Server is also checked straight after **Pull Images** on one of its Stacks (asking the registries again), and after every Stack deploy, which compares what now runs with the digests the last check found without asking registries. A service recreated on a pulled image stops showing an update as soon as its deploy finishes. See [Pulling images](STACKS.md#pulling-images).
+
 ## Backup gate
 
 With the [backup gate](BACKUP-POLICIES.md#backup-gate-before-updates) on, updates first check that the data of the containers they replace is backed up and verified. In *warn* the update goes ahead and its event says what is missing; in *block* it waits: an update on request is refused with why, and an automatic one is recorded as *blocked* and tried again at the next check.
