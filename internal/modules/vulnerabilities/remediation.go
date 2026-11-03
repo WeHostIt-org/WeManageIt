@@ -603,7 +603,7 @@ func sameImages(before, after []ContainerState) bool {
 // nothingChanged says why a step changed nothing, and records its findings
 // as having no update that provides the fix, so the next plan waits on
 // upstream for them rather than running the step again.
-func (m *Module) nothingChanged(ctx context.Context, item PlanItem, states []ContainerState, g Governance) string {
+func (m *Module) nothingChanged(ctx context.Context, item PlanItem, states []ContainerState, recreated bool, g Governance) string {
 	images := []string{}
 	for _, s := range states {
 		if i := s.Image + " (" + short(s.ImageID) + ")"; s.ImageID != "" && !slices.Contains(images, i) {
@@ -631,7 +631,37 @@ func (m *Module) nothingChanged(ctx context.Context, item PlanItem, states []Con
 	if item.Action == "rebuild" {
 		what = "The build produced the image that already runs, " + strings.Join(images, ", ") + ","
 	}
-	return fmt.Sprintf("%s and still has %s. Nothing was recreated, so the step changed nothing; the findings stay open, and the next plan waits on upstream for them", what, strings.Join(packages, "; "))
+	how := "Nothing was recreated"
+	if recreated {
+		how = "Containers were recreated from the same images"
+	}
+	return fmt.Sprintf("%s and still has %s. %s, so the step changed nothing; the findings stay open, and the next plan waits on upstream for them", what, strings.Join(packages, "; "), how)
+}
+
+// upToDate pulls a container's image and says whether that got the image
+// it already runs: recreating it would change nothing, so it is left as
+// it is. When the pull fails, the redeploy pulls again and reports it.
+func (m *Module) upToDate(ctx context.Context, e *containers.Engine, env environments.Environment, name string, before []ContainerState, out io.Writer) bool {
+	i := slices.IndexFunc(before, func(s ContainerState) bool { return s.Name == name })
+	if i < 0 || m.Pull == nil {
+		return false
+	}
+	s := before[i]
+	if s.ImageID == "" || s.Image == "" || strings.HasPrefix(s.Image, "sha256:") {
+		return false
+	}
+	if err := m.Pull(ctx, env.ID, s.Image, out); err != nil {
+		return false
+	}
+	b, err := e.Call(ctx, "GET", "/images/"+url.PathEscape(s.Image)+"/json", nil)
+	var image struct {
+		ID string `json:"Id"`
+	}
+	if err != nil || json.Unmarshal(b, &image) != nil || image.ID != s.ImageID {
+		return false
+	}
+	fmt.Fprintf(out, "  %s: the pull got %s (%s), the image it already runs, so it is not recreated.\n", name, s.Image, short(image.ID))
+	return true
 }
 
 // containerStates inspects containers by name.
@@ -663,6 +693,79 @@ func containerStates(ctx context.Context, e *containers.Engine, names []string) 
 		out = append(out, s)
 	}
 	return out
+}
+
+var composeIndex = regexp.MustCompile(`[-_]\d+$`)
+
+// present finds a step's containers on a server again. Inventory goes stale
+// as Compose recreates containers, under new names too: a container that is
+// gone is replaced by the one of its Compose project (and service, as its
+// name says) that runs the step's images now. Gone lists those nothing
+// replaces: the images are not in use there now. Unclear are those several
+// containers could have replaced, left to a person. Containers outside
+// Compose are never swapped for others.
+func (m *Module) present(ctx context.Context, e *containers.Engine, environmentID string, item PlanItem, names []string, out io.Writer) (kept, gone, unclear []string) {
+	kept, gone, unclear = []string{}, []string{}, []string{}
+	var list []struct {
+		Names   []string
+		ImageID string
+		State   string
+		Labels  map[string]string
+	}
+	var images []string
+	listed := false
+	for _, name := range names {
+		if _, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", nil); err == nil {
+			kept = append(kept, name)
+			continue
+		}
+		artifacts := item.Artifacts
+		if len(artifacts) == 0 {
+			artifacts = []string{item.ArtifactID}
+		}
+		var project string
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(project,'') FROM vuln_links WHERE environment_id::text=$1 AND kind='container' AND resource=$2 AND artifact_id::text=ANY($3) LIMIT 1`,
+			environmentID, name, artifacts).Scan(&project)
+		if !listed {
+			listed = true
+			if b, err := e.Call(ctx, "GET", "/containers/json", nil); err == nil {
+				_ = json.Unmarshal(b, &list)
+			}
+			rows, err := m.DB.Query(ctx, `SELECT identity FROM vuln_artifacts WHERE id::text=ANY($1) AND kind='image'`, artifacts)
+			if err == nil {
+				for rows.Next() {
+					var id string
+					if rows.Scan(&id) == nil {
+						images = append(images, id)
+					}
+				}
+				rows.Close()
+			}
+		}
+		service := composeService(name, project)
+		found := []string{}
+		for _, c := range list {
+			if len(c.Names) == 0 || project == "" || c.Labels["com.docker.compose.project"] != project || !slices.Contains(images, c.ImageID) {
+				continue
+			}
+			n := strings.TrimPrefix(c.Names[0], "/")
+			if slices.Contains(names, n) || slices.Contains(kept, n) || (service != "" && c.Labels["com.docker.compose.service"] != service) {
+				continue
+			}
+			found = append(found, n)
+		}
+		switch len(found) {
+		case 0:
+			fmt.Fprintf(out, "  %s is gone, and no container that replaces it runs the image: not in use now.\n", name)
+			gone = append(gone, name)
+		case 1:
+			fmt.Fprintf(out, "  %s is gone; %s of the same Compose project runs the image now, so the step uses it.\n", name, found[0])
+			kept = append(kept, found[0])
+		default:
+			unclear = append(unclear, fmt.Sprintf("%s is gone, and %s of its Compose project run the image; which replaced it is unclear, so make the plan again", name, strings.Join(found, ", ")))
+		}
+	}
+	return kept, gone, unclear
 }
 
 // targets turns containers into redeploy targets: saved stacks by their
@@ -813,8 +916,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	}
 	// Places where the action ran; the others were left to a person.
 	// Unchanged are those where it changed nothing: the same images run.
+	// Recreated is set when an unchanged place was recreated all the same.
 	acted, unchanged := 0, 0
 	var still []ContainerState
+	recreated := false
+	// Gone are planned containers that no longer exist, with nothing that
+	// replaced them running the step's images.
+	gone := []string{}
 	procedure := run.Procedures[strconv.Itoa(res.Index)]
 	type proposal struct {
 		environment string
@@ -837,6 +945,18 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		defer e.Close()
 		e.HTTP.Timeout = 0
+		// The containers as they are now: Compose may have recreated them.
+		if item.Kind == "image" && len(p.names) > 0 {
+			kept, lost, unclear := m.present(ctx, e, p.env.ID, item, p.names, out)
+			for _, name := range lost {
+				gone = append(gone, name+" on "+p.env.Name)
+			}
+			res.Manual = append(res.Manual, unclear...)
+			if len(kept) == 0 {
+				continue
+			}
+			p.names = kept
+		}
 		// What WeManageIt redeploys: containers of Compose projects that are
 		// not saved stacks are left to a person, without failing the step.
 		var targets []Target
@@ -1042,6 +1162,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				pull = buildEnv != p.env.ID
 			}
 			for _, t := range targets {
+				// A container whose pull gets the image it runs is not replaced.
+				if t.Kind == "container" && pull && m.upToDate(actx, e, p.env, t.Name, before, out) {
+					continue
+				}
 				if err = timed(m.Redeploy(actx, p.env, t, pull, out)); err != nil {
 					res.Rollback.Attempted = true
 					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
@@ -1091,6 +1215,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		if item.Kind == "image" && procedure == "" && st == nil && sameImages(before, after) {
 			still = append(still, after...)
 			unchanged++
+			recreated = true
 			fmt.Fprintf(out, "  %s: recreated from the same images, so nothing changed.\n", p.env.Name)
 			continue
 		}
@@ -1100,6 +1225,15 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 	}
 	// Nothing here was WeManageIt's to change.
+	if acted == 0 && len(res.Manual) == 0 && len(gone) > 0 {
+		verb := " no longer exists, and no container that replaced it runs"
+		if len(gone) > 1 {
+			verb = " no longer exist, and no containers that replaced them run"
+		}
+		res.Status, res.Detail = "skipped", "Not in use now: "+strings.Join(gone, ", ")+verb+" the image"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	if acted == 0 {
 		res.Status, res.Detail = "manual", "To do by hand: "+strings.Join(res.Manual, "; ")
 		fmt.Fprintf(out, "  %s\n", res.Detail)
@@ -1109,7 +1243,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// wait on a fixed image.
 	if unchanged == acted && len(proposals) == 0 {
 		res.ran = false
-		res.Status, res.Detail = "unchanged", m.nothingChanged(ctx, item, still, g)
+		res.Status, res.Detail = "unchanged", m.nothingChanged(ctx, item, still, recreated, g)
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}
@@ -1417,6 +1551,8 @@ func (m *Module) removeBackups(ctx context.Context, environmentID string, replac
 		}
 		if err := m.RemoveContainer(context.WithoutCancel(ctx), environmentID, r.backup); err != nil {
 			fmt.Fprintf(out, "  The previous %s is kept stopped as %s: %v\n", r.name, r.backup, err)
+		} else {
+			fmt.Fprintf(out, "  Removed %s, the stopped previous %s.\n", r.backup, r.name)
 		}
 	}
 }

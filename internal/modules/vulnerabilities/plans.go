@@ -69,7 +69,8 @@ type PlanItem struct {
 	Risk            string `json:"risk,omitempty"`
 	// Changes are what an update-image step does on each server; App and
 	// Plugin are the release or version it applies; Artifacts are every
-	// SBOM it fixes, when one app release fixes several images.
+	// SBOM it fixes, when one app release fixes several images or a tag
+	// runs as several images.
 	Changes   []PlanChange     `json:"changes,omitempty"`
 	App       *CandidateApp    `json:"app,omitempty"`
 	Plugin    *CandidatePlugin `json:"plugin,omitempty"`
@@ -93,6 +94,8 @@ type PlanPlace struct {
 	EnvironmentID string   `json:"environmentId"`
 	Environment   string   `json:"environment"`
 	Containers    []string `json:"containers"`
+	// projects are the containers' Compose projects, where the scan saw one.
+	projects map[string]string
 }
 
 // Plan is a remediation plan, reviewed by an administrator before use.
@@ -198,7 +201,8 @@ func upgradeCommand(os string, packages []string) string {
 }
 
 type planArtifact struct {
-	id, kind, name, os string
+	// identity is an image's ID.
+	id, kind, name, identity, os string
 	// pulled images came from a registry: they have repository digests.
 	pulled   bool
 	created  time.Time
@@ -216,7 +220,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	if filter.Severity == nil {
 		filter.Severity = []string{}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.os,jsonb_array_length(a.digests)>0,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,f.fix_state,COALESCE(x.kind,''),
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.identity,a.os,jsonb_array_length(a.digests)>0,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,f.fix_state,COALESCE(x.kind,''),
  COALESCE(x.mitigation || ', residual risk ' || x.residual_risk || ', until ' || to_char(x.expires_at,'YYYY-MM-DD') || ': ' || x.justification,'')
  FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN vuln_exceptions x ON x.id=f.exception_id
  WHERE f.resolved_at IS NULL AND (f.exception_id IS NULL OR x.kind='mitigate') AND NOT f.disputed
@@ -234,7 +238,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 		var a planArtifact
 		var f PlanFinding
 		var exceptionKind, note string
-		if err = rows.Scan(&a.id, &a.kind, &a.name, &a.os, &a.pulled, &a.created, &f.ID, &f.Advisory, &f.Package, &f.Installed, &f.Fixed, &f.Status, &f.Bucket, &f.KEV, &f.fixState, &exceptionKind, &note); err != nil {
+		if err = rows.Scan(&a.id, &a.kind, &a.name, &a.identity, &a.os, &a.pulled, &a.created, &f.ID, &f.Advisory, &f.Package, &f.Installed, &f.Fixed, &f.Status, &f.Bucket, &f.KEV, &f.fixState, &exceptionKind, &note); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -491,7 +495,43 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 			items = append(items, item)
 		}
 	}
-	return items, nil
+	return mergeTags(items, byID), nil
+}
+
+// mergeTags makes one step of a tag's rebuild-image or waiting-upstream
+// items. Plans group findings by image ID, so a tag that runs as several
+// images (another digest on another server or container, as when one was
+// pulled later) had a step each, which pull and redeploy the same tag.
+func mergeTags(items []PlanItem, artifacts map[string]*planArtifact) []PlanItem {
+	out := []PlanItem{}
+	for _, item := range items {
+		i := slices.IndexFunc(out, func(o PlanItem) bool {
+			return o.Kind == "image" && o.Action == item.Action && o.Target == item.Target && (o.Action == "rebuild-image" || o.Action == "waiting-upstream")
+		})
+		if item.Kind != "image" || i < 0 {
+			out = append(out, item)
+			continue
+		}
+		o := &out[i]
+		if len(o.Artifacts) == 0 {
+			o.Artifacts = []string{o.ArtifactID}
+		}
+		o.Artifacts = append(o.Artifacts, item.ArtifactID)
+		o.Findings = append(o.Findings, item.Findings...)
+		images := []string{}
+		for _, id := range o.Artifacts {
+			if a := artifacts[id]; a != nil {
+				images = append(images, short(a.identity))
+			}
+		}
+		runs := fmt.Sprintf("; %s runs as %d images (%s) on different servers or containers, which this one step covers", o.Target, len(images), strings.Join(images, ", "))
+		if o.Action == "waiting-upstream" {
+			o.Detail = fmt.Sprintf("Waiting on upstream: no newer image of %s with the fix is published yet, so pulling it again changes nothing (%s). Fixes are checked for again; mitigate meanwhile, or ask the publisher%s", o.Target, strings.Join(upgradeList(o.Findings), ", "), runs)
+		} else {
+			o.Detail = fmt.Sprintf("Rebuild or update %s (newer base image or packages): %s%s", o.Target, strings.Join(upgradeList(o.Findings), ", "), runs)
+		}
+	}
+	return out
 }
 
 const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto,procedures,override,amended_by,
@@ -763,7 +803,7 @@ func (m *Module) currentPlaces(ctx context.Context, item PlanItem, scope string)
 	if len(artifacts) == 0 {
 		artifacts = []string{item.ArtifactID}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT l.environment_id::text,e.name,l.kind,l.resource FROM vuln_links l JOIN environments e ON e.id=l.environment_id
+	rows, err := m.DB.Query(ctx, `SELECT l.environment_id::text,e.name,l.kind,l.resource,COALESCE(l.project,'') FROM vuln_links l JOIN environments e ON e.id=l.environment_id
  WHERE l.artifact_id::text=ANY($1) AND ($2='' OR l.environment_id::text=$2) ORDER BY e.name,l.environment_id,l.resource`, artifacts, scope)
 	if err != nil {
 		return nil, err
@@ -771,23 +811,53 @@ func (m *Module) currentPlaces(ctx context.Context, item PlanItem, scope string)
 	defer rows.Close()
 	out := []PlanPlace{}
 	for rows.Next() {
-		var env, name, kind, resource string
-		if err = rows.Scan(&env, &name, &kind, &resource); err != nil {
+		var env, name, kind, resource, project string
+		if err = rows.Scan(&env, &name, &kind, &resource, &project); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].EnvironmentID != env {
-			out = append(out, PlanPlace{EnvironmentID: env, Environment: name, Containers: []string{}})
+			out = append(out, PlanPlace{EnvironmentID: env, Environment: name, Containers: []string{}, projects: map[string]string{}})
 		}
 		p := &out[len(out)-1]
 		if kind == "container" && !slices.Contains(p.Containers, resource) {
 			p.Containers = append(p.Containers, resource)
+			p.projects[resource] = project
 		}
 	}
 	return out, rows.Err()
 }
 
+// composeService is a Compose container's service, from its name:
+// <project>-<service>-<n> (Compose v2) or <project>_<service>_<n> (v1);
+// "" when the name is not one of these.
+func composeService(name, project string) string {
+	rest, ok := strings.CutPrefix(name, project)
+	if !ok || project == "" || len(rest) < 2 || (rest[0] != '-' && rest[0] != '_') {
+		return ""
+	}
+	return composeIndex.ReplaceAllString(rest[1:], "")
+}
+
+// replaces says whether a container running a step's images now is the one
+// Compose recreated, under another name, for a pinned container that no
+// longer runs them: the same project and service.
+func replaces(pinned, current PlanPlace, name string) bool {
+	project := current.projects[name]
+	service := composeService(name, project)
+	if service == "" {
+		return false
+	}
+	for _, p := range pinned.Containers {
+		if !slices.Contains(current.Containers, p) && composeService(p, project) == service {
+			return true
+		}
+	}
+	return false
+}
+
 // within keeps what a step was approved for of where its images run now:
-// the pinned servers, and on them the pinned containers.
+// the pinned servers, and on them the pinned containers, or those Compose
+// recreated them as.
 func within(pinned, current []PlanPlace) []PlanPlace {
 	out := []PlanPlace{}
 	for _, c := range current {
@@ -797,7 +867,7 @@ func within(pinned, current []PlanPlace) []PlanPlace {
 		}
 		p := PlanPlace{EnvironmentID: c.EnvironmentID, Environment: c.Environment, Containers: []string{}}
 		for _, name := range c.Containers {
-			if slices.Contains(pinned[i].Containers, name) {
+			if slices.Contains(pinned[i].Containers, name) || replaces(pinned[i], c, name) {
 				p.Containers = append(p.Containers, name)
 			}
 		}
@@ -817,7 +887,7 @@ func unplanned(pinned, current []PlanPlace) []string {
 			continue
 		}
 		for _, name := range c.Containers {
-			if !slices.Contains(pinned[i].Containers, name) {
+			if !slices.Contains(pinned[i].Containers, name) && !replaces(pinned[i], c, name) {
 				out = append(out, name+" on "+c.Environment)
 			}
 		}

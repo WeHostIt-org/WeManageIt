@@ -27,6 +27,24 @@ func TestPinnedPlaces(t *testing.T) {
 	if got := unplanned(pinned, pinned); len(got) != 0 {
 		t.Fatalf("unplanned %q", got)
 	}
+
+	// Compose recreated a pinned container under another name (v1 to v2
+	// naming): the same project and service is the same workload. Another
+	// service of the project, or a container outside Compose, is not.
+	pinned = []PlanPlace{{EnvironmentID: "a", Environment: "staff01", Containers: []string{"mon_novu-worker-1", "tools"}}}
+	current = []PlanPlace{{EnvironmentID: "a", Environment: "staff01", Containers: []string{"mon-novu-worker-1", "mon-novu-api-1", "tools-2"},
+		projects: map[string]string{"mon-novu-worker-1": "mon", "mon-novu-api-1": "mon", "tools-2": ""}}}
+	if got := within(pinned, current); len(got) != 1 || !reflect.DeepEqual(got[0].Containers, []string{"mon-novu-worker-1"}) {
+		t.Fatalf("within renamed %+v", got)
+	}
+	if got := unplanned(pinned, current); !reflect.DeepEqual(got, []string{"mon-novu-api-1 on staff01", "tools-2 on staff01"}) {
+		t.Fatalf("unplanned renamed %q", got)
+	}
+	for name, want := range map[string]string{"mon-novu-worker-1": "novu-worker", "mon_novu-worker_12": "novu-worker", "monitor-1": "", "other-x-1": "", "mon": ""} {
+		if got := composeService(name, "mon"); got != want {
+			t.Fatalf("composeService(%s) = %q", name, got)
+		}
+	}
 }
 
 func TestAutoPinned(t *testing.T) {

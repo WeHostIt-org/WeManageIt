@@ -186,6 +186,7 @@ type fakeImages struct {
 	images     map[string][]string // ID → packages
 	names      map[string]string   // ID → tag, when not derived from the ID
 	tags       map[string]string   // reference → ID, from image tag requests and pulls
+	pulls      map[string]string   // reference → the ID a pull gets; others fail
 	exports    map[string]int
 	removed    []string
 }
@@ -221,6 +222,13 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		d.tags[r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag")] = strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/tag")
 		w.WriteHeader(201)
+	case p == "/images/create" && r.Method == "POST" && d.pulls[r.URL.Query().Get("fromImage")] != "":
+		ref := r.URL.Query().Get("fromImage")
+		if d.tags == nil {
+			d.tags = map[string]string{}
+		}
+		d.tags[ref] = d.pulls[ref]
+		json.NewEncoder(w).Encode(map[string]string{"status": "Status: Image is up to date for " + ref})
 	case p == "/images/json":
 		list := []map[string]any{}
 		for id := range d.images {
@@ -229,8 +237,15 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(list)
 	case strings.HasPrefix(p, "/images/") && strings.HasSuffix(p, "/json"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/json")
-		// Docker also finds images by tag.
+		// Docker also finds images by tag: the image last pulled or tagged as
+		// it, or else the one named so.
+		if pulled := d.tags[id]; pulled != "" && d.images[pulled] != nil {
+			id = pulled
+		}
 		for known := range d.images {
+			if d.images[id] != nil {
+				break
+			}
 			tag := "ghcr.io/team/" + known[7:15] + ":1"
 			if d.names[known] != "" {
 				tag = d.names[known]
