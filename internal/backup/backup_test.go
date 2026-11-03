@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
 )
 
@@ -192,5 +195,15 @@ func TestRefusesUncoveredObjects(t *testing.T) {
 	}
 	if _, err := Dump(ctx, conn, io.Discard, "x"); err == nil || !strings.Contains(err.Error(), "view (v)") {
 		t.Fatalf("view: %v", err)
+	}
+}
+
+func TestTooManyLocks(t *testing.T) {
+	locks := &pgconn.PgError{Code: "53200", Message: "out of shared memory", Hint: "You might need to increase \"max_locks_per_transaction\"."}
+	if !tooManyLocks(fmt.Errorf("ALTER TABLE ONLY x: %w", locks)) {
+		t.Fatal("the lock table running out is not recognised")
+	}
+	if tooManyLocks(&pgconn.PgError{Code: "53200", Message: "out of memory"}) || tooManyLocks(errors.New("out of shared memory")) || tooManyLocks(nil) {
+		t.Fatal("another error is taken for the lock table running out")
 	}
 }

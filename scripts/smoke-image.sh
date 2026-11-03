@@ -51,7 +51,7 @@ server)
     docker network rm "$name" > /dev/null 2>&1 || true
   }
   trap cleanup EXIT
-  docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=wmi -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=wemanageit postgres:18-alpine > /dev/null
+  docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=wmi -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=wemanageit postgres:18-alpine postgres -c max_locks_per_transaction=256 > /dev/null
   for i in $(seq 60); do
     docker exec "$name-db" pg_isready -U wmi -d wemanageit > /dev/null 2>&1 && break
     sleep 1

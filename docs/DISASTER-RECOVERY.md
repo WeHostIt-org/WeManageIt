@@ -27,7 +27,7 @@ The agent identity CA (which signs agents' certificates) is in the database, enc
 
 ### Core and its database are lost
 
-1. Install Core with an **empty** PostgreSQL database, and put the saved `master.key` in its data directory **before the first start**.
+1. Install Core with an **empty** PostgreSQL database, and put the saved `master.key` in its data directory **before the first start**. The PostgreSQL needs `max_locks_per_transaction` of 256 or more for the restore; the shipped `compose.yaml`, Swarm stack and Kubernetes manifests set it ([Restoring](BACKUPS.md#restoring)).
 2. Restore the latest snapshot while Core is stopped:
 
    ```sh

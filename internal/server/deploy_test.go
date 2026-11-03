@@ -81,7 +81,8 @@ func get(v any, path ...any) any {
 // reads, one Core at a time (stopped before the next starts), the image's
 // unprivileged user with no capabilities and a read-only root with its
 // scratch directories, probes on /readyz and /livez, secrets never inline,
-// and (for CloudFormation) every reference resolving.
+// every bundled PostgreSQL with the lock table a restore needs, and (for
+// CloudFormation) every reference resolving.
 func TestDeploymentManifests(t *testing.T) {
 	known := coreEnvironment(t)
 	checkEnv := func(where string, names []string) {
@@ -158,6 +159,16 @@ func TestDeploymentManifests(t *testing.T) {
 	}
 	if get(byKind["StatefulSet/postgres"], "spec", "template", "spec", "containers", 0, "image") != "postgres:18-alpine" || byKind["NetworkPolicy/postgres"] == nil {
 		t.Error("Kubernetes: PostgreSQL 18 behind a network policy")
+	}
+	// Every PostgreSQL we ship has the lock table a database restore needs.
+	for where, command := range map[string]any{
+		"Compose":    get(yamlDocs(t, "../../compose.yaml")[0], "services", "db", "command"),
+		"Swarm":      get(stack, "services", "db", "command"),
+		"Kubernetes": get(byKind["StatefulSet/postgres"], "spec", "template", "spec", "containers", 0, "args"),
+	} {
+		if c, _ := json.Marshal(command); !strings.Contains(string(c), `"max_locks_per_transaction=256"`) {
+			t.Errorf("%s: PostgreSQL runs without max_locks_per_transaction=256: %s", where, c)
+		}
 	}
 	kustom := yamlDocs(t, "../../deploy/kubernetes/kustomization.yaml")[0]
 	for _, r := range kustom["resources"].([]any) {

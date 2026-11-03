@@ -36,6 +36,7 @@ docker compose start app
 - Name a snapshot instead of `--latest` to restore an older one: `wmi admin database restore wemanageit-20261008-030000.sql.gz`. A bare name refers to the backup directory; a path works too.
 - The command shows the snapshot's date, version and table count, then asks for `yes`. Add `--yes` for scripts.
 - The restore runs in one transaction. Any error leaves the database as it was.
+- That transaction holds about 18,000 locks, more than PostgreSQL allows by default (`max_locks_per_transaction` 64, times `max_connections`). The PostgreSQL in `compose.yaml`, the Swarm stack and the Kubernetes manifests starts with `max_locks_per_transaction=256`; installations from before that change need it added and PostgreSQL restarted ([upgrade notes](UPGRADES.md#upgrade-notes)). If the restore fails with *out of shared memory*, raise `max_locks_per_transaction` to 256 on the PostgreSQL server (the `db` service's `command` in Compose, or `postgresql.conf`), restart PostgreSQL and run the restore again.
 - Restore with the same Core version or a newer one. On startup, Core applies any newer migrations to the restored schema.
 - Restoring on another installation: copy the snapshot into its backup directory and `master.key` into its data directory before starting Core.
 
