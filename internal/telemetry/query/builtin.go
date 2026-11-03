@@ -22,6 +22,8 @@ const (
 	UIDTraces      = "wmi-traces"
 	UIDInventory   = "wmi-inventory"
 	UIDAnnotations = "wmi-annotations"
+	// UIDProfiles is listed while a Pyroscope add-on is the profile store.
+	UIDProfiles = "wmi-profiles"
 )
 
 func init() {
@@ -41,6 +43,8 @@ func init() {
 		sources.Capabilities{Tables: true})
 	builtin(UIDAnnotations, "WeManageIt events", "Deploys, jobs, alerts, maintenance windows and other events, for annotations.", "annotations",
 		sources.Capabilities{Annotations: true})
+	builtin(UIDProfiles, "WeManageIt profiles", "Continuous profiles in the Pyroscope add-on: flame graphs of CPU, memory, goroutines, mutex and block time, and their totals over time.", "profiles",
+		sources.Capabilities{Metrics: true})
 }
 
 // BuiltinSource returns the built-in source for a UID (not inventory or

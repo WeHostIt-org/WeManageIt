@@ -52,7 +52,7 @@ func TestProvisionGateway(t *testing.T) {
 	}
 	// The token sends the gateway's own data, labelled with its name.
 	tok, err := m.lookupToken(ctx, values["WMI_INGEST_TOKEN"])
-	if err != nil || tok.FixedLabels[gatewayLabel] != "wmi-alloy-gateway" || len(tok.Signals) != 2 || tok.EnvironmentID != "" {
+	if err != nil || tok.FixedLabels[gatewayLabel] != "wmi-alloy-gateway" || len(tok.Signals) != 4 || tok.EnvironmentID != "" {
 		t.Fatalf("token %+v %v", tok, err)
 	}
 	installed(ctx, "dep-1")

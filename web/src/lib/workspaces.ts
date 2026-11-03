@@ -122,6 +122,7 @@ export const pageAreas = {
   "Metrics browser": "Observe",
   "Logs browser": "Observe",
   Traces: "Observe",
+  Profiles: "Observe",
   "Alert rules": "Observe",
   Silences: "Observe",
   SLOs: "Observe",
@@ -220,6 +221,7 @@ export const adminPages: Page[] = [
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
   Dashboard: ["home", "widgets"],
+  Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
   Overview: ["home", "summary", "health"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
@@ -307,6 +309,7 @@ export const observeSlugs: Record<string, Page> = {
   metrics: "Metrics browser",
   logs: "Logs browser",
   traces: "Traces",
+  profiles: "Profiles",
   rules: "Alert rules",
   silences: "Silences",
   slos: "SLOs",

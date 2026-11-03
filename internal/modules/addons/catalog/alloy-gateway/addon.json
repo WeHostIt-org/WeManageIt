@@ -43,7 +43,7 @@
       {"label": "RFC 3164 (BSD)", "value": "rfc3164"}
     ]},
     {"name": "SYSLOG_PORT", "label": "Syslog port", "type": "number", "default": "1514", "required": true},
-    {"name": "ALLOY_CONFIG", "label": "Configuration"},
+    {"name": "ALLOY_CONFIG", "label": "Configuration", "maxLength": 16384},
     {"name": "WMI_INGEST_TOKEN", "label": "Ingest token", "type": "password"},
     {"name": "CORE_CA", "label": "Core's certificate authority"}
   ]

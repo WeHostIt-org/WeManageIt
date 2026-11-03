@@ -177,6 +177,11 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 		for i := range addons {
 			b := backendFor(s.Backends, addons[i].Signal)
 			addons[i].InUse = b.Addon != "" && b.Addon == addons[i].ID
+			if addons[i].Signal == "profiles" {
+				// No choice to make: the running Pyroscope is the store.
+				store, ok := m.profileStore(ctx)
+				addons[i].InUse = ok && store.ID == addons[i].ID
+			}
 		}
 	}
 	m.mu.Lock()

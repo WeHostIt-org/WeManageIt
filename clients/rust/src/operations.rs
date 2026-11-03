@@ -5238,6 +5238,115 @@ impl Client {
         self.call("POST", "/api/observe/collectors/render", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read profiling status.
+    ///
+    /// The Pyroscope add-on in use as the profile store, the Alloy Gateways (administrators; profiles false means reinstall it to collect Core's own profiles) and the Alloy Profilers on Servers the caller reaches.
+    ///
+    /// `GET /api/observe/profiles/status` · requires any role.
+    pub async fn read_profiling_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/profiles/status", query, None).await
+    }
+
+    /// List profile types.
+    ///
+    /// Profile types seen from= to= (now-1h to now by default; at most 7 days), CPU first. 404 while no Pyroscope add-on is in use.
+    ///
+    /// `GET /api/observe/profiles/types` · requires any role.
+    pub async fn list_profile_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/profiles/types", query, None).await
+    }
+
+    /// List profile label names.
+    ///
+    /// Label names of the profiles the caller may read, narrowed by selector= (a label selector such as {service_name="api"}).
+    ///
+    /// `GET /api/observe/profiles/labels` · requires any role.
+    pub async fn list_profile_label_names(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/profiles/labels", query, None).await
+    }
+
+    /// List profile label values.
+    ///
+    /// Values of one label, narrowed by selector=.
+    ///
+    /// `GET /api/observe/profiles/labels/{name}/values` · requires any role.
+    pub async fn list_profile_label_values(&self, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/profiles/labels/{name}/values", &[("name", name)]), query, None).await
+    }
+
+    /// Read a flame graph.
+    ///
+    /// Merges the profiles of one type over a range (at most 7 days) into a flame graph: nodes in depth-first order with their level, total and self. spans (16 hexadecimal characters each, at most 100) narrows to those spans. Core adds the caller's Server scope; profiles that name no Server are for administrators.
+    ///
+    /// `POST /api/observe/profiles/flamegraph` · requires any role.
+    ///
+    /// Body schema: `ObserveProfileQuery` in the OpenAPI contract.
+    pub async fn read_flame_graph<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/profiles/flamegraph", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Compare two ranges of profiles.
+    ///
+    /// One profile type, a baseline and a comparison (selector, from, to each): total and self are the baseline, totalRight and selfRight the comparison.
+    ///
+    /// `POST /api/observe/profiles/diff` · requires any role.
+    ///
+    /// Body schema: `ObserveProfileDiffInput` in the OpenAPI contract.
+    pub async fn compare_two_ranges_of_profiles<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/profiles/diff", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read profile totals over time.
+    ///
+    /// The profile type's total per step (about 300 points), per label set when groupBy (up to 5 labels) is given.
+    ///
+    /// `POST /api/observe/profiles/series` · requires any role.
+    ///
+    /// Body schema: `ObserveProfileQuery` in the OpenAPI contract.
+    pub async fn read_profile_totals_over_time<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/profiles/series", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Profile Targets.
+    ///
+    /// Go pprof endpoints the Alloy Gateway scrapes.
+    ///
+    /// `GET /api/observe/profiles/targets` · requires administrator.
+    pub async fn list_profile_targets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/profiles/targets", query, None).await
+    }
+
+    /// Add a Profile Target.
+    ///
+    /// service (service_name), url (http or https, host and port, optional path prefix before /debug/pprof), environmentId (the Server its profiles are labelled with; empty keeps them for administrators) and enabled. The Gateway picks it up within 30 seconds. Audited.
+    ///
+    /// `POST /api/observe/profiles/targets` · requires administrator.
+    ///
+    /// Body schema: `ObserveProfileTargetInput` in the OpenAPI contract.
+    pub async fn add_profile_target<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/profiles/targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Profile Target.
+    ///
+    /// Current version required (409 otherwise). Audited.
+    ///
+    /// `PUT /api/observe/profiles/targets/{id}` · requires administrator.
+    ///
+    /// Body schema: `ObserveProfileTargetInput` in the OpenAPI contract.
+    pub async fn update_profile_target<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/profiles/targets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Profile Target.
+    ///
+    /// Stops scraping it; profiles already kept stay until the store's retention removes them. Audited.
+    ///
+    /// `DELETE /api/observe/profiles/targets/{id}` · requires administrator.
+    pub async fn remove_profile_target(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/profiles/targets/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// List agent log collection.
     ///
     /// Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.

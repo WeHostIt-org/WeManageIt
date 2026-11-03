@@ -123,7 +123,7 @@ type Result struct {
 var widgetTypes = map[string]string{
 	"timeseries": "obs.timeseries", "stat": "obs.stat", "gauge": "obs.gauge", "bargauge": "obs.bargauge",
 	"barchart": "obs.barchart", "table": "obs.table", "heatmap": "obs.heatmap", "histogram": "obs.histogram",
-	"logs": "obs.logs", "traces": "obs.traces", "nodeGraph": "obs.nodegraph", "geomap": "obs.geomap",
+	"logs": "obs.logs", "traces": "obs.traces", "flamegraph": "obs.flamegraph", "nodeGraph": "obs.nodegraph", "geomap": "obs.geomap",
 	"state-timeline": "obs.statetimeline", "status-history": "obs.statushistory", "text": "obs.text",
 	"alertlist": "obs.alertlist", "piechart": "obs.piechart", "dashlist": "obs.dashlist", "annolist": "obs.annolist",
 	"xychart": "obs.timeseries", "trend": "obs.timeseries", "news": "feed",
@@ -133,7 +133,7 @@ var widgetTypes = map[string]string{
 var grafanaTypes = map[string]string{
 	"obs.timeseries": "timeseries", "obs.stat": "stat", "obs.gauge": "gauge", "obs.bargauge": "bargauge",
 	"obs.barchart": "barchart", "obs.table": "table", "obs.heatmap": "heatmap", "obs.histogram": "histogram",
-	"obs.logs": "logs", "obs.traces": "traces", "obs.nodegraph": "nodeGraph", "obs.geomap": "geomap",
+	"obs.logs": "logs", "obs.traces": "traces", "obs.flamegraph": "flamegraph", "obs.nodegraph": "nodeGraph", "obs.geomap": "geomap",
 	"obs.statetimeline": "state-timeline", "obs.statushistory": "status-history", "obs.text": "text",
 	"obs.alertlist": "alertlist", "obs.piechart": "piechart", "obs.dashlist": "dashlist", "obs.annolist": "annolist",
 	"feed": "news",
@@ -147,7 +147,6 @@ const (
 
 var deferredReasons = map[string]string{
 	"canvas":         "Canvas panels aren't supported yet. The original is kept.",
-	"flamegraph":     "Flame graph panels aren't supported yet: there is no profiling store. The original is kept.",
 	"candlestick":    "Candlestick panels aren't supported yet. The original is kept.",
 	"datagrid":       "Datagrid panels aren't supported: they edit data in the browser. The original is kept.",
 	"welcome":        "The Welcome panel has no WeManageIt equivalent. The original is kept.",

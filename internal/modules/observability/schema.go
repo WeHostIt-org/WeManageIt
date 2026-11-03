@@ -75,6 +75,9 @@ CREATE TABLE obs_migrations(id uuid PRIMARY KEY, source_url text NOT NULL, seale
 	// Tokens WeManageIt issues itself, such as a collector add-on's
 	// ("addon:<deployment>"; "addon:" while it is being installed).
 	`ALTER TABLE obs_ingest_tokens ADD COLUMN managed_by text NOT NULL DEFAULT ''`,
+	// Profile Targets: Go pprof endpoints the Alloy Gateway scrapes.
+	`CREATE TABLE obs_profile_targets(id uuid PRIMARY KEY, service text NOT NULL, url text NOT NULL, environment_id uuid,
+ enabled boolean NOT NULL DEFAULT true, created_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1)`,
 }
 
 // migrate applies the module's migrations.

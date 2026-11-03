@@ -1,13 +1,29 @@
 // Traces (design §2.1): a waterfall with the critical path marked, search
 // within the trace, an errors-only filter, and span details (attributes,
-// events, resource).
+// events, resource) with Profiles for This Span.
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Route, XCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, Flame, Route, XCircle } from "lucide-react";
 import type { Frame } from "../lib/frames";
 import { seriesColour } from "../lib/palette";
 import { dateTimeIso, toMilliSeconds, formattedValueToString } from "../lib/units";
 import { PanelFigure } from "./common";
 import type { PanelProps } from "./types";
+import { useProfilesStatus } from "../profiles/api";
+import { profilesHash, type Pair } from "../profiles/state";
+
+// spanProfilesHash opens Profiles for a span: its service, its Server when
+// the resource names one, its time ±30 s, narrowed to the span itself when
+// the application's SDK labels profiles with span IDs.
+export function spanProfilesHash(s: Pick<Span, "service" | "spanId" | "start" | "duration" | "resource">) {
+  const env = s.resource.find((r) => r.key === "wmi_environment")?.value;
+  const filters: Pair[] = env ? [["wmi_environment", String(env)]] : [];
+  return profilesHash({
+    service: s.service === "unknown" ? "" : s.service,
+    filters,
+    range: { from: String(Math.floor(s.start - 30_000)), to: String(Math.ceil(s.start + s.duration + 30_000)) },
+    spans: [s.spanId],
+  });
+}
 
 export type KV = { key: string; value: any };
 export type Span = {
@@ -150,6 +166,7 @@ export default function TracesPanel(props: PanelProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [errorsOnly, setErrorsOnly] = useState(false);
+  const profiles = useProfilesStatus().status?.store.installed ?? false;
   const t0 = spans.length ? Math.min(...spans.map((s) => s.start)) : 0;
   const t1 = spans.length ? Math.max(...spans.map((s) => s.start + s.duration)) : 1;
   const total = Math.max(1e-6, t1 - t0);
@@ -304,11 +321,18 @@ export default function TracesPanel(props: PanelProps) {
               )}
               <h4>Resource</h4>
               <KVTable rows={sel.resource} label="Resource" />
-              {onRelated && sel.resource.some((r) => r.key === "wmi_environment") && (
+              {((onRelated && sel.resource.some((r) => r.key === "wmi_environment")) || profiles) && (
                 <div className="obs-log-actions">
-                  <button type="button" onClick={() => onRelated(Object.fromEntries(sel.resource.map((r) => [r.key, String(r.value)])))}>
-                    Related
-                  </button>
+                  {onRelated && sel.resource.some((r) => r.key === "wmi_environment") && (
+                    <button type="button" onClick={() => onRelated(Object.fromEntries(sel.resource.map((r) => [r.key, String(r.value)])))}>
+                      Related
+                    </button>
+                  )}
+                  {profiles && (
+                    <a className="button" href={spanProfilesHash(sel)}>
+                      <Flame size={14} aria-hidden="true" /> Profiles for This Span
+                    </a>
+                  )}
                 </div>
               )}
             </section>

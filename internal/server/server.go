@@ -1640,8 +1640,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			values, installed, failed, err := obsModule.ProvisionGateway(ctx, in.Name, in.Values)
 			return addons.Provided{Values: values, Installed: installed, Failed: failed}, err
 		},
+		// The Alloy Profiler (eBPF, privileged): its token is bound to the
+		// Server it profiles.
+		"alloy-profiler": func(ctx context.Context, in addons.Provision) (addons.Provided, error) {
+			values, installed, failed, err := obsModule.ProvisionProfiler(ctx, in.EnvironmentID, in.Name)
+			return addons.Provided{Values: values, Installed: installed, Failed: failed}, err
+		},
 	}
-	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved}
+	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
+	addonModule.StepUp = a.Recent
+	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
+		list, err := addonModule.Deployments(ctx, "alloy-profiler")
+		if err != nil {
+			return nil
+		}
+		out := []observability.ProfilerState{}
+		for _, d := range list {
+			out = append(out, observability.ProfilerState{ID: d.ID, Name: d.Project, ServerID: d.EnvironmentID, Server: d.Environment, Status: d.Status})
+		}
+		return out
+	}
 	obsModule.Dashboard = dashboardModule.Read
 	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
 		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)

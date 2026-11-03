@@ -45,8 +45,12 @@ type CollectorState struct {
 	Values   map[string]string
 }
 
-// maxProvided is the most a template parameter holds.
-const maxProvided = 4096
+// maxProvided is the most a provided parameter holds (its maxLength;
+// Core's authority is checked against the same size).
+const maxProvided = 16384
+
+// maxCA is the most Core's authority may be: an ordinary parameter.
+const maxCA = 4096
 
 // gatewayLabel marks a collector's own data (syslog and its metrics).
 const gatewayLabel = "collector"
@@ -88,14 +92,14 @@ func (m *Module) ProvisionGateway(ctx context.Context, name string, values map[s
 		return nil, nil, nil, errors.New("Set Core's public address (Settings › Authentication) first: the gateway sends to it")
 	}
 	ca := m.coreCA(ctx, core)
-	if len(ca) > maxProvided {
+	if len(ca) > maxCA {
 		return nil, nil, nil, errors.New("Core's certificate authority is too long to hand to the gateway")
 	}
 	syslog := values["SYSLOG"]
 	if syslog == "off" {
 		syslog = ""
 	}
-	cfg, err := collector.Alloy(collector.Plan{Name: name, Core: core, CA: ca != "", Signals: []string{"metrics", "logs", "traces"}, Passthrough: true, Syslog: syslog, SelfMetrics: true})
+	cfg, err := collector.Alloy(collector.Plan{Name: name, Core: core, CA: ca != "", Signals: []string{"metrics", "logs", "traces"}, Passthrough: true, Syslog: syslog, SelfMetrics: true, Profiles: true})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -106,7 +110,7 @@ func (m *Module) ProvisionGateway(ctx context.Context, name string, values map[s
 	id := uuid.NewString()
 	labels, _ := json.Marshal(map[string]string{gatewayLabel: name})
 	if _, err := m.DB.Exec(ctx, `INSERT INTO obs_ingest_tokens(id,name,digest,prefix,signals,fixed_labels,created_by,managed_by) VALUES($1,$2,$3,$4,$5,$6,'WeManageIt','addon:')`,
-		id, "Alloy Gateway "+name, d, tok[:len(tokenPrefix)+4], []string{"metrics", "logs"}, labels); err != nil {
+		id, "Alloy Gateway "+name, d, tok[:len(tokenPrefix)+4], []string{"metrics", "logs", "profiles", signalPprof}, labels); err != nil {
 		return nil, nil, nil, errors.New("The gateway's ingest token could not be created")
 	}
 	installed := func(ctx context.Context, deployment string) {
@@ -124,6 +128,7 @@ func (m *Module) CollectorRemoved(ctx context.Context, deployment string) {
 	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET revoked_at=now() WHERE managed_by=$1 AND revoked_at IS NULL`, "addon:"+deployment)
 	m.tokens.forget()
 	m.gateways.reset()
+	m.publishNow("/observe/profiles")
 }
 
 // Flow is a collector's throughput for one signal, per second over five

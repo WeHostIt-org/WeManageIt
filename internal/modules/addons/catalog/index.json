@@ -1,11 +1,13 @@
 {
-  "version": 6,
+  "version": 7,
   "addons": [
     "victoriametrics",
     "victorialogs",
     "victoriatraces",
     "jaeger",
     "alloy-gateway",
+    "alloy-profiler",
+    "pyroscope",
     "ntfy",
     "apprise",
     "garage",

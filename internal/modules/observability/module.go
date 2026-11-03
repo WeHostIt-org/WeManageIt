@@ -96,7 +96,9 @@ type Module struct {
 	Collectors func(ctx context.Context) []CollectorState
 	CoreURL    func(ctx context.Context) string
 	CoreCA     func(ctx context.Context) string
-	gateways   gatewayCache
+	// Profilers lists installed Alloy Profilers, one per Server.
+	Profilers func(ctx context.Context) []ProfilerState
+	gateways  gatewayCache
 
 	Trigram pgstore.TrigramState
 
@@ -373,6 +375,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerQuery(private)
 	m.registerIngest(private, public)
 	m.registerCollectors(private, public)
+	m.registerProfiles(private, public)
 	m.registerRules(private)
 	m.registerExtras(private)
 	m.registerCompat(private)
