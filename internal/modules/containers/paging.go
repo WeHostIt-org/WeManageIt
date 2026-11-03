@@ -114,6 +114,7 @@ func (m *Module) page(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
+	m.annotateManagers(r.Context(), r.PathValue("id"), rows)
 	out := ContainerPage{Items: []map[string]any{}, Offset: offset, Limit: limit, States: map[string]int{}}
 	matched := rows[:0]
 	for _, row := range rows {

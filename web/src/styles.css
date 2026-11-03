@@ -1058,6 +1058,8 @@ td.mono {
   max-height: 90vh;
   color: var(--ink);
   box-shadow: 0 25px 100px var(--border-142c2b33);
+  /* Dialogs opened from table cells must not inherit their nowrap. */
+  white-space: normal;
 }
 .modal.wide {
   width: 950px;

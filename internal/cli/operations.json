@@ -788,7 +788,7 @@
     "Method": "POST",
     "Path": "/api/environments/{id}/containers/{container}/{action}",
     "Title": "Run a container lifecycle action",
-    "Note": "start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.",
+    "Note": "start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires the administrator role and container removal on in Settings (403), and removes only standalone containers: Stack, Compose, Swarm, Kubernetes and Komodo or Coolify containers are refused (409) with the reason. A running container needs force=true, which sends its stop signal, waits up to its stop timeout (at most 180 s) and then kills it; volumes=true also removes its anonymous volumes. Named volumes are always kept. Audited with force and volumes.",
     "Access": "operator",
     "Input": "",
     "Output": "OK",
@@ -796,6 +796,21 @@
       "id",
       "container",
       "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewContainerRemoval",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/containers/{container}/removal",
+    "Title": "Preview a container removal",
+    "Note": "Name, image, Server, state and stop timeout, whether removal is on in Settings (allowed), what manages the container when it is not standalone (managedBy, with the reason), and its volumes, anonymous or named.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ContainerRemoval",
+    "Params": [
+      "id",
+      "container"
     ],
     "Status": 200
   },
