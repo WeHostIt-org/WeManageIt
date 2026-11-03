@@ -75,15 +75,19 @@ func (e *liveEvents) take(settle time.Duration) map[string]int {
 	return out
 }
 
-func shortThrottle(t *testing.T, d time.Duration) {
-	old := liveThrottle
-	liveThrottle = d
-	t.Cleanup(func() { liveThrottle = old })
+// shortThrottle sets m's throttle window, and waits for trailing publishes
+// before the database closes. Call it after testModule, so its cleanup
+// runs first.
+func shortThrottle(t *testing.T, m *Module, d time.Duration) {
+	m.live.mu.Lock()
+	m.live.every = d
+	m.live.mu.Unlock()
+	t.Cleanup(m.live.pending.Wait)
 }
 
 func TestEvaluatorPublishesStateChanges(t *testing.T) {
-	shortThrottle(t, 50*time.Millisecond)
 	m, db := testModule(t)
+	shortThrottle(t, m, 50*time.Millisecond)
 	h, _ := mux(m)
 	ev := listenLive(t, db)
 	ctx := context.Background()
@@ -111,8 +115,8 @@ func TestEvaluatorPublishesStateChanges(t *testing.T) {
 }
 
 func TestPublishSoonThrottles(t *testing.T) {
-	shortThrottle(t, 3*time.Second)
 	m, db := testModule(t)
+	shortThrottle(t, m, 3*time.Second)
 	ev := listenLive(t, db)
 	for i := 0; i < 20; i++ {
 		m.publishSoon("/observe/scrape-jobs/x")
@@ -125,8 +129,8 @@ func TestPublishSoonThrottles(t *testing.T) {
 }
 
 func TestBackgroundChangesPublish(t *testing.T) {
-	shortThrottle(t, 10*time.Millisecond)
 	m, db := testModule(t)
+	shortThrottle(t, m, 10*time.Millisecond)
 	h, _ := mux(m)
 	ev := listenLive(t, db)
 	ctx := context.Background()

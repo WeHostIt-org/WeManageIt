@@ -16,14 +16,27 @@ import (
 // states, data source health, scrape targets, token use, expiry and
 // storage migrations. Pages subscribe to api:/observe/<area>.
 
-// liveThrottle is how often one path may publish from background work. A
-// change inside the window is published when it ends, so none is lost.
-var liveThrottle = 5 * time.Second
+// liveThrottle is how often one path may publish from background work,
+// unless the throttler sets its own window. A change inside the window is
+// published when it ends, so none is lost.
+const liveThrottle = 5 * time.Second
 
 type liveThrottler struct {
 	mu     sync.Mutex
 	next   map[string]time.Time
 	queued map[string]bool
+	// every replaces liveThrottle when set (tests).
+	every time.Duration
+	// pending counts the trailing publishes still waiting on a timer.
+	pending sync.WaitGroup
+}
+
+// window is the throttle window; t.mu must be held.
+func (t *liveThrottler) window() time.Duration {
+	if t.every > 0 {
+		return t.every
+	}
+	return liveThrottle
 }
 
 // publish tells open views that paths changed. q may be a transaction, so
@@ -63,11 +76,13 @@ func (m *Module) publishSoon(path string) {
 	now := time.Now()
 	if wait := t.next[path].Sub(now); wait > 0 {
 		t.queued[path] = true
+		t.pending.Add(1)
 		t.mu.Unlock()
 		time.AfterFunc(wait, func() {
+			defer t.pending.Done()
 			t.mu.Lock()
 			delete(t.queued, path)
-			t.next[path] = time.Now().Add(liveThrottle)
+			t.next[path] = time.Now().Add(t.window())
 			t.mu.Unlock()
 			m.publishNow(path)
 			t.sent(path)
@@ -81,7 +96,7 @@ func (m *Module) publishSoon(path string) {
 			}
 		}
 	}
-	t.next[path] = now.Add(liveThrottle)
+	t.next[path] = now.Add(t.window())
 	t.mu.Unlock()
 	m.publishNow(path)
 	t.sent(path)
@@ -92,7 +107,7 @@ func (m *Module) publishSoon(path string) {
 func (t *liveThrottler) sent(path string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if at := time.Now().Add(liveThrottle); at.After(t.next[path]) {
+	if at := time.Now().Add(t.window()); at.After(t.next[path]) {
 		t.next[path] = at
 	}
 }
