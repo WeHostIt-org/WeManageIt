@@ -106,6 +106,8 @@ Rights grant features rather than resources:
 | Read instance settings | General, HTTPS, encryption status, telemetry, terminal, job, audit and permission settings, read-only |
 | Create servers | Adding servers, enrollment keys, clusters and Docker Swarms |
 | Create builds | Adding image builds |
+| View costs | The [Cost](COST.md) page and the Cost tabs of the Servers and Stacks its holder can read, and budgets on them; not account-level or unattached costs, manual costs or settings |
+| Manage costs | Every cost, including account-level and unattached costs; manual costs, budgets, assigning costs to Servers, currency rates and Cost settings |
 
 Seven rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans), compliance approval, compliance remediation and the authentication policy (the security policy, authentication settings and the permission mode). With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
 

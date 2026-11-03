@@ -35,6 +35,7 @@ import Volumes from "../containers/Volumes";
 import Images from "../containers/Images";
 import Hosts from "../hosts/Hosts";
 import ObserveTab from "./ObserveTab";
+import { ServerCostTab } from "../costs/Cost";
 import SoftwareTab from "../software/SoftwareTab";
 import { ServerFail2ban } from "../fail2ban/Fail2ban";
 import { RunbooksPanel } from "../runbooks/Panels";
@@ -234,6 +235,7 @@ export default function ServerWorkspace({
     { id: "host", label: "Host" },
     { id: "observe", label: "Observe" },
     ...(agent ? [{ id: "fail2ban", label: "Fail2ban" }] : []),
+    { id: "cost", label: "Cost" },
   ];
   return (
     <div className="workspace-page">
@@ -644,6 +646,12 @@ export default function ServerWorkspace({
         )}
         {tab === "fail2ban" && agent && (
           <ServerFail2ban environment={environment} user={user} />
+        )}
+        {tab === "cost" && (
+          <ServerCostTab
+            id={environment.id}
+            onOpenStack={(stack) => onOpen({ kind: "stack", stack, tab: "cost" })}
+          />
         )}
       </Tabs>
     </div>

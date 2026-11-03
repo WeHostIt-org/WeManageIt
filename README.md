@@ -167,6 +167,7 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 
 - Incidents and on-call: alerts, failed executions, vulnerability and compliance findings and inbound events (PagerDuty Events v2, Alertmanager and Grafana webhooks) become incidents a person owns, through ordered rules with deduplication, grouping and auto-resolve. On-call schedules with layers and overrides, escalation policies, personal contact methods and notification rules decide who is paged; reviews with action items, reports of MTTA and MTTR, and scoped keys for automated responders whose proposals wait for approval. See [Incidents and on-call](docs/INCIDENTS.md).
 - Alerting: server usage, offline servers, stopped or unhealthy containers, unhealthy stacks and image updates. Alerters deliver to Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email or signed webhooks, each with its own types, levels, allowlists and blocklists. See [Alerts](docs/ALERTS.md).
+- Cost: what Servers, Stacks, providers, tags and Environments cost, from provider plugins and manual costs, with a forecast, a 13-month trend, budgets that alert through Alerters, and each Server's cost split over its Stacks by what they use. See [Cost](docs/COST.md).
 
 ### Observe
 
@@ -262,7 +263,7 @@ Modules register their own routes. Shared platform code does not know individual
 - **Automation:** [Jobs & Executions](docs/JOBS.md), [Actions](docs/ACTIONS.md), [Flows](docs/FLOWS.md), [Procedures](docs/PROCEDURES.md), [Runbooks](docs/RUNBOOKS.md), [Schedules](docs/SCHEDULES.md), [Workspaces](docs/WORKSPACES.md), [Workers](docs/WORKERS.md), [Delivery](docs/DELIVERY.md), [GitOps](docs/GITOPS.md).
 - **Security & Access:** [Authentication](docs/AUTHENTICATION.md), [Permissions](docs/PERMISSIONS.md), [Audit trail](docs/AUDIT.md), [Vulnerabilities](docs/VULNERABILITIES.md), [Compliance and drift](docs/COMPLIANCE.md), [Security reviews](docs/security/README.md).
 - **Integrations:** [Plugins](docs/PLUGINS.md), [Core add-ons](docs/ADDONS.md), [API integration](docs/API-INTEGRATION.md), [API reference](docs/API.md), [CLI](docs/CLI.md), [MCP](docs/MCP.md), [Client libraries](docs/CLIENTS.md), [Import](docs/IMPORT.md).
-- **Other areas:** [Dashboards](docs/DASHBOARDS.md), [Search](docs/SEARCH.md), [Websites](docs/WEBSITES.md), [Web views](docs/WEB-VIEWS.md), [Status](docs/STATUS.md), [Status pages](docs/STATUS-PAGES.md), [Incidents and on-call](docs/INCIDENTS.md), [Alerts](docs/ALERTS.md), [Observability](docs/OBSERVABILITY.md).
+- **Other areas:** [Dashboards](docs/DASHBOARDS.md), [Search](docs/SEARCH.md), [Websites](docs/WEBSITES.md), [Web views](docs/WEB-VIEWS.md), [Status](docs/STATUS.md), [Status pages](docs/STATUS-PAGES.md), [Incidents and on-call](docs/INCIDENTS.md), [Alerts](docs/ALERTS.md), [Cost](docs/COST.md), [Observability](docs/OBSERVABILITY.md).
 - **For contributors:** [Architecture](docs/ARCHITECTURE.md), [Feature checklist](docs/FEATURE-CHECKLIST.md), [Verification](docs/VERIFICATION.md), [design library](docs/design/README.md).
 
 ## Move to GitLab

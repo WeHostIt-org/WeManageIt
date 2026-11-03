@@ -68,6 +68,7 @@ import {
   BellRing,
   AlertOctagon as AlertOctagonIcon,
   Siren,
+  Coins,
   Tags,
   DatabaseBackup,
   Import as ImportIcon,
@@ -246,6 +247,7 @@ import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Software from "./modules/software/Software";
 import Compliance from "./modules/compliance/Compliance";
 import Fail2banPage from "./modules/fail2ban/Fail2ban";
+import CostPage from "./modules/costs/Cost";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
@@ -1200,6 +1202,7 @@ export default function App() {
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
     ["Alerts", Siren],
+    ["Cost", Coins],
     ["Security", ShieldCheck],
     ...(admin ? [["Marketplace", Store] as [Page, typeof Server]] : []),
     ["API", Code2],
@@ -1804,6 +1807,12 @@ export default function App() {
             {page === "Monitoring" && <Monitoring admin={admin} />}
             {page === "Alerts" && (
               <Alerts user={user} environments={environments} />
+            )}
+            {page === "Cost" && (
+              <CostPage
+                onOpenServer={(id) => openDetail({ kind: "server", environment: id, tab: "cost" })}
+                onOpenStack={(id) => openDetail({ kind: "stack", stack: id, tab: "cost" })}
+              />
             )}
             {page === "Proxmox" && admin && <Proxmox onOpenServer={openServer} />}
             {page === "Marketplace" && admin && (

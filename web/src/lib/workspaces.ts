@@ -23,6 +23,7 @@ export const pageAreas = {
   Activity: "Overview",
   "Service logs": "Overview",
   Alerts: "Overview",
+  Cost: "Overview",
   // The Infrastructure workspace opens on its overview.
   "Infrastructure overview": "Infrastructure",
   Inventory: "Infrastructure",
@@ -226,6 +227,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Activity: ["audit", "history", "trail", "events"],
   "Service logs": ["logs", "core", "workers"],
   Alerts: ["notifications", "problems", "warnings"],
+  Cost: ["costs", "spend", "billing", "budget", "invoice", "forecast"],
   Environments: ["servers", "docker", "endpoints", "hosts"],
   Servers: ["agents", "enrol", "machines"],
   Hosts: ["files", "packages", "reboot"],
