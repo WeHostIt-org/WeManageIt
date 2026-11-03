@@ -145,16 +145,21 @@ func (m *Module) exchange(ctx context.Context, v map[string]any, form url.Values
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	// JSON, as RFC 6749 asks; some providers answer with a form instead.
 	fields := map[string]any{}
-	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if media == "application/x-www-form-urlencoded" || media == "text/plain" {
-		if q, err := url.ParseQuery(string(raw)); err == nil {
+	if json.Unmarshal(raw, &fields) != nil {
+		fields = map[string]any{}
+		media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+		q, err := url.ParseQuery(string(raw))
+		if err != nil || media != "application/x-www-form-urlencoded" && media != "text/plain" {
+			if res.StatusCode < 300 {
+				return out, fmt.Errorf("the token URL answered %d with something other than a token", res.StatusCode)
+			}
+		} else {
 			for k := range q {
 				fields[k] = q.Get(k)
 			}
 		}
-	} else if json.Unmarshal(raw, &fields) != nil && res.StatusCode < 300 {
-		return out, fmt.Errorf("the token URL answered %d with something other than a token", res.StatusCode)
 	}
 	str := func(k string) string {
 		switch t := fields[k].(type) {

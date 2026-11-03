@@ -167,6 +167,8 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 	if err != nil {
 		return nil, scrubErr(err, append(secrets, access)...)
 	}
+	// The request that was sent carries the secret: give back the node's.
+	res.Request = req
 	return res, nil
 }
 
