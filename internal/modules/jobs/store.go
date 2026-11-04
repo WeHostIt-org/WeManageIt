@@ -63,6 +63,27 @@ type Settings struct {
 	// (failed, cancelled or interrupted) older than this; 0 keeps them.
 	// Unset, RetentionDays applies, as before the two were separate.
 	ProblemRetentionDays *int `json:"problemRetentionDays,omitempty"`
+	// FlowSlots is how many Flow runs' coordinators run at once, apart from
+	// the workers; 0 is DefaultFlowSlots.
+	FlowSlots int `json:"flowSlots,omitempty"`
+}
+
+// DefaultFlowSlots and MaxFlowSlots bound Settings.FlowSlots. Coordinators
+// mostly wait for their child executions, so many are cheap.
+const (
+	DefaultFlowSlots = 32
+	MaxFlowSlots     = 256
+)
+
+// ownLimit is how many executions of an own-slot kind run at once.
+func (s Settings) ownLimit(kind string) int {
+	if kind == "flow.run" {
+		if s.FlowSlots > 0 {
+			return min(s.FlowSlots, MaxFlowSlots)
+		}
+		return DefaultFlowSlots
+	}
+	return 4
 }
 
 // problemDays is the retention of executions with warnings or errors.

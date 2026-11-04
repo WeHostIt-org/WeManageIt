@@ -12,9 +12,9 @@ import (
 	"wemanageit/internal/definitions"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/aci"
-	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
+	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/apps"
@@ -129,6 +129,9 @@ func typeSchema(t reflect.Type) schema {
 	// Flow steps nest too.
 	if t == reflect.TypeOf(flows.Step{}) {
 		return schema{"type": "object", "additionalProperties": true, "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:<plugin>:<step>), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error."}
+	}
+	if t == reflect.TypeOf(flows.Node{}) {
+		return schema{"type": "object", "additionalProperties": true, "description": "A graph node: id, name, type and typeVersion (GET /api/flows/node-types), position [x, y], parameters (values and {{ }} expressions), credentials (slot to credential) and settings: disabled, mode (once or perItem), itemParallelism, alwaysOutputData, executeOnce, onError (stop, continue or errorOutput), retry {attempts, seconds, multiplier}, skipIf, timeout, tag, priority and notes."}
 	}
 	// A plugin table's row detail holds sections, which may be tables.
 	if t == reflect.TypeOf(pluginkit.Detail{}) {
@@ -1171,19 +1174,27 @@ var catalog = []route{
 	{"POST", "/api/procedures/{id}/webhook-secret", "Rotate a Procedure webhook secret", "", "Secret", "admin", 200, "Returned once."},
 	{"GET", "/api/procedures/runs/{id}/children", "Read Procedure child executions", "", "Job[]", "admin", 200, "id is the parent job ID."},
 	{"GET", "/api/flows", "List Flows", "", "Flow[]", "admin", 200, "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run."},
-	{"POST", "/api/flows", "Create a Flow", "FlowInput", "Flow", "admin", 200, "definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace."},
+	{"POST", "/api/flows", "Create a Flow", "FlowInput", "Flow", "admin", 200, "kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions)."},
 	{"GET", "/api/flows/languages", "List Flow step languages", "", "FlowLanguage[]", "admin", 200, "OpenFlow languages and the Action runtimes they run on."},
 	{"POST", "/api/flows/check", "Check a Flow definition", "FlowCheck", "FlowProblems", "admin", 200, "Problems that would stop it saving or running; empty when there are none."},
-	{"POST", "/api/flows/test", "Test a Flow definition", "FlowTest", "Job", "admin", 202, "Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any."},
+	{"POST", "/api/flows/test", "Test a Flow definition", "FlowTest", "Job", "admin", 202, "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any."},
 	{"POST", "/api/flows/openflow", "Read an OpenFlow document", "FlowText", "FlowParsed", "admin", 200, "Parses OpenFlow JSON or YAML for importing, with the problems found."},
 	{"GET", "/api/flows/{id}", "Read a Flow", "", "Flow", "admin", 200, "With its definition; inline scripts are encrypted at rest."},
 	{"PUT", "/api/flows/{id}", "Update a Flow", "FlowInput", "Flow", "admin", 200, "Current version required."},
 	{"DELETE", "/api/flows/{id}", "Delete a Flow", "Version", "OK", "admin", 200, "Current version required. Moves it to its workspace's trash; 409 while Schedules run it."},
-	{"GET", "/api/flows/{id}/openflow", "Export a Flow", "", "OpenFlow", "admin", 200, "The OpenFlow document; ?format=yaml returns YAML."},
-	{"POST", "/api/flows/{id}/run", "Run a Flow", "FlowRunInput", "Job", "admin", 202, "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time."},
+	{"GET", "/api/flows/{id}/openflow", "Export a Flow", "", "OpenFlow", "admin", 200, "The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph)."},
+	{"POST", "/api/flows/{id}/run", "Run a Flow", "FlowRunInput", "Job", "admin", 202, "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running."},
 	{"POST", "/api/flows/{id}/call", "Run a Flow and wait for its result", "FlowCall", "FlowCallResult", "admin", 200, "Waits up to timeoutSeconds (default 60, at most 300): 200 with the result when the run finished, or with the early result (early true) when its early-return step finished; 202 with the job otherwise."},
 	{"GET", "/api/flows/{id}/runs", "List Flow runs", "", "FlowRunInfo[]", "admin", 200, "Latest 50 runs and test runs."},
-	{"GET", "/api/flow-runs/{job}", "Read a Flow run", "", "FlowRun", "admin", 200, "Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran."},
+	{"GET", "/api/flows/node-types", "List graph node types", "", "FlowNodeType[]", "admin", 200, "The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution."},
+	{"POST", "/api/flows/convert", "Convert an OpenFlow definition to a graph", "FlowConvert", "FlowConverted", "admin", 200, "Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved."},
+	{"POST", "/api/flows/{id}/convert", "Convert a Flow to a graph", "FlowConvert", "FlowConverted", "admin", 200, "Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already."},
+	{"GET", "/api/flows/{id}/graph", "Export a graph Flow", "", "FlowGraph", "admin", 200, "The graph: nodes, connections, settings, pinned data, notes and groups. 409 for an OpenFlow Flow."},
+	{"GET", "/api/flows/{id}/versions", "List a Flow's versions", "", "FlowVersion[]", "admin", 200, "Every saved version, newest first (at most 200), with its kind, who saved it and when."},
+	{"GET", "/api/flows/{id}/versions/{version}", "Read a Flow version", "", "FlowVersion", "admin", 200, "With its definition or graph."},
+	{"POST", "/api/flows/{id}/versions/{version}/restore", "Restore a Flow version", "Version", "Flow", "admin", 200, "Current version required. Saves the old version's definition as a new version."},
+	{"GET", "/api/flow-runs/{job}", "Read a Flow run", "", "FlowRun", "admin", 200, "Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran. A graph run has kind graph, its nodes (path, state, attempts, child executions, item counts per input and output) and the graph it ran."},
+	{"GET", "/api/flow-runs/{job}/nodes/{path}", "Read a graph node's items", "", "FlowNodeItems", "admin", 200, "A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked."},
 	{"GET", "/api/schedules", "List schedules", "", "Schedule[]", "admin", 200, "workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first."},
 	{"POST", "/api/schedules", "Create a schedule", "ScheduleInput", "IDVersion", "admin", 200, "kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace."},
 	{"PUT", "/api/schedules/{id}", "Update a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Current version required. Saving resets the next-run cursor."},
@@ -1261,7 +1272,7 @@ var catalog = []route{
 	{"GET", "/api/jobs/{id}/links", "List a run's public links", "", "RunLink[]", "admin", 200, "Active links only; the tokens are never shown again."},
 	{"POST", "/api/jobs/{id}/links", "Share a run with a public link", "RunLinkInput", "RunLink", "admin", 200, "hours 1–720 (24 by default). Refused when the run's workspace restricts public links, unless you bypass its rules."},
 	{"DELETE", "/api/jobs/{id}/links", "Revoke a run's public links", "", "Revoked", "admin", 200, ""},
-	{"POST", "/api/flow-runs/{job}/restart", "Restart a Flow run from a step", "FlowRestart", "Job", "admin", 202, "from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version."},
+	{"POST", "/api/flow-runs/{job}/restart", "Restart a Flow run from a step", "FlowRestart", "Job", "admin", 202, "from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version."},
 	{"GET", "/api/service-logs", "Read service logs", "", "ServiceLogLine[]", "admin", 200, "Core's and workers' log lines, newest first, 200 per page. Filter by source, level, q (text), from and to (RFC 3339); before pages by id."},
 	{"GET", "/api/service-logs/sources", "List service log sources", "", "Names", "admin", 200, "core and one per worker."},
 	{"GET", "/api/service-logs/settings", "Read service log settings", "", "ServiceLogSettings", "admin", 200, ""},
@@ -2094,10 +2105,11 @@ func schemas() schema {
 		"RouteFile": typed(routes.File{}), "RouteFileUpload": required(schema{"type": "object", "properties": schema{"files": array(typed(routes.File{}))}, "additionalProperties": false}, "files"),
 		"WebhookToken": typed(routes.Token{}), "WebhookTokenInput": required(typed(routes.TokenInput{}), "name", "scopes"),
 		"EventStream": schema{"type": "string", "contentMediaType": "text/event-stream"},
-		"Flow":        typed(flows.Flow{}), "FlowInput": required(typed(flows.Input{}), "name", "definition"), "OpenFlow": typed(flows.OpenFlow{}), "FlowLanguage": typed(flows.Language{}),
-		"FlowCheck": required(typed(flows.CheckInput{}), "definition"), "FlowProblems": typed(flows.CheckResult{}), "FlowTest": required(typed(flows.TestInput{}), "definition"),
+		"Flow":        typed(flows.Flow{}), "FlowInput": required(typed(flows.Input{}), "name"), "OpenFlow": typed(flows.OpenFlow{}), "FlowLanguage": typed(flows.Language{}),
+		"FlowCheck": typed(flows.CheckInput{}), "FlowProblems": typed(flows.CheckResult{}), "FlowTest": typed(flows.TestInput{}),
 		"FlowText": required(fields("text"), "text"), "FlowParsed": typed(flows.Parsed{}), "FlowRunInput": required(typed(flows.RunInput{}), "version"),
-		"FlowCall": typed(flows.CallInput{}), "FlowCallResult": typed(flows.CallResult{}), "FlowRunInfo": typed(flows.RunInfo{}), "FlowRun": typed(flows.Run{}), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
+		"FlowCall": typed(flows.CallInput{}), "FlowCallResult": typed(flows.CallResult{}), "FlowRunInfo": typed(flows.RunInfo{}), "FlowRun": typed(flows.Run{}),
+		"FlowNodeType": typed(flows.NodeSpec{}), "FlowConvert": typed(flows.ConvertInput{}), "FlowConverted": typed(flows.Converted{}), "FlowGraph": typed(flows.Graph{}), "FlowVersion": typed(flows.FlowVersion{}), "FlowNodeItems": typed(flows.NodeItems{}), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
 		"GitOpsAutomation": typed(automation.Automation{}), "GitOpsAutomationInput": required(typed(automation.Input{}), "enabled", "version"),
 		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),

@@ -16,7 +16,7 @@ On startup, previously running jobs are marked failed/interrupted, keeping saved
 
 Administrators manage these under **Executions → Queue Settings** (a side sheet); **Pause Queue** and **Resume Queue** sit in the page header:
 
-- Concurrent workers: 1–32, default 2. Procedure runs, Flow runs and plugin installs have their own slots (up to four of each), so they never wait behind other work. A plugin install that cannot start within 10 minutes (for example while executions are paused) fails, saying why.
+- Concurrent workers: 1–32, default 2. Procedure runs, Flow runs and plugin installs have their own slots, so they never wait behind other work. Procedure runs and plugin installs get up to four each; Flow runs get `flowSlots` (1 to 256; 0 or unset means 32). A plugin install that cannot start within 10 minutes (for example while executions are paused) fails, saying why.
 - Timeout: 1–1440 minutes, default 30; captured when each job starts.
 - Pause: prevents new claims while letting running work finish. Already claimed work may start during the brief settings-poll interval.
 - Worker tags Core runs: Core claims untagged work, and work with these tags; other tagged work waits for a [worker group](WORKERS.md) with its tag.
