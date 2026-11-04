@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -48,6 +49,11 @@ type Module struct {
 	// Credentials adds workspace Credentials to graph nodes' requests
 	// (Credentials v2); nil makes nodes that need one fail.
 	Credentials credentials.Service
+
+	// testSettings and testClient stand in for the saved Flow settings and
+	// the egress client in tests.
+	testSettings *Settings
+	testClient   *http.Client
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts

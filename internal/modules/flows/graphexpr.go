@@ -38,6 +38,9 @@ type ExprScope struct {
 	// Legacy returns OpenFlow's variables (legacyNames), for converted
 	// Flows.
 	Legacy func(name string) any
+	// Extra are variables a node adds for its own expressions, such as
+	// HTTP Request's $response; each is bound when an expression names it.
+	Extra map[string]any
 }
 
 // legacyNames are the OpenFlow variables converted Flows' expressions use;
@@ -252,6 +255,11 @@ func (s *ExprScope) vars(expr string) map[string]any {
 			values = s.Vars()
 		}
 		vars["$vars"] = values
+	}
+	for k, v := range s.Extra {
+		if strings.Contains(expr, k) {
+			vars[k] = v
+		}
 	}
 	if s.Legacy != nil {
 		for _, k := range legacyNames {

@@ -157,6 +157,26 @@ func (c *NodeCall) ParamsFor(i int) (map[string]any, error) {
 	return out, nil
 }
 
+// ParamsExcept is ParamsFor without the named parameters, which the node
+// evaluates itself later with variables of its own (EvalWith).
+func (c *NodeCall) ParamsExcept(i int, names ...string) (map[string]any, error) {
+	params := make(map[string]any, len(c.Node.Parameters))
+	for k, v := range c.Node.Parameters {
+		if !slices.Contains(names, k) {
+			params[k] = v
+		}
+	}
+	v, err := evalParams(params, c.scope(i))
+	if err != nil {
+		return nil, err
+	}
+	out, _ := v.(map[string]any)
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out, nil
+}
+
 // Eval evaluates one template for input item i.
 func (c *NodeCall) Eval(template string, i int) (any, error) {
 	return graphExpressions.Eval(template, c.scope(i))
@@ -909,4 +929,12 @@ func (pluginNode) Check(n *Node, problem func(string, ...any)) {
 }
 func (pluginNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	return c.r.pluginStep(ctx, c)
+}
+
+// EvalWith evaluates a template for input item i with extra variables,
+// such as $response.
+func (c *NodeCall) EvalWith(template string, i int, extra map[string]any) (any, error) {
+	s := c.scope(i)
+	s.Extra = extra
+	return graphExpressions.Eval(template, s)
 }

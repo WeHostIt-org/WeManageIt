@@ -16,6 +16,8 @@ import (
 
 func (m *Module) registerGraph(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows/node-types", m.nodeTypes)
+	mux.HandleFunc("GET /api/flows/settings", m.getSettings)
+	mux.HandleFunc("PUT /api/flows/settings", m.putSettings)
 	mux.HandleFunc("POST /api/flows/convert", m.convertDefinition)
 	mux.HandleFunc("POST /api/flows/{id}/convert", m.convertFlow)
 	mux.HandleFunc("GET /api/flows/{id}/graph", m.exportGraph)
