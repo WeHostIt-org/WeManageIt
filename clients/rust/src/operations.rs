@@ -9619,7 +9619,7 @@ impl Client {
 
     /// List Flow runs.
     ///
-    /// Latest 50 runs and test runs.
+    /// Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).
     ///
     /// `GET /api/flows/{id}/runs` · requires administrator.
     pub async fn list_flow_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -10480,6 +10480,15 @@ impl Client {
     /// `DELETE /api/jobs/{id}/links` · requires administrator.
     pub async fn revoke_run_s_public_links(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/jobs/{id}/links", &[("id", id)]), &[], None).await
+    }
+
+    /// Cancel a Flow run's automatic retry.
+    ///
+    /// Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.
+    ///
+    /// `POST /api/flow-runs/{job}/cancel-retry` · requires administrator.
+    pub async fn cancel_flow_run_s_automatic_retry(&self, job: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flow-runs/{job}/cancel-retry", &[("job", job)]), &[], None).await
     }
 
     /// Restart a Flow run from a step.

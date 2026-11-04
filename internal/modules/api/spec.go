@@ -1346,7 +1346,7 @@ var catalog = []route{
 	{"GET", "/api/flows/{id}/openflow", "Export a Flow", "", "OpenFlow", "admin", 200, "The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph)."},
 	{"POST", "/api/flows/{id}/run", "Run a Flow", "FlowRunInput", "Job", "admin", 202, "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running."},
 	{"POST", "/api/flows/{id}/call", "Run a Flow and wait for its result", "FlowCall", "FlowCallResult", "admin", 200, "Waits up to timeoutSeconds (default 60, at most 300): 200 with the result when the run finished, or with the early result (early true) when its early-return step finished; 202 with the job otherwise."},
-	{"GET", "/api/flows/{id}/runs", "List Flow runs", "", "FlowRunInfo[]", "admin", 200, "Latest 50 runs and test runs."},
+	{"GET", "/api/flows/{id}/runs", "List Flow runs", "", "FlowRunInfo[]", "admin", 200, "Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429)."},
 	{"GET", "/api/flows/node-types", "List graph node types", "", "FlowNodeType[]", "admin", 200, "The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution."},
 	{"POST", "/api/flows/convert", "Convert an OpenFlow definition to a graph", "FlowConvert", "FlowConverted", "admin", 200, "Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved."},
 	{"POST", "/api/flows/{id}/convert", "Convert a Flow to a graph", "FlowConvert", "FlowConverted", "admin", 200, "Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already."},
@@ -1436,6 +1436,7 @@ var catalog = []route{
 	{"GET", "/api/jobs/{id}/links", "List a run's public links", "", "RunLink[]", "admin", 200, "Active links only; the tokens are never shown again."},
 	{"POST", "/api/jobs/{id}/links", "Share a run with a public link", "RunLinkInput", "RunLink", "admin", 200, "hours 1–720 (24 by default). Refused when the run's workspace restricts public links, unless you bypass its rules."},
 	{"DELETE", "/api/jobs/{id}/links", "Revoke a run's public links", "", "Revoked", "admin", 200, ""},
+	{"POST", "/api/flow-runs/{job}/cancel-retry", "Cancel a Flow run's automatic retry", "", "FlowRun", "admin", 200, "Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting."},
 	{"POST", "/api/flow-runs/{job}/restart", "Restart a Flow run from a step", "FlowRestart", "Job", "admin", 202, "from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version."},
 	{"GET", "/api/service-logs", "Read service logs", "", "ServiceLogLine[]", "admin", 200, "Core's and workers' log lines, newest first, 200 per page. Filter by source, level, q (text), from and to (RFC 3339); before pages by id."},
 	{"GET", "/api/service-logs/sources", "List service log sources", "", "Names", "admin", 200, "core and one per worker."},
@@ -1979,6 +1980,11 @@ func Specification() schema {
 		}
 		if r.path == "/api/workspaces/{id}/storage/file" {
 			params = append(params, schema{"name": "key", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 1024}})
+		}
+		if r.path == "/api/flows/{id}/runs" {
+			params = append(params, schema{"name": "q", "in": "query", "schema": schema{"type": "string", "minLength": 3, "maxLength": 200}},
+				schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"failed", "running", "waiting"}}},
+				schema{"name": "before", "in": "query", "schema": schema{"type": "integer"}}, schema{"name": "older", "in": "query", "schema": schema{"type": "string", "enum": []string{"1"}}})
 		}
 		if r.path == "/api/search" {
 			params = append(params, schema{"name": "q", "in": "query", "required": true, "schema": schema{"type": "string", "minLength": 1, "maxLength": 200}},

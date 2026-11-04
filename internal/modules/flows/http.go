@@ -35,6 +35,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flow-runs/{job}", m.runDetail)
 	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
 	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
+	mux.HandleFunc("POST /api/flow-runs/{job}/cancel-retry", m.cancelRetry)
 	m.registerGraph(mux)
 	m.registerExpressions(mux)
 }
@@ -263,6 +264,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
+	if in.Kind == KindGraph {
+		if err := m.checkErrorFlow(r.Context(), workspace, id, in.Graph); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	saved := Flow{ID: id, Kind: KindOpenFlow, Definition: &in.Definition}
 	var def any = in.Definition
 	if in.Kind == KindGraph {
@@ -396,6 +403,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
+	p.Source = "run"
 	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	jobs.Accepted(w, j, err)
 }
@@ -489,6 +497,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
+	p.Source = "call"
 	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	if err != nil {
 		jobs.Accepted(w, j, err)
@@ -524,29 +533,6 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	rows, err := m.DB.Query(r.Context(), `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END
-FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.flow_id::text=$1 ORDER BY j.sequence DESC LIMIT 50`, r.PathValue("id"))
-	if err != nil {
-		platform.Error(w, 500, "Could not load runs")
-		return
-	}
-	defer rows.Close()
-	out := []RunInfo{}
-	for rows.Next() {
-		var run RunInfo
-		if err = rows.Scan(&run.JobID, &run.State, &run.Actor, &run.Test, &run.Version, &run.Skipped, &run.CreatedAt, &run.FinishedAt); err != nil {
-			platform.Error(w, 500, "Could not read runs")
-			return
-		}
-		out = append(out, run)
-	}
-	platform.JSON(w, 200, out)
-}
-
 // runDetail returns a run with its steps, for the run view.
 func (m *Module) runDetail(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -570,10 +556,8 @@ func (m *Module) Run(ctx context.Context, job string) (Run, error) {
 	var sealed string
 	var steps []byte
 	var result, early []byte
-	err := m.DB.QueryRow(ctx, `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition,
- COALESCE(fr.current_job,fr.job_id)::text,fr.kind
-FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.job_id::text=$1`, job).
-		Scan(&out.JobID, &out.State, &out.Actor, &out.Test, &out.Version, &out.Skipped, &out.CreatedAt, &out.FinishedAt, &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob, &out.Kind)
+	err := m.DB.QueryRow(ctx, `SELECT `+runColumns+`,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition,COALESCE(fr.current_job,fr.job_id)::text,fr.kind`+runFrom+` WHERE fr.job_id::text=$1`, job).
+		Scan(append(out.targets(), &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob, &out.Kind)...)
 	if err != nil {
 		return out, err
 	}
