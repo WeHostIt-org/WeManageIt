@@ -60,6 +60,22 @@ ALTER TABLE webhook_tokens ADD COLUMN created_by_id uuid REFERENCES users(id) ON
 UPDATE webhook_tokens t SET created_by_id=u.id FROM users u WHERE u.username=t.created_by AND u.created_at<=t.created_at;
 INSERT INTO module_migrations VALUES('routes',2);`
 
+// schemaFlowNodes (version 3) lets a graph Flow's Webhook and Form nodes
+// own routes: node_id is the trigger a request starts the run at, surface
+// whether it is served below /r or /form, reply the answer a route that
+// does not wait gives, and http_route_listens the test events the Builder
+// listens for.
+const schemaFlowNodes = `
+ALTER TABLE http_routes ADD COLUMN node_id text NOT NULL DEFAULT '';
+ALTER TABLE http_routes ADD COLUMN surface text NOT NULL DEFAULT 'r' CHECK(surface IN ('r','form'));
+ALTER TABLE http_routes ADD COLUMN reply jsonb;
+DROP INDEX http_routes_path;
+CREATE UNIQUE INDEX http_routes_path ON http_routes(surface,method,lower(path));
+CREATE UNIQUE INDEX http_routes_node ON http_routes(flow_id,node_id) WHERE node_id<>'';
+CREATE TABLE http_route_listens(route_id uuid PRIMARY KEY REFERENCES http_routes(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL,
+ item jsonb,received_at timestamptz);
+INSERT INTO module_migrations VALUES('routes',3);`
+
 // Route is an HTTP route: a method and path under /r that runs an Action
 // or Flow, or serves static files.
 type Route struct {
@@ -107,6 +123,13 @@ type Route struct {
 	Files         int       `json:"files"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
+	// NodeID is the Webhook or Form node of FlowID that owns the route;
+	// such routes change with their Flow, not here. Surface is r (below
+	// /r) or form (below /form).
+	NodeID  string `json:"nodeId,omitempty"`
+	Surface string `json:"surface"`
+	// reply is a managed route's answer when it does not wait.
+	reply json.RawMessage
 }
 
 type RouteInput struct {
@@ -151,6 +174,9 @@ type Module struct {
 	Steps func(ctx context.Context, job string) (json.RawMessage, error)
 	// Protect authenticates a signed-in user or API key.
 	Protect func(http.Handler) http.Handler
+	// Flows serves routes owned by graph Flows' Webhook and Form nodes;
+	// nil serves none of them.
+	Flows FlowTriggers
 
 	limits limiter
 }
@@ -164,7 +190,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.routes.schema'))`); err != nil {
 		return nil, err
 	}
-	for i, step := range []string{schema, schemaHardening} {
+	for i, step := range []string{schema, schemaHardening, schemaFlowNodes} {
 		var exists bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='routes' AND version=$1)`, i+1).Scan(&exists); err != nil {
 			return nil, err
@@ -195,7 +221,11 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/webhook-tokens/{id}", m.revokeToken)
 	private.HandleFunc("GET /api/jobs/{id}/events", m.jobEvents)
 	private.HandleFunc("GET /api/flow-runs/{job}/events", m.flowEvents)
+	private.HandleFunc("GET /api/flows/{id}/nodes/{node}/listen", m.listen)
+	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/listen", m.listen)
 	public.HandleFunc("/r/", m.serve)
+	public.HandleFunc("GET /hooks/forms/{path...}", m.formInfo)
+	public.HandleFunc("POST /form/{path...}", m.formSubmit)
 	public.HandleFunc("POST /hooks/actions/{id}", m.hook("action", false))
 	public.HandleFunc("POST /hooks/actions/{id}/wait", m.hook("action", true))
 	public.HandleFunc("POST /hooks/flows/{id}", m.hook("flow", false))
@@ -204,12 +234,12 @@ func (m *Module) Register(private, public *http.ServeMux) {
 
 const routeColumns = `r.id,r.workspace_id,r.name,r.description,r.method,r.path,r.kind,COALESCE(r.action_id::text,''),COALESCE(r.flow_id::text,''),r.mode,r.auth,r.secret<>'',
  COALESCE(r.preprocessor_id::text,''),r.request_arg,r.raw_response,r.timeout_seconds,r.legacy_signature,r.rate_limit,r.max_concurrent,r.enabled,r.version,u.username,
- (SELECT count(*) FROM http_route_files f WHERE f.route_id=r.id),r.created_at,r.updated_at`
+ (SELECT count(*) FROM http_route_files f WHERE f.route_id=r.id),r.created_at,r.updated_at,r.node_id,r.surface,COALESCE(r.reply,'null')`
 
 func scanRoute(row pgx.Row) (Route, error) {
 	var r Route
 	err := row.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Description, &r.Method, &r.Path, &r.Kind, &r.ActionID, &r.FlowID, &r.Mode, &r.Auth, &r.HasSecret,
-		&r.PreprocessorID, &r.RequestArg, &r.RawResponse, &r.TimeoutSeconds, &r.LegacySignature, &r.RateLimit, &r.MaxConcurrent, &r.Enabled, &r.Version, &r.Owner, &r.Files, &r.CreatedAt, &r.UpdatedAt)
+		&r.PreprocessorID, &r.RequestArg, &r.RawResponse, &r.TimeoutSeconds, &r.LegacySignature, &r.RateLimit, &r.MaxConcurrent, &r.Enabled, &r.Version, &r.Owner, &r.Files, &r.CreatedAt, &r.UpdatedAt, &r.NodeID, &r.Surface, &r.reply)
 	return r, err
 }
 
@@ -354,6 +384,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if id != "" && m.managed(w, r, id) {
+		return
+	}
 	if in.WorkspaceID == "" && id != "" {
 		_ = m.DB.QueryRow(r.Context(), `SELECT workspace_id::text FROM http_routes WHERE id::text=$1`, id).Scan(&in.WorkspaceID)
 	}
@@ -409,6 +442,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		Version int `json:"version"`
 	}
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if m.managed(w, r, r.PathValue("id")) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM http_routes WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
