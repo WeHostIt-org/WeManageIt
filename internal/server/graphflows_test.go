@@ -533,7 +533,9 @@ func TestGraphFlows(t *testing.T) {
 	if h := runInfoOf(retry.ErrorFlowJob); h.Source != "errorFlow" || h.ErrorOf != failed.RetryJob {
 		t.Errorf("error flow run %+v", h)
 	}
-	var handled struct{ Items []struct{ JSON map[string]any } }
+	var handled struct {
+		Items []struct{ JSON map[string]any }
+	}
 	json.Unmarshal(call("GET", "/api/flow-runs/"+retry.ErrorFlowJob+"/nodes/note", nil, 200), &handled)
 	if len(handled.Items) != 1 {
 		t.Fatalf("error flow items %+v", handled)
