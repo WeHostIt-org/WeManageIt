@@ -9144,7 +9144,7 @@ class Operations:
     def test_flow_definition(self, body: Any) -> Any:
         """Test a Flow definition.
 
-        Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any.
+        Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.
 
         ``POST /api/flows/test`` · requires administrator.
         Body schema: ``FlowTest`` in the OpenAPI contract.

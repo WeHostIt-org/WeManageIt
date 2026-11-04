@@ -410,6 +410,27 @@ func downstream(g *Graph, id string) map[string]bool {
 	return out
 }
 
+// upstream are the nodes id depends on, id included.
+func upstream(g *Graph, id string) map[string]bool {
+	prev := map[string][]string{}
+	for _, e := range g.Edges {
+		prev[e.Target] = append(prev[e.Target], e.Source)
+	}
+	out := map[string]bool{}
+	var visit func(string)
+	visit = func(n string) {
+		if out[n] {
+			return
+		}
+		out[n] = true
+		for _, from := range prev[n] {
+			visit(from)
+		}
+	}
+	visit(id)
+	return out
+}
+
 // node finds a node by ID.
 func (g *Graph) node(id string) *Node {
 	for i := range g.Nodes {
