@@ -824,7 +824,7 @@ export default function Flows({
             </button>
             <button
               className="primary"
-              aria-label="More ways to create a Flow"
+              aria-label="New Flow options"
               aria-haspopup="menu"
               aria-expanded={newMenu}
               onClick={() => setNewMenu((m) => !m)}
@@ -1519,7 +1519,7 @@ export default function Flows({
                 )}
               </section>
             )}
-            <div className="form-actions">
+            <div className="form-actions wrap">
               {notice && <span className="success">{notice}</span>}
               {editing.id && (
                 <button

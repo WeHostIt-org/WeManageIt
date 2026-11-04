@@ -147,6 +147,8 @@ type NodeData = {
   spec?: NodeSpec;
   inputs: string[];
   outputs: string[];
+  // linked lists the connected outputs, whose edges carry the label.
+  linked: string;
   run?: RunState;
 };
 type NoteData = { note: GraphNote };
@@ -163,7 +165,7 @@ const runIcon = (state: string) =>
   ) : null;
 
 function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
-  const { node, spec, inputs, outputs, run } = data;
+  const { node, spec, inputs, outputs, linked, run } = data;
   const failed = run?.state === "failed";
   return (
     <div
@@ -203,7 +205,7 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         </small>
       </span>
       {outputs.map((p, i) => {
-        const label = handleLabel(node, p);
+        const label = linked.split(",").includes(p) ? "" : handleLabel(node, p);
         return (
           <Fragment key={p}>
             <Handle
@@ -652,10 +654,14 @@ function Canvas({
       const spec = specs[n.type];
       const run = runs?.[n.id];
       const m = measured.current.get(n.id);
+      const linked = graph.edges
+        .filter((e) => e.source === n.id && !hidden.has(e.target))
+        .map((e) => e.sourceHandle)
+        .join(",");
       out.push(
         memo(
           n.id,
-          [n, spec, run, sel.nodes.has(n.id), m?.width, m?.height],
+          [n, spec, run, sel.nodes.has(n.id), m?.width, m?.height, linked],
           () => {
             const p = ports(n, spec);
             return {
@@ -667,6 +673,7 @@ function Canvas({
                 spec,
                 inputs: p.inputs,
                 outputs: p.outputs,
+                linked,
                 run,
               },
               selected: sel.nodes.has(n.id),
@@ -921,7 +928,21 @@ function Canvas({
     change(g);
     onSelection({ ...noSelection, nodes: [added.id] });
     setPalette(null);
+    reveal(pos);
     wrapper.current?.focus();
+  }
+
+  // reveal pans to a new node when it lands outside the visible canvas.
+  function reveal([x, y]: [number, number]) {
+    const r = wrapper.current?.getBoundingClientRect();
+    if (!r) return;
+    const a = flow.screenToFlowPosition({ x: r.left + 24, y: r.top + 24 });
+    const b = flow.screenToFlowPosition({ x: r.right - 24, y: r.bottom - 24 });
+    if (x >= a.x && y >= a.y && x + NODE_W <= b.x && y + 64 <= b.y) return;
+    flow.setCenter(x + NODE_W / 2, y + 32, {
+      zoom: flow.getZoom(),
+      duration: 200,
+    });
   }
 
   function selectedNodes() {

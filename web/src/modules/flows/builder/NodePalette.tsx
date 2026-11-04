@@ -64,39 +64,41 @@ const NodePalette = forwardRef<
         <kbd aria-hidden="true">/</kbd>
       </label>
       {heading && <p className="bn-palette-heading">{heading}</p>}
-      <div className="bn-palette-list" role="list" aria-label="Node types">
+      <div className="bn-palette-list" aria-label="Node types">
         {groups.length === 0 && (
           <p className="muted small">No node matches “{query}”.</p>
         )}
         {groups.map(([group, list]) => (
           <section key={group} aria-label={groupLabels[group] ?? group}>
             <h4>{groupLabels[group] ?? group}</h4>
-            {list.map((s) => (
-              <button
-                key={s.type}
-                type="button"
-                role="listitem"
-                className={
-                  "bn-palette-item" + (s === first && query ? " first" : "")
-                }
-                draggable
-                title={s.description}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(DRAG_TYPE, s.type);
-                  e.dataTransfer.effectAllowed = "copy";
-                }}
-                onClick={() => {
-                  onPick(s);
-                  setQuery("");
-                }}
-              >
-                <NodeIcon type={s.type} group={s.group} />
-                <span>
-                  <strong>{s.title}</strong>
-                  <small>{s.description}</small>
-                </span>
-              </button>
-            ))}
+            <ul>
+              {list.map((s) => (
+                <li key={s.type}>
+                  <button
+                    type="button"
+                    className={
+                      "bn-palette-item" + (s === first && query ? " first" : "")
+                    }
+                    draggable
+                    title={s.description}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(DRAG_TYPE, s.type);
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onClick={() => {
+                      onPick(s);
+                      setQuery("");
+                    }}
+                  >
+                    <NodeIcon type={s.type} group={s.group} />
+                    <span>
+                      <strong>{s.title}</strong>
+                      <small>{s.description}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </section>
         ))}
       </div>

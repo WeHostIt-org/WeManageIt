@@ -310,7 +310,7 @@ function BuildForm({
           >
             <input value={tags} onChange={(e) => setTags(e.target.value)} />
           </Field>
-          <Field label="Build Runner">
+          <Field label="Builder">
             <select
               value={form.builder}
               onChange={(e) =>
@@ -542,7 +542,7 @@ export default function Builds({
                 <dd className="mono">
                   {b.image}:{b.tags.join(", ")}
                 </dd>
-                <dt>Build Runner</dt>
+                <dt>Builder</dt>
                 <dd>
                   {b.builder === "buildx" ? "Buildx" : "docker build"}
                   {b.push ? " · pushes" : " · keeps the image on the host"}
