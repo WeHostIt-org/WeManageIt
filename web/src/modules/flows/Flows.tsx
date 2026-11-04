@@ -416,8 +416,14 @@ export default function Flows({
   useEffect(() => {
     if (tab === "runs" && editing?.id) void loadRuns(editing.id);
   }, [tab, editing?.id, run?.jobId, run?.state]);
+  // job@flow:* is any Flow run starting or ending, for the list's badges.
   useLive(
-    ["api:/flows", "api:/flow-runs", ...(job ? [`job:${job}`] : [])],
+    [
+      "api:/flows",
+      "api:/flow-runs",
+      "job@flow:*",
+      ...(job ? [`job:${job}`] : []),
+    ],
     () =>
       Promise.all([
         load(),
@@ -876,10 +882,23 @@ export default function Flows({
     )
       return;
     void showRun(newest.jobId);
-  }, [follow, newest?.jobId, graphFlow]);
+  }, [follow, newest?.jobId, graphFlow, !run]);
+  // The shown run refreshes when the list says it changed: its retry was
+  // cancelled or started, or its Error Flow started.
+  const listed = runList.runs.find((r) => r.jobId === run?.jobId);
+  const listedKey = listed
+    ? [listed.state, listed.retryState, listed.errorFlowJob].join("|")
+    : "";
+  useEffect(() => {
+    if (!run || !listed) return;
+    if (listedKey !== [run.state, run.retryState, run.errorFlowJob].join("|"))
+      void showRun(run.jobId);
+  }, [listedKey]);
   // #Flows?flow=<id>&run=<job> (Open in Builder on the Executions page)
   // opens the Flow with that run in the drawer.
   const pendingRun = useRef("");
+  const openGraph = useRef<string | undefined>(undefined);
+  openGraph.current = graphFlow;
   useEffect(() => {
     function fromHash() {
       const [page, query] = location.hash.slice(1).split("?");
@@ -888,7 +907,16 @@ export default function Flows({
       const flow = p.get("flow");
       if (!flow) return;
       history.replaceState(null, "", "#Flows");
-      pendingRun.current = p.get("run") ?? "";
+      const job = p.get("run") ?? "";
+      // The Flow already open keeps its edits and shows the run.
+      if (job && openGraph.current === flow) {
+        setFollow(false);
+        setTab("graph");
+        setDrawerOpen(true);
+        void showRun(job);
+        return;
+      }
+      pendingRun.current = job;
       void open(flow);
     }
     fromHash();
@@ -898,10 +926,12 @@ export default function Flows({
   useEffect(() => {
     setRunQuery("");
     setRunFilter("");
+    // A run linked to waits for its Flow to open.
+    if (!graphFlow) return;
     const job = pendingRun.current;
     pendingRun.current = "";
     setFollow(!job);
-    if (job && graphFlow) {
+    if (job) {
       setTab("graph");
       setDrawerOpen(true);
       void showRun(job);

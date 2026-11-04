@@ -32018,6 +32018,10 @@
                   "source": {
                     "type": "string"
                   },
+                  "startedAt": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
                   "state": {
                     "type": "string"
                   },
@@ -33204,6 +33208,10 @@
                             "type": "boolean"
                           },
                           "source": {
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "format": "date-time",
                             "type": "string"
                           },
                           "state": {
@@ -35789,6 +35797,10 @@
           "source": {
             "type": "string"
           },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "state": {
             "type": "string"
           },
@@ -35955,6 +35967,10 @@
             "type": "boolean"
           },
           "source": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
             "type": "string"
           },
           "state": {

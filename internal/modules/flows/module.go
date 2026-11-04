@@ -69,13 +69,16 @@ type Flow struct {
 
 // RunInfo summarizes a run.
 type RunInfo struct {
-	JobID      string     `json:"jobId"`
-	State      string     `json:"state"`
-	Actor      string     `json:"actor"`
-	Test       bool       `json:"test"`
-	Version    int        `json:"version"`
-	Skipped    bool       `json:"skipped"`
-	CreatedAt  time.Time  `json:"createdAt"`
+	JobID     string    `json:"jobId"`
+	State     string    `json:"state"`
+	Actor     string    `json:"actor"`
+	Test      bool      `json:"test"`
+	Version   int       `json:"version"`
+	Skipped   bool      `json:"skipped"`
+	CreatedAt time.Time `json:"createdAt"`
+	// StartedAt is when its first execution started; a delayed retry is
+	// created well before it starts.
+	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt"`
 	// Number is the run's execution number.
 	Number int64 `json:"number"`

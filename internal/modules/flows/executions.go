@@ -41,13 +41,13 @@ type RunMatch struct {
 const (
 	runState    = `CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END`
 	runFinished = `CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END`
-	runColumns  = `j.id,` + runState + `,j.actor,fr.test,fr.version,fr.skipped,j.created_at,` + runFinished + `,j.sequence,fr.source,
+	runColumns  = `j.id,` + runState + `,j.actor,fr.test,fr.version,fr.skipped,j.created_at,COALESCE(j.started_at,GREATEST(j.created_at,j.run_after)),` + runFinished + `,j.sequence,fr.source,
  COALESCE(fr.retry_of::text,''),fr.attempt,COALESCE(fr.retry_job::text,''),fr.retry_at,COALESCE(fr.error_flow_job::text,''),COALESCE(fr.error_of::text,''),COALESCE(rj.state,'')`
 	runFrom = ` FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job LEFT JOIN jobs rj ON rj.id=fr.retry_job`
 )
 
 func (run *RunInfo) targets() []any {
-	return []any{&run.JobID, &run.State, &run.Actor, &run.Test, &run.Version, &run.Skipped, &run.CreatedAt, &run.FinishedAt, &run.Number, &run.Source,
+	return []any{&run.JobID, &run.State, &run.Actor, &run.Test, &run.Version, &run.Skipped, &run.CreatedAt, &run.StartedAt, &run.FinishedAt, &run.Number, &run.Source,
 		&run.RetryOf, &run.Attempt, &run.RetryJob, &run.RetryAt, &run.ErrorFlowJob, &run.ErrorOf, &run.RetryState}
 }
 

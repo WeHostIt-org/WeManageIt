@@ -354,15 +354,16 @@ try {
     .locator("dialog", { hasText: "Test simple" })
     .getByRole("button", { name: "Test", exact: true })
     .click();
-  const run = page.getByRole("region", { name: "Run", exact: true });
-  await expect(run.getByText("succeeded", { exact: true }).first()).toBeVisible(
-    { timeout: 60000 },
+  // A test stays on the canvas and follows the run in the Executions drawer.
+  const run = page.getByRole("region", { name: "Executions" }).first();
+  await expect(run.locator(".fx-run-head")).toContainText("Succeeded", {
+    timeout: 60000,
+  });
+  await expect(run.getByRole("grid", { name: "Node timeline" })).toContainText(
+    "Pass",
   );
   await expect(
-    run.getByRole("table", { name: "Nodes in this run" }),
-  ).toContainText("Pass");
-  await expect(
-    run.locator('.react-flow__node[data-id="pass"] .bn-run'),
+    page.locator('.react-flow__node[data-id="pass"] .bn-run'),
   ).toContainText("1 item");
   await shot("run");
 

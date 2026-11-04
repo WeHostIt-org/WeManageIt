@@ -598,16 +598,38 @@ a.fx-btn:hover {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
+  /* A phone stacks the list over the run, and the page scrolls instead of
+     the drawer: its desktop height would leave the run no room. */
+  .bn-stage:has(> .fx-drawer) {
+    height: auto;
+  }
+  .bn-stage:has(> .fx-drawer) > .bn-body {
+    flex: none;
+    height: 460px;
+  }
+  .fx-drawer {
+    height: auto !important;
+  }
+  .fx-grip {
+    display: none;
+  }
+  .fx-run-view {
+    overflow-y: visible;
+  }
   .fx-runs {
     border-right: 0;
     border-bottom: 1px solid var(--edge);
-    max-height: 260px;
+    max-height: 220px;
   }
   .fx-axis,
   .fx-row {
     grid-template-columns: 18px minmax(80px, 120px) minmax(0, 1fr) 60px;
   }
   .fx-c5 {
+    display: none;
+  }
+  /* The start, middle and end ticks fit a phone; all five run together. */
+  .fx-ticks > :nth-child(even) {
     display: none;
   }
   .fx-inspect {

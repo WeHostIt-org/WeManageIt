@@ -35,6 +35,9 @@ export type RunInfo = {
   version: number;
   skipped: boolean;
   createdAt: string;
+  // When its first execution started: a delayed retry is created well
+  // before it starts.
+  startedAt?: string;
   finishedAt: string | null;
   number?: number;
   source?: string;
@@ -106,8 +109,10 @@ function useNow(live: boolean, every = 250): number {
   return now;
 }
 
+const runStart = (r: RunInfo) => r.startedAt ?? r.createdAt;
+
 const runDuration = (r: RunInfo, now: number) =>
-  (r.finishedAt ? Date.parse(r.finishedAt) : now) - Date.parse(r.createdAt);
+  (r.finishedAt ? Date.parse(r.finishedAt) : now) - Date.parse(runStart(r));
 
 function stateTone(s?: string) {
   if (s === "succeeded") return "good";
@@ -365,9 +370,12 @@ export function useRuns(flowId: string | undefined, q: string, filter: Filter) {
     const t = setInterval(() => void load(), 2000);
     return () => clearInterval(t);
   }, [busy, flowId, q, filter, older]);
-  useLive(["api:/flow-runs", "api:/flows"], () => load(), {
-    enabled: !!flowId,
-  });
+  // A run is listed once its coordinator starts, which its job event says.
+  useLive(
+    ["api:/flow-runs", "api:/flows", `job@flow:${flowId}*`],
+    () => load(),
+    { enabled: !!flowId },
+  );
   return {
     runs,
     more,
@@ -765,7 +773,7 @@ function RunHeader({
               </button>
             </>
           ) : null}{" "}
-          · {run.actor} · started {new Date(run.createdAt).toLocaleTimeString()}
+          · {run.actor} · started {new Date(runStart(run)).toLocaleTimeString()}
           {!run.test && ` · version ${run.version}`}
         </span>
         <span className="fx-grow" />
@@ -844,7 +852,7 @@ function RunHeader({
           Retry {(run.attempt ?? 0) + 1} starts at {clock(run.retryAt)}.{" "}
           <button
             type="button"
-            className="link-button danger"
+            className="fx-btn danger"
             onClick={() =>
               void api(`/flow-runs/${run.jobId}/cancel-retry`, "POST")
                 .then(onReload)
@@ -927,12 +935,18 @@ export function Timeline({
   const now = useNow(live);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [inspect, setInspect] = useState("");
+  // A restarted or retried run keeps earlier nodes' records from the run
+  // before it; they started before this run did, and draw no bar.
+  const started = Date.parse(runStart(run));
+  const kept = (r: NodeRun) =>
+    !!r.startedAt && Date.parse(r.startedAt) < started - 1000;
   const records = useMemo(
     () =>
       [...(run.nodes ?? [])].sort(
         (a, b) =>
-          Date.parse(a.startedAt ?? run.createdAt) -
-            Date.parse(b.startedAt ?? run.createdAt) ||
+          Number(kept(b)) - Number(kept(a)) ||
+          Date.parse(a.startedAt ?? runStart(run)) -
+            Date.parse(b.startedAt ?? runStart(run)) ||
           a.path.localeCompare(b.path),
       ),
     [run.nodes],
@@ -943,21 +957,23 @@ export function Timeline({
       setInspect(selected);
   }, [selected]);
   const t0 = Math.min(
-    Date.parse(run.createdAt),
-    ...records.map((r) => Date.parse(r.startedAt ?? run.createdAt)),
+    started,
+    ...records
+      .filter((r) => !kept(r))
+      .map((r) => Date.parse(r.startedAt ?? runStart(run))),
   );
   const end = (r: NodeRun) =>
     r.finishedAt
       ? Date.parse(r.finishedAt)
       : r.durationMs != null && !activeState(r.state)
-        ? Date.parse(r.startedAt ?? run.createdAt) + r.durationMs
+        ? Date.parse(r.startedAt ?? runStart(run)) + r.durationMs
         : live || activeState(r.state)
           ? now
-          : Date.parse(r.startedAt ?? run.createdAt);
+          : Date.parse(r.startedAt ?? runStart(run));
   const t1 = Math.max(
     t0 + 1,
     run.finishedAt ? Date.parse(run.finishedAt) : live ? now : t0 + 1,
-    ...records.map(end),
+    ...records.filter((r) => !kept(r)).map(end),
   );
   const span = t1 - t0;
   const rows: Row[] = [];
@@ -1018,9 +1034,10 @@ export function Timeline({
         </span>
       </div>
       {rows.map(({ key, rec: r, depth, children }) => {
-        const start = Date.parse(r.startedAt ?? run.createdAt);
+        const start = Date.parse(r.startedAt ?? runStart(run));
         const left = ((start - t0) / span) * 100;
         const width = ((end(r) - start) / span) * 100;
+        const earlier = kept(r);
         const tick = width < 1 && !activeState(r.state);
         const ms = end(r) - start;
         const on = inspect === r.path;
@@ -1074,6 +1091,14 @@ export function Timeline({
                     {r.path.match(/\[\d+\]/g)!.at(-1)}
                   </span>
                 )}
+                {earlier && (
+                  <span
+                    className="fx-chip muted"
+                    title="This run kept the result from the run it retries or restarts"
+                  >
+                    kept
+                  </span>
+                )}
                 {(r.attempts ?? 0) > 1 && (
                   <span className="fx-chip">{r.attempts} tries</span>
                 )}
@@ -1082,18 +1107,20 @@ export function Timeline({
                 )}
               </span>
               <span className="fx-track" aria-hidden>
-                <i
-                  className={
-                    "fx-bar " +
-                    r.state +
-                    (tick ? " tick" : "") +
-                    (activeState(r.state) ? " live" : "")
-                  }
-                  style={{
-                    left: `${Math.min(99.5, left)}%`,
-                    width: tick ? undefined : `${Math.max(0.5, width)}%`,
-                  }}
-                />
+                {!earlier && (
+                  <i
+                    className={
+                      "fx-bar " +
+                      r.state +
+                      (tick ? " tick" : "") +
+                      (activeState(r.state) ? " live" : "")
+                    }
+                    style={{
+                      left: `${Math.min(99.5, left)}%`,
+                      width: tick ? undefined : `${Math.max(0.5, width)}%`,
+                    }}
+                  />
+                )}
               </span>
               <span className={"fx-r fx-dur " + r.state} role="gridcell">
                 {r.state === "waiting"
