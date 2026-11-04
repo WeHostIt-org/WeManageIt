@@ -29,7 +29,7 @@ func TestStuckHandlerFreesItsSlot(t *testing.T) {
 	})
 	j := enqueue(t, m, u, "stuck")
 	owner := platform.ID()
-	id, payload, kind, err := m.claim(context.Background(), owner, 1, []string{""})
+	id, payload, kind, err := m.claim(context.Background(), owner, 1, []string{""}, DefaultFlowSlots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestStuckHandlerFreesItsSlot(t *testing.T) {
 		t.Fatalf("%d stuck handlers counted", n)
 	}
 	next := enqueue(t, m, u, "next")
-	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1-int(m.stuck.Load()), []string{""}); err == nil {
+	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1-int(m.stuck.Load()), []string{""}, DefaultFlowSlots); err == nil {
 		t.Fatalf("an execution started beside a stuck handler: %s", id)
 	}
 	close(release)
@@ -70,7 +70,7 @@ func TestStuckHandlerFreesItsSlot(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1-int(m.stuck.Load()), []string{""}); err != nil || id != next.ID {
+	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1-int(m.stuck.Load()), []string{""}, DefaultFlowSlots); err != nil || id != next.ID {
 		t.Fatalf("the next execution was not claimed once the handler returned: %v %s", err, id)
 	}
 }
@@ -83,7 +83,7 @@ func TestInstallsHaveTheirOwnSlots(t *testing.T) {
 	m.Handle("test", func(context.Context, json.RawMessage, io.Writer) error { return nil })
 	busy := enqueue(t, m, u, "background")
 	owner := platform.ID()
-	if id, _, _, err := m.claim(context.Background(), owner, 1, []string{""}); err != nil || id != busy.ID {
+	if id, _, _, err := m.claim(context.Background(), owner, 1, []string{""}, DefaultFlowSlots); err != nil || id != busy.ID {
 		t.Fatalf("background: %v %s", err, id)
 	}
 	other := enqueue(t, m, u, "another")
@@ -91,7 +91,7 @@ func TestInstallsHaveTheirOwnSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, _, kind, err := m.claim(context.Background(), owner, 1, []string{""})
+	id, _, kind, err := m.claim(context.Background(), owner, 1, []string{""}, DefaultFlowSlots)
 	if err != nil || id != install.ID || kind != "plugin.install" {
 		t.Fatalf("the install did not start beside a full queue: %v %s %s", err, id, kind)
 	}

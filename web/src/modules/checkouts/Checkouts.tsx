@@ -156,8 +156,8 @@ function CheckoutForm({
             label="Runs on"
             hint={
               form.builderId
-                ? "Each pull or run takes a Server from the Builder, clones afresh and removes the directory afterwards."
-                : "A Server running the agent with -checkouts enabled, or a Builder."
+                ? "Each pull or run takes a Server from the Build Runner, clones afresh and removes the directory afterwards."
+                : "A Server running the agent with -checkouts enabled, or a Build Runner."
             }
             environments={servers}
             builders={builders}
@@ -337,7 +337,7 @@ export default function Checkouts() {
                   <h2>{c.name}</h2>
                   <small>
                     {c.repository} →{" "}
-                    {c.builderId ? "Builder " + c.builderName : c.server}
+                    {c.builderId ? "Build Runner " + c.builderName : c.server}
                   </small>
                 </div>
                 <Badge tone={c.lastCommit ? "good" : "neutral"}>
@@ -436,7 +436,7 @@ export default function Checkouts() {
               label="Command"
               hint={
                 running.builderId
-                  ? `Clones afresh on a Server from Builder ${running.builderName}, then runs with sh in the checkout.`
+                  ? `Clones afresh on a Server from Build Runner ${running.builderName}, then runs with sh in the checkout.`
                   : `Runs with sh in the checkout on ${running.server}, as the agent's user.`
               }
             >

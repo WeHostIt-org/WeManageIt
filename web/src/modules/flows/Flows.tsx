@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   Copy,
   Download,
   FlaskConical,
@@ -37,6 +38,17 @@ import ResultView from "../actions/ResultView";
 import FlowGraph, { canonical, type ListKey } from "./FlowGraph";
 import StepEditor, { type Named } from "./StepEditor";
 import type { Contribution } from "../marketplace/types";
+import GraphEditor from "./builder/GraphEditor";
+import Builder, { noSelection, runStates } from "./builder/Builder";
+import {
+  blankGraph,
+  normalizeGraph,
+  type Graph,
+  type NodeRun,
+  type NodeSpec,
+} from "./builder/graph";
+import { FlowVersions } from "./builder/FlowVersions";
+import { ConvertPreview, OpenFlowJson } from "./builder/OpenFlowViews";
 import {
   allIds,
   blankFlow,
@@ -71,9 +83,13 @@ type Summary = {
   version: number;
   updatedAt: string;
   updatedBy: string;
+  kind?: Kind;
   lastRun?: RunInfo;
 };
-type Flow = Summary & { definition: OpenFlow };
+// A Flow is an Outline Flow (OpenFlow, kind openflow) or a Builder Flow
+// (a graph).
+type Kind = "openflow" | "graph";
+type Flow = Summary & { definition?: OpenFlow; graph?: Graph };
 type Run = RunInfo & {
   flowId: string;
   result: unknown;
@@ -81,6 +97,9 @@ type Run = RunInfo & {
   steps: StepRun[];
   definition: OpenFlow | null;
   currentJob?: string;
+  kind?: Kind;
+  nodes?: NodeRun[];
+  graph?: Graph;
 };
 // RestartRun runs a finished run again from one of its top-level steps:
 // the steps before it keep their results.
@@ -138,12 +157,75 @@ function RestartRun({
     </span>
   );
 }
+// GraphRunTable lists a graph run's node records in the order they ran.
+function GraphRunTable({
+  nodes,
+  onJob,
+}: {
+  nodes: NodeRun[];
+  onJob: (id: string) => void;
+}) {
+  if (!nodes.length) return <p className="muted">No node has run yet.</p>;
+  return (
+    <div className="table-wrap">
+      <table aria-label="Nodes in this run">
+        <thead>
+          <tr>
+            <th>NODE</th>
+            <th>STATE</th>
+            <th>ITEMS IN</th>
+            <th>ITEMS OUT</th>
+            <th>TIME</th>
+            <th aria-label="Executions" />
+          </tr>
+        </thead>
+        <tbody>
+          {nodes.map((n) => (
+            <tr key={n.path + n.state}>
+              <td>
+                {n.name} <code className="muted">{n.path}</code>
+                {n.error && <div className="error small">{n.error}</div>}
+              </td>
+              <td>
+                <Badge tone={tone(n.state)}>{n.state}</Badge>
+              </td>
+              <td>{(n.inputCounts ?? []).reduce((a, b) => a + b, 0)}</td>
+              <td>{(n.outputCounts ?? []).join(" / ") || 0}</td>
+              <td>
+                {n.durationMs !== undefined && n.durationMs !== null
+                  ? `${n.durationMs} ms`
+                  : ""}
+              </td>
+              <td>
+                {(n.jobIds ?? []).map((j, i) => (
+                  <button
+                    key={j}
+                    type="button"
+                    className="link-button"
+                    onClick={() => onJob(j)}
+                  >
+                    View Execution
+                    {(n.jobIds ?? []).length > 1 ? ` ${i + 1}` : ""}
+                  </button>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 type Editing = {
   id?: string;
   version: number;
   name: string;
   description: string;
+  kind: Kind;
+  // def is the Outline Flow's document; a Builder Flow keeps an empty one.
   def: OpenFlow;
+  graph: Graph;
 };
 
 const tone = (state?: string) =>
@@ -154,6 +236,10 @@ const tone = (state?: string) =>
       : state === "running" || state === "pending" || state === "waiting"
         ? "warn"
         : "neutral";
+
+const schemaOf = (e: Editing) =>
+  ((e.kind === "graph" ? e.graph.schema : e.def.schema) ??
+    null) as InputSchema | null;
 
 // normalize fills the lists OpenFlow lets documents leave out.
 function normalize(def: OpenFlow): OpenFlow {
@@ -194,7 +280,18 @@ function listOf(def: OpenFlow, key: ListKey): Step[] | null {
   return v.branches?.[key.child]?.modules ?? null;
 }
 
-const snapshot = (e: Editing) => JSON.stringify([e.name, e.description, e.def]);
+const snapshot = (e: Editing) =>
+  JSON.stringify([e.name, e.description, e.kind === "graph" ? e.graph : e.def]);
+
+// newEditing is an unsaved Flow of a kind.
+const newEditing = (kind: Kind): Editing => ({
+  version: 0,
+  name: "",
+  description: "",
+  kind,
+  def: blankFlow(),
+  graph: blankGraph(),
+});
 
 // Flows edits visual workflows: a graph of steps in any runtime, Actions
 // and subflows, with loops, branches and options, plus test runs and the
@@ -210,7 +307,18 @@ export default function Flows({
     [editing, setEditing] = useState<Editing | null>(null),
     [baseline, setBaseline] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
-    [tab, setTab] = useState<"graph" | "inputs" | "settings" | "runs">("graph"),
+    [tab, setTab] = useState<
+      "graph" | "inputs" | "settings" | "runs" | "versions"
+    >("graph"),
+    // outlineView is the view of an Outline Flow's graph tab.
+    [outlineView, setOutlineView] = useState<"builder" | "outline" | "json">(
+      "outline",
+    ),
+    [nodeSpecs, setNodeSpecs] = useState<NodeSpec[]>([]),
+    // theirs is a newer version someone else saved while this one has
+    // unsaved changes.
+    [theirs, setTheirs] = useState(0),
+    [newMenu, setNewMenu] = useState(false),
     [insertAt, setInsertAt] = useState<{ list: ListKey; index: number } | null>(
       null,
     ),
@@ -250,6 +358,10 @@ export default function Flows({
       setList(flows);
       setRuntime(rt);
       setActions(acts);
+      if (!nodeSpecs.length)
+        api<NodeSpec[]>("/flows/node-types")
+          .then(setNodeSpecs)
+          .catch(() => setNodeSpecs([]));
       api<{ name: string }[]>("/stack-values")
         .then((v) => setSecrets(v.map((x) => x.name)))
         .catch(() => setSecrets([]));
@@ -304,24 +416,40 @@ export default function Flows({
       ]),
   );
   function show(f: Flow) {
-    const e = {
+    const kind: Kind = f.kind === "graph" ? "graph" : "openflow";
+    const e: Editing = {
       id: f.id,
       version: f.version,
       name: f.name,
       description: f.description,
-      def: normalize(f.definition),
+      kind,
+      def: f.definition ? normalize(f.definition) : blankFlow(),
+      graph: normalizeGraph(f.graph ?? blankGraph()),
     };
     setEditing(e);
     setBaseline(snapshot(e));
     setSelected([]);
     setSubflows({});
     setProblems([]);
+    setTheirs(0);
   }
-  async function open(id: string) {
-    setNotice("");
-    setError("");
-    setRun(null);
-    setTab("graph");
+  // Someone else saving the open Flow reloads it, unless it has unsaved
+  // changes here: then a banner offers their version.
+  useEffect(() => {
+    if (!editing?.id) return;
+    const s = list.find((f) => f.id === editing.id);
+    if (!s || s.version <= editing.version) return setTheirs(0);
+    if (!dirty) void open(editing.id, true);
+    else setTheirs(s.version);
+  }, [list]);
+  async function open(id: string, keep = false) {
+    if (!keep) {
+      setNotice("");
+      setError("");
+      setRun(null);
+      setTab("graph");
+      setOutlineView("outline");
+    }
     try {
       show(await api<Flow>("/flows/" + id));
     } catch (e) {
@@ -550,7 +678,9 @@ export default function Flows({
       const body = {
         name: editing.name,
         description: editing.description,
-        definition: editing.def,
+        ...(editing.kind === "graph"
+          ? { kind: "graph", graph: editing.graph }
+          : { definition: editing.def }),
         version: editing.version,
         workspaceId: workspace,
       };
@@ -570,7 +700,7 @@ export default function Flows({
       return setError(
         "Save the Flow before running it, or test the editor's version.",
       );
-    setValues(defaults(editing.def.schema ?? null, {}));
+    setValues(defaults(schemaOf(editing), {}));
     setDialog(mode);
   }
   async function start(e: FormEvent) {
@@ -583,7 +713,9 @@ export default function Flows({
               workspaceId: workspace,
               flowId: editing.id,
               name: editing.name,
-              definition: editing.def,
+              ...(editing.kind === "graph"
+                ? { kind: "graph", graph: editing.graph }
+                : { definition: editing.def }),
               input: values,
             })
           : await send<{ id: string }>(`/flows/${editing.id}/run`, "POST", {
@@ -610,7 +742,9 @@ export default function Flows({
         version: e?.version ?? 0,
         name: e?.name || d.summary || "Imported Flow",
         description: e?.description || d.description || "",
+        kind: "openflow",
         def: d,
+        graph: e?.graph ?? blankGraph(),
       }));
       setProblems(r.problems);
       setDialog(null);
@@ -635,7 +769,10 @@ export default function Flows({
     setSubflows({ ...subflows, [s.id]: "loading" });
     try {
       const full = await api<Flow>("/flows/" + f.id);
-      setSubflows((x) => ({ ...x, [s.id]: normalize(full.definition) }));
+      setSubflows((x) => ({
+        ...x,
+        [s.id]: normalize(full.definition ?? blankFlow()),
+      }));
     } catch (e) {
       setSubflows((x) => ({ ...x, [s.id]: message(e) }));
     }
@@ -650,6 +787,28 @@ export default function Flows({
   const flowNames = list
     .filter((f) => f.id !== editing?.id)
     .map((f) => ({ id: f.id, name: f.name }));
+  function startNew(kind: Kind) {
+    const e = newEditing(kind);
+    setNewMenu(false);
+    setEditing(e);
+    setBaseline(snapshot(e));
+    setSelected([]);
+    setRun(null);
+    setTab("graph");
+    setOutlineView("outline");
+    setTheirs(0);
+  }
+  const setGraph = (graph: Graph) =>
+    setEditing((e) => (e ? { ...e, graph } : e));
+  const runNodes = useMemo(
+    () => (run?.kind === "graph" ? runStates(run.nodes) : undefined),
+    [run],
+  );
+  // The canvas shows the latest test or run of the open version.
+  const canvasRuns =
+    run?.kind === "graph" && editing?.id && run.flowId === editing.id
+      ? runNodes
+      : undefined;
   return (
     <>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
@@ -658,25 +817,33 @@ export default function Flows({
         title="Flows"
         description="Workflows of steps in any language, Actions and other Flows, with branches, loops, retries and failure handling."
         action={
-          <button
-            className="primary"
-            onClick={() => {
-              const e = {
-                version: 0,
-                name: "",
-                description: "",
-                def: blankFlow(),
-              };
-              setEditing(e);
-              setBaseline(snapshot(e));
-              setSelected([]);
-              setRun(null);
-              setTab("graph");
-            }}
-          >
-            <Plus size={16} />
-            New Flow
-          </button>
+          <div className="split-button">
+            <button className="primary" onClick={() => startNew("graph")}>
+              <Plus size={16} />
+              New Flow
+            </button>
+            <button
+              className="primary"
+              aria-label="New Flow options"
+              aria-haspopup="menu"
+              aria-expanded={newMenu}
+              onClick={() => setNewMenu((m) => !m)}
+            >
+              <ChevronDown size={16} />
+            </button>
+            {newMenu && (
+              <div className="split-menu" role="menu">
+                <button role="menuitem" onClick={() => startNew("graph")}>
+                  <strong>Builder Flow</strong>
+                  <small>Nodes on a canvas, connected in any shape.</small>
+                </button>
+                <button role="menuitem" onClick={() => startNew("openflow")}>
+                  <strong>Outline Flow</strong>
+                  <small>Steps in a list, with branches and loops.</small>
+                </button>
+              </div>
+            )}
+          </div>
         }
       />
       <ErrorBox error={error} />
@@ -727,7 +894,22 @@ export default function Flows({
                 ? `Version ${editing.version}`
                 : "New Flow: saving makes version 1."}
               {dirty ? " · unsaved changes" : ""}
+              {" · "}
+              {editing.kind === "graph" ? "Builder Flow" : "Outline Flow"}
             </p>
+            {theirs > 0 && editing.id && (
+              <div className="notice" role="status">
+                Someone else saved version {theirs} of this Flow while you were
+                editing it. Saving yours now would fail.{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => void open(editing.id!, true)}
+                >
+                  Load Their Version
+                </button>
+              </div>
+            )}
             <div className="form-grid">
               <Field label="Name">
                 <input
@@ -752,10 +934,11 @@ export default function Flows({
             <div className="host-tabs" role="tablist" aria-label="Flow editor">
               {(
                 [
-                  ["graph", "Graph"],
+                  ["graph", "Flow"],
                   ["inputs", "Inputs"],
                   ["settings", "Settings"],
                   ["runs", "Runs"],
+                  ...(editing.id ? [["versions", "Versions"]] : []),
                 ] as [typeof tab, string][]
               ).map(([id, label]) => (
                 <button
@@ -768,140 +951,281 @@ export default function Flows({
                 >
                   {label}
                   {id === "inputs" &&
-                    Object.keys(editing.def.schema?.properties ?? {}).length >
+                    Object.keys(schemaOf(editing)?.properties ?? {}).length >
                       0 &&
-                    ` (${Object.keys(editing.def.schema!.properties!).length})`}
+                    ` (${Object.keys(schemaOf(editing)!.properties!).length})`}
                 </button>
               ))}
             </div>
-            {tab === "graph" && def && (
-              <>
-                <div
-                  className="flow-toolbar"
-                  role="toolbar"
-                  aria-label="Selected steps"
-                >
-                  <span className="muted small">
-                    {selected.length
-                      ? `${selected.length} selected`
-                      : "Select a step; Ctrl- or Shift-click selects several."}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!selected.length}
-                    onClick={() => move(-1)}
-                    aria-label="Move up"
-                  >
-                    <ArrowUp size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!selected.length}
-                    onClick={() => move(1)}
-                    aria-label="Move down"
-                  >
-                    <ArrowDown size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!selected.length}
-                    onClick={duplicate}
-                  >
-                    <Copy size={15} /> Duplicate
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!selected.length}
-                    onClick={group}
-                  >
-                    <Layers size={15} /> Group
-                  </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={!selected.length}
-                    onClick={remove}
-                  >
-                    <Trash2 size={15} /> Delete
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      update((d) => {
-                        const notes = d.value.notes ?? [];
-                        notes.push({
-                          id: nextId(
-                            notes.map((n) => n.id),
-                            "note",
-                          ),
-                          text: "**Note**\n\nWhat this part of the Flow does.",
-                          x: 16,
-                          y: 16 + 24 * notes.length,
-                        });
-                        d.value.notes = notes;
-                      })
-                    }
-                  >
-                    <StickyNote size={15} /> Add Note
-                  </button>
-                </div>
-                <div
-                  className={"flow-workspace" + (current ? " with-panel" : "")}
-                >
-                  <FlowGraph
-                    flow={def}
-                    edit
-                    selected={selected}
-                    onSelect={select}
-                    onInsert={(l, index) => setInsertAt({ list: l, index })}
-                    runtimeLabel={runtimeLabel}
-                    onGroups={(groups) =>
-                      update((d) => (d.value.groups = groups))
-                    }
-                    onNotes={(notes) => update((d) => (d.value.notes = notes))}
-                    subflows={subflows}
-                    onExpand={(s) => void expand(s)}
-                    onOpenFlow={(name) => {
-                      const f = list.find((x) => x.name === name);
-                      if (f) void open(f.id);
-                    }}
-                  />
-                  {current && runtime && (
-                    <StepEditor
-                      step={current}
-                      runtimes={runtime.runtimes}
-                      dialects={runtime.dialects}
-                      servers={servers}
-                      secrets={secrets}
-                      actions={actions}
-                      pluginSteps={pluginSteps}
-                      flows={flowNames}
-                      declarations={runtime.declarations}
-                      earlier={earlier}
-                      onChange={replaceStep}
-                      onRename={(to) => rename(current.id, to)}
-                      onClose={() => setSelected([])}
-                    />
-                  )}
-                </div>
-              </>
+            {tab === "graph" && editing.kind === "graph" && (
+              <GraphEditor
+                key={editing.id ?? "new"}
+                graph={editing.graph}
+                onGraph={setGraph}
+                specList={nodeSpecs}
+                actions={actions}
+                flows={flowNames}
+                runs={canvasRuns}
+                onSave={() => save()}
+              />
             )}
+            {tab === "graph" && editing.kind !== "graph" && (
+              <div className="bn-bar" role="toolbar" aria-label="Flow views">
+                <div className="seg" role="tablist" aria-label="View">
+                  {(
+                    [
+                      ["builder", "Builder"],
+                      ["outline", "Outline"],
+                      ["json", "JSON"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={outlineView === id}
+                      className={outlineView === id ? "active" : ""}
+                      onClick={() => setOutlineView(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {tab === "graph" &&
+              editing.kind !== "graph" &&
+              outlineView === "builder" && (
+                <ConvertPreview
+                  flowId={editing.id}
+                  version={editing.version}
+                  dirty={dirty}
+                  definition={editing.def}
+                  specs={nodeSpecs}
+                  onConverted={(f) => {
+                    show(f as Flow);
+                    setNotice(
+                      `Converted to a Builder Flow as version ${f.version}. Versions → Restore undoes it.`,
+                    );
+                    void load();
+                  }}
+                />
+              )}
+            {tab === "graph" &&
+              editing.kind !== "graph" &&
+              outlineView === "json" && (
+                <OpenFlowJson definition={editing.def} />
+              )}
+            {tab === "graph" &&
+              editing.kind !== "graph" &&
+              outlineView === "outline" &&
+              def && (
+                <>
+                  <div
+                    className="flow-toolbar"
+                    role="toolbar"
+                    aria-label="Selected steps"
+                  >
+                    <span className="muted small">
+                      {selected.length
+                        ? `${selected.length} selected`
+                        : "Select a step; Ctrl- or Shift-click selects several."}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!selected.length}
+                      onClick={() => move(-1)}
+                      aria-label="Move up"
+                    >
+                      <ArrowUp size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selected.length}
+                      onClick={() => move(1)}
+                      aria-label="Move down"
+                    >
+                      <ArrowDown size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selected.length}
+                      onClick={duplicate}
+                    >
+                      <Copy size={15} /> Duplicate
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selected.length}
+                      onClick={group}
+                    >
+                      <Layers size={15} /> Group
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={!selected.length}
+                      onClick={remove}
+                    >
+                      <Trash2 size={15} /> Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        update((d) => {
+                          const notes = d.value.notes ?? [];
+                          notes.push({
+                            id: nextId(
+                              notes.map((n) => n.id),
+                              "note",
+                            ),
+                            text: "**Note**\n\nWhat this part of the Flow does.",
+                            x: 16,
+                            y: 16 + 24 * notes.length,
+                          });
+                          d.value.notes = notes;
+                        })
+                      }
+                    >
+                      <StickyNote size={15} /> Add Note
+                    </button>
+                  </div>
+                  <div
+                    className={
+                      "flow-workspace" + (current ? " with-panel" : "")
+                    }
+                  >
+                    <FlowGraph
+                      flow={def}
+                      edit
+                      selected={selected}
+                      onSelect={select}
+                      onInsert={(l, index) => setInsertAt({ list: l, index })}
+                      runtimeLabel={runtimeLabel}
+                      onGroups={(groups) =>
+                        update((d) => (d.value.groups = groups))
+                      }
+                      onNotes={(notes) =>
+                        update((d) => (d.value.notes = notes))
+                      }
+                      subflows={subflows}
+                      onExpand={(s) => void expand(s)}
+                      onOpenFlow={(name) => {
+                        const f = list.find((x) => x.name === name);
+                        if (f) void open(f.id);
+                      }}
+                    />
+                    {current && runtime && (
+                      <StepEditor
+                        step={current}
+                        runtimes={runtime.runtimes}
+                        dialects={runtime.dialects}
+                        servers={servers}
+                        secrets={secrets}
+                        actions={actions}
+                        pluginSteps={pluginSteps}
+                        flows={flowNames}
+                        declarations={runtime.declarations}
+                        earlier={earlier}
+                        onChange={replaceStep}
+                        onRename={(to) => rename(current.id, to)}
+                        onClose={() => setSelected([])}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
             {tab === "inputs" && (
               <>
                 <p className="muted small">
-                  The Flow's inputs: steps read them as{" "}
-                  <code>flow_input.name</code>, and runs, tests, Schedules and
-                  callers fill them in.
+                  {editing.kind === "graph" ? (
+                    <>
+                      The Flow's inputs: the Start node outputs them as one
+                      item, which the next node reads as{" "}
+                      <code>{"{{ $json.name }}"}</code>.
+                    </>
+                  ) : (
+                    <>
+                      The Flow's inputs: steps read them as{" "}
+                      <code>flow_input.name</code>.
+                    </>
+                  )}{" "}
+                  Runs, tests, Schedules and callers fill them in.
                 </p>
                 <SchemaEditor
-                  schema={editing.def.schema ?? null}
+                  schema={schemaOf(editing)}
                   inferred={{ supported: false, main: false }}
                   context="flow"
-                  onChange={(schema) => update((d) => (d.schema = schema))}
+                  onChange={(schema) =>
+                    editing.kind === "graph"
+                      ? setGraph({ ...editing.graph, schema })
+                      : update((d) => (d.schema = schema))
+                  }
                 />
               </>
             )}
-            {tab === "settings" && def && (
+            {tab === "settings" && editing.kind === "graph" && (
+              <div className="form-grid">
+                <Field
+                  label="Runs at once"
+                  hint="How many runs of the saved Flow may be active together; 1 runs them one after another. Empty is 10."
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={editing.graph.settings.concurrency ?? ""}
+                    onChange={(e) =>
+                      setGraph({
+                        ...editing.graph,
+                        settings: {
+                          ...editing.graph.settings,
+                          concurrency: e.target.value
+                            ? Number(e.target.value)
+                            : undefined,
+                        },
+                      })
+                    }
+                  />
+                </Field>
+                <Field
+                  label="Nodes at once"
+                  hint="How many nodes of one run may run together. Empty is 4."
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    value={editing.graph.settings.parallelism ?? ""}
+                    onChange={(e) =>
+                      setGraph({
+                        ...editing.graph,
+                        settings: {
+                          ...editing.graph.settings,
+                          parallelism: e.target.value
+                            ? Number(e.target.value)
+                            : undefined,
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+            )}
+            {tab === "versions" && editing.id && (
+              <FlowVersions
+                flowId={editing.id}
+                version={editing.version}
+                dirty={dirty}
+                onRestored={(f) => {
+                  show(f as Flow);
+                  setNotice(`Restored as version ${f.version}.`);
+                  void load();
+                }}
+                onError={setError}
+              />
+            )}
+            {tab === "settings" && editing.kind !== "graph" && def && (
               <div className="form-grid">
                 <Field
                   label="Return early after"
@@ -1085,6 +1409,23 @@ export default function Flows({
                         onDone={() => void showRun(run.jobId)}
                       />
                     ))}
+                    {run.kind === "graph" && run.graph && (
+                      <div className="bn-run-view">
+                        <Builder
+                          graph={normalizeGraph(run.graph)}
+                          specs={Object.fromEntries(
+                            nodeSpecs.map((s) => [s.type, s]),
+                          )}
+                          specList={nodeSpecs}
+                          onChange={() => {}}
+                          selection={noSelection}
+                          onSelection={() => {}}
+                          runs={runNodes}
+                          readOnly
+                        />
+                        <GraphRunTable nodes={run.nodes ?? []} onJob={setJob} />
+                      </div>
+                    )}
                     {run.definition && (
                       <div
                         className={
@@ -1178,7 +1519,7 @@ export default function Flows({
                 )}
               </section>
             )}
-            <div className="form-actions">
+            <div className="form-actions wrap">
               {notice && <span className="success">{notice}</span>}
               {editing.id && (
                 <button
@@ -1189,10 +1530,26 @@ export default function Flows({
                   <Trash2 size={16} /> Delete
                 </button>
               )}
-              <button type="button" onClick={() => setDialog("import")}>
-                <Upload size={16} /> Import
-              </button>
-              {editing.id && (
+              {editing.kind !== "graph" && (
+                <button type="button" onClick={() => setDialog("import")}>
+                  <Upload size={16} /> Import
+                </button>
+              )}
+              {editing.id && editing.kind === "graph" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // The server names the file; a link starts the download.
+                    const a = document.createElement("a");
+                    a.href = `/api/flows/${editing.id}/graph`;
+                    a.download = "";
+                    a.click();
+                  }}
+                >
+                  <Download size={16} /> Export JSON
+                </button>
+              )}
+              {editing.id && editing.kind !== "graph" && (
                 <>
                   {(["yaml", "json"] as const).map((format) => (
                     <button
@@ -1250,7 +1607,7 @@ export default function Flows({
         >
           <form onSubmit={start}>
             <SchemaForm
-              schema={(editing.def.schema as InputSchema) ?? null}
+              schema={schemaOf(editing)}
               value={values}
               onChange={setValues}
             />

@@ -851,7 +851,7 @@ export default function App() {
     repository: "Git repositories",
     checkout: "Checkouts",
     build: "Image builds",
-    builder: "Builders",
+    builder: "Build runners",
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
@@ -1289,7 +1289,7 @@ export default function App() {
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Checkouts", FolderGit2] as [Page, typeof Server],
           ["Image builds", Hammer] as [Page, typeof Server],
-          ["Builders", Factory] as [Page, typeof Server],
+          ["Build runners", Factory] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
@@ -2060,7 +2060,9 @@ export default function App() {
             {page === "Image builds" && admin && (
               <Builds environments={docker} />
             )}
-            {page === "Builders" && admin && <Builders environments={docker} />}
+            {page === "Build runners" && admin && (
+              <Builders environments={docker} />
+            )}
             {page === "Shared configuration" && admin && (
               <>
                 <SectionTitle

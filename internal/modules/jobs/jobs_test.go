@@ -182,7 +182,7 @@ func TestRecoveryRetainsOutputAndDoesNotRetry(t *testing.T) {
 	m.Handle("test", func(context.Context, json.RawMessage, io.Writer) error { calls.Add(1); return nil })
 	old := enqueue(t, m, u, "old")
 	owner := platform.ID()
-	if _, _, _, err := m.claim(context.Background(), owner, 2, []string{""}); err != nil {
+	if _, _, _, err := m.claim(context.Background(), owner, 2, []string{""}, DefaultFlowSlots); err != nil {
 		t.Fatal(err)
 	}
 	_, err := m.DB.Exec(context.Background(), `UPDATE jobs SET output=$1 WHERE id=$2`, m.Vault.Seal("saved before crash"), old.ID)
@@ -318,7 +318,7 @@ func TestTimeoutAndShutdown(t *testing.T) {
 	m.Handle("test", func(ctx context.Context, _ json.RawMessage, _ io.Writer) error { <-ctx.Done(); return ctx.Err() })
 	j := enqueue(t, m, u, "timeout")
 	owner := platform.ID()
-	id, payload, kind, err := m.claim(context.Background(), owner, 1, []string{""})
+	id, payload, kind, err := m.claim(context.Background(), owner, 1, []string{""}, DefaultFlowSlots)
 	if err != nil {
 		t.Fatal(err)
 	}
