@@ -581,7 +581,8 @@ export default function Flows({
       // Nothing unsaved here: the room takes the new version.
       room.load(savedState);
       setRoomSaved(null);
-      setNotice(`${by} saved version ${f.version}.`);
+      if (by !== room.me()?.name)
+        setNotice(`${by} saved version ${f.version}.`);
     } else setRoomSaved({ version: f.version, by, state: savedState });
   }
   const def = editing?.def;
