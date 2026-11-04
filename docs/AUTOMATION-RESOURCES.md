@@ -2,7 +2,7 @@
 
 A **connection resource** is a named, typed connection of an [automation workspace](WORKSPACES.md): a database, a bucket, an API or any system your Actions, Flows and apps talk to. Scripts name the resource instead of carrying its address and credentials, so a credential lives in one place and changes in one place.
 
-Open **Automation → Connections**: its **Resources** tab lists the workspace's resources, and **Types** their types.
+Open **Automation → Connections**: its **Resources** tab lists the workspace's resources, **Credentials** the [Credentials](CREDENTIALS.md) Flow nodes use (resources of the credential types), and **Types** their types.
 
 ## Resource types
 
@@ -24,6 +24,7 @@ Built-in types:
 | `smtp` | host, port, user, password, from, tls |
 | `redis` | host, port, user, password, database, tls |
 | `mongodb` | connectionString, database |
+| `api_key`, `header_auth`, `basic_auth`, `bearer_token`, `oauth2` | [Credentials](CREDENTIALS.md#credential-types), each with allowedHosts; listed under the Credentials tab |
 
 Workspace developers and admins add their own types under **Connections → Types**, with a schema editor beside a preview of the form it produces. A type that resources still use cannot be deleted.
 
@@ -180,6 +181,7 @@ Values shorter than four characters are not hidden. Encoded or transformed value
 | `GET /api/connection-resources/value?name=` | Resolves a resource for a running Action (run token only). |
 | `GET/POST /api/workspaces/{id}/encryption-key` | The workspace key's status, and rotating or importing it. |
 | `GET/POST /api/secret-backends`, `PUT/DELETE /api/secret-backends/{id}`, `POST /api/secret-backends/{id}/test` | External secret backends, for administrators acting as themselves. |
+| `GET /api/credentials`, `GET /api/credentials/{id}`, `POST /api/credentials/{id}/oauth/start`, `POST /api/credentials/{id}/oauth/disconnect` | [Credentials](CREDENTIALS.md#api) and their OAuth2 sign-in. |
 
 Resources also appear in the workspace catalog as kind `resource`.
 
@@ -187,7 +189,7 @@ Resources also appear in the workspace catalog as kind `resource`.
 
 - Writing secrets into an external backend, Vault's JWT authentication and Azure workload identity federation.
 - Cloud identities for app tables, which still connect with a Shared configuration secret; managed identities and workload identity federation.
-- OAuth resource types that refresh their own tokens.
+- OAuth1 and mTLS client certificate credentials ([Credentials](CREDENTIALS.md#not-included-yet)).
 - Importing types from Windmill Hub.
 
 ## Verification

@@ -258,6 +258,8 @@ export type CostStack = { basis: string; budgets: ({ budget: { alertAt: number; 
 export type CostSummary = { budgets: { exceeded: number; total: number; warning: number; }; canManage: boolean; changes: ({ account: boolean; change: number | null; forecast: { amount: string; currency: string; }; key: string; label: string; lastMonth: { amount: string; currency: string; }; server: string; serverId: string; source: string; spend: { amount: string; currency: string; }; stackId: string; trend: string[] | null; })[] | null; currency: string; current: boolean; forecast: { amount: string; currency: string; }; lastMonth: { amount: string; currency: string; }; missing: string[] | null; month: string; rates: string; restricted: boolean; sources: ({ error: string; id: string; invalid: number; kind: string; label: string; lastOk: string | null; lastRun: string | null; lines: number; provider: string; state: string; })[] | null; spend: { amount: string; currency: string; }; topServers: ({ account: boolean; change: number | null; forecast: { amount: string; currency: string; }; key: string; label: string; lastMonth: { amount: string; currency: string; }; server: string; serverId: string; source: string; spend: { amount: string; currency: string; }; stackId: string; trend: string[] | null; })[] | null; topStacks: ({ account: boolean; change: number | null; forecast: { amount: string; currency: string; }; key: string; label: string; lastMonth: { amount: string; currency: string; }; server: string; serverId: string; source: string; spend: { amount: string; currency: string; }; stackId: string; trend: string[] | null; })[] | null; unattached: { amount: string; currency: string; }; };
 export type CostTrendMonth = { forecast: { amount: string; currency: string; }; month: string; parts: Record<string, { amount: string; currency: string; }> | null; spend: { amount: string; currency: string; }; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
+export type Credential = { access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; };
+export type CredentialList = { credentials: ({ access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; })[] | null; redirectUrl: string; };
 export type Credentials = { password: string; username: string; };
 export type Dashboard = { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
 export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
@@ -651,6 +653,7 @@ export type NewKey = { id: string; key: string; };
 export type NewServiceKey = { expiresAt: string; id: string; key: string; oldExpiresAt: string | null; };
 export type NoteInput = { body: string; pinned?: boolean; };
 export type NotificationRules = { high?: ({ contactMethodId?: string; delayMinutes?: number; })[] | null; low?: ({ contactMethodId?: string; delayMinutes?: number; })[] | null; };
+export type OAuthStart = { url: string; };
 export type OK = { ok: boolean; };
 export type ObserveAgentLogs = { allowPaths?: string[] | null; default?: boolean; environmentId?: string; metricsIntervalSeconds?: number; mode?: string; name?: string; redact?: boolean; sources?: ({ kind?: string; labels?: string[] | null; mode?: string; multilineStart?: string; paths?: string[] | null; units?: string[] | null; })[] | null; version?: number; };
 export type ObserveAnnotation = { createdBy: string; dashboardId: string; environmentId: string; id: number; panelId: string; tags: string[] | null; text: string; time: number; timeEnd: number | null; };
@@ -861,7 +864,7 @@ export type ResourcePage = { items: ({ context: string; description: string; id:
 export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; })[] | null; summary: Record<string, number> | null; };
 export type ResourceSync = { appliedAt: string; appliedCommit: string; appliedDigest: string; id: string; name: string; path: string; planCommit: string; planDigest: string; plannedAt: string; prune: boolean; repositoryId: string; summary: Record<string, number> | null; version: number; };
 export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; repositoryId: string; version?: number; };
-export type ResourceType = { builtin: boolean; description: string; id: string; name: string; schema: Record<string, unknown> | null; testable: boolean; title: string; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
+export type ResourceType = { builtin: boolean; credential: boolean; description: string; id: string; name: string; schema: Record<string, unknown> | null; testable: boolean; title: string; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
 export type ResourceTypeInput = { description?: string; name: string; schema: Record<string, unknown> | null; title?: string; version?: number; workspaceId?: string; };
 export type ResponderInput = { page?: boolean; role?: string; userId: string; };
 export type ReviewClosed = { next: string; suspended: string[]; };
@@ -5594,6 +5597,30 @@ export interface Operations {
    * `DELETE /api/connection-resources/{id}` · requires any role.
    */
   deleteConnectionResource(id: string): Promise<OK>;
+  /**
+   * List credentials.
+   * The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.
+   * `GET /api/credentials` · requires any role.
+   */
+  listCredentials(query?: Query): Promise<CredentialList>;
+  /**
+   * Read a credential.
+   * Members who may read it. Secret values and tokens are never returned.
+   * `GET /api/credentials/{id}` · requires any role.
+   */
+  readCredential(id: string, query?: Query): Promise<Credential>;
+  /**
+   * Start an OAuth2 sign-in.
+   * Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.
+   * `POST /api/credentials/{id}/oauth/start` · requires any role.
+   */
+  startOAuth2SignIn(id: string): Promise<OAuthStart>;
+  /**
+   * Disconnect an OAuth2 credential.
+   * Members who may edit it. Forgets the stored tokens; the credential stays.
+   * `POST /api/credentials/{id}/oauth/disconnect` · requires any role.
+   */
+  disconnectOAuth2Credential(id: string): Promise<OK>;
   /**
    * List pipelines.
    * Pipelines of a workspace (workspaceId) the caller may read.
@@ -10356,6 +10383,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
   disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
+  disconnectOAuth2Credential: ["POST","/api/credentials/{id}/oauth/disconnect",["id"],false],
   disconnectOrReconnectTeleportConnection: ["POST","/api/teleport/connections/{id}/{action}",["id","action"],false],
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
@@ -10501,6 +10529,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCoreSReplicas: ["GET","/api/instance/replicas",[],false],
   listCorrelations: ["GET","/api/observe/correlations",[],false],
   listCostBudgets: ["GET","/api/costs/budgets",[],false],
+  listCredentials: ["GET","/api/credentials",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
@@ -10863,6 +10892,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCostSourceNow: ["POST","/api/costs/sources/{id}/refresh",["id"],false],
   readCostTrend: ["GET","/api/costs/trend",[],false],
   readCostsByDimension: ["GET","/api/costs/breakdown",[],false],
+  readCredential: ["GET","/api/credentials/{id}",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
   readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
@@ -11305,6 +11335,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
+  startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],

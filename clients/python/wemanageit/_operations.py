@@ -6905,6 +6905,42 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def list_credentials(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List credentials.
+
+        The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.
+
+        ``GET /api/credentials`` · requires any role.
+        """
+        return self.call("GET", "/api/credentials", query, None)
+
+    def read_credential(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a credential.
+
+        Members who may read it. Secret values and tokens are never returned.
+
+        ``GET /api/credentials/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/credentials/{id}", {"id": id}), query, None)
+
+    def start_o_auth_2_sign_in(self, id: str) -> Any:
+        """Start an OAuth2 sign-in.
+
+        Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.
+
+        ``POST /api/credentials/{id}/oauth/start`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/credentials/{id}/oauth/start", {"id": id}), None, None)
+
+    def disconnect_o_auth_2_credential(self, id: str) -> Any:
+        """Disconnect an OAuth2 credential.
+
+        Members who may edit it. Forgets the stored tokens; the credential stays.
+
+        ``POST /api/credentials/{id}/oauth/disconnect`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/credentials/{id}/oauth/disconnect", {"id": id}), None, None)
+
     def list_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List pipelines.
 
