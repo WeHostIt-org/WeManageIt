@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/platform"
 )
 
@@ -65,6 +66,9 @@ type graphStore struct {
 	passes map[string]int
 	// resumeURL resumes the run's webhook waits (waits.go).
 	resumeURL string
+	// response is a Respond to Webhook node's response, in runs held in
+	// memory (triggers.go).
+	response *routes.Response
 }
 
 // graphRun runs one graph: the Flow's, or a sub-Flow's inside it.
@@ -149,6 +153,13 @@ func startTrigger(g *Graph, named string) *Node {
 	}
 	for i := range g.Nodes {
 		if g.Nodes[i].Type == "trigger.manual" {
+			return &g.Nodes[i]
+		}
+	}
+	// A Flow started only by requests is run from its first such trigger,
+	// as in test runs with pinned data.
+	for i := range g.Nodes {
+		if t := g.Nodes[i].Type; t == "trigger.webhook" || t == "trigger.form" {
 			return &g.Nodes[i]
 		}
 	}

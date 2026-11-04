@@ -149,6 +149,11 @@ func (m *Module) replaceDefinition(w http.ResponseWriter, r *http.Request, f, sa
 		platform.Error(w, 409, "This flow changed since you opened it. Reload it.")
 		return false
 	}
+	synced := Flow{ID: f.ID, WorkspaceID: f.WorkspaceID, Name: f.Name, Kind: saved.Kind, Graph: saved.Graph}
+	if err = m.syncRoutes(r.Context(), tx, synced, platform.CurrentUser(r).ID); err != nil {
+		badDefinition(w, err)
+		return false
+	}
 	if err = keepVersion(r.Context(), tx, f.ID, note); err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not save the flow")
 		return false

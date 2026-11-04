@@ -21,8 +21,8 @@ const maxBody = 1 << 20
 // match finds the route for a method and path (below /r): run routes by
 // their segments, the one with the most fixed segments first, then static
 // routes by the longest prefix.
-func (m *Module) match(ctx context.Context, method, path string) (Route, map[string]string, string, bool) {
-	rows, err := m.DB.Query(ctx, `SELECT `+routeColumns+` FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.enabled AND (r.method=$1 OR r.method='ANY' OR (r.kind='static' AND $1='HEAD'))`, method)
+func (m *Module) match(ctx context.Context, surface, method, path string) (Route, map[string]string, string, bool) {
+	rows, err := m.DB.Query(ctx, `SELECT `+routeColumns+` FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.enabled AND r.surface=$2 AND (r.method=$1 OR r.method='ANY' OR (r.kind='static' AND $1='HEAD'))`, method, surface)
 	if err != nil {
 		return Route{}, nil, "", false
 	}
@@ -89,7 +89,10 @@ func (m *Module) match(ctx context.Context, method, path string) (Route, map[str
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	sandbox(w.Header(), rawPolicy)
-	route, params, rest, ok := m.match(r.Context(), r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
+	if strings.HasPrefix(r.URL.EscapedPath(), "/r/test/") && m.testEvent(w, r) {
+		return
+	}
+	route, params, rest, ok := m.match(r.Context(), "r", r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
 	if !ok {
 		platform.Error(w, 404, "No route answers "+r.Method+" "+r.URL.Path)
 		return
@@ -113,6 +116,11 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		m.run(w, r, route, params, body)
 	}
+	m.gate(w, r, route, body, handle)
+}
+
+// gate authenticates a request as its route asks, then handles it.
+func (m *Module) gate(w http.ResponseWriter, r *http.Request, route Route, body []byte, handle http.HandlerFunc) {
 	switch route.Auth {
 	case "token":
 		if !m.allowed(r.Context(), r, route.WorkspaceID, "route:"+route.ID) {
@@ -267,6 +275,10 @@ func (m *Module) wait(ctx context.Context, ref string, timeout time.Duration) (s
 
 // run runs a route's Action or Flow for a request.
 func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params map[string]string, body []byte) {
+	if route.NodeID != "" {
+		m.runTrigger(w, r, route, params, body)
+		return
+	}
 	kind, id := "action", route.ActionID
 	if route.FlowID != "" {
 		kind, id = "flow", route.FlowID

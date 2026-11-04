@@ -49,6 +49,9 @@ type Module struct {
 	// Credentials adds workspace Credentials to graph nodes' requests
 	// (Credentials v2); nil makes nodes that need one fail.
 	Credentials credentials.Service
+	// Routes serves graph Flows' Webhook and Form nodes; nil makes them
+	// unavailable.
+	Routes RouteSync
 
 	// testSettings and testClient stand in for the saved Flow settings and
 	// the egress client in tests.
@@ -114,7 +117,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

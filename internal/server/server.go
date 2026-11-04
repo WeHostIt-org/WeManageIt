@@ -1435,6 +1435,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(run.Steps)
 	}
 	routeModule.Protect = a.Protect
+	// Graph Flows' Webhook and Form nodes are served on routes they own.
+	routeModule.Flows = flowModule
+	flowModule.Routes = routeModule
 	routeModule.Register(private, public)
 	triggerModule, err := triggers.New(migrationCtx, db, vault)
 	if err != nil {
