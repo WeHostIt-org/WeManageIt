@@ -48,7 +48,7 @@ type Module struct {
 	// makes nodes that need one fail.
 	Credentials Credentials
 	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
-	WMI *WMI
+	WMI    *WMI
 	events eventIndex
 }
 
