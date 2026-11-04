@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { api, type ResourcePage } from "../../lib/api";
+import { isReference, ReferenceButton } from "../connections/SecretReference";
 
 // InputSchema is the subset of JSON Schema an Action's inputs use.
 export type InputSchema = {
@@ -118,7 +119,28 @@ function Picker({
       .then(setList)
       .catch(() => setList([]));
   }, [kind]);
-  return (
+  // A secret input may also be an OpenBao reference, read when it runs.
+  if (kind === "secret" && isReference(value))
+    return (
+      <span className="sr-field">
+        <code aria-label={label}>{value}</code>
+        <ReferenceButton
+          label="Change"
+          value={value}
+          workspaceId={pickerWorkspaceId()}
+          onPick={onChange}
+        />
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={"Clear " + label}
+          onClick={() => onChange("")}
+        >
+          <X size={16} />
+        </button>
+      </span>
+    );
+  const select = (
     <select
       aria-label={label}
       value={typeof value === "string" ? value : ""}
@@ -137,6 +159,18 @@ function Picker({
         </option>
       ))}
     </select>
+  );
+  return kind === "secret" ? (
+    <span className="sr-field">
+      {select}
+      <ReferenceButton
+        label="OpenBao Secret"
+        workspaceId={pickerWorkspaceId()}
+        onPick={onChange}
+      />
+    </span>
+  ) : (
+    select
   );
 }
 

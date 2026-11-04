@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import {
   Badge,
   Empty,
@@ -9,8 +10,33 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import FilterBar from "../../components/FilterBar";
+import RowMenu from "../../components/RowMenu";
+import {
+  Ago,
+  MetricStrip,
+  Panel,
+  Status,
+  Tabs,
+} from "../../components/workspace";
 import { GuestUpdates } from "./GuestUpdates";
 import { GuestBackups } from "./GuestBackups";
+import { GuestPage, OperationsTable, useGuestOperations } from "./GuestPage";
+import {
+  busyLabels,
+  filterGuests,
+  gib,
+  guestActions,
+  guestName,
+  guestState,
+  kindLabel,
+  noFilters,
+  percent,
+  storageTone,
+  type GuestFilters,
+  type Inventory,
+  type Overview,
+} from "./model";
 
 type Integration = {
   id: string;
@@ -24,63 +50,39 @@ type Integration = {
   nodes: number;
   guests: number;
 };
-type Volume = { key: string; storage: string; volume: string; size: string };
-type Inventory = {
-  discoveredAt: string;
-  nodes: {
-    name: string;
-    status: string;
-    cpu: number;
-    maxCpu: number;
-    mem: number;
-    maxMem: number;
-    uptime: number;
-  }[];
-  guests: {
-    vmid: number;
-    name: string;
-    type: string;
-    node: string;
-    status: string;
-    template: boolean;
-    cpu: number;
-    maxCpu: number;
-    mem: number;
-    maxMem: number;
-    disk: number;
-    maxDisk: number;
-    uptime: number;
-    tags: string[];
-    volumes: Volume[];
-    configOk: boolean;
-  }[];
-  storage: {
-    name: string;
-    node: string;
-    type: string;
-    content: string;
-    status: string;
-    shared: boolean;
-    used: number;
-    total: number;
-    guests: number[];
-  }[];
+
+const featureNames: Record<string, string> = {
+  power: "power",
+  migrate: "migrate",
+  snapshot: "snapshots",
+  rollback: "rollback",
+  backup: "backups",
+  console: "console",
 };
 
-const gib = (n: number) =>
-  (n / 1024 ** 3).toFixed(n < 10 * 1024 ** 3 ? 1 : 0) + " GiB";
-const percent = (part: number, whole: number) =>
-  whole ? Math.round((part / whole) * 100) + "%" : "—";
+const uptime = (s: number) => {
+  if (!s) return "—";
+  const d = Math.floor(s / 86400);
+  return d ? `${d} d` : `${Math.floor(s / 3600)} h`;
+};
 
-// Proxmox discovers Proxmox VE clusters' nodes, virtual machines, LXC
-// containers and storage through read-only API tokens.
-export default function Proxmox() {
+// Proxmox operates Proxmox VE clusters: their health, Guests, nodes and
+// storage, polled in the background, with backups and Guest updates.
+export default function Proxmox({
+  onOpenServer,
+}: {
+  onOpenServer?: (id: string) => void;
+}) {
   const [items, setItems] = useState<Integration[] | null>(null),
     [selected, setSelected] = useState(""),
     [inventory, setInventory] = useState<Inventory | null>(null),
+    [overview, setOverview] = useState<Overview | null>(null),
     [editing, setEditing] = useState<Integration | null | undefined>(undefined),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [tab, setTab] = useState("overview"),
+    [guest, setGuest] = useState<number | null>(null),
+    [filters, setFilters] = useState<GuestFilters>(noFilters);
   async function load() {
     try {
       const list = await api<Integration[]>("/proxmox");
@@ -90,17 +92,32 @@ export default function Proxmox() {
       setError(message(e));
     }
   }
+  async function loadCluster() {
+    if (!selected) return;
+    const [inv, o] = await Promise.all([
+      api<Inventory>(`/proxmox/${selected}/inventory`).catch(() => null),
+      api<Overview>(`/proxmox/${selected}/status`).catch(() => null),
+    ]);
+    setInventory(inv);
+    setOverview(o);
+  }
   useEffect(() => {
     void load();
   }, []);
   useEffect(() => {
     setInventory(null);
-    if (!selected) return;
-    void api<Inventory>(`/proxmox/${selected}/inventory`)
-      .then(setInventory)
-      .catch(() => {});
+    setOverview(null);
+    setGuest(null);
+    setFilters(noFilters);
+    void loadCluster();
   }, [selected]);
-  async function discover() {
+  // The background poll publishes every 30 seconds; operations and edits
+  // publish as they happen.
+  useLive(["api:/proxmox"], async () => {
+    await load();
+    await loadCluster();
+  });
+  async function refresh() {
     setBusy(true);
     try {
       setInventory(
@@ -112,15 +129,74 @@ export default function Proxmox() {
     } finally {
       setBusy(false);
       void load();
+      void loadCluster();
     }
   }
+  const ops = useGuestOperations(selected, () => void loadCluster());
   const current = items?.find((i) => i.id === selected);
+  const status = overview?.status;
+  const servers = overview?.servers ?? {};
+  const caps = status?.capabilities;
+  const nodeCount = inventory?.nodes.length ?? 0;
+  const crumbs = current
+    ? [
+        { label: "Infrastructure" },
+        { label: "Proxmox", onClick: () => setGuest(null) },
+        { label: current.name, onClick: () => setGuest(null) },
+      ]
+    : [];
+
+  if (current && guest !== null)
+    return (
+      <GuestPage
+        cluster={selected}
+        vmid={guest}
+        overview={overview}
+        nodes={nodeCount}
+        crumbs={crumbs}
+        onBack={() => setGuest(null)}
+        onOpenServer={onOpenServer}
+      />
+    );
+
+  const guests = inventory?.guests ?? [];
+  const listed = filterGuests(guests, filters, servers);
+  const running = guests.filter((g) => !g.template && g.status === "running");
+  const linked = guests.filter((g) => servers[g.vmid]).length;
+  const full = (inventory?.storage ?? []).filter(
+    (s) => s.total && s.used / s.total >= 0.85,
+  );
+  const online = status?.nodes.filter((n) => n.online).length ?? 0;
+  const set = (f: Partial<GuestFilters>) => setFilters({ ...filters, ...f });
+  const chips = [
+    filters.node && {
+      key: "node",
+      label: `Node: ${filters.node}`,
+      remove: () => set({ node: "" }),
+    },
+    filters.type && {
+      key: "type",
+      label: `Type: ${kindLabel(filters.type)}`,
+      remove: () => set({ type: "" }),
+    },
+    filters.status && {
+      key: "status",
+      label: `Status: ${filters.status}`,
+      remove: () => set({ status: "" }),
+    },
+    filters.linked && {
+      key: "linked",
+      label: "Linked to a Server",
+      remove: () => set({ linked: false }),
+    },
+  ].filter(Boolean) as { key: string; label: string; remove: () => void }[];
+
   return (
     <>
       <SectionTitle
         eyebrow="VIRTUALIZATION"
         title="Proxmox"
-        description="Proxmox VE clusters' nodes, virtual machines, LXC containers and storage, read with a scoped API token."
+        description="Proxmox VE clusters' nodes, Guests and storage, polled every 30 seconds and operated with a scoped API token."
       />
       <div className="toolbar">
         {items && items.length > 0 && (
@@ -138,9 +214,9 @@ export default function Proxmox() {
         )}
         {current && (
           <>
-            <button disabled={busy} onClick={() => void discover()}>
+            <button disabled={busy} onClick={() => void refresh()}>
               <RefreshCw size={16} />
-              {busy ? "Discovering…" : "Discover"}
+              {busy ? "Refreshing…" : "Refresh"}
             </button>
             <button
               className="icon-button"
@@ -169,133 +245,308 @@ export default function Proxmox() {
           Add Cluster
         </button>
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={error || ops.error} />
       {items?.length === 0 && (
         <Empty title="No Proxmox Clusters Yet">
-          Add a cluster with an API token that has the PVEAuditor role: it
-          reads, and cannot change, anything.
+          Add a cluster with an API token. The PVEAuditor role reads everything;
+          the operator privileges in the documentation let WeManageIt start,
+          stop, migrate and snapshot Guests.
         </Empty>
       )}
       {current?.error && (
         <p className="notice" role="note">
-          The last discovery failed: {current.error}
+          {overview && overview.failures > 1
+            ? `The last ${overview.failures} polls failed: `
+            : "The last poll failed: "}
+          {current.error}
         </p>
       )}
       {current && !inventory && (
         <p className="muted">
-          Not discovered yet. Discover reads the cluster now.
+          Not read yet. WeManageIt polls the cluster within 30 seconds, or
+          Refresh reads it now.
         </p>
       )}
-      {inventory && (
-        <>
-          <p className="muted">
-            Discovered {new Date(inventory.discoveredAt).toLocaleString()}.
-          </p>
-          <section aria-label="Nodes">
-            <h3>Nodes</h3>
-            <div className="table-wrap">
-              <table aria-label="Proxmox nodes">
-                <thead>
-                  <tr>
-                    <th>NODE</th>
-                    <th>STATUS</th>
-                    <th>CPU</th>
-                    <th>MEMORY</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {inventory.nodes.map((n) => (
-                    <tr key={n.name}>
-                      <td>{n.name}</td>
-                      <td>
-                        <Badge tone={n.status === "online" ? "good" : "bad"}>
-                          {n.status}
-                        </Badge>
-                      </td>
-                      <td>
-                        {Math.round(n.cpu * 100)}% of {n.maxCpu}
-                      </td>
-                      <td>
-                        {gib(n.mem)} of {gib(n.maxMem)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <section aria-label="Guests">
-            <h3>Virtual Machines and Containers</h3>
-            <div className="table-wrap">
-              <table aria-label="Proxmox guests">
-                <thead>
-                  <tr>
-                    <th>GUEST</th>
-                    <th>STATUS</th>
-                    <th>USE</th>
-                    <th>STORAGE</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {inventory.guests.map((g) => (
-                    <tr key={g.vmid}>
-                      <td>
-                        <strong>
-                          {g.vmid} {g.name}
-                        </strong>
-                        <small>
-                          {g.type === "qemu"
-                            ? "Virtual machine"
-                            : "LXC container"}{" "}
-                          on {g.node}
-                          {g.tags.length > 0 && " · " + g.tags.join(", ")}
-                        </small>
-                      </td>
-                      <td>
-                        <Badge
-                          tone={
-                            g.template
-                              ? "neutral"
-                              : g.status === "running"
-                                ? "good"
-                                : "warn"
-                          }
-                        >
-                          {g.template ? "template" : g.status}
-                        </Badge>
-                      </td>
-                      <td>
-                        {g.status === "running"
-                          ? `${Math.round(g.cpu * 100)}% of ${g.maxCpu} CPUs · ${gib(g.mem)} of ${gib(g.maxMem)}`
-                          : `${g.maxCpu} CPUs · ${gib(g.maxMem)}`}
-                      </td>
-                      <td>
-                        {g.volumes.map((v) => (
-                          <small key={v.key} className="mono">
-                            {v.key}: {v.storage}
-                            {v.size && " · " + v.size}
-                          </small>
+      {current && inventory && (
+        <Tabs
+          label={`${current.name} sections`}
+          tabs={[
+            { id: "overview", label: "Overview" },
+            { id: "guests", label: "Guests", badge: guests.length },
+            { id: "nodes", label: "Nodes", badge: nodeCount },
+            {
+              id: "storage",
+              label: "Storage",
+              badge: inventory.storage.length,
+            },
+            { id: "backups", label: "Backups" },
+            { id: "updates", label: "Updates" },
+            { id: "operations", label: "Operations" },
+          ]}
+          active={tab}
+          onChange={setTab}
+        >
+          {tab === "overview" && (
+            <>
+              <MetricStrip
+                label={`${current.name} summary`}
+                items={[
+                  {
+                    label: "Cluster",
+                    value: !status
+                      ? "Unknown"
+                      : status.standalone
+                        ? "Single node"
+                        : status.quorate
+                          ? "Quorate"
+                          : "No quorum",
+                    detail: status?.version
+                      ? `Proxmox VE ${status.version}`
+                      : undefined,
+                  },
+                  {
+                    label: "Nodes online",
+                    value: status
+                      ? `${online} / ${status.nodes.length}`
+                      : "Unknown",
+                  },
+                  {
+                    label: "Guests running",
+                    value: String(running.length),
+                    detail: `${linked} linked to Servers`,
+                  },
+                  {
+                    label: "Storage",
+                    value: full.length ? `${full.length} near full` : "Healthy",
+                    detail: `${inventory.storage.length} storages`,
+                  },
+                ]}
+              />
+              <p className="muted">
+                {overview?.polledAt && (
+                  <>
+                    <Ago at={overview.polledAt} prefix="Updated " />.{" "}
+                  </>
+                )}
+                {caps &&
+                  "The token may: " +
+                    (Object.entries(caps)
+                      .filter(([, c]) => c.allowed || c.partial)
+                      .map(
+                        ([k, c]) =>
+                          featureNames[k] + (c.allowed ? "" : " (some Guests)"),
+                      )
+                      .join(", ") || "only read") +
+                    "."}
+              </p>
+              <NodesTable inventory={inventory} overview={overview} />
+              {status && status.ha.resources.length > 0 && (
+                <Panel title="High Availability" flush meta={status.ha.manager}>
+                  <div
+                    className="table-scroll"
+                    tabIndex={0}
+                    aria-label="HA resources"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>RESOURCE</th>
+                          <th>STATE</th>
+                          <th>NODE</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {status.ha.resources.map((h) => (
+                          <tr key={h.sid}>
+                            <td>{h.sid}</td>
+                            <td>
+                              <Status
+                                tone={
+                                  ["error", "fence", "recovery"].includes(
+                                    h.state,
+                                  )
+                                    ? "bad"
+                                    : h.state === "started"
+                                      ? "good"
+                                      : "neutral"
+                                }
+                              >
+                                {h.state}
+                              </Status>
+                            </td>
+                            <td>{h.node || "—"}</td>
+                          </tr>
                         ))}
-                        {!g.configOk && (
-                          <small className="muted">
-                            Not readable with this token
-                          </small>
-                        )}
-                      </td>
+                      </tbody>
+                    </table>
+                  </div>
+                </Panel>
+              )}
+            </>
+          )}
+          {tab === "guests" && (
+            <>
+              <FilterBar
+                search={filters.search}
+                onSearch={(search) => set({ search })}
+                searchLabel="Search Guests"
+                placeholder="ID, name, tag or Server…"
+                chips={chips}
+                shown={listed.length}
+                total={guests.length}
+                noun="Guests"
+                onClear={() => setFilters(noFilters)}
+              >
+                <Field label="Node">
+                  <select
+                    value={filters.node}
+                    onChange={(e) => set({ node: e.target.value })}
+                  >
+                    <option value="">All</option>
+                    {inventory.nodes.map((n) => (
+                      <option key={n.name}>{n.name}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Type">
+                  <select
+                    value={filters.type}
+                    onChange={(e) => set({ type: e.target.value })}
+                  >
+                    <option value="">All</option>
+                    <option value="qemu">Virtual Machine</option>
+                    <option value="lxc">LXC Container</option>
+                  </select>
+                </Field>
+                <Field label="Status">
+                  <select
+                    value={filters.status}
+                    onChange={(e) => set({ status: e.target.value })}
+                  >
+                    <option value="">All</option>
+                    <option value="running">Running</option>
+                    <option value="stopped">Stopped</option>
+                    <option value="template">Template</option>
+                  </select>
+                </Field>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={filters.linked}
+                    onChange={(e) => set({ linked: e.target.checked })}
+                  />
+                  Linked to a Server
+                </label>
+              </FilterBar>
+              <div className="table-wrap">
+                <table aria-label="Proxmox Guests">
+                  <thead>
+                    <tr>
+                      <th>GUEST</th>
+                      <th>STATUS</th>
+                      <th>NODE</th>
+                      <th>USE</th>
+                      <th>SERVER</th>
+                      <th aria-label="Actions" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <GuestUpdates cluster={selected} guests={inventory.guests} />
-          <GuestBackups
-            cluster={selected}
-            guests={inventory.guests}
-            storage={inventory.storage}
-          />
-          <section aria-label="Storage">
-            <h3>Storage</h3>
+                  </thead>
+                  <tbody>
+                    {listed.map((g) => {
+                      const busyWith = overview?.busy[String(g.vmid)];
+                      const state = guestState(g);
+                      const server = servers[g.vmid];
+                      return (
+                        <tr key={g.vmid}>
+                          <td>
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() => setGuest(g.vmid)}
+                            >
+                              <strong>
+                                {g.vmid} {g.name}
+                              </strong>
+                            </button>
+                            <small>
+                              {kindLabel(g.type)}
+                              {g.tags.length > 0 && " · " + g.tags.join(", ")}
+                            </small>
+                          </td>
+                          <td>
+                            <Badge
+                              tone={
+                                busyWith
+                                  ? "warn"
+                                  : state === "running"
+                                    ? "good"
+                                    : state === "template"
+                                      ? "neutral"
+                                      : "warn"
+                              }
+                            >
+                              {busyWith
+                                ? (busyLabels[busyWith] ?? state)
+                                : state}
+                            </Badge>
+                          </td>
+                          <td>{g.node}</td>
+                          <td>
+                            {g.status === "running"
+                              ? `${Math.round(g.cpu * 100)}% of ${g.maxCpu} CPUs · ${gib(g.mem)} of ${gib(g.maxMem)}`
+                              : `${g.maxCpu} CPUs · ${gib(g.maxMem)}`}
+                          </td>
+                          <td>
+                            {server && onOpenServer ? (
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() => onOpenServer(server.id)}
+                              >
+                                {server.name}
+                              </button>
+                            ) : server ? (
+                              server.name
+                            ) : (
+                              <span className="muted">Not linked</span>
+                            )}
+                          </td>
+                          <td className="row-actions">
+                            <RowMenu
+                              label={`Actions for ${guestName(g)}`}
+                              actions={guestActions(g, {
+                                busy: busyWith,
+                                capabilities: caps,
+                                nodes: nodeCount,
+                              }).map((a) => ({
+                                label: a.label,
+                                danger: a.danger,
+                                disabled: a.disabled,
+                                reason: a.reason,
+                                onSelect: () => ops.run(g, a.action),
+                              }))}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {listed.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="muted">
+                          {guests.length
+                            ? "No Guests match."
+                            : "No Guests yet."}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          {tab === "nodes" && (
+            <NodesTable inventory={inventory} overview={overview} />
+          )}
+          {tab === "storage" && (
             <div className="table-wrap">
               <table aria-label="Proxmox storage">
                 <thead>
@@ -317,8 +568,10 @@ export default function Proxmox() {
                         </small>
                       </td>
                       <td>
-                        {gib(s.used)} of {gib(s.total)} (
-                        {percent(s.used, s.total)})
+                        <Status tone={storageTone(s.used, s.total)}>
+                          {gib(s.used)} of {gib(s.total)} (
+                          {percent(s.used, s.total)})
+                        </Status>
                       </td>
                       <td>{s.guests.length ? s.guests.join(", ") : "—"}</td>
                     </tr>
@@ -326,9 +579,21 @@ export default function Proxmox() {
                 </tbody>
               </table>
             </div>
-          </section>
-        </>
+          )}
+          {tab === "backups" && (
+            <GuestBackups
+              cluster={selected}
+              guests={inventory.guests}
+              storage={inventory.storage}
+            />
+          )}
+          {tab === "updates" && (
+            <GuestUpdates cluster={selected} guests={inventory.guests} />
+          )}
+          {tab === "operations" && <OperationsTable cluster={selected} />}
+        </Tabs>
       )}
+      {ops.dialogs}
       {editing !== undefined && (
         <Editor
           integration={editing}
@@ -341,6 +606,77 @@ export default function Proxmox() {
         />
       )}
     </>
+  );
+}
+
+// NodesTable is each node's health: the background poll's when it has
+// one, else the inventory's.
+function NodesTable({
+  inventory,
+  overview,
+}: {
+  inventory: Inventory;
+  overview: Overview | null;
+}) {
+  const health = new Map(overview?.status?.nodes.map((n) => [n.name, n]) ?? []);
+  return (
+    <Panel title="Nodes" flush>
+      <div className="table-scroll" tabIndex={0}>
+        <table aria-label="Proxmox nodes">
+          <thead>
+            <tr>
+              <th>NODE</th>
+              <th>STATUS</th>
+              <th>CPU</th>
+              <th>MEMORY</th>
+              <th>ROOT DISK</th>
+              <th>LOAD</th>
+              <th>UPTIME</th>
+              <th>VERSION</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inventory.nodes.map((n) => {
+              const h = health.get(n.name);
+              const cpu = h?.cpu ?? n.cpu,
+                maxCpu = h?.maxCpu || n.maxCpu,
+                mem = h?.mem ?? n.mem,
+                maxMem = h?.maxMem || n.maxMem;
+              return (
+                <tr key={n.name}>
+                  <td>
+                    <strong>{n.name}</strong>
+                    {h?.ip && <small className="mono">{h.ip}</small>}
+                  </td>
+                  <td>
+                    <Status tone={n.status === "online" ? "good" : "bad"}>
+                      {n.status}
+                    </Status>
+                  </td>
+                  <td>
+                    {Math.round(cpu * 100)}% of {maxCpu}
+                  </td>
+                  <td>
+                    {gib(mem)} of {gib(maxMem)}
+                  </td>
+                  <td>
+                    {h?.rootTotal
+                      ? `${gib(h.rootUsed)} of ${gib(h.rootTotal)}`
+                      : "—"}
+                  </td>
+                  <td>{h?.online ? h.load.toFixed(2) : "—"}</td>
+                  <td>{uptime(h?.uptime ?? n.uptime)}</td>
+                  <td>
+                    {h?.version || "—"}
+                    {h?.kernel && <small>{h.kernel}</small>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 

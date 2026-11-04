@@ -50,6 +50,9 @@ export type PanelProps = {
   onOpenTrace?: (traceId: string) => void;
   // Node graph and traces: a node or span was chosen.
   onSelect?: (kind: string, id: string) => void;
+  // Logs and traces: a line's labels or a span's resource, to offer the
+  // Server, Stack or container they name.
+  onRelated?: (labels: Record<string, string>) => void;
 };
 
 export type PanelTypeInfo = {

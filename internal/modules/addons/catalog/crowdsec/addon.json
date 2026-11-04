@@ -14,6 +14,7 @@
     "disk": "Under 1 GB",
     "note": "Install it on the server that runs the Traefik in front of WeManageIt."
   },
+  "limits": {"memory": "512m", "cpus": "1", "pids": 512},
   "integration": {
     "state": "available",
     "summary": "Works with Core today, in front of it: Core needs no change. Add the bouncer as a ForwardAuth middleware on the Traefik router that serves WeManageIt. Core's own sign-in rate limits stay on.",

@@ -357,6 +357,19 @@ func (s *Store) Select(ctx context.Context, mint, maxt int64, ms []*promql.Match
 // SelectWith reads with an explicit retention and step: steps of 5 minutes
 // or more over ranges longer than two days read rollups.
 func (s *Store) SelectWith(ctx context.Context, mint, maxt int64, ms []*promql.Matcher, ret Retention, step time.Duration) ([]model.Series, error) {
+	return s.SelectAggWith(ctx, mint, maxt, ms, ret, step, "")
+}
+
+// SelectAggWith is SelectWith reading a bucket aggregate from rollups
+// (promql.AggMin, AggMax, AggSum or AggCount; "" for the last value). The
+// newest part, still raw, keeps its values, except for AggCount, where
+// each raw sample counts 1 (stale markers not at all).
+func (s *Store) SelectAggWith(ctx context.Context, mint, maxt int64, ms []*promql.Matcher, ret Retention, step time.Duration, agg string) ([]model.Series, error) {
+	switch agg {
+	case "", promql.AggMin, promql.AggMax, promql.AggSum, promql.AggCount:
+	default:
+		return nil, fmt.Errorf("unknown rollup aggregate %q", agg)
+	}
 	// Series seen since the range start (a day of slack for sparse ones).
 	since := time.UnixMilli(mint).Add(-24 * time.Hour)
 	found, err := s.FindSeries(ctx, ms, since)
@@ -384,7 +397,7 @@ func (s *Store) SelectWith(ctx context.Context, mint, maxt int64, ms []*promql.M
 		useRollup = "5m"
 	}
 	if useRollup != "" {
-		if err := s.readRollups(ctx, ids, byID, useRollup, mint, maxt); err != nil {
+		if err := s.readRollups(ctx, ids, byID, useRollup, agg, mint, maxt); err != nil {
 			return nil, err
 		}
 		// The newest part, not yet rolled up, comes from raw data.
@@ -420,6 +433,22 @@ func (s *Store) SelectWith(ctx context.Context, mint, maxt int64, ms []*promql.M
 			continue
 		}
 		sortDedupe(&sr)
+		if agg == promql.AggCount {
+			// Rollup samples (before mint) are counts already; raw ones count once.
+			kept := sr.Samples[:0]
+			for _, p := range sr.Samples {
+				if p.T >= mint {
+					if model.IsStale(p.V) {
+						continue
+					}
+					p.V = 1
+				}
+				kept = append(kept, p)
+			}
+			if sr.Samples = kept; len(kept) == 0 {
+				continue
+			}
+		}
 		res = append(res, sr)
 	}
 	return res, nil
@@ -482,13 +511,17 @@ func (s *Store) readChunks(ctx context.Context, ids []int64, byID map[int64]*mod
 	return rows.Err()
 }
 
-func (s *Store) readRollups(ctx context.Context, ids []int64, byID map[int64]*model.Series, res string, mint, maxt int64) error {
+// readRollups reads one aggregate of a resolution's rollups ("" is last).
+func (s *Store) readRollups(ctx context.Context, ids []int64, byID map[int64]*model.Series, res, agg string, mint, maxt int64) error {
 	span := int64(86400000)
 	if res == "1h" {
 		span = 31 * 86400000
 	}
-	rows, err := s.DB.Query(ctx, `SELECT series_id, data FROM obs_rollups WHERE series_id = ANY($1) AND res=$2 AND agg='last' AND start_ms <= $4 AND start_ms >= $3::bigint - $5::bigint`,
-		ids, res, mint, maxt, span)
+	if agg == "" {
+		agg = "last"
+	}
+	rows, err := s.DB.Query(ctx, `SELECT series_id, data FROM obs_rollups WHERE series_id = ANY($1) AND res=$2 AND agg=$6 AND start_ms <= $4 AND start_ms >= $3::bigint - $5::bigint`,
+		ids, res, mint, maxt, span, agg)
 	if err != nil {
 		return err
 	}

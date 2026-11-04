@@ -32,6 +32,9 @@ spec:
       containers:
         - name: postgres
           image: postgres:18-alpine
+          # A database restore replaces every table in one transaction, which
+          # needs a bigger lock table than the default (docs/BACKUPS.md).
+          args: ["postgres", "-c", "max_locks_per_transaction=256"]
           env:
             - name: POSTGRES_USER
               value: wmi

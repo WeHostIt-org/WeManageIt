@@ -8,6 +8,7 @@ import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import { JobDialog } from "../jobs/JobDialog";
 import { useLive } from "../../lib/live";
 import { diffLines } from "./gitdiff";
+import GitDrift from "./GitDrift";
 
 export type CommitInfo = {
   sha: string;
@@ -436,6 +437,7 @@ export default function GitInfo({ stack }: { stack: Stack }) {
         </Modal>
       )}
       <ErrorBox error={error} />
+      <GitDrift stack={stack} />
       <div className="workspace-columns">
         <Panel
           title="Deployed"

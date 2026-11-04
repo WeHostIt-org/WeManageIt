@@ -48,6 +48,7 @@ var panelTypes = []panelType{
 	{"obs.histogram", "Histogram", "The distribution of series values in buckets", 6, 8},
 	{"obs.logs", "Logs", "Log lines with level, time and labels", 12, 10},
 	{"obs.traces", "Traces", "A trace waterfall with span details", 12, 10},
+	{"obs.flamegraph", "Flame graph", "A profile as a flame graph and top table", 12, 10},
 	{"obs.nodegraph", "Node graph", "Nodes and edges with their rates and errors", 6, 10},
 	{"obs.geomap", "Geomap", "Markers and heat on an offline world map", 6, 10},
 	{"obs.statetimeline", "State timeline", "State bands over time for each series", 6, 6},

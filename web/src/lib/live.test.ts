@@ -164,3 +164,20 @@ test("the last unsubscribe and a long-hidden tab close the stream", () => {
   assert.ok(!h.last().closed);
   h.f.subscribe(["api:/c"], () => {})();
 });
+
+test("reopening after every view left does not refetch the new views", () => {
+  const h = harness();
+  let first = 0,
+    second = 0;
+  const off = h.f.subscribe(["api:/a"], () => first++);
+  h.last().emit("open");
+  off();
+  assert.ok(h.last().closed);
+  h.f.subscribe(["api:/a"], () => second++);
+  h.last().emit("open");
+  assert.equal(first, 0);
+  assert.equal(second, 0);
+  // A reconnect while it is still followed does refetch.
+  h.last().emit("open");
+  assert.equal(second, 1);
+});

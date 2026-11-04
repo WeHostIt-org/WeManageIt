@@ -1,14 +1,26 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { ShieldCheck, Users, SlidersHorizontal, KeyRound } from "lucide-react";
-import ReadingPreferences from "../../components/ReadingPreferences";
+// Settings: a bar of categories across the top (lib/settings-catalog.ts),
+// each with its own link, #settings/<category>, and its cards below. The
+// filter finds a setting in any category; leaving a category with unsaved
+// changes asks first; cards follow changes other administrators make.
 import {
-  api,
-  message,
-  type Settings as General,
-  type User,
-  type Role,
-} from "../../lib/api";
-import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import ReadingPreferences from "../../components/ReadingPreferences";
+import { type Settings as General, type User } from "../../lib/api";
+import { SectionTitle } from "../../components/ui";
+import { setLeaveGuard, leave } from "../../lib/leave-guard";
+import { recordVisit } from "../../lib/recent";
+import {
+  parseSettingsHash,
+  resolveSettingsRoute,
+  settingsHash,
+  visibleCategories,
+  type SettingsMatch,
+} from "../../lib/settings-catalog";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
@@ -16,91 +28,186 @@ import { OpenTelemetry } from "./OpenTelemetry";
 import { Metrics } from "./Metrics";
 import { InstanceWorkspaces } from "./InstanceWorkspaces";
 import { InstanceConfig } from "./InstanceConfig";
-import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { AgentTrust } from "./AgentTrust";
+import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { AuditForwarding, AuditRetention } from "./Audit";
+import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
-import { pageHash } from "../../lib/workspaces";
+import {
+  AccessBoundaries,
+  ContainerAccess,
+  People,
+  SignIn,
+  Workspace,
+  YourPassword,
+} from "./Cards";
+import {
+  DirtyCards,
+  DiscardPrompt,
+  Elsewhere,
+  SettingsBar,
+  cardTitle,
+  elsewhereHash,
+} from "./shell";
+
+// Cards that take the grid's full width: tables and long forms.
+const wide = new Set([
+  "reading",
+  "people",
+  "https",
+  "agent-trust",
+  "agent-certificates",
+  "teleport",
+  "audit-forwarding",
+  "workspaces",
+  "versions",
+  "replicas",
+  "search",
+  "mail",
+  "telemetry",
+]);
+
+type Prompt = { names: string[]; proceed: () => void; stay: () => void };
+
 export default function Settings({
   settings,
   onSaved,
   user,
+  link,
+  onNavigate,
+  onOpenPage,
 }: {
   settings: General;
   onSaved: (s: General) => void;
   user: User;
+  /** The location hash Settings shows, #settings/<category>?card=…. */
+  link: string;
+  /** onNavigate moves to another Settings link once Settings has asked
+   * about unsaved changes; replace corrects the address in place. */
+  onNavigate: (hash: string, replace?: boolean) => void;
+  /** onOpenPage opens another page by its link. */
+  onOpenPage: (hash: string) => void;
 }) {
-  const [form, setForm] = useState(settings),
-    [users, setUsers] = useState<User[]>([]),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false),
-    [resetting, setResetting] = useState<User | null>(null);
   const admin = user.role === "admin";
-  async function loadUsers() {
-    try {
-      setUsers(await api<User[]>("/users"));
-    } catch (e) {
-      setError(message(e));
-    }
-  }
+  const viewer = { admin };
+  const categories = visibleCategories(viewer);
+  const asked = parseSettingsHash(link);
+  const route = resolveSettingsRoute(asked, viewer);
+  const category = categories.find((c) => c.slug === route.category)!;
+  const [denied, setDenied] = useState(false),
+    [dirty, setDirty] = useState<Record<string, boolean>>({}),
+    [prompt, setPrompt] = useState<Prompt | null>(null);
+  const names = Object.keys(dirty)
+    .filter((k) => dirty[k])
+    .map(cardTitle);
+  const namesNow = useRef(names);
+  namesNow.current = names;
+  const report = useCallback(
+    (card: string, d: boolean) =>
+      setDirty((m) => (!!m[card] === d ? m : { ...m, [card]: d })),
+    [],
+  );
+
+  // #settings alone, an unknown category or one this person cannot see
+  // opens their default category, correcting the address in place.
   useEffect(() => {
-    if (admin) void loadUsers();
-  }, [admin]);
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      onSaved(await api<General>("/settings", "PUT", form));
-      setNotice("Workspace settings saved.");
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
+    if (asked.category === route.category && asked.card === route.card) return;
+    setDenied(route.denied);
+    onNavigate(settingsHash(route.category, route.card), true);
+  }, [link]);
+
+  // Leaving with unsaved changes asks first, here and from the rest of the
+  // app (lib/leave-guard). Discarding forgets them before going, so the
+  // navigation it runs is not asked about again.
+  useEffect(
+    () =>
+      setLeaveGuard({
+        dirty: () => namesNow.current,
+        ask: (names, proceed, stay) => setPrompt({ names, proceed, stay }),
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!names.length) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [names.length > 0]);
+
+  // Each category is a visit of its own, for Recent.
+  useEffect(() => {
+    recordVisit(user.id, {
+      hash: "settings/" + category.slug,
+      title: category.title,
+      kind: "Settings",
+    });
+  }, [user.id, category.slug]);
+
+  // A card in the link is brought into view, focused and marked briefly;
+  // a category alone starts at the top.
+  const shown = useRef("");
+  useEffect(() => {
+    const key = route.category + "/" + (route.card ?? "");
+    if (shown.current === key) return;
+    const first = shown.current === "";
+    shown.current = key;
+    if (!route.card) {
+      if (!first) window.scrollTo(0, 0);
+      return;
     }
-  }
-  async function createUser(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const target = e.currentTarget,
-      f = new FormData(target);
-    setBusy(true);
-    setError("");
-    try {
-      await api("/users", "POST", {
-        username: f.get("username"),
-        password: f.get("password"),
-        role: f.get("role"),
+    const el = document.getElementById("settings-card-" + route.card);
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    el.focus({ preventScroll: true });
+    el.classList.add("settings-flash");
+    const t = setTimeout(() => el.classList.remove("settings-flash"), 1600);
+    return () => clearTimeout(t);
+  }, [route.category, route.card]);
+
+  function go(slug: string, card?: string) {
+    const hash = settingsHash(slug, card);
+    if (slug === route.category) onNavigate(hash);
+    else
+      leave(() => {
+        setDenied(false);
+        onNavigate(hash);
       });
-      target.reset();
-      await loadUsers();
-      setNotice("User created.");
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
   }
-  async function password(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setBusy(true);
-    setError("");
-    try {
-      await api("/me/password", "POST", {
-        current: f.get("current"),
-        password: f.get("new"),
-      });
-      window.dispatchEvent(new Event("session-expired"));
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
+  function match(m: SettingsMatch) {
+    if (m.kind === "card") go(m.category, m.card);
+    else onOpenPage(elsewhereHash(m));
   }
+
+  const general = { settings, onSaved };
+  const cards: Record<string, ReactNode> = {
+    workspace: <Workspace {...general} />,
+    workspaces: <InstanceWorkspaces />,
+    config: <InstanceConfig />,
+    reading: <ReadingPreferences />,
+    password: <YourPassword />,
+    "sign-in": <SignIn onOpen={onOpenPage} />,
+    people: <People user={user} />,
+    containers: <ContainerAccess {...general} />,
+    boundaries: <AccessBoundaries admin={admin} />,
+    https: <HTTPS />,
+    "agent-trust": <AgentTrust />,
+    "agent-certificates": <AgentCertificates />,
+    teleport: <TeleportSettings />,
+    encryption: <Encryption />,
+    "audit-retention": <AuditRetention />,
+    "audit-forwarding": <AuditForwarding />,
+    mail: <MailServer />,
+    opentelemetry: <OpenTelemetry />,
+    metrics: <Metrics />,
+    telemetry: <Telemetry />,
+    search: <SearchSettings />,
+    versions: <Versions />,
+    replicas: <Replicas />,
+  };
+
   return (
     <>
       <SectionTitle
@@ -108,281 +215,63 @@ export default function Settings({
         title="Settings"
         description="Your workspace, your people, and the boundaries that keep it all in order."
       />
-      <ErrorBox error={error} />
-      {notice && (
-        <div className="success" role="status">
-          {notice}
-        </div>
-      )}
-      <ReadingPreferences />
-      <div className="settings-grid">
-        {admin && (
-          <section className="panel">
-            <h3>
-              <SlidersHorizontal size={20} />
-              Workspace
-            </h3>
-            <form onSubmit={save}>
-              <Field label="Workspace name">
-                <input
-                  value={form.instanceName}
-                  onChange={(e) =>
-                    setForm({ ...form, instanceName: e.target.value })
-                  }
-                  required
-                  maxLength={80}
-                />
-              </Field>
-              <Field label="Refresh interval (seconds)">
-                <input
-                  type="number"
-                  min={5}
-                  max={300}
-                  value={form.refreshSeconds}
-                  onChange={(e) =>
-                    setForm({ ...form, refreshSeconds: Number(e.target.value) })
-                  }
-                />
-              </Field>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={form.allowContainerRemoval}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      allowContainerRemoval: e.target.checked,
-                    })
-                  }
-                />
-                Allow administrators to remove containers
-              </label>
-              <p className="muted small">
-                Removal still requires confirmation. Running containers must be
-                stopped first.
-              </p>
-              <Field
-                label="Who can read logs"
-                hint="Container and Compose service logs can contain sensitive output."
-              >
-                <select
-                  value={form.logsRole ?? "operator"}
-                  onChange={(e) =>
-                    setForm({ ...form, logsRole: e.target.value as Role })
-                  }
-                >
-                  <option value="viewer">Everyone (viewers and above)</option>
-                  <option value="operator">Operators and administrators</option>
-                  <option value="admin">Administrators only</option>
-                </select>
-              </Field>
-              <Field
-                label="Who can inspect containers"
-                hint="Inspection shows the full container configuration with environment values masked."
-              >
-                <select
-                  value={form.inspectRole ?? "admin"}
-                  onChange={(e) =>
-                    setForm({ ...form, inspectRole: e.target.value as Role })
-                  }
-                >
-                  <option value="viewer">Everyone (viewers and above)</option>
-                  <option value="operator">Operators and administrators</option>
-                  <option value="admin">Administrators only</option>
-                </select>
-              </Field>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={form.maskEnvironment ?? false}
-                  onChange={(e) =>
-                    setForm({ ...form, maskEnvironment: e.target.checked })
-                  }
-                />
-                Never reveal environment values in inspections
-              </label>
-              <p className="muted small">
-                Otherwise administrators can reveal them; each reveal is
-                recorded in Activity.
-              </p>
-              <button className="primary" disabled={busy}>
-                Save Settings
-              </button>
-            </form>
-          </section>
-        )}
-        <section className="panel">
-          <h3>
-            <ShieldCheck size={20} />
-            Access Boundaries
-          </h3>
-          <div className="role-info">
-            <strong>Administrator</strong>
-            <p>
-              Manage every Server, Stack, build, Procedure, user and setting,
-              and open terminals.
-            </p>
-            <strong>Operator</strong>
-            <p>
-              What viewers can, and start, stop, restart, pause or kill
-              containers, check images for updates, resolve alerts and post
-              incidents.
-            </p>
-            <strong>Viewer</strong>
-            <p>
-              Read Server health, container inventory, alerts and status pages.
-              Logs and inspections follow the roles set in Settings.
-            </p>
+      <SettingsBar
+        categories={categories}
+        active={category.slug}
+        dirty={names.length > 0}
+        viewer={viewer}
+        onCategory={(slug) => go(slug)}
+        onMatch={match}
+      />
+      <div
+        className="settings-category"
+        role="tabpanel"
+        id="settings-panel"
+        aria-labelledby={"settings-tab-" + category.slug}
+      >
+        {denied && (
+          <div className="notice" role="status">
+            That settings page isn&rsquo;t available to you.
           </div>
-          <div className="notice">
-            These are baseline roles. Groups, resource permissions (Read,
-            Execute or Write on Servers, Stacks and other resources, plus Logs,
-            Inspect and Terminal) and role templates refine them per resource.
-            {admin && (
-              <>
-                {" "}
-                <a
-                  className="text-button"
-                  href={pageHash("Identity & access") + "?tab=access"}
-                >
-                  Open Groups & Permissions
-                </a>
-              </>
+        )}
+        <p className="settings-intro muted">{category.intro}</p>
+        <DirtyCards.Provider value={report}>
+          {/* Keyed by category, so a category's cards start afresh. */}
+          <div className="settings-grid" key={category.slug}>
+            {category.cards.map((c) => (
+              <div
+                key={c.id}
+                id={"settings-card-" + c.id}
+                className={
+                  "settings-card" + (wide.has(c.id) ? " settings-wide" : "")
+                }
+                tabIndex={-1}
+              >
+                {cards[c.id]}
+              </div>
+            ))}
+            {category.elsewhere.length > 0 && (
+              <div className="settings-card settings-wide">
+                <Elsewhere items={category.elsewhere} onOpen={onOpenPage} />
+              </div>
             )}
           </div>
-        </section>
-        {admin && (
-          <section className="panel">
-            <h3>
-              <Users size={20} />
-              People
-            </h3>
-            <div className="user-list">
-              {users.map((u) => (
-                <div key={u.id}>
-                  <strong>{u.username}</strong>
-                  {(u as { displayName?: string }).displayName && (
-                    <small>{(u as { displayName?: string }).displayName}</small>
-                  )}
-                  <Badge>{u.role}</Badge>
-                  {(u as { mfa?: boolean }).mfa && (
-                    <Badge tone="good">MFA</Badge>
-                  )}
-                  {(u as { mfa?: boolean }).mfa && u.id !== user.id && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setResetting(u)}
-                    >
-                      Reset Second Factors
-                    </button>
-                  )}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const email = new FormData(e.currentTarget).get("email");
-                      void api(`/users/${u.id}/email`, "PUT", { email })
-                        .then(() =>
-                          setNotice("Email of " + u.username + " saved."),
-                        )
-                        .catch((err) => setError(message(err)));
-                    }}
-                  >
-                    <input
-                      name="email"
-                      type="email"
-                      aria-label={"Email of " + u.username}
-                      placeholder="Email for password resets"
-                      defaultValue={(u as { email?: string }).email ?? ""}
-                    />
-                  </form>
-                </div>
-              ))}
-            </div>
-            <form onSubmit={createUser}>
-              <Field label="New username">
-                <input
-                  name="username"
-                  required
-                  minLength={3}
-                  maxLength={64}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field label="Initial password">
-                <input
-                  name="password"
-                  type="password"
-                  required
-                  minLength={12}
-                  maxLength={72}
-                  autoComplete="new-password"
-                />
-              </Field>
-              <Field label="Role">
-                <select name="role" defaultValue="viewer">
-                  <option value="viewer">Viewer</option>
-                  <option value="operator">Operator</option>
-                  <option value="admin">Administrator</option>
-                </select>
-              </Field>
-              <button className="primary" disabled={busy}>
-                Add User
-              </button>
-            </form>
-          </section>
-        )}
-        {admin && <Encryption />}
-        {admin && <HTTPS />}
-        {admin && <AgentTrust />}
-        {admin && <Replicas />}
-        {admin && <MailServer />}
-        {admin && <Versions />}
-        {admin && <OpenTelemetry />}
-        {admin && <Metrics />}
-        {admin && <InstanceWorkspaces />}
-        {admin && <InstanceConfig />}
-        {admin && <Telemetry />}
-        {admin && <SearchSettings />}
-        <section className="panel">
-          <h3>
-            <KeyRound size={20} />
-            Your Password
-          </h3>
-          <p className="muted">
-            Changing your password signs you out on all devices.
-          </p>
-          <form onSubmit={password}>
-            <Field label="Current password">
-              <input
-                type="password"
-                name="current"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
-            <Field label="New password">
-              <input
-                type="password"
-                name="new"
-                minLength={12}
-                maxLength={72}
-                autoComplete="new-password"
-                required
-              />
-            </Field>
-            <button disabled={busy}>Change Password</button>
-          </form>
-        </section>
+        </DirtyCards.Provider>
       </div>
-      {resetting && (
-        <ResetMFA
-          user={resetting}
-          onClose={() => setResetting(null)}
-          onDone={(m) => {
-            setResetting(null);
-            setNotice(m);
-            void loadUsers();
+      {prompt && (
+        <DiscardPrompt
+          names={prompt.names}
+          onStay={() => {
+            const stay = prompt.stay;
+            setPrompt(null);
+            stay();
+          }}
+          onDiscard={() => {
+            const proceed = prompt.proceed;
+            namesNow.current = [];
+            setDirty({});
+            setPrompt(null);
+            proceed();
           }}
         />
       )}

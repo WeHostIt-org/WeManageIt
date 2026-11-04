@@ -94,25 +94,80 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Services []string `json:"services"`
 		Version  int      `json:"version"`
+		// Pull pulls every image again before a deploy, as Pull and
+		// Redeploy does; Local deploys from the images on the Server
+		// (Recreate after Pull Images). Compose otherwise pulls only
+		// missing images, so a moved tag such as latest keeps its old image.
+		Pull  bool `json:"pull"`
+		Local bool `json:"local"`
 	}
 	if r.ContentLength != 0 && !platform.Decode(w, r, &input) {
+		return
+	}
+	if (input.Pull || input.Local) && action != "deploy" {
+		platform.Error(w, 400, "pull and local apply only to deploy")
+		return
+	}
+	if input.Pull && input.Local {
+		platform.Error(w, 400, "Choose pull or local, not both")
 		return
 	}
 	// Validation changes nothing; every other operation is a manual change.
 	if action != "validate" && m.stackLocked(w, r, r.PathValue("id")) {
 		return
 	}
-	prepared, err := m.prepare(r.Context(), r.PathValue("id"), action, input.Services, input.Version)
+	var prepared jobs.Prepared
+	var err error
+	switch {
+	case action == "pull":
+		// Pull Images pulls every image again, not only missing ones.
+		prepared, err = m.prepareWith(r.Context(), r.PathValue("id"), action, input.Services, input.Version, true)
+	case input.Local:
+		prepared, err = m.prepareStack(r.Context(), r.PathValue("id"), action, input.Services, input.Version, false, func(o *ExecutionOptions) error {
+			o.Local = true
+			return nil
+		})
+	default:
+		prepared, err = m.prepareWith(r.Context(), r.PathValue("id"), action, input.Services, input.Version, input.Pull)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
 	// Lock by endpoint/project so recreating a saved stack cannot bypass the lock.
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
+	if err == nil && (action == "pull" || input.Pull || input.Local) {
+		what := map[string]any{"job": j.ID, "services": input.Services, "pull": input.Pull || action == "pull", "local": input.Local}
+		audit := map[string]string{"pull": "stack.pull", "deploy": "stack.redeploy"}[action]
+		_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, audit, r.PathValue("id"), "success", what))
+	}
 	if err == nil {
 		j = m.withoutHiddenServer(r, r.PathValue("id"), j)
 	}
 	jobs.Accepted(w, j, err)
+}
+
+// deploy runs a deploy, then brings image updates up to date with what the
+// Server now runs, so a service recreated on a pulled image no longer shows
+// an update.
+func (m *Module) deploy(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	m.freshen(ctx, raw, out)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	err := m.execute(ctx, raw, out)
+	if err != nil || m.RefreshUpdates == nil {
+		return err
+	}
+	var in struct{ Environment environments.Environment }
+	if json.Unmarshal(raw, &in) == nil && in.Environment.ID != "" {
+		refresh, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if err := m.RefreshUpdates(refresh, in.Environment.ID, false); err != nil {
+			fmt.Fprintf(out, "Could not refresh image updates: %v\n", err)
+		}
+	}
+	return nil
 }
 
 // withoutHiddenServer removes the server from an accepted stack execution

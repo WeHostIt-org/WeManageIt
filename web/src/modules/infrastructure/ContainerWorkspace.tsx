@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Eye, SquareTerminal } from "lucide-react";
+import { Compass, Eye, SquareTerminal } from "lucide-react";
 import {
   allows,
   api,
   message,
+  type ContainerManager,
   type Environment,
   type Settings,
   type Stack,
@@ -26,9 +27,12 @@ import {
 import LineChart from "../../components/LineChart";
 import ContainerActions from "../containers/ContainerActions";
 import LogViewer from "../containers/LogViewer";
+import { useLive } from "../../lib/live";
 import { ContainerStatistics } from "../containers/Statistics";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { ContainerPanels } from "../marketplace/Contributions";
+import { exploreFor } from "../observe/inventory";
+import ObserveTab from "./ObserveTab";
 
 export type ContainerSummary = {
   id: string;
@@ -115,7 +119,10 @@ export default function ContainerWorkspace({
       text: string;
       revealed: boolean;
     } | null>(null),
-    [replaced, setReplaced] = useState(false);
+    [replaced, setReplaced] = useState(false),
+    // gone is set once the container no longer exists, as after a removal.
+    [gone, setGone] = useState(false),
+    [managedBy, setManagedBy] = useState<ContainerManager | undefined>();
   const opened = useRef(Date.now()),
     instance = useRef("");
   const admin = user.role === "admin",
@@ -128,12 +135,19 @@ export default function ContainerWorkspace({
   const [cid, setCid] = useState("");
   const base = `${list}/${cid}`;
   const load = () =>
-    api<{ Id: string; Names: string[] }[]>(list)
+    api<{ Id: string; Names: string[]; ManagedBy?: ContainerManager }[]>(list)
       .then((all) => {
         const found = all.find((c) =>
           c.Names.some((n) => n.replace(/^\//, "") === name),
         );
-        if (!found) throw new Error("No such container");
+        if (!found) {
+          setGone(true);
+          setSummary(null);
+          setCid("");
+          throw new Error("No such container");
+        }
+        setGone(false);
+        setManagedBy(found.ManagedBy);
         if (instance.current && instance.current !== found.Id) {
           setReplaced(true);
           setSamples([]);
@@ -167,12 +181,15 @@ export default function ContainerWorkspace({
     setSummary(null);
     setSamples([]);
     setReplaced(false);
+    setGone(false);
     instance.current = "";
     opened.current = Date.now();
     void load();
     const timer = setInterval(load, refreshSeconds * 1000);
     return () => clearInterval(timer);
   }, [environment.id, name, refreshSeconds]);
+  // API changes to this Server's containers, such as a removal, reload it.
+  useLive(["api:" + list], load, { poll: refreshSeconds * 1000 });
   async function view(reveal = false) {
     setInspect({ text: "Loading…", revealed: reveal });
     try {
@@ -205,6 +222,7 @@ export default function ContainerWorkspace({
     { id: "statistics", label: "Statistics" },
     { id: "networking", label: "Networking" },
     { id: "storage", label: "Storage" },
+    { id: "observe", label: "Observe" },
   ];
   const active = tabs.some((t) => t.id === tab) ? tab : "overview";
   return (
@@ -225,6 +243,8 @@ export default function ContainerWorkspace({
                 </>
               )}
             </>
+          ) : gone ? (
+            <Status tone="neutral">Removed</Status>
           ) : error ? (
             <Status tone="unknown">State unknown</Status>
           ) : (
@@ -239,6 +259,7 @@ export default function ContainerWorkspace({
                 name,
                 state: summary.state,
                 project: summary.project,
+                managedBy,
               }}
               environment={environment.id}
               environments={environments}
@@ -247,6 +268,12 @@ export default function ContainerWorkspace({
               variant="header"
               onTerminal={onTerminal}
               onChanged={load}
+              onRemoved={() => {
+                setGone(true);
+                setSummary(null);
+                setCid("");
+                setError("");
+              }}
               onLogs={() => onTab("logs")}
             />
           )
@@ -259,12 +286,31 @@ export default function ContainerWorkspace({
           earlier samples were cleared.
         </p>
       )}
-      {error && (
-        <p className="inline-error" role="alert">
-          {error.includes("No such container")
-            ? `${name} no longer exists on ${environment.name}. It may have been removed or replaced by a redeploy.`
-            : `Could not read this container: ${error}`}
-        </p>
+      {gone ? (
+        <div className="notice" role="status">
+          <p>
+            {name} was removed from {environment.name}, or no longer exists
+            there.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              onOpen({
+                kind: "server",
+                environment: environment.id,
+                tab: "containers",
+              })
+            }
+          >
+            Back to {environment.name} Containers
+          </button>
+        </div>
+      ) : (
+        error && (
+          <p className="inline-error" role="alert">
+            Could not read this container: {error}
+          </p>
+        )
       )}
       {summary && (
         <MetricStrip
@@ -475,7 +521,22 @@ export default function ContainerWorkspace({
           </>
         )}
         {active === "logs" && canLogs && cid && (
-          <Panel title="Logs" meta={`${name} on ${environment.name}`}>
+          <Panel
+            title="Logs"
+            meta={`${name} on ${environment.name}`}
+            action={
+              <a
+                className="button ox-explore-link"
+                href={exploreFor(
+                  { environment: environment.id, container: name },
+                  "logs",
+                )}
+              >
+                <Compass size={15} aria-hidden="true" />
+                Open in Explore
+              </a>
+            }
+          >
             <LogViewer title={`${name} Logs`} path={base + "/logs"} />
           </Panel>
         )}
@@ -636,6 +697,19 @@ export default function ContainerWorkspace({
               </table>
             </div>
           </Panel>
+        )}
+        {active === "observe" && (
+          <ObserveTab
+            object={{ environment: environment.id, container: name }}
+            deploys={{
+              environment: environment.id,
+              container: name,
+              ...(summary?.project ? { stack: summary.project } : {}),
+            }}
+            name={name}
+            kind="Container"
+            refreshSeconds={refreshSeconds}
+          />
         )}
       </Tabs>
     </div>

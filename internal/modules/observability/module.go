@@ -30,6 +30,20 @@ type Event struct {
 	Key, Type, Level, Message string
 	EnvironmentID             string
 	Details                   map[string]string
+	// Attachments go with Notify: Alerters that carry files (email) attach
+	// them in place of the detail that links to each.
+	Attachments []Attachment
+	// Route names the Alerters that deliver the event (a report's
+	// recipients) instead of every matching one.
+	Route []string
+}
+
+// Attachment is a file sent with a notification (mirrors alerts.Attachment).
+type Attachment struct {
+	Name, ContentType string
+	Data              []byte
+	// Detail is the key of the detail that links to the same content.
+	Detail string
 }
 
 // Module is the observability backend.
@@ -49,6 +63,12 @@ type Module struct {
 	// AgentHTTP sends an HTTP request through an agent's server (data
 	// sources reached via an agent, agent-side scrapes).
 	AgentHTTP func(ctx context.Context, environmentID string, req *http.Request) (*http.Response, error)
+	// Containers lists a server's containers as its engine reports them
+	// (containers module), for scrape discovery from container labels.
+	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// ServerHost is the host name Core reaches a server's published ports
+	// on ("" when it has none, such as agent servers).
+	ServerHost func(ctx context.Context, environmentID string) string
 	// PluginSecret opens a plugin connection field for a linked data
 	// source (§7.5); nil until plugin API 6 provides it.
 	PluginSecret func(ctx context.Context, pluginID, connection, kind, field string) (string, error)
@@ -70,6 +90,15 @@ type Module struct {
 	PushAgentConfig func(ctx context.Context, environmentID string) error
 	SelfMetrics     SelfMetricsFunc
 	Instance        string
+	// Collectors lists installed collector add-ons (the Alloy Gateway);
+	// CoreURL is Core's public address and CoreCA its own authority ("" when
+	// its certificate is publicly trusted), both for collector configuration.
+	Collectors func(ctx context.Context) []CollectorState
+	CoreURL    func(ctx context.Context) string
+	CoreCA     func(ctx context.Context) string
+	// Profilers lists installed Alloy Profilers, one per Server.
+	Profilers func(ctx context.Context) []ProfilerState
+	gateways  gatewayCache
 
 	Trigram pgstore.TrigramState
 
@@ -81,6 +110,10 @@ type Module struct {
 	delta    *ingest.DeltaConverter
 	writer   routedWriter
 	logs     *logBuffer
+	live     liveThrottler
+	// migrating is each signal's history copy progress, for the Storage
+	// page while a copy runs on this Core.
+	migrating map[string]string
 }
 
 type cachedSource struct {
@@ -326,8 +359,12 @@ func (m *Module) maintain(ctx context.Context) {
 func (m *Module) expireOther(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_query_history WHERE NOT starred AND at < now() - interval '14 days'`)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_rule_history WHERE at < now() - interval '30 days'`)
-	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_snapshots WHERE expires_at < now()`)
-	_, _ = m.DB.Exec(ctx, `UPDATE obs_silences SET expired_at=now() WHERE expired_at IS NULL AND ends_at < now()`)
+	if ct, err := m.DB.Exec(ctx, `DELETE FROM obs_snapshots WHERE expires_at < now()`); err == nil && ct.RowsAffected() > 0 {
+		m.publishNow("/observe/snapshots")
+	}
+	if ct, err := m.DB.Exec(ctx, `UPDATE obs_silences SET expired_at=now() WHERE expired_at IS NULL AND ends_at < now()`); err == nil && ct.RowsAffected() > 0 {
+		m.publishNow("/observe/silences")
+	}
 }
 
 // Register mounts the API (private mux) and token-authenticated ingest
@@ -337,6 +374,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerDatasources(private)
 	m.registerQuery(private)
 	m.registerIngest(private, public)
+	m.registerCollectors(private, public)
+	m.registerProfiles(private, public)
 	m.registerRules(private)
 	m.registerExtras(private)
 	m.registerCompat(private)
@@ -362,6 +401,16 @@ func (m *Module) Stats() map[string]int64 {
 }
 
 var _ = model.MetricName
+
+// WriteOn stores telemetry Core learned about a Server from elsewhere,
+// such as Teleport's audit log (source "teleport:<connection>"), labelled
+// with that Server (environment, or "" for instance level).
+func (m *Module) WriteOn(ctx context.Context, source, environment string, b ingest.Batch) error {
+	if !m.Current().Enabled {
+		return nil
+	}
+	return m.write(ctx, ingest.Sender{Source: source, Environment: environment}, b)
+}
 
 // WriteFor stores telemetry written on behalf of a source that is not an
 // agent, such as a plugin (source "plugin:<id>"), in a workspace's tenant

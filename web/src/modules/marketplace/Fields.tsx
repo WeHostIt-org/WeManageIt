@@ -15,6 +15,7 @@ import { FileText, Plus, Search, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { bytes } from "../../components/workspace";
 import type { Field } from "./types";
+import { isReference, ReferenceButton } from "../connections/SecretReference";
 
 // FileValue is a chosen file as a handler receives it (API 5).
 export type FileValue = {
@@ -415,7 +416,7 @@ function FieldInput({
               : undefined)
           }
           type={
-            f.type === "secret"
+            f.type === "secret" && !isReference(value)
               ? "password"
               : f.type === "number"
                 ? "number"
@@ -428,6 +429,15 @@ function FieldInput({
           autoComplete={f.type === "secret" ? "new-password" : "off"}
           onChange={(e) => onChange(e.target.value)}
         />
+      )}
+      {f.type === "secret" && (
+        <div className="sr-field">
+          <ReferenceButton value={value} onPick={onChange} />
+          <small className="muted">
+            Or keep it in OpenBao: a bao:// reference is read each time it is
+            used.
+          </small>
+        </div>
       )}
       {loadError ? (
         <small id={hint}>The choices could not be read: {loadError}</small>

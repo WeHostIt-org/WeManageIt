@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/stacks"
@@ -26,6 +27,9 @@ type Module struct {
 	fetch        func(context.Context, Repo, Credential) (string, string, error)
 	deploy       func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
 	head         func(context.Context, Repo, Credential) (string, error)
+	// Probe reads a Git Stack's directory on its Server, read-only, for
+	// config drift (the agent, or Core's own engine); set by Core.
+	Probe func(ctx context.Context, environmentID string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error)
 	// Guard refuses manual changes to repositories managed only from Git.
 	Guard platform.Guard
 }

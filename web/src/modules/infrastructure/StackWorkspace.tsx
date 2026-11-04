@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Settings2 } from "lucide-react";
+import { Compass, ExternalLink, Settings2 } from "lucide-react";
 import {
   api,
   message,
@@ -22,8 +22,14 @@ import {
 } from "../../components/workspace";
 import Stacks from "../stacks/Stacks";
 import GitInfo from "../stacks/GitInfo";
+import { RunbooksPanel } from "../runbooks/Panels";
+import { FrozenChip } from "../changes/Gate";
 import LogViewer from "../containers/LogViewer";
+import SoftwareTab from "../software/SoftwareTab";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
+import { exploreFor } from "../observe/inventory";
+import ObserveTab from "./ObserveTab";
+import { StackCostTab } from "../costs/Cost";
 
 type Service = {
   name: string;
@@ -94,6 +100,7 @@ export default function StackWorkspace({
   onTerminal,
   onPage,
   onFindings,
+  admin = false,
   onBackups,
 }: {
   stack: Stack;
@@ -106,6 +113,7 @@ export default function StackWorkspace({
   onPage: (page: string) => void;
   onFindings: (focus: FindingFocus) => void;
   onBackups: (server: string) => void;
+  admin?: boolean;
 }) {
   const [services, setServices] = useState<Service[] | null>(null),
     [health, setHealth] = useState("unknown"),
@@ -147,7 +155,10 @@ export default function StackWorkspace({
     { id: "overview", label: "Overview" },
     ...(git ? [{ id: "info", label: "Info" }] : []),
     { id: "configuration", label: "Configuration" },
+    { id: "software", label: "Software" },
     { id: "logs", label: "Logs" },
+    { id: "observe", label: "Observe" },
+    { id: "cost", label: "Cost" },
   ];
   return (
     <div className="workspace-page">
@@ -165,6 +176,7 @@ export default function StackWorkspace({
                 : health[0].toUpperCase() + health.slice(1)}
             </Status>{" "}
             · version {stack.version} saved <Ago at={stack.updated} />
+            <FrozenChip stacks={[stack.id]} />
             {(stack.configuration.links ?? []).length > 0 && (
               <span className="stack-header-links">
                 {(stack.configuration.links ?? []).map((l) => (
@@ -493,6 +505,10 @@ export default function StackWorkspace({
                 )}
               </Panel>
             </div>
+            <RunbooksPanel
+              query={"stack=" + stack.id}
+              subject={{ kind: "stack", id: stack.id }}
+            />
             <Panel title="Operational Context">
               <ul className="context-links">
                 <li>
@@ -556,8 +572,32 @@ export default function StackWorkspace({
             />
           </div>
         )}
+        {tab === "software" && (
+          <SoftwareTab
+            kind="stack"
+            id={stack.id}
+            serverId={stack.environmentId}
+            name={stack.name}
+            admin={admin}
+          />
+        )}
         {tab === "logs" && (
-          <Panel title="Logs" meta={`All services of ${stack.name}`}>
+          <Panel
+            title="Logs"
+            meta={`All services of ${stack.name}`}
+            action={
+              <a
+                className="button ox-explore-link"
+                href={exploreFor(
+                  { environment: stack.environmentId, stack: stack.name },
+                  "logs",
+                )}
+              >
+                <Compass size={15} aria-hidden="true" />
+                Open in Explore
+              </a>
+            }
+          >
             <LogViewer
               title={`${stack.name} Logs`}
               path={`/stacks/${stack.id}/logs`}
@@ -565,6 +605,14 @@ export default function StackWorkspace({
             />
           </Panel>
         )}
+        {tab === "observe" && (
+          <ObserveTab
+            object={{ environment: stack.environmentId, stack: stack.name }}
+            name={stack.name}
+            kind="Stack"
+          />
+        )}
+        {tab === "cost" && <StackCostTab id={stack.id} />}
       </Tabs>
     </div>
   );

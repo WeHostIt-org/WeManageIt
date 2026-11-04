@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/templates"
 )
@@ -15,7 +17,7 @@ func TestCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "ntfy", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch"}
+	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "alloy-gateway", "alloy-profiler", "pyroscope", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey", "openbao", "step-ca"}
 	got := []string{}
 	for _, a := range c.Addons {
 		got = append(got, a.ID)
@@ -79,6 +81,51 @@ func TestCatalog(t *testing.T) {
 	}
 }
 
+// Valkey keeps its data in an append-only file, requires its generated
+// password, takes its memory limit from a setting, refuses writes when full
+// rather than evicting rate limit keys, and keeps the password out of the
+// command line.
+func TestValkey(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := find(c, "valkey")
+	if !ok {
+		t.Fatal("Valkey is not in the catalog")
+	}
+	if !slices.Equal(v.Generated, []string{"PASSWORD"}) || v.secrets["PASSWORD"] < 16 {
+		t.Fatalf("generated %v", v.Generated)
+	}
+	if v.Integration.State != "available" || !v.OptIn || len(v.Images) != 1 || !strings.HasPrefix(v.Images[0], "valkey/valkey:"+v.Version+"-alpine@sha256:") {
+		t.Fatalf("valkey %s %v %v", v.Integration.State, v.OptIn, v.Images)
+	}
+	values, err := v.values(map[string]string{"MAX_MEMORY_MB": "512"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range v.Parameters {
+		if values[p.Name] == "" {
+			values[p.Name] = p.Default
+		}
+	}
+	out, err := templates.Render(v.Definition, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"--appendonly yes", "--maxmemory 512mb", "--maxmemory-policy noeviction", `--requirepass \"$$VALKEY_PASSWORD\"`, "VALKEY_PASSWORD: " + values["PASSWORD"], "healthcheck", "127.0.0.1:6379:6379"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rendered definition lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "--requirepass "+values["PASSWORD"]) {
+		t.Error("the password is on the command line")
+	}
+	if c.Version < 2 {
+		t.Errorf("catalog version %d was not raised", c.Version)
+	}
+}
+
 func find(c Catalog, id string) (Addon, bool) {
 	for _, a := range c.Addons {
 		if a.ID == id {
@@ -109,6 +156,74 @@ func TestGeneratedSecrets(t *testing.T) {
 	}
 	if v, err := garage.values(map[string]string{"ADMIN_TOKEN": "my-own-admin-token-123"}); err != nil || v["ADMIN_TOKEN"] != "my-own-admin-token-123" {
 		t.Fatalf("own token %v %v", v, err)
+	}
+}
+
+func TestLimits(t *testing.T) {
+	c, _ := Load()
+	for _, a := range c.Addons {
+		if a.Limits == nil {
+			if a.ID != "ollama" {
+				t.Errorf("%s has no limits", a.ID)
+			}
+			continue
+		}
+		values := map[string]string{"BASE_URL": "https://ntfy.example.com", "DATABASE_URL": "postgres://u:p@db:5432/wmi"}
+		for _, p := range a.Parameters {
+			if values[p.Name] == "" {
+				values[p.Name] = p.Default
+			}
+		}
+		out, err := templates.Render(a.Definition, values)
+		if err != nil {
+			t.Fatalf("%s: %v", a.ID, err)
+		}
+		// Every service gets the limits; CPUs stay a number.
+		services := strings.Count(a.Definition, "pids_limit:")
+		if services == 0 || strings.Count(out, "mem_limit: "+a.Limits.Memory) != services || strings.Count(out, "cpus: "+a.Limits.CPUs+"\n") != services {
+			t.Errorf("%s: limits not applied:\n%s", a.ID, out)
+		}
+	}
+	gw, _ := find(c, "alloy-gateway")
+	for _, bad := range []map[string]string{{"MEMORY_LIMIT": "lots"}, {"CPU_LIMIT": "0"}, {"CPU_LIMIT": "x"}, {"WMI_INGEST_TOKEN": "wmi_ingest_mine"}, {"ALLOY_CONFIG": "logging {}"}} {
+		if _, err := gw.values(bad); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	if v, err := gw.values(map[string]string{"MEMORY_LIMIT": "1g", "CPU_LIMIT": "0.5"}); err != nil || v["MEMORY_LIMIT"] != "1g" {
+		t.Fatalf("limits %v %v", v, err)
+	}
+	// Provided parameters are not shown.
+	for _, p := range (&Module{}).view(gw, nil).Parameters {
+		if slices.Contains(gw.Provided, p.Name) {
+			t.Errorf("%s is shown", p.Name)
+		}
+	}
+	if !slices.ContainsFunc(gw.Template().Parameters, func(p templates.Parameter) bool { return p.Name == "ALLOY_CONFIG" }) {
+		t.Error("the template lost ALLOY_CONFIG")
+	}
+	for _, l := range []Limits{{Memory: "512", CPUs: "1", Pids: 64}, {Memory: "1g", CPUs: "100", Pids: 64}, {Memory: "1g", CPUs: "1", Pids: 1}} {
+		if _, err := l.apply("services:\n  a:\n    image: x\n"); err == nil {
+			t.Errorf("accepted %+v", l)
+		}
+	}
+	own, err := (Limits{Memory: "1g", CPUs: "1", Pids: 64}).apply("services:\n  a:\n    image: x\n    mem_limit: 2g\n")
+	if err != nil || !strings.Contains(own, "mem_limit: 2g") || strings.Contains(own, "MEMORY_LIMIT") {
+		t.Errorf("a service's own limit: %v\n%s", err, own)
+	}
+}
+
+func TestStoredValues(t *testing.T) {
+	v := storedValues(`{"values":{"BIND_ADDRESS":"10.0.0.5","PORT":"8428"},"rendered":"services: {}"}`)
+	if v["BIND_ADDRESS"] != "10.0.0.5" || v["PORT"] != "8428" {
+		t.Fatalf("values %v", v)
+	}
+	urls, _ := address(v, "", Installation{}, "", "PORT")
+	if urls[0] != "http://10.0.0.5:8428" {
+		t.Fatalf("url %v", urls)
+	}
+	if len(storedValues("not json")) != 0 {
+		t.Fatal("garbage")
 	}
 }
 
@@ -160,5 +275,68 @@ func TestStatus(t *testing.T) {
 	}
 	if overall(nil) != "not-installed" || overall([]Installation{{Status: "running"}, {Status: "unhealthy"}}) != "unhealthy" || overall([]Installation{{Status: "running"}, {Status: "installed"}}) != "installed" {
 		t.Error("overall status")
+	}
+}
+
+// Apprise API runs with authentication, keeps its saved configurations in
+// a volume and checks its health with the generated admin password.
+func TestApprise(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, ok := find(c, "apprise")
+	if !ok {
+		t.Fatal("no apprise add-on")
+	}
+	if a.Category != "notifications" || a.Integration.State != "available" || len(a.Integration.UsedBy) != 2 {
+		t.Fatalf("apprise %s %s %v", a.Category, a.Integration.State, a.Integration.UsedBy)
+	}
+	if !slices.Equal(a.Generated, []string{"ADMIN_PASSWORD", "SECRET_KEY"}) {
+		t.Fatalf("generated %v", a.Generated)
+	}
+	values, err := a.values(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range a.Parameters {
+		if values[p.Name] == "" {
+			values[p.Name] = p.Default
+		}
+	}
+	out, err := templates.Render(a.Definition, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]struct {
+			Environment map[string]any `yaml:"environment"`
+			Ports       []string       `yaml:"ports"`
+			Volumes     []string       `yaml:"volumes"`
+			Healthcheck struct {
+				Test []string `yaml:"test"`
+			} `yaml:"healthcheck"`
+		} `yaml:"services"`
+		Volumes map[string]any `yaml:"volumes"`
+	}
+	if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	s := doc.Services["apprise"]
+	if s.Environment["APPRISE_AUTH_REQUIRED"] != "yes" || s.Environment["APPRISE_PASSWORD"] != values["ADMIN_PASSWORD"] || s.Environment["STRICT_MODE"] != "yes" {
+		t.Errorf("environment %v", s.Environment)
+	}
+	if !slices.Equal(s.Ports, []string{"127.0.0.1:8000:8000"}) || !slices.Equal(s.Volumes, []string{"config:/config"}) || doc.Volumes == nil {
+		t.Errorf("ports %v volumes %v", s.Ports, s.Volumes)
+	}
+	health := strings.Join(s.Healthcheck.Test, " ")
+	if !strings.Contains(health, "wmi:"+values["ADMIN_PASSWORD"]) || !strings.HasSuffix(health, "http://127.0.0.1:8000/status") {
+		t.Errorf("health check %q", health)
+	}
+	// The password never shows in what the catalog displays.
+	for _, line := range append([]string{a.Note}, a.Connect...) {
+		if strings.Contains(a.display(line), values["ADMIN_PASSWORD"]) {
+			t.Errorf("%q shows the password", line)
+		}
 	}
 }

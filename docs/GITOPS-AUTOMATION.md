@@ -41,6 +41,8 @@ Add weekly windows (days, start and end time) in an IANA time zone. A window who
 - **Not limited:** fetch-only and refresh triggers, Procedures and schedules.
 - **Manual runs**, including **Run now**, are never limited by windows. Administrators remain able to act in an emergency, and those runs are audited.
 
+[Freeze windows](CHANGE-CALENDAR.md) also hold automatic GitOps changes: they wait (status **waiting**) or are skipped, as the freeze says, and run once it ends. The Change Calendar shows each automation's windows.
+
 ## Git-only resources
 
 With **Git-only**, resources the source manages can only change through Git. The API and UI refuse manual changes (HTTP 409 naming the source):

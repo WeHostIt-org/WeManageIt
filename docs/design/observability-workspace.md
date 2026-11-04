@@ -205,10 +205,10 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | Mimir (metrics backend) | **Replaced** | Postgres store, then optional VictoriaMetrics single-node (§4). Horizontal clustering **Skip**: not the deployment target | O1/O12 |
 | Loki | **Replaced** | Postgres log store, then optional VictoriaLogs | O4/O12 |
 | Tempo | **Replaced** | Postgres span store, then optional VictoriaTraces | O7/O12 |
-| Pyroscope (profiling) | **Defer** | No profiling ingest in this plan | — |
+| Pyroscope (profiling) | **Planned** | Alloy collects profiles and a Pyroscope Core add-on stores them; flame graph panel and trace ↔ profile links ([observe-collectors.md](observe-collectors.md), MR C6) | C6 |
 | k6 (load testing) | **Partial** | Not embedded: k6 is AGPL and a large binary. An Automation **template** runs `grafana/k6` as a container job and streams results to WeManageIt through k6's Prometheus remote-write output (§5.4). A "k6 results" dashboard template. Cloud k6 **Skip** | O13 |
 | Grafana OnCall / IRM | **Hand-off** | Incidents and on-call design | Incidents |
-| Grafana Alloy / Agent | **Replaced** | The WeManageIt agent (§5.1) and the OTLP and remote_write endpoints accept Alloy or an OTel Collector for anything the agent does not collect | O6 |
+| Grafana Alloy / Agent | **Managed** | The WeManageIt agent (§5.1) keeps collecting the basics. Alloy is a Core-managed collector for what the agent does not do: the Alloy Gateway Core add-on (OTLP gRPC and HTTP, syslog, gRPC at Core's address), then edge collectors on each server. Plan: [observe-collectors.md](observe-collectors.md) | C1 |
 | Faro (frontend RUM) | **Defer** | | — |
 
 ## 3. Architecture
@@ -410,7 +410,7 @@ Lines are batched (≤ 1 MiB or 2 s), compressed and sent as `logs.v1` on the ag
 | `POST /otlp/v1/logs` | same |
 | `POST /otlp/v1/traces` | same |
 
-- **gRPC is not served.** It would need the gRPC stack in Core. People who need it run an OTel Collector or Alloy in front, and the docs give the config.
+- **gRPC is not decoded by Core.** It would need the gRPC stack in Core. Instead Core checks the token of an OTLP/gRPC call at its own address and passes the call to the Alloy Gateway Core add-on, which forwards it over OTLP/HTTP with the same token ([observe-collectors.md](observe-collectors.md)).
 - **Authentication.** Senders authenticate with an **ingest token** (`Authorization: Bearer wmi_ingest_…`). The token is stored hashed and shown once. Creating it needs step-up auth.
 - **Scope.** Each token is bound to a scope: an environment (or none, for instance-level data), allowed signals, a series cap, a byte rate, and optional fixed labels. The writer stamps `wmi_environment`/`wmi_tenant` from the token, so a sender cannot write into another environment's data.
 - **Metric conversion** follows the OTel → Prometheus rules (the `_total` suffix, units as suffixes, `target_info` for resource attributes, cumulative only). Delta temporality is converted to cumulative per series in the writer. Exponential histograms are kept as native-histogram-like buckets in VictoriaMetrics and converted to classic `le` buckets in the Postgres store.

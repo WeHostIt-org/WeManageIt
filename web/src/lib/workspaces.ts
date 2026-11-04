@@ -23,6 +23,7 @@ export const pageAreas = {
   Activity: "Overview",
   "Service logs": "Overview",
   Alerts: "Overview",
+  Cost: "Overview",
   // The Infrastructure workspace opens on its overview.
   "Infrastructure overview": "Infrastructure",
   Inventory: "Infrastructure",
@@ -52,6 +53,8 @@ export const pageAreas = {
   "Resource syncs": "Automation",
   "GitOps automation": "Automation",
   Procedures: "Automation",
+  Runbooks: "Automation",
+  "Change calendar": "Automation",
   Actions: "Automation",
   Flows: "Automation",
   Apps: "Automation",
@@ -75,7 +78,9 @@ export const pageAreas = {
   Backups: "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
+  Software: "Security & access",
   Compliance: "Security & access",
+  Fail2ban: "Security & access",
   "Identity & access": "Security & access",
   Marketplace: "Integrations",
   // An installed plugin's page: #plugin/<id>/<tab>.
@@ -119,6 +124,7 @@ export const pageAreas = {
   "Metrics browser": "Observe",
   "Logs browser": "Observe",
   Traces: "Observe",
+  Profiles: "Observe",
   "Alert rules": "Observe",
   Silences: "Observe",
   SLOs: "Observe",
@@ -217,12 +223,14 @@ export const adminPages: Page[] = [
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
   Dashboard: ["home", "widgets"],
+  Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
   Overview: ["home", "summary", "health"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
   "Service logs": ["logs", "core", "workers"],
   Alerts: ["notifications", "problems", "warnings"],
+  Cost: ["costs", "spend", "billing", "budget", "invoice", "forecast"],
   Environments: ["servers", "docker", "endpoints", "hosts"],
   Servers: ["agents", "enrol", "machines"],
   Hosts: ["files", "packages", "reboot"],
@@ -245,6 +253,8 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
+  Software: ["sbom", "packages", "inventory", "cyclonedx", "spdx"],
+  Fail2ban: ["bans", "jails", "banned", "ip", "intrusion"],
   Marketplace: ["plugins", "extensions"],
   API: ["tokens", "openapi", "keys"],
   Registries: ["docker registry", "images"],
@@ -253,46 +263,15 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Status pages": ["public", "uptime"],
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
+  Runbooks: ["playbooks", "checklists", "how to"],
+  "Change calendar": [
+    "freeze",
+    "change freeze",
+    "maintenance",
+    "override",
+    "change window",
+  ],
 };
-
-// Sections of the Settings page, by heading, for the palette.
-export const settingsSections: {
-  title: string;
-  keywords: string[];
-  admin: boolean;
-}[] = [
-  {
-    title: "Workspace",
-    keywords: ["name", "refresh", "logs role"],
-    admin: true,
-  },
-  { title: "Access boundaries", keywords: ["roles"], admin: false },
-  { title: "People", keywords: ["users", "accounts", "invite"], admin: true },
-  { title: "Encryption", keywords: ["keys", "vault"], admin: true },
-  { title: "HTTPS certificate", keywords: ["tls", "ssl", "acme"], admin: true },
-  { title: "Core replicas", keywords: ["ha", "cluster"], admin: true },
-  { title: "Mail server", keywords: ["smtp", "email", "mail"], admin: true },
-  {
-    title: "Versions",
-    keywords: ["upgrade", "update", "release"],
-    admin: true,
-  },
-  { title: "OpenTelemetry", keywords: ["otel", "traces"], admin: true },
-  { title: "Prometheus metrics", keywords: ["scrape"], admin: true },
-  {
-    title: "Workspaces across the instance",
-    keywords: ["automation workspaces"],
-    admin: true,
-  },
-  { title: "Configuration as code", keywords: ["export", "yaml"], admin: true },
-  { title: "Anonymous telemetry", keywords: ["usage"], admin: true },
-  {
-    title: "Search",
-    keywords: ["index", "rebuild", "reindex", "audit query"],
-    admin: true,
-  },
-  { title: "Your password", keywords: ["change password"], admin: false },
-];
 
 // Observe pages have their own links, #observe/<slug>, which may carry the
 // page's state after "?" (Explore keeps its queries there).
@@ -301,6 +280,7 @@ export const observeSlugs: Record<string, Page> = {
   metrics: "Metrics browser",
   logs: "Logs browser",
   traces: "Traces",
+  profiles: "Profiles",
   rules: "Alert rules",
   silences: "Silences",
   slos: "SLOs",
@@ -312,8 +292,11 @@ export const observeSlugs: Record<string, Page> = {
   snapshot: "Snapshots",
 };
 
-// pageHash is the link of a page: #observe/<slug> for Observe pages.
+// pageHash is the link of a page: #observe/<slug> for Observe pages, and
+// #settings for Settings, whose categories are #settings/<category>
+// (lib/settings-catalog.ts).
 export function pageHash(p: Page) {
+  if (p === "Settings") return "#settings";
   const slug = Object.keys(observeSlugs).find(
     (s) => observeSlugs[s] === p && s !== "snapshot",
   );
@@ -348,6 +331,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#dashboard/")) return "Dashboard";
   // A monitor's page opens over the Monitors list.
   if (location.hash.startsWith("#monitor/")) return "Monitors";
+  // A Runbook (#runbook/<id>) or a run of one (#runbook-run/<n>).
+  if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.
@@ -357,6 +342,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#inventory/map")) return "Service map";
   if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
   if (location.hash.startsWith("#inventory")) return "Inventory";
+  // Settings: #settings, #settings/<category>, and the older #Settings.
+  if (/^#settings(\/|\?|$)/i.test(location.hash)) return "Settings";
   if (location.hash.startsWith("#observe/")) {
     const slug = location.hash.slice("#observe/".length).split(/[/?]/)[0];
     return observeSlugs[slug] ?? "Explore";

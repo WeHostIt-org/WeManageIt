@@ -23,6 +23,9 @@
 | Critical compliance findings | critical | An asset has critical open [compliance](COMPLIANCE.md#alerts-and-incidents) findings, one alert per asset | The findings are fixed or waived |
 | Incident nobody could be paged for | critical | An [incident](INCIDENTS.md#paging)'s escalation reached nobody who acknowledged | Someone takes the incident |
 | Observe alert rule | the instance's `severity` label (`critical`, `warning` or `info`; warning otherwise) | An [Observe alert rule](OBSERVABILITY.md#alerting) fires; its labels and annotations are in the alert's details as `label.<name>` and `annotation.<name>` | The rule stops firing |
+| Observe data source failing | warning | An Observe [data source](OBSERVABILITY.md#data-sources) fails three health checks in a row | It is healthy again |
+| Scheduled dashboard report | info | A [scheduled report](OBSERVABILITY.md#snapshots) runs; it goes only to the Alerters the report names, whatever their minimum level, and email attaches its CSVs | One-time event |
+| Cost budget or cost source | warning at a budget's Warn At, or when the forecast reaches Alert At; critical at Alert At. A cost source failing for 24 hours is a warning | A [budget](COST.md#budgets) is checked (every five minutes), or a plugin cost source keeps failing | The month ends, the budget is archived or spend falls back; the source is read again |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
@@ -73,11 +76,13 @@ Administrators add Alerters under **Alerts → Add Alerter**:
 | Telegram | Bot token and chat ID; optionally a self-hosted Bot API URL |
 | ntfy | Topic URL; an access token or user name and password. Priority follows the level. |
 | Gotify | Server URL and application token |
-| Apprise | Apprise API notify URL (`/notify/<key>`), or `/notify` with Apprise URLs |
+| Apprise | Apprise API notify URL (`/notify/<key>`, optionally with a tag), or `/notify` with Apprise URLs. Put credentials in the address (`http://user:password@host/notify/<key>`). The type follows the level (info, warning, failure) and resolutions are sent as success. The [Apprise add-on](ADDONS.md#apprise) runs an Apprise API for you. |
 | Email | SMTP host, port, STARTTLS, TLS or none (local relays), optional user name and password, sender and up to 20 recipients |
 | Custom webhook | URL, optional headers, and optional signing secret |
 
-A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times) and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body. See [Notification recipes](NOTIFICATION-RECIPES.md) for example payloads and recipes for Slack, Discord, n8n and Zapier.
+Every notification ends with an **Open** link to Alerts once the instance's public address is set. ntfy shows it as a button.
+
+A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times), `links` and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body. See [Notification recipes](NOTIFICATION-RECIPES.md) for example payloads and recipes for Slack, Discord, n8n and Zapier.
 
 ### Destinations
 

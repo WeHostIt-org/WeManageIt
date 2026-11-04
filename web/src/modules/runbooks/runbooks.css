@@ -1,0 +1,256 @@
+/* Runbooks area (prefix rb-). Graphite tokens only. */
+.rb-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rb-table th,
+.rb-table td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: top;
+}
+.rb-table td small,
+.rb-run-row small {
+  display: block;
+  color: var(--muted);
+}
+.rb-run-row small {
+  display: inline;
+}
+.rb-toggle,
+.rb-inline {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.rb-muted {
+  color: var(--muted);
+}
+.rb-progress {
+  display: inline-block;
+  width: 96px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--divider);
+  overflow: hidden;
+}
+.rb-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--status-good);
+}
+.rb-suggestion button.small {
+  margin-left: auto;
+}
+
+/* The editor: an outline of steps beside the selected step. */
+.rb-editor {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) 1fr;
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .rb-editor {
+    grid-template-columns: 1fr;
+  }
+}
+.rb-outline ol {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.rb-outline button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+}
+.rb-outline button.selected {
+  border-color: var(--control-edge);
+}
+.rb-outline-section {
+  display: block;
+  margin: 10px 0 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rb-add,
+.rb-row,
+.rb-step-tools,
+.rb-write,
+.rb-flags,
+.rb-controls,
+.rb-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rb-step-tools {
+  margin: 0 0 12px;
+}
+.rb-step-tools small {
+  flex: 1;
+  color: var(--muted);
+}
+.rb-write button.selected {
+  border-color: var(--control-edge);
+  font-weight: 600;
+}
+.rb-flags {
+  margin: 8px 0 12px;
+  gap: 16px;
+}
+.rb-fieldset {
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 0 0 12px;
+}
+.rb-row {
+  margin: 0 0 8px;
+}
+.rb-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-left: auto;
+  background: var(--status-warn);
+}
+.rb-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--control-edge);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.kind-tag.warn {
+  color: var(--status-warn);
+}
+
+/* Steps, as a checklist. */
+.rb-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rb-section {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+.rb-step {
+  border: 1px solid var(--divider);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0 0 8px;
+}
+.rb-step.current {
+  border-left-color: var(--control-edge);
+}
+.rb-step.done {
+  border-left-color: var(--status-good);
+}
+.rb-step.failed {
+  border-left-color: var(--status-bad);
+}
+.rb-step.running,
+.rb-step.waiting {
+  border-left-color: var(--status-warn);
+}
+.rb-step.skipped {
+  opacity: 0.75;
+}
+.rb-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rb-step-title {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 600;
+  text-align: left;
+}
+.rb-step-body {
+  margin: 10px 0 0 2rem;
+}
+.rb-markdown > :first-child {
+  margin-top: 0;
+}
+.rb-onfail,
+.rb-confirm {
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.rb-onfail {
+  border-color: var(--status-bad);
+}
+.rb-args,
+.rb-output pre {
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+}
+.rb-output {
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  margin: 8px 0;
+}
+.rb-output-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--divider);
+  font-weight: 600;
+}
+.rb-values {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+}
+.rb-values > div {
+  display: contents;
+}
+.rb-values dd {
+  margin: 0;
+}
+.rb-note,
+.rb-message {
+  margin: 6px 0;
+}
+.rb-controls,
+.rb-secondary {
+  margin: 10px 0 0;
+}
+.rb-attempts {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+.rb-changes {
+  list-style: none;
+  padding: 0;
+}
+.rb-change.removed {
+  text-decoration: line-through;
+}

@@ -34,6 +34,12 @@ import Networks from "../containers/Networks";
 import Volumes from "../containers/Volumes";
 import Images from "../containers/Images";
 import Hosts from "../hosts/Hosts";
+import ObserveTab from "./ObserveTab";
+import { ServerCostTab } from "../costs/Cost";
+import SoftwareTab from "../software/SoftwareTab";
+import { ServerFail2ban } from "../fail2ban/Fail2ban";
+import { RunbooksPanel } from "../runbooks/Panels";
+import { FrozenChip } from "../changes/Gate";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -226,7 +232,11 @@ export default function ServerWorkspace({
     { id: "networks", label: "Networking" },
     { id: "volumes", label: "Storage" },
     { id: "images", label: "Images" },
+    { id: "software", label: "Software" },
     { id: "host", label: "Host" },
+    { id: "observe", label: "Observe" },
+    ...(agent ? [{ id: "fail2ban", label: "Fail2ban" }] : []),
+    { id: "cost", label: "Cost" },
   ];
   return (
     <div className="workspace-page">
@@ -256,6 +266,7 @@ export default function ServerWorkspace({
                   ? "Unreachable"
                   : "Checking"}
             </Status>
+            <FrozenChip servers={[environment.id]} />
             {checkedAt && (
               <>
                 {" · "}
@@ -396,6 +407,10 @@ export default function ServerWorkspace({
                 />
               </Panel>
             </div>
+            <RunbooksPanel
+              query={"environment=" + id}
+              subject={{ kind: "environment", id }}
+            />
             <Panel title="Operational Context">
               <ul className="context-links">
                 <li>
@@ -590,6 +605,15 @@ export default function ServerWorkspace({
             />
           </div>
         )}
+        {tab === "software" && (
+          <SoftwareTab
+            kind="server"
+            id={id}
+            serverId={id}
+            name={environment.name}
+            admin={admin}
+          />
+        )}
         {tab === "statistics" && environment.kind === "docker" && (
           <EngineStatistics
             environmentId={id}
@@ -613,6 +637,23 @@ export default function ServerWorkspace({
               admin={admin}
             />
           </div>
+        )}
+        {tab === "observe" && (
+          <ObserveTab
+            object={{ environment: id }}
+            name={environment.name}
+            kind="Server"
+            refreshSeconds={refreshSeconds}
+          />
+        )}
+        {tab === "fail2ban" && agent && (
+          <ServerFail2ban environment={environment} user={user} />
+        )}
+        {tab === "cost" && (
+          <ServerCostTab
+            id={environment.id}
+            onOpenStack={(stack) => onOpen({ kind: "stack", stack, tab: "cost" })}
+          />
         )}
       </Tabs>
     </div>

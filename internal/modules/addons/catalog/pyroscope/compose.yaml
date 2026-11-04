@@ -1,0 +1,40 @@
+services:
+  pyroscope:
+    image: grafana/pyroscope:2.4.2@sha256:ef9b48976386aa2781e84664dfdba7cc33a1b6793c0cc9d130812173a926ca1f
+    restart: unless-stopped
+    command:
+      - -target=all
+      - -architecture.storage=v2
+      - -storage.backend=filesystem
+      - -storage.filesystem.dir=/data/v2/shared
+      - -compactor.data-dir=/data-compactor
+      - -metastore.data-dir=/data-metastore/data
+      - -metastore.raft.dir=/data-metastore/raft
+      - -retention-period=${RETENTION}
+      - -querier.max-query-lookback=${RETENTION}
+      # Only Core's pushes go in; it does not profile itself into its own store.
+      - -self-profiling.disable-push=true
+      # One instance: no rolling update to slow down.
+      - -metastore.min-ready-duration=0s
+      - -ingester.min-ready-duration=0s
+      - -segment-writer.min-ready-duration=0s
+      - -querier.max-query-length=168h
+    environment:
+      GOMEMLIMIT: 800MiB
+    ports:
+      - "${BIND_ADDRESS}:${PORT}:4040"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - data:/data
+      - compactor:/data-compactor
+      - metastore:/data-metastore
+volumes:
+  data:
+  compactor:
+  metastore:

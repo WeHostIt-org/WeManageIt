@@ -86,6 +86,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 		return nil, err
 	}
 	if !exists {
+		if _, err = tx.Exec(ctx, schemaOpenBao); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='connresources' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
 		if _, err = tx.Exec(ctx, schemaCredentials); err != nil {
 			return nil, err
 		}
@@ -115,6 +123,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/secret-backends/{id}", m.removeBackend)
 	mux.HandleFunc("POST /api/secret-backends/{id}/test", m.testBackend)
 	mux.HandleFunc("POST /api/workspaces/{id}/encryption-key", m.rotate)
+	m.registerReferences(mux)
 	mux.HandleFunc("GET /api/credentials", m.listCredentials)
 	mux.HandleFunc("GET /api/credentials/{id}", m.getCredential)
 	mux.HandleFunc("POST /api/credentials/{id}/oauth/start", m.oauthStart)

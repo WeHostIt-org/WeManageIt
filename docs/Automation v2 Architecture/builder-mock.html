@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow Builder Mock</title>
+<style>
+:root{
+  --canvas:#f3f5f7;--panel:#ffffff;--panel-raised:#edf1f4;--edge:#cbd2d9;--foreground:#172027;--secondary:#53606c;
+  --cyan:#00788c;--pink:#b00089;--selected:#e0f4f7;--action:#00cbea;--action-ink:#07181d;--dark:#15191d;
+  --good:#3b8652;--bad:#a55143;--warn:#a78034;--grid:#d9dfe5;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --canvas:#0f1215;--panel:#171b1f;--panel-raised:#20262c;--edge:#30373f;--foreground:#f3f5f7;--secondary:#aab4bf;
+  --cyan:#00cbea;--pink:#f331c5;--selected:#12303a;--grid:#1f252b;--good:#5fb47a;--bad:#e07a68;--warn:#d6a94e;}}
+:root[data-theme="dark"]{
+  --canvas:#0f1215;--panel:#171b1f;--panel-raised:#20262c;--edge:#30373f;--foreground:#f3f5f7;--secondary:#aab4bf;
+  --cyan:#00cbea;--pink:#f331c5;--selected:#12303a;--grid:#1f252b;--good:#5fb47a;--bad:#e07a68;--warn:#d6a94e;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--canvas);color:var(--foreground);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:var(--panel-raised);border:1px solid var(--edge);border-radius:7px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--action);color:var(--action-ink);border-color:transparent;font-weight:650}
+button.ghost{background:transparent}
+.app{display:grid;grid-template-rows:52px 1fr auto;height:100vh}
+header{display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--edge);min-width:0}
+header h1{font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .crumb{color:var(--secondary);font-size:14px;white-space:nowrap}
+.seg{display:flex;border:1px solid var(--edge);border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent}
+.seg button[aria-pressed="true"]{background:var(--selected);color:var(--cyan);font-weight:600}
+.spacer{flex:1}
+.toggle{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--secondary)}
+.switch{width:34px;height:20px;border-radius:10px;background:var(--good);position:relative}
+.switch::after{content:"";position:absolute;right:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+main{display:grid;grid-template-columns:240px 1fr 340px;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--edge);overflow:auto;min-width:0}
+aside.right{border-right:0;border-left:1px solid var(--edge)}
+.palette{padding:12px}
+.palette input{width:100%;padding:7px 10px;border:1px solid var(--edge);border-radius:7px;background:var(--canvas);color:inherit;font:inherit}
+.palette h3{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary);margin:16px 0 6px}
+.pitem{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:7px;cursor:grab;font-size:14px}
+.pitem:hover{background:var(--panel-raised)}
+.ico{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:13px;font-weight:700;flex:none;background:var(--panel-raised);color:var(--cyan);border:1px solid var(--edge)}
+.ico.trig{color:var(--pink)}
+.ico.wmi{background:var(--dark);color:var(--action);border-color:var(--dark)}
+.ico.ai{color:var(--warn)}
+#stage{position:relative;overflow:hidden;background-color:var(--canvas);background-image:radial-gradient(var(--grid) 1.2px,transparent 1.2px);background-size:20px 20px;min-width:0}
+#edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#edges path{fill:none;stroke:var(--secondary);stroke-width:1.6}
+#edges path.hot{stroke:var(--cyan);stroke-width:2.2}
+#edges text{font-size:11px;fill:var(--secondary)}
+.node{position:absolute;width:220px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;cursor:move;user-select:none;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.node.sel{border-color:var(--cyan);box-shadow:0 0 0 2px var(--selected)}
+.node .t{font-weight:600;font-size:14px}
+.node .s{font-size:12px;color:var(--secondary)}
+.node .st{position:absolute;top:-9px;right:8px;font-size:11px;padding:1px 7px;border-radius:9px;background:var(--panel);border:1px solid var(--edge)}
+.st.ok{color:var(--good)}.st.err{color:var(--bad)}.st.wait{color:var(--warn)}
+.h{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--panel);border:2px solid var(--secondary);top:50%;margin-top:-5.5px}
+.h.in{left:-6px}.h.out{right:-6px}
+.h.out2{right:-6px;top:30%}.h.out3{right:-6px;top:70%}
+.hl{position:absolute;right:-48px;font-size:11px;color:var(--secondary)}
+.note{position:absolute;width:200px;padding:10px;border-radius:10px;background:var(--panel-raised);border:1px dashed var(--edge);font-size:13px;color:var(--secondary)}
+.zoom{position:absolute;left:12px;bottom:12px;display:flex;gap:6px}
+.addbtn{position:absolute;right:12px;top:12px}
+.insp{display:flex;flex-direction:column;height:100%}
+.insp header{height:auto;padding:12px 14px;border-bottom:1px solid var(--edge);display:block}
+.insp header .t{font-weight:650;font-size:15px}
+.insp header .s{font-size:13px;color:var(--secondary)}
+.tabs{display:flex;gap:2px;padding:8px 10px 0;border-bottom:1px solid var(--edge)}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:6px 10px}
+.tabs button[aria-selected="true"]{border-color:var(--cyan);color:var(--cyan);font-weight:600}
+.pane{padding:12px 14px;overflow:auto;flex:1}
+.pane label{display:block;font-size:13px;color:var(--secondary);margin:10px 0 4px}
+.field{border:1px solid var(--edge);border-radius:7px;padding:7px 10px;background:var(--canvas);font-size:14px;min-height:34px}
+.expr{font-family:"Cascadia Code",Consolas,monospace;font-size:13px}
+.chip{display:inline-block;padding:1px 7px;border-radius:6px;background:var(--selected);color:var(--cyan);font-family:"Cascadia Code",Consolas,monospace;font-size:12px}
+.tree{font-family:"Cascadia Code",Consolas,monospace;font-size:13px}
+.tree div{padding:3px 6px;border-radius:5px;cursor:grab}
+.tree div:hover{background:var(--panel-raised)}
+.tree .k{color:var(--cyan)}.tree .v{color:var(--secondary)}
+.viewseg{display:flex;gap:6px;margin-bottom:8px}
+.viewseg button{padding:3px 9px;font-size:13px}
+.hint{font-size:12px;color:var(--secondary);margin-top:8px}
+.drawer{background:var(--panel);border-top:1px solid var(--edge);max-height:210px;display:grid;grid-template-columns:280px 1fr;min-height:0}
+.runs{border-right:1px solid var(--edge);overflow:auto}
+.runs h3,.timeline h3{font-size:13px;margin:10px 14px 6px}
+.run{display:flex;justify-content:space-between;padding:6px 14px;font-size:13px;cursor:pointer}
+.run.sel{background:var(--selected)}
+.timeline{overflow:auto;padding-bottom:10px}
+.bar{display:grid;grid-template-columns:140px 1fr 60px;gap:8px;align-items:center;padding:3px 14px;font-size:13px}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--cyan)}
+.bar i.err{background:var(--bad)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+@media (max-width:900px){
+  main{grid-template-columns:1fr}
+  aside.left{display:none}
+  aside.right{border-left:0;border-top:1px solid var(--edge);max-height:45vh}
+  #stage{min-height:420px}
+  .drawer{grid-template-columns:1fr}
+  .runs{display:none}
+  header .crumb,.toggle{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <span class="crumb">Flows /</span>
+    <h1>Restart Unhealthy Stacks and Notify</h1>
+    <div class="seg" role="group" aria-label="View">
+      <button aria-pressed="true">Builder</button><button>Outline</button><button>JSON</button>
+    </div>
+    <span class="spacer"></span>
+    <span class="toggle">Active <span class="switch" aria-hidden="true"></span></span>
+    <button class="ghost" title="Version history">History</button>
+    <button id="theme" class="ghost" title="Switch theme">Theme</button>
+    <button>Test Flow</button>
+    <button class="primary">Publish</button>
+  </header>
+
+  <main>
+    <aside class="left">
+      <div class="palette">
+        <input placeholder="Search nodes" aria-label="Search nodes">
+        <h3>Triggers</h3>
+        <div class="pitem"><span class="ico trig">⏱</span>Schedule</div>
+        <div class="pitem"><span class="ico trig">↯</span>Webhook</div>
+        <div class="pitem"><span class="ico trig">!</span>On Alert</div>
+        <div class="pitem"><span class="ico trig">▤</span>Form</div>
+        <h3>WeManageIt</h3>
+        <div class="pitem"><span class="ico wmi">S</span>Deploy Stack</div>
+        <div class="pitem"><span class="ico wmi">⌘</span>Run Command on Server</div>
+        <div class="pitem"><span class="ico wmi">A</span>Run Action</div>
+        <div class="pitem"><span class="ico wmi">✓</span>Request Approval</div>
+        <div class="pitem"><span class="ico wmi">⚑</span>Create Incident</div>
+        <div class="pitem"><span class="ico wmi">◎</span>Query Observe</div>
+        <h3>Core</h3>
+        <div class="pitem"><span class="ico">?</span>If</div>
+        <div class="pitem"><span class="ico">⑂</span>Switch</div>
+        <div class="pitem"><span class="ico">⋈</span>Merge</div>
+        <div class="pitem"><span class="ico">↻</span>Loop</div>
+        <div class="pitem"><span class="ico">⇄</span>HTTP Request</div>
+        <div class="pitem"><span class="ico">{}</span>Code</div>
+        <div class="pitem"><span class="ico">✎</span>Edit Fields</div>
+        <h3>AI</h3>
+        <div class="pitem"><span class="ico ai">✦</span>Agent</div>
+        <div class="pitem"><span class="ico ai">⌖</span>Extract to JSON</div>
+        <div class="pitem"><span class="ico ai">⧉</span>MCP Client</div>
+        <h3>Integrations</h3>
+        <div class="pitem"><span class="ico">#</span>Slack</div>
+        <div class="pitem"><span class="ico">G</span>GitLab</div>
+        <div class="pitem"><span class="ico">O</span>OVH</div>
+      </div>
+    </aside>
+
+    <section id="stage" aria-label="Flow canvas">
+      <svg id="edges"></svg>
+      <div class="note" style="left:40px;top:300px">Runs every 5 minutes. Stacks on Servers in a freeze window are skipped by the change calendar.</div>
+      <button class="addbtn" title="Add node (N)">+ Add Node</button>
+      <div class="zoom"><button>−</button><button>100%</button><button>+</button><button>Fit</button><button>Tidy Up</button></div>
+    </section>
+
+    <aside class="right">
+      <div class="insp">
+        <header>
+          <div class="t" id="insp-title">Is Unhealthy?</div>
+          <div class="s" id="insp-sub">If · 3 items in, 1 true, 2 false</div>
+        </header>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" data-tab="input">Input</button>
+          <button role="tab" aria-selected="false" data-tab="settings">Settings</button>
+          <button role="tab" aria-selected="false" data-tab="output">Output</button>
+        </div>
+        <div class="pane" id="pane-input">
+          <div class="viewseg"><button aria-pressed="true">Schema</button><button>Table</button><button>JSON</button></div>
+          <div class="tree" aria-label="Input fields, drag onto a parameter">
+            <div><span class="k">stack</span> <span class="v">object</span></div>
+            <div>&nbsp;&nbsp;<span class="k">name</span> <span class="v">"pangolin"</span></div>
+            <div>&nbsp;&nbsp;<span class="k">server</span> <span class="v">"staff01"</span></div>
+            <div>&nbsp;&nbsp;<span class="k">health</span> <span class="v">"unhealthy"</span></div>
+            <div>&nbsp;&nbsp;<span class="k">restarts</span> <span class="v">4</span></div>
+            <div><span class="k">checkedAt</span> <span class="v">"2026-11-02T13:05Z"</span></div>
+          </div>
+          <p class="hint">Drag a field onto a parameter to map it. Showing item 1 of 3 from the last test run.</p>
+        </div>
+        <div class="pane" id="pane-settings" hidden>
+          <label>Condition</label>
+          <div class="field expr"><span class="chip">{{ $json.stack.health }}</span> is equal to <span class="chip">"unhealthy"</span></div>
+          <label>And</label>
+          <div class="field expr"><span class="chip">{{ $json.stack.restarts }}</span> is less than <span class="chip">5</span></div>
+          <label>On error</label>
+          <div class="field">Stop the Flow</div>
+          <label>Retry</label>
+          <div class="field">Off</div>
+        </div>
+        <div class="pane" id="pane-output" hidden>
+          <div class="viewseg"><button aria-pressed="true">True (1)</button><button>False (2)</button><button>Pin Data</button></div>
+          <div class="tree">
+            <div><span class="k">stack.name</span> <span class="v">"pangolin"</span></div>
+            <div><span class="k">stack.server</span> <span class="v">"staff01"</span></div>
+            <div><span class="k">stack.health</span> <span class="v">"unhealthy"</span></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <section class="drawer" aria-label="Executions">
+    <div class="runs">
+      <h3>Executions</h3>
+      <div class="run sel"><span><span class="dot" style="background:var(--warn)"></span>#482 Test run</span><span>Waiting for Approval</span></div>
+      <div class="run"><span><span class="dot" style="background:var(--good)"></span>#481 Schedule</span><span>1.8 s</span></div>
+      <div class="run"><span><span class="dot" style="background:var(--bad)"></span>#480 Schedule</span><span>Failed</span></div>
+      <div class="run"><span><span class="dot" style="background:var(--good)"></span>#479 Schedule</span><span>1.6 s</span></div>
+    </div>
+    <div class="timeline">
+      <h3>#482 · live <button class="ghost" style="float:right;margin-top:-4px;font-size:13px;padding:2px 8px">Copy to Editor</button></h3>
+      <div class="bar"><span>Every 5 Minutes</span><i style="width:3%"></i><span>2 ms</span></div>
+      <div class="bar"><span>List Stacks</span><i style="width:22%;margin-left:3%"></i><span>310 ms</span></div>
+      <div class="bar"><span>Is Unhealthy?</span><i style="width:2%;margin-left:25%"></i><span>1 ms</span></div>
+      <div class="bar"><span>Ask On-Call</span><i style="width:40%;margin-left:27%;background:var(--warn)"></i><span>waiting</span></div>
+      <div class="bar"><span>Post to Slack</span><i style="width:8%;margin-left:27%"></i><span>120 ms</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const nodes=[
+  {id:'trig',x:40,y:120,ico:'⏱',cls:'trig',t:'Every 5 Minutes',s:'Schedule',st:['ok','1 item']},
+  {id:'list',x:300,y:120,ico:'S',cls:'wmi',t:'List Stacks',s:'Search Inventory',st:['ok','3 items']},
+  {id:'if',x:560,y:120,ico:'?',cls:'',t:'Is Unhealthy?',s:'If',st:['ok','1 / 2'],outs:['true','false']},
+  {id:'appr',x:840,y:40,ico:'✓',cls:'wmi',t:'Ask On-Call',s:'Request Approval',st:['wait','waiting']},
+  {id:'deploy',x:1100,y:40,ico:'S',cls:'wmi',t:'Redeploy Stack',s:'Deploy Stack · pull newer images'},
+  {id:'agent',x:840,y:220,ico:'✦',cls:'ai',t:'Summarise Health',s:'Agent · Claude'},
+  {id:'slack',x:1100,y:220,ico:'#',cls:'',t:'Post to Slack',s:'Slack · #ops'},
+];
+const edges=[['trig','list'],['list','if','3'],['if','appr','1',0],['appr','deploy'],['if','agent','2',1],['agent','slack']];
+const stage=document.getElementById('stage'),svg=document.getElementById('edges');
+const el={};
+nodes.forEach(n=>{
+  const d=document.createElement('div');d.className='node';d.style.left=n.x+'px';d.style.top=n.y+'px';d.tabIndex=0;
+  d.setAttribute('role','button');d.setAttribute('aria-label',n.t);
+  let h=`<span class="ico ${n.cls}">${n.ico}</span><div><div class="t">${n.t}</div><div class="s">${n.s}</div></div>`;
+  if(n.id!=='trig')h+='<span class="h in"></span>';
+  if(n.outs)h+=`<span class="h out2"></span><span class="hl" style="top:18%">${n.outs[0]}</span><span class="h out3"></span><span class="hl" style="top:58%">${n.outs[1]}</span>`;
+  else h+='<span class="h out"></span>';
+  if(n.st)h+=`<span class="st ${n.st[0]}">${n.st[0]==='ok'?'✓ ':n.st[0]==='wait'?'⏸ ':'✗ '}${n.st[1]}</span>`;
+  d.innerHTML=h;stage.appendChild(d);el[n.id]=d;
+  if(n.id==='if')d.classList.add('sel');
+  d.addEventListener('pointerdown',e=>{
+    document.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));d.classList.add('sel');
+    document.getElementById('insp-title').textContent=n.t;document.getElementById('insp-sub').textContent=n.s;
+    const sx=e.clientX-d.offsetLeft,sy=e.clientY-d.offsetTop;d.setPointerCapture(e.pointerId);
+    const mv=ev=>{d.style.left=(ev.clientX-sx)+'px';d.style.top=(ev.clientY-sy)+'px';draw();};
+    const up=()=>{d.removeEventListener('pointermove',mv);d.removeEventListener('pointerup',up);};
+    d.addEventListener('pointermove',mv);d.addEventListener('pointerup',up);
+  });
+});
+function draw(){
+  let out='';
+  edges.forEach(([a,b,label,port])=>{
+    const A=el[a],B=el[b];
+    const x1=A.offsetLeft+A.offsetWidth,y1=A.offsetTop+(port===undefined?A.offsetHeight/2:A.offsetHeight*(port===0?.3:.7));
+    const x2=B.offsetLeft,y2=B.offsetTop+B.offsetHeight/2,dx=Math.max(40,(x2-x1)/2);
+    const hot=(a==='if'&&b==='appr')||(a==='list'&&b==='if');
+    out+=`<path class="${hot?'hot':''}" d="M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}"/>`;
+    if(label)out+=`<text x="${(x1+x2)/2-14}" y="${(y1+y2)/2-6}">${label} item${label==='1'?'':'s'}</text>`;
+  });
+  svg.innerHTML=out;
+}
+draw();addEventListener('resize',draw);
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['input','settings','output'].forEach(t=>document.getElementById('pane-'+t).hidden=t!==b.dataset.tab);
+}));
+document.getElementById('theme').addEventListener('click',()=>{
+  const r=document.documentElement,cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  r.dataset.theme=cur==='dark'?'light':'dark';
+});
+</script>
+</body>
+</html>

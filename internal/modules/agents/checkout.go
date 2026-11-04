@@ -175,6 +175,43 @@ func (m *Module) OSCheck(ctx context.Context, id string) (agentprotocol.OSUpdate
 	return res, nil
 }
 
+// Fail2banStatus reads a server's Fail2ban jails and banned addresses
+// through its agent, read-only.
+func (m *Module) Fail2banStatus(ctx context.Context, id string) (agentprotocol.Fail2banStatus, error) {
+	var res agentprotocol.Fail2banStatus
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.Fail2banStatusTask})
+	if err != nil {
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 16<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// Fail2banAction bans or unbans one address in one Fail2ban jail on a
+// server through its agent.
+func (m *Module) Fail2banAction(ctx context.Context, id string, in agentprotocol.Fail2banAction) (agentprotocol.Fail2banActionResult, error) {
+	var res agentprotocol.Fail2banActionResult
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.Fail2banActionTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, errors.New("This server's agent predates Fail2ban actions; upgrade it")
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
 // OSUpdate upgrades packages on a server through its agent (-host-root and
 // -os-updates).
 func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []string, out io.Writer) error {
@@ -311,6 +348,21 @@ func (m *Module) Facts(ctx context.Context, id string, in agentprotocol.FactsReq
 		return res, err
 	}
 	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "facts", Body: body}, "compliance facts", &res)
+	return res, err
+}
+
+// StackDrift reads a Git Stack's directory on a server's agent, read-only,
+// for config drift.
+func (m *Module) StackDrift(ctx context.Context, id string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error) {
+	var res agentprotocol.StackDriftResult
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: agentprotocol.StackDriftTask, Body: body}, "Git Stack drift checks", &res)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
 	return res, err
 }
 

@@ -1,0 +1,217 @@
+package changes
+
+import (
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// None marks execution kinds that change nothing: reads, scans, checks,
+// plans, dry runs, validations and backups.
+const None = ""
+
+// kinds classifies execution kinds. Kinds that end in "." cover every kind
+// with that prefix; exact kinds win over prefixes.
+var kinds = map[string]string{
+	// Deploys
+	"compose.":            Deploys, // create, deploy, start, stop, down, pull (Pull Images)
+	"compose.validate":    None,
+	"compose.test":        None,
+	"swarm.stack.deploy":  Deploys,
+	"git.deploy":          Deploys,
+	"gitops.apply":        Deploys,
+	"gitops.reconcile":    Deploys,
+	"template.kubernetes": Deploys,
+	"container.create":    Deploys,
+	"container.replace":   Deploys,
+	"app.build":           Deploys,
+	"workload.move":       Deploys,
+	"import.apply":        Deploys,
+	"plugin.import.apply": Deploys,
+	// Updates
+	"updates.apply":  Updates,
+	"host.packages":  Updates,
+	"proxmox.update": Updates,
+	// Proxmox operations: start, stop, reboot, migrate, snapshot rollback
+	"proxmox.operation": Other,
+	"image.pull":        Updates,
+	"image.prune":       Updates,
+	"plugin.install":    Updates,
+	// Remediation
+	"vulnerability.remediate": Remediation,
+	"compliance.remediate":    Remediation,
+	// Restores
+	"backup.restore":     Restores,
+	"backup.recovery":    Restores,
+	"proxmox.restore":    Restores,
+	"kubernetes.restore": Restores,
+	// Automation
+	"action.run":     Automation,
+	"procedure.run":  Automation,
+	"flow.run":       Automation,
+	"pipeline.run":   Automation,
+	"edge.job":       Automation,
+	"container.exec": Automation,
+	"plugin.job":     Automation,
+	"checkout.":      Automation,
+	// Not changes
+	"action.lock":         None,
+	"backup.run":          None,
+	"proxmox.backup":      None,
+	"proxmox.verify":      None,
+	"kubernetes.snapshot": None,
+	"kubernetes.drill":    None,
+	"backup.maintenance":  None,
+	"backup.restoretest":  None,
+	"backup.recoverytest": None,
+	"database.backup":     None,
+	"build.run":           None,
+	"compliance.":         None, // scan, evaluate, drift, dry run; remediate is above
+	"vulnerability.":      None, // scan, refresh, intel, ai, candidates, dry run, rescan
+	"git.refresh":         None,
+	"git.stack-refresh":   None,
+	"git.sync":            None,
+	"gitops.plan":         None,
+	"updates.check":       None,
+	"uptime.import":       None,
+	"plugin.import.scan":  None,
+	// Test kinds of the jobs module's own tests.
+	"test": None, "test.": None, "hang": None, "holder": None, "idle": None,
+}
+
+// Classify is the change class of an execution kind: None for kinds that
+// change nothing, Other for kinds nobody classified (so new kinds are
+// treated as changes until they are).
+func Classify(kind string) string {
+	class, _ := classify(kind)
+	return class
+}
+
+// classify also reports whether the kind is listed.
+func classify(kind string) (string, bool) {
+	if c, ok := kinds[kind]; ok {
+		return c, true
+	}
+	best, class := "", Other
+	for k, c := range kinds {
+		if strings.HasSuffix(k, ".") && strings.HasPrefix(kind, k) && len(k) > len(best) {
+			best, class = k, c
+		}
+	}
+	return class, best != ""
+}
+
+// Classified reports whether an execution kind is in the classification
+// (directly or by prefix).
+func Classified(kind string) bool {
+	_, ok := classify(kind)
+	return ok
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// targets finds the Servers and Stacks an execution touches from its
+// resource key and payload: keys such as environmentId, serverId and
+// stackId at any depth, objects named environment or server with an id,
+// stack or environment target lists ({kind, id}), and nested prepared
+// executions (a Procedure's stages). IDs are not checked against the
+// database here.
+func targets(resource string, payload []byte) (servers, stacks []string) {
+	add := func(list *[]string, id string) {
+		if uuidPattern.MatchString(id) && !slices.Contains(*list, strings.ToLower(id)) {
+			*list = append(*list, strings.ToLower(id))
+		}
+	}
+	if kind, id, ok := strings.Cut(resource, ":"); ok {
+		switch kind {
+		case "stack":
+			add(&stacks, id)
+		case "environment", "server", "host":
+			add(&servers, id)
+		}
+	}
+	var v any
+	if json.Unmarshal(payload, &v) != nil {
+		return
+	}
+	nodes := 0
+	var walk func(v any, depth int)
+	walk = func(v any, depth int) {
+		nodes++
+		if depth > 10 || nodes > 20000 {
+			return
+		}
+		switch x := v.(type) {
+		case []any:
+			for _, e := range x {
+				walk(e, depth+1)
+			}
+		case map[string]any:
+			// A target such as {kind: "stack", id: …}.
+			if k, ok := x["kind"].(string); ok {
+				if id, ok := x["id"].(string); ok {
+					switch k {
+					case "stack":
+						add(&stacks, id)
+					case "environment", "server":
+						add(&servers, id)
+					}
+				}
+			}
+			for key, val := range x {
+				k := strings.ToLower(strings.ReplaceAll(key, "_", ""))
+				switch k {
+				case "stackid":
+					if s, ok := val.(string); ok {
+						add(&stacks, s)
+					}
+				case "environmentid", "serverid", "envid":
+					if s, ok := val.(string); ok {
+						add(&servers, s)
+					}
+				case "stackids", "environmentids", "serverids":
+					if l, ok := val.([]any); ok {
+						for _, e := range l {
+							if s, ok := e.(string); ok {
+								if k == "stackids" {
+									add(&stacks, s)
+								} else {
+									add(&servers, s)
+								}
+							}
+						}
+					}
+				case "environment", "server":
+					if o, ok := val.(map[string]any); ok {
+						if id, ok := o["id"].(string); ok {
+							add(&servers, id)
+						}
+					}
+				case "payload":
+					// A prepared execution's payload may be a JSON string.
+					if s, ok := val.(string); ok && len(s) > 1 && (s[0] == '{' || s[0] == '[') {
+						var inner any
+						if json.Unmarshal([]byte(s), &inner) == nil {
+							walk(inner, depth+1)
+						}
+						continue
+					}
+				case "resource":
+					if s, ok := val.(string); ok {
+						a, b := targets(s, nil)
+						for _, id := range a {
+							add(&servers, id)
+						}
+						for _, id := range b {
+							add(&stacks, id)
+						}
+					}
+				}
+				walk(val, depth+1)
+			}
+		}
+	}
+	walk(v, 0)
+	return
+}

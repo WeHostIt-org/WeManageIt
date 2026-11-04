@@ -12,8 +12,27 @@ Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>
 | An execution's state changes (queued, running, succeeded, failed, cancelled), from a trigger on `jobs`. Output does not publish | `{kind: "job", id: <execution>, resource: <what it works on>}` |
 | Remediation plans and runs, from triggers on `vuln_plans` and `vuln_runs` | `api` events for `/vulnerabilities/plans/<id>` and `/vulnerabilities/runs/<id>`; a run also publishes its plan |
 | Findings, from a statement trigger on `vuln_findings` (scans and fix checks change many at once) | One `api` event for `/vulnerabilities/findings` per statement |
+| Observe's background work, from `live.Publish` in the observability module (see below) | `api` events under `/observe/` |
 
-Writes the API does not see (background work) need a trigger, or a call to `live.Publish(ctx, tx, path)` inside the writing transaction. `NOTIFY` is transactional, so nothing is published for a change that rolls back. Signing in and out, step-up and search's own bookkeeping publish nothing.
+Writes the API does not see (background work) need a trigger, or a call to `live.Publish(ctx, tx, path)` inside the writing transaction. Work that changes the same thing often publishes it at most once every 5 seconds, with a change inside that window published when it ends, so none is lost. `NOTIFY` is transactional, so nothing is published for a change that rolls back. Signing in and out, step-up and search's own bookkeeping publish nothing.
+
+### Observe
+
+Every Observe API write publishes its own path, such as `/observe/silences/<id>`. Background work publishes:
+
+| Change | Path | How often |
+|---|---|---|
+| A rule instance appears, goes, changes state or is silenced, or the rule's error changes (evaluator) | `/observe/rules/<uid>`, and `/observe/slos/<id>` for an SLO's burn rules | Only on a change, at most every 5 s per rule |
+| An SLO is saved or deleted (its burn rules change) | `/observe/rules` | In the same transaction |
+| A data source's health changes (checks every 5 minutes) | `/observe/datasources/<uid>` | Only on a change |
+| A scrape finds a target up, down or failing differently | `/observe/scrape-jobs/<id>` | Only on a change, at most every 5 s per job |
+| An ingest token is used (recorded at most once a minute per token) | `/observe/ingest-tokens` | At most every 5 s |
+| Silences end, snapshots expire (hourly) | `/observe/silences`, `/observe/snapshots` | When any did |
+| Settings are saved, including when a history copy ends | `/observe/settings` and `/observe/storage` | Each save |
+| A history copy to a new store progresses | `/observe/storage` (`migrationProgress` in `GET /observe/storage`) | At most every 5 s |
+| A Grafana migration finishes reading | `/observe/migrations/<id>` | Once |
+
+Pages subscribe by area: `api:/observe/rules`, `api:/observe/silences`, `api:/observe/slos`, `api:/observe/datasources`, `api:/observe/correlations`, `api:/observe/snapshots`, `api:/observe/history`, `api:/observe/agent-logs`, `api:/observe/ingest-tokens`, `api:/observe/scrape-jobs`, `api:/observe/settings` and `api:/observe/storage`; one record's views use `api:/observe/<area>/<id>`. Copy progress is kept by the Core running the copy.
 
 ## The stream
 
@@ -50,5 +69,7 @@ When a view holds unsaved input, `dirty` returns true. A change then does not ov
 - **Vulnerabilities:** the counts; the Remediation plan list; the open plan, which is fetched again when it opens and when it changes (dry run, run, review, approval, edit), with its runs; a finding and its fixes. The plan's override and substitutions, and a finding's workflow fields, keep unsaved input and offer Reload.
 - **Execution Progress:** reads the execution again whenever its state changes, as well as polling its output while it runs.
 - **Pages that start an execution** follow it and their own API area while the execution runs and after it ends.
+
+- **Observe:** every page. Lists follow their area; an open rule follows its instances and history; an SLO's row follows its report; the Targets dialog follows its scrape job; Storage follows a store switch and a copy's progress; Explore and the browsers follow data sources and store switches. Edit dialogs (rules, silences, SLOs, data sources, correlations, agent collection, scrape jobs, retention, store) take a change made elsewhere while unedited, and while edited keep the input and offer **Reload**; they say so when their record is deleted. Records with a version (all but silences and the store) save with the version they started from, so a change made meanwhile is refused, not overwritten. In code, `useLoad(load, deps, { keys, dirty })` and `useLiveForm` in `web/src/modules/observe/pages/common.tsx`. Ingestion's write counters are read again every 15 seconds, since every write changes them.
 
 Other dialogs move to live updates module by module.

@@ -34,6 +34,8 @@ type Notification struct {
 	// and open links: every kind lists them in the text, ntfy shows them as
 	// buttons and webhooks receive them as links.
 	Links []Link `json:"links,omitempty"`
+	// Attachments are files only email carries (see Attachment).
+	Attachments []Attachment `json:"-"`
 }
 
 // Link is an action in a notification. Kind is acknowledge, open or
@@ -109,6 +111,9 @@ func (m *Module) Deliver(ctx context.Context) error {
 		}
 		rows.Close()
 		if err = rows.Err(); err != nil || len(batch) == 0 {
+			if err == nil {
+				m.pruneAttachments(ctx)
+			}
 			return err
 		}
 		list, err := m.alerters(ctx, m.DB, true)
@@ -127,9 +132,13 @@ func (m *Module) Deliver(ctx context.Context) error {
 			if err == nil && !ok {
 				err = errors.New("the Alerter was removed")
 			}
+			n := Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
+			if err == nil && alerter.Kind == "email" {
+				n.Attachments, err = m.attachments(ctx, a.ID)
+			}
 			if err == nil {
 				sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-				err = m.send(sendCtx, alerter, Notification{Event: d.event, Alert: a})
+				err = m.send(sendCtx, alerter, n)
 				cancel()
 			}
 			if ctx.Err() != nil {
@@ -196,6 +205,11 @@ func postJSON(ctx context.Context, m *Module, address string, headers map[string
 
 // send delivers one notification through an Alerter.
 func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
+	if m.RunbookLink != nil && n.Alert.Type != "incident" && !slices.ContainsFunc(n.Links, func(l Link) bool { return l.Kind == "runbook" }) {
+		if name, url := m.RunbookLink(ctx, a.ID, n.Alert.Type); url != "" {
+			n.Links = append(n.Links, Link{Kind: "runbook", Label: "Runbook: " + name, URL: url})
+		}
+	}
 	d := a.Destination
 	title, body := n.title(), n.body()
 	switch a.Kind {
@@ -240,15 +254,11 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		}
 		return postJSON(ctx, m, strings.TrimRight(d.URL, "/")+"/message", map[string]string{"X-Gotify-Key": d.Token}, map[string]any{"title": title, "message": body, "priority": priority})
 	case "apprise":
-		kind := map[string]string{"info": "info", "warning": "warning", "critical": "failure"}[n.Alert.Level]
-		if n.Event == "resolve" {
-			kind = "success"
+		// Apprise can echo the URLs it failed on, credentials and all.
+		if err := postJSON(ctx, m, d.URL, nil, apprisePayload(n, d)); err != nil {
+			return errors.New(RedactURLs(err.Error()))
 		}
-		payload := map[string]any{"title": title, "body": body, "type": kind}
-		if d.Targets != "" {
-			payload["urls"] = d.Targets
-		}
-		return postJSON(ctx, m, d.URL, nil, payload)
+		return nil
 	case "webhook":
 		fields := map[string]any{"event": n.Event, "title": title, "body": body, "alert": n.Alert, "sentAt": m.now().UTC()}
 		if len(n.Links) > 0 {
@@ -266,12 +276,28 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		}
 		return m.post(ctx, d.URL, headers, payload, "application/json")
 	case "email":
+		if len(n.Attachments) > 0 {
+			// The attached files replace the details that link to them.
+			return m.emailWith(ctx, d, title, withoutDetails(n).body(), n.Attachments)
+		}
 		return m.email(ctx, d, title, body)
 	}
 	if k := kindOf(a.Kind); k != nil {
 		return k.Send(ctx, m, d.Fields, n)
 	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
+}
+
+// links point a notification back at Alerts in the web app.
+func (m *Module) links(ctx context.Context) []Link {
+	if m.Base == nil {
+		return nil
+	}
+	base := strings.TrimRight(m.Base(ctx), "/")
+	if base == "" {
+		return nil
+	}
+	return []Link{{Kind: "open", Label: "Open", URL: base + "/#Alerts"}}
 }
 
 // ntfyActions renders links as ntfy action buttons: acknowledge links as
@@ -304,6 +330,12 @@ func (m *Module) SendMail(ctx context.Context, d Destination, subject, body stri
 // email sends a plain-text message over SMTP, with STARTTLS, implicit TLS,
 // or (for local relays) neither.
 func (m *Module) email(ctx context.Context, d Destination, subject, body string) error {
+	return m.emailWith(ctx, d, subject, body, nil)
+}
+
+// emailWith sends a message with attachments (multipart/mixed) or, without
+// any, as plain text.
+func (m *Module) emailWith(ctx context.Context, d Destination, subject, body string, files []Attachment) error {
 	address := net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
 	dialer := &net.Dialer{Timeout: 15 * time.Second}
 	var conn net.Conn
@@ -361,9 +393,13 @@ func (m *Module) email(ctx context.Context, d Destination, subject, body string)
 	if err != nil {
 		return err
 	}
-	message := "From: " + from.String() + "\r\nTo: " + strings.Join(recipients, ", ") + "\r\nSubject: " + mime.QEncoding.Encode("utf-8", subject) +
-		"\r\nDate: " + m.now().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + platform.ID() + "@wemanageit>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" +
-		strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n") + "\r\n"
+	head := "From: " + from.String() + "\r\nTo: " + strings.Join(recipients, ", ") + "\r\nSubject: " + mime.QEncoding.Encode("utf-8", subject) +
+		"\r\nDate: " + m.now().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + platform.ID() + "@wemanageit>\r\nMIME-Version: 1.0\r\n"
+	message := head + "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + crlf(body) + "\r\n"
+	if len(files) > 0 {
+		contentType, parts := mimeBody(body, files)
+		message = head + "Content-Type: " + contentType + "\r\n\r\n" + parts
+	}
 	if _, err = io.WriteString(w, message); err != nil {
 		return err
 	}

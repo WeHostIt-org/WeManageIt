@@ -40,11 +40,13 @@ type Drift struct {
 // DriftItem is what a detector reports.
 type DriftItem struct {
 	Key, Kind, Desired, Actual, Diff string
+	// Severity overrides the detector's for this item.
+	Severity string
 }
 
 const maxDiff = 64 << 10
 
-var driftFixes = map[string][]string{"stack": {"reapply"}, "gitops": {"reapply", "propose"}, "kube-git": {"reapply"}, "helm": {"reapply"}, "fleet": {"reapply"}, "host": {"accept"}, "policy-object": {}}
+var driftFixes = map[string][]string{"stack": {"reapply"}, "git-stack": {"reapply"}, "gitops": {"reapply", "propose"}, "kube-git": {"reapply"}, "helm": {"reapply"}, "fleet": {"reapply"}, "host": {"accept"}, "policy-object": {}}
 
 // recordDrift writes a detector's current items for one asset, resolving
 // the ones it no longer reports, and turns them into findings and a scan
@@ -77,8 +79,31 @@ func (m *Module) recordDrift(ctx context.Context, detector string, asset AssetIn
 		severity = "medium"
 	}
 	title := builtin.Checks[check].Title
+	// Git Stack drift opens findings only once it outlasts the grace period.
+	ripe := map[string]bool{}
+	if detector == "git-stack" {
+		rows, err := m.DB.Query(ctx, `SELECT key FROM compliance_drift WHERE detector=$1 AND asset=$2 AND resolved_at IS NULL AND first_seen<=now()-make_interval(mins=>$3)`,
+			detector, asset.Key, s.GitStacks.GraceMinutes)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var k string
+			if rows.Scan(&k) == nil {
+				ripe[k] = true
+			}
+		}
+		rows.Close()
+	}
 	results := []Result{}
 	for _, it := range items {
+		if detector == "git-stack" && !ripe[it.Key] {
+			continue
+		}
+		severity := severity
+		if it.Severity != "" {
+			severity = it.Severity
+		}
 		results = append(results, Result{Check: check, Title: title + ": " + it.Key, Severity: severity, Status: "fail", Key: it.Key,
 			Evidence: capEvidence(map[string]any{"kind": it.Kind, "desired": truncate(it.Desired, 300), "actual": truncate(it.Actual, 300)})})
 	}
@@ -113,6 +138,11 @@ func (m *Module) checkDrift(ctx context.Context, in DriftRequest, jobID string, 
 	if want("stack") && m.Stacks != nil {
 		if err := m.stackDrift(ctx, in.Asset, env, jobID, out); err != nil {
 			errs = append(errs, "stacks: "+err.Error())
+		}
+	}
+	if want("git-stack") && m.GitStacks != nil && (in.Asset == "" || strings.HasPrefix(in.Asset, "stack:")) {
+		if err := m.gitStackDrift(ctx, in.Asset, jobID, out); err != nil {
+			errs = append(errs, "Git Stacks: "+err.Error())
 		}
 	}
 	if want("gitops") && m.GitOps != nil && (in.Asset == "" || strings.HasPrefix(in.Asset, "sync:")) {

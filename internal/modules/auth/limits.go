@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/shared"
 )
 
 // Sign-in limits. Two layers protect credentials:
@@ -110,12 +111,19 @@ func (l *limiter) reset() {
 
 // limited allows ten attempts a minute per key.
 func (m *Module) limited(key string) bool {
-	return m.limits.hit(key, 10, time.Minute, time.Now())
+	return m.limitedFor(key, 10, time.Minute)
 }
 
-// limitedFor allows max attempts per key within window.
+// limitedFor allows max attempts per key within window. With the Valkey
+// add-on in use, attempts are also counted once for every Core; this
+// Core's own count still applies, so an unreachable Valkey only means
+// limits are counted per Core again, as without it.
 func (m *Module) limitedFor(key string, max int, window time.Duration) bool {
-	return m.limits.hit(key, max, window, time.Now())
+	if m.limits.hit(key, max, window, time.Now()) {
+		return true
+	}
+	over, _ := shared.Limit("auth:"+key, max, window)
+	return over
 }
 
 // clientIP is the request's client address behind trusted proxies, with

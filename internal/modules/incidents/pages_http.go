@@ -92,4 +92,7 @@ func (m *Module) details(r *http.Request, i *Incident) {
 		_ = m.DB.QueryRow(ctx, `SELECT name FROM escalation_policies WHERE id::text=$1`, i.EscalationPolicyID).Scan(&i.EscalationPolicy)
 	}
 	i.Runbooks = m.runbooksFor(ctx, i)
+	if m.RunbookSuggestions != nil {
+		i.SuggestedRunbooks = m.RunbookSuggestions(r, i)
+	}
 }

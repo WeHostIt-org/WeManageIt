@@ -276,6 +276,8 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A pushed commit is an automatic change for freeze windows.
+	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
 	prepared, guards, err := m.Prepare(ctx, t, event.After, actor)
 	if err != nil {
 		_ = m.record(ctx, t.ID, digest, delivery, event, "blocked", err.Error(), "")

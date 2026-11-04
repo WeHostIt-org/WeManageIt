@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS search_outbox(seq bigserial PRIMARY KEY,type text NOT
 CREATE TABLE IF NOT EXISTS search_state(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),generation integer NOT NULL DEFAULT 0,
  rebuilding boolean NOT NULL DEFAULT true,rebuild_started timestamptz,rebuild_done timestamptz,last_reconcile timestamptz,
  last_error text NOT NULL DEFAULT '',blind_key integer NOT NULL DEFAULT 1);
+ALTER TABLE search_state ADD COLUMN IF NOT EXISTS type_errors jsonb NOT NULL DEFAULT '{}';
 INSERT INTO search_state DEFAULT VALUES ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS search_recent(user_id text NOT NULL,type text NOT NULL,id text NOT NULL,hits integer NOT NULL DEFAULT 1,
  last_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,type,id));

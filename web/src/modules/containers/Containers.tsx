@@ -1,9 +1,12 @@
 import ContainerEditor from "./ContainerEditor";
 import ContainerActions from "./ContainerActions";
+import { RemoveContainers } from "./RemoveContainer";
+import { removalOff, settingsLink } from "./removal";
+import { useLive } from "../../lib/live";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
-import { Plus, Search, RefreshCw } from "lucide-react";
+import { Plus, Search, RefreshCw, Trash2 } from "lucide-react";
 import {
   api,
   message,
@@ -67,7 +70,10 @@ export default function Containers({
     [busy, setBusy] = useState(false),
     [jobId, setJobId] = useState(""),
     [pull, setPull] = useState(false),
-    [image, setImage] = useState("");
+    [image, setImage] = useState(""),
+    // Selection for bulk removal: standalone containers on this page.
+    [picked, setPicked] = useState<string[]>([]),
+    [removing, setRemoving] = useState<Container[] | null>(null);
   const admin = user.role === "admin";
   const base = "/environments/" + selected + "/containers";
   // Core filters, sorts and pages the list, so very large hosts send one page.
@@ -99,7 +105,12 @@ export default function Containers({
   useEffect(() => {
     setRows([]);
     setOffset(0);
+    setPicked([]);
   }, [selected]);
+  // Changes made through the API, such as a removal elsewhere, reload the list.
+  useLive(selected ? ["api:" + base] : [], load, {
+    poll: refreshSeconds * 1000,
+  });
   useEffect(() => {
     const first = setTimeout(load, search ? 250 : 0);
     const timer = setInterval(load, refreshSeconds * 1000);
@@ -132,6 +143,8 @@ export default function Containers({
     }
   }
   const visible = rows;
+  const removable = admin ? visible.filter((c) => !c.ManagedBy) : [];
+  const chosen = removable.filter((c) => picked.includes(c.Id));
   function sortBy(s: { field: SortField; desc: boolean }) {
     setSort(s);
     setOffset(0);
@@ -223,6 +236,27 @@ export default function Containers({
             >
               <RefreshCw size={17} />
             </button>
+            {admin && chosen.length > 0 && (
+              <span className="bulk-actions">
+                {chosen.length} selected
+                <button
+                  className="danger"
+                  disabled={!settings.allowContainerRemoval}
+                  title={
+                    settings.allowContainerRemoval ? undefined : removalOff
+                  }
+                  onClick={() => setRemoving(chosen)}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                  Remove Selected
+                </button>
+                {!settings.allowContainerRemoval && (
+                  <a className="small" href={settingsLink}>
+                    {removalOff}
+                  </a>
+                )}
+              </span>
+            )}
           </div>
           <ErrorBox error={error} />
           {(() => {
@@ -242,6 +276,24 @@ export default function Containers({
             <table>
               <thead>
                 <tr>
+                  {admin && (
+                    <th>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all standalone containers on this page"
+                        disabled={!removable.length}
+                        checked={
+                          removable.length > 0 &&
+                          removable.every((c) => picked.includes(c.Id))
+                        }
+                        onChange={(e) =>
+                          setPicked(
+                            e.target.checked ? removable.map((c) => c.Id) : [],
+                          )
+                        }
+                      />
+                    </th>
+                  )}
                   <SortHeader
                     label="CONTAINER"
                     field="name"
@@ -267,6 +319,24 @@ export default function Containers({
               <tbody>
                 {visible.map((c) => (
                   <tr key={c.Id}>
+                    {admin && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${nameOf(c)}`}
+                          title={c.ManagedBy?.reason}
+                          disabled={!!c.ManagedBy}
+                          checked={!c.ManagedBy && picked.includes(c.Id)}
+                          onChange={(e) =>
+                            setPicked((p) =>
+                              e.target.checked
+                                ? [...p, c.Id]
+                                : p.filter((id) => id !== c.Id),
+                            )
+                          }
+                        />
+                      </td>
+                    )}
                     <td>
                       {onOpen ? (
                         <button
@@ -312,6 +382,7 @@ export default function Containers({
                           name: nameOf(c),
                           state: c.State,
                           project: c.Labels?.["com.docker.compose.project"],
+                          managedBy: c.ManagedBy,
                         }}
                         environment={selected}
                         environments={environments.filter(
@@ -360,6 +431,17 @@ export default function Containers({
             <span>Refreshes every {refreshSeconds}s</span>
           </div>
         </>
+      )}
+      {removing && (
+        <RemoveContainers
+          environment={selected}
+          containers={removing}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            setPicked([]);
+            void load();
+          }}
+        />
       )}
       {create && (
         <ContainerEditor

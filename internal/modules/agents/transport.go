@@ -54,7 +54,13 @@ func Transport(r *http.Request) string {
 // reports with it (its version, container, trust in Core's certificate…)
 // and that it was seen.
 func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
-	id, err := m.verify(r, body)
+	return m.authenticateFor(r, body, false)
+}
+
+// authenticateFor is authenticate; renewal allows an expired certificate
+// within the renewal grace (see verify).
+func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (string, error) {
+	id, err := m.verify(r, body, renewal)
 	if err != nil {
 		return "", err
 	}
@@ -104,7 +110,7 @@ var upgradeNotePattern = regexp.MustCompile(`^[0-9a-f-]{36}:(rolled-back|failed)
 // verify checks a signed agent request: its certificate from the agent
 // authority, its signature, its connection (mutual TLS when required) and
 // that its nonce is fresh. It records nothing else.
-func (m *Module) verify(r *http.Request, body []byte) (string, error) {
+func (m *Module) verify(r *http.Request, body []byte, renewal bool) (string, error) {
 	invalid := errors.New("Invalid or revoked agent identity")
 	timestamp, err := strconv.ParseInt(r.Header.Get("X-WMI-Time"), 10, 64)
 	if err != nil || time.Since(time.Unix(timestamp, 0)) > 2*time.Minute || time.Until(time.Unix(timestamp, 0)) > 2*time.Minute {
@@ -122,9 +128,18 @@ func (m *Module) verify(r *http.Request, body []byte) (string, error) {
 	if err != nil {
 		return "", invalid
 	}
-	roots := x509.NewCertPool()
-	roots.AddCert(m.ca)
-	if _, err = cert.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+	// An expired certificate may only renew, within the grace an
+	// administrator set (Settings → HTTPS → Agent Certificates), and only
+	// the Server's newest one; it is checked as of just before it expired.
+	expired := time.Now().After(cert.NotAfter)
+	grace := 0
+	if expired {
+		_ = m.DB.QueryRow(r.Context(), `SELECT renew_grace_days FROM agent_trust`).Scan(&grace)
+		if !renewal || grace <= 0 || time.Since(cert.NotAfter) > time.Duration(grace)*24*time.Hour {
+			return "", invalid
+		}
+	}
+	if err = m.verifyChain(cert, expired); err != nil {
 		return "", invalid
 	}
 	pub, ok := cert.PublicKey.(ed25519.PublicKey)
@@ -148,7 +163,12 @@ func (m *Module) verify(r *http.Request, body []byte) (string, error) {
 	}
 	var id string
 	var mtlsOnly bool
-	err = m.DB.QueryRow(r.Context(), `SELECT a.id,a.require_mtls AND a.mtls_seen IS NOT NULL FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id, &mtlsOnly)
+	if expired {
+		err = m.DB.QueryRow(r.Context(), `SELECT a.id,false FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked
+ AND c.expires_at>now()-make_interval(days=>$3) AND c.expires_at=(SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id)`, cert.SerialNumber.String(), cert.Subject.CommonName, grace).Scan(&id, &mtlsOnly)
+	} else {
+		err = m.DB.QueryRow(r.Context(), `SELECT a.id,a.require_mtls AND a.mtls_seen IS NOT NULL FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id, &mtlsOnly)
+	}
 	if err != nil {
 		return "", invalid
 	}
@@ -185,7 +205,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	// connection it does not trust for anything else: it is verified, but
 	// not recorded as seen.
 	if r.PathValue("action") == "trust-problem" {
-		id, err := m.verify(r, body)
+		id, err := m.verify(r, body, false)
 		if err != nil {
 			platform.Error(w, 401, err.Error())
 			return
@@ -193,7 +213,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		m.trustProblem(w, r, id, body)
 		return
 	}
-	id, err := m.authenticate(r, body)
+	id, err := m.authenticateFor(r, body, r.PathValue("action") == "renew")
 	if err != nil {
 		platform.Error(w, 401, err.Error())
 		return
@@ -246,17 +266,23 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		// change, as when the local authority is rotated) and the task key,
 		// which agents pin once and never replace from this answer, and
 		// which authorities to trust (Agent Trust).
-		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context())})
+		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context()), RenewBy: m.renewBy(r.Context(), id, requestSerial(r))})
 	default:
 		platform.Error(w, 404, "Unknown agent operation")
 	}
 }
 func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
-	cert, serial, expiry, err := m.issue(id, csr)
+	is, err := m.issue(r.Context(), id, csr)
+	if errors.Is(err, ErrIssuerUnavailable) {
+		w.Header().Set("Retry-After", "300")
+		platform.Error(w, 503, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 400, "Invalid certificate request")
 		return
 	}
+	cert := is.cert
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Renewal unavailable")
@@ -273,7 +299,7 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates VALUES($1,$2,$3)`, serial, id, expiry); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates(serial,agent_id,expires_at,issuer,anchors,issued_at) VALUES($1,$2,$3,$4,$5,now())`, is.serial, id, is.expiry, is.issuer, is.anchors); err != nil {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
@@ -440,11 +466,11 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 
 // readOnlyTask reports whether a task only reads from the server, which a
 // server waiting for approval may still answer: Docker and Kubernetes
-// reads, usage samples, host information and package checks. Nothing
-// carrying credentials or changing the server qualifies.
+// reads, usage samples, host information, package checks and Fail2ban
+// status. Nothing carrying credentials or changing the server qualifies.
 func readOnlyTask(t agentprotocol.Task) bool {
 	switch t.Kind {
-	case "stats", "host", "os-check":
+	case "stats", "host", "os-check", agentprotocol.Fail2banStatusTask:
 		return true
 	case "docker", "kubernetes":
 		return (t.Method == http.MethodGet || t.Method == http.MethodHead) && !t.Artifact && len(t.Body) == 0 && t.Header.Get("X-Registry-Auth") == ""
@@ -627,4 +653,18 @@ func (m *Module) NativeUpgrade(ctx context.Context, id string, upgrade agentprot
 	defer response.Body.Close()
 	_, err = io.Copy(out, response.Body)
 	return err
+}
+
+// requestSerial is the serial of the certificate a verified agent request
+// carries.
+func requestSerial(r *http.Request) string {
+	der, err := base64.StdEncoding.DecodeString(r.Header.Get("X-WMI-Certificate"))
+	if err != nil {
+		return ""
+	}
+	c, err := x509.ParseCertificate(der)
+	if err != nil {
+		return ""
+	}
+	return c.SerialNumber.String()
 }

@@ -14,6 +14,7 @@
     "disk": "None",
     "note": "Run it next to the database, or next to the Core replicas."
   },
+  "limits": {"memory": "128m", "cpus": "0.5", "pids": 128},
   "integration": {
     "state": "available",
     "summary": "Works with Core today in session pooling mode: point each Core replica's DATABASE_URL at PgBouncer. Transaction pooling is not supported, because Core holds session advisory locks.",

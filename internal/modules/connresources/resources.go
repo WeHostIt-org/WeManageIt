@@ -19,6 +19,8 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Resource is a connection resource as members read it: secret fields are
@@ -223,7 +225,11 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 			if t.Schema.Properties[k].Type != "string" {
 				return nil, "", fmt.Errorf("%s: references fill text fields only", k)
 			}
-			if err := checkReference(s, mayUse, mayRead); err != nil {
+			if secretref.Is(s) {
+				if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", in.WorkspaceID, s); err != nil {
+					return nil, "", fmt.Errorf("%s: %w", k, err)
+				}
+			} else if err := checkReference(s, mayUse, mayRead); err != nil {
 				return nil, "", fmt.Errorf("%s: %w", k, err)
 			}
 			check[k] = placeholder(t.Schema.Properties[k])
@@ -273,7 +279,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 }
 
 func isReference(s string) bool {
-	return strings.HasPrefix(s, varPrefix) || strings.HasPrefix(s, resPrefix) || strings.HasPrefix(s, secretPrefix)
+	return strings.HasPrefix(s, varPrefix) || strings.HasPrefix(s, resPrefix) || strings.HasPrefix(s, secretPrefix) || secretref.Is(s)
 }
 
 // checkReference checks a reference's form, and that the caller may bind
@@ -557,6 +563,17 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 		v, err := m.fetch(ctx, backend, key)
 		return v, true, err
 	}
+	if secretref.Is(ref) {
+		// Checked for each run too, like $secret: references.
+		if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", workspace, ref); err != nil {
+			return nil, false, err
+		}
+		values, err := secretref.Resolve(ctx, m.DB, m.Vault, []string{ref})
+		if err != nil {
+			return nil, false, err
+		}
+		return values[ref], true, nil
+	}
 	name := strings.TrimPrefix(ref, varPrefix)
 	// Checked again for each run: an administrator may since have taken the
 	// value off the workspace's list.
@@ -567,16 +584,11 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 			return nil, false, fmt.Errorf("Shared configuration value %s is not allowed in this workspace", name)
 		}
 	}
-	var sealed string
-	var secret bool
-	if err := m.DB.QueryRow(ctx, `SELECT value,secret FROM stack_values WHERE name=$1`, name).Scan(&sealed, &secret); err != nil {
-		return nil, false, fmt.Errorf("Shared value %s is missing", name)
-	}
-	v, err := m.Vault.Open(sealed)
+	values, err := sharedvalues.Lookup(ctx, m.DB, m.Vault, []string{name})
 	if err != nil {
-		return nil, false, fmt.Errorf("Could not decrypt shared value %s", name)
+		return nil, false, err
 	}
-	return v, secret, nil
+	return values[name].Value, values[name].Secret, nil
 }
 
 // ResolveAs opens a resource by ID as a stored user, such as whoever

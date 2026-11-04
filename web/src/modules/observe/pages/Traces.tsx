@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Telescope } from "lucide-react";
 import { api, message, type User } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
 import { ErrorBox } from "../../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../../components/workspace";
 import {
@@ -65,15 +66,21 @@ export default function Traces(_props: { user: User }) {
   const [found, setFound] = useState<QueryResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [trace, setTrace] = useState<{ id: string; frames: Frame[]; error: string } | null>(null);
-  useEffect(() => {
-    metadata(UID.traces, "services").then(setServices).catch((e) => setError(message(e)));
-  }, []);
-  useEffect(() => {
-    setGraph(null);
+  const readServices = () => metadata(UID.traces, "services").then(setServices).catch((e) => setError(message(e)));
+  const readGraph = () =>
     runQuery({ from: range.from, to: range.to, queries: [{ refId: "A", datasource: { uid: UID.traces }, queryType: "serviceMap" }] })
       .then(setGraph)
       .catch((e) => setError(message(e)));
-  }, [range.from, range.to]);
+  useEffect(() => {
+    void readServices();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setGraph(null);
+    void readGraph();
+  }, [range.from, range.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Switching the trace store changes what is read; spans themselves are
+  // read again with the time picker.
+  useLive(["api:/observe/storage"], () => Promise.all([readServices(), readGraph()]));
   const find = (s = search) => {
     setBusy(true);
     runQuery({ from: range.from, to: range.to, queries: [{ refId: "A", datasource: { uid: UID.traces }, ...s, limit: 50 }] })

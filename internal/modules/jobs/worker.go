@@ -9,13 +9,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"log"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/shared"
 )
 
 type Handler func(context.Context, json.RawMessage, io.Writer) error
+
+// Change is an execution about to be queued, as the change calendar sees
+// it: Payload is its JSON.
+type Change struct {
+	Kind, Resource, Label string
+	Payload               []byte
+	Actor                 platform.User
+}
 type Module struct {
 	DB       *pgxpool.Pool
 	Vault    *platform.Vault
@@ -37,6 +47,11 @@ type Module struct {
 	// final state, how long it ran (negative when it never started) and
 	// whether a worker ran it, for metrics.
 	Observe func(kind, state string, took time.Duration, remote bool)
+	// Gate, when set, asks the change calendar whether an execution may be
+	// queued now (freeze windows). It returns an error to refuse, and how
+	// to record the change once the execution is queued, in the same
+	// transaction.
+	Gate func(ctx context.Context, tx pgx.Tx, c Change) (record func(jobID string) error, err error)
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
@@ -149,6 +164,15 @@ func (m *Module) lead(ctx context.Context) error {
 	ticker := time.NewTicker(m.PollInterval)
 	defer ticker.Stop()
 	defer m.beat.Store(0)
+	// A queued execution published through the Valkey add-on wakes the
+	// dispatcher before its next poll.
+	woken := make(chan struct{}, 1)
+	defer shared.Handle(shared.TopicJobs, func(string) {
+		select {
+		case woken <- struct{}{}:
+		default:
+		}
+	})()
 	var checked time.Time
 	for {
 		if ctx.Err() != nil {
@@ -178,6 +202,7 @@ func (m *Module) lead(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+		case <-woken:
 		}
 	}
 }
@@ -455,4 +480,14 @@ func (m *Module) save(owner, id, state string, interrupted, abandoned bool, outp
 	}
 	m.forget(ctx, id)
 	return state, nil
+}
+
+// Kinds lists the execution kinds with a handler, sorted.
+func (m *Module) Kinds() []string {
+	out := make([]string, 0, len(m.handlers))
+	for k := range m.handlers {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }

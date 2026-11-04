@@ -1,10 +1,12 @@
 // Query editors by language: PromQL (builder and code), LogQL (label
-// browser and code), TraceQL (fields and code), SQL (code) and a JSON
-// editor for every other kind. Each edits one Grafana-shaped target.
+// browser and code), TraceQL (fields and code), SQL (code), profiles (type
+// and label selector) and a JSON editor for every other kind. Each edits
+// one Grafana-shaped target.
 import { useEffect, useId, useMemo, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
-import { metadata, type Datasource, type Target } from "./api";
+import { metadata, UID, type Datasource, type Target } from "./api";
 import { Code } from "./common";
+import { loadTypes } from "../profiles/api";
 
 // ---- Metadata, cached for the session ----
 
@@ -341,6 +343,10 @@ function PromQLEditor({
             <option value="heatmap">Heatmap</option>
           </select>
         </label>
+        <label className="check">
+          <input type="checkbox" checked={!!target.exemplar} disabled={!!target.instant} onChange={(e) => onChange({ ...target, exemplar: e.target.checked })} />
+          Exemplars
+        </label>
       </div>
     </div>
   );
@@ -673,6 +679,97 @@ function JSONEditor({ target, onChange, onRun }: { target: Target; onChange: (t:
   );
 }
 
+// ---- Profiles (Pyroscope) ----
+
+// isProfilesSource reports a profiles data source: the built-in one, or an
+// external Pyroscope.
+export const isProfilesSource = (ds: Datasource | undefined) =>
+  !!ds && (ds.uid === UID.profiles || ds.kind === "pyroscope" || ds.queryLanguage === "pyroscope");
+
+// useProfileTypes lists profile types: the built-in source's from the
+// Profiles API, an external one's through its metadata (profileTypes).
+function useProfileTypes(ds: Datasource) {
+  const builtin = ds.uid === UID.profiles;
+  const external = useMeta(ds.uid, "profileTypes", {}, !builtin);
+  const [types, setTypes] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    if (!builtin) return;
+    let live = true;
+    void loadTypes({ from: "now-24h", to: "now" })
+      .then((t) => live && setTypes(t))
+      .catch(() => live && setTypes([]));
+    return () => {
+      live = false;
+    };
+  }, [builtin]);
+  return builtin ? types : external.map((id) => ({ id, label: id }));
+}
+
+function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; target: Target; onChange: (t: Target) => void; onRun: () => void }) {
+  const types = useProfileTypes(ds);
+  const id = useId();
+  const type = String(target.profileTypeId ?? "");
+  // Pick the best type (CPU) once the list is known.
+  useEffect(() => {
+    if (!type && types.length) onChange({ ...target, profileTypeId: (types.find((t) => /^process_cpu:cpu:/.test(t.id)) ?? types[0]).id });
+    // onChange and target are the latest by render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [types.length, type]);
+  return (
+    <div className="ox-editor">
+      <div className="ox-options">
+        <label>
+          Profile Type
+          {types.length ? (
+            <select value={type} onChange={(e) => onChange({ ...target, profileTypeId: e.target.value })}>
+              {!types.some((t) => t.id === type) && <option value={type}>{type || "Choose a type"}</option>}
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={type} placeholder="process_cpu:cpu:nanoseconds:cpu:nanoseconds" onChange={(e) => onChange({ ...target, profileTypeId: e.target.value })} />
+          )}
+        </label>
+        <label className="ox-wide" htmlFor={id}>
+          Label selector
+          <input
+            id={id}
+            className="ox-mono"
+            value={String(target.labelSelector ?? "{}")}
+            placeholder='{service_name="api"}'
+            onChange={(e) => onChange({ ...target, labelSelector: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onRun();
+              }
+            }}
+          />
+        </label>
+        <label>
+          Show
+          <select value={String(target.queryType ?? "both")} onChange={(e) => onChange({ ...target, queryType: e.target.value })}>
+            <option value="both">Timeline and flame graph</option>
+            <option value="flamegraph">Flame graph</option>
+            <option value="metrics">Timeline</option>
+          </select>
+        </label>
+      </div>
+      {Array.isArray(target.spanSelector) && target.spanSelector.length > 0 && (
+        <p className="muted ox-small">
+          Narrowed to spans {(target.spanSelector as string[]).join(", ")}.{" "}
+          <button type="button" className="text-button" onClick={() => onChange({ ...target, spanSelector: undefined })}>
+            Show All Spans
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 // QueryEditor picks the editor for the data source's language.
 export function QueryEditor(props: {
   ds: Datasource;
@@ -680,6 +777,7 @@ export function QueryEditor(props: {
   onChange: (t: Target) => void;
   onRun: () => void;
 }) {
+  if (isProfilesSource(props.ds)) return <ProfilesEditor {...props} />;
   switch (props.ds.queryLanguage) {
     case "promql":
       return <PromQLEditor {...props} />;
@@ -761,6 +859,11 @@ export function newTarget(ds: Datasource, taken: Target[] = []): Target {
   const t: Target = { refId: nextRefId(taken), datasource: { uid: ds.uid, type: ds.kind } };
   if (ds.queryLanguage === "promql" || ds.queryLanguage === "logql") t.expr = "";
   if (ds.queryLanguage === "traceql") t.limit = 20;
+  if (isProfilesSource(ds)) {
+    t.profileTypeId = "";
+    t.labelSelector = "{}";
+    t.queryType = "both";
+  }
   if (ds.queryLanguage === "sql") {
     t.rawSql = "";
     t.format = "table";

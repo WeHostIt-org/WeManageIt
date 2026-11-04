@@ -355,6 +355,16 @@ func TestScrapeTargetAllowlist(t *testing.T) {
 	if _, err := scrapeURL(observeScrape{}, "user@evil:1"); err == nil {
 		t.Fatal("target with credentials")
 	}
+	// Core sends a full URL when relabelling gave a target its own scheme,
+	// path or parameters.
+	if u, err := scrapeURL(observeScrape{Scheme: "http", Path: "/metrics"}, "https://172.17.0.2:8443/stats?format=prom"); err != nil || u != "https://172.17.0.2:8443/stats?format=prom" {
+		t.Fatalf("full URL: %q %v", u, err)
+	}
+	for _, bad := range []string{"ftp://h:1/x", "http://u:p@h:1/x", "http://h:1/x#f", "http://:1/x", "http://h:1"} {
+		if _, err := scrapeURL(observeScrape{}, bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
 }
 
 func TestTelemetryBufferBounds(t *testing.T) {

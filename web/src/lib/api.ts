@@ -29,6 +29,8 @@ export type Security = {
   denyDevices: boolean;
   denyCapabilities: boolean;
   denyTerminals: boolean;
+  denyHostShells?: boolean;
+  denyTeleport?: boolean;
 };
 export type Health = {
   name: string;
@@ -189,12 +191,39 @@ export type Container = {
   Ports: { PublicPort?: number; PrivatePort: number; Type: string }[];
   Labels: Record<string, string>;
   Created?: number;
+  // ManagedBy is set when a Stack, Compose, Swarm, Kubernetes or another
+  // tool owns the container, so WeManageIt will not remove it.
+  ManagedBy?: ContainerManager;
+};
+export type ContainerManager = {
+  kind: "stack" | "compose" | "swarm" | "kubernetes" | "tool";
+  name?: string;
+  reason: string;
+};
+// ContainerRemoval previews what removing a container does.
+export type ContainerRemoval = {
+  id: string;
+  name: string;
+  image: string;
+  server: string;
+  state: string;
+  running: boolean;
+  stopTimeout: number;
+  allowed: boolean;
+  managedBy?: ContainerManager;
+  volumes: { name: string; destination: string; anonymous: boolean }[];
 };
 export type TerminalRequest = {
   environmentId: string;
   target: "server" | "container";
   container?: string;
   name?: string;
+  // via teleport opens a Server terminal through Teleport's proxy as login;
+  // as is user (the signed-in person, the default) or wemanageit. Without
+  // via, login opens an SSH Login as this Unix user (step-ca add-on).
+  via?: "teleport";
+  login?: string;
+  as?: "user" | "wemanageit";
 };
 export type Role = "viewer" | "operator" | "admin";
 export type Settings = {
@@ -338,6 +367,22 @@ export async function confirmIdentity(reason: string) {
   if (!stepUp) return false;
   return (await stepUp("", reason)) !== null;
 }
+// ChangeRefused is a change a freeze window refused: 423 when blocked, 409
+// when it needs an approved change request. decision says why and what may
+// be done (docs/CHANGE-CALENDAR.md); retry runs the same request again,
+// after an override or once a request is approved.
+export class ChangeRefused extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly decision: unknown,
+    readonly retry: () => Promise<unknown>,
+  ) {
+    super(message);
+  }
+}
+/** The app shows a dialog for every refused change, wherever it started. */
+export const changeRefusedEvent = "wmi-change-refused";
 export async function api<T = unknown>(
   path: string,
   method = "GET",
@@ -379,7 +424,28 @@ export async function api<T = unknown>(
       const next = await stepUp(data.operation || "", data.error || "");
       if (next !== null) return api<T>(path, method, body, next || "");
     }
-    throw new Error(data.error || "Request failed");
+    if (
+      ((response.status === 423 && data.code === "frozen") ||
+        (response.status === 409 && data.code === "approval-required")) &&
+      data.decision
+    ) {
+      const refused = new ChangeRefused(
+        data.error || "A freeze window holds this change",
+        response.status,
+        data.decision,
+        () => api(path, method, body),
+      );
+      window.dispatchEvent(
+        new CustomEvent(changeRefusedEvent, { detail: refused }),
+      );
+      throw refused;
+    }
+    // The body stays on the error for callers that read structured
+    // refusals, such as a 409 listing what still uses something.
+    throw Object.assign(new Error(data.error || "Request failed"), {
+      status: response.status,
+      body: data,
+    });
   }
   return data;
 }

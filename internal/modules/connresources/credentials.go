@@ -35,7 +35,7 @@ CREATE TABLE credential_state(resource_id uuid PRIMARY KEY REFERENCES connection
 CREATE TABLE credential_oauth_states(state_hash text PRIMARY KEY,nonce_hash text NOT NULL,
  resource_id uuid NOT NULL REFERENCES connection_resources(id) ON DELETE CASCADE,user_id text NOT NULL,verifier text NOT NULL,
  expires_at timestamptz NOT NULL);
-INSERT INTO module_migrations VALUES('connresources',3);`
+INSERT INTO module_migrations VALUES('connresources',4);`
 
 // allowedHostsField is on every credential type.
 func allowedHostsField() *actions.Schema {

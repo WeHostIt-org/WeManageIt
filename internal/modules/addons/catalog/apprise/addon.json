@@ -1,0 +1,40 @@
+{
+  "id": "apprise",
+  "name": "Apprise API",
+  "category": "notifications",
+  "summary": "An HTTP gateway to Apprise, which sends one notification to over 100 services such as Matrix, Signal, Teams, Gotify, Pushover and email.",
+  "improves": "Alerts and on-call pages reach any service Apprise supports, through one Apprise Alerter or one Apprise contact method.",
+  "upstream": "https://appriseit.com/",
+  "source": "https://github.com/caronc/apprise-api",
+  "license": "BSD-2-Clause",
+  "version": "2.0.2",
+  "footprint": {
+    "cpu": "0.1 vCPU",
+    "memory": "100–200 MB with one worker",
+    "disk": "Under 100 MB (saved configurations)",
+    "note": "Only Core needs to reach it; keep it on a private address."
+  },
+  "limits": {"memory": "512m", "cpus": "1", "pids": 256},
+  "integration": {
+    "state": "available",
+    "summary": "Alerts send through an Apprise Alerter pointing at this server, and people add it as an Apprise contact method under Incidents › My On-Call. Messages carry the title, body, a type that follows the severity and a link back to the alert or incident.",
+    "usedBy": [
+      {"feature": "Alerts › Alerters: the Apprise kind sends alert notifications", "state": "available"},
+      {"feature": "Incidents › My On-Call: personal Apprise contact methods for pages", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Save a configuration under a key, such as alerts, in the web interface at http://<server>:${PORT}/cfg/alerts (user wmi and the generated admin password from the stack definition)",
+    "Alerts › Alerters › New › Apprise: address http://wmi:<password>@<server>:${PORT}/notify/alerts, and optionally a tag",
+    "For contact methods on a private address, an administrator adds <server> to the private hosts in Incidents › Settings"
+  ],
+  "note": "Authentication is on: every request, health checks included, needs the wmi user and the generated admin password. Saved configurations stay in the config volume.",
+  "secrets": {"ADMIN_PASSWORD": 24, "SECRET_KEY": 32},
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Use a private address Core can reach, or 127.0.0.1 when Core runs on this server.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "8000", "required": true},
+    {"name": "WORKERS", "label": "Workers", "type": "number", "description": "Request workers. One is enough for alerts and pages.", "default": "1", "required": true},
+    {"name": "ADMIN_PASSWORD", "label": "Admin password", "type": "password", "description": "Password of the wmi user. Generated when left empty (at least 16 characters)."},
+    {"name": "SECRET_KEY", "label": "Secret key", "type": "password", "description": "Signs browser logins. Generated when left empty."}
+  ]
+}

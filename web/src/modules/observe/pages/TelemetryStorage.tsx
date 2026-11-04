@@ -2,11 +2,11 @@
 // signal holds, the thresholds past which Postgres is not the right store
 // (with the recommendation), retention, and the engine per signal: an
 // installed add-on or an external address, optionally migrating data.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, message, type User } from "../../../lib/api";
 import { ErrorBox, Field, Modal } from "../../../components/ui";
 import { bytes, MetricStrip, Panel, ResourceHeader, Status } from "../../../components/workspace";
-import { Note, useLoad } from "./common";
+import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 
 type Backend = { kind: string; addon?: string; url?: string; allowPrivate: boolean; hasToken: boolean; migration?: string; experimental?: boolean };
 type Retention = { rawDays: number; fiveMinDays: number; hourDays: number; logDays: number; traceDays: number };
@@ -21,6 +21,8 @@ type Storage = {
   addons: Addon[] | null;
   backends: Record<Signal, Backend>;
   retention: Retention;
+  /** migrationProgress says how far a running copy has got. */
+  migrationProgress?: Partial<Record<Signal, string>>;
 };
 type Signal = "metrics" | "logs" | "traces";
 
@@ -33,8 +35,13 @@ const engineName = (s: Signal, k: string) => engines[s].find(([id]) => id === k)
 const migrationWords: Record<string, string> = { copying: "Copying data", verified: "Copy verified", done: "Migrated" };
 
 export default function TelemetryStorage(_props: { user: User }) {
-  const storage = useLoad(() => api<Storage>("/observe/storage"));
-  const settings = useLoad(() => api<Settings>("/observe/settings"));
+  // Measuring is slow, so this follows changes (a switch, a copy's
+  // progress, add-ons) rather than polling often.
+  const storage = useLoad(() => api<Storage>("/observe/storage"), [], {
+    keys: ["api:/observe/storage", "api:/observe/settings", "api:/addons"],
+    poll: 60_000,
+  });
+  const settings = useLoad(() => api<Settings>("/observe/settings"), [], { keys: ["api:/observe/settings"] });
   const [switching, setSwitching] = useState<Signal | null>(null);
   const s = storage.data;
   return (
@@ -110,7 +117,10 @@ export default function TelemetryStorage(_props: { user: User }) {
                           {b.experimental && <span className="ox-detail">Experimental</span>}
                         </td>
                         <td>{b.kind === "postgres" ? "WeManageIt's database" : b.addon ? `Add-on ${s.addons?.find((a) => a.id === b.addon)?.name ?? b.addon}` : b.url || "Unknown"}</td>
-                        <td>{b.migration ? <Status tone={b.migration === "done" ? "good" : "warn"}>{migrationWords[b.migration] ?? b.migration}</Status> : "None"}</td>
+                        <td>
+                          {b.migration ? <Status tone={b.migration === "done" ? "good" : "warn"}>{migrationWords[b.migration] ?? b.migration}</Status> : "None"}
+                          {s.migrationProgress?.[sig] && <span className="ox-detail" aria-live="polite">{s.migrationProgress[sig]}</span>}
+                        </td>
                         <td>
                           <button type="button" onClick={() => setSwitching(sig)}>Change</button>
                         </td>
@@ -178,7 +188,15 @@ function RetentionForm({ settings, onSaved }: { settings: Settings; onSaved: (s:
   const [agentLogs, setAgentLogs] = useState(settings.agentLogs);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  useEffect(() => setR(settings.retention), [settings.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = useLiveForm(settings, {
+    values: { r, agentLogs },
+    init: (x: Settings) => ({ r: x.retention, agentLogs: x.agentLogs }),
+    apply: (v) => {
+      setR(v.r);
+      setAgentLogs(v.agentLogs);
+    },
+    version: (x) => x.version,
+  });
   const field = (k: keyof Retention, label: string, hint?: string) => (
     <Field label={label} hint={hint}>
       <input type="number" min={1} value={r[k]} onChange={(e) => { setSaved(false); setR({ ...r, [k]: Number(e.target.value) }); }} />
@@ -190,7 +208,7 @@ function RetentionForm({ settings, onSaved }: { settings: Settings; onSaved: (s:
         onSubmit={(e) => {
           e.preventDefault();
           setError("");
-          api<Settings>("/observe/settings", "PUT", { ...settings, retention: r, agentLogs })
+          api<Settings>("/observe/settings", "PUT", { ...(live.base ?? settings), retention: r, agentLogs })
             .then((x) => {
               onSaved(x);
               setSaved(true);
@@ -214,6 +232,7 @@ function RetentionForm({ settings, onSaved }: { settings: Settings; onSaved: (s:
         </div>
         <p className="muted ox-small">Retention applies to the Postgres store; engines keep their own retention.</p>
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary">Save Retention</button>
           {saved && <Status tone="good">Saved</Status>}
@@ -234,6 +253,18 @@ function BackendForm({ signal, current, addons, onClose, onSaved }: { signal: Si
   const [experimental, setExperimental] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Someone else may switch this store while the dialog is open.
+  const live = useLiveForm(current, {
+    values: { kind, addon, url, allowPrivate },
+    init: (b: Backend) => ({ kind: b.kind ?? "postgres", addon: b.addon || addons[0]?.id || "", url: b.url ?? "", allowPrivate: b.allowPrivate ?? false }),
+    apply: (v) => {
+      setKind(v.kind);
+      setAddon(v.addon);
+      setUrl(v.url);
+      setAllowPrivate(v.allowPrivate);
+    },
+    version: (b) => [b.kind, b.addon, b.url, b.allowPrivate, b.hasToken],
+  });
   const needsExperimental = kind === "victoriatraces";
   const save = () => {
     setBusy(true);
@@ -308,6 +339,7 @@ function BackendForm({ signal, current, addons, onClose, onSaved }: { signal: Si
           </label>
         )}
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy || (needsExperimental && !experimental)}>
             {busy ? "Switching…" : "Switch the Store"}

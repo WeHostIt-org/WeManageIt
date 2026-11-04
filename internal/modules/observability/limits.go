@@ -91,6 +91,9 @@ type IngestToken struct {
 	LastUsedAt    *time.Time        `json:"lastUsedAt"`
 	ExpiresAt     *time.Time        `json:"expiresAt"`
 	RevokedAt     *time.Time        `json:"revokedAt"`
+	// ManagedBy names what WeManageIt issued the token for, such as
+	// "addon:<deployment>"; empty for tokens people create.
+	ManagedBy string `json:"managedBy,omitempty"`
 }
 
 // tokenCache remembers token lookups for 5 s, so revocation takes effect
@@ -126,9 +129,9 @@ func (m *Module) lookupToken(ctx context.Context, raw string) (*IngestToken, err
 	var t IngestToken
 	var labels []byte
 	var env, ws *string
-	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, expires_at
+	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, expires_at, managed_by
 		FROM obs_ingest_tokens WHERE digest=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`, []byte(d)).
-		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ExpiresAt)
+		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ExpiresAt, &t.ManagedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +148,10 @@ func (m *Module) lookupToken(ctx context.Context, raw string) (*IngestToken, err
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET last_used_at=now() WHERE id=$1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, t.ID)
+		ct, err := m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET last_used_at=now() WHERE id=$1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`, t.ID)
+		if err == nil && ct.RowsAffected() > 0 {
+			m.publishSoon("/observe/ingest-tokens")
+		}
 	}()
 	return &t, nil
 }

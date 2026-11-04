@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Lock, Download } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
+import { useSettingsCard } from "./shell";
 import { Facts, Status, Ago } from "../../components/workspace";
 
 type Certificate = {
@@ -95,6 +96,15 @@ export function HTTPS() {
       })
       .catch((e) => setError(message(e)));
   }, []);
+  // A change elsewhere refreshes the status; the inputs are kept, so the
+  // card follows along even while someone types.
+  useSettingsCard(
+    "https",
+    ["api:/tls"],
+    () => api<TLSStatus>("/tls").then(setS),
+    certificate !== "" || key !== "" || (!!s && acmeEmail !== s.acme.email),
+    true,
+  );
   async function act(fn: () => Promise<TLSStatus>, done: string) {
     setBusy(true);
     setError("");

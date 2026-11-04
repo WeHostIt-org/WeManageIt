@@ -21,6 +21,7 @@ import "./modules/observe/observe.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import AppHost from "./modules/apps/AppHost";
+import ErrorBoundary from "./components/ErrorBoundary";
 applyAppearance();
 // The service worker makes the app installable; it never caches API data.
 if ("serviceWorker" in navigator && import.meta.env.PROD)
@@ -30,12 +31,14 @@ if ("serviceWorker" in navigator && import.meta.env.PROD)
 // Approval links open their own page, signed in or not.
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {location.pathname.startsWith("/approve/") ? (
-      <ApprovalPage />
-    ) : location.pathname.startsWith("/apps/") ? (
-      <AppHost />
-    ) : (
-      <App />
-    )}
+    <ErrorBoundary label="App">
+      {location.pathname.startsWith("/approve/") ? (
+        <ApprovalPage />
+      ) : location.pathname.startsWith("/apps/") ? (
+        <AppHost />
+      ) : (
+        <App />
+      )}
+    </ErrorBoundary>
   </React.StrictMode>,
 );

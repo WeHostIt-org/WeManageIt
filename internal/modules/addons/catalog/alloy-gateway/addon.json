@@ -1,0 +1,50 @@
+{
+  "id": "alloy-gateway",
+  "name": "Alloy Gateway",
+  "category": "observability",
+  "summary": "Grafana Alloy as WeManageIt's telemetry gateway: receives OpenTelemetry over gRPC and HTTP, and syslog, and forwards it to Core.",
+  "improves": "Ingestion for the Observe workspace: OTLP over gRPC (also at Core's own address), network syslog, batching and memory limits in front of Core. WeManageIt writes and manages its configuration.",
+  "upstream": "https://grafana.com/oss/alloy-opentelemetry-collector/",
+  "source": "https://github.com/grafana/alloy",
+  "license": "Apache-2.0",
+  "version": "1.21.3",
+  "footprint": {
+    "cpu": "0.25–1 vCPU",
+    "memory": "100–400 MB",
+    "disk": "Under 1 GB: a write-ahead log for its own metrics",
+    "note": "One gateway serves the whole instance. It keeps nothing itself: everything goes on to Core, which stores it."
+  },
+  "limits": {"memory": "512m", "cpus": "1", "pids": 512},
+  "integration": {
+    "state": "available",
+    "summary": "Connected: WeManageIt renders its configuration and issues its token at install. Applications send OTLP to it, or over gRPC to Core's address; it forwards each sender's own ingest token, so data stays scoped. Observe › Ingestion › Collectors shows it.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Observe › Ingestion › Collectors: status, throughput and configuration", "state": "available"},
+      {"feature": "OTLP over gRPC at Core's address", "state": "available"},
+      {"feature": "Network syslog into Observe logs", "state": "available"},
+      {"feature": "Edge collectors on each server, span metrics and tail sampling, profiles", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "OTLP/gRPC: http://<server>:${OTLP_GRPC_PORT}, or Core's own address",
+    "OTLP/HTTP: http://<server>:${OTLP_HTTP_PORT}",
+    "Senders authenticate with their own ingest token: Authorization: Bearer wmi_ingest_…"
+  ],
+  "note": "The receivers listen on ${BIND_ADDRESS}. Keep the default (127.0.0.1) to accept gRPC only through Core's address, or use the server's private address for applications on your network.",
+  "provided": ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA"],
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish the receivers on. 127.0.0.1 works when Core runs on this server; use the server's private address for other servers and applications.", "default": "127.0.0.1", "required": true},
+    {"name": "OTLP_GRPC_PORT", "label": "OTLP/gRPC port", "type": "number", "default": "4317", "required": true},
+    {"name": "OTLP_HTTP_PORT", "label": "OTLP/HTTP port", "type": "number", "default": "4318", "required": true},
+    {"name": "SYSLOG", "label": "Syslog", "description": "Receive syslog from network devices on the syslog port (TCP and UDP).", "type": "select", "default": "off", "options": [
+      {"label": "Off", "value": "off"},
+      {"label": "RFC 5424", "value": "rfc5424"},
+      {"label": "RFC 3164 (BSD)", "value": "rfc3164"}
+    ]},
+    {"name": "SYSLOG_PORT", "label": "Syslog port", "type": "number", "default": "1514", "required": true},
+    {"name": "ALLOY_CONFIG", "label": "Configuration", "maxLength": 16384},
+    {"name": "WMI_INGEST_TOKEN", "label": "Ingest token", "type": "password"},
+    {"name": "CORE_CA", "label": "Core's certificate authority"}
+  ]
+}

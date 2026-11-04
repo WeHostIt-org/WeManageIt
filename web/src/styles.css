@@ -1058,6 +1058,8 @@ td.mono {
   max-height: 90vh;
   color: var(--ink);
   box-shadow: 0 25px 100px var(--border-142c2b33);
+  /* Dialogs opened from table cells must not inherit their nowrap. */
+  white-space: normal;
 }
 .modal.wide {
   width: 950px;
@@ -2065,6 +2067,42 @@ td.mono {
 .git-card .button-row {
   flex-wrap: wrap;
 }
+/* What uses a repository or account: its card's Used By section and the
+   delete dialog's list, grouped by kind. */
+.git-card .used-by {
+  margin-top: 18px;
+  border-top: 1px solid var(--line, var(--border-d8ded8));
+  padding-top: 12px;
+  font-size: 0.875rem;
+}
+.git-card .used-by summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.usage-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.usage-list h3 {
+  font-size: 0.875rem;
+  margin: 0 0 4px;
+}
+.usage-list ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.usage-list li {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.usage-list small,
+.usage-list .usage-more,
+.usage-hidden {
+  color: var(--muted, var(--text-666677));
+}
 .git-card-heading > div {
   min-width: 0;
 }
@@ -2453,6 +2491,53 @@ td.mono {
 }
 .stack-service-actions {
   margin-top: 14px;
+}
+/* Pull Images: the services to pull, each image's state while it pulls,
+   and Compose's own output. */
+.pull-services {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.pull-services legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.pull-services .check {
+  margin: 6px 0;
+}
+.pull-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pull-progress li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.pull-output {
+  margin-top: 16px;
+}
+.pull-output summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.pull-notice .text-button {
+  margin-left: 4px;
+}
+@media (max-width: 650px) {
+  .pull-progress li {
+    grid-template-columns: 1fr auto;
+  }
+  .pull-progress li .mono {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 .stack-value-list > div {
   display: flex;
@@ -3549,6 +3634,14 @@ td .resource-details {
 .service-match {
   color: var(--green) !important;
   font-family: "Cascadia Code", Consolas, monospace;
+}
+.stack-drift {
+  color: var(--status-warn) !important;
+}
+.drift-headlines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 :focus-visible {
   outline: 2px solid var(--border-217260);
@@ -4690,5 +4783,106 @@ pre.draft {
   }
   .flow-notes .flow-note-head {
     cursor: default;
+  }
+}
+
+/* ErrorBoundary: a page, dialog or shell that failed to render. */
+.error-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.625rem;
+  max-width: 46rem;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.error-fallback.compact {
+  margin: 0;
+  padding: 1.25rem;
+  border: 0;
+  max-width: none;
+}
+.error-fallback-icon {
+  color: var(--status-warn);
+}
+.error-fallback h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.error-fallback p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.error-fallback .error-fallback-message {
+  color: var(--status-bad);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-data);
+}
+.error-fallback details {
+  width: 100%;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.error-fallback summary {
+  cursor: pointer;
+}
+.error-fallback pre {
+  max-height: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--canvas);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.error-fallback .button-row {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.error-fallback .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Teleport (Settings, Approval Rules) */
+.teleport-connections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.teleport-connections > li {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.teleport-setup pre {
+  max-height: 260px;
+  overflow: auto;
+}
+.teleport-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto;
+  gap: 8px 12px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+@media (max-width: 720px) {
+  .teleport-rule {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -97,8 +97,34 @@ func TestAddons(t *testing.T) {
 	call(operator, "GET", "/api/addons", nil, 403)
 	var list addons.List
 	json.Unmarshal(call(admin, "GET", "/api/addons", nil, 200), &list)
-	if list.Version < 1 || len(list.Addons) != 11 {
+	catalog, _ := addons.Load()
+	if list.Version < 1 || len(list.Addons) != len(catalog.Addons) || len(list.Addons) < 16 {
 		t.Fatalf("catalog %d %d", list.Version, len(list.Addons))
+	}
+	// Core's use of Valkey: off until an administrator turns it on, and
+	// then not installed until there is an installation.
+	call(operator, "GET", "/api/addons/valkey/core", nil, 403)
+	var vk addons.ValkeyStatus
+	json.Unmarshal(call(admin, "GET", "/api/addons/valkey/core", nil, 200), &vk)
+	if vk.State != "off" || vk.Settings.Enabled || vk.Current != app.Replicas.ID {
+		t.Fatalf("valkey %+v", vk)
+	}
+	call(admin, "PUT", "/api/addons/valkey/core", map[string]any{"enabled": true, "address": "no-port"}, 400)
+	call(admin, "PUT", "/api/addons/valkey/core", map[string]any{"enabled": true, "installation": platform.ID()}, 400)
+	json.Unmarshal(call(admin, "PUT", "/api/addons/valkey/core", map[string]any{"enabled": true, "address": "10.0.0.5:6379"}, 200), &vk)
+	if !vk.Settings.Enabled || vk.Settings.Address != "10.0.0.5:6379" || vk.Settings.UpdatedBy != "addon-admin" {
+		t.Fatalf("valkey %+v", vk)
+	}
+	app.Addons.CheckValkey(ctx)
+	json.Unmarshal(call(admin, "GET", "/api/addons/valkey/core", nil, 200), &vk)
+	if vk.State != "not-installed" {
+		t.Fatalf("valkey without an installation: %+v", vk)
+	}
+	call(admin, "PUT", "/api/addons/valkey/core", map[string]any{"enabled": false}, 200)
+	var configured int
+	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='addon.valkey.configure'`).Scan(&configured)
+	if configured != 2 {
+		t.Fatalf("valkey audit entries %d", configured)
 	}
 	for _, a := range list.Addons {
 		if a.Status != "not-installed" || len(a.Installations) != 0 || len(a.Images) == 0 {

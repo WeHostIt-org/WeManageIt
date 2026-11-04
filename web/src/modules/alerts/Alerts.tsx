@@ -55,6 +55,7 @@ type Destination = {
   secret: string;
   headers: Record<string, string> | null;
   targets: string;
+  tag?: string;
   host: string;
   port: number;
   security: string;
@@ -94,12 +95,19 @@ export const alertTypes: [string, string][] = [
   ["backup_maintenance", "Repository maintenance"],
   ["identity", "Account security"],
   ["swarm_health", "Swarm degraded or down"],
+  ["proxmox_health", "Proxmox cluster, node or storage problem"],
   ["uptime_monitor", "Uptime monitor down"],
   ["uptime_certificate", "Certificate or domain expiring"],
   ["instance_health", "Core or worker failure"],
   ["compliance", "Critical compliance findings"],
   ["incident_unrouted", "Incident nobody could be paged for"],
   ["observability_rule", "Observe alert rule"],
+  ["observability_datasource", "Observe data source failing"],
+  ["observability_report", "Scheduled dashboard report"],
+  ["secret_backend", "OpenBao sealed or unreachable"],
+  ["fail2ban", "Fail2ban ban spike or stopped"],
+  ["change_freeze", "Change freeze started or overridden"],
+  ["cost_budget", "Cost budget or cost source"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -891,18 +899,31 @@ function AlerterEditor({
           </div>
         )}
         {a.kind === "apprise" && (
-          <Field
-            label="Apprise URLs"
-            hint={
-              kept("targets") ??
-              "Optional, for the stateless /notify endpoint: services separated by spaces or commas."
-            }
-          >
-            <input
-              value={d.targets}
-              onChange={(e) => set({ targets: e.target.value })}
-            />
-          </Field>
+          <div className="form-grid">
+            <Field
+              label="Apprise URLs"
+              hint={
+                kept("targets") ??
+                "For the stateless /notify endpoint: services such as matrix://… or signal://…, separated by spaces or commas."
+              }
+            >
+              <input
+                autoComplete="off"
+                value={d.targets}
+                onChange={(e) => set({ targets: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Tag"
+              hint="Optional, with /notify/<key>: send to the saved URLs with this tag. Commas mean any, spaces all."
+            >
+              <input
+                value={d.tag ?? ""}
+                maxLength={200}
+                onChange={(e) => set({ tag: e.target.value })}
+              />
+            </Field>
+          </div>
         )}
         {a.kind === "webhook" && (
           <div className="form-grid">

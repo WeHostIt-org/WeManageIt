@@ -141,7 +141,7 @@ func TestGitStacks(t *testing.T) {
 		t.Fatalf("a Git Stack's definition comes from deploys, not saves: %q", d)
 	}
 	// The repository cannot be deleted while a Stack deploys from it.
-	if b := request(t, mux, user, "DELETE", "/api/git/repositories/"+repoID, nil, 409); !strings.Contains(string(b), "Git Stacks") {
+	if b := request(t, mux, user, "DELETE", "/api/git/repositories/"+repoID, nil, 409); !strings.Contains(string(b), "Repository is used by 1 Stack") {
 		t.Fatalf("delete: %s", b)
 	}
 

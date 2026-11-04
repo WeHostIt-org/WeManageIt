@@ -1,0 +1,44 @@
+services:
+  openbao:
+    image: openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+    command: ["server"]
+    restart: unless-stopped
+    environment:
+      BAO_ADDR: https://127.0.0.1:8200
+      BAO_CACERT: /openbao/tls/tls.crt
+      # Read by the backup pre-command (bao operator raft snapshot save).
+      WMI_SNAPSHOT_TOKEN: ${SNAPSHOT_TOKEN}
+    configs:
+      - source: bao
+        target: /openbao/config/wmi.hcl
+      - source: tls_cert
+        target: /openbao/tls/tls.crt
+      - source: tls_key
+        target: /openbao/tls/tls.key
+        mode: 0444
+    ports:
+      - "${BIND_ADDRESS}:${PORT}:8200"
+    volumes:
+      - data:/openbao/file
+configs:
+  bao:
+    content: |
+      ui = true
+      disable_mlock = true
+      api_addr = "https://${ADDRESS}:${PORT}"
+      cluster_addr = "https://127.0.0.1:8201"
+      storage "raft" {
+        path = "/openbao/file"
+        node_id = "wmi-1"
+      }
+      listener "tcp" {
+        address = "0.0.0.0:8200"
+        tls_cert_file = "/openbao/tls/tls.crt"
+        tls_key_file = "/openbao/tls/tls.key"
+      }
+  tls_cert:
+    content: ${TLS_CERT}
+  tls_key:
+    content: ${TLS_KEY}
+volumes:
+  data:

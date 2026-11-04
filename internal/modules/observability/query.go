@@ -15,6 +15,7 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/telemetry/logql"
 	"wemanageit/internal/telemetry/model"
+	"wemanageit/internal/telemetry/profiles"
 	"wemanageit/internal/telemetry/promql"
 	"wemanageit/internal/telemetry/query"
 	"wemanageit/internal/telemetry/sources"
@@ -180,6 +181,13 @@ func (m *Module) resolve(r *http.Request, uid string, logs bool) (sources.Source
 	}
 	if uid == query.UIDAnnotations {
 		return eventsSource{m: m, r: r}, scope, nil
+	}
+	if uid == query.UIDProfiles {
+		src, err := m.profilesFor(r.Context(), profiles.Scope{Scope: scope, Admin: isAdmin(r)})
+		if err != nil {
+			return nil, scope, err
+		}
+		return src, scope, nil
 	}
 	s, err := m.source(r.Context(), uid)
 	if err != nil {

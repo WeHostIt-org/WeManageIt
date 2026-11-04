@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/secretref"
 )
 
 // Host functions (API 3) travel over a handler's stdin and stdout as JSON
@@ -836,8 +837,11 @@ func (m *Module) connectionInput(ctx context.Context, manifest *pluginkit.Manife
 			continue
 		}
 		switch f.Type {
-		case "sharedValue":
-			if v != "" {
+		case "sharedValue", "secret":
+			// A secret field may hold a bao:// reference, read from
+			// OpenBao for each call; a sharedValue field names a Shared
+			// Value or a reference.
+			if v != "" && (f.Type == "sharedValue" || secretref.Is(v)) {
 				if m.Host.SharedValue == nil {
 					return nil, "", errors.New("Shared values are unavailable to plugins")
 				}

@@ -26,6 +26,16 @@ export const restrictions: [keyof Security, string, string][] = [
     "Terminals and commands",
     "Container and Server terminals, and one-off commands.",
   ],
+  [
+    "denyHostShells",
+    "Host shells",
+    "Shells through the agent on the Server. Teleport terminals stay allowed.",
+  ],
+  [
+    "denyTeleport",
+    "Teleport terminals",
+    "Server terminals opened through Teleport.",
+  ],
 ];
 
 // restrictionSummary names the restrictions that are on, or "" when none are.
@@ -82,7 +92,7 @@ export function SecurityRestrictions({
             <label className="check" key={key}>
               <input
                 type="checkbox"
-                checked={form[key]}
+                checked={!!form[key]}
                 onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
               />
               <span>

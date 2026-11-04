@@ -12,6 +12,7 @@ import (
 	_ "wemanageit/internal/telemetry/sources/mysql"
 	_ "wemanageit/internal/telemetry/sources/postgres"
 	_ "wemanageit/internal/telemetry/sources/prometheus"
+	_ "wemanageit/internal/telemetry/sources/pyroscope"
 	_ "wemanageit/internal/telemetry/sources/tempo"
 	_ "wemanageit/internal/telemetry/sources/victoriametrics"
 	_ "wemanageit/internal/telemetry/sources/zabbix"

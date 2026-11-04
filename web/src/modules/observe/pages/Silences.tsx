@@ -4,10 +4,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { allows, api, message, type User } from "../../../lib/api";
+import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, Panel, ResourceHeader, Status, type Tone } from "../../../components/workspace";
 import { hashParams, loadFolders, type Folder } from "./api";
-import { useLoad } from "./common";
+import { LiveForm, useLiveForm, useLoad } from "./common";
 import { stateTone, type Rule } from "./AlertRules";
 
 type Matcher = { name: string; op: string; value: string };
@@ -55,7 +56,7 @@ export function matches(ms: Matcher[], labels: Record<string, string>) {
 // useInstances reads the current instances of rules that have any.
 function useInstances() {
   const [list, setList] = useState<Instance[] | null>(null);
-  useEffect(() => {
+  const load = () =>
     api<Rule[]>("/observe/rules")
       .then(async (rules) => {
         const busy = rules.filter((r) => Object.values(r.state ?? {}).some((n) => n > 0)).slice(0, 60);
@@ -69,14 +70,18 @@ function useInstances() {
         setList(all.flat());
       })
       .catch(() => setList([]));
+  useEffect(() => {
+    void load();
   }, []);
+  // Instances come and go as rules evaluate.
+  useLive(["api:/observe/rules"], load, { poll: 60_000 });
   return list;
 }
 
 export default function Silences({ user }: { user: User }) {
   const canWrite = allows(user.role, "operator");
-  const silences = useLoad(() => api<Silence[]>("/observe/silences"));
-  const folders = useLoad(loadFolders);
+  const silences = useLoad(() => api<Silence[]>("/observe/silences"), [], { keys: ["api:/observe/silences"] });
+  const folders = useLoad(loadFolders, [], { keys: ["api:/dashboard-folders"] });
   const [editing, setEditing] = useState<Silence | "new" | null>(() => (hashParams().get("new") ? "new" : null));
   const [showExpired, setShowExpired] = useState(false);
   const [error, setError] = useState("");
@@ -155,6 +160,7 @@ export default function Silences({ user }: { user: User }) {
       {editing && (
         <SilenceForm
           silence={editing === "new" ? null : editing}
+          latest={editing === "new" ? null : silences.data?.find((s) => s.id === editing.id)}
           folders={folders.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -172,7 +178,22 @@ const local = (d: Date) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { silence: Silence | null; folders: Folder[]; onClose: () => void; onSaved: () => void; initial?: Matcher[] }) {
+export function SilenceForm({
+  silence,
+  latest = silence,
+  folders,
+  onClose,
+  onSaved,
+  initial,
+}: {
+  silence: Silence | null;
+  /** latest is the silence as it is now, undefined once deleted. */
+  latest?: Silence | null;
+  folders: Folder[];
+  onClose: () => void;
+  onSaved: () => void;
+  initial?: Matcher[];
+}) {
   const [matchers, setMatchers] = useState<Matcher[]>(silence?.matchers ?? initial ?? [{ name: "alertname", op: "=", value: "" }]);
   const [starts, setStarts] = useState(local(silence ? new Date(silence.startsAt) : new Date()));
   const [ends, setEnds] = useState(local(silence ? new Date(silence.endsAt) : new Date(Date.now() + 2 * 3600_000)));
@@ -180,6 +201,18 @@ export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { s
   const [folderId, setFolder] = useState(silence?.folderId ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const live = useLiveForm(latest, {
+    values: { matchers, starts, ends, comment, folderId },
+    init: (s: Silence) => ({ matchers: s.matchers, starts: local(new Date(s.startsAt)), ends: local(new Date(s.endsAt)), comment: s.comment, folderId: s.folderId ?? "" }),
+    apply: (v) => {
+      setMatchers(v.matchers);
+      setStarts(v.starts);
+      setEnds(v.ends);
+      setComment(v.comment);
+      setFolder(v.folderId);
+    },
+    version: (s) => [s.matchers, s.startsAt, s.endsAt, s.comment, s.folderId],
+  });
   const instances = useInstances();
   const matched = useMemo(() => (instances ?? []).filter((i) => matchers.some((m) => m.name) && matches(matchers.filter((m) => m.name), { ...i.labels, alertname: i.labels.alertname ?? i.rule })), [instances, matchers]);
   const labelNames = useMemo(() => [...new Set((instances ?? []).flatMap((i) => Object.keys(i.labels)).concat("alertname"))].sort(), [instances]);
@@ -271,6 +304,7 @@ export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { s
           <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} required />
         </Field>
         <ErrorBox error={error} />
+        <LiveForm form={live} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy || !matchers.some((m) => m.name)}>
             {busy ? "Saving…" : silence ? "Save the Silence" : "Create the Silence"}

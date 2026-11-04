@@ -697,11 +697,60 @@ to a pinned host goes through WeManageIt, which trusts only the pinned certifica
 | `contributes.provisioners` | "Create with <plugin>" in Core's editors, such as backup repositories |
 | `contributes.imports` | Core's import wizard: a scan Core plans and applies through its own API |
 | `contributes.complianceFacts`, `complianceChecks`, `complianceBenchmarks` | Compliance facts and checks |
+| `contributes.costs` | The [Cost](COST.md) view: a read handler Core calls for cost lines, month by month (see [Costs](#costs)) |
 | host `logs`, `metrics` | `ctx.logs.write` and `ctx.metrics.write` into Observability |
 
 Alerts and events may name a `resource` (`{ identifier: "hostname:web1" }`), `asset`, `cause`, `scope` and `labels`
 for Incidents, and `ctx.alerts.acknowledge` reports an acknowledgement made in the service. A poll may return
 `more: true` to run again at once.
+
+### Costs
+
+A plugin that reads a provider's bills declares a cost source, and Core reads it into the [Cost](COST.md) view:
+
+```json
+"contributes": {
+  "costs": { "source": "costLines", "every": "6h", "months": 13, "currency": "account" }
+}
+```
+
+`source` names a **read** handler. `every` is how often Core reads it (1 to 24 hours, 6 by default); `months` is how
+much history Core reads the first time (1 to 25, 13 by default); `currency` is informational. The install review says
+the plugin sends cost data, which people with View Costs see.
+
+Core calls the handler per connection, as the plugin's installer, with `{ month: "YYYY-MM", cursor? }`, for the
+current and previous month on every run, every month the plugin lists as open, and older closed months once. It
+returns:
+
+```ts
+{
+  lines: CostLine[];          // at most 1,000 a page
+  cursor: string | null;      // the next page, or null
+  months: { month: string; closed: boolean; source: "invoice" | "usage" }[];
+  generatedAt: string;
+}
+type CostLine = {
+  id?: string;                // a stable id for the line; otherwise Core hashes it
+  ref: { provider: string; connection: string; scope: string; kind: string; id: string } | null;
+  scope: string;
+  month: string;              // the month asked for
+  period?: { start: string; end: string };      // RFC 3339
+  amount: { amount: string; currency: string }; // decimal, at most 6 decimals; ISO 4217
+  tax?: { amount: string; currency: string };   // in the line's currency
+  kind: "actual" | "estimate" | "forecast";
+  source: "invoice" | "usage" | "pricing" | "manual";
+  service: string;
+  description: string;
+  labels: Record<string, string>;
+  invoice?: string;
+};
+```
+
+`ref` is the resource the cost is for: `kind` is `<provider>:<type>` as the plugin's inventory assets use it, and
+`connection` the connection Core called; `null` is an account-level cost. Core refuses a line that breaks these rules
+and counts it on the source, without dropping the page. Pages are at most 4 MB, and a month at most 200 pages. A month
+read again replaces the month's lines; `actual` lines replace that month's estimates, and `forecast` lines only feed
+the forecast.
 
 ## API
 

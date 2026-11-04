@@ -7,7 +7,7 @@ import (
 )
 
 func TestEveryKindComplete(t *testing.T) {
-	want := []string{"cloudwatch", "elasticsearch", "influxdb", "jaeger", "json", "loki", "mysql", "postgres", "prometheus", "tempo", "victoriametrics", "zabbix"}
+	want := []string{"cloudwatch", "elasticsearch", "influxdb", "jaeger", "json", "loki", "mysql", "postgres", "prometheus", "pyroscope", "tempo", "victoriametrics", "zabbix"}
 	for _, id := range want {
 		k, ok := sources.Lookup(id)
 		if !ok {

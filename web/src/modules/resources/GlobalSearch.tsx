@@ -45,6 +45,7 @@ import {
   type WorkspaceArea,
 } from "../../lib/workspaces";
 import { recentVisits } from "../../lib/recent";
+import { settingsCategories } from "../../lib/settings-catalog";
 import { searchGet, remember } from "../search/client";
 import {
   ConfirmCommand,
@@ -354,13 +355,22 @@ export default function GlobalSearch({
         : m.kind === "setting"
           ? [
               {
-                key: "setting-" + m.title,
+                key: "setting-" + (m.category ?? "") + (m.card ?? m.title),
                 label: titleCase(m.title),
-                sub: "Settings",
+                sub: m.card
+                  ? "Settings › " +
+                    (settingsCategories.find((c) => c.slug === m.category)
+                      ?.title ?? "")
+                  : "Settings",
                 icon: "settings",
                 choose: () => {
                   close();
-                  onOpen({ kind: "page", page: "Settings", section: m.title });
+                  onOpen({
+                    kind: "page",
+                    page: "Settings",
+                    category: m.category,
+                    section: m.card,
+                  });
                 },
               },
             ]

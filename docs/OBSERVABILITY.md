@@ -12,11 +12,12 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Metrics Browser** | `#observe/metrics` | Search metric names, see a metric's labels, an overall chart and small multiples broken down by its labels. Administrators also see **Cardinality**: the metrics with the most series and the labels with the most values |
 | **Logs Browser** | `#observe/logs` | Services (or any label) found in the logs, volume by level over time, the latest lines of a chosen service, and the labels with the most values |
 | **Traces** | `#observe/traces` | Services with their requests, errors and p95 duration, the **Service Graph** of calls between them, and **Trace Search** by service, span name, minimum duration and errors only |
+| **Profiles** | `#observe/profiles` | Flame graphs of where services spend CPU and memory, a timeline to narrow the range, and **Diff** between two ranges, with the Pyroscope Core add-on ([Profiles](#profiles)) |
 | **Alert Rules** | `#observe/rules` | Alerting and recording rules by folder and group, with their state, health and last evaluation ([Alerting](#alerting)) |
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
-| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs** and **Stats** ([Ingestion](#ingestion)) |
+| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
 | **Snapshots** | `#observe/snapshots` | Dashboard snapshots you made (every snapshot, for administrators), and **Open a snapshot link** ([Snapshots](#snapshots)) |
@@ -39,6 +40,9 @@ Every browser page has **Open in Explore**, which carries its query over.
 | Metrics | Agents (node_exporter and cAdvisor names), Core itself (`job="wemanageit"`), scrape jobs, OpenTelemetry (OTLP/HTTP), Prometheus remote write, text import; history of servers, Kubernetes and uptime monitors read in place as `wmi_host_*`, `wmi_kube_*` and `wmi_uptime_*` | 15 days raw, 90 days at 5 minutes, 400 days hourly |
 | Logs | Core's service logs, agent container and journal logs (warnings and errors by default), log files you allow, OpenTelemetry logs | 7 days |
 | Traces | Core's own executions (10 % of traces; its API and outbound requests only while OpenTelemetry export is on), OpenTelemetry traces | 3 days |
+| Profiles | Only with the Pyroscope Core add-on: the Alloy Profiler on Servers, the Alloy Gateway (Core itself and Profile Targets), Pyroscope SDKs | 14 days (7 or 30 at install), in Pyroscope |
+
+Each 5-minute and hourly rollup keeps the bucket's last value, minimum, maximum, sum and count, so `max_over_time`, `min_over_time`, `sum_over_time`, `count_over_time` and `avg_over_time` give the same answer over old, rolled-up ranges as over raw data (other functions read the last value).
 
 Retention is set under **Observe → Telemetry Storage → Retention**: raw samples up to 400 days, each rollup at least as long as the one before, logs up to 400 days and traces up to 90. The same form sets the **Default agent log collection** (warnings and errors, everything, or off). Data is kept in Postgres in partitions that are dropped whole, so retention never slows the database. Retention applies to the Postgres store; engines keep their own.
 
@@ -56,16 +60,39 @@ Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`obser
 
 Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel.
 
-WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`.
+**Exemplars** (in the PromQL options of a range query) draws the exemplars stored with the series, from OpenTelemetry or remote write, as diamonds on the time series panel; choosing one opens its trace (`trace_id` label). The same data is served at `/api/prom/api/v1/query_exemplars` for Grafana. With an external metrics store, exemplars are not shown.
+
+**Related**: when a result names a Server, Stack or container through its labels, Explore offers it. A row of **Related** buttons under the run controls lists the objects the results name; a log line's details and a span's details have a **Related** button. Each opens a dialog with the object's page, its **Logs**, **Metrics** and **Traces** in Explore over the same time range, and its recent deploys. The charts in Explore mark the deploys of the objects the results name.
+
+WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`; `resource.wmi_environment` matches the sending Server and other `resource.<attribute>` conditions match the span's resource.
+
+## Inventory and Observe
+
+Every Server, Stack and container page has an **Observe** tab. It needs no setup, because WeManageIt labels the data itself:
+
+| Object | Metrics | Logs | Traces |
+|---|---|---|---|
+| Server | host CPU and memory: `node_*{wmi_environment="<id>"}` | `{wmi_environment="<id>"}` | `{ resource.wmi_environment = "<id>" }` |
+| Stack | containers: `container_*{wmi_environment="<id>", container_label_com_docker_compose_project="<stack>"}` | `{wmi_environment="<id>", compose_project="<stack>"}` | adds `resource.service.namespace = "<stack>"` |
+| Container | containers: `container_*{wmi_environment="<id>", name="<container>"}` | `{wmi_environment="<id>", container="<container>"}` | adds `resource.container.name = "<container>"` |
+
+`wmi_environment` is the Server's ID, set from the sender (agent or ingest token). Agents label container logs with `container`, `compose_project` and `compose_service`, and container metrics cAdvisor-style (`name`, `container_label_com_docker_compose_project`). OpenTelemetry logs with the resource attribute `container.name` get the same `container` label. For traces, set `service.namespace` to the Stack's name (for example `OTEL_RESOURCE_ATTRIBUTES=service.namespace=shop`); the OpenTelemetry Docker resource detector sets `container.name`.
+
+The tab shows the last hour (change it with the time picker); it refreshes every 30 seconds or on the Server's refresh interval. Each panel has **Open in Explore** with the same query. The Stack and container **Logs** tabs, which read the engine live, also have **Open in Explore** for the stored lines.
+
+**Deploys**: the events source (`wmi-annotations`) has a `deploys` type: Compose operations, container creation and replacement, applied image updates, template deploys and moves. Its `environment` (a Server's ID or name), `stack` and `container` fields narrow it to one object; a container's deploys include its Stack's. The Observe tabs mark the object's deploys on their charts and list them under **Recent Deploys**. Every dashboard with Observe panels gets a **Deploys** annotation, on by default and switchable like the others; it follows a single-valued `server` (or `environment`, `wmi_environment`), `stack` (or `compose_project`) or `container` variable. Deploys and the `jobs` type need the right to list executions; without it they are empty rather than an error.
+
+`npm run test:inventory-observe` (in `web/`, with `WMI_BASE_URL` and `WMI_SETUP_TOKEN` for a fresh workspace) checks that each Observe tab opens Explore with its scoped query, that a Stack's deploy is listed and marked, and that a stored log line offers Related.
 
 ## Data sources
 
-Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, alerts, monitors, the service map and more as tables) and **events** (annotations from alerts, jobs and incidents). With **Add a Data Source** you can add Prometheus, VictoriaMetrics, Loki, InfluxDB (InfluxQL or SQL), PostgreSQL, MySQL, Elasticsearch or OpenSearch, CloudWatch, Zabbix 7, JSON over HTTP, Jaeger and Tempo. **Test** checks a source and shows its health.
+Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, alerts, monitors, the service map and more as tables) and **events** (annotations from alerts, jobs, deploys and incidents). With **Add a Data Source** you can add Prometheus, VictoriaMetrics, Loki, InfluxDB (InfluxQL or SQL), PostgreSQL, MySQL, Elasticsearch or OpenSearch, CloudWatch, Zabbix 7, JSON over HTTP, Jaeger and Tempo. **Test** checks a source and shows its health.
 
 - Credentials are sealed and never shown again; changing them, allowing private network addresses or routing through an agent asks you to confirm your sign-in.
 - Every connection goes through Core's outbound guard: cloud metadata addresses are never reachable, private addresses only when allowed for that source, and a redirect from a public address to a private one is refused.
 - SQL sources run read-only transactions with a timeout and a row limit; use a read-only database user as well.
 - A source can use a plugin connection's credential (Zabbix, AWS) when the plugin offers it, so the secret is entered once.
+- **Connect through** a server sends the source's requests from that server's agent, for sources on that server's private network. The agent must run with `-plugin-relay`. Core still refuses cloud metadata addresses, URLs with credentials in them and request bodies over 2 MiB, and the agent applies its own rules to what it dials.
 
 ## Ingestion
 
@@ -74,10 +101,52 @@ Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, 
 | OpenTelemetry Collector, SDKs | `POST /otlp/v1/metrics`, `/otlp/v1/logs`, `/otlp/v1/traces` (protobuf or JSON, gzip) | `Authorization: Bearer wmi_ingest_…` |
 | Prometheus, Alloy, vmagent, Telegraf, k6 | `POST /ingest/v1/write` (remote write 1.0) | same |
 | Scripts | `POST /ingest/v1/import/prometheus` (exposition text) | same |
+| OpenTelemetry SDKs and collectors over gRPC | Core's own address (OTLP/gRPC), passed to the [Alloy Gateway](#collectors) | same |
+| Pyroscope SDKs, Alloy `pyroscope.write` | `POST /push.v1.PusherService/Push` (protobuf or JSON), and the older `POST /ingest?name=app{label=value}` ([Profiles](#profiles)) | same, a token that may send `profiles` |
 
-Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has ready-to-copy OpenTelemetry Collector and Prometheus `remote_write` configurations. gRPC OTLP is not served; put an OpenTelemetry Collector in front.
+Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A token is bound to a server or workspace and to the signals it may send; its data is labelled with that server whatever the payload says. **OTLP and Remote Write** has a ready-to-copy Prometheus `remote_write` configuration and **Your Own Collector**, which writes a Grafana Alloy or OpenTelemetry Collector configuration for the signals you choose (and syslog, if you like) with Core's address filled in. OTLP over gRPC needs the Alloy Gateway Core add-on.
 
-**Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. **Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
+**Scrape Jobs** collect Prometheus endpoints, either from Core (through the guard) or from an agent on the target's network; **Targets** shows each target's last scrape. A job's targets come from its static list, Prometheus HTTP service discovery, and, with **Discovery**, the running containers of a server:
+
+- **Containers** finds containers labelled `prometheus.io/scrape=true` on the agent's server (agent jobs) or on the server the data is labelled with (Core jobs). `prometheus.io/port` picks the port (otherwise the lowest exposed TCP port), `prometheus.io/path` the path and `prometheus.io/scheme` the scheme. An agent scrapes the container's address on its Docker network; Core scrapes the port published on the server's address, or the container's address when the job allows private addresses. Each series gets a `container` label with the container's name.
+- **Target relabelling** runs Prometheus `relabel_configs` on each target before it is scraped, by Core or by an agent. Rules see `__address__`, `__scheme__`, `__metrics_path__`, `__param_<name>` and the discovery labels: `__meta_docker_container_id`, `__meta_docker_container_name`, `__meta_docker_container_label_<label>` (unsafe characters as `_`), `__meta_docker_network_name`, `__meta_docker_network_ip`, `__meta_docker_port_private` and `__meta_docker_port_public`. Labels starting with `__` are dropped afterwards; `instance` defaults to the address. A target left without an address is skipped. **Metric relabelling** then runs on the scraped series.
+- Agents scrape at most 100 targets per job. Agents older than this release scrape only plain `host:port` targets; a target whose scheme, path or parameters were changed by discovery or relabelling needs an updated agent.
+
+**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
+
+## Collectors
+
+The agent already collects each Server's metrics, container metrics and logs. A collector adds what the agent does not: OTLP over gRPC, network syslog, and batching and memory limits in front of Core. WeManageIt uses [Grafana Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) for the collectors it runs.
+
+**The Alloy Gateway** is a [Core add-on](ADDONS.md). Install it from **Integrations → Marketplace → Core Add-Ons** on the server Core runs on, or on any server Core can reach.
+
+- **WeManageIt writes its configuration** when you install it: OTLP receivers on gRPC (4317) and HTTP (4318), a memory limiter and batching, forwarding to Core's OTLP/HTTP, and optionally syslog (RFC 5424 or RFC 3164, TCP and UDP). You can read it under **Collectors → View Configuration**. It holds no secrets.
+- **Each sender keeps its own token.** The gateway forwards every sender's `Authorization` header to Core, which checks the token again and labels the data with that token's server and workspace. A sender without a valid token is refused by Core.
+- **Its own token** is issued at install and is used only for the gateway's own data: syslog lines and its own metrics, labelled `collector="<name>"`. It shows on the Tokens tab as managed by WeManageIt, and it is revoked when you uninstall the gateway.
+- **OTLP over gRPC at Core's address.** Core accepts OTLP/gRPC calls on its own address (HTTPS, or HTTP/2 without TLS when `TLS=off`). It checks the token, then passes the call to a running gateway on the gateway's private address. With the default listen address, 127.0.0.1, that works when the gateway runs on Core's server; choose the server's private address otherwise. Without a running gateway, gRPC calls are refused as unavailable.
+- **Limits.** The gateway's container is limited to 512 MB and 1 CPU by default (settings at install); the memory limiter refuses data at 75 % of that, and senders retry. It runs with a read-only file system, no Linux capabilities, and no Docker socket.
+
+**Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
+
+To change a gateway's settings today, uninstall it and install it again; updating add-ons in place is planned. A gateway installed before profiling was added does not collect Core's profiles or Profile Targets: **Observe → Ingestion → Profiles** says so, and reinstalling it fixes that. Span metrics and tail sampling follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
+
+## Profiles
+
+Continuous profiling shows where services spend CPU and memory, down to the function. It needs the **Pyroscope** [Core add-on](ADDONS.md), which keeps the profiles; Core never links Pyroscope's code and people never reach Pyroscope directly. Without it, **Observe → Profiles** offers to install it, and collectors that send profiles are told all is well while Core drops them.
+
+**Where profiles come from:**
+
+- **The Alloy Profiler** is a Core add-on installed per Server (or **Profile This Server** on a Server's Observe tab, for administrators). It profiles the CPU of every process on the Server with eBPF: containers are named after their Compose service (labels `service_name`, `container`, `compose_project`), processes outside containers `host/<executable>`. It also scrapes the Go `pprof` endpoints of containers labelled `wemanageit.profiles.scrape=true`, with `wemanageit.profiles.port` and optionally `wemanageit.profiles.path`. It needs `privileged`, the host's PID namespace and network, so installing it asks you to confirm your sign-in. Its token may send only profiles and is bound to its Server. It reads its list of containers from Core every 30 seconds, so new containers need nothing from you.
+- **The Alloy Gateway** scrapes Core's own Go profiles (CPU, memory, goroutines) from a path only its own token may read, and the **Profile Targets** under **Observe → Ingestion → Profiles**: Go `pprof` endpoints by address, each with a service name and optionally the Server it runs on. Profiles of Core and of Profile Targets without a Server are seen by administrators only.
+- **Pyroscope SDKs** push to Core's address with an ingest token that may send `profiles` (see [Ingestion](#ingestion)).
+
+Core labels every profile with the token's Server and workspace (`wmi_environment`, `wmi_tenant`) whatever the sender says, and everyone sees only the profiles of Servers they can reach.
+
+**The Profiles page** picks a service, a profile type (CPU first) and label filters, shows the total over time (drag to narrow the range) and the flame graph with a **Top Table**. **Diff** compares a baseline range with a comparison range: functions that grew are red, those that shrank green. For a Stack the ranges default to before and after its last deploy. Flame graphs merge at most 7 days.
+
+**Links.** Servers and Stacks show their top functions by CPU on their Observe tab, with **Open in Profiles**; Stacks add **Compare With Last Deploy**. Trace spans have **Profiles for This Span** (from SDKs that tag spans), and the Related strip links an object's profiles. Profiles are also a data source, **WeManageIt profiles**, for Explore and the **Flame graph** dashboard panel; an existing Pyroscope can be added as a **Pyroscope** data source. Grafana dashboards' flame graph panels import as Flame graph panels.
+
+**Limits.** Profile Targets are scraped without credentials. Core's profiles come from whichever replica answers, so with several replicas they are a mix. SDKs push to Core directly, not through the gateway.
 
 ## Alerting
 
@@ -92,6 +161,8 @@ A correlation turns a field in one data source's results into a link to a query 
 ## Snapshots
 
 A snapshot freezes a dashboard with the data its panels showed, for every signed-in person who has the link, for up to 30 days. Take one from a dashboard's **Share → Snapshot**. Keys are stored only as a digest, so a snapshot opens from its link (paste it under **Open a snapshot link**). Each panel of an open snapshot has **Download CSV**. Deleting a snapshot stops its link working.
+
+[Scheduled reports](DASHBOARDS.md) send a link to a fresh snapshot through chosen Alerters. Email Alerters attach each chosen panel's CSV to the message (up to 5 MiB a file and 15 MiB a report); other Alerters send a link to each CSV instead.
 
 ## Coming from Grafana
 
