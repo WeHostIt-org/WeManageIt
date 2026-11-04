@@ -49,6 +49,11 @@ type Module struct {
 	// BackendClient reaches external secret backends; nil uses a client
 	// with a 20-second timeout.
 	BackendClient *http.Client
+	// EgressClient sends requests that carry a Credential; nil uses the
+	// guarded client (egress.go). Tests replace it.
+	EgressClient func(allowPrivate bool) *http.Client
+	// uses counts Credential requests per node run until Done.
+	uses tallies
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -85,6 +90,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='connresources' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaCredentials); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -111,6 +124,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/secret-backends/{id}/test", m.testBackend)
 	mux.HandleFunc("POST /api/workspaces/{id}/encryption-key", m.rotate)
 	m.registerReferences(mux)
+	mux.HandleFunc("GET /api/credentials", m.listCredentials)
+	mux.HandleFunc("GET /api/credentials/{id}", m.getCredential)
+	mux.HandleFunc("POST /api/credentials/{id}/oauth/start", m.oauthStart)
+	mux.HandleFunc("POST /api/credentials/{id}/oauth/disconnect", m.oauthDisconnect)
+}
+
+// RegisterPublic serves the OAuth2 callback, which providers send browsers
+// to without Core's Strict session cookie (oauth.go).
+func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	mux.HandleFunc("GET /oauth/callback", m.oauthCallback)
 }
 
 // member resolves the caller's role in a workspace and writes 404 for

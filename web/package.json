@@ -29,6 +29,7 @@
     "test:container-removal": "node tests/container-removal.mjs",
     "test:automation": "node tests/automation.mjs",
     "test:connections": "node tests/connections.mjs",
+    "test:credentials": "node tests/credentials.mjs",
     "test:storage": "node tests/storage.mjs",
     "test:data-tables": "node tests/data-tables.mjs",
     "test:pipelines": "node tests/pipelines.mjs",
