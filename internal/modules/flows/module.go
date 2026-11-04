@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -44,9 +46,17 @@ type Module struct {
 	// Approvals holds the approvals runs wait for; nil disables approval
 	// steps.
 	Approvals *approvals.Module
-	// Credentials resolves graph nodes' credentials (Credentials v2); nil
-	// makes nodes that need one fail.
-	Credentials Credentials
+	// Credentials adds workspace Credentials to graph nodes' requests
+	// (Credentials v2); nil makes nodes that need one fail.
+	Credentials credentials.Service
+	// Routes serves graph Flows' Webhook and Form nodes; nil makes them
+	// unavailable.
+	Routes RouteSync
+
+	// testSettings and testClient stand in for the saved Flow settings and
+	// the egress client in tests.
+	testSettings *Settings
+	testClient   *http.Client
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -107,7 +117,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

@@ -260,7 +260,7 @@ func checkGraph(g *Graph) error {
 			c.problem("%s: a node has at most %d inputs and %d outputs", where, maxHandles, maxHandles)
 		}
 		t.Check(n, func(format string, args ...any) { c.problem(where+": "+format, args...) })
-		checkParams(n.Parameters, func(err error) { c.problem("%s: %v", where, err) })
+		checkParams(expressionParams(t, n), func(err error) { c.problem("%s: %v", where, err) })
 	}
 	edgeIDs := map[string]bool{}
 	seen := map[[4]string]bool{}
@@ -297,7 +297,9 @@ func checkGraph(g *Graph) error {
 		for i, id := range cycle {
 			names[i] = byID[id].Name
 		}
-		c.problem("Connections cannot loop back: %s", strings.Join(names, " → "))
+		c.problem("Connections cannot loop back except into a Loop Over Items node's Back input: %s", strings.Join(names, " → "))
+	} else {
+		checkLoops(g, byID, c.problem)
 	}
 	for id := range g.PinData {
 		if byID[id] == nil {
@@ -327,6 +329,21 @@ func checkGraph(g *Graph) error {
 	return nil
 }
 
+// expressionParams are a node's parameters that may hold expressions:
+// all but scripts, whose {{ is their own.
+func expressionParams(t NodeType, n *Node) map[string]any {
+	out := make(map[string]any, len(n.Parameters))
+	for k, v := range n.Parameters {
+		out[k] = v
+	}
+	for _, p := range t.Spec().Parameters {
+		if p.Type == "code" {
+			delete(out, p.Name)
+		}
+	}
+	return out
+}
+
 // checkParams compiles every expression in a node's parameters.
 func checkParams(v any, problem func(error)) {
 	switch x := v.(type) {
@@ -347,11 +364,18 @@ func checkParams(v any, problem func(error)) {
 	}
 }
 
-// findCycle returns the nodes of a cycle, or nil when the graph has none.
+// findCycle returns the nodes of a cycle, or nil when the graph has none;
+// an edge into a loop node's back input is not one (graphloop.go).
 func findCycle(g *Graph) []string {
+	byID := map[string]*Node{}
+	for i := range g.Nodes {
+		byID[g.Nodes[i].ID] = &g.Nodes[i]
+	}
 	next := map[string][]string{}
 	for _, e := range g.Edges {
-		next[e.Source] = append(next[e.Source], e.Target)
+		if !isBackEdge(byID, e) {
+			next[e.Source] = append(next[e.Source], e.Target)
+		}
 	}
 	const (
 		white = iota

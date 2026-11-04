@@ -16,6 +16,8 @@ import (
 
 func (m *Module) registerGraph(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows/node-types", m.nodeTypes)
+	mux.HandleFunc("GET /api/flows/settings", m.getSettings)
+	mux.HandleFunc("PUT /api/flows/settings", m.putSettings)
 	mux.HandleFunc("POST /api/flows/convert", m.convertDefinition)
 	mux.HandleFunc("POST /api/flows/{id}/convert", m.convertFlow)
 	mux.HandleFunc("GET /api/flows/{id}/graph", m.exportGraph)
@@ -145,6 +147,11 @@ func (m *Module) replaceDefinition(w http.ResponseWriter, r *http.Request, f, sa
 	}
 	if tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "This flow changed since you opened it. Reload it.")
+		return false
+	}
+	synced := Flow{ID: f.ID, WorkspaceID: f.WorkspaceID, Name: f.Name, Kind: saved.Kind, Graph: saved.Graph}
+	if err = m.syncRoutes(r.Context(), tx, synced, platform.CurrentUser(r).ID); err != nil {
+		badDefinition(w, err)
 		return false
 	}
 	if err = keepVersion(r.Context(), tx, f.ID, note); err != nil || tx.Commit(r.Context()) != nil {

@@ -35,6 +35,9 @@ type Route = {
   version: number;
   owner: string;
   files: number;
+  // nodeId: the Flow node (Webhook or Form) that owns the route.
+  nodeId?: string;
+  surface: "r" | "form";
 };
 type Token = {
   id: string;
@@ -80,7 +83,9 @@ function Copyable({ label, text }: { label: string; text: string }) {
 // example is a curl command that calls a route.
 function example(r: Route) {
   const url =
-    location.origin + "/r" + r.path.replace(/:([A-Za-z_]\w*)/g, "<$1>");
+    location.origin +
+    (r.surface === "form" ? "/form" : "/r") +
+    r.path.replace(/:([A-Za-z_]\w*)/g, "<$1>");
   const method = r.method === "ANY" ? "POST" : r.method;
   const auth =
     r.auth === "token"
@@ -800,7 +805,9 @@ export default function Routes({ workspace }: { workspace?: string }) {
                   </h2>
                   <p>
                     <code>
-                      {r.kind === "static" ? "GET" : r.method} /r{r.path}
+                      {r.kind === "static" ? "GET" : r.method} /
+                      {r.surface === "form" ? "form" : "r"}
+                      {r.path}
                       {r.kind === "static" ? "/…" : ""}
                     </code>{" "}
                     · {target(r)} · Owned by {r.owner}
@@ -846,10 +853,18 @@ export default function Routes({ workspace }: { workspace?: string }) {
                 </div>
               </div>
               <Copyable label="Example" text={example(r)} />
+              {r.nodeId && (
+                <p className="muted">
+                  Managed by its Flow: change or remove it in the Flow's{" "}
+                  {r.surface === "form" ? "Form" : "Webhook"} node.
+                </p>
+              )}
               <div className="form-actions">
-                <button className="button" onClick={() => setEditing(r)}>
-                  Edit
-                </button>
+                {!r.nodeId && (
+                  <button className="button" onClick={() => setEditing(r)}>
+                    Edit
+                  </button>
+                )}
                 {r.kind === "static" && (
                   <button className="button" onClick={() => setFiles(r)}>
                     Files
@@ -873,18 +888,20 @@ export default function Routes({ workspace }: { workspace?: string }) {
                     {r.hasSecret ? "Rotate Secret" : "Create Secret"}
                   </button>
                 )}
-                <button
-                  className="button danger"
-                  onClick={() =>
-                    void api(`/http-routes/${r.id}`, "DELETE", {
-                      version: r.version,
-                    })
-                      .then(load)
-                      .catch((e) => setError(message(e)))
-                  }
-                >
-                  Delete
-                </button>
+                {!r.nodeId && (
+                  <button
+                    className="button danger"
+                    onClick={() =>
+                      void api(`/http-routes/${r.id}`, "DELETE", {
+                        version: r.version,
+                      })
+                        .then(load)
+                        .catch((e) => setError(message(e)))
+                    }
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </article>
           ))}

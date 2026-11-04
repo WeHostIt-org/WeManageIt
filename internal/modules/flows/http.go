@@ -300,6 +300,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		err = keepVersion(r.Context(), tx, id, "")
 	}
 	if err == nil {
+		synced := Flow{ID: id, WorkspaceID: workspace, Name: in.Name, Kind: saved.Kind, Graph: saved.Graph}
+		if err = m.syncRoutes(r.Context(), tx, synced, platform.CurrentUser(r).ID); err != nil {
+			badDefinition(w, err)
+			return
+		}
+	}
+	if err == nil {
 		err = tx.Commit(r.Context())
 	}
 	var pgErr *pgconn.PgError
@@ -350,6 +357,14 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if m.Trash != nil {
 		if err = m.Trash(r.Context(), tx, "flow", r.PathValue("id"), user); err != nil {
 			platform.Error(w, 500, "Could not move the flow to the trash")
+			return
+		}
+	}
+	// The routes of its Webhook and Form nodes go with it; restored, the
+	// Flow serves them again once saved.
+	if m.Routes != nil {
+		if err = m.Routes.RemoveManaged(r.Context(), tx, r.PathValue("id")); err != nil {
+			platform.Error(w, 500, "Could not remove the Flow's routes")
 			return
 		}
 	}
