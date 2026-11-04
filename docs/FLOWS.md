@@ -110,14 +110,7 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 - output an empty item when it outputs nothing (`alwaysOutputData`), or run for its first item only (`executeOnce`)
 - choose a worker tag and priority for its child executions
 
-**Expressions.** Parameters take `{{ }}` expressions in JavaScript:
-
-- `$json` is the current item's JSON.
-- `$input.all()`, `$input.first()` and `$input.item` are the node's input.
-- `$node.<Name>.json` is another node's first output.
-- `$itemIndex`, `$flow` and `$execution` are the item's position, the Flow and the run.
-
-A parameter that is one expression keeps its value's type; text with several expressions joins them as text.
+**Expressions.** Parameters take `{{ }}` expressions in JavaScript, such as `{{ $json.customer.email }}` or `Due {{ $now.plus({days: 7}).toFormat("d MMMM") }}`. See [Expressions](#expressions) below.
 
 **Nodes.** `GET /api/flows/node-types` lists them:
 
@@ -154,6 +147,71 @@ Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resol
 **Concurrency.** A graph Flow allows up to `settings.concurrency` runs at once (default 10, at most 100). Starting another while that many are running is refused with 409. Schedules still run a Flow one at a time, and test runs don't count.
 
 **Versions.** Every save of either kind keeps a version. `GET /api/flows/{id}/versions` lists them, and restoring one saves it as a new version.
+
+### Expressions
+
+Any text parameter of a graph node can hold `{{ }}` expressions in JavaScript. A parameter that is one expression keeps its value's type (a number stays a number, an object an object); text with several expressions joins them as text, with objects written as JSON. A date written into text becomes its ISO form. Expressions are checked when the Flow is saved, and the problems name the node.
+
+| Helper | Gives |
+|---|---|
+| `$json` | The current item's JSON. |
+| `$binary` | The current item's files: `id`, `mimeType`, `fileName`, `size`. |
+| `$itemIndex` | The current item's position in the input, from 0. |
+| `$input.all()`, `.first()`, `.last()`, `.item` | The node's input items, and the current one. |
+| `$("Name")`, `$node["Name"]` | An earlier node. `.item` is the item of that node the current item came from (following `pairedItem`), or its first item when there is no pairing; `.json` is that item's JSON. `.all()`, `.first()`, `.last()` are its first output; `.isExecuted` says whether it has run. Reading a node that has not run, or that does not exist, is an error that names it. |
+| `$now`, `$today` | Now, and the start of today, as `DateTime` in the Flow's time zone. |
+| `DateTime`, `Duration` | Dates and lengths of time; see below. |
+| `$vars` | Shared Values that are not secret, by name: every one for an instance administrator, else those the Flow's workspace allows. |
+| `$secrets` | Not available. Secrets are never readable from expressions: give the node a credential instead. An expression that names `$secrets` does not save. |
+| `$flow` | `id`, `name`, `version`, `workspaceId`, `timezone`. |
+| `$execution` | `id`, `test`, and `mode` (`test` or `production`). |
+| `$ifEmpty(value, fallback)` | `fallback` when `value` is undefined, null, `""`, `[]` or `{}`. |
+
+Converted Flows also see OpenFlow's variables: `flow_input`, `results`, `previous_result`, `resume`, `$iter` and `error`.
+
+**Time zone.** `settings.timezone` is the Flow's time zone: an IANA name (`Europe/London`), `UTC`, or a fixed offset (`UTC+2`, `UTC-05:30`). The default is UTC, never the server's own zone.
+
+**Dates.** `DateTime` is an immutable date and time in a time zone, with an API in the style of the Luxon library. It is WeManageIt's own code, in English only.
+
+- Make one with `DateTime.now()`, `local(y, m, d, …)`, `utc(…)`, `fromISO(text)`, `fromSQL`, `fromFormat(text, format)`, `fromHTTP`, `fromMillis`, `fromSeconds`, `fromJSDate` or `fromObject({year, month, …})`. Each takes `{zone}`; `fromISO` and `fromFormat` also take `{setZone: true}` to keep the offset the text gives.
+- Read `year`, `month` (1 to 12), `day`, `hour`, `minute`, `second`, `millisecond`, `weekday` (1 is Monday), `ordinal`, `quarter`, `weekNumber` and `weekYear` (ISO weeks), `daysInMonth`, `monthLong`, `weekdayShort`, `zoneName`, `offset` (minutes) and `isValid` with `invalidReason`. Text that does not read as a date gives an invalid DateTime, not an error.
+- Change it with `plus({days: 1})`, `minus`, `set({month: 2})`, `startOf("week")` (weeks start on Monday), `endOf("month")`, `setZone("Asia/Tokyo")`, `toUTC()` and `toLocal()`. Adding days, weeks, months or years keeps the time of day across summer time changes, and a day past the end of the new month becomes its last day (31 January plus a month is 29 February in 2024). Adding hours adds exact hours.
+- Compare with `<` and `>`, `equals`, `hasSame(other, "day")`, and `diff(other, ["months", "days"])`, which gives a `Duration`.
+- Write it with `toISO()`, `toISODate()`, `toISOTime()`, `toSQL()`, `toHTTP()`, `toRFC2822()`, `toMillis()`, `toSeconds()`, `toRelative()` ("in 3 days", "2 hours ago"), `toLocaleString(DateTime.DATE_MED)` and `toFormat("yyyy-MM-dd HH:mm")`.
+
+`toFormat` and `fromFormat` tokens:
+
+| Token | Gives |
+|---|---|
+| `yyyy`, `yy`, `y` | Year: 2024, 24, 2024. |
+| `M`, `MM`, `MMM`, `MMMM` (or `L`…) | Month: 5, 05, May, May. |
+| `d`, `dd`, `o`, `ooo` | Day of the month: 7, 07; day of the year: 128, 128. |
+| `E`, `EEE`, `EEEE` (or `c`…) | Weekday: 5, Fri, Friday. |
+| `H`, `HH`, `h`, `hh`, `a` | Hour: 14, 14, 2, 02; AM or PM. |
+| `m`, `mm`, `s`, `ss`, `S`, `SSS` | Minute, second, millisecond. |
+| `Z`, `ZZ`, `ZZZ`, `z` | Offset: +1, +01:00, +0100; the zone's name. |
+| `q`, `W`, `WW`, `kkkk` | Quarter; ISO week; ISO week year. |
+| `X`, `x` | Unix seconds; Unix milliseconds. |
+| `'text'` | Literal text; `''` is a quote. |
+
+`Duration` is a length of time: `Duration.fromObject({hours: 1, minutes: 30})`, `fromMillis`, `fromISO("P1DT2H")`. It has `as("minutes")`, `plus`, `minus`, `negate`, `shiftTo("hours", "minutes")`, `rescale`, `toMillis`, `toISO`, `toHuman` ("1 day, 2 hours") and `toObject`. For `as` and `shiftTo`, a month is 30 days, a quarter 91 and a year 365.
+
+**Limits.** Expressions run in Core, on goja, with no network, files or timers. Each one:
+
+- runs for at most a second;
+- waits for one of 2 slots per CPU core, shared by every expression in Core, so expressions cannot take every CPU;
+- sees at most 16 MiB of data and returns at most 16 MiB;
+- nests calls at most 1,000 deep;
+- makes strings of at most 1 MiB and arrays of at most about a million elements with the builtins that build them in one call (`repeat`, `padStart`, `join`, `fill`, `Array.from`, typed arrays and `ArrayBuffer`);
+- is stopped when Core's memory grows by more than 256 MiB while it runs.
+
+The expressions of one run may use a minute between them; after that, the run's expressions fail. An expression is at most 10,000 characters. OpenFlow expressions have the same limits, apart from the run's minute.
+
+**Autocomplete.** The editor uses three routes:
+
+- `GET /api/flows/expressions/helpers` lists every helper, function and method, with its signature, a description and the text to insert.
+- `GET /api/flows/{id}/expressions/context?node=<id>&job=<run>` lists what one node's expressions can read: the fields of `$json` (its first input), and of each earlier node's output, as a run had them (by default the latest run, else the earlier nodes' pinned data). Each field has its path, type, an example clipped to 80 characters, and the expression that reads it, such as `$("Fetch").item.json.customer.email`. It also lists the names of the Shared Values in `$vars` (never their values, and never secrets) and the keys of `$flow` and `$execution`.
+- `POST /api/flows/{id}/expressions/evaluate` with `{template, node, job, itemIndex}` previews a template for a node with that run's data, and the same limits. `graph` previews an unsaved graph. The value comes back masked, or `error` says why there is none.
 
 ### Converting OpenFlow Flows
 
@@ -204,6 +262,9 @@ Known differences:
 | `GET /api/flows/{id}/graph` | Exports a graph Flow. |
 | `GET /api/flows/{id}/versions`, `GET /api/flows/{id}/versions/{version}`, `POST /api/flows/{id}/versions/{version}/restore` | Saved versions, and restoring one. |
 | `GET /api/flow-runs/{job}/nodes/{path}` | A graph node's input or output items, a page at a time. |
+| `GET /api/flows/expressions/helpers` | What expressions can use, for autocomplete. |
+| `GET /api/flows/{id}/expressions/context` | What one node's expressions can read, with a run's fields. |
+| `POST /api/flows/{id}/expressions/evaluate` | Previews an expression for a node with a run's data. |
 
 Flows are administrator-only, like Actions; their runs act as the administrator who started them. Workspace members read Flows, their runs and steps through the workspace.
 
@@ -238,6 +299,11 @@ Flows are administrator-only, like Actions; their runs act as the administrator 
   - an Approval that resumes on a new execution without running finished nodes again
   - one and two runs at a time, and 409 beyond that
   - versions, and an OpenFlow Flow converted to a graph that gives the same result, then restored
+- `internal/modules/flows` `TestDateTime`, `TestExpressionHelpers`, `TestExpressionLimits` and `TestExprZone` cover expressions in graph Flows:
+  - reading, changing, comparing and writing dates across time zones and summer time; formats; durations
+  - paired items through `$()`, nodes that have not run, `$vars`, `$ifEmpty`, and `$secrets` refused
+  - the array, call depth, data size and run time limits
+- `internal/server` `TestGraphExpressions` runs a graph Flow whose expressions use paired items, dates in the Flow's time zone and `$vars` (with a secret left out), then reads the autocomplete context and previews expressions against the run.
 - `web/tests/flows.mjs` builds a flow in the browser, covering:
   - inserting steps, typing a script, Action and loop steps, and expression inputs
   - grouping and collapsing, duplicating, deleting and moving steps, and a Markdown note
