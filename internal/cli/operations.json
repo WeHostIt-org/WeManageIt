@@ -13084,7 +13084,7 @@
     "Method": "POST",
     "Path": "/api/flows",
     "Title": "Create a Flow",
-    "Note": "definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace.",
+    "Note": "kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).",
     "Access": "admin",
     "Input": "FlowInput",
     "Output": "Flow",
@@ -13120,7 +13120,7 @@
     "Method": "POST",
     "Path": "/api/flows/test",
     "Title": "Test a Flow definition",
-    "Note": "Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any.",
+    "Note": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any.",
     "Access": "admin",
     "Input": "FlowTest",
     "Output": "Job",
@@ -13186,7 +13186,7 @@
     "Method": "GET",
     "Path": "/api/flows/{id}/openflow",
     "Title": "Export a Flow",
-    "Note": "The OpenFlow document; ?format=yaml returns YAML.",
+    "Note": "The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph).",
     "Access": "admin",
     "Input": "",
     "Output": "OpenFlow",
@@ -13200,7 +13200,7 @@
     "Method": "POST",
     "Path": "/api/flows/{id}/run",
     "Title": "Run a Flow",
-    "Note": "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time.",
+    "Note": "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running.",
     "Access": "admin",
     "Input": "FlowRunInput",
     "Output": "Job",
@@ -13238,16 +13238,127 @@
     "Status": 200
   },
   {
+    "Name": "listGraphNodeTypes",
+    "Method": "GET",
+    "Path": "/api/flows/node-types",
+    "Title": "List graph node types",
+    "Note": "The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertOpenFlowDefinitionToGraph",
+    "Method": "POST",
+    "Path": "/api/flows/convert",
+    "Title": "Convert an OpenFlow definition to a graph",
+    "Note": "Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.",
+    "Access": "admin",
+    "Input": "FlowConvert",
+    "Output": "FlowConverted",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertFlowToGraph",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/convert",
+    "Title": "Convert a Flow to a graph",
+    "Note": "Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already.",
+    "Access": "admin",
+    "Input": "FlowConvert",
+    "Output": "FlowConverted",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportGraphFlow",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/graph",
+    "Title": "Export a graph Flow",
+    "Note": "The graph: nodes, connections, settings, pinned data, notes and groups. 409 for an OpenFlow Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowGraph",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowSVersions",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/versions",
+    "Title": "List a Flow's versions",
+    "Note": "Every saved version, newest first (at most 200), with its kind, who saved it and when.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFlowVersion",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/versions/{version}",
+    "Title": "Read a Flow version",
+    "Note": "With its definition or graph.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFlowVersion",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/versions/{version}/restore",
+    "Title": "Restore a Flow version",
+    "Note": "Current version required. Saves the old version's definition as a new version.",
+    "Access": "admin",
+    "Input": "Version",
+    "Output": "Flow",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readFlowRun",
     "Method": "GET",
     "Path": "/api/flow-runs/{job}",
     "Title": "Read a Flow run",
-    "Note": "Its steps (loop iterations as id[n]/step, subflow steps as sub\u003estep) with states, attempts, child executions and results, the result and early result, and the definition it ran.",
+    "Note": "Its steps (loop iterations as id[n]/step, subflow steps as sub\u003estep) with states, attempts, child executions and results, the result and early result, and the definition it ran. A graph run has kind graph, its nodes (path, state, attempts, child executions, item counts per input and output) and the graph it ran.",
     "Access": "admin",
     "Input": "",
     "Output": "FlowRun",
     "Params": [
       "job"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGraphNodeSItems",
+    "Method": "GET",
+    "Path": "/api/flow-runs/{job}/nodes/{path}",
+    "Title": "Read a graph node's items",
+    "Note": "A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeItems",
+    "Params": [
+      "job",
+      "path"
     ],
     "Status": 200
   },
@@ -14263,7 +14374,7 @@
     "Method": "POST",
     "Path": "/api/flow-runs/{job}/restart",
     "Title": "Restart a Flow run from a step",
-    "Note": "from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.",
+    "Note": "from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version.",
     "Access": "admin",
     "Input": "FlowRestart",
     "Output": "Job",

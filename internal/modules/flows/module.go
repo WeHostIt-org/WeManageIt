@@ -44,6 +44,9 @@ type Module struct {
 	// Approvals holds the approvals runs wait for; nil disables approval
 	// steps.
 	Approvals *approvals.Module
+	// Credentials resolves graph nodes' credentials (Credentials v2); nil
+	// makes nodes that need one fail.
+	Credentials Credentials
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -57,8 +60,11 @@ type Flow struct {
 	Version     int       `json:"version"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	UpdatedBy   string    `json:"updatedBy"`
-	Definition  *OpenFlow `json:"definition,omitempty"`
-	LastRun     *RunInfo  `json:"lastRun,omitempty"`
+	// Kind is openflow (Definition) or graph (Graph).
+	Kind       string    `json:"kind"`
+	Definition *OpenFlow `json:"definition,omitempty"`
+	Graph      *Graph    `json:"graph,omitempty"`
+	LastRun    *RunInfo  `json:"lastRun,omitempty"`
 }
 
 // RunInfo summarizes a run.
@@ -101,7 +107,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -112,7 +118,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	return m, nil
 }
 
-func (m *Module) seal(def OpenFlow) string {
+func (m *Module) seal(def any) string {
 	b, _ := json.Marshal(def)
 	return m.Vault.Seal(string(b))
 }
@@ -130,18 +136,40 @@ func (m *Module) open(sealed string) (OpenFlow, error) {
 func (m *Module) load(ctx context.Context, workspaceID, ref string) (Flow, error) {
 	var f Flow
 	var sealed string
-	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,definition FROM flows
+	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,kind,definition FROM flows
  WHERE id::text=$1 OR ($2<>'' AND name=$1 AND workspace_id::text=$2) ORDER BY id::text=$1 DESC LIMIT 1`, ref, workspaceID).
-		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &sealed)
+		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &f.Kind, &sealed)
 	if err != nil {
 		return f, err
+	}
+	return f, m.openFlow(&f, sealed)
+}
+
+// openFlow reads a sealed definition of the Flow's kind into it.
+func (m *Module) openFlow(f *Flow, sealed string) error {
+	if f.Kind == KindGraph {
+		g, err := m.openGraph(sealed)
+		if err != nil {
+			return err
+		}
+		f.Graph = &g
+		return nil
 	}
 	def, err := m.open(sealed)
 	if err != nil {
-		return f, err
+		return err
 	}
 	f.Definition = &def
-	return f, nil
+	return nil
+}
+
+func (m *Module) openGraph(sealed string) (Graph, error) {
+	var g Graph
+	raw, err := m.Vault.Open(sealed)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &g)
+	}
+	return g, err
 }
 
 const maxSubflowDepth = 4
@@ -232,6 +260,9 @@ func (m *Module) resolve(ctx context.Context, p *plan, scope string, def OpenFlo
 					return errCycle
 				}
 			}
+			if sub.Kind == KindGraph {
+				return fmt.Errorf("Step %s: Flow %s is a graph Flow; run it from a graph Flow's Run Flow node", key, sub.Name)
+			}
 			if err = check(sub.Definition); err != nil {
 				return fmt.Errorf("Step %s: subflow %s: %w", key, sub.Name, err)
 			}
@@ -250,7 +281,7 @@ func (m *Module) PrepareSchedule(ctx context.Context, id string) (jobs.Prepared,
 	if err != nil {
 		return jobs.Prepared{}, 0, errors.New("Flow not found")
 	}
-	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, map[string]any{}, false)
+	p, err := m.planFlow(ctx, f, map[string]any{}, false)
 	if err != nil {
 		return jobs.Prepared{}, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
@@ -268,8 +299,8 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 	}
 	if args == nil || loose {
 		kept := map[string]any{}
-		if loose && f.Definition.Schema != nil {
-			for _, n := range f.Definition.Schema.Names() {
+		if loose && f.schema() != nil {
+			for _, n := range f.schema().Names() {
 				if v, ok := args[n]; ok {
 					kept[n] = v
 				}
@@ -281,7 +312,7 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		}
 		args = kept
 	}
-	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, args, false)
+	p, err := m.planFlow(ctx, f, args, false)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
@@ -294,11 +325,11 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		if err := actions.CheckReviewed(ctx, tx, u, editors); err != nil {
 			return "", "", err
 		}
-		resource := prepared.Resource
-		if unique {
-			resource = "flow-step:" + platform.ID()
+		if !unique {
+			j, err := m.enqueueRun(ctx, tx, u, f, p, prepared.Label)
+			return j.ID, "flow:" + j.ID, err
 		}
-		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, resource, prepared.Label, prepared.Payload)
+		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, "flow-step:"+platform.ID(), prepared.Label, prepared.Payload)
 		return j.ID, "flow:" + j.ID, err
 	}, f.Version, nil
 }
@@ -321,8 +352,12 @@ func (m *Module) editors(ctx context.Context, f Flow, p plan) []string {
 
 // begin records a run when its coordinator starts, whoever queued it.
 func (m *Module) begin(ctx context.Context, job string, p plan) {
-	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-		job, p.FlowID, p.Version, p.Test, m.seal(p.Root))
+	kind, def := KindOpenFlow, any(p.Root)
+	if p.Kind == KindGraph {
+		kind, def = KindGraph, p.Graph
+	}
+	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition,kind) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+		job, p.FlowID, p.Version, p.Test, m.seal(def), kind)
 }
 
 func trimName(s string) string { return strings.TrimSpace(s) }
@@ -338,7 +373,7 @@ func (m *Module) PrepareCall(ctx context.Context, workspaceID, ref string, input
 	if input == nil {
 		input = map[string]any{}
 	}
-	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, input, false)
+	p, err := m.planFlow(ctx, f, input, false)
 	if err != nil {
 		return jobs.Prepared{}, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
