@@ -11515,6 +11515,46 @@
     "Status": 200
   },
   {
+    "Name": "listExpressionHelpers",
+    "Method": "GET",
+    "Path": "/api/flows/expressions/helpers",
+    "Title": "List expression helpers",
+    "Note": "What graph Flow expressions ({{ }} in node parameters) can use, for autocomplete: variables ($json, $input, $node and $(), $now, $today, $vars, $flow, $execution), functions, and DateTime and Duration methods, each with its signature, description and the text to insert.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowExprHelper[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNodeSExpressionContext",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/expressions/context",
+    "Title": "Read a node's expression context",
+    "Note": "Autocomplete data for node (required) of a graph Flow: the fields of $json (its first input) and of every earlier node's output as job (default: the latest run) had them, or the earlier nodes' pinned data, with the expression that reads each; the names of the Shared Values $vars holds (never secrets, never values); and the keys of $flow and $execution. Values are masked and clipped to 80 characters.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowExprContext",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewExpression",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/expressions/evaluate",
+    "Title": "Preview an expression",
+    "Note": "Evaluates template for node with a run's data (job, default the latest) for input item itemIndex, with the limits runs have. graph previews an unsaved graph. The value comes back masked; error says why there is none.",
+    "Access": "admin",
+    "Input": "FlowExprEvaluate",
+    "Output": "FlowExprResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSchedules",
     "Method": "GET",
     "Path": "/api/schedules",
