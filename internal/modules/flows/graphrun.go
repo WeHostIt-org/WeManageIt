@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 )
@@ -983,6 +984,12 @@ func (r *graphRun) subflow(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		return nil, err
 	}
 	args := inputsParam(p)
+	if str(p["source"]) == "items" {
+		args["items"] = jsonOf(c.All)
+	}
+	if wait, ok := p["wait"].(bool); ok && !wait {
+		return r.startFlow(ctx, c, str(p["flow"]), args)
+	}
 	key := c.Path
 	if c.perItem {
 		key = fmt.Sprintf("%s[%d]", c.Path, c.Index)
@@ -1286,4 +1293,32 @@ func (m *Module) awaitChild(ctx context.Context, id string, ended func(state str
 		case <-ticker.C:
 		}
 	}
+}
+
+// startFlow starts a Flow as a run of its own, as whoever started this
+// run, for a Run Flow node that does not wait for it.
+func (r *graphRun) startFlow(ctx context.Context, c *NodeCall, ref string, args map[string]any) ([][]Item, error) {
+	if r.m.DB == nil || r.m.Jobs == nil {
+		return nil, errors.New("Flows cannot start other runs here")
+	}
+	f, err := r.m.load(ctx, r.p.WorkspaceID, ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("no Flow %s in this workspace", ref)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if f.WorkspaceID != r.p.WorkspaceID {
+		return nil, fmt.Errorf("Flow %s is in another workspace", f.Name)
+	}
+	p, err := r.m.planFlow(ctx, f, args, r.p.Test)
+	if err != nil {
+		return nil, err
+	}
+	j, err := r.m.enqueueRun(ctx, nil, r.actor, f, p, fmt.Sprintf("Flow: %s (from %s)", f.Name, r.p.Name))
+	if err != nil {
+		return nil, err
+	}
+	r.logf("%s: started Flow %s [%s].", c.Node.Name, f.Name, j.ID)
+	return one([]Item{{JSON: map[string]any{"flowRunId": j.ID, "flow": f.Name}}}), nil
 }

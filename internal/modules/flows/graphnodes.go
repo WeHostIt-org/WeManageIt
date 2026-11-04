@@ -912,11 +912,15 @@ func codeSettings(n *Node) (actions.Settings, error) {
 type subflowNode struct{}
 
 func (subflowNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.subflow", Version: 1, Title: "Run Flow", Group: "flow", Mode: "once", PerItem: true,
-		Description: "Runs another Flow of the workspace with inputs; its result becomes items.",
+	return NodeSpec{Type: "core.subflow", Version: 1, Title: "Run Flow", Group: "flow", Mode: "once", PerItem: true, Icon: "workflow", Docs: "flow-nodes/run-flow.md",
+		Description: "Runs another Flow of the workspace with inputs, or with all the items; its result becomes items.",
 		Parameters: []ParamSpec{
 			{Name: "flow", Label: "Flow", Type: "flow", Required: true},
+			{Name: "source", Label: "Send", Type: "options", Options: []string{"inputs", "items"}, Default: "inputs",
+				Description: "The inputs below, or all the input items at once as the input items (a list of their JSON)."},
 			{Name: "inputs", Label: "Inputs", Type: "inputs"},
+			{Name: "wait", Label: "Wait for it to finish", Type: "boolean", Default: true,
+				Description: "Off starts the Flow as a run of its own and carries on at once with {flowRunId}."},
 		}}
 }
 func (subflowNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
@@ -924,6 +928,7 @@ func (subflowNode) Check(n *Node, problem func(string, ...any)) {
 	if strings.TrimSpace(paramString(n, "flow")) == "" {
 		problem("choose the Flow to run")
 	}
+	checkOption(n, "source", []string{"inputs", "items"}, problem)
 	checkInputs(n, problem)
 }
 func (subflowNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
