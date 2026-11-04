@@ -186,6 +186,9 @@ func checkGraph(g *Graph) error {
 	if s := g.Settings; s.Parallelism < 0 || s.Parallelism > maxGraphParallelism {
 		c.problem("Run 1 to %d nodes at once", maxGraphParallelism)
 	}
+	if tz := g.Settings.Timezone; tz != "" && exprZone(tz) == nil {
+		c.problem("Unknown time zone %q; use an IANA name such as Europe/London, UTC, or an offset such as UTC+2", tz)
+	}
 	names := map[string]bool{}
 	byID := map[string]*Node{}
 	for i := range g.Nodes {
