@@ -297,7 +297,9 @@ func checkGraph(g *Graph) error {
 		for i, id := range cycle {
 			names[i] = byID[id].Name
 		}
-		c.problem("Connections cannot loop back: %s", strings.Join(names, " → "))
+		c.problem("Connections cannot loop back except into a Loop Over Items node's Back input: %s", strings.Join(names, " → "))
+	} else {
+		checkLoops(g, byID, c.problem)
 	}
 	for id := range g.PinData {
 		if byID[id] == nil {
@@ -347,11 +349,18 @@ func checkParams(v any, problem func(error)) {
 	}
 }
 
-// findCycle returns the nodes of a cycle, or nil when the graph has none.
+// findCycle returns the nodes of a cycle, or nil when the graph has none;
+// an edge into a loop node's back input is not one (graphloop.go).
 func findCycle(g *Graph) []string {
+	byID := map[string]*Node{}
+	for i := range g.Nodes {
+		byID[g.Nodes[i].ID] = &g.Nodes[i]
+	}
 	next := map[string][]string{}
 	for _, e := range g.Edges {
-		next[e.Source] = append(next[e.Source], e.Target)
+		if !isBackEdge(byID, e) {
+			next[e.Source] = append(next[e.Source], e.Target)
+		}
 	}
 	const (
 		white = iota

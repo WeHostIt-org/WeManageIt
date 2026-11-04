@@ -242,9 +242,6 @@ func (m *Module) RunResumes(ctx context.Context) {
 }
 
 func (m *Module) resumeWaiting(ctx context.Context) {
-	if m.Approvals == nil {
-		return
-	}
 	rows, err := m.DB.Query(ctx, `SELECT job_id::text FROM flow_runs WHERE state='waiting' ORDER BY updated_at LIMIT 200`)
 	if err != nil {
 		return
@@ -258,7 +255,12 @@ func (m *Module) resumeWaiting(ctx context.Context) {
 	}
 	rows.Close()
 	for _, id := range ids {
-		if n, err := m.Approvals.Waiting(ctx, "flow", id); err != nil || n > 0 {
+		if m.Approvals != nil {
+			if n, err := m.Approvals.Waiting(ctx, "flow", id); err != nil || n > 0 {
+				continue
+			}
+		}
+		if n, err := m.waitsPending(ctx, id); err != nil || n > 0 {
 			continue
 		}
 		if err := m.resume(ctx, id); err != nil && ctx.Err() == nil {

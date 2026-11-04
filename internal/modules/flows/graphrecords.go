@@ -35,6 +35,8 @@ CREATE INDEX IF NOT EXISTS flow_node_runs_node ON flow_node_runs(job_id, node_id
 // sub-Flow have paths such as sub>node; a perItem sub-Flow's, sub[2]>node.
 type NodeRun struct {
 	Path         string     `json:"path"`
+	// RunIndex is the pass, for nodes inside a loop: 0, 1, 2…
+	RunIndex     int        `json:"runIndex,omitempty"`
 	NodeID       string     `json:"nodeId"`
 	Name         string     `json:"name"`
 	Type         string     `json:"type"`
@@ -64,6 +66,8 @@ type legacyRec struct {
 	Value any            `json:"value,omitempty"`
 	Has   bool           `json:"has,omitempty"`
 	Items map[string]any `json:"items,omitempty"`
+	// Loop is a loop node's progress.
+	Loop *loopState `json:"loop,omitempty"`
 }
 
 // saveNodeRuns writes the records that changed, masked, at most every
@@ -86,8 +90,8 @@ func (m *Module) saveNodeRuns(ctx context.Context, r *graphRun) {
 		if n.outputs != nil {
 			out.output, _ = json.Marshal(n.outputs)
 		}
-		if n.hasLegacy || n.itemLegacy != nil {
-			l := legacyRec{Value: n.legacy, Has: n.hasLegacy}
+		if n.hasLegacy || n.itemLegacy != nil || n.loop != nil {
+			l := legacyRec{Value: n.legacy, Has: n.hasLegacy, Loop: n.loop}
 			if n.itemLegacy != nil {
 				l.Items = map[string]any{}
 				for k, v := range n.itemLegacy {
@@ -127,13 +131,13 @@ func (m *Module) saveNodeRuns(ctx context.Context, r *graphRun) {
 		if jobIDs == nil {
 			jobIDs = []string{}
 		}
-		_, _ = m.DB.Exec(cleanup, `INSERT INTO flow_node_runs(job_id,path,node_id,node_name,node_type,state,started_at,finished_at,duration_ms,attempts,child_jobs,input_counts,output_counts,output,legacy,error,note)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::uuid[],$12,$13,$14::jsonb,$15::jsonb,$16,$17)
+		_, _ = m.DB.Exec(cleanup, `INSERT INTO flow_node_runs(job_id,path,node_id,node_name,node_type,state,started_at,finished_at,duration_ms,attempts,child_jobs,input_counts,output_counts,output,legacy,error,note,run_index)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::uuid[],$12,$13,$14::jsonb,$15::jsonb,$16,$17,$18)
  ON CONFLICT (job_id,path,run_index) DO UPDATE SET node_name=EXCLUDED.node_name,state=EXCLUDED.state,started_at=EXCLUDED.started_at,finished_at=EXCLUDED.finished_at,
  duration_ms=EXCLUDED.duration_ms,attempts=EXCLUDED.attempts,child_jobs=EXCLUDED.child_jobs,input_counts=EXCLUDED.input_counts,output_counts=EXCLUDED.output_counts,
  output=EXCLUDED.output,legacy=EXCLUDED.legacy,error=EXCLUDED.error,note=EXCLUDED.note`,
 			r.id, n.Path, n.NodeID, n.Name, n.Type, n.State, n.StartedAt, n.FinishedAt, n.DurationMs, n.Attempts, jobIDs,
-			nonNil(n.InputCounts), nonNil(n.OutputCounts), mask(w.output), mask(w.legacy), m.Jobs.MaskText(cleanup, r.parent, n.Error), n.Note)
+			nonNil(n.InputCounts), nonNil(n.OutputCounts), mask(w.output), mask(w.legacy), m.Jobs.MaskText(cleanup, r.parent, n.Error), n.Note, n.RunIndex)
 	}
 	_, _ = m.DB.Exec(cleanup, `UPDATE flow_runs SET updated_at=now() WHERE job_id::text=$1`, r.id)
 }
@@ -147,8 +151,8 @@ func nonNil(v []int) []int {
 
 // loadNodeRuns gives a resumed or restarted run its records so far.
 func (m *Module) loadNodeRuns(ctx context.Context, r *graphRun) {
-	rows, err := m.DB.Query(ctx, `SELECT path,node_id,node_name,node_type,state,started_at,finished_at,duration_ms,attempts,child_jobs::text[],input_counts,output_counts,output,legacy,error,note
- FROM flow_node_runs WHERE job_id::text=$1`, r.id)
+	rows, err := m.DB.Query(ctx, `SELECT path,node_id,node_name,node_type,state,started_at,finished_at,duration_ms,attempts,child_jobs::text[],input_counts,output_counts,output,legacy,error,note,run_index
+ FROM flow_node_runs WHERE job_id::text=$1 ORDER BY run_index`, r.id)
 	if err != nil {
 		return
 	}
@@ -159,7 +163,7 @@ func (m *Module) loadNodeRuns(ctx context.Context, r *graphRun) {
 		n := &nodeRec{}
 		var output, legacy []byte
 		if rows.Scan(&n.Path, &n.NodeID, &n.Name, &n.Type, &n.State, &n.StartedAt, &n.FinishedAt, &n.DurationMs, &n.Attempts, &n.JobIDs,
-			&n.InputCounts, &n.OutputCounts, &output, &legacy, &n.Error, &n.Note) != nil {
+			&n.InputCounts, &n.OutputCounts, &output, &legacy, &n.Error, &n.Note, &n.RunIndex) != nil {
 			continue
 		}
 		if output != nil {
@@ -169,6 +173,7 @@ func (m *Module) loadNodeRuns(ctx context.Context, r *graphRun) {
 			var l legacyRec
 			if json.Unmarshal(legacy, &l) == nil {
 				n.legacy, n.hasLegacy = l.Value, l.Has
+				n.loop = l.Loop
 				if l.Items != nil {
 					n.itemLegacy = map[int]any{}
 					for k, v := range l.Items {
@@ -181,6 +186,16 @@ func (m *Module) loadNodeRuns(ctx context.Context, r *graphRun) {
 		}
 		b, _ := json.Marshal(n.outputs)
 		r.store.size += len(b)
+		// An earlier pass of a node inside a loop is kept as it was.
+		if prev := r.store.recs[n.Path]; prev != nil && prev.RunIndex < n.RunIndex {
+			r.store.recs[archiveKey(n.Path, prev.RunIndex)] = prev
+		}
+		if n.RunIndex > 0 {
+			if r.store.passes == nil {
+				r.store.passes = map[string]int{}
+			}
+			r.store.passes[n.Path] = n.RunIndex
+		}
 		r.store.recs[n.Path] = n
 	}
 	if r.store.openflow == nil && len(r.p.Subflows) > 0 {
@@ -215,8 +230,8 @@ func (m *Module) copyNodeRuns(ctx context.Context, p plan, job string) int {
 // nodeRuns are a graph run's node records, without their items.
 func (m *Module) nodeRuns(ctx context.Context, job string) []NodeRun {
 	out := []NodeRun{}
-	rows, err := m.DB.Query(ctx, `SELECT path,node_id,node_name,node_type,state,started_at,finished_at,duration_ms,attempts,child_jobs::text[],input_counts,output_counts,error,note
- FROM flow_node_runs WHERE job_id::text=$1 ORDER BY started_at,path`, job)
+	rows, err := m.DB.Query(ctx, `SELECT path,node_id,node_name,node_type,state,started_at,finished_at,duration_ms,attempts,child_jobs::text[],input_counts,output_counts,error,note,run_index
+ FROM flow_node_runs WHERE job_id::text=$1 ORDER BY started_at,path,run_index`, job)
 	if err != nil {
 		return out
 	}
@@ -224,7 +239,7 @@ func (m *Module) nodeRuns(ctx context.Context, job string) []NodeRun {
 	for rows.Next() {
 		var n NodeRun
 		if rows.Scan(&n.Path, &n.NodeID, &n.Name, &n.Type, &n.State, &n.StartedAt, &n.FinishedAt, &n.DurationMs, &n.Attempts, &n.JobIDs,
-			&n.InputCounts, &n.OutputCounts, &n.Error, &n.Note) == nil {
+			&n.InputCounts, &n.OutputCounts, &n.Error, &n.Note, &n.RunIndex) == nil {
 			out = append(out, n)
 		}
 	}

@@ -1068,6 +1068,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	flowModule.Register(private)
+	flowModule.RegisterPublic(public)
 	// Service logs and workers that run Actions over HTTPS.
 	serviceLogs, err := servicelogs.New(migrationCtx, db)
 	if err != nil {
@@ -1272,6 +1273,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	connModule.Trash = workspaces.Trash
+	// Graph Flow nodes send their Credentials' requests through it.
+	flowModule.Credentials = connModule
 	connModule.Register(private)
 	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists

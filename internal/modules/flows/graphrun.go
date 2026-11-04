@@ -33,8 +33,10 @@ type nodeRec struct {
 	legacy     any
 	hasLegacy  bool
 	itemLegacy map[int]any
-	size       int
-	dirty      bool
+	// loop is a loop node's progress.
+	loop  *loopState
+	size  int
+	dirty bool
 }
 
 // done says the node has finished: the nodes after it may run.
@@ -58,6 +60,10 @@ type graphStore struct {
 	exprTime ExprBudget
 	varsOnce sync.Once
 	vars     map[string]any
+	// passes are the next run_index of nodes inside loops, by path.
+	passes map[string]int
+	// resumeURL resumes the run's webhook waits (waits.go).
+	resumeURL string
 }
 
 // graphRun runs one graph: the Flow's, or a sub-Flow's inside it.
@@ -204,11 +210,47 @@ func (r *graphRun) execute(ctx context.Context, start *Node, item Item) error {
 			}
 		}
 		for _, e := range edges {
-			if !resolved[e.Source] {
+			// A loop starts without what comes back; its done output
+			// waits for the last pass.
+			if isBackEdge(r.byID, e) {
+				continue
+			}
+			if !resolved[e.Source] || (e.SourceHandle == "done" && r.byID[e.Source].Type == loopType && r.loopOpen(e.Source)) {
 				return false
 			}
 		}
 		return true
+	}
+	// passOver runs a loop node again once its body has finished a pass:
+	// the next batch, or everything that came back on done.
+	bodies := loopBodies(r.g, r.byID)
+	passOver := func() {
+		for id, body := range bodies {
+			if !resolved[id] || running[id] || !r.loopOpen(id) {
+				continue
+			}
+			idle := true
+			for b := range body {
+				if !resolved[b] || running[b] || slices.Contains(queue, b) || (r.byID[b].Type == loopType && r.loopOpen(b)) {
+					idle = false
+					break
+				}
+			}
+			if !idle {
+				continue
+			}
+			loop := r.byID[id]
+			inputs, arrived := r.inputsOf(loop, resolved)
+			if st := r.loopOf(r.prefix + id); st != nil && st.Pos < len(st.Items) {
+				for b := range body {
+					r.archive(r.prefix + b)
+					delete(resolved, b)
+				}
+			}
+			// The loop node keeps one record; its note says the pass.
+			delete(resolved, id)
+			launch(loop, inputs, arrived)
+		}
 	}
 	parallelism := r.g.Settings.parallelism()
 	pump := func() {
@@ -246,6 +288,9 @@ func (r *graphRun) execute(ctx context.Context, start *Node, item Item) error {
 				if ready(e.Target) {
 					queue = append(queue, e.Target)
 				}
+			}
+			if failure == nil {
+				passOver()
 			}
 		}
 		pump()
@@ -472,7 +517,7 @@ func (r *graphRun) exprScope(n *Node, item Item, index int, all []Item) *ExprSco
 		},
 		Flow: map[string]any{"id": r.p.FlowID, "name": r.p.Name, "version": r.p.Version, "workspaceId": r.p.WorkspaceID,
 			"timezone": r.zone()},
-		Execution: map[string]any{"id": r.id, "test": r.p.Test, "mode": map[bool]string{true: "test", false: "production"}[r.p.Test]},
+		Execution: map[string]any{"id": r.id, "test": r.p.Test, "mode": map[bool]string{true: "test", false: "production"}[r.p.Test], "resumeUrl": r.resumeURL()},
 		Vars: func() map[string]any {
 			r.store.varsOnce.Do(func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -556,8 +601,8 @@ func (r *graphRun) record(n *Node, inputs [][]Item) *nodeRec {
 		rec = &nodeRec{}
 		r.store.recs[path] = rec
 	}
-	*rec = nodeRec{NodeRun: NodeRun{Path: path, NodeID: n.ID, Name: n.Name, Type: n.Type, State: "running",
-		StartedAt: time.Now().UTC(), InputCounts: counts, JobIDs: rec.JobIDs}, dirty: true}
+	*rec = nodeRec{NodeRun: NodeRun{Path: path, RunIndex: r.store.passes[path], NodeID: n.ID, Name: n.Name, Type: n.Type, State: "running",
+		StartedAt: time.Now().UTC(), InputCounts: counts, JobIDs: rec.JobIDs}, loop: rec.loop, dirty: true}
 	return rec
 }
 
@@ -636,7 +681,7 @@ func (r *graphRun) runNode(ctx context.Context, n *Node, inputs [][]Item, arrive
 		r.note(path, "no input items")
 		return nil
 	}
-	call := &NodeCall{r: r, Node: n, Path: path, Inputs: inputs, Arrived: arrived}
+	call := &NodeCall{r: r, Node: n, Path: path, Inputs: inputs, Arrived: arrived, creds: &nodeCreds{}}
 	if len(inputs) > 0 {
 		call.All = inputs[0]
 	}
@@ -652,6 +697,9 @@ func (r *graphRun) runNode(ctx context.Context, n *Node, inputs [][]Item, arrive
 		}
 	}
 	outputs, err := r.attempts(ctx, n, call)
+	if !errors.Is(err, errSuspended) {
+		r.credentialsDone(ctx, call.creds, err)
+	}
 	if errors.Is(err, errSuspended) {
 		r.change(path, func(rec *nodeRec) { rec.State = "waiting" })
 		return err
@@ -747,9 +795,11 @@ func (r *graphRun) attempts(ctx context.Context, n *Node, call *NodeCall) ([][]I
 		}
 		last = err
 		// A sub-Flow whose node failed is not run again; its nodes retry.
+		// Nor is a Stop and Error.
 		var se *stepError
 		var ne *nodeError
-		if ctx.Err() != nil || errors.Is(err, errSuspended) || errors.As(err, &se) || errors.As(err, &ne) || attempt == tries {
+		var stop *stoppedError
+		if ctx.Err() != nil || errors.Is(err, errSuspended) || errors.As(err, &se) || errors.As(err, &ne) || errors.As(err, &stop) || attempt == tries {
 			break
 		}
 		wait := time.Duration(float64(delay)*math.Pow(multiplier, float64(attempt-1))) * time.Second
@@ -803,7 +853,7 @@ func (r *graphRun) once(ctx context.Context, n *Node, call *NodeCall) ([][]Item,
 			defer wg.Done()
 			defer func() { <-sem }()
 			ins := append([][]Item{{items[i]}}, call.Inputs[1:]...)
-			c := &NodeCall{r: r, Node: n, Path: call.Path, Inputs: ins, Index: i, All: items, perItem: true}
+			c := &NodeCall{r: r, Node: n, Path: call.Path, Inputs: ins, Index: i, All: items, perItem: true, creds: call.creds}
 			out, err := t.Run(runCtx, c)
 			mu.Lock()
 			defer mu.Unlock()
@@ -1089,36 +1139,6 @@ func (r *graphRun) approve(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	return nil, errors.New(a.Failure())
 }
 
-// credential resolves a node's credential for a slot and masks its
-// values in the run.
-func (r *graphRun) credential(ctx context.Context, n *Node, slot string) (Credential, error) {
-	if r.m.Credentials == nil {
-		return Credential{}, errors.New("Credentials are not available yet")
-	}
-	ref, ok := n.Credentials[slot]
-	if !ok || ref == "" {
-		return Credential{}, fmt.Errorf("choose a credential for %s", slot)
-	}
-	var types []string
-	for _, cs := range nodeTypes[n.Type].Spec().Credentials {
-		if cs.Name == slot {
-			types = cs.Types
-		}
-	}
-	cred, err := r.m.Credentials.Resolve(ctx, r.p.WorkspaceID, r.actor, ref, types)
-	if err != nil {
-		return Credential{}, err
-	}
-	values := make([]string, 0, len(cred.Fields))
-	for _, v := range cred.Fields {
-		values = append(values, v)
-	}
-	r.m.Jobs.Mask(ctx, r.parent, values...)
-	r.store.mu.Lock()
-	r.store.secrets = append(r.store.secrets, values...)
-	r.store.mu.Unlock()
-	return cred, nil
-}
 
 // --- The coordinator ------------------------------------------------------
 
@@ -1186,7 +1206,7 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 	if errors.Is(err, errSuspended) {
 		m.saveNodeRuns(ctx, r)
 		m.suspendRun(ctx, &run{p: p, id: r.id})
-		fmt.Fprintln(out, "Waiting for an approval; the run resumes on another execution once someone responds.")
+		fmt.Fprintln(out, "Waiting; the run resumes on another execution once what it waits for has happened.")
 		return nil
 	}
 	if err != nil {
@@ -1236,6 +1256,7 @@ func (r *graphRun) prepareLinks(ctx context.Context) {
 		u := approvals.Links(base, "flow", r.id, key, secret)
 		return map[string]any{"page": u.Page, "resume": u.Resume, "cancel": u.Cancel}
 	}
+	r.prepareResume(ctx, base, secret)
 }
 
 // awaitChild waits for a child execution and returns its result.
