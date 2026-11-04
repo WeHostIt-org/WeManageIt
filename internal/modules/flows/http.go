@@ -321,6 +321,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the flow")
 		return
 	}
+	if m.Saved != nil && r.PathValue("id") != "" {
+		m.Saved(id, f.Version, user)
+	}
 	platform.JSON(w, 200, f)
 }
 
@@ -363,6 +366,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "flow.delete", r.PathValue("id"), "success")
+	if m.Deleted != nil {
+		m.Deleted(r.PathValue("id"), user)
+	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

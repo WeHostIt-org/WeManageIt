@@ -47,6 +47,11 @@ type Module struct {
 	// Credentials resolves graph nodes' credentials (Credentials v2); nil
 	// makes nodes that need one fail.
 	Credentials Credentials
+	// Saved and Deleted tell people co-editing a Flow about a new version
+	// (saved, restored or converted) and about a move to the trash; nil
+	// skips that.
+	Saved   func(id string, version int, by string)
+	Deleted func(id, by string)
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts

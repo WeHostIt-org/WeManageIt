@@ -151,6 +151,9 @@ func (m *Module) replaceDefinition(w http.ResponseWriter, r *http.Request, f, sa
 		platform.Error(w, 500, "Could not save the flow")
 		return false
 	}
+	if m.Saved != nil {
+		m.Saved(f.ID, f.Version+1, platform.CurrentUser(r).Username)
+	}
 	return true
 }
 
