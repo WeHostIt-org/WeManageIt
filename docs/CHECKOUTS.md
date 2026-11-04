@@ -49,11 +49,11 @@ All checkout routes are for administrators.
 
 See the [OpenAPI contract](openapi.json). With the CLI, use for example `wmi call queueCheckoutOperation <id> pull --wait`.
 
-## On Builders and from webhooks
+## On Build runners and from webhooks
 
-A checkout can run on a [Builder](BUILDERS.md) instead of one server. Each pull or run then takes a server from the Builder, clones afresh (running the on-clone script), runs the command for **Run**, and removes the directory. Several can run at once across the Builder.
+A checkout can run on a [Build Runner](BUILDERS.md) instead of one server. Each pull or run then takes a server from the Build Runner, clones afresh (running the on-clone script), runs the command for **Run**, and removes the directory. Several can run at once across the Build Runner.
 
-A Git webhook with the **Pull checkout** action pulls the pushed commit (see [WEBHOOKS.md](WEBHOOKS.md)). On a Builder with a saved command, each push runs that command after the fresh clone, which makes a checkout a small CI job.
+A Git webhook with the **Pull checkout** action pulls the pushed commit (see [WEBHOOKS.md](WEBHOOKS.md)). On a Build Runner with a saved command, each push runs that command after the fresh clone, which makes a checkout a small CI job.
 
 ## Not included
 

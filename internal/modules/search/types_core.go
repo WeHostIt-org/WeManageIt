@@ -115,7 +115,7 @@ func (m *Module) coreTypes() {
 		{"build", "Image builds", "hammer", "build", "builds", "build",
 			`SELECT b.id::text,b.name,'{}'::text[],` + descOf("build", "b.id::text", "''") + `,` + tagsOf("build", "b.id::text") + `,'{}'::text[],'{}'::jsonb FROM builds b WHERE $1::text[] IS NULL OR b.id::text=ANY($1)`,
 			[]string{"/api/builds", "/api/resources"}},
-		{"builder", "Builders", "factory", "builder", "builders", "",
+		{"builder", "Build runners", "factory", "builder", "builders", "",
 			`SELECT b.id::text,b.name,ARRAY[b.kind],` + descOf("builder", "b.id::text", "''") + `,` + tagsOf("builder", "b.id::text") + `,'{}'::text[],'{}'::jsonb FROM builders b WHERE $1::text[] IS NULL OR b.id::text=ANY($1)`,
 			[]string{"/api/builders", "/api/resources"}},
 		{"sync", "Resource syncs", "refresh-cw", "sync", "gitops_syncs", "",
