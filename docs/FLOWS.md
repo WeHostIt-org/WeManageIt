@@ -119,7 +119,7 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 | Start | Where a run begins, with the Flow's inputs as its item. |
 | On Failure | Runs when the run fails, with `{message, node}`. |
 | Code | Runs a script in any Action runtime, in the sandbox, as a child execution. |
-| Run Action | Runs an Action of the workspace with inputs. |
+| Run Action | Runs an Action of the workspace with inputs. An Action that makes changes asks for an Approval on every run. |
 | Run Flow | Runs another Flow, of either kind, inside this run. |
 | Plugin Step | Runs a plugin's Flow step. |
 | If | Sends each item to its `true` or `false` output. |
@@ -128,8 +128,10 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 | Split Out | Turns a list into one item per entry. |
 | Aggregate | Gathers every item into one, as a list under a field. |
 | Wait | Waits, up to 6 hours. |
-| Approval | Waits for someone to approve, as an OpenFlow approval step does; each item gets the response as `approval`. |
+| Wait for Approval | Waits for someone to approve, as an OpenFlow approval step does; each item gets the response as `approval`. |
 | No Operation | Passes its items on. |
+
+The WeManageIt nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks, the change calendar, Observe and Inventory) and the WeManageIt Event trigger are in [Flows: WeManageIt Nodes](FLOWS-WMI-NODES.md). Infrastructure nodes ask for an Approval on every run.
 
 Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs.
 

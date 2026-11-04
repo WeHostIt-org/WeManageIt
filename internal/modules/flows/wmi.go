@@ -137,16 +137,19 @@ func (r *graphRun) can(ctx context.Context, u platform.User, method, path string
 	return r.m.WMI.Can(req, method, path)
 }
 
-// pathOf builds an API path, escaping each part.
-func pathOf(parts ...string) string {
+// pathOf builds an API path from its literal first part (api) and the
+// rest, each escaped, so a name from an expression stays one segment.
+func pathOf(first string, parts ...string) string {
 	var b strings.Builder
+	b.WriteString("/" + first)
 	for _, p := range parts {
-		b.WriteByte('/')
-		if strings.HasPrefix(p, "api/") || p == "api" {
-			b.WriteString(p)
+		if strings.Trim(p, ".") == "" {
+			// . and .. would climb out of the path.
+			p = strings.ReplaceAll(p, ".", "%2E")
+			b.WriteString("/" + p)
 			continue
 		}
-		b.WriteString(url.PathEscape(p))
+		b.WriteString("/" + url.PathEscape(p))
 	}
 	return b.String()
 }

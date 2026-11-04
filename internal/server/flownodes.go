@@ -26,7 +26,9 @@ func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.
 	f.WMI = &flows.WMI{API: api, Can: a.Can, CanRead: a.CanRead}
 
 	incidentModule.Changed = chainIncident(incidentModule.Changed, func(ctx context.Context, c incidents.Change) {
-		f.Fire(ctx, flows.Event{Type: c.Event, Data: map[string]any{
+		var workspace string
+		_ = db.QueryRow(ctx, `SELECT COALESCE(workspace_id::text,'') FROM incidents WHERE id::text=$1`, c.ID).Scan(&workspace)
+		f.Fire(ctx, flows.Event{Type: c.Event, WorkspaceID: workspace, Data: map[string]any{
 			"id": c.ID, "number": c.Number, "title": c.Title, "severity": c.Severity, "state": c.State, "url": c.URL}})
 	})
 
