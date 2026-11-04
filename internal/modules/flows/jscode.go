@@ -116,7 +116,11 @@ func (c *NodeCall) runJS(ctx context.Context) ([][]Item, error) {
 	if t, ok := num(c.Node.Parameters["timeout"]); ok {
 		timeout = time.Duration(min(max(int(t), 1), maxCodeTimeout)) * time.Second
 	}
+	// Per item, the engine gives each run its one item.
 	items := c.All
+	if c.perItem {
+		items = c.input0()
+	}
 	if items == nil {
 		items = []Item{}
 	}

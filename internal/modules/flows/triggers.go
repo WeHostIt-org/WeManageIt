@@ -73,7 +73,9 @@ func (webhookTrigger) Spec() NodeSpec {
 }
 func (webhookTrigger) Ports(*Node) ([]string, []string) { return nil, mainHandle }
 func (webhookTrigger) Check(n *Node, problem func(string, ...any)) {
-	checkOption(n, "method", webhookMethods, problem)
+	if m := strings.ToUpper(paramString(n, "method")); m != "" && !slices.Contains(webhookMethods, m) {
+		problem("method is one of %s, not %q", strings.Join(webhookMethods, ", "), m)
+	}
 	checkOption(n, "auth", webhookAuths, problem)
 	checkOption(n, "respond", webhookResponds, problem)
 	if _, err := routes.CleanPath(paramString(n, "path")); err != nil || strings.Trim(paramString(n, "path"), "/ ") == "" {
@@ -314,6 +316,14 @@ func (m *Module) TriggerItem(ctx context.Context, flowID, nodeID string, req map
 
 func triggerItem(n *Node, req map[string]any) (map[string]any, error) {
 	if n.Type == "trigger.webhook" {
+		// Credentials callers send stay out of items.
+		if h, ok := req["headers"].(map[string]any); ok {
+			for k := range h {
+				if secretHeaders[strings.ToLower(k)] {
+					h[k] = "[masked]"
+				}
+			}
+		}
 		return map[string]any{"headers": req["headers"], "params": req["params"], "query": req["query"], "body": req["body"], "method": req["method"]}, nil
 	}
 	values, ok := req["body"].(map[string]any)

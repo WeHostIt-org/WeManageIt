@@ -49,6 +49,9 @@ func (m *Module) settings(ctx context.Context) Settings {
 }
 
 func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
 	platform.JSON(w, http.StatusOK, m.settings(r.Context()))
 }
 

@@ -117,7 +117,7 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 | Node | Does |
 |---|---|
 | Start | Where a run begins, with the Flow's inputs as its item. |
-| On Failure | Runs when the run fails, with `{message, node}`. |
+| On Failure | Runs when the run fails, with `{error: {message, node}}`. |
 | Code | Runs a script in any Action runtime, in the sandbox, as a child execution. |
 | Run Action | Runs an Action of the workspace with inputs. |
 | Run Flow | Runs another Flow, of either kind, inside this run. |
@@ -127,7 +127,7 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 | Merge | Joins 2 to 10 inputs: append, combine by position, combine by a key (inner, left or outer), all combinations, choose one input, or the first to arrive. |
 | Split Out | Turns a list into one item per entry. |
 | Aggregate | Gathers every item into one, as a list under a field. |
-| Wait | Waits, up to 6 hours. |
+| Wait | Waits for a time, until a date or for a webhook, up to 30 days. |
 | Approval | Waits for someone to approve, as an OpenFlow approval step does; each item gets the response as `approval`. |
 | No Operation | Passes its items on. |
 
@@ -147,6 +147,10 @@ Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resol
 **Concurrency.** A graph Flow allows up to `settings.concurrency` runs at once (default 10, at most 100). Starting another while that many are running is refused with 409. Schedules still run a Flow one at a time, and test runs don't count.
 
 **Versions.** Every save of either kind keeps a version. `GET /api/flows/{id}/versions` lists them, and restoring one saves it as a new version.
+
+### Graph Node Reference
+
+Each core node has a page of its own in [Flow Nodes](flow-nodes/README.md): its parameters, the items it takes and gives, examples, and the limits it enforces. The index lists every node with its type and group. Each node type's `docs` field in `GET /api/flows/node-types` names its page.
 
 ### Expressions
 
