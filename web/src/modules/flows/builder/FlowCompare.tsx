@@ -66,7 +66,8 @@ export function FlowCompare({
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState<Side>(initialTo);
   const [full, setFull] = useState<Record<number, Version>>({});
-  const [pick, setPick] = useState(0);
+  // pick is the change being looked at, once one is chosen.
+  const [pick, setPick] = useState(-1);
   const [focus, setFocus] = useState<{ id: string; at: number }>();
   const [selection, setSelection] = useState<Selection>(noSelection);
   const [confirm, setConfirm] = useState(false);
@@ -117,7 +118,7 @@ export function FlowCompare({
         ...diff.flow.map((f, i) => ({ key: "f:" + i, node: "" })),
       ]
     : [];
-  const at = Math.min(pick, Math.max(rows.length - 1, 0));
+  const at = Math.min(pick, rows.length - 1);
   const go = (i: number) => {
     const r = rows[(i + rows.length) % rows.length];
     if (!r) return;
@@ -132,7 +133,7 @@ export function FlowCompare({
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
-      if (e.key === "[") go(at - 1);
+      if (e.key === "[") go(at < 0 ? rows.length - 1 : at - 1);
       if (e.key === "]") go(at + 1);
     };
     window.addEventListener("keydown", key);
@@ -195,7 +196,7 @@ export function FlowCompare({
         <button
           type="button"
           disabled={!rows.length}
-          onClick={() => go(at - 1)}
+          onClick={() => go(at < 0 ? rows.length - 1 : at - 1)}
           title="Previous change ([)"
         >
           <ChevronLeft size={16} /> Previous Change
