@@ -77,9 +77,10 @@ type Module struct {
 }
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
-// to four running each: Procedure and Flow runs, which wait on their
-// child executions, and plugin installs, which a person waits for and
-// which must not queue behind background work.
+// to four running each (Flow runs: Settings.FlowSlots): Procedure and
+// Flow runs, which wait on their child executions, and plugin installs,
+// which a person waits for and which must not queue behind background
+// work.
 const ownSlots = `'procedure.run','flow.run','plugin.install'`
 
 func (m *Module) stopGrace() time.Duration {
@@ -224,8 +225,8 @@ func (m *Module) poll(ctx context.Context, workerID string, workers *sync.WaitGr
 		return nil
 	}
 	timeout := time.Duration(config.TimeoutMinutes) * time.Minute
-	for i := 0; i < config.Concurrency+4; i++ {
-		id, payload, kind, err := m.claim(ctx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags())
+	for i := 0; i < config.Concurrency+8; i++ {
+		id, payload, kind, err := m.claim(ctx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags(), config.ownLimit("flow.run"))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -301,7 +302,7 @@ func (m *Module) recover(ctx context.Context) error {
 	}
 	return tx.Commit(ctx)
 }
-func (m *Module) claim(ctx context.Context, owner string, limit int, tags []string) (id, payload, kind string, err error) {
+func (m *Module) claim(ctx context.Context, owner string, limit int, tags []string, flowSlots int) (id, payload, kind string, err error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return "", "", "", err
@@ -311,10 +312,10 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 	err = tx.QueryRow(ctx, `WITH next AS (
  SELECT id FROM jobs j WHERE state='pending' AND (j.tag=ANY($3) OR kind IN (`+ownSlots+`) OR kind<>'action.run') AND (run_after IS NULL OR run_after<=now())
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
- AND ((kind IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < 4)
+ AND ((kind IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < CASE WHEN j.kind='flow.run' THEN $4 ELSE 4 END)
  OR (kind NOT IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN (`+ownSlots+`)) < $2))
  ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
- UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit, tags).Scan(&id, &payload, &kind, &actor)
+ UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit, tags, flowSlots).Scan(&id, &payload, &kind, &actor)
 	if err != nil {
 		return
 	}
