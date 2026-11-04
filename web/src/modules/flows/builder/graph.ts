@@ -53,8 +53,11 @@ export type GraphGroup = {
 export type GraphSettings = {
   concurrency?: number;
   parallelism?: number;
+  // errorFlow is the ID of a Flow to run once a run has failed for good.
   errorFlow?: string;
   timezone?: string;
+  // retry queues failed runs again, waiting minutes and doubling.
+  retry?: { attempts: number; minutes: number; from?: "node" | "start" };
 };
 export type Graph = {
   summary?: string;
@@ -99,11 +102,15 @@ export type NodeRun = {
   name: string;
   type: string;
   state: string;
+  startedAt?: string;
+  finishedAt?: string;
   durationMs?: number;
+  attempts?: number;
   jobIds?: string[];
   inputCounts: number[];
   outputCounts: number[];
   error?: string;
+  note?: string;
 };
 
 export const MAIN = "main";

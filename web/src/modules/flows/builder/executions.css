@@ -1,0 +1,648 @@
+/* The Executions drawer under the Builder and the Flow's Executions tab:
+   a run list beside the selected run's per-node timeline. */
+
+.bn-stage {
+  display: flex;
+  flex-direction: column;
+  height: clamp(460px, calc(100vh - 330px), 960px);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--canvas);
+  min-width: 0;
+}
+.bn-stage > .bn-body {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 200px;
+  border: 0;
+  border-radius: 0;
+}
+
+.fx-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel);
+  justify-content: flex-start;
+  font-weight: 500;
+  font-size: 0.875rem;
+  flex: none;
+}
+.fx-collapsed:hover:not(:disabled) {
+  background: var(--panel-raised);
+}
+.fx-end {
+  margin-left: auto;
+}
+.fx-grow {
+  flex: 1;
+}
+.fx-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--secondary);
+}
+.fx-dot.good {
+  background: var(--status-good);
+}
+.fx-dot.bad {
+  background: var(--status-bad);
+}
+.fx-dot.warn {
+  background: var(--status-warn);
+}
+.fx-dot.live {
+  background: var(--cyan);
+  animation: fx-pulse 1.4s ease-in-out infinite;
+}
+@keyframes fx-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.fx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+  color: var(--secondary);
+}
+.fx-pill.good {
+  color: var(--status-good);
+}
+.fx-pill.bad {
+  color: var(--status-bad);
+}
+.fx-pill.warn {
+  color: var(--status-warn);
+}
+.fx-pill.live {
+  color: var(--cyan);
+}
+
+.fx-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 180px;
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+  position: relative;
+}
+.fx-grip {
+  height: 10px;
+  cursor: ns-resize;
+  display: grid;
+  place-items: center;
+  flex: none;
+  touch-action: none;
+}
+.fx-grip::after {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--edge);
+}
+.fx-grip:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.fx-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--edge);
+  flex: none;
+}
+.fx-head h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.fx-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+a.fx-btn {
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--foreground);
+  text-decoration: none;
+}
+a.fx-btn:hover {
+  background: var(--panel-raised);
+}
+.fx-btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.fx-btn.danger {
+  background: transparent;
+  border-color: var(--edge);
+  color: var(--status-bad);
+}
+
+.fx-body {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.fx-tab .fx-body {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+  height: clamp(460px, calc(100vh - 330px), 960px);
+}
+
+.fx-runs {
+  border-right: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.fx-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--edge);
+}
+.fx-search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 0 8px;
+  background: var(--canvas);
+  color: var(--secondary);
+}
+.fx-search-box input {
+  border: 0;
+  background: transparent;
+  min-height: 30px;
+  padding: 0;
+  width: 100%;
+  color: var(--foreground);
+  outline: none;
+}
+.fx-search-box:focus-within {
+  border-color: var(--cyan);
+}
+.fx-search .seg button {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: 0.8125rem;
+}
+.fx-run-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.fx-run {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.875rem;
+  justify-content: stretch;
+}
+.fx-run:hover:not(:disabled) {
+  background: var(--panel-raised);
+}
+.fx-run.on {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--cyan);
+}
+.fx-run.nested .fx-run-name {
+  padding-left: 12px;
+}
+.fx-run-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-run-sub {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.fx-run-sub mark {
+  background: color-mix(in srgb, var(--action) 35%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.fx-state.good {
+  color: var(--secondary);
+}
+.fx-state.bad {
+  color: var(--status-bad);
+}
+.fx-state.warn {
+  color: var(--status-warn);
+}
+.fx-state.live {
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+.fx-pad {
+  padding: 8px 10px;
+  margin: 0;
+}
+.fx-more {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  min-height: 34px;
+  background: transparent;
+  color: var(--cyan);
+}
+
+.fx-run-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.fx-empty {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 24px;
+  text-align: center;
+}
+.fx-run-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--edge);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 2;
+}
+.fx-run-head strong {
+  font-size: 0.9375rem;
+}
+.fx-run-head .link-button {
+  font-size: inherit;
+}
+.fx-retry-row,
+.fx-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 0.8125rem;
+}
+.fx-retry-row select {
+  min-height: 28px;
+  padding: 2px 8px;
+}
+.fx-run-canvas {
+  height: 260px;
+  border-bottom: 1px solid var(--edge);
+  flex: none;
+}
+
+.fx-timeline {
+  font-size: 0.8125rem;
+  padding-bottom: 8px;
+}
+.fx-timeline:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.fx-axis,
+.fx-row {
+  display: grid;
+  grid-template-columns: 20px minmax(110px, 190px) minmax(0, 1fr) 72px 76px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 12px;
+}
+.fx-axis {
+  font-size: 0.6875rem;
+  color: var(--secondary);
+  border-bottom: 1px solid var(--edge);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.fx-ticks {
+  display: flex;
+  justify-content: space-between;
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.fx-r {
+  text-align: right;
+}
+.fx-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 55%, transparent);
+  cursor: pointer;
+}
+.fx-row:hover {
+  background: var(--panel-raised);
+}
+.fx-row.on {
+  background: var(--selected);
+}
+.fx-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.fx-twist {
+  min-height: 20px !important;
+  padding: 2px !important;
+}
+.fx-chip {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--selected);
+  color: var(--cyan);
+  flex: none;
+}
+.fx-state-icon {
+  display: grid;
+  place-items: center;
+  color: var(--secondary);
+}
+.fx-state-icon.succeeded {
+  color: var(--status-good);
+}
+.fx-state-icon.failed,
+.fx-state-icon.continued {
+  color: var(--status-bad);
+}
+.fx-state-icon.waiting {
+  color: var(--status-warn);
+}
+.fx-state-icon.running,
+.fx-state-icon.pending {
+  color: var(--cyan);
+  animation: fx-pulse 1.4s ease-in-out infinite;
+}
+.fx-state-icon.pinned {
+  color: var(--pink);
+}
+.fx-track {
+  position: relative;
+  height: 12px;
+}
+.fx-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--cyan);
+  min-width: 2px;
+}
+.fx-bar.failed,
+.fx-bar.continued {
+  background: var(--status-bad);
+}
+.fx-bar.waiting {
+  background: var(--status-warn);
+}
+.fx-bar.pinned {
+  background: var(--pink);
+}
+.fx-bar.skipped {
+  display: none;
+}
+.fx-bar.tick {
+  width: 2px;
+  background: var(--secondary);
+}
+.fx-bar.failed.tick {
+  background: var(--status-bad);
+}
+.fx-bar.live {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--cyan) 0 6px,
+    color-mix(in srgb, var(--cyan) 55%, transparent) 6px 12px
+  );
+  background-size: 17px 17px;
+  animation: fx-stripes 0.8s linear infinite;
+}
+.fx-bar.waiting.live {
+  background: var(--status-warn);
+  animation: none;
+}
+@keyframes fx-stripes {
+  to {
+    background-position: 17px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-bar.live,
+  .fx-dot.live,
+  .fx-state-icon.running {
+    animation: none;
+  }
+}
+.fx-dur,
+.fx-counts {
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 0.75rem;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-dur.failed {
+  color: var(--status-bad);
+}
+.fx-dur.waiting {
+  color: var(--status-warn);
+}
+.fx-dur.running {
+  color: var(--cyan);
+}
+
+.fx-inspect {
+  margin: 4px 12px 10px 40px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel);
+  max-height: 420px;
+  overflow: auto;
+}
+.fx-inspect-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fx-inspect-bar .seg button,
+.fx-inspect .nd-bar .seg button {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: 0.8125rem;
+}
+.fx-error {
+  border: 1px solid var(--status-bad);
+  background: color-mix(in srgb, var(--status-bad) 8%, transparent);
+  border-radius: 7px;
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+.fx-error strong {
+  color: var(--status-bad);
+}
+
+.fx-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fx-copy p {
+  margin: 0;
+}
+.fx-copy fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-copy .check {
+  align-items: flex-start;
+}
+.fx-copy .check span {
+  display: flex;
+  flex-direction: column;
+}
+.fx-choose {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 26px;
+  max-height: 200px;
+  overflow: auto;
+}
+.fx-warn {
+  border: 1px solid var(--status-warn);
+  background: color-mix(in srgb, var(--status-warn) 8%, transparent);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+}
+.fx-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .fx-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .fx-runs {
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+    max-height: 260px;
+  }
+  .fx-axis,
+  .fx-row {
+    grid-template-columns: 18px minmax(80px, 120px) minmax(0, 1fr) 60px;
+  }
+  .fx-c5 {
+    display: none;
+  }
+  .fx-inspect {
+    margin-left: 12px;
+  }
+  .fx-tab .fx-body {
+    height: auto;
+  }
+}
+
+/* Flow Settings: the When a Run Fails section spans the form's columns. */
+.flow-settings-heading {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font-size: 0.9375rem;
+}
+
+/* The Run Inspector's Nodes tab on the Executions page. */
+.fx-nodes-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.fx-nodes-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fx-nodes-tab .fx-timeline {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel);
+}

@@ -495,6 +495,7 @@ function useItems(
   handle: string,
   version: string,
   limit: number,
+  side: "input" | "output" = "output",
 ): Page {
   const [page, setPage] = useState<Page>({
     total: 0,
@@ -510,7 +511,7 @@ function useItems(
     let live = true;
     setPage((p) => ({ ...p, loading: true }));
     api<{ total: number; items: Item[] }>(
-      `/flow-runs/${job}/nodes/${encodeURIComponent(path)}?side=output&handle=${encodeURIComponent(handle)}&limit=${limit}`,
+      `/flow-runs/${job}/nodes/${encodeURIComponent(path)}?side=${side}&handle=${encodeURIComponent(handle)}&limit=${limit}`,
     )
       .then((r) => {
         if (live)
@@ -528,7 +529,7 @@ function useItems(
     return () => {
       live = false;
     };
-  }, [job, path, handle, version, limit]);
+  }, [job, path, handle, version, limit, side]);
   return page;
 }
 
@@ -631,10 +632,12 @@ function InputPane({
 }
 
 // ItemsView shows a node's items as a schema tree, a table or JSON.
-function ItemsView({
+export function ItemsView({
   job,
   path,
   handle,
+  side,
+  initialView = "schema",
   version,
   fallback,
   source,
@@ -646,6 +649,9 @@ function ItemsView({
   job: string;
   path: string;
   handle: string;
+  // side is output (the default) or input, gathered from earlier nodes.
+  side?: "input" | "output";
+  initialView?: "schema" | "table" | "json";
   version: string;
   // fallback items show when the run has none (pinned data).
   fallback?: Item[];
@@ -655,10 +661,10 @@ function ItemsView({
   hint?: string;
   actions?: ReactNode;
 }) {
-  const [view, setView] = useState<View>("schema");
+  const [view, setView] = useState<View>(initialView);
   const [limit, setLimit] = useState(PAGE);
   const [index, setIndex] = useState(0);
-  const page = useItems(job, path, handle, version, limit);
+  const page = useItems(job, path, handle, version, limit, side);
   const items = job ? page.items : (fallback ?? []);
   const total = job ? page.total : items.length;
   useEffect(() => {
