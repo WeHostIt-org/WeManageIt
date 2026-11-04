@@ -1148,7 +1148,11 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 		if p.RestartOf != "" {
 			n := m.copyNodeRuns(ctx, p, parent)
 			if p.Test {
-				fmt.Fprintf(out, "Running %s with %d earlier node results from %s.\n", p.From, n, p.RestartOf)
+				name := p.From
+				if node := p.Graph.node(p.From); node != nil {
+					name = node.Name
+				}
+				fmt.Fprintf(out, "Running %s with %d earlier node results from run %s.\n", name, n, p.RestartOf)
 			} else {
 				fmt.Fprintf(out, "Restarted from %s: %d earlier node records keep their results.\n", p.From, n)
 			}
