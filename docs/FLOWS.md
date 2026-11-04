@@ -114,7 +114,26 @@ On the canvas:
 - **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
 - **Undo and redo** keep 100 steps while the Flow is open; one drag is one step.
 - After a test or run, each node shows its state and how many items it output, and each connection its item count.
-- Selecting one node opens its panel on the right: name, parameters, how it runs, what happens on an error, retries, Disabled and notes.
+- Selecting one node opens its details on the right (see [Node details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node.
+
+#### Node details
+
+A node's details have three tabs, or three columns when expanded (**Expand**, Enter on the canvas; Esc goes back):
+
+- **Input:** the items that reached the node in the run shown on the canvas, from its first input or any earlier node (**From**). A node with no run data opens on Settings instead.
+- **Settings:** the node's name, a credential picker for each slot its type declares, its parameters, and **Node Settings** (how it runs, on error, retries, Disabled, notes, Delete Node). Text and expression parameters preview their value for item 1 of the run as you type. **fx** turns a number, switch or choice into an expression.
+- **Output:** the items it sent out, per output (**True (1)**, **False (2)**), with its state, item counts and time in the header.
+
+Items show as a **Schema** of fields (merged across the first 20 items, with a stepper through them), a **Table** (nested objects flattened, up to 12 columns) or **JSON**, 50 at a time with **Load More** up to 500. Drag an Input field onto a parameter to map it: into text and expressions it goes in at the cursor as `{{ $json.field }}` (or `{{ $("Node").item.json.field }}` for an earlier node); a number, switch or choice becomes that whole expression. Hovering a tab while dragging switches to it. With the keyboard, Enter on a field copies its expression.
+
+**Pin Data** keeps the node's output (its first output, up to 10,000 items) in the Flow's `pinData`, so test runs use it instead of running the node. **Edit** changes pinned items as JSON (a list of items; plain objects become each item's `json`), and **Unpin** removes them. Pinning is a change to the Flow, so it can be undone and needs saving; production runs ignore pinned data.
+
+The run button has two modes:
+
+- **Run This Node** reuses the run shown on the canvas for the nodes before this one and runs only this node. With no run yet, it runs to here.
+- **Run to Here** runs from the trigger through the nodes this one depends on, and this node, asking for the Flow's inputs first if it has any.
+
+Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) and show on the canvas. Credential pickers appear only for node types that declare credential slots.
 
 Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
 
@@ -272,7 +291,7 @@ Known differences:
 |---|---|
 | `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash, and is refused while Schedules run the flow. |
 | `POST /api/flows/{id}/run` | Runs the saved version (202). |
-| `POST /api/flows/test` | Runs a definition without saving it (202). |
+| `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`). |
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
 | `GET /api/flows/{id}/runs`, `GET /api/flow-runs/{job}` | Runs, and one run with its steps, its state (`waiting` while it waits for an approval) and `currentJob`. |
 | `POST /api/flow-runs/{job}/cancel` | Cancels a run, waiting or running. |

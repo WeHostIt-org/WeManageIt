@@ -13174,7 +13174,7 @@
     "Method": "POST",
     "Path": "/api/flows/test",
     "Title": "Test a Flow definition",
-    "Note": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any.",
+    "Note": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.",
     "Access": "admin",
     "Input": "FlowTest",
     "Output": "Job",

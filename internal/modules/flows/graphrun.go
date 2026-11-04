@@ -66,6 +66,7 @@ type graphRun struct {
 	p      plan
 	g      *Graph
 	prefix string // "" for the Flow; "node>" inside sub-Flow node node
+	dest   string // the node a test run stops at; "" runs everything
 	id     string // the run (its first execution)
 	parent string // this execution
 	actor  platform.User
@@ -167,6 +168,15 @@ func (r *graphRun) execute(ctx context.Context, start *Node, item Item) error {
 	// Only what the trigger reaches runs: a failure handler's nodes run
 	// on their own pass.
 	reach := downstream(r.g, start.ID)
+	// A test run to a node runs only what that node depends on.
+	if r.dest != "" {
+		up := upstream(r.g, r.dest)
+		for id := range reach {
+			if !up[id] {
+				delete(reach, id)
+			}
+		}
+	}
 	// Finished nodes (a resumed run's, or a restarted run's earlier ones)
 	// keep their outputs.
 	for _, n := range r.g.Nodes {
@@ -1137,7 +1147,15 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 		m.begin(ctx, parent, p)
 		if p.RestartOf != "" {
 			n := m.copyNodeRuns(ctx, p, parent)
-			fmt.Fprintf(out, "Restarted from %s: %d earlier node records keep their results.\n", p.From, n)
+			if p.Test {
+				name := p.From
+				if node := p.Graph.node(p.From); node != nil {
+					name = node.Name
+				}
+				fmt.Fprintf(out, "Running %s with %d earlier node results from run %s.\n", name, n, p.RestartOf)
+			} else {
+				fmt.Fprintf(out, "Restarted from %s: %d earlier node records keep their results.\n", p.From, n)
+			}
 		}
 	}
 	m.loadNodeRuns(ctx, r)
@@ -1182,6 +1200,7 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 	if start == nil {
 		return errors.New("The Flow has no Start node")
 	}
+	r.dest = p.Destination
 	err := r.execute(ctx, start, Item{JSON: p.Input})
 	if errors.Is(err, errSuspended) {
 		m.saveNodeRuns(ctx, r)

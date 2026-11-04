@@ -21,7 +21,7 @@ import {
 } from "./graph";
 import { NodeIcon } from "./icons";
 import NodePalette from "./NodePalette";
-import NodePanel from "./NodePanel";
+import NodeDetails, { type DetailsTab, type ShownRun } from "./NodeDetails";
 
 type Named = { id: string; name: string };
 export type View = "builder" | "outline" | "json";
@@ -40,7 +40,12 @@ export default function GraphEditor({
   actions,
   flows,
   runs,
+  run,
+  workspaceId,
+  flowId,
   onSave,
+  onRunNode,
+  onOpenRun,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -48,13 +53,23 @@ export default function GraphEditor({
   actions: Named[];
   flows: Named[];
   runs?: Record<string, RunState>;
+  // run is the run the canvas shows, whose items node details show.
+  run?: ShownRun;
+  workspaceId: string;
+  flowId?: string;
   onSave: () => void;
+  // onRunNode runs one node (mode node) or the Flow up to it (mode to).
+  onRunNode?: (id: string, mode: "node" | "to") => void;
+  onOpenRun?: () => void;
 }) {
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
   );
   const [selection, setSelection] = useState<Selection>(noSelection);
   const [history, setHistory] = useState<History>(emptyHistory);
+  // The details tab you last chose, kept from node to node.
+  const [detailsTab, setDetailsTab] = useState<DetailsTab | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const specs = useMemo(
     () => Object.fromEntries(specList.map((s) => [s.type, s])),
     [specList],
@@ -88,6 +103,13 @@ export default function GraphEditor({
     selection.nodes.length === 1
       ? graph.nodes.find((n) => n.id === selection.nodes[0])
       : undefined;
+  useEffect(() => {
+    if (!current) setExpanded(false);
+  }, [current?.id]);
+  const open = (id: string) => {
+    setSelection({ ...noSelection, nodes: [id] });
+    setExpanded(true);
+  };
 
   return (
     <div className="bn-editor">
@@ -152,6 +174,8 @@ export default function GraphEditor({
             onUndo={() => step(undo)}
             onRedo={() => step(redo)}
             onSave={onSave}
+            onOpenNode={open}
+            onRunNode={onRunNode ? (id) => onRunNode(id, "node") : undefined}
           />
         )}
         {view === "outline" && (
@@ -171,24 +195,36 @@ export default function GraphEditor({
           <JsonView graph={graph} onChange={(g) => change(g)} />
         )}
         {current && view !== "json" && (
-          <NodePanel
-            key={current.id}
+          <NodeDetails
             graph={graph}
             node={current}
             spec={specs[current.type]}
+            specs={specs}
             actions={actions}
             flows={flows}
+            workspaceId={workspaceId}
+            flowId={flowId}
+            run={run}
+            tab={detailsTab}
+            onTab={setDetailsTab}
+            expanded={expanded}
+            onExpand={setExpanded}
             onChange={(n, key) =>
               change(
                 updateNode(graphRef.current, n.id, () => n),
                 key,
               )
             }
+            onGraph={(g, key) => change(g, key)}
             onDelete={() => {
               change(removeItems(graphRef.current, { nodes: [current.id] }));
               setSelection(noSelection);
             }}
             onClose={() => setSelection(noSelection)}
+            onRun={
+              onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
+            }
+            onOpenRun={onOpenRun}
           />
         )}
       </div>
