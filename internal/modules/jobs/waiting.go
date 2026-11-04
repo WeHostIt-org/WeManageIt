@@ -96,7 +96,7 @@ func (m *Module) slots(ctx context.Context, kind string, s Settings) (Waiting, b
 	args := []any{}
 	limit := s.Concurrency
 	if own {
-		query, args, limit = `SELECT label FROM jobs WHERE state='running' AND kind=$1 ORDER BY started_at`, []any{kind}, 4
+		query, args, limit = `SELECT label FROM jobs WHERE state='running' AND kind=$1 ORDER BY started_at`, []any{kind}, s.ownLimit(kind)
 	}
 	rows, err := m.DB.Query(ctx, query, args...)
 	if err != nil {

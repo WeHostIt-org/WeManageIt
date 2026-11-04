@@ -1,13 +1,15 @@
-# Builders
+# Build runners
 
-A **Builder** is where [image builds](BUILDS.md) and [checkouts](CHECKOUTS.md) run when one fixed server is not enough. It covers Komodo's Builder resources; it is not compatible with Komodo's API. Builders are under **Automation → Builders** and are for administrators.
+A **Build Runner** is where [image builds](BUILDS.md) and [checkouts](CHECKOUTS.md) run when one fixed server is not enough. Build runners were called Builders before Automation v2. The API and object type keep the name `builder` (`/api/builders`), and old `#Builders` links still open the page. The [Flow Builder](FLOWS.md#the-flow-builder) is something else: the canvas for editing Flows.
+
+Build runners cover Komodo's Builder resources; they are not compatible with Komodo's API. They are under **Automation → Build Runners** and are for administrators.
 
 There are two kinds:
 
 - **Servers you manage:** a pool of Docker engines and agent-managed servers. Each run takes the least busy online server with a free slot (**Runs per Server at once**, 1–16). When every server is busy or offline, the run waits, saying so in its output, until a slot frees. Simultaneous runs therefore spread across the pool.
 - **Temporary AWS instances:** each run launches one EC2 instance, on-demand or Spot, runs the work on it and terminates it.
 
-Choose a Builder as **Build on** in an image build, or **Runs on** in a checkout.
+Choose a Build Runner as **Build on** in an image build, or **Runs on** in a checkout.
 
 ## Server pools
 
@@ -36,7 +38,7 @@ Settings: region, access key ID and secret access key (stored encrypted, write-o
 3. Core waits for the agent to enroll and connect (it appears briefly under Servers), then runs the build or checkout on it.
 4. Afterwards, whether the work succeeded, failed or was cancelled, Core revokes the key, removes the server and terminates the instance.
 
-A minute-by-minute cleanup terminates instances whose execution has ended, for example after a Core restart. It also retries terminations AWS refused. The Builder page lists recent instances with their state and any error.
+A minute-by-minute cleanup terminates instances whose execution has ended, for example after a Core restart. It also retries terminations AWS refused. The Build Runners page lists recent instances with their state and any error.
 
 **Check AWS Access** asks AWS for a dry-run launch with the saved settings. It confirms the credentials, permissions, AMI and network settings without starting anything.
 
@@ -44,11 +46,11 @@ A minute-by-minute cleanup terminates instances whose execution has ended, for e
 
 The access key needs `ec2:RunInstances`, `ec2:TerminateInstances` and `ec2:CreateTags`, and `iam:PassRole` when you set an instance profile. Instances need outbound HTTPS to Core, the agent image registry and whatever the build pulls or pushes. No inbound ports are needed.
 
-## Builds and checkouts on a Builder
+## Builds and checkouts on a Build Runner
 
-- **Image builds** on a Builder must push their images, because the server that built them may be gone or different next time. They can use a Git repository or a Dockerfile written in WeManageIt, not a context on a server. Registry credentials scoped to particular environments do not apply to temporary instances; use credentials for every environment, or an instance profile for ECR.
-- **Checkouts** on a Builder start from a fresh clone each time: the on-clone script runs, then the command for **Run**, and the directory is removed afterwards. **Remove From Server** does not apply. Their operations can run at the same time, spread across the Builder.
-- **Git webhooks:** the **Pull checkout** action pulls the pushed commit into a checkout. On a Builder with a saved command, each push clones afresh and runs that command, for example tests or a build script. **Build image** triggers work for builds on Builders as for any build.
+- **Image builds** on a Build Runner must push their images, because the server that built them may be gone or different next time. They can use a Git repository or a Dockerfile written in WeManageIt, not a context on a server. Registry credentials scoped to particular environments do not apply to temporary instances; use credentials for every environment, or an instance profile for ECR.
+- **Checkouts** on a Build Runner start from a fresh clone each time: the on-clone script runs, then the command for **Run**, and the directory is removed afterwards. **Remove From Server** does not apply. Their operations can run at the same time, spread across the Build Runner.
+- **Git webhooks:** the **Pull checkout** action pulls the pushed commit into a checkout. On a Build Runner with a saved command, each push clones afresh and runs that command, for example tests or a build script. **Build image** triggers work for builds on Build runners as for any build.
 
 ## API
 

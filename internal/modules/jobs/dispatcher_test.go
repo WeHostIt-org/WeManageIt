@@ -56,7 +56,7 @@ func TestHandlersThatNeverReturnDoNotStarveTheQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := platform.ID()
-	id, payload, kind, err := m.claim(ctx, owner, 1, []string{""})
+	id, payload, kind, err := m.claim(ctx, owner, 1, []string{""}, DefaultFlowSlots)
 	if err != nil {
 		t.Fatal(err)
 	}

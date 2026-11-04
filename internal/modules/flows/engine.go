@@ -37,6 +37,22 @@ type plan struct {
 	// RunID is the run a resumed execution continues: its first
 	// execution's ID.
 	RunID string `json:"runId,omitempty"`
+	// Kind is graph for a graph Flow's run, whose definition is Graph and
+	// whose sub-Flows' graphs are SubGraphs, by node path.
+	Kind      string           `json:"kind,omitempty"`
+	Graph     *Graph           `json:"graph,omitempty"`
+	SubGraphs map[string]Graph `json:"subGraphs,omitempty"`
+	// Trigger names the trigger node a graph run starts at; empty is the
+	// first Start.
+	Trigger string `json:"trigger,omitempty"`
+	// RestartOf is the graph run a restarted run continues from node From;
+	// Again are approval nodes that ask again.
+	RestartOf string `json:"restartOf,omitempty"`
+	From      string `json:"from,omitempty"`
+	// Destination is the node a test run stops at: only the nodes it
+	// depends on run, and it.
+	Destination string          `json:"destination,omitempty"`
+	Again       map[string]bool `json:"again,omitempty"`
 	// editors are who last saved the subflows, for CheckReviewed.
 	editors []string
 }
@@ -228,6 +244,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	parent := jobs.ExecutionID(ctx)
 	if parent == "" {
 		return errors.New("Flow execution identity unavailable")
+	}
+	if p.Kind == KindGraph {
+		return m.executeGraph(ctx, p, parent, out)
 	}
 	r := &run{m: m, p: p, id: parent, parent: parent, out: out}
 	if p.RunID != "" {
@@ -801,45 +820,19 @@ func (r *run) script(ctx context.Context, s *scope, m *Step, path string, args m
 	}
 	r.update(path, func(st *StepRun) { st.JobIDs = append(st.JobIDs, child.ID) })
 	r.logf("%s: queued %s [%s].", m.ID, child.Label, child.ID)
-	ticker := time.NewTicker(r.m.Jobs.PollInterval)
-	defer ticker.Stop()
-	for {
-		j, err := r.m.Jobs.Get(ctx, child.ID)
-		if err == nil && j.State != "pending" && j.State != "running" {
-			r.logf("%s: %s.", m.ID, j.State)
-			if j.State != "succeeded" {
-				if reason := failureReason(j.Output); reason != "" {
-					return nil, fmt.Errorf("%s (execution %s %s)", reason, child.ID, j.State)
-				}
-				return nil, fmt.Errorf("execution %s %s", child.ID, j.State)
-			}
-			raw, err := r.m.Actions.Result(ctx, child.ID)
-			if err != nil {
-				return nil, err
-			}
-			if m.DeleteAfterUse {
-				// The flow has the result now; the execution keeps nothing.
-				if err := r.m.Jobs.Scrub(context.WithoutCancel(ctx), child.ID); err != nil {
-					r.logf("%s: could not delete the execution's data: %v", m.ID, err)
-				} else {
-					r.logf("%s: arguments, output and result deleted after use.", m.ID)
-				}
-			}
-			if raw == nil {
-				return nil, nil
-			}
-			var res any
-			if err = json.Unmarshal(raw, &res); err != nil {
-				return nil, err
-			}
-			return res, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-ticker.C:
+	res, err := r.m.awaitChild(ctx, child.ID, func(state string) { r.logf("%s: %s.", m.ID, state) })
+	if err != nil {
+		return nil, err
+	}
+	if m.DeleteAfterUse {
+		// The flow has the result now; the execution keeps nothing.
+		if err := r.m.Jobs.Scrub(context.WithoutCancel(ctx), child.ID); err != nil {
+			r.logf("%s: could not delete the execution's data: %v", m.ID, err)
+		} else {
+			r.logf("%s: arguments, output and result deleted after use.", m.ID)
 		}
 	}
+	return res, nil
 }
 
 // inputs evaluates a step's input transforms.

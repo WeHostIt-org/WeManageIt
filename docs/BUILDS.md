@@ -20,7 +20,7 @@ For Git builds:
 A build runs on the environment you choose:
 
 - **Docker engines connected directly** (the local socket or Docker over TLS): Core runs the docker CLI against the engine. The Core image includes the CLI and Buildx. Contexts on the server need the local socket, where Core is the host.
-- **Builders:** a pool of servers, where each build takes the least busy one, or temporary AWS instances started for each build. Builds on a Builder push their images. See [Builders](BUILDERS.md).
+- **Build runners:** a pool of servers, where each build takes the least busy one, or temporary AWS instances started for each build. Builds on a Build Runner push their images. See [Build runners](BUILDERS.md).
 - **Servers running the agent:** the agent builds with the server's own docker CLI. Builds are off unless the agent is started with `-builds`, because pre-build commands run there as the agent's user. With the Ansible role, set `wemanageit_agent_builds: true`; by hand, add `-builds` to ExecStart in a systemd drop-in (see [AGENT-SETUP.md](AGENT-SETUP.md)). Upgrade agents with Core first.
 
 ## Settings

@@ -93,8 +93,8 @@ func (m *Module) settings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &s) {
 		return
 	}
-	if s.Concurrency < 1 || s.Concurrency > 32 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 1440 || s.RetentionDays < 0 || s.RetentionDays > 3650 || s.problemDays() < 0 || s.problemDays() > 3650 || len(s.CoreTags) > 20 {
-		platform.Error(w, 400, "Choose 1–32 workers, a 1–1440 minute timeout, up to 20 tags and retentions of 0–3650 days")
+	if s.Concurrency < 1 || s.Concurrency > 32 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 1440 || s.RetentionDays < 0 || s.RetentionDays > 3650 || s.problemDays() < 0 || s.problemDays() > 3650 || len(s.CoreTags) > 20 || s.FlowSlots < 0 || s.FlowSlots > MaxFlowSlots {
+		platform.Error(w, 400, "Choose 1–32 workers, a 1–1440 minute timeout, up to 20 tags, retentions of 0–3650 days and up to 256 Flow coordinator slots")
 		return
 	}
 	for _, t := range s.CoreTags {

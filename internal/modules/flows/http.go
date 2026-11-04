@@ -35,14 +35,18 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flow-runs/{job}", m.runDetail)
 	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
 	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
+	m.registerGraph(mux)
+	m.registerExpressions(mux)
 }
 
-// Input saves a flow.
+// Input saves a flow: an OpenFlow definition, or with kind graph a graph.
 type Input struct {
 	WorkspaceID string   `json:"workspaceId"`
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
+	Kind        string   `json:"kind,omitempty"`
 	Definition  OpenFlow `json:"definition"`
+	Graph       *Graph   `json:"graph,omitempty"`
 	Version     int      `json:"version"`
 }
 
@@ -50,7 +54,9 @@ type Input struct {
 type CheckInput struct {
 	WorkspaceID string   `json:"workspaceId"`
 	FlowID      string   `json:"flowId"`
+	Kind        string   `json:"kind,omitempty"`
 	Definition  OpenFlow `json:"definition"`
+	Graph       *Graph   `json:"graph,omitempty"`
 }
 
 // CheckResult lists what is wrong; empty when the flow can run.
@@ -69,8 +75,15 @@ type TestInput struct {
 	WorkspaceID string         `json:"workspaceId"`
 	FlowID      string         `json:"flowId"`
 	Name        string         `json:"name"`
+	Kind        string         `json:"kind,omitempty"`
 	Definition  OpenFlow       `json:"definition"`
+	Graph       *Graph         `json:"graph,omitempty"`
 	Input       map[string]any `json:"input"`
+	// Destination runs a graph test only up to this node; Reuse, an
+	// earlier run of the same Flow, gives the nodes before it their
+	// results from that run, so only the ones without one run again.
+	Destination string `json:"destination,omitempty"`
+	Reuse       string `json:"reuse,omitempty"`
 }
 
 type CallInput struct {
@@ -97,8 +110,13 @@ type Run struct {
 	// CurrentJob is the run's latest execution: a run resumed after an
 	// approval continues on another.
 	CurrentJob string    `json:"currentJob"`
+	Kind       string    `json:"kind"`
 	Steps      []StepRun `json:"steps"`
+	// Nodes are a graph run's node records; its OpenFlow sub-Flows' steps
+	// are in Steps.
+	Nodes      []NodeRun `json:"nodes,omitempty"`
 	Definition *OpenFlow `json:"definition"`
+	Graph      *Graph    `json:"graph,omitempty"`
 }
 
 type Parsed struct {
@@ -117,7 +135,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT f.id,f.workspace_id,f.folder_id,f.name,f.description,f.version,f.updated_at,f.updated_by,
  j.id,CASE WHEN j.id IS NULL THEN NULL ELSE CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END END,j.actor,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,COALESCE(fr.test,false),COALESCE(fr.version,0),COALESCE(fr.skipped,false)
-FROM flows f LEFT JOIN LATERAL (SELECT id,state,actor,created_at,finished_at FROM jobs WHERE kind='flow.run' AND resource='flow:'||f.id ORDER BY sequence DESC LIMIT 1) j ON true
+FROM flows f LEFT JOIN LATERAL (SELECT id,state,actor,created_at,finished_at FROM jobs WHERE kind='flow.run' AND resource=ANY(`+RunResources("f")+`) ORDER BY sequence DESC LIMIT 1) j ON true
 LEFT JOIN flow_runs fr ON fr.job_id=j.id LEFT JOIN jobs cj ON cj.id=fr.current_job
 WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
@@ -189,10 +207,24 @@ func (m *Module) checkDefinition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := CheckResult{Problems: []string{}}
-	if _, err := m.plan(r.Context(), in.WorkspaceID, in.FlowID, "check", 0, in.Definition, nil, false); err != nil {
+	if _, err := m.planInput(r.Context(), in.WorkspaceID, in.FlowID, "check", in.Kind, in.Definition, in.Graph, nil, false); err != nil {
 		out.Problems = problems(err)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// planInput plans a definition from a request, of either kind.
+func (m *Module) planInput(ctx context.Context, workspaceID, flowID, name, kind string, def OpenFlow, g *Graph, input map[string]any, test bool) (plan, error) {
+	switch kind {
+	case "", KindOpenFlow:
+		return m.plan(ctx, workspaceID, flowID, name, 0, def, input, test)
+	case KindGraph:
+		if g == nil {
+			return plan{}, &Problems{List: []string{"A graph Flow needs its graph"}}
+		}
+		return m.planGraph(ctx, workspaceID, flowID, name, 0, *g, input, test)
+	}
+	return plan{}, &Problems{List: []string{"A Flow is openflow or graph"}}
 }
 
 func (m *Module) save(w http.ResponseWriter, r *http.Request) {
@@ -227,27 +259,48 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose an existing workspace")
 		return
 	}
-	if _, err := m.plan(r.Context(), workspace, id, in.Name, 0, in.Definition, nil, false); err != nil {
+	if _, err := m.planInput(r.Context(), workspace, id, in.Name, in.Kind, in.Definition, in.Graph, nil, false); err != nil {
 		badDefinition(w, err)
 		return
 	}
-	sealed, user := m.seal(in.Definition), platform.CurrentUser(r).Username
-	if b, _ := json.Marshal(in.Definition); len(b) > 4<<20 {
+	saved := Flow{ID: id, Kind: KindOpenFlow, Definition: &in.Definition}
+	var def any = in.Definition
+	if in.Kind == KindGraph {
+		saved, def = Flow{ID: id, Kind: KindGraph, Graph: in.Graph}, in.Graph
+	}
+	sealed, user := m.seal(def), platform.CurrentUser(r).Username
+	if b, _ := json.Marshal(def); len(b) > 4<<20 {
 		platform.Error(w, 400, "Keep a flow definition under 4 MiB")
 		return
 	}
-	var err error
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Flow storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO flows(id,workspace_id,name,description,definition,updated_by) VALUES($1,$2,$3,$4,$5,$6)`, id, workspace, in.Name, in.Description, sealed, user)
+		_, err = tx.Exec(r.Context(), `INSERT INTO flows(id,workspace_id,name,description,definition,updated_by,kind,slots) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			id, workspace, in.Name, in.Description, sealed, user, saved.Kind, saved.slots())
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(r.Context(), `UPDATE flows SET name=$2,description=$3,definition=$4,version=version+1,updated_at=now(),updated_by=$5 WHERE id::text=$1 AND version=$6`,
-			id, in.Name, in.Description, sealed, user, in.Version)
+		if err = keepVersion(r.Context(), tx, id, ""); err != nil {
+			platform.Error(w, 500, "Could not save the flow")
+			return
+		}
+		tag, err = tx.Exec(r.Context(), `UPDATE flows SET name=$2,description=$3,definition=$4,version=version+1,updated_at=now(),updated_by=$5,kind=$7,slots=$8 WHERE id::text=$1 AND version=$6`,
+			id, in.Name, in.Description, sealed, user, in.Version, saved.Kind, saved.slots())
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This flow changed since you opened it. Reload it before saving.")
 			return
 		}
+	}
+	if err == nil {
+		err = keepVersion(r.Context(), tx, id, "")
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -338,12 +391,12 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if in.Input == nil {
 		in.Input = map[string]any{}
 	}
-	p, err := m.plan(r.Context(), f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, in.Input, false)
+	p, err := m.planFlow(r.Context(), f, in.Input, false)
 	if err != nil {
 		badDefinition(w, err)
 		return
 	}
-	j, err := m.enqueue(r, p, "flow:"+f.ID, "Flow: "+f.Name)
+	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	jobs.Accepted(w, j, err)
 }
 
@@ -372,12 +425,34 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 	if in.Input == nil {
 		in.Input = map[string]any{}
 	}
-	p, err := m.plan(r.Context(), in.WorkspaceID, in.FlowID, in.Name, 0, in.Definition, in.Input, true)
+	p, err := m.planInput(r.Context(), in.WorkspaceID, in.FlowID, in.Name, in.Kind, in.Definition, in.Graph, in.Input, true)
 	if err != nil {
 		badDefinition(w, err)
 		return
 	}
-	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), "Test: "+in.Name)
+	label := "Test: " + in.Name
+	if in.Destination != "" || in.Reuse != "" {
+		n := (*Node)(nil)
+		if p.Kind == KindGraph {
+			n = p.Graph.node(in.Destination)
+		}
+		if n == nil {
+			platform.Error(w, 400, "Choose one of the Flow's nodes to run to")
+			return
+		}
+		p.Destination = n.ID
+		label = "Test: " + in.Name + " (to " + n.Name + ")"
+	}
+	if in.Reuse != "" {
+		var flowID string
+		err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(flow_id::text,'') FROM flow_runs WHERE job_id::text=$1 AND kind=$2`, in.Reuse, KindGraph).Scan(&flowID)
+		if err != nil || in.FlowID == "" || flowID != in.FlowID {
+			platform.Error(w, 400, "Reuse a run of this Flow")
+			return
+		}
+		p.RestartOf, p.From = in.Reuse, p.Destination
+	}
+	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), label)
 	jobs.Accepted(w, j, err)
 }
 
@@ -409,12 +484,12 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	if in.Input == nil {
 		in.Input = map[string]any{}
 	}
-	p, err := m.plan(r.Context(), f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, in.Input, false)
+	p, err := m.planFlow(r.Context(), f, in.Input, false)
 	if err != nil {
 		badDefinition(w, err)
 		return
 	}
-	j, err := m.enqueue(r, p, "flow:"+f.ID, "Flow: "+f.Name)
+	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	if err != nil {
 		jobs.Accepted(w, j, err)
 		return
@@ -496,9 +571,9 @@ func (m *Module) Run(ctx context.Context, job string) (Run, error) {
 	var steps []byte
 	var result, early []byte
 	err := m.DB.QueryRow(ctx, `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition,
- COALESCE(fr.current_job,fr.job_id)::text
+ COALESCE(fr.current_job,fr.job_id)::text,fr.kind
 FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.job_id::text=$1`, job).
-		Scan(&out.JobID, &out.State, &out.Actor, &out.Test, &out.Version, &out.Skipped, &out.CreatedAt, &out.FinishedAt, &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob)
+		Scan(&out.JobID, &out.State, &out.Actor, &out.Test, &out.Version, &out.Skipped, &out.CreatedAt, &out.FinishedAt, &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob, &out.Kind)
 	if err != nil {
 		return out, err
 	}
@@ -510,6 +585,13 @@ FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.cu
 	}
 	out.Steps = []StepRun{}
 	_ = json.Unmarshal(steps, &out.Steps)
+	if out.Kind == KindGraph {
+		if g, err := m.openGraph(sealed); err == nil {
+			out.Graph = &g
+		}
+		out.Nodes = m.nodeRuns(ctx, out.JobID)
+		return out, nil
+	}
 	if def, err := m.open(sealed); err == nil {
 		out.Definition = &def
 	}
@@ -524,6 +606,10 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 	f, err := m.load(r.Context(), "", r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Flow not found")
+		return
+	}
+	if f.Kind == KindGraph {
+		platform.Error(w, 409, "This is a graph Flow; export it from /api/flows/"+f.ID+"/graph")
 		return
 	}
 	def := *f.Definition

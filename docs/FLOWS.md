@@ -76,7 +76,7 @@ Under **Options** on each step:
 Both open the run in **Runs**: the graph shows each step's state, and loop steps show how many times they ran. Selecting a step shows its result, errors, attempts and its executions.
 
 - **Executions:** each run is a `flow.run` execution in Jobs & Executions, whose output narrates the steps. Script and Action steps are child executions, which can run on any server. Expressions, branches, loops, waits and subflows run in the coordinator.
-- **Limits:** Flows and Procedures each have up to four coordinators at a time, outside the worker limit. One run of a saved Flow runs at a time, as with Actions. Test runs don't count against that.
+- **Limits:** Flow coordinators have their own slots outside the worker limit: 32 by default, set with `flowSlots` in the execution settings. Procedures have up to four. A saved OpenFlow Flow runs one run at a time, as Actions do; a graph Flow runs up to its concurrency limit ([Graph Flows](#graph-flows)). Test runs count against neither.
 - **Stopping:** **Cancel the Run** cancels its pending steps and asks running ones to stop, or stops a run waiting for an approval. The execution timeout covers each execution, waits and sleeps included.
 - **Restart:** a finished run can restart from one of its top-level steps (**Restart From This Step**), with the same inputs: the steps before it keep their results, and the rest run again, with the run's version or the latest saved one. A step whose result was deleted after use runs again when restarting from it or before it; restarting after it leaves it without a result. `POST /api/flow-runs/{job}/restart` takes `{from, latest}`.
 - **Approvals:** a run waiting for an approval ends its execution; it resumes on a new one once the approval is answered, keeping the results of finished steps. The run view shows the prompt.
@@ -93,13 +93,205 @@ WeManageIt adds fields that other OpenFlow readers ignore:
 
 `script` and `flow` paths name an Action or Flow of the workspace by name or ID.
 
+## Graph Flows
+
+A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes joined by connections, each with a position on the canvas. Both kinds run on the same job queue and workers, and their runs appear in the same places. In the app an OpenFlow Flow is an **Outline Flow** and a graph Flow a **Builder Flow**: **New Flow** makes a Builder Flow, and **New Flow ▾ → Outline Flow** makes the other kind.
+
+### The Flow Builder
+
+The **Flow Builder** is the canvas view of a Builder Flow. It is not the same thing as [Build runners](BUILDERS.md), which run image builds. A Builder Flow's **Flow** tab has three views of the same document:
+
+- **Builder:** the canvas. The node panel on the left lists the node types by group (Triggers, WeManageIt, Flow, Data, Plugins) and has a search box. Drag a node onto the canvas, or click it (or press Enter in the search) to add it after the selected node, connected. Dragging a connection onto empty canvas opens the panel to add and connect a node there.
+- **Outline:** the nodes in run order, with branches indented under the output they hang from. It suits phones and reviews; on a phone a Flow opens here.
+- **JSON:** the graph document. **Apply** checks its shape before replacing the Flow; saving checks it fully.
+
+On the canvas:
+
+- **Connections** go from an output on a node's right to an input on another's left. If has True and False outputs, Switch one per rule plus Fallback, Merge one input per joined branch, and a node set to send errors to an output has an extra Error output. Connections into a trigger, from a node to itself, or that would make a loop are refused with the reason.
+- **Groups** (**Group**, Ctrl+G) put a named frame around nodes. Dragging the frame moves them, double-clicking the name renames it, and the arrow collapses the group to one card. **Ungroup** is Ctrl+Shift+G.
+- **Notes** (**Note**) are sticky notes in five colours. Double-click one to edit it, and drag its corner to resize it. Notes never run.
+- **Tidy Up** lays the Flow out left to right with ELK, keeping groups together.
+- **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
+- **Undo and redo** keep 100 steps while the Flow is open; one drag is one step.
+- After a test or run, each node shows its state and how many items it output, and each connection its item count.
+- Selecting one node opens its details on the right (see [Node details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node.
+
+#### Node details
+
+A node's details have three tabs, or three columns when expanded (**Expand**, Enter on the canvas; Esc goes back):
+
+- **Input:** the items that reached the node in the run shown on the canvas, from its first input or any earlier node (**From**). A node with no run data opens on Settings instead.
+- **Settings:** the node's name, a credential picker for each slot its type declares, its parameters, and **Node Settings** (how it runs, on error, retries, Disabled, notes, Delete Node). Text and expression parameters preview their value for item 1 of the run as you type. **fx** turns a number, switch or choice into an expression.
+- **Output:** the items it sent out, per output (**True (1)**, **False (2)**), with its state, item counts and time in the header.
+
+Items show as a **Schema** of fields (merged across the first 20 items, with a stepper through them), a **Table** (nested objects flattened, up to 12 columns) or **JSON**, 50 at a time with **Load More** up to 500. Drag an Input field onto a parameter to map it: into text and expressions it goes in at the cursor as `{{ $json.field }}` (or `{{ $("Node").item.json.field }}` for an earlier node); a number, switch or choice becomes that whole expression. Hovering a tab while dragging switches to it. With the keyboard, Enter on a field copies its expression.
+
+**Pin Data** keeps the node's output (its first output, up to 10,000 items) in the Flow's `pinData`, so test runs use it instead of running the node. **Edit** changes pinned items as JSON (a list of items; plain objects become each item's `json`), and **Unpin** removes them. Pinning is a change to the Flow, so it can be undone and needs saving; production runs ignore pinned data.
+
+The run button has two modes:
+
+- **Run This Node** reuses the run shown on the canvas for the nodes before this one and runs only this node. With no run yet, it runs to here.
+- **Run to Here** runs from the trigger through the nodes this one depends on, and this node, asking for the Flow's inputs first if it has any.
+
+Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) and show on the canvas. Credential pickers appear only for node types that declare credential slots.
+
+Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
+
+An Outline Flow's **Builder** view previews how it would convert. **Convert to Builder** saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. The **Versions** tab lists every saved version of either kind. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
+
+**Items.** Nodes pass items along their connections. An item is `{json, binary, pairedItem}`: a JSON object, references to binary files, and the input items it came from. What a script or Action returns becomes items: an object is one item, a list of objects one item each, and anything else one item `{result: value}`. A node outputs at most 10,000 items on each output, an item is at most 1 MiB, and a run's items are at most 64 MiB in all.
+
+**Scheduling.** A node runs once every connection into it has finished. Nodes that are ready run at once, up to `settings.parallelism` (default 4, at most 16). A node no items reach is skipped, and so are the nodes after it. A Merge in first-to-arrive mode runs as soon as one input has items. The run's result is the output of the node that finished last among those with no connections out.
+
+**Node settings.** Each node can:
+
+- run once for all its items, or once per item (`mode: perItem`), up to `itemParallelism` items at a time
+- retry (`retry: {attempts, seconds, multiplier}`) and time out (`timeout`, in seconds)
+- on error, stop the run (the default), continue with its input items, or send the failure to its `error` output (`onError: stop | continue | errorOutput`)
+- be skipped by a condition (`skipIf`), or be disabled and pass its items on
+- output an empty item when it outputs nothing (`alwaysOutputData`), or run for its first item only (`executeOnce`)
+- choose a worker tag and priority for its child executions
+
+**Expressions.** Parameters take `{{ }}` expressions in JavaScript, such as `{{ $json.customer.email }}` or `Due {{ $now.plus({days: 7}).toFormat("d MMMM") }}`. See [Expressions](#expressions) below.
+
+**Nodes.** `GET /api/flows/node-types` lists them:
+
+| Node | Does |
+|---|---|
+| Start | Where a run begins, with the Flow's inputs as its item. |
+| On Failure | Runs when the run fails, with `{message, node}`. |
+| Code | Runs a script in any Action runtime, in the sandbox, as a child execution. |
+| Run Action | Runs an Action of the workspace with inputs. |
+| Run Flow | Runs another Flow, of either kind, inside this run. |
+| Plugin Step | Runs a plugin's Flow step. |
+| If | Sends each item to its `true` or `false` output. |
+| Switch | Sends each item to the first rule it matches (or to every matching one), with a fallback. |
+| Merge | Joins 2 to 10 inputs: append, combine by position, combine by a key (inner, left or outer), all combinations, choose one input, or the first to arrive. |
+| Split Out | Turns a list into one item per entry. |
+| Aggregate | Gathers every item into one, as a list under a field. |
+| Wait | Waits, up to 6 hours. |
+| Approval | Waits for someone to approve, as an OpenFlow approval step does; each item gets the response as `approval`. |
+| No Operation | Passes its items on. |
+
+Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs.
+
+**Runs.** Each node's run is recorded with:
+
+- its state: `succeeded`, `failed`, `skipped`, `pinned`, `continued` or `waiting`
+- its timing and attempts
+- its child executions
+- its item counts on each input and output
+
+`GET /api/flow-runs/{job}/nodes/{path}` pages through a node's items, with secrets masked. A run waiting for an approval resumes on a new execution and keeps the outputs of finished nodes. Restarting from a node keeps the outputs of every node not downstream of it.
+
+**Pinned data.** `pinData` maps a node's ID to items the node outputs instead of running. It applies to test runs only.
+
+**Concurrency.** A graph Flow allows up to `settings.concurrency` runs at once (default 10, at most 100). Starting another while that many are running is refused with 409. Schedules still run a Flow one at a time, and test runs don't count.
+
+**Versions.** Every save of either kind keeps a version. `GET /api/flows/{id}/versions` lists them, and restoring one saves it as a new version.
+
+### Expressions
+
+Any text parameter of a graph node can hold `{{ }}` expressions in JavaScript. A parameter that is one expression keeps its value's type (a number stays a number, an object an object); text with several expressions joins them as text, with objects written as JSON. A date written into text becomes its ISO form. Expressions are checked when the Flow is saved, and the problems name the node.
+
+| Helper | Gives |
+|---|---|
+| `$json` | The current item's JSON. |
+| `$binary` | The current item's files: `id`, `mimeType`, `fileName`, `size`. |
+| `$itemIndex` | The current item's position in the input, from 0. |
+| `$input.all()`, `.first()`, `.last()`, `.item` | The node's input items, and the current one. |
+| `$("Name")`, `$node["Name"]` | An earlier node. `.item` is the item of that node the current item came from (following `pairedItem`), or its first item when there is no pairing; `.json` is that item's JSON. `.all()`, `.first()`, `.last()` are its first output; `.isExecuted` says whether it has run. Reading a node that has not run, or that does not exist, is an error that names it. |
+| `$now`, `$today` | Now, and the start of today, as `DateTime` in the Flow's time zone. |
+| `DateTime`, `Duration` | Dates and lengths of time; see below. |
+| `$vars` | Shared Values that are not secret, by name: every one for an instance administrator, else those the Flow's workspace allows. |
+| `$secrets` | Not available. Secrets are never readable from expressions: give the node a credential instead. An expression that names `$secrets` does not save. |
+| `$flow` | `id`, `name`, `version`, `workspaceId`, `timezone`. |
+| `$execution` | `id`, `test`, and `mode` (`test` or `production`). |
+| `$ifEmpty(value, fallback)` | `fallback` when `value` is undefined, null, `""`, `[]` or `{}`. |
+
+Converted Flows also see OpenFlow's variables: `flow_input`, `results`, `previous_result`, `resume`, `$iter` and `error`.
+
+**Time zone.** `settings.timezone` is the Flow's time zone: an IANA name (`Europe/London`), `UTC`, or a fixed offset (`UTC+2`, `UTC-05:30`). The default is UTC, never the server's own zone.
+
+**Dates.** `DateTime` is an immutable date and time in a time zone, with an API in the style of the Luxon library. It is WeManageIt's own code, in English only.
+
+- Make one with `DateTime.now()`, `local(y, m, d, …)`, `utc(…)`, `fromISO(text)`, `fromSQL`, `fromFormat(text, format)`, `fromHTTP`, `fromMillis`, `fromSeconds`, `fromJSDate` or `fromObject({year, month, …})`. Each takes `{zone}`; `fromISO` and `fromFormat` also take `{setZone: true}` to keep the offset the text gives.
+- Read `year`, `month` (1 to 12), `day`, `hour`, `minute`, `second`, `millisecond`, `weekday` (1 is Monday), `ordinal`, `quarter`, `weekNumber` and `weekYear` (ISO weeks), `daysInMonth`, `monthLong`, `weekdayShort`, `zoneName`, `offset` (minutes) and `isValid` with `invalidReason`. Text that does not read as a date gives an invalid DateTime, not an error.
+- Change it with `plus({days: 1})`, `minus`, `set({month: 2})`, `startOf("week")` (weeks start on Monday), `endOf("month")`, `setZone("Asia/Tokyo")`, `toUTC()` and `toLocal()`. Adding days, weeks, months or years keeps the time of day across summer time changes, and a day past the end of the new month becomes its last day (31 January plus a month is 29 February in 2024). Adding hours adds exact hours.
+- Compare with `<` and `>`, `equals`, `hasSame(other, "day")`, and `diff(other, ["months", "days"])`, which gives a `Duration`.
+- Write it with `toISO()`, `toISODate()`, `toISOTime()`, `toSQL()`, `toHTTP()`, `toRFC2822()`, `toMillis()`, `toSeconds()`, `toRelative()` ("in 3 days", "2 hours ago"), `toLocaleString(DateTime.DATE_MED)` and `toFormat("yyyy-MM-dd HH:mm")`.
+
+`toFormat` and `fromFormat` tokens:
+
+| Token | Gives |
+|---|---|
+| `yyyy`, `yy`, `y` | Year: 2024, 24, 2024. |
+| `M`, `MM`, `MMM`, `MMMM` (or `L`…) | Month: 5, 05, May, May. |
+| `d`, `dd`, `o`, `ooo` | Day of the month: 7, 07; day of the year: 128, 128. |
+| `E`, `EEE`, `EEEE` (or `c`…) | Weekday: 5, Fri, Friday. |
+| `H`, `HH`, `h`, `hh`, `a` | Hour: 14, 14, 2, 02; AM or PM. |
+| `m`, `mm`, `s`, `ss`, `S`, `SSS` | Minute, second, millisecond. |
+| `Z`, `ZZ`, `ZZZ`, `z` | Offset: +1, +01:00, +0100; the zone's name. |
+| `q`, `W`, `WW`, `kkkk` | Quarter; ISO week; ISO week year. |
+| `X`, `x` | Unix seconds; Unix milliseconds. |
+| `'text'` | Literal text; `''` is a quote. |
+
+`Duration` is a length of time: `Duration.fromObject({hours: 1, minutes: 30})`, `fromMillis`, `fromISO("P1DT2H")`. It has `as("minutes")`, `plus`, `minus`, `negate`, `shiftTo("hours", "minutes")`, `rescale`, `toMillis`, `toISO`, `toHuman` ("1 day, 2 hours") and `toObject`. For `as` and `shiftTo`, a month is 30 days, a quarter 91 and a year 365.
+
+**Limits.** Expressions run in Core, on goja, with no network, files or timers. Each one:
+
+- runs for at most a second;
+- waits for one of 2 slots per CPU core, shared by every expression in Core, so expressions cannot take every CPU;
+- sees at most 16 MiB of data and returns at most 16 MiB;
+- nests calls at most 1,000 deep;
+- makes strings of at most 1 MiB and arrays of at most about a million elements with the builtins that build them in one call (`repeat`, `padStart`, `join`, `fill`, `Array.from`, typed arrays and `ArrayBuffer`);
+- is stopped when Core's memory grows by more than 256 MiB while it runs.
+
+The expressions of one run may use a minute between them; after that, the run's expressions fail. An expression is at most 10,000 characters. OpenFlow expressions have the same limits, apart from the run's minute.
+
+**Autocomplete.** The editor uses three routes:
+
+- `GET /api/flows/expressions/helpers` lists every helper, function and method, with its signature, a description and the text to insert.
+- `GET /api/flows/{id}/expressions/context?node=<id>&job=<run>` lists what one node's expressions can read: the fields of `$json` (its first input), and of each earlier node's output, as a run had them (by default the latest run, else the earlier nodes' pinned data). Each field has its path, type, an example clipped to 80 characters, and the expression that reads it, such as `$("Fetch").item.json.customer.email`. It also lists the names of the Shared Values in `$vars` (never their values, and never secrets) and the keys of `$flow` and `$execution`.
+- `POST /api/flows/{id}/expressions/evaluate` with `{template, node, job, itemIndex}` previews a template for a node with that run's data, and the same limits. `graph` previews an unsaved graph. The value comes back masked, or `error` says why there is none.
+
+### Converting OpenFlow Flows
+
+- `POST /api/flows/convert` previews the graph an OpenFlow definition becomes.
+- `POST /api/flows/{id}/convert` with `{save: true, version}` replaces a saved Flow's definition and keeps the OpenFlow one as a version.
+
+Converting is one way and on demand: nothing converts by itself, and an OpenFlow Flow keeps running as it is. The conversion works like this:
+
+- Steps become nodes in a chain and keep their IDs, so `results.<id>`, `previous_result`, `flow_input` and `resume` keep working in their expressions.
+- A for loop becomes a Split Out, the loop's steps run once per item, and an Aggregate takes the loop's ID; `flow_input.iter` becomes `$iter`.
+- A conditional branch becomes a Switch whose outputs join in a Merge with the branch step's ID. Parallel branches fan out and join the same way.
+- Approvals become Approval nodes, sleeps become Wait nodes, and the failure handler becomes an On Failure trigger.
+
+These stop a Flow converting, and it stays OpenFlow:
+
+- while loops
+- stop conditions
+- early return
+- loops inside loops
+- skip conditions on loops and branches
+- more than 9 branches
+
+Caching, deleting results after use and resume links are not carried over; the conversion lists them as warnings.
+
+Known differences:
+
+- Inside a converted loop, a branch step's result reads the whole loop's results.
+- OpenFlow subflow steps cannot run graph Flows; a graph's Run Flow node runs either kind.
+- Exporting as OpenFlow (`/openflow`) is for OpenFlow Flows only; `GET /api/flows/{id}/graph` exports a graph.
+- The workspace item detail shows a graph Flow's raw graph.
+
 ## API
 
 | Route | Does |
 |---|---|
 | `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash, and is refused while Schedules run the flow. |
 | `POST /api/flows/{id}/run` | Runs the saved version (202). |
-| `POST /api/flows/test` | Runs a definition without saving it (202). |
+| `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`). |
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
 | `GET /api/flows/{id}/runs`, `GET /api/flow-runs/{job}` | Runs, and one run with its steps, its state (`waiting` while it waits for an approval) and `currentJob`. |
 | `POST /api/flow-runs/{job}/cancel` | Cancels a run, waiting or running. |
@@ -107,19 +299,30 @@ WeManageIt adds fields that other OpenFlow readers ignore:
 | `POST /api/flows/check` | Lists a definition's problems. |
 | `GET /api/flows/{id}/openflow?format=yaml`, `POST /api/flows/openflow` | Export and import. |
 | `GET /api/flows/languages` | OpenFlow languages and their runtimes. |
+| `GET /api/flows/node-types` | Graph node types. |
+| `POST /api/flows/convert`, `POST /api/flows/{id}/convert` | Converts OpenFlow to a graph: a preview, or saved. |
+| `GET /api/flows/{id}/graph` | Exports a graph Flow. |
+| `GET /api/flows/{id}/versions`, `GET /api/flows/{id}/versions/{version}`, `POST /api/flows/{id}/versions/{version}/restore` | Saved versions, and restoring one. |
+| `GET /api/flow-runs/{job}/nodes/{path}` | A graph node's input or output items, a page at a time. |
+| `GET /api/flows/expressions/helpers` | What expressions can use, for autocomplete. |
+| `GET /api/flows/{id}/expressions/context` | What one node's expressions can read, with a run's fields. |
+| `POST /api/flows/{id}/expressions/evaluate` | Previews an expression for a node with a run's data. |
 
 Flows are administrator-only, like Actions; their runs act as the administrator who started them. Workspace members read Flows, their runs and steps through the workspace.
 
 ## Not included
 
 - Durable workflows written as code: write them as [workflow Actions](ACTIONS.md#durable-workflows) instead.
-- Concurrency limits per flow.
 - Running a Flow as a step of a Procedure.
 - Editing a flow together live, as Actions allow.
 
 ## Verification
 
-- `internal/modules/flows` tests cover expressions (values, objects, template strings, errors and a runaway loop stopped after a second), definition checks and failure messages.
+- `internal/modules/flows` tests cover expressions (values, objects, template strings, errors and a runaway loop stopped after a second), definition checks and failure messages. They also cover graph Flows:
+  - graph checks: cycles, handles, duplicate names and IDs, and the error output
+  - graph templates and items
+  - every Merge mode
+  - converting OpenFlow: a loop, a branch, and what stops a conversion
 - `internal/server` `TestFlows` runs real Deno steps through the server. It covers:
   - inputs, an inline script and an Action, and a parallel for loop
   - conditional and parallel branches, and a while loop ended by a stop condition
@@ -130,6 +333,19 @@ Flows are administrator-only, like Actions; their runs act as the administrator 
   - validation and cycles, and YAML export and import
   - the workspace catalog, item detail and run access for steps
   - Schedules and deletion rules, and the trash
+- `internal/server` `TestGraphFlows` runs graph Flows with real Deno nodes. It covers:
+  - items through an If, a per-item Code node and a Merge, a skipped branch, and an Aggregate result
+  - node records, and paging through a node's items
+  - retries, the error output, continuing after a failure, and a failure that fails the run
+  - pinned data in test runs only
+  - an Approval that resumes on a new execution without running finished nodes again
+  - one and two runs at a time, and 409 beyond that
+  - versions, and an OpenFlow Flow converted to a graph that gives the same result, then restored
+- `internal/modules/flows` `TestDateTime`, `TestExpressionHelpers`, `TestExpressionLimits` and `TestExprZone` cover expressions in graph Flows:
+  - reading, changing, comparing and writing dates across time zones and summer time; formats; durations
+  - paired items through `$()`, nodes that have not run, `$vars`, `$ifEmpty`, and `$secrets` refused
+  - the array, call depth, data size and run time limits
+- `internal/server` `TestGraphExpressions` runs a graph Flow whose expressions use paired items, dates in the Flow's time zone and `$vars` (with a secret left out), then reads the autocomplete context and previews expressions against the run.
 - `web/tests/flows.mjs` builds a flow in the browser, covering:
   - inserting steps, typing a script, Action and loop steps, and expression inputs
   - grouping and collapsing, duplicating, deleting and moving steps, and a Markdown note

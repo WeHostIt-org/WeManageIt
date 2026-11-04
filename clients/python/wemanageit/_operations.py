@@ -6905,6 +6905,42 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def list_credentials(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List credentials.
+
+        The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.
+
+        ``GET /api/credentials`` · requires any role.
+        """
+        return self.call("GET", "/api/credentials", query, None)
+
+    def read_credential(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a credential.
+
+        Members who may read it. Secret values and tokens are never returned.
+
+        ``GET /api/credentials/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/credentials/{id}", {"id": id}), query, None)
+
+    def start_o_auth_2_sign_in(self, id: str) -> Any:
+        """Start an OAuth2 sign-in.
+
+        Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.
+
+        ``POST /api/credentials/{id}/oauth/start`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/credentials/{id}/oauth/start", {"id": id}), None, None)
+
+    def disconnect_o_auth_2_credential(self, id: str) -> Any:
+        """Disconnect an OAuth2 credential.
+
+        Members who may edit it. Forgets the stored tokens; the credential stays.
+
+        ``POST /api/credentials/{id}/oauth/disconnect`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/credentials/{id}/oauth/disconnect", {"id": id}), None, None)
+
     def list_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List pipelines.
 
@@ -9079,7 +9115,7 @@ class Operations:
     def create_flow(self, body: Any) -> Any:
         """Create a Flow.
 
-        definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace.
+        kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).
 
         ``POST /api/flows`` · requires administrator.
         Body schema: ``FlowInput`` in the OpenAPI contract.
@@ -9108,7 +9144,7 @@ class Operations:
     def test_flow_definition(self, body: Any) -> Any:
         """Test a Flow definition.
 
-        Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any.
+        Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.
 
         ``POST /api/flows/test`` · requires administrator.
         Body schema: ``FlowTest`` in the OpenAPI contract.
@@ -9158,7 +9194,7 @@ class Operations:
     def export_flow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export a Flow.
 
-        The OpenFlow document; ?format=yaml returns YAML.
+        The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph).
 
         ``GET /api/flows/{id}/openflow`` · requires administrator.
         """
@@ -9167,7 +9203,7 @@ class Operations:
     def run_flow(self, id: str, body: Any) -> Any:
         """Run a Flow.
 
-        Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time.
+        Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running.
 
         ``POST /api/flows/{id}/run`` · requires administrator.
         Body schema: ``FlowRunInput`` in the OpenAPI contract.
@@ -9194,14 +9230,117 @@ class Operations:
         """
         return self.call("GET", self._path("/api/flows/{id}/runs", {"id": id}), query, None)
 
+    def list_graph_node_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List graph node types.
+
+        The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution.
+
+        ``GET /api/flows/node-types`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/node-types", query, None)
+
+    def convert_open_flow_definition_to_graph(self, body: Any) -> Any:
+        """Convert an OpenFlow definition to a graph.
+
+        Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.
+
+        ``POST /api/flows/convert`` · requires administrator.
+        Body schema: ``FlowConvert`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/convert", None, body)
+
+    def convert_flow_to_graph(self, id: str, body: Any) -> Any:
+        """Convert a Flow to a graph.
+
+        Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already.
+
+        ``POST /api/flows/{id}/convert`` · requires administrator.
+        Body schema: ``FlowConvert`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/convert", {"id": id}), None, body)
+
+    def export_graph_flow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a graph Flow.
+
+        The graph: nodes, connections, settings, pinned data, notes and groups. 409 for an OpenFlow Flow.
+
+        ``GET /api/flows/{id}/graph`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/graph", {"id": id}), query, None)
+
+    def list_flow_s_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Flow's versions.
+
+        Every saved version, newest first (at most 200), with its kind, who saved it and when.
+
+        ``GET /api/flows/{id}/versions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/versions", {"id": id}), query, None)
+
+    def read_flow_version(self, id: str, version: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Flow version.
+
+        With its definition or graph.
+
+        ``GET /api/flows/{id}/versions/{version}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/versions/{version}", {"id": id, "version": version}), query, None)
+
+    def restore_flow_version(self, id: str, version: str, body: Any) -> Any:
+        """Restore a Flow version.
+
+        Current version required. Saves the old version's definition as a new version.
+
+        ``POST /api/flows/{id}/versions/{version}/restore`` · requires administrator.
+        Body schema: ``Version`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/versions/{version}/restore", {"id": id, "version": version}), None, body)
+
     def read_flow_run(self, job: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Flow run.
 
-        Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran.
+        Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran. A graph run has kind graph, its nodes (path, state, attempts, child executions, item counts per input and output) and the graph it ran.
 
         ``GET /api/flow-runs/{job}`` · requires administrator.
         """
         return self.call("GET", self._path("/api/flow-runs/{job}", {"job": job}), query, None)
+
+    def read_graph_node_s_items(self, job: str, path: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a graph node's items.
+
+        A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked.
+
+        ``GET /api/flow-runs/{job}/nodes/{path}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flow-runs/{job}/nodes/{path}", {"job": job, "path": path}), query, None)
+
+    def list_expression_helpers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List expression helpers.
+
+        What graph Flow expressions ({{ }} in node parameters) can use, for autocomplete: variables ($json, $input, $node and $(), $now, $today, $vars, $flow, $execution), functions, and DateTime and Duration methods, each with its signature, description and the text to insert.
+
+        ``GET /api/flows/expressions/helpers`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/expressions/helpers", query, None)
+
+    def read_node_s_expression_context(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a node's expression context.
+
+        Autocomplete data for node (required) of a graph Flow: the fields of $json (its first input) and of every earlier node's output as job (default: the latest run) had them, or the earlier nodes' pinned data, with the expression that reads each; the names of the Shared Values $vars holds (never secrets, never values); and the keys of $flow and $execution. Values are masked and clipped to 80 characters.
+
+        ``GET /api/flows/{id}/expressions/context`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/expressions/context", {"id": id}), query, None)
+
+    def preview_expression(self, id: str, body: Any) -> Any:
+        """Preview an expression.
+
+        Evaluates template for node with a run's data (job, default the latest) for input item itemIndex, with the limits runs have. graph previews an unsaved graph. The value comes back masked; error says why there is none.
+
+        ``POST /api/flows/{id}/expressions/evaluate`` · requires administrator.
+        Body schema: ``FlowExprEvaluate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/expressions/evaluate", {"id": id}), None, body)
 
     def list_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List schedules.
@@ -9916,7 +10055,7 @@ class Operations:
     def restart_flow_run_from_step(self, job: str, body: Any) -> Any:
         """Restart a Flow run from a step.
 
-        from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.
+        from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version.
 
         ``POST /api/flow-runs/{job}/restart`` · requires administrator.
         Body schema: ``FlowRestart`` in the OpenAPI contract.
