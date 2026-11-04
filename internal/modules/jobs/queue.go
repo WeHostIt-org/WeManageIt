@@ -14,7 +14,7 @@ type CoreQueue struct {
 	OldestSeconds float64 `json:"oldestSeconds"`
 	// Running counts executions in the shared slots; Concurrency is how
 	// many there are. Procedure and Flow runs and plugin installs have
-	// four slots each of their own (OwnRunning).
+	// slots of their own (OwnRunning): four each, and flowSlots for Flows.
 	Running     int      `json:"running"`
 	OwnRunning  int      `json:"ownRunning"`
 	Concurrency int      `json:"concurrency"`
