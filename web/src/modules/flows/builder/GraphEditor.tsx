@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { Modal } from "../../../components/ui";
 import Builder, { noSelection, type RunState, type Selection } from "./Builder";
@@ -26,6 +26,16 @@ import NodeDetails, { type DetailsTab, type ShownRun } from "./NodeDetails";
 type Named = { id: string; name: string };
 export type View = "builder" | "outline" | "json";
 
+// DrawerContext lets the Executions drawer follow and set the selected
+// node, open its details, and change the graph through the undo history.
+export type DrawerContext = {
+  selected?: string;
+  select: (id: string) => void;
+  open: (id: string) => void;
+  change: (g: Graph, key?: string) => void;
+  graph: Graph;
+};
+
 export const narrow = () =>
   typeof window !== "undefined" &&
   window.matchMedia?.("(max-width: 760px)").matches;
@@ -46,6 +56,7 @@ export default function GraphEditor({
   onSave,
   onRunNode,
   onOpenRun,
+  drawer,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -61,6 +72,8 @@ export default function GraphEditor({
   // onRunNode runs one node (mode node) or the Flow up to it (mode to).
   onRunNode?: (id: string, mode: "node" | "to") => void;
   onOpenRun?: () => void;
+  // drawer renders the Executions drawer under the canvas.
+  drawer?: (ctx: DrawerContext) => ReactNode;
 }) {
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
@@ -161,73 +174,101 @@ export default function GraphEditor({
             : ""}
         </span>
       </div>
-      <div className={"bn-body" + (current ? " with-panel" : "")}>
-        {view === "builder" && (
-          <Builder
-            graph={graph}
-            specs={specs}
-            specList={specList}
-            onChange={change}
-            selection={selection}
-            onSelection={setSelection}
-            runs={runs}
-            onUndo={() => step(undo)}
-            onRedo={() => step(redo)}
-            onSave={onSave}
-            onOpenNode={open}
-            onRunNode={onRunNode ? (id) => onRunNode(id, "node") : undefined}
-          />
-        )}
-        {view === "outline" && (
-          <Outline
-            graph={graph}
-            specs={specs}
-            specList={specList}
-            selected={selection.nodes}
-            runs={runs}
-            onSelect={(id) =>
-              setSelection({ ...noSelection, nodes: id ? [id] : [] })
-            }
-            onChange={change}
-          />
-        )}
-        {view === "json" && (
-          <JsonView graph={graph} onChange={(g) => change(g)} />
-        )}
-        {current && view !== "json" && (
-          <NodeDetails
-            graph={graph}
-            node={current}
-            spec={specs[current.type]}
-            specs={specs}
-            actions={actions}
-            flows={flows}
-            workspaceId={workspaceId}
-            flowId={flowId}
-            run={run}
-            tab={detailsTab}
-            onTab={setDetailsTab}
-            expanded={expanded}
-            onExpand={setExpanded}
-            onChange={(n, key) =>
-              change(
-                updateNode(graphRef.current, n.id, () => n),
-                key,
-              )
-            }
-            onGraph={(g, key) => change(g, key)}
-            onDelete={() => {
-              change(removeItems(graphRef.current, { nodes: [current.id] }));
-              setSelection(noSelection);
-            }}
-            onClose={() => setSelection(noSelection)}
-            onRun={
-              onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
-            }
-            onOpenRun={onOpenRun}
-          />
-        )}
-      </div>
+      <Stage
+        drawer={drawer?.({
+          selected: current?.id,
+          select: (id) => setSelection({ ...noSelection, nodes: [id] }),
+          open,
+          change: (g, key) => change(g, key),
+          graph,
+        })}
+      >
+        <div className={"bn-body" + (current ? " with-panel" : "")}>
+          {view === "builder" && (
+            <Builder
+              graph={graph}
+              specs={specs}
+              specList={specList}
+              onChange={change}
+              selection={selection}
+              onSelection={setSelection}
+              runs={runs}
+              onUndo={() => step(undo)}
+              onRedo={() => step(redo)}
+              onSave={onSave}
+              onOpenNode={open}
+              onRunNode={onRunNode ? (id) => onRunNode(id, "node") : undefined}
+            />
+          )}
+          {view === "outline" && (
+            <Outline
+              graph={graph}
+              specs={specs}
+              specList={specList}
+              selected={selection.nodes}
+              runs={runs}
+              onSelect={(id) =>
+                setSelection({ ...noSelection, nodes: id ? [id] : [] })
+              }
+              onChange={change}
+            />
+          )}
+          {view === "json" && (
+            <JsonView graph={graph} onChange={(g) => change(g)} />
+          )}
+          {current && view !== "json" && (
+            <NodeDetails
+              graph={graph}
+              node={current}
+              spec={specs[current.type]}
+              specs={specs}
+              actions={actions}
+              flows={flows}
+              workspaceId={workspaceId}
+              flowId={flowId}
+              run={run}
+              tab={detailsTab}
+              onTab={setDetailsTab}
+              expanded={expanded}
+              onExpand={setExpanded}
+              onChange={(n, key) =>
+                change(
+                  updateNode(graphRef.current, n.id, () => n),
+                  key,
+                )
+              }
+              onGraph={(g, key) => change(g, key)}
+              onDelete={() => {
+                change(removeItems(graphRef.current, { nodes: [current.id] }));
+                setSelection(noSelection);
+              }}
+              onClose={() => setSelection(noSelection)}
+              onRun={
+                onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
+              }
+              onOpenRun={onOpenRun}
+            />
+          )}
+        </div>
+      </Stage>
+    </div>
+  );
+}
+
+// Stage holds the editor's body and, when there is one, the drawer under
+// it, sharing the editor's height.
+function Stage({
+  drawer,
+  children,
+}: {
+  drawer?: ReactNode;
+  children: ReactNode;
+}) {
+  if (!drawer) return <>{children}</>;
+  return (
+    <div className="bn-stage">
+      {children}
+      {drawer}
     </div>
   );
 }

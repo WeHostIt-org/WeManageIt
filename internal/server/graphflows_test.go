@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -463,4 +464,124 @@ func TestGraphFlows(t *testing.T) {
 	call("POST", "/api/flows/convert", map[string]any{"definition": map[string]any{"value": map[string]any{"modules": []any{
 		map[string]any{"id": "w", "value": map[string]any{"type": "whileloopflow", "modules": []any{script("x", "export function main() { return 1; }", nil)}}}}}}}, 200)
 	call("POST", "/api/flows/"+mainID+"/convert", map[string]any{"save": true, "version": version(mainID)}, 409)
+
+	// Executions v2: a failed run retries from its failed node, then
+	// starts the Error Flow once; runs can be searched by their data.
+	type runInfo struct {
+		JobID, State, Source, RetryOf, RetryJob, RetryState, ErrorFlowJob, ErrorOf string
+		Number                                                                     int64
+		Attempt                                                                    int
+		Match                                                                      *struct{ Path, Node, Side, Snippet string }
+	}
+	listRuns := func(flow, query string) []runInfo {
+		var out []runInfo
+		json.Unmarshal(call("GET", "/api/flows/"+flow+"/runs"+query, nil, 200), &out)
+		return out
+	}
+	runInfoOf := func(job string) runInfo {
+		var r runInfo
+		json.Unmarshal(call("GET", "/api/flow-runs/"+job, nil, 200), &r)
+		return r
+	}
+	handlerID := save("on failure", map[string]any{
+		"nodes": []any{simple("start", "Start", "trigger.manual", nil), simple("note", "Note", "core.noop", nil)},
+		"edges": []any{edge("e1", "start", "", "note", "")},
+	}, 200)
+	retrying := map[string]any{
+		"settings": map[string]any{"retry": map[string]any{"attempts": 1, "minutes": 1}, "errorFlow": handlerID},
+		"nodes": []any{
+			simple("start", "Start", "trigger.manual", nil),
+			code("make", "Make", "export function main() { return [{ host: 'staff01', v: 7 }]; }", nil, nil),
+			code("boom", "Boom", "export function main() { throw new Error('boom-marker'); }", nil, nil),
+		},
+		"edges": []any{edge("e1", "start", "", "make", ""), edge("e2", "make", "", "boom", "")},
+	}
+	// The Error Flow must be another Flow of the workspace.
+	retrying["settings"].(map[string]any)["errorFlow"] = platform.ID()
+	save("retrying", retrying, 400)
+	retrying["settings"].(map[string]any)["errorFlow"] = handlerID
+	retryingID := save("retrying", retrying, 200)
+	origin := start(retryingID, map[string]any{}, 202)
+	wait(origin, "failed")
+	var failed runInfo
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if failed = runInfoOf(origin); failed.RetryJob != "" {
+			break
+		}
+	}
+	if failed.Source != "run" || failed.RetryJob == "" || failed.RetryState != "pending" || failed.ErrorFlowJob != "" || failed.Number == 0 {
+		t.Fatalf("failed run %+v", failed)
+	}
+	// Bring the retry forward instead of waiting a minute.
+	if _, err := db.Exec(ctx, `UPDATE jobs SET run_after=now() WHERE id::text=$1`, failed.RetryJob); err != nil {
+		t.Fatal(err)
+	}
+	retried := wait(failed.RetryJob, "failed")
+	if n := node(retried, "make"); n.State != "succeeded" || len(n.JobIDs) != 0 && n.JobIDs[0] != node(wait(origin, "failed"), "make").JobIDs[0] {
+		t.Errorf("the retry ran make again: %+v", n)
+	}
+	var retry runInfo
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if retry = runInfoOf(failed.RetryJob); retry.ErrorFlowJob != "" {
+			break
+		}
+	}
+	if retry.Source != "retry" || retry.RetryOf != origin || retry.Attempt != 1 || retry.RetryJob != "" || retry.ErrorFlowJob == "" {
+		t.Fatalf("retry %+v", retry)
+	}
+	wait(retry.ErrorFlowJob, "succeeded")
+	if h := runInfoOf(retry.ErrorFlowJob); h.Source != "errorFlow" || h.ErrorOf != failed.RetryJob {
+		t.Errorf("error flow run %+v", h)
+	}
+	var handled struct {
+		Items []struct{ JSON map[string]any }
+	}
+	json.Unmarshal(call("GET", "/api/flow-runs/"+retry.ErrorFlowJob+"/nodes/note", nil, 200), &handled)
+	if len(handled.Items) != 1 {
+		t.Fatalf("error flow items %+v", handled)
+	}
+	execution, _ := handled.Items[0].JSON["execution"].(map[string]any)
+	if execution["node"] != "boom" || execution["retryOf"] != origin || !strings.Contains(execution["error"].(string), "boom-marker") {
+		t.Errorf("error flow input %+v", handled.Items[0].JSON)
+	}
+	// Search: text in an error, a field's value, and the state filter.
+	found := listRuns(retryingID, "?q=BOOM-marker")
+	if len(found) != 2 || found[0].Match == nil || found[0].Match.Side != "error" || !strings.Contains(found[0].Match.Snippet, "boom-marker") {
+		t.Errorf("text search %+v", found)
+	}
+	if found = listRuns(retryingID, "?q=host:staff01"); len(found) != 2 || found[0].Match.Node != "Make" {
+		t.Errorf("field search %+v", found)
+	}
+	if found = listRuns(retryingID, "?q=v:7&state=failed"); len(found) != 2 {
+		t.Errorf("number search %+v", found)
+	}
+	if found = listRuns(retryingID, "?q=host:nowhere"); len(found) != 0 {
+		t.Errorf("no match %+v", found)
+	}
+	call("GET", "/api/flows/"+retryingID+"/runs?q=ab", nil, 400)
+	if found = listRuns(retryingID, "?before="+strconv.FormatInt(retry.Number, 10)); len(found) != 1 || found[0].JobID != origin {
+		t.Errorf("paging %+v", found)
+	}
+	// A waiting retry can be cancelled, and then nothing follows.
+	again := start(retryingID, map[string]any{}, 202)
+	wait(again, "failed")
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline) && runInfoOf(again).RetryJob == ""; time.Sleep(100 * time.Millisecond) {
+	}
+	if c := runInfoOf(again); c.RetryJob == "" {
+		t.Fatalf("no retry queued %+v", c)
+	}
+	var cancelled runInfo
+	json.Unmarshal(call("POST", "/api/flow-runs/"+again+"/cancel-retry", nil, 200), &cancelled)
+	if cancelled.RetryState != "cancelled" {
+		t.Errorf("cancelled retry %+v", cancelled)
+	}
+	call("POST", "/api/flow-runs/"+again+"/cancel-retry", nil, 409)
+	// Tests are never retried.
+	var testRun struct{ ID string }
+	json.Unmarshal(call("POST", "/api/flows/test", map[string]any{"flowId": retryingID, "name": "retrying", "kind": "graph", "graph": retrying}, 202), &testRun)
+	wait(testRun.ID, "failed")
+	time.Sleep(500 * time.Millisecond)
+	if c := runInfoOf(testRun.ID); c.RetryJob != "" || c.ErrorFlowJob != "" || c.Source != "test" {
+		t.Errorf("test run followed up %+v", c)
+	}
 }

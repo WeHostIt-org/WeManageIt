@@ -14,6 +14,7 @@ import {
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
 import { Ago, Facts, Status, Tabs } from "../../components/workspace";
+import { FlowRunNodes, useFlowRun } from "../flows/builder/Executions";
 import {
   active,
   memory,
@@ -106,6 +107,8 @@ function RunBody({
     [confirm, setConfirm] = useState(false),
     [busy, setBusy] = useState(false),
     [tab, setTab] = useState("output");
+  // A Builder Flow's run also shows its nodes.
+  const flowRun = useFlowRun(id, job?.kind === "flow.run");
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -215,6 +218,9 @@ function RunBody({
     details && (details.inputs !== undefined || details.result != null);
   const tabs = [
     { id: "output", label: "Output" },
+    ...(flowRun
+      ? [{ id: "nodes", label: "Nodes", badge: flowRun.nodes?.length ?? 0 }]
+      : []),
     { id: "data", label: "Inputs & result" },
     ...(stages.length
       ? [{ id: "stages", label: "Stages", badge: stages.length }]
@@ -338,6 +344,7 @@ function RunBody({
         </div>
       )}
       <Tabs label="Run sections" tabs={tabs} active={tab} onChange={setTab}>
+        {tab === "nodes" && flowRun && <FlowRunNodes run={flowRun} />}
         {tab === "output" && (
           <>
             <LogView

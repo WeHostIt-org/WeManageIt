@@ -56,6 +56,12 @@ type plan struct {
 	// depends on run, and it.
 	Destination string          `json:"destination,omitempty"`
 	Again       map[string]bool `json:"again,omitempty"`
+	// Source is how the run started (RunInfo.Source); RetryOf and Attempt
+	// mark an automatic retry, ErrorOf an Error Flow's run.
+	Source  string `json:"source,omitempty"`
+	RetryOf string `json:"retryOf,omitempty"`
+	Attempt int    `json:"attempt,omitempty"`
+	ErrorOf string `json:"errorOf,omitempty"`
 	// editors are who last saved the subflows, for CheckReviewed.
 	editors []string
 }

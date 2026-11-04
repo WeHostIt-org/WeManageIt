@@ -13282,7 +13282,7 @@
     "Method": "GET",
     "Path": "/api/flows/{id}/runs",
     "Title": "List Flow runs",
-    "Note": "Latest 50 runs and test runs.",
+    "Note": "Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).",
     "Access": "admin",
     "Input": "",
     "Output": "FlowRunInfo[]",
@@ -14514,6 +14514,20 @@
     "Output": "Revoked",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelFlowRunSAutomaticRetry",
+    "Method": "POST",
+    "Path": "/api/flow-runs/{job}/cancel-retry",
+    "Title": "Cancel a Flow run's automatic retry",
+    "Note": "Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowRun",
+    "Params": [
+      "job"
     ],
     "Status": 200
   },

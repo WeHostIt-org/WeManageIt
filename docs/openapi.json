@@ -31975,6 +31975,28 @@
                       "parallelism": {
                         "type": "integer"
                       },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "timezone": {
                         "type": "string"
                       }
@@ -32006,8 +32028,17 @@
                   "actor": {
                     "type": "string"
                   },
+                  "attempt": {
+                    "type": "integer"
+                  },
                   "createdAt": {
                     "format": "date-time",
+                    "type": "string"
+                  },
+                  "errorFlowJob": {
+                    "type": "string"
+                  },
+                  "errorOf": {
                     "type": "string"
                   },
                   "finishedAt": {
@@ -32024,8 +32055,63 @@
                   "jobId": {
                     "type": "string"
                   },
+                  "match": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "side": {
+                            "type": "string"
+                          },
+                          "snippet": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "number": {
+                    "type": "integer"
+                  },
+                  "retryAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "retryJob": {
+                    "type": "string"
+                  },
+                  "retryOf": {
+                    "type": "string"
+                  },
+                  "retryState": {
+                    "type": "string"
+                  },
                   "skipped": {
                     "type": "boolean"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "startedAt": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "state": {
                     "type": "string"
@@ -32482,6 +32568,28 @@
                       },
                       "parallelism": {
                         "type": "integer"
+                      },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "timezone": {
                         "type": "string"
@@ -33059,6 +33167,28 @@
                               "parallelism": {
                                 "type": "integer"
                               },
+                              "retry": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "attempts": {
+                                        "type": "integer"
+                                      },
+                                      "from": {
+                                        "type": "string"
+                                      },
+                                      "minutes": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "timezone": {
                                 "type": "string"
                               }
@@ -33090,8 +33220,17 @@
                           "actor": {
                             "type": "string"
                           },
+                          "attempt": {
+                            "type": "integer"
+                          },
                           "createdAt": {
                             "format": "date-time",
+                            "type": "string"
+                          },
+                          "errorFlowJob": {
+                            "type": "string"
+                          },
+                          "errorOf": {
                             "type": "string"
                           },
                           "finishedAt": {
@@ -33108,8 +33247,63 @@
                           "jobId": {
                             "type": "string"
                           },
+                          "match": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "node": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "side": {
+                                    "type": "string"
+                                  },
+                                  "snippet": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "number": {
+                            "type": "integer"
+                          },
+                          "retryAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "retryJob": {
+                            "type": "string"
+                          },
+                          "retryOf": {
+                            "type": "string"
+                          },
+                          "retryState": {
+                            "type": "string"
+                          },
                           "skipped": {
                             "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "format": "date-time",
+                            "type": "string"
                           },
                           "state": {
                             "type": "string"
@@ -33389,6 +33583,28 @@
                   },
                   "parallelism": {
                     "type": "integer"
+                  },
+                  "retry": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "attempts": {
+                            "type": "integer"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "minutes": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "timezone": {
                     "type": "string"
@@ -33815,6 +34031,28 @@
                       "parallelism": {
                         "type": "integer"
                       },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "timezone": {
                         "type": "string"
                       }
@@ -34127,6 +34365,28 @@
               },
               "parallelism": {
                 "type": "integer"
+              },
+              "retry": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "from": {
+                        "type": "string"
+                      },
+                      "minutes": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "timezone": {
                 "type": "string"
@@ -34520,6 +34780,28 @@
                       },
                       "parallelism": {
                         "type": "integer"
+                      },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "timezone": {
                         "type": "string"
@@ -34999,6 +35281,9 @@
           "actor": {
             "type": "string"
           },
+          "attempt": {
+            "type": "integer"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -35149,6 +35434,12 @@
             ]
           },
           "earlyResult": {},
+          "errorFlowJob": {
+            "type": "string"
+          },
+          "errorOf": {
+            "type": "string"
+          },
           "finishedAt": {
             "anyOf": [
               {
@@ -35403,6 +35694,28 @@
                       "parallelism": {
                         "type": "integer"
                       },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "timezone": {
                         "type": "string"
                       }
@@ -35425,6 +35738,31 @@
           },
           "kind": {
             "type": "string"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "node": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "side": {
+                    "type": "string"
+                  },
+                  "snippet": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "nodes": {
             "anyOf": [
@@ -35533,9 +35871,39 @@
               }
             ]
           },
+          "number": {
+            "type": "integer"
+          },
           "result": {},
+          "retryAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retryJob": {
+            "type": "string"
+          },
+          "retryOf": {
+            "type": "string"
+          },
+          "retryState": {
+            "type": "string"
+          },
           "skipped": {
             "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
           },
           "state": {
             "type": "string"
@@ -35624,8 +35992,17 @@
           "actor": {
             "type": "string"
           },
+          "attempt": {
+            "type": "integer"
+          },
           "createdAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "errorFlowJob": {
+            "type": "string"
+          },
+          "errorOf": {
             "type": "string"
           },
           "finishedAt": {
@@ -35642,8 +36019,63 @@
           "jobId": {
             "type": "string"
           },
+          "match": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "node": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "side": {
+                    "type": "string"
+                  },
+                  "snippet": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "number": {
+            "type": "integer"
+          },
+          "retryAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retryJob": {
+            "type": "string"
+          },
+          "retryOf": {
+            "type": "string"
+          },
+          "retryState": {
+            "type": "string"
+          },
           "skipped": {
             "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
           },
           "state": {
             "type": "string"
@@ -36082,6 +36514,28 @@
                       },
                       "parallelism": {
                         "type": "integer"
+                      },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "timezone": {
                         "type": "string"
@@ -36522,6 +36976,28 @@
                       },
                       "parallelism": {
                         "type": "integer"
+                      },
+                      "retry": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attempts": {
+                                "type": "integer"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "minutes": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "timezone": {
                         "type": "string"
@@ -193408,6 +193884,148 @@
         "x-access": "admin"
       }
     },
+    "/api/flow-runs/{job}/cancel-retry": {
+      "post": {
+        "description": "Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.",
+        "operationId": "post_api_flow_runs_job_cancel_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowRun"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Cancel a Flow run's automatic retry",
+        "tags": [
+          "flow-runs"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/flow-runs/{job}/events": {
       "get": {
         "description": "Server-sent events until the run ends: output (the coordinator's new output), event (WMI_EVENT lines), step (a step record whenever it changes) and result ({state, result, error}).",
@@ -197061,7 +197679,7 @@
     },
     "/api/flows/{id}/runs": {
       "get": {
-        "description": "Latest 50 runs and test runs.",
+        "description": "Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).",
         "operationId": "get_api_flows_id_runs",
         "parameters": [
           {
@@ -197070,6 +197688,44 @@
             "required": true,
             "schema": {
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "enum": [
+                "failed",
+                "running",
+                "waiting"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "older",
+            "schema": {
+              "enum": [
+                "1"
+              ],
               "type": "string"
             }
           }

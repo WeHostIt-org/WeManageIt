@@ -1267,6 +1267,7 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 				fmt.Fprintf(out, "The failure handling failed too: %v\n", herr)
 			}
 		}
+		m.afterFailure(ctx, p, r.id, failedNode(store), err, out)
 		return errors.New("The flow failed")
 	}
 	run := &run{m: m, id: r.id}
