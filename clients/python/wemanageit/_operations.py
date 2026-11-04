@@ -9239,6 +9239,43 @@ class Operations:
         """
         return self.call("GET", "/api/flows/node-types", query, None)
 
+    def read_flow_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Flow settings.
+
+        privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.
+
+        ``GET /api/flows/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/settings", query, None)
+
+    def save_flow_settings(self, body: Any) -> Any:
+        """Save Flow settings.
+
+        Up to 50 private hosts, as host names or addresses without ports or paths.
+
+        ``PUT /api/flows/settings`` · requires administrator.
+        Body schema: ``FlowSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/flows/settings", None, body)
+
+    def read_webhook_node_s_test_event(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Webhook node's test event.
+
+        Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.
+
+        ``GET /api/flows/{id}/nodes/{node}/listen`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/listen", {"id": id, "node": node}), query, None)
+
+    def listen_for_webhook_node_s_test_event(self, id: str, node: str) -> Any:
+        """Listen for a Webhook node's test event.
+
+        For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+
+        ``POST /api/flows/{id}/nodes/{node}/listen`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/listen", {"id": id, "node": node}), None, None)
+
     def convert_open_flow_definition_to_graph(self, body: Any) -> Any:
         """Convert an OpenFlow definition to a graph.
 
