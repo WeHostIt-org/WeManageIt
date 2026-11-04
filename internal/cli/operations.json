@@ -9998,6 +9998,60 @@
     "Status": 200
   },
   {
+    "Name": "listCredentials",
+    "Method": "GET",
+    "Path": "/api/credentials",
+    "Title": "List credentials",
+    "Note": "The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CredentialList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCredential",
+    "Method": "GET",
+    "Path": "/api/credentials/{id}",
+    "Title": "Read a credential",
+    "Note": "Members who may read it. Secret values and tokens are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Credential",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startOAuth2SignIn",
+    "Method": "POST",
+    "Path": "/api/credentials/{id}/oauth/start",
+    "Title": "Start an OAuth2 sign-in",
+    "Note": "Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OAuthStart",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectOAuth2Credential",
+    "Method": "POST",
+    "Path": "/api/credentials/{id}/oauth/disconnect",
+    "Title": "Disconnect an OAuth2 credential",
+    "Note": "Members who may edit it. Forgets the stored tokens; the credential stays.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPipelines",
     "Method": "GET",
     "Path": "/api/pipelines",
@@ -13120,7 +13174,7 @@
     "Method": "POST",
     "Path": "/api/flows/test",
     "Title": "Test a Flow definition",
-    "Note": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any.",
+    "Note": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.",
     "Access": "admin",
     "Input": "FlowTest",
     "Output": "Job",
@@ -13359,6 +13413,46 @@
     "Params": [
       "job",
       "path"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listExpressionHelpers",
+    "Method": "GET",
+    "Path": "/api/flows/expressions/helpers",
+    "Title": "List expression helpers",
+    "Note": "What graph Flow expressions ({{ }} in node parameters) can use, for autocomplete: variables ($json, $input, $node and $(), $now, $today, $vars, $flow, $execution), functions, and DateTime and Duration methods, each with its signature, description and the text to insert.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowExprHelper[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNodeSExpressionContext",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/expressions/context",
+    "Title": "Read a node's expression context",
+    "Note": "Autocomplete data for node (required) of a graph Flow: the fields of $json (its first input) and of every earlier node's output as job (default: the latest run) had them, or the earlier nodes' pinned data, with the expression that reads each; the names of the Shared Values $vars holds (never secrets, never values); and the keys of $flow and $execution. Values are masked and clipped to 80 characters.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowExprContext",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewExpression",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/expressions/evaluate",
+    "Title": "Preview an expression",
+    "Note": "Evaluates template for node with a run's data (job, default the latest) for input item itemIndex, with the limits runs have. graph previews an unsaved graph. The value comes back masked; error says why there is none.",
+    "Access": "admin",
+    "Input": "FlowExprEvaluate",
+    "Output": "FlowExprResult",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },

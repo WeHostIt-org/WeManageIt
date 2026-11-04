@@ -293,6 +293,57 @@ func TestGraphFlows(t *testing.T) {
 		t.Errorf("run with pins %+v %s", n, r.Result)
 	}
 
+	// Run to Here runs only what a node depends on; Run This Node reuses
+	// an earlier run's results for the nodes before it.
+	partial := map[string]any{
+		"nodes": []any{simple("start", "Start", "trigger.manual", nil),
+			code("roll", "Roll", "export function main() { return { n: Math.random() }; }", nil, nil),
+			simple("use", "Use", "core.noop", nil),
+			code("other", "Other", "export function main() { return { other: true }; }", nil, nil)},
+		"edges": []any{edge("e1", "start", "", "roll", ""), edge("e2", "roll", "", "use", ""), edge("e3", "start", "", "other", "")},
+	}
+	partialID := save("partial", partial, 200)
+	partialTest := func(body map[string]any, want int) string {
+		t.Helper()
+		in := map[string]any{"flowId": partialID, "kind": "graph", "graph": partial, "input": map[string]any{}}
+		for k, v := range body {
+			in[k] = v
+		}
+		return id(call("POST", "/api/flows/test", in, want))
+	}
+	rolled := func(job string) string {
+		var page struct {
+			Items []struct{ JSON map[string]any }
+		}
+		json.Unmarshal(call("GET", "/api/flow-runs/"+job+"/nodes/use", nil, 200), &page)
+		if len(page.Items) != 1 {
+			t.Fatalf("use items %+v", page)
+		}
+		b, _ := json.Marshal(page.Items[0].JSON["n"])
+		return string(b)
+	}
+	toUse := partialTest(map[string]any{"destination": "use"}, 202)
+	r = wait(toUse, "succeeded", "failed")
+	if r.State != "succeeded" || node(r, "use").State != "succeeded" {
+		t.Fatalf("run to here %s %+v", r.State, r.Nodes)
+	}
+	for _, n := range r.Nodes {
+		if n.NodeID == "other" {
+			t.Errorf("run to here ran other: %+v", n)
+		}
+	}
+	firstRoll := rolled(r.CurrentJob)
+	reused := partialTest(map[string]any{"destination": "use", "reuse": toUse}, 202)
+	r = wait(reused, "succeeded", "failed")
+	if r.State != "succeeded" || rolled(r.CurrentJob) != firstRoll {
+		t.Fatalf("run this node %s %+v: rolled again", r.State, r.Nodes)
+	}
+	if fresh := rolled(wait(partialTest(map[string]any{"destination": "use"}, 202), "succeeded").CurrentJob); fresh == firstRoll {
+		t.Errorf("run to here reused %s", fresh)
+	}
+	partialTest(map[string]any{"destination": "missing"}, 400)
+	partialTest(map[string]any{"destination": "use", "reuse": test.ID}, 400)
+
 	// An Approval suspends the run; the response resumes it on a new
 	// execution without running finished nodes again.
 	gated := map[string]any{

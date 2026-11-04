@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
@@ -119,6 +120,45 @@ func reseal(value map[string]any, from, to *platform.Vault) (n int, err error) {
 		}
 		value[k] = map[string]any{"$sealed": to.Seal(text)}
 		n++
+	}
+	return n, nil
+}
+
+// resealTokens re-encrypts the workspace's OAuth2 tokens.
+func resealTokens(ctx context.Context, tx pgx.Tx, workspace string, from, to *platform.Vault) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT s.resource_id::text,s.access,s.refresh FROM credential_state s JOIN connection_resources r ON r.id=s.resource_id
+ WHERE r.workspace_id::text=$1 AND (s.access<>'' OR s.refresh<>'') FOR UPDATE OF s`, workspace)
+	if err != nil {
+		return 0, err
+	}
+	type row struct{ id, access, refresh string }
+	var list []row
+	for rows.Next() {
+		var x row
+		if err = rows.Scan(&x.id, &x.access, &x.refresh); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		list = append(list, x)
+	}
+	rows.Close()
+	n := 0
+	for _, x := range list {
+		sealed := []string{x.access, x.refresh}
+		for i, s := range sealed {
+			if s == "" {
+				continue
+			}
+			text, err := from.Open(s)
+			if err != nil {
+				return n, errors.New("A stored token could not be decrypted with the current key; nothing was changed")
+			}
+			sealed[i] = to.Seal(text)
+			n++
+		}
+		if _, err = tx.Exec(ctx, `UPDATE credential_state SET access=$2,refresh=$3 WHERE resource_id::text=$1`, x.id, sealed[0], sealed[1]); err != nil {
+			return n, err
+		}
 	}
 	return n, nil
 }
@@ -237,6 +277,11 @@ func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
 		`UPDATE connection_resources SET value=$2 WHERE id::text=$1`, false); err == nil {
 		err = resealRows(`SELECT id::text,data FROM workspace_trash WHERE workspace_id::text=$1 AND kind='resource' FOR UPDATE`,
 			`UPDATE workspace_trash SET data=$2 WHERE id::text=$1`, true)
+	}
+	if err == nil {
+		var n int
+		n, err = resealTokens(ctx, tx, workspace, current, next)
+		total += n
 	}
 	if err != nil {
 		platform.Error(w, 409, err.Error())

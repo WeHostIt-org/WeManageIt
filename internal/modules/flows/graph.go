@@ -186,6 +186,9 @@ func checkGraph(g *Graph) error {
 	if s := g.Settings; s.Parallelism < 0 || s.Parallelism > maxGraphParallelism {
 		c.problem("Run 1 to %d nodes at once", maxGraphParallelism)
 	}
+	if tz := g.Settings.Timezone; tz != "" && exprZone(tz) == nil {
+		c.problem("Unknown time zone %q; use an IANA name such as Europe/London, UTC, or an offset such as UTC+2", tz)
+	}
 	names := map[string]bool{}
 	byID := map[string]*Node{}
 	for i := range g.Nodes {
@@ -401,6 +404,27 @@ func downstream(g *Graph, id string) map[string]bool {
 		out[n] = true
 		for _, to := range next[n] {
 			visit(to)
+		}
+	}
+	visit(id)
+	return out
+}
+
+// upstream are the nodes id depends on, id included.
+func upstream(g *Graph, id string) map[string]bool {
+	prev := map[string][]string{}
+	for _, e := range g.Edges {
+		prev[e.Target] = append(prev[e.Target], e.Source)
+	}
+	out := map[string]bool{}
+	var visit func(string)
+	visit = func(n string) {
+		if out[n] {
+			return
+		}
+		out[n] = true
+		for _, from := range prev[n] {
+			visit(from)
 		}
 	}
 	visit(id)

@@ -47,9 +47,12 @@ type plan struct {
 	Trigger string `json:"trigger,omitempty"`
 	// RestartOf is the graph run a restarted run continues from node From;
 	// Again are approval nodes that ask again.
-	RestartOf string          `json:"restartOf,omitempty"`
-	From      string          `json:"from,omitempty"`
-	Again     map[string]bool `json:"again,omitempty"`
+	RestartOf string `json:"restartOf,omitempty"`
+	From      string `json:"from,omitempty"`
+	// Destination is the node a test run stops at: only the nodes it
+	// depends on run, and it.
+	Destination string          `json:"destination,omitempty"`
+	Again       map[string]bool `json:"again,omitempty"`
 	// editors are who last saved the subflows, for CheckReviewed.
 	editors []string
 }
