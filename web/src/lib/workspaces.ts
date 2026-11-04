@@ -48,7 +48,7 @@ export const pageAreas = {
   Executions: "Automation",
   Checkouts: "Automation",
   "Image builds": "Automation",
-  Builders: "Automation",
+  "Build runners": "Automation",
   "Resource syncs": "Automation",
   "GitOps automation": "Automation",
   Procedures: "Automation",
@@ -188,7 +188,7 @@ export const adminPages: Page[] = [
   "Git repositories",
   "Checkouts",
   "Image builds",
-  "Builders",
+  "Build runners",
   "Resource syncs",
   "GitOps automation",
   "Procedures",
@@ -239,7 +239,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Terminals: ["shell", "ssh", "console"],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
-  Flows: ["workflows", "pipelines"],
+  Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],
+  "Build runners": [
+    "builders",
+    "image build machines",
+    "build servers",
+    "aws builds",
+  ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
@@ -367,6 +373,8 @@ export function pageFromLocation(): Page {
     // Proxmox Backup Server moved to a plugin; Backups says where it went.
     if (value === "Proxmox Backup Server") return "Backups";
     if (value === "Resources") return "Inventory";
+    // Builders were renamed Build runners (Automation v2, open question A2).
+    if (value === "Builders") return "Build runners";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {

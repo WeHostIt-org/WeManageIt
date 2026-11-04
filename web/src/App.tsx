@@ -736,8 +736,7 @@ export default function App() {
       lastPages.current[pageAreas[p]] = p;
     }
     const hash = pageHash(p);
-    if (location.hash.split("?")[0] !== hash)
-      history.pushState(null, "", hash);
+    if (location.hash.split("?")[0] !== hash) history.pushState(null, "", hash);
     setMobile(false);
   }
   // closeWiki returns to the page the Wiki was opened over.
@@ -767,7 +766,7 @@ export default function App() {
     repository: "Git repositories",
     checkout: "Checkouts",
     build: "Image builds",
-    builder: "Builders",
+    builder: "Build runners",
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
@@ -1212,7 +1211,7 @@ export default function App() {
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Checkouts", FolderGit2] as [Page, typeof Server],
           ["Image builds", Hammer] as [Page, typeof Server],
-          ["Builders", Factory] as [Page, typeof Server],
+          ["Build runners", Factory] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
@@ -1905,14 +1904,20 @@ export default function App() {
             )}
             {page === "Status pages" && <StatusPages role={user.role} />}
             {page === "Status page incidents" && <Incidents role={user.role} />}
-            {page === "Incidents overview" && <IncidentsOverview role={user.role} />}
+            {page === "Incidents overview" && (
+              <IncidentsOverview role={user.role} />
+            )}
             {page === "Incidents" && <IncidentsRoute role={user.role} />}
             {page === "On-call" && <OnCall role={user.role} />}
-            {page === "Escalation policies" && <EscalationPolicies role={user.role} />}
+            {page === "Escalation policies" && (
+              <EscalationPolicies role={user.role} />
+            )}
             {page === "My on-call" && <MyOnCall />}
             {page === "Incident reports" && <IncidentReports />}
             {page === "Incident rules" && admin && <IncidentRules />}
-            {page === "Inbound integrations" && admin && <IncidentIntegrations />}
+            {page === "Inbound integrations" && admin && (
+              <IncidentIntegrations />
+            )}
             {page === "Incident settings" && admin && <IncidentSettings />}
             {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
             {page === "Vantage points" && <VantagePoints role={user.role} />}
@@ -1948,7 +1953,9 @@ export default function App() {
             {page === "Image builds" && admin && (
               <Builds environments={docker} />
             )}
-            {page === "Builders" && admin && <Builders environments={docker} />}
+            {page === "Build runners" && admin && (
+              <Builders environments={docker} />
+            )}
             {page === "Shared configuration" && admin && (
               <>
                 <SectionTitle

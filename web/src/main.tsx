@@ -18,6 +18,7 @@ import "./status.css";
 import "./dashboard.css";
 import "./inventory.css";
 import "./modules/observe/observe.css";
+import "./modules/flows/builder/builder.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import AppHost from "./modules/apps/AppHost";

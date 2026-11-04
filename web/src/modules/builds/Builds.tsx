@@ -181,8 +181,8 @@ function BuildForm({
             label="Build on"
             hint={
               form.builderId
-                ? "The Builder picks a Server for each build. Builds on a Builder push their images."
-                : "A Docker engine, a Server whose agent runs with -builds, or a Builder."
+                ? "The Build Runner picks a Server for each build. Builds on a Build Runner push their images."
+                : "A Docker engine, a Server whose agent runs with -builds, or a Build Runner."
             }
             environments={environments}
             builders={builders}
@@ -310,7 +310,7 @@ function BuildForm({
           >
             <input value={tags} onChange={(e) => setTags(e.target.value)} />
           </Field>
-          <Field label="Builder">
+          <Field label="Build Runner">
             <select
               value={form.builder}
               onChange={(e) =>
@@ -522,7 +522,9 @@ export default function Builds({
                   <h2>{b.name}</h2>
                   <small>
                     {sourceText(b)} →{" "}
-                    {b.builderId ? "Builder " + b.builderName : b.environment}
+                    {b.builderId
+                      ? "Build Runner " + b.builderName
+                      : b.environment}
                   </small>
                 </div>
                 <Badge tone={b.lastBuiltAt ? "good" : "neutral"}>
@@ -540,7 +542,7 @@ export default function Builds({
                 <dd className="mono">
                   {b.image}:{b.tags.join(", ")}
                 </dd>
-                <dt>Builder</dt>
+                <dt>Build Runner</dt>
                 <dd>
                   {b.builder === "buildx" ? "Buildx" : "docker build"}
                   {b.push ? " · pushes" : " · keeps the image on the host"}

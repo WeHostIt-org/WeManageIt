@@ -95,7 +95,30 @@ WeManageIt adds fields that other OpenFlow readers ignore:
 
 ## Graph Flows
 
-A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes joined by connections, each with a position on the canvas. Both kinds run on the same job queue and workers, and their runs appear in the same places. The graph editor arrives with the Automation v2 canvas; until then, graph Flows are made through the API or by converting an OpenFlow Flow.
+A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes joined by connections, each with a position on the canvas. Both kinds run on the same job queue and workers, and their runs appear in the same places. In the app an OpenFlow Flow is an **Outline Flow** and a graph Flow a **Builder Flow**: **New Flow** makes a Builder Flow, and **New Flow ▾ → Outline Flow** makes the other kind.
+
+### The Flow Builder
+
+The **Flow Builder** is the canvas view of a Builder Flow. It is not the same thing as [Build runners](BUILDERS.md), which run image builds. A Builder Flow's **Flow** tab has three views of the same document:
+
+- **Builder:** the canvas. The node panel on the left lists the node types by group (Triggers, WeManageIt, Flow, Data, Plugins) and has a search box. Drag a node onto the canvas, or click it (or press Enter in the search) to add it after the selected node, connected. Dragging a connection onto empty canvas opens the panel to add and connect a node there.
+- **Outline:** the nodes in run order, with branches indented under the output they hang from. It suits phones and reviews; on a phone a Flow opens here.
+- **JSON:** the graph document. **Apply** checks its shape before replacing the Flow; saving checks it fully.
+
+On the canvas:
+
+- **Connections** go from an output on a node's right to an input on another's left. If has True and False outputs, Switch one per rule plus Fallback, Merge one input per joined branch, and a node set to send errors to an output has an extra Error output. Connections into a trigger, from a node to itself, or that would make a loop are refused with the reason.
+- **Groups** (**Group**, Ctrl+G) put a named frame around nodes. Dragging the frame moves them, double-clicking the name renames it, and the arrow collapses the group to one card. **Ungroup** is Ctrl+Shift+G.
+- **Notes** (**Note**) are sticky notes in five colours. Double-click one to edit it, and drag its corner to resize it. Notes never run.
+- **Tidy Up** lays the Flow out left to right with ELK, keeping groups together.
+- **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
+- **Undo and redo** keep 100 steps while the Flow is open; one drag is one step.
+- After a test or run, each node shows its state and how many items it output, and each connection its item count.
+- Selecting one node opens its panel on the right: name, parameters, how it runs, what happens on an error, retries, Disabled and notes.
+
+Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
+
+An Outline Flow's **Builder** view previews how it would convert. **Convert to Builder** saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. The **Versions** tab lists every saved version of either kind. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
 
 **Items.** Nodes pass items along their connections. An item is `{json, binary, pairedItem}`: a JSON object, references to binary files, and the input items it came from. What a script or Action returns becomes items: an object is one item, a list of objects one item each, and anything else one item `{result: value}`. A node outputs at most 10,000 items on each output, an item is at most 1 MiB, and a run's items are at most 64 MiB in all.
 

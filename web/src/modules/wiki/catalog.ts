@@ -194,7 +194,7 @@ const specs: SectionSpec[] = [
       },
       { file: "CHECKOUTS.md", label: "Checkouts", pages: ["Checkouts"] },
       { file: "BUILDS.md", label: "Image builds", pages: ["Image builds"] },
-      { file: "BUILDERS.md", label: "Builders", pages: ["Builders"] },
+      { file: "BUILDERS.md", label: "Build runners", pages: ["Build runners"] },
       {
         file: "GITOPS.md",
         label: "Resource syncs",
