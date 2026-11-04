@@ -27,7 +27,7 @@ func (m *Module) jobWorkspace(ctx context.Context, job string) string {
  (SELECT a.workspace_id::text FROM action_results r JOIN actions a ON a.id=r.action_id WHERE r.job_id::text=$1),
  (SELECT f.workspace_id::text FROM flow_runs r JOIN flows f ON f.id=r.flow_id WHERE r.job_id::text=$1),
  (SELECT a.workspace_id::text FROM jobs j JOIN actions a ON 'action:'||a.id=j.resource WHERE j.id::text=$1),
- (SELECT f.workspace_id::text FROM jobs j JOIN flows f ON 'flow:'||f.id=j.resource WHERE j.id::text=$1),'')`, job).Scan(&ws)
+ (SELECT f.workspace_id::text FROM jobs j JOIN flows f ON 'flow:'||f.id=split_part(j.resource,'#',1) WHERE j.id::text=$1),'')`, job).Scan(&ws)
 	return ws
 }
 

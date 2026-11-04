@@ -9466,7 +9466,7 @@ impl Client {
 
     /// Create a Flow.
     ///
-    /// definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace.
+    /// kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).
     ///
     /// `POST /api/flows` · requires administrator.
     ///
@@ -9497,7 +9497,7 @@ impl Client {
 
     /// Test a Flow definition.
     ///
-    /// Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any.
+    /// Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any.
     ///
     /// `POST /api/flows/test` · requires administrator.
     ///
@@ -9551,7 +9551,7 @@ impl Client {
 
     /// Export a Flow.
     ///
-    /// The OpenFlow document; ?format=yaml returns YAML.
+    /// The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph).
     ///
     /// `GET /api/flows/{id}/openflow` · requires administrator.
     pub async fn export_flow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -9560,7 +9560,7 @@ impl Client {
 
     /// Run a Flow.
     ///
-    /// Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time.
+    /// Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running.
     ///
     /// `POST /api/flows/{id}/run` · requires administrator.
     ///
@@ -9590,13 +9590,91 @@ impl Client {
         self.call("GET", &crate::path("/api/flows/{id}/runs", &[("id", id)]), query, None).await
     }
 
+    /// List graph node types.
+    ///
+    /// The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution.
+    ///
+    /// `GET /api/flows/node-types` · requires administrator.
+    pub async fn list_graph_node_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/node-types", query, None).await
+    }
+
+    /// Convert an OpenFlow definition to a graph.
+    ///
+    /// Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.
+    ///
+    /// `POST /api/flows/convert` · requires administrator.
+    ///
+    /// Body schema: `FlowConvert` in the OpenAPI contract.
+    pub async fn convert_open_flow_definition_to_graph<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/convert", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Convert a Flow to a graph.
+    ///
+    /// Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already.
+    ///
+    /// `POST /api/flows/{id}/convert` · requires administrator.
+    ///
+    /// Body schema: `FlowConvert` in the OpenAPI contract.
+    pub async fn convert_flow_to_graph<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/convert", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a graph Flow.
+    ///
+    /// The graph: nodes, connections, settings, pinned data, notes and groups. 409 for an OpenFlow Flow.
+    ///
+    /// `GET /api/flows/{id}/graph` · requires administrator.
+    pub async fn export_graph_flow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/graph", &[("id", id)]), query, None).await
+    }
+
+    /// List a Flow's versions.
+    ///
+    /// Every saved version, newest first (at most 200), with its kind, who saved it and when.
+    ///
+    /// `GET /api/flows/{id}/versions` · requires administrator.
+    pub async fn list_flow_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Flow version.
+    ///
+    /// With its definition or graph.
+    ///
+    /// `GET /api/flows/{id}/versions/{version}` · requires administrator.
+    pub async fn read_flow_version(&self, id: &str, version: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/versions/{version}", &[("id", id), ("version", version)]), query, None).await
+    }
+
+    /// Restore a Flow version.
+    ///
+    /// Current version required. Saves the old version's definition as a new version.
+    ///
+    /// `POST /api/flows/{id}/versions/{version}/restore` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn restore_flow_version<B: Serialize + ?Sized>(&self, id: &str, version: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/versions/{version}/restore", &[("id", id), ("version", version)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a Flow run.
     ///
-    /// Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran.
+    /// Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran. A graph run has kind graph, its nodes (path, state, attempts, child executions, item counts per input and output) and the graph it ran.
     ///
     /// `GET /api/flow-runs/{job}` · requires administrator.
     pub async fn read_flow_run(&self, job: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flow-runs/{job}", &[("job", job)]), query, None).await
+    }
+
+    /// Read a graph node's items.
+    ///
+    /// A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked.
+    ///
+    /// `GET /api/flow-runs/{job}/nodes/{path}` · requires administrator.
+    pub async fn read_graph_node_s_items(&self, job: &str, path: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flow-runs/{job}/nodes/{path}", &[("job", job), ("path", path)]), query, None).await
     }
 
     /// List schedules.
@@ -10341,7 +10419,7 @@ impl Client {
 
     /// Restart a Flow run from a step.
     ///
-    /// from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.
+    /// from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version.
     ///
     /// `POST /api/flow-runs/{job}/restart` · requires administrator.
     ///
