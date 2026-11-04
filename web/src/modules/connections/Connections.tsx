@@ -3,7 +3,13 @@
 // the resource types that describe them. Secret fields are sealed on Core:
 // the page never receives them, so it shows "Stored" and leaves them blank
 // to keep.
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Cable, KeyRound, Plus, Search, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
@@ -11,6 +17,7 @@ import { Ago, Facts, Panel, Status, Tabs } from "../../components/workspace";
 import SchemaEditor from "../actions/SchemaEditor";
 import { Input, names, type InputSchema } from "../actions/SchemaForm";
 import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
+import { CredentialsTab } from "./Credentials";
 import { canDevelop, type Folder, type Workspace } from "../workspaces/shared";
 import "./connections.css";
 
@@ -23,6 +30,8 @@ export type ResourceType = {
   schema: InputSchema;
   builtin: boolean;
   testable: boolean;
+  /** Credential types are picked by Flow nodes (Credentials.tsx). */
+  credential: boolean;
   version: number;
 };
 export type ConnectionResource = {
@@ -45,7 +54,8 @@ type TestResult = { ok: boolean; message: string; milliseconds: number };
 const secretFields = (s?: InputSchema) =>
   names(s).filter((n) => s?.properties?.[n].format === "password");
 const isReference = (v: unknown) =>
-  typeof v === "string" && (v.startsWith("$res:") || v.startsWith("$var:"));
+  typeof v === "string" &&
+  (v.startsWith("$res:") || v.startsWith("$var:") || v.startsWith("$secret:"));
 const accessLabel = { read: "Read", use: "Use", edit: "Edit" };
 
 // Fields renders a resource's fields from its type: ordinary fields as the
@@ -131,13 +141,15 @@ function Fields({
 
 // Inspector shows one resource, or a new one, beside the list: its facts,
 // and for people who may edit it, the form.
-function Inspector({
+export function Inspector({
   workspace,
   resource,
   types,
   folders,
   onSaved,
   onClose,
+  noun = "Resource",
+  extra,
 }: {
   workspace: Workspace;
   resource: ConnectionResource | null;
@@ -145,6 +157,10 @@ function Inspector({
   folders: Folder[];
   onSaved: (r: ConnectionResource | null) => void;
   onClose: () => void;
+  /** noun names the item in titles and buttons: Resource or Credential. */
+  noun?: string;
+  /** extra is shown under the facts, such as a Credential's connection. */
+  extra?: ReactNode;
 }) {
   const editable = resource ? resource.access === "edit" : true;
   const [name, setName] = useState(resource?.name ?? ""),
@@ -205,7 +221,7 @@ function Inspector({
   return (
     <Panel
       className="cn-inspector"
-      title={resource ? resource.name : "New Resource"}
+      title={resource ? resource.name : "New " + noun}
       meta={
         resource && (
           <span className="kind-tag">{type?.title ?? resource.type}</span>
@@ -247,6 +263,7 @@ function Inspector({
           )}
         </div>
       )}
+      {extra}
       {!editable && resource && (
         <dl className="facts cn-values">
           {names(type?.schema).map((n) => (
@@ -352,7 +369,7 @@ function Inspector({
               {resource ? "Close" : "Cancel"}
             </button>
             <button className="primary" disabled={busy || !type}>
-              {resource ? "Save Resource" : "Create Resource"}
+              {resource ? "Save " + noun : "Create " + noun}
             </button>
           </div>
         </form>
@@ -527,6 +544,14 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
     [typeFilter, setTypeFilter] = useState(""),
     [error, setError] = useState("");
   const develop = canDevelop(workspace);
+  const [credential, setCredential] = useState<string | null | undefined>(
+    undefined,
+  );
+  // Credentials have their own tab.
+  const isCredential = (n: string) =>
+    types.find((t) => t.name === n)?.credential ?? false;
+  const resourceTypes = types.filter((t) => !t.credential);
+  const plain = (resources ?? []).filter((r) => !isCredential(r.type));
   async function load() {
     try {
       const q = "?workspaceId=" + workspace.id;
@@ -546,12 +571,13 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
   useEffect(() => {
     setSelected(undefined);
     setSelectedType(undefined);
+    setCredential(undefined);
     void load();
   }, [workspace.id]);
   const typeTitle = (n: string) => types.find((t) => t.name === n)?.title ?? n;
   const shown = useMemo(
     () =>
-      (resources ?? []).filter(
+      plain.filter(
         (r) =>
           (!typeFilter || r.type === typeFilter) &&
           (!filter ||
@@ -559,7 +585,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
               .toLowerCase()
               .includes(filter.toLowerCase())),
       ),
-    [resources, filter, typeFilter],
+    [plain, filter, typeFilter],
   );
   const current =
     selected === null
@@ -576,16 +602,24 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
       <WorkspaceTitle
         workspace={workspace}
         title="Connections"
-        description="Databases, buckets and APIs that Actions, Flows and apps use by name, with their secrets kept on Core."
+        description="Databases, buckets, APIs and credentials that Actions, Flows and apps use by name, with their secrets kept on Core."
         action={
           develop && (
             <button
               onClick={() =>
-                tab === "resources" ? setSelected(null) : setSelectedType(null)
+                tab === "resources"
+                  ? setSelected(null)
+                  : tab === "credentials"
+                    ? setCredential(null)
+                    : setSelectedType(null)
               }
             >
               <Plus size={18} />
-              {tab === "resources" ? "New Resource" : "New Type"}
+              {tab === "resources"
+                ? "New Resource"
+                : tab === "credentials"
+                  ? "New Credential"
+                  : "New Type"}
             </button>
           )
         }
@@ -594,7 +628,12 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
       <Tabs
         label="Connections"
         tabs={[
-          { id: "resources", label: "Resources", badge: resources?.length },
+          {
+            id: "resources",
+            label: "Resources",
+            badge: resources ? plain.length : undefined,
+          },
+          { id: "credentials", label: "Credentials" },
           { id: "types", label: "Types", badge: types.length || undefined },
         ]}
         active={tab}
@@ -604,6 +643,16 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
           void load();
         }}
       >
+        {tab === "credentials" && (
+          <CredentialsTab
+            workspace={workspace}
+            types={types}
+            folders={folders}
+            develop={develop}
+            selected={credential}
+            onSelect={setCredential}
+          />
+        )}
         {tab === "resources" && (
           <div
             className={
@@ -628,7 +677,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                   onChange={(e) => setTypeFilter(e.target.value)}
                 >
                   <option value="">Every type</option>
-                  {types
+                  {resourceTypes
                     .filter((t) => used(t.name) > 0)
                     .map((t) => (
                       <option key={t.name} value={t.name}>
@@ -637,7 +686,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                     ))}
                 </select>
               </div>
-              {resources && resources.length === 0 ? (
+              {resources && plain.length === 0 ? (
                 <Empty title="No Resources Yet">
                   {develop
                     ? "Add a database, bucket or API once, then name it in Actions, Flows and apps instead of copying its credentials."
@@ -706,7 +755,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                 key={selected ?? "new"}
                 workspace={workspace}
                 resource={current}
-                types={types}
+                types={resourceTypes}
                 folders={folders}
                 onClose={() => setSelected(undefined)}
                 onSaved={(r) => {

@@ -42,6 +42,7 @@ import {
   Minus,
   Network,
   Pause,
+  Pin,
   Plus,
   StickyNote,
   X,
@@ -150,6 +151,8 @@ type NodeData = {
   // linked lists the connected outputs, whose edges carry the label.
   linked: string;
   run?: RunState;
+  // pinned is how many pinned items stand in for the node in test runs.
+  pinned?: number;
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -165,7 +168,7 @@ const runIcon = (state: string) =>
   ) : null;
 
 function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
-  const { node, spec, inputs, outputs, linked, run } = data;
+  const { node, spec, inputs, outputs, linked, run, pinned } = data;
   const failed = run?.state === "failed";
   return (
     <div
@@ -226,6 +229,15 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
           </Fragment>
         );
       })}
+      {pinned !== undefined && !run && (
+        <span
+          className="bn-run pinned"
+          title="Test runs use this node's pinned data"
+        >
+          <Pin size={11} aria-hidden="true" />
+          Pinned
+        </span>
+      )}
       {run && (
         <span className={"bn-run " + run.state} title={run.error}>
           {runIcon(run.state)}
@@ -458,6 +470,10 @@ export type BuilderProps = {
   onUndo?: () => void;
   onRedo?: () => void;
   onSave?: () => void;
+  // onOpenNode opens a node's details (Enter, double-click); onRunNode
+  // runs it (Shift Enter).
+  onOpenNode?: (id: string) => void;
+  onRunNode?: (id: string) => void;
 };
 
 export default function Builder(props: BuilderProps) {
@@ -483,6 +499,8 @@ function Canvas({
   onUndo,
   onRedo,
   onSave,
+  onOpenNode,
+  onRunNode,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
@@ -653,6 +671,7 @@ function Canvas({
       if (hidden.has(n.id)) continue;
       const spec = specs[n.type];
       const run = runs?.[n.id];
+      const pinned = graph.pinData?.[n.id]?.length;
       const m = measured.current.get(n.id);
       const linked = graph.edges
         .filter((e) => e.source === n.id && !hidden.has(e.target))
@@ -661,7 +680,16 @@ function Canvas({
       out.push(
         memo(
           n.id,
-          [n, spec, run, sel.nodes.has(n.id), m?.width, m?.height, linked],
+          [
+            n,
+            spec,
+            run,
+            pinned,
+            sel.nodes.has(n.id),
+            m?.width,
+            m?.height,
+            linked,
+          ],
           () => {
             const p = ports(n, spec);
             return {
@@ -675,6 +703,7 @@ function Canvas({
                 outputs: p.outputs,
                 linked,
                 run,
+                pinned,
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -1115,6 +1144,16 @@ function Canvas({
     if (k === "-" && !mod)
       return run(() => void flow.zoomOut({ duration: 150 }));
     if (e.key === "?") return run(() => setHelp(true));
+    const one =
+      selection.nodes.length === 1 &&
+      !selection.notes.length &&
+      !selection.groups.length
+        ? selection.nodes[0]
+        : "";
+    if (e.key === "Enter" && one && !mod) {
+      if (e.shiftKey && onRunNode) return run(() => onRunNode(one));
+      if (!e.shiftKey && onOpenNode) return run(() => onOpenNode(one));
+    }
     if (e.key === "Escape")
       return run(() => (palette ? setPalette(null) : onSelection(noSelection)));
     if (readOnly) return;
@@ -1229,6 +1268,9 @@ function Canvas({
             onConnect={readOnly ? undefined : onConnect}
             onConnectEnd={onConnectEnd}
             isValidConnection={isValidConnection}
+            onNodeDoubleClick={(_, n) => {
+              if (n.type === "wmi") onOpenNode?.(n.id);
+            }}
             onNodeDragStart={() => {
               dragKey.current = "~drag" + ++drags.current;
             }}
@@ -1380,6 +1422,8 @@ const shortcutRows: [string, string][] = [
   ["Arrow keys", "Move the selection (Shift for bigger steps)"],
   ["Shift-drag", "Select an area"],
   ["Ctrl S", "Save"],
+  ["Enter", "Open the selected node's details"],
+  ["Shift Enter", "Run the selected node"],
   ["?", "Show these shortcuts"],
 ];
 

@@ -322,6 +322,7 @@ export default function Flows({
     [insertAt, setInsertAt] = useState<{ list: ListKey; index: number } | null>(
       null,
     ),
+    [target, setTarget] = useState(""),
     [dialog, setDialog] = useState<"test" | "run" | "import" | "delete" | null>(
       null,
     ),
@@ -701,7 +702,34 @@ export default function Flows({
         "Save the Flow before running it, or test the editor's version.",
       );
     setValues(defaults(schemaOf(editing), {}));
+    setTarget("");
     setDialog(mode);
+  }
+  // runToNode tests the editor's graph up to a node. Run This Node
+  // (mode node) reuses the shown run's results for the nodes before it;
+  // without a run to reuse, a Flow with inputs asks for them first.
+  function runToNode(node: string, mode: "node" | "to") {
+    if (!editing) return;
+    const reuse = mode === "node" ? canvasRun?.jobId : undefined;
+    if (!reuse && Object.keys(schemaOf(editing)?.properties ?? {}).length) {
+      setValues(defaults(schemaOf(editing), {}));
+      setTarget(node);
+      setDialog("test");
+      return;
+    }
+    void act(async () => {
+      const j = await send<{ id: string }>("/flows/test", "POST", {
+        workspaceId: workspace,
+        flowId: editing.id,
+        name: editing.name,
+        kind: "graph",
+        graph: editing.graph,
+        input: {},
+        destination: node,
+        ...(reuse ? { reuse } : {}),
+      });
+      await showRun(j.id);
+    });
   }
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -717,12 +745,18 @@ export default function Flows({
                 ? { kind: "graph", graph: editing.graph }
                 : { definition: editing.def }),
               input: values,
+              ...(target ? { destination: target } : {}),
             })
           : await send<{ id: string }>(`/flows/${editing.id}/run`, "POST", {
               version: editing.version,
               input: values,
             });
       setDialog(null);
+      if (target) {
+        setTarget("");
+        await showRun(j.id);
+        return;
+      }
       setTab("runs");
       setRunNode("");
       await showRun(j.id);
@@ -804,11 +838,15 @@ export default function Flows({
     () => (run?.kind === "graph" ? runStates(run.nodes) : undefined),
     [run],
   );
-  // The canvas shows the latest test or run of the open version.
-  const canvasRuns =
-    run?.kind === "graph" && editing?.id && run.flowId === editing.id
-      ? runNodes
+  // The canvas shows the latest test or run of the open version; an
+  // unsaved Flow, its own tests.
+  const canvasRun =
+    run?.kind === "graph" &&
+    editing &&
+    (editing.id ? run.flowId === editing.id : !run.flowId)
+      ? run
       : undefined;
+  const canvasRuns = canvasRun ? runNodes : undefined;
   return (
     <>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
@@ -966,7 +1004,16 @@ export default function Flows({
                 actions={actions}
                 flows={flowNames}
                 runs={canvasRuns}
+                run={canvasRun}
+                workspaceId={workspace ?? ""}
+                flowId={editing.id}
                 onSave={() => save()}
+                onRunNode={runToNode}
+                onOpenRun={
+                  canvasRun
+                    ? () => setJob(canvasRun.currentJob || canvasRun.jobId)
+                    : undefined
+                }
               />
             )}
             {tab === "graph" && editing.kind !== "graph" && (
@@ -1600,10 +1647,14 @@ export default function Flows({
       {(dialog === "test" || dialog === "run") && editing && (
         <Modal
           title={
-            (dialog === "test" ? "Test " : "Run ") +
-            (editing.name || "the Flow")
+            target
+              ? "Run to " +
+                (editing.graph.nodes.find((n) => n.id === target)?.name ??
+                  target)
+              : (dialog === "test" ? "Test " : "Run ") +
+                (editing.name || "the Flow")
           }
-          onClose={() => setDialog(null)}
+          onClose={() => (setDialog(null), setTarget(""))}
         >
           <form onSubmit={start}>
             <SchemaForm
