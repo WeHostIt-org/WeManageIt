@@ -55,8 +55,9 @@ type NodeSpec struct {
 // ones the Builder renders as editors: conditions (conditionsParam),
 // keyValues ([{name, value}]), fieldList ([]string), sortFields
 // ([{field, order}]), aggregations ([{operation, field, as}]), fields
-// (Edit Fields' [{name, type, value}]) and formSchema (an Approval-style
-// form). A list parameter's rows are described by Fields.
+// (Edit Fields' [{name, type, value}]); schema is an Action input schema,
+// as Approval and Form nodes' forms. A list parameter's rows are
+// described by Fields.
 type ParamSpec struct {
 	Name        string   `json:"name"`
 	Label       string   `json:"label"`
@@ -260,7 +261,7 @@ var mainHandle = []string{"main"}
 type manualTrigger struct{}
 
 func (manualTrigger) Spec() NodeSpec {
-	return NodeSpec{Type: "trigger.manual", Version: 1, Title: "Start", Group: "trigger", Trigger: true, Mode: "once",
+	return NodeSpec{Type: "trigger.manual", Version: 1, Title: "Start", Group: "trigger", Trigger: true, Mode: "once", Icon: "play", Docs: "flow-nodes/start.md",
 		Description: "Starts the Flow when it is run, scheduled or called, with its inputs as one item.", Parameters: []ParamSpec{}}
 }
 func (manualTrigger) Ports(*Node) ([]string, []string)  { return nil, mainHandle }
@@ -273,7 +274,7 @@ func (manualTrigger) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 type errorTrigger struct{}
 
 func (errorTrigger) Spec() NodeSpec {
-	return NodeSpec{Type: "trigger.error", Version: 1, Title: "On Failure", Group: "trigger", Trigger: true, Mode: "once",
+	return NodeSpec{Type: "trigger.error", Version: 1, Title: "On Failure", Group: "trigger", Trigger: true, Mode: "once", Icon: "alert", Docs: "flow-nodes/on-failure.md",
 		Description: "Runs the nodes after it when a node fails the run, with the error (message and node) as one item.", Parameters: []ParamSpec{}}
 }
 func (errorTrigger) Ports(*Node) ([]string, []string)  { return nil, mainHandle }
@@ -287,7 +288,7 @@ func (errorTrigger) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 type noopNode struct{}
 
 func (noopNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.noop", Version: 1, Title: "No Operation", Group: "flow", Mode: "once",
+	return NodeSpec{Type: "core.noop", Version: 1, Title: "No Operation", Group: "flow", Mode: "once", Icon: "arrow-right", Docs: "flow-nodes/no-operation.md",
 		Description: "Passes its items on unchanged.", Parameters: []ParamSpec{}}
 }
 func (noopNode) Ports(*Node) ([]string, []string)  { return mainHandle, mainHandle }
@@ -303,7 +304,7 @@ type mergeNode struct{}
 var mergeModes = []string{"append", "combineByPosition", "combineByKey", "allCombinations", "chooseInput", "firstArrived"}
 
 func (mergeNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.merge", Version: 1, Title: "Merge", Group: "flow", Mode: "once",
+	return NodeSpec{Type: "core.merge", Version: 1, Title: "Merge", Group: "flow", Mode: "once", Icon: "merge", Docs: "flow-nodes/merge.md",
 		Description: "Joins items from several inputs: appends them, combines them by position or key, makes every combination, picks one input, or takes the first to arrive.",
 		Parameters: []ParamSpec{
 			{Name: "mode", Label: "Mode", Type: "options", Options: mergeModes, Default: "append", Required: true},
@@ -758,7 +759,7 @@ func (switchNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 type approvalNode struct{}
 
 func (approvalNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.approval", Version: 1, Title: "Approval", Group: "flow", Mode: "once",
+	return NodeSpec{Type: "core.approval", Version: 1, Title: "Approval", Group: "flow", Mode: "once", Icon: "check", Docs: "flow-nodes/approval.md",
 		Description: "Waits for someone to approve, up to 30 days; the response is on each item as approval.",
 		Parameters: []ParamSpec{
 			{Name: "title", Label: "Title", Type: "string"},

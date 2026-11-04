@@ -1,6 +1,9 @@
 package flows
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -285,8 +288,10 @@ func TestCryptoNode(t *testing.T) {
 		t.Errorf("md5 base64: %s", got)
 	}
 	got := mustRun(t, "core.crypto", map[string]any{"action": "hmac", "value": "hello", "key": "secret-key"}, in)
-	if !strings.Contains(got, "e3b6b4a6a8b3b9f6e2f1b8c9d0d6c1ba") && len(got) < 64 {
-		t.Errorf("hmac: %s", got)
+	mac := hmac.New(sha256.New, []byte("secret-key"))
+	mac.Write([]byte("hello"))
+	if want := hex.EncodeToString(mac.Sum(nil)); !strings.Contains(got, `"data":"`+want+`"`) {
+		t.Errorf("hmac: %s, want %s", got, want)
 	}
 	for _, kind := range []string{"uuid", "uuidv7", "hex", "base64", "numeric"} {
 		if got := mustRun(t, "core.crypto", map[string]any{"action": "generate", "generate": kind, "length": 8.0}, in); !strings.Contains(got, `"data":"`) {
