@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS flow_node_runs_node ON flow_node_runs(job_id, node_id
 // NodeRun records one node of a graph run, for the run view. Nodes of a
 // sub-Flow have paths such as sub>node; a perItem sub-Flow's, sub[2]>node.
 type NodeRun struct {
-	Path         string     `json:"path"`
+	Path string `json:"path"`
 	// RunIndex is the pass, for nodes inside a loop: 0, 1, 2…
 	RunIndex     int        `json:"runIndex,omitempty"`
 	NodeID       string     `json:"nodeId"`

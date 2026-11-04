@@ -129,7 +129,9 @@ func (r *graphRun) addSecret(values ...string) {
 	if len(keep) == 0 {
 		return
 	}
-	r.m.Jobs.Mask(context.Background(), r.parent, keep...)
+	if r.m.Jobs != nil {
+		r.m.Jobs.Mask(context.Background(), r.parent, keep...)
+	}
 	r.store.mu.Lock()
 	r.store.secrets = append(r.store.secrets, keep...)
 	r.store.mu.Unlock()

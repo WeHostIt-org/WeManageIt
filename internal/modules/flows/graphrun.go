@@ -1139,7 +1139,6 @@ func (r *graphRun) approve(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	return nil, errors.New(a.Failure())
 }
 
-
 // --- The coordinator ------------------------------------------------------
 
 // executeGraph runs a graph plan: the coordinating execution of a graph

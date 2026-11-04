@@ -82,7 +82,6 @@ func (dateTimeNode) Check(n *Node, problem func(string, ...any)) {
 	}
 }
 
-
 // dateScript computes one operation; d(x) reads a date, failing clearly.
 const dateScript = `(function (p) {
 	function d(x, what) {
