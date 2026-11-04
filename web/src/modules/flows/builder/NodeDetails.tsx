@@ -1,8 +1,11 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
 } from "react";
@@ -47,6 +50,13 @@ import {
 } from "./items";
 
 type Named = { id: string; name: string };
+
+// FieldPeers maps a field's element ID to the people co-editing the Flow
+// who are typing in it.
+export const FieldPeers = createContext<
+  Record<string, { name: string; color: string }[]>
+>({});
+
 export type DetailsTab = "input" | "settings" | "output";
 type View = "schema" | "table" | "json";
 
@@ -1337,6 +1347,7 @@ function Param({
   const accepts =
     asExpr || textTypes.has(spec.type) || fixedTypes.has(spec.type);
   const label = spec.label + (spec.required ? "" : " (optional)");
+  const typing = useContext(FieldPeers)[id];
 
   function drop(e: DragEvent) {
     const expr = e.dataTransfer.getData(FIELD_TYPE);
@@ -1411,6 +1422,15 @@ function Param({
         {fx}
       </div>
       {control}
+      {typing?.length ? (
+        <small
+          className="nd-typing"
+          style={{ "--peer": typing[0].color } as CSSProperties}
+        >
+          {typing.map((p) => p.name).join(", ")}{" "}
+          {typing.length === 1 ? "is" : "are"} editing
+        </small>
+      ) : null}
       {asExpr && at && <Preview at={at} template={asText(value)} />}
       {hint && <small>{hint}</small>}
     </div>

@@ -19,12 +19,15 @@ export function FlowVersions({
   version,
   dirty,
   onRestored,
+  onCompare,
   onError,
 }: {
   flowId: string;
   version: number;
   dirty: boolean;
   onRestored: (f: { version: number }) => void;
+  // onCompare opens the diff of a version with the current one.
+  onCompare?: (version: number) => void;
   onError: (e: string) => void;
 }) {
   const [list, setList] = useState<Version[] | null>(null);
@@ -67,7 +70,16 @@ export function FlowVersions({
                 <td>{new Date(v.savedAt).toLocaleString()}</td>
                 <td>{v.savedBy}</td>
                 <td>{v.note}</td>
-                <td>
+                <td className="bn-version-actions">
+                  {v.version !== version && onCompare && (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => onCompare(v.version)}
+                    >
+                      Compare
+                    </button>
+                  )}
                   {v.version !== version && (
                     <button
                       type="button"

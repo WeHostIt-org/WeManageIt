@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   Save,
+  GitCompare,
   StickyNote,
   Trash2,
   Upload,
@@ -38,7 +39,9 @@ import ResultView from "../actions/ResultView";
 import FlowGraph, { canonical, type ListKey } from "./FlowGraph";
 import StepEditor, { type Named } from "./StepEditor";
 import type { Contribution } from "../marketplace/types";
-import GraphEditor from "./builder/GraphEditor";
+import GraphEditor, { type Collab } from "./builder/GraphEditor";
+import { canon, FlowRoom, type FlowState } from "./builder/coedit";
+import { FlowCompare, type Side } from "./builder/FlowCompare";
 import Builder, { noSelection, runStates } from "./builder/Builder";
 import {
   blankGraph,
@@ -280,8 +283,16 @@ function listOf(def: OpenFlow, key: ListKey): Step[] | null {
   return v.branches?.[key.child]?.modules ?? null;
 }
 
+// snapshot is what counts as an unsaved change. It is canonical, so the
+// same Flow read from the server or the co-editing room compares equal.
 const snapshot = (e: Editing) =>
-  JSON.stringify([e.name, e.description, e.kind === "graph" ? e.graph : e.def]);
+  canon([e.name, e.description, e.kind === "graph" ? e.graph : e.def]);
+
+const flowState = (e: Editing): FlowState => ({
+  name: e.name,
+  description: e.description,
+  graph: e.graph,
+});
 
 // newEditing is an unsaved Flow of a kind.
 const newEditing = (kind: Kind): Editing => ({
@@ -345,7 +356,19 @@ export default function Flows({
     [actions, setActions] = useState<Named[]>([]),
     [pluginSteps, setPluginSteps] = useState<Contribution[]>([]),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // collab is the open Builder Flow's co-editing room.
+    [collab, setCollab] = useState<Collab | null>(null),
+    // roomSaved is a version saved from elsewhere that the shared draft
+    // differs from.
+    [roomSaved, setRoomSaved] = useState<{
+      version: number;
+      by: string;
+      state: FlowState;
+    } | null>(null),
+    [compare, setCompare] = useState<{ from: number; to: Side } | null>(null);
+  const roomRef = useRef<FlowRoom | null>(null);
+  const editingRef = useRef<Editing | null>(null);
   const query = workspace ? "?workspace=" + workspace : "";
   async function load() {
     try {
@@ -417,6 +440,7 @@ export default function Flows({
       ]),
   );
   function show(f: Flow) {
+    setCompare(null);
     const kind: Kind = f.kind === "graph" ? "graph" : "openflow";
     const e: Editing = {
       id: f.id,
@@ -435,9 +459,10 @@ export default function Flows({
     setTheirs(0);
   }
   // Someone else saving the open Flow reloads it, unless it has unsaved
-  // changes here: then a banner offers their version.
+  // changes here: then a banner offers their version. In a co-editing
+  // room, the room announces saves instead (onRoomSaved).
   useEffect(() => {
-    if (!editing?.id) return;
+    if (!editing?.id || roomRef.current?.live) return;
     const s = list.find((f) => f.id === editing.id);
     if (!s || s.version <= editing.version) return setTheirs(0);
     if (!dirty) void open(editing.id, true);
@@ -481,6 +506,84 @@ export default function Flows({
     }
   }
   const dirty = !!editing && snapshot(editing) !== baseline;
+  editingRef.current = editing;
+
+  // A saved Builder Flow is co-edited with everyone else who has it open.
+  const roomId = editing?.kind === "graph" ? editing.id : undefined;
+  useEffect(() => {
+    if (!roomId || !editingRef.current) return;
+    const id = roomId;
+    const room = new FlowRoom(id, flowState(editingRef.current), {
+      onState: (s) =>
+        setEditing((e) =>
+          e && e.id === id
+            ? { ...e, name: s.name, description: s.description, graph: s.graph }
+            : e,
+        ),
+      onStatus: (status) => setCollab((c) => (c ? { ...c, status } : c)),
+      onPeers: (peers) => setCollab((c) => (c ? { ...c, peers } : c)),
+      onSaved: (version, by) => void onRoomSaved(room, version, by),
+      onDeleted: (by) => {
+        setNotice("");
+        setError(
+          `${by} moved this Flow to the trash. Restore it from the workspace's trash to keep editing.`,
+        );
+        void load();
+      },
+      onNotice: setNotice,
+    });
+    roomRef.current = room;
+    setCollab({ room, peers: [], status: room.status });
+    setRoomSaved(null);
+    return () => {
+      room.close();
+      roomRef.current = null;
+      setCollab(null);
+    };
+  }, [roomId]);
+  // Edits outside the canvas (name, description, inputs, settings) join
+  // the shared document here; the canvas writes its own edits directly.
+  useEffect(() => {
+    const room = roomRef.current;
+    if (!room?.live || !editing || editing.id !== roomId) return;
+    const merged = room.sync(flowState(editing));
+    if (merged && canon(merged) !== canon(flowState(editing)))
+      setEditing({ ...editing, ...merged });
+  }, [editing]);
+  // onRoomSaved handles a version saved while the Flow is open in a room:
+  // by this browser, by someone else in the room, or from outside it (a
+  // restore, the API).
+  async function onRoomSaved(room: FlowRoom, version: number, by: string) {
+    const cur = editingRef.current;
+    if (!cur?.id || version <= cur.version) return;
+    let f: Flow;
+    try {
+      f = await api<Flow>("/flows/" + cur.id);
+    } catch {
+      return;
+    }
+    const savedState: FlowState = {
+      name: f.name,
+      description: f.description,
+      graph: normalizeGraph(f.graph ?? blankGraph()),
+    };
+    const previous = room.saved;
+    room.markSaved(savedState);
+    setEditing((e) => (e && e.id === f.id ? { ...e, version: f.version } : e));
+    setBaseline(snapshot({ ...cur, ...savedState, kind: "graph" }));
+    setTheirs(0);
+    const draft = room.synced;
+    if (canon(draft) === canon(savedState)) {
+      setRoomSaved(null);
+      if (by !== room.me()?.name)
+        setNotice(`${by} saved version ${f.version}.`);
+    } else if (canon(draft) === canon(previous)) {
+      // Nothing unsaved here: the room takes the new version.
+      room.load(savedState);
+      setRoomSaved(null);
+      setNotice(`${by} saved version ${f.version}.`);
+    } else setRoomSaved({ version: f.version, by, state: savedState });
+  }
   const def = editing?.def;
   const update = (change: (d: OpenFlow) => void) =>
     setEditing((e) => {
@@ -690,7 +793,21 @@ export default function Flows({
         editing.id ? "PUT" : "POST",
         body,
       );
-      show(f);
+      const room = roomRef.current;
+      if (room?.live && editing.kind === "graph" && f.id === editing.id) {
+        // Others may have edited while this saved: keep the shared draft
+        // and compare it with what was saved.
+        const savedState: FlowState = {
+          name: f.name,
+          description: f.description,
+          graph: normalizeGraph(f.graph ?? blankGraph()),
+        };
+        room.markSaved(savedState);
+        setEditing((e) => (e ? { ...e, version: f.version } : e));
+        setBaseline(snapshot({ ...editing, ...savedState }));
+        setRoomSaved(null);
+        setCompare(null);
+      } else show(f);
       setNotice(editing.id ? `Saved version ${f.version}.` : "Flow saved.");
       await load();
     });
@@ -935,6 +1052,29 @@ export default function Flows({
               {" · "}
               {editing.kind === "graph" ? "Builder Flow" : "Outline Flow"}
             </p>
+            {roomSaved && editing.id && (
+              <div className="notice" role="status">
+                {roomSaved.by} saved version {roomSaved.version}. The shared
+                draft has changes that version doesn't have.{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    roomRef.current?.load(roomSaved.state);
+                    setRoomSaved(null);
+                  }}
+                >
+                  Load Saved Version
+                </button>{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => setRoomSaved(null)}
+                >
+                  Keep Draft
+                </button>
+              </div>
+            )}
             {theirs > 0 && editing.id && (
               <div className="notice" role="status">
                 Someone else saved version {theirs} of this Flow while you were
@@ -995,7 +1135,29 @@ export default function Flows({
                 </button>
               ))}
             </div>
-            {tab === "graph" && editing.kind === "graph" && (
+            {compare &&
+              tab === "graph" &&
+              editing.id &&
+              editing.kind === "graph" && (
+                <FlowCompare
+                  flowId={editing.id}
+                  version={editing.version}
+                  draft={editing.graph}
+                  dirty={dirty}
+                  from={compare.from}
+                  to={compare.to}
+                  specList={nodeSpecs}
+                  onClose={() => setCompare(null)}
+                  onSave={() => save()}
+                  onRestored={(f) => {
+                    show(f as Flow);
+                    setNotice(`Restored as version ${f.version}.`);
+                    void load();
+                  }}
+                  onError={setError}
+                />
+              )}
+            {!compare && tab === "graph" && editing.kind === "graph" && (
               <GraphEditor
                 key={editing.id ?? "new"}
                 graph={editing.graph}
@@ -1014,6 +1176,7 @@ export default function Flows({
                     ? () => setJob(canvasRun.currentJob || canvasRun.jobId)
                     : undefined
                 }
+                collab={collab ?? undefined}
               />
             )}
             {tab === "graph" && editing.kind !== "graph" && (
@@ -1269,6 +1432,14 @@ export default function Flows({
                   setNotice(`Restored as version ${f.version}.`);
                   void load();
                 }}
+                onCompare={
+                  editing.kind === "graph"
+                    ? (v) => {
+                        setTab("graph");
+                        setCompare({ from: v, to: editing.version });
+                      }
+                    : undefined
+                }
                 onError={setError}
               />
             )}
@@ -1618,6 +1789,17 @@ export default function Flows({
               <button type="button" onClick={() => openRunDialog("test")}>
                 <FlaskConical size={16} /> Test
               </button>
+              {editing.id && editing.kind === "graph" && dirty && !compare && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("graph");
+                    setCompare({ from: editing.version, to: "draft" });
+                  }}
+                >
+                  <GitCompare size={16} /> Review Changes
+                </button>
+              )}
               <button className="primary">
                 <Save size={16} /> {editing.id ? "Save" : "Create"}
               </button>

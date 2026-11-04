@@ -402,7 +402,8 @@ export class FlowRoom {
   // synced is the state the editor and the document agree on.
   synced: FlowState;
   private ready = false;
-  private saved: FlowState;
+  // saved is the version the document was last saved as.
+  saved: FlowState;
   private key = "";
   private leave: () => void;
   private others = 0;
@@ -492,6 +493,12 @@ export class FlowRoom {
     return state;
   }
 
+  // editGraph writes an edit of the graph alone, made from base.
+  editGraph(base: Graph, next: Graph, key = ""): Graph {
+    const s = this.synced;
+    return this.edit({ ...s, graph: base }, { ...s, graph: next }, key).graph;
+  }
+
   // sync writes what changed in the editor since the last edit or update.
   sync(next: FlowState): FlowState | null {
     if (same(next, this.synced)) return null;
@@ -525,6 +532,15 @@ export class FlowRoom {
 
   get alone() {
     return this.others === 0;
+  }
+
+  // me is this browser's name and colour in the room, once joined.
+  me(): { name: string; color: string } | null {
+    const user = this.awareness.getLocalState()?.user as
+      { name?: string; color?: string } | undefined;
+    return user?.name
+      ? { name: peerLabel(user.name), color: peerColor(user.color) }
+      : null;
   }
 
   setPresence(p: {

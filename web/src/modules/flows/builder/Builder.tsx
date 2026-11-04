@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
@@ -23,6 +24,7 @@ import {
   ReactFlowProvider,
   useReactFlow,
   useStore,
+  ViewportPortal,
   type Edge,
   type EdgeChange,
   type EdgeProps,
@@ -76,6 +78,8 @@ import {
   type NodeRun,
   type NodeSpec,
 } from "./graph";
+import type { PeerView } from "./coedit";
+import type { GraphDiff, Status } from "./diff";
 import { NodeIcon } from "./icons";
 import NodePalette, { DRAG_TYPE } from "./NodePalette";
 import { tidy } from "./tidy";
@@ -153,6 +157,9 @@ type NodeData = {
   run?: RunState;
   // pinned is how many pinned items stand in for the node in test runs.
   pinned?: number;
+  // peers are the people co-editing the Flow who selected this node.
+  peers?: { name: string; color: string }[];
+  diff?: Status;
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -168,19 +175,38 @@ const runIcon = (state: string) =>
   ) : null;
 
 function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
-  const { node, spec, inputs, outputs, linked, run, pinned } = data;
+  const { node, spec, inputs, outputs, linked, run, pinned, peers, diff } =
+    data;
   const failed = run?.state === "failed";
+  const names = peers?.map((p) => p.name).join(", ");
   return (
     <div
       className={
         "bn-node" +
         (selected ? " selected" : "") +
         (node.settings.disabled ? " disabled" : "") +
-        (failed ? " failed" : "")
+        (failed ? " failed" : "") +
+        (peers?.length ? " peer" : "") +
+        (diff ? " diff-" + diff : "")
       }
-      style={{ height: nodeHeight(inputs.length, outputs.length) }}
+      style={
+        {
+          height: nodeHeight(inputs.length, outputs.length),
+          ...(peers?.length ? { "--peer": peers[0].color } : {}),
+        } as CSSProperties
+      }
       title={node.settings.notes || spec?.description}
     >
+      {names && <span className="bn-peer-tag">{names}</span>}
+      {diff && diff !== "moved" && (
+        <span className={"bn-diff-tag " + diff}>
+          {diff === "added"
+            ? "Added"
+            : diff === "removed"
+              ? "Removed"
+              : "Changed"}
+        </span>
+      )}
       {inputs.map((p, i) => (
         <Fragment key={p}>
           <Handle
@@ -474,6 +500,14 @@ export type BuilderProps = {
   // runs it (Shift Enter).
   onOpenNode?: (id: string) => void;
   onRunNode?: (id: string) => void;
+  // peers are the others co-editing the Flow; onPointer reports this
+  // browser's pointer on the canvas, in canvas coordinates.
+  peers?: PeerView[];
+  onPointer?: (at: [number, number] | null) => void;
+  // diff marks nodes and connections when reviewing versions.
+  diff?: GraphDiff["status"];
+  // focus centres the canvas on a node (at changes with each request).
+  focus?: { id: string; at: number };
 };
 
 export default function Builder(props: BuilderProps) {
@@ -501,6 +535,10 @@ function Canvas({
   onSave,
   onOpenNode,
   onRunNode,
+  peers,
+  onPointer,
+  diff,
+  focus,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
@@ -576,6 +614,30 @@ function Canvas({
     }),
     [selection],
   );
+
+  // Who has each node selected, for the rings and name tags.
+  const peerSel = useMemo(() => {
+    const out = new Map<string, { name: string; color: string }[]>();
+    for (const p of peers ?? [])
+      for (const id of p.selected)
+        (out.get(id) ?? out.set(id, []).get(id)!).push({
+          name: p.name,
+          color: p.color,
+        });
+    return out;
+  }, [peers]);
+  const peerKey = (id: string) =>
+    (peerSel.get(id) ?? []).map((p) => p.name + p.color).join("|");
+
+  useEffect(() => {
+    if (!focus) return;
+    void flow.fitView({
+      nodes: [{ id: focus.id }],
+      duration: 250,
+      maxZoom: 1,
+      padding: 0.6,
+    });
+  }, [focus?.at]);
 
   const rfNodes = useMemo(() => {
     const out: Node[] = [];
@@ -689,6 +751,8 @@ function Canvas({
             m?.width,
             m?.height,
             linked,
+            peerKey(n.id),
+            diff?.nodes[n.id],
           ],
           () => {
             const p = ports(n, spec);
@@ -704,6 +768,8 @@ function Canvas({
                 linked,
                 run,
                 pinned,
+                peers: peerSel.get(n.id),
+                diff: diff?.nodes[n.id],
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -715,7 +781,7 @@ function Canvas({
     }
     return out;
     // size reads measured, which the tick refreshes.
-  }, [graph, specs, runs, sel, hidden, readOnly, size, tick]);
+  }, [graph, specs, runs, sel, hidden, readOnly, size, tick, peerSel, diff]);
 
   const rfEdges = useMemo(() => {
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -755,11 +821,17 @@ function Canvas({
           label: hs ? "" : fp.outputs.length > 1 ? handleLabel(from, sh) : "",
           active: count !== undefined && count > 0,
         },
-        className: sh === "error" ? "error" : undefined,
+        className:
+          [
+            sh === "error" ? "error" : "",
+            diff?.edges[e.id] ? "diff-" + diff.edges[e.id] : "",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined,
       });
     }
     return out;
-  }, [graph, specs, runs, sel, hidden]);
+  }, [graph, specs, runs, sel, hidden, diff]);
 
   // --- edits ----------------------------------------------------------------
   const change = useCallback(
@@ -1244,6 +1316,18 @@ function Canvas({
           aria-label="Flow canvas. Press ? for keyboard shortcuts."
           aria-roledescription="Flow canvas"
           onKeyDown={onKeyDown}
+          onMouseMove={
+            onPointer
+              ? (e) => {
+                  const p = flow.screenToFlowPosition({
+                    x: e.clientX,
+                    y: e.clientY,
+                  });
+                  onPointer([Math.round(p.x), Math.round(p.y)]);
+                }
+              : undefined
+          }
+          onMouseLeave={onPointer ? () => onPointer(null) : undefined}
           onDragOver={(e) => {
             if (readOnly || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
             e.preventDefault();
@@ -1308,6 +1392,30 @@ function Canvas({
             aria-label="Flow canvas"
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} />
+            {!!peers?.length && (
+              <ViewportPortal>
+                {peers
+                  .filter((p) => p.cursor)
+                  .map((p) => (
+                    <div
+                      key={p.client}
+                      className="bn-cursor"
+                      aria-hidden="true"
+                      style={
+                        {
+                          transform: `translate(${p.cursor![0]}px, ${p.cursor![1]}px) scale(${1 / zoom})`,
+                          "--peer": p.color,
+                        } as CSSProperties
+                      }
+                    >
+                      <svg width="16" height="18" viewBox="0 0 16 18">
+                        <path d="M1 1 L1 15 L5 11 L8 17 L10 16 L7 10 L13 10 Z" />
+                      </svg>
+                      <span>{p.name}</span>
+                    </div>
+                  ))}
+              </ViewportPortal>
+            )}
             <MiniMap
               className="bn-minimap"
               pannable
