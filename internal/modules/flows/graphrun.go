@@ -54,6 +54,10 @@ type graphStore struct {
 	// openflow runs OpenFlow sub-Flows; its step records are the run's
 	// steps.
 	openflow *run
+	// exprTime is the run's expression time; vars its $vars, loaded once.
+	exprTime ExprBudget
+	varsOnce sync.Once
+	vars     map[string]any
 }
 
 // graphRun runs one graph: the Flow's, or a sub-Flow's inside it.
@@ -450,10 +454,45 @@ func (r *graphRun) exprScope(n *Node, item Item, index int, all []Item) *ExprSco
 			}
 			return rec.outputs[0], true
 		},
-		Flow:      map[string]any{"id": r.p.FlowID, "name": r.p.Name, "version": r.p.Version, "workspaceId": r.p.WorkspaceID},
-		Execution: map[string]any{"id": r.id, "test": r.p.Test},
-		Legacy:    func(name string) any { return r.legacyVar(n, index, name) },
+		Paired: func(name string) (Item, bool) {
+			target := r.byName[name]
+			if target == nil {
+				return Item{}, false
+			}
+			for _, h := range r.lineage(n.ID, index) {
+				if h.node != target.ID {
+					continue
+				}
+				if rec := r.rec(h.node); rec != nil && h.handle < len(rec.outputs) && h.out < len(rec.outputs[h.handle]) {
+					return rec.outputs[h.handle][h.out], true
+				}
+				return Item{}, false
+			}
+			return Item{}, false
+		},
+		Flow: map[string]any{"id": r.p.FlowID, "name": r.p.Name, "version": r.p.Version, "workspaceId": r.p.WorkspaceID,
+			"timezone": r.zone()},
+		Execution: map[string]any{"id": r.id, "test": r.p.Test, "mode": map[bool]string{true: "test", false: "production"}[r.p.Test]},
+		Vars: func() map[string]any {
+			r.store.varsOnce.Do(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				r.store.vars = r.m.sharedVars(ctx, r.p.WorkspaceID, r.actor.ID)
+			})
+			return r.store.vars
+		},
+		Zone:   r.zone(),
+		Budget: &r.store.exprTime,
+		Legacy: func(name string) any { return r.legacyVar(n, index, name) },
 	}
+}
+
+// zone is the run's time zone: the Flow's, or UTC.
+func (r *graphRun) zone() string {
+	if p := r.p.Graph; p != nil && p.Settings.Timezone != "" {
+		return p.Settings.Timezone
+	}
+	return "UTC"
 }
 
 // legacyVar is an OpenFlow variable for a converted node's expressions.
