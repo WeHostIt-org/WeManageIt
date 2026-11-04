@@ -45,6 +45,9 @@ type plan struct {
 	// Trigger names the trigger node a graph run starts at; empty is the
 	// first Start.
 	Trigger string `json:"trigger,omitempty"`
+	// Chain are the Flows whose runs led to a WeManageIt Event that started
+	// this one, for the loop guard.
+	Chain []string `json:"chain,omitempty"`
 	// RestartOf is the graph run a restarted run continues from node From;
 	// Again are approval nodes that ask again.
 	RestartOf string `json:"restartOf,omitempty"`
