@@ -882,6 +882,9 @@ main {
   gap: 20px;
 }
 .environment-card {
+  /* Grid items default to their content's width; let cards shrink to the
+     track so a long footer or value never widens the column. */
+  min-width: 0;
   background: var(--surface-ffffff);
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -930,10 +933,22 @@ main {
 }
 .card-bottom {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   border-top: 1px solid var(--line);
   padding-top: 14px;
+}
+/* Actions keep one-line labels and wrap as a group, right-aligned, when
+   the card is too narrow for them beside the link. */
+.card-bottom .button-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.card-bottom button {
+  white-space: nowrap;
 }
 .connection-error {
   font-size: 0.875rem;
