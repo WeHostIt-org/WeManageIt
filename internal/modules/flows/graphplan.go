@@ -57,6 +57,9 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 		}
 		switch n.Type {
 		case "core.code":
+			if codeMode(n) == "javascript" {
+				continue
+			}
 			v := codeModule(n)
 			runtime, err := runtimeOf(v)
 			if err != nil {

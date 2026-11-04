@@ -922,7 +922,7 @@ func (r *graphRun) childStep(ctx context.Context, c *NodeCall) ([][]Item, error)
 	if !ok {
 		return nil, errors.New("the node was not resolved")
 	}
-	p, err := c.Params()
+	p, err := c.ParamsExcept(0, "code")
 	if err != nil {
 		return nil, err
 	}

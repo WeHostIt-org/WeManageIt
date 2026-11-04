@@ -836,22 +836,42 @@ func checkInputs(n *Node, problem func(string, ...any)) {
 	}
 }
 
-// codeNode runs an inline script in any Action runtime, sandboxed.
+// codeNode runs a script: JavaScript inside Core (jscode.go), or any
+// Action runtime's language in the sandbox.
 type codeNode struct{}
 
+const defaultScript = `// $input.all() are the input items; return the items to output.
+return $input.all().map(item => ({json: {...item.json, checked: true}}));`
+
 func (codeNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.code", Version: 1, Title: "Code", Group: "data", Mode: "once", PerItem: true, ChildJob: true,
-		Description: "Runs a script in any Action runtime, in the sandbox; what it returns becomes items.",
+	runtime := show("mode", "runtime")
+	js := show("mode", "javascript")
+	return NodeSpec{Type: "core.code", Version: 1, Title: "Code", Group: "data", Mode: "once", PerItem: true, ChildJob: true, Icon: "code", Docs: "flow-nodes/code.md",
+		Description: "Runs JavaScript inside Core, or a script in any Action runtime in the sandbox; what it returns becomes items.",
 		Parameters: []ParamSpec{
-			{Name: "language", Label: "Language", Type: "options", Options: Languages(), Required: true},
-			{Name: "runtime", Label: "Runtime", Type: "string", Description: "An Action runtime the language does not name."},
-			{Name: "code", Label: "Code", Type: "code", Required: true},
-			{Name: "settings", Label: "Runtime settings", Type: "object"},
-			{Name: "inputs", Label: "Inputs", Type: "inputs"},
+			{Name: "mode", Label: "Run in", Type: "options", Options: codeModes, Default: "javascript",
+				Description: "JavaScript runs inside Core in moments; an Action runtime runs any language as an execution of its own."},
+			{Name: "run", Label: "Run the script", Type: "options", Options: []string{"all", "each"}, Default: "all", ShowWhen: js,
+				Description: "Once for all items, or once for each item ($json is the item)."},
+			{Name: "language", Label: "Language", Type: "options", Options: Languages(), ShowWhen: runtime},
+			{Name: "runtime", Label: "Runtime", Type: "string", ShowWhen: runtime, Description: "An Action runtime the language does not name."},
+			{Name: "code", Label: "Code", Type: "code", Required: true, Default: defaultScript},
+			{Name: "timeout", Label: "Timeout (seconds)", Type: "number", Default: defaultCodeTimeout, ShowWhen: js, Description: "Up to 60."},
+			{Name: "settings", Label: "Runtime settings", Type: "object", ShowWhen: runtime},
+			{Name: "inputs", Label: "Inputs", Type: "inputs", ShowWhen: runtime},
 		}}
 }
 func (codeNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
-func (codeNode) Check(n *Node, problem func(string, ...any)) {
+func (t codeNode) Check(n *Node, problem func(string, ...any)) {
+	switch codeMode(n) {
+	case "javascript":
+		t.checkJS(n, problem)
+		return
+	case "runtime":
+	default:
+		problem("run the script as javascript or in a runtime")
+		return
+	}
 	if _, err := runtimeOf(codeModule(n)); err != nil {
 		problem("%v", err)
 	}
@@ -865,7 +885,12 @@ func (codeNode) Check(n *Node, problem func(string, ...any)) {
 	}
 	checkInputs(n, problem)
 }
-func (codeNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) { return c.r.childStep(ctx, c) }
+func (codeNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
+	if codeMode(c.Node) == "javascript" {
+		return c.runJS(ctx)
+	}
+	return c.r.childStep(ctx, c)
+}
 
 // codeModule is a code node as the OpenFlow step it matches.
 func codeModule(n *Node) ModuleValue {
