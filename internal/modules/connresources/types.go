@@ -30,10 +30,13 @@ type Type struct {
 	Schema      *actions.Schema `json:"schema"`
 	Builtin     bool            `json:"builtin"`
 	// Testable types can check a resource's connection.
-	Testable  bool       `json:"testable"`
-	Version   int        `json:"version"`
-	UpdatedAt *time.Time `json:"updatedAt"`
-	UpdatedBy string     `json:"updatedBy"`
+	Testable bool `json:"testable"`
+	// Credential types are Credentials v2 types: Flow nodes pick them and
+	// Core adds them to requests at egress (credentials.go).
+	Credential bool       `json:"credential"`
+	Version    int        `json:"version"`
+	UpdatedAt  *time.Time `json:"updatedAt"`
+	UpdatedBy  string     `json:"updatedBy"`
 }
 
 // TypeInput creates or updates a custom resource type.

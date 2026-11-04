@@ -36,6 +36,7 @@ import (
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/costs"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
@@ -112,12 +113,15 @@ type App struct {
 	Schedules  *schedules.Module
 	Monitoring *monitoring.Module
 	Actions    *actions.Module
-	Terminals  *terminals.Module
-	Automation *automation.Module
-	Updates    *updates.Module
-	Builds     *builds.Module
-	Backups    *backups.Module
-	Alerts     *alerts.Module
+	// Credentials adds workspace Credentials to Flow node requests at
+	// egress; the graph engine calls it (docs/CREDENTIALS.md).
+	Credentials credentials.Service
+	Terminals   *terminals.Module
+	Automation  *automation.Module
+	Updates     *updates.Module
+	Builds      *builds.Module
+	Backups     *backups.Module
+	Alerts      *alerts.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
@@ -1269,6 +1273,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	connModule.Trash = workspaces.Trash
 	connModule.Register(private)
+	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
 	storageModule, err := storage.New(migrationCtx, db, connModule)
@@ -1814,7 +1819,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop
