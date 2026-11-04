@@ -17741,6 +17741,18 @@
     "Status": 200
   },
   {
+    "Name": "sendFlowAlert",
+    "Method": "POST",
+    "Path": "/api/alerts/send",
+    "Title": "Send a Flow alert",
+    "Note": "For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.",
+    "Access": "admin",
+    "Input": "AlertSend",
+    "Output": "AlertSent",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listIncidents2",
     "Method": "GET",
     "Path": "/api/incidents",

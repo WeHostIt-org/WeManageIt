@@ -47,6 +47,9 @@ type Module struct {
 	// Credentials resolves graph nodes' credentials (Credentials v2); nil
 	// makes nodes that need one fail.
 	Credentials Credentials
+	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
+	WMI *WMI
+	events eventIndex
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -107,7 +110,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+wmiSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

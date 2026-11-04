@@ -12415,6 +12415,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/alerts/{id}/resolve", {"id": id}), None, None)
 
+    def send_flow_alert(self, body: Any) -> Any:
+        """Send a Flow alert.
+
+        For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.
+
+        ``POST /api/alerts/send`` · requires administrator.
+        Body schema: ``AlertSend`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/alerts/send", None, body)
+
     def list_incidents_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List incidents.
 
