@@ -25,8 +25,9 @@ import (
 // charts, row details, events, Flow steps and files (see api4.go);
 // version 5 adds richer fields and results, paged tables and capabilities
 // (see api5.go); version 6 adds workspaces, scopes, approvals, Core-held
-// credentials and contributions to Core's own features (see api6.go).
-const API = 6
+// credentials and contributions to Core's own features (see api6.go);
+// version 7 adds Builder nodes, credential types and icons (see api7.go).
+const API = 7
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -70,6 +71,12 @@ type Manifest struct {
 	// authenticates (API 4).
 	Events  []Event  `json:"events,omitempty"`
 	Sources []Source `json:"sources,omitempty"`
+	// Icon, Credentials and Nodes add the plugin to the Flow Builder: its
+	// icon (an .svg in the bundle or lucide:<name>), credential types and
+	// nodes (API 7).
+	Icon        string           `json:"icon,omitempty"`
+	Credentials []CredentialType `json:"credentials,omitempty"`
+	Nodes       []Node           `json:"nodes,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -337,8 +344,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		if !namePattern.MatchString(h.Export) {
 			bad("handler %q: export must name a function", name)
 		}
-		if h.Mode != "read" && h.Mode != "write" && h.Mode != "job" {
-			bad("handler %q: mode must be read, write or job", name)
+		if h.Mode != "read" && h.Mode != "write" && h.Mode != "job" && h.Mode != "node" {
+			bad("handler %q: mode must be read, write, job or node", name)
 		}
 	}
 	handler := func(where, name, mode string) {
@@ -543,6 +550,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.extensionProblems(conn, handler, fields, bad)
 	m.api4Problems(handler, fields, bad)
 	m.api6Problems(conn, handler, fields, bad)
+	m.api7Problems(files, handler, fields, bad)
 	sort.Strings(out)
 	return out
 }

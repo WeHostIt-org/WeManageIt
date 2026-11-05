@@ -1,0 +1,106 @@
+{
+  "id": "dev.example.tickets",
+  "name": "Tickets",
+  "version": "1.0.0",
+  "publisher": "Example",
+  "summary": "Tickets in Example, as Builder nodes.",
+  "category": "support",
+  "license": "MIT",
+  "api": 7,
+  "icon": "icons/tickets.svg",
+  "connection": {
+    "fields": [
+      { "id": "url", "label": "Address", "type": "url" },
+      { "id": "token", "label": "Token", "type": "secret" }
+    ],
+    "auth": [{ "host": "{url}", "type": "bearer", "token": "{token}" }]
+  },
+  "egress": ["{url}", "api.example.com"],
+  "handlers": {
+    "projects": { "file": "handlers/main.ts", "export": "projects", "mode": "read" },
+    "close": { "file": "handlers/main.ts", "export": "close", "mode": "node" },
+    "poll": { "file": "handlers/main.ts", "export": "poll", "mode": "read" }
+  },
+  "events": [{ "id": "ticketOpened", "label": "Ticket opened", "fields": [{ "key": "id", "label": "ID", "type": "string" }] }],
+  "credentials": [
+    {
+      "id": "apiKey",
+      "title": "Example API Key",
+      "description": "An API key from Example's settings.",
+      "fields": [{ "id": "key", "label": "API key", "type": "secret", "required": true }],
+      "hosts": ["api.example.com"],
+      "auth": [{ "type": "header", "name": "X-API-Key", "value": "{key}" }],
+      "test": { "method": "GET", "url": "https://api.example.com/v1/me" }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ticket",
+      "title": "Example",
+      "description": "Tickets in Example.",
+      "credentials": [{ "name": "auth", "types": ["apiKey", "connection"], "required": true }],
+      "request": { "baseUrl": "https://api.example.com/v1", "headers": { "Accept": "application/json" } },
+      "operations": [
+        {
+          "id": "list",
+          "resource": "Ticket",
+          "title": "List Tickets",
+          "action": "read",
+          "parameters": [
+            {
+              "name": "project", "label": "Project", "type": "options", "required": true, "search": true,
+              "optionsFrom": { "request": { "url": "/projects" }, "items": "body.projects", "value": "{{ $item.id }}", "label": "{{ $item.name }}" }
+            },
+            { "name": "status", "label": "Status", "type": "options", "options": ["open", "closed"], "send": { "in": "query" } },
+            { "name": "returnAll", "label": "Return all", "type": "boolean", "default": false }
+          ],
+          "request": { "url": "/projects/{{ $parameter.project }}/tickets" },
+          "response": {
+            "items": "body.tickets",
+            "pagination": { "type": "cursor", "cursor": "body.next", "send": { "in": "query", "name": "after" }, "while": "{{ $parameter.returnAll }}", "max": 50 }
+          }
+        },
+        {
+          "id": "create",
+          "resource": "Ticket",
+          "title": "Create Ticket",
+          "action": "write",
+          "parameters": [
+            { "name": "title", "label": "Title", "type": "string", "required": true, "send": { "in": "body" } },
+            { "name": "priority", "label": "Priority", "type": "options", "options": [{ "value": "low", "label": "Low" }, { "value": "high", "label": "High" }], "advanced": true, "send": { "in": "body" } }
+          ],
+          "request": { "method": "POST", "url": "/tickets" }
+        },
+        {
+          "id": "close",
+          "resource": "Ticket",
+          "title": "Close Ticket",
+          "action": "write",
+          "parameters": [{ "name": "id", "label": "Ticket ID", "type": "string", "required": true }],
+          "handler": "close"
+        }
+      ]
+    },
+    {
+      "id": "new-ticket",
+      "title": "Example Trigger",
+      "description": "Starts when a ticket is opened.",
+      "credentials": [{ "name": "auth", "types": ["apiKey"], "required": true }],
+      "parameters": [{ "name": "project", "label": "Project", "type": "string", "required": true }],
+      "trigger": {
+        "poll": {
+          "every": "2m",
+          "request": { "url": "https://api.example.com/v1/projects/{{ $parameter.project }}/tickets", "query": { "sort": "-created" } },
+          "response": { "items": "body.tickets" },
+          "dedupe": "id"
+        }
+      }
+    },
+    {
+      "id": "opened",
+      "title": "On Ticket Opened",
+      "credentials": [{ "name": "auth", "types": ["connection"], "required": true }],
+      "trigger": { "event": "ticketOpened" }
+    }
+  ]
+}
