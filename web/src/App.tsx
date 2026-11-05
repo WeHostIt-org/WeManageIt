@@ -50,6 +50,7 @@ import {
   Flame,
   Plug,
   Archive,
+  Sparkles,
   Table2,
   GitFork,
   Store,
@@ -232,6 +233,7 @@ import Connections from "./modules/connections/Connections";
 import SecretBackends from "./modules/connections/SecretBackends";
 import StoragePage from "./modules/connections/Storage";
 import DataTables from "./modules/connections/DataTables";
+import AIUsage from "./modules/flows/AIUsage";
 import Pipelines from "./modules/connections/Pipelines";
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
@@ -1385,6 +1387,7 @@ export default function App() {
           ["Connections", Plug],
           ["Storage", Archive],
           ["Data tables", Table2],
+          ["AI usage", Sparkles],
           ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
@@ -1746,6 +1749,9 @@ export default function App() {
               )}
               {page === "Data tables" && workspace && (
                 <DataTables workspace={workspace} />
+              )}
+              {page === "AI usage" && workspace && (
+                <AIUsage workspace={workspace} />
               )}
               {page === "Connections" && workspace && (
                 <Connections workspace={workspace} />

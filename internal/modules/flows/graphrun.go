@@ -69,6 +69,8 @@ type graphStore struct {
 	// response is a Respond to Webhook node's response, in runs held in
 	// memory (triggers.go).
 	response *routes.Response
+	// mcp are the run's MCP sessions, by MCP Client node path (aimcp.go).
+	mcp map[string]*mcpSession
 }
 
 // graphRun runs one graph: the Flow's, or a sub-Flow's inside it.
@@ -90,21 +92,38 @@ type graphRun struct {
 	ins    map[string][]Edge
 	outs   map[string][]Edge
 	logMu  *sync.Mutex
+	// tools are each AI Agent's tool nodes, which run only when it calls
+	// them (aitools.go).
+	tools map[string][]string
+	// toolBase, toolCall and extra are set on the copy of the run that
+	// runs one tool call: its nodes' records are below the agent's path,
+	// and their expressions see $tool.
+	toolBase string
+	toolCall string
+	extra    map[string]any
 }
 
 func newGraphRun(m *Module, p plan, g *Graph, prefix string, input map[string]any, store *graphStore) *graphRun {
 	r := &graphRun{m: m, p: p, g: g, prefix: prefix, input: input, store: store,
-		byID: map[string]*Node{}, byName: map[string]*Node{}, ins: map[string][]Edge{}, outs: map[string][]Edge{}}
+		byID: map[string]*Node{}, byName: map[string]*Node{}, ins: map[string][]Edge{}, outs: map[string][]Edge{}, tools: map[string][]string{}}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		r.byID[n.ID], r.byName[n.Name] = n, n
 	}
 	for _, e := range g.Edges {
+		if isToolEdge(r.byID, e) {
+			r.tools[e.Source] = append(r.tools[e.Source], e.Target)
+			continue
+		}
 		r.ins[e.Target] = append(r.ins[e.Target], e)
 		r.outs[e.Source] = append(r.outs[e.Source], e)
 	}
 	return r
 }
+
+// pathOf is where a node's record is kept: below the agent whose tool
+// call runs it, if one does.
+func (r *graphRun) pathOf(n *Node) string { return r.prefix + r.toolBase + n.ID }
 
 // child is a run of a sub-Flow graph inside this run.
 func (r *graphRun) child(g *Graph, prefix string, input map[string]any) *graphRun {
@@ -160,7 +179,7 @@ func startTrigger(g *Graph, named string) *Node {
 	// A Flow started only by requests is run from its first such trigger,
 	// as in test runs with pinned data.
 	for i := range g.Nodes {
-		if t := g.Nodes[i].Type; t == "trigger.webhook" || t == "trigger.form" {
+		if t := g.Nodes[i].Type; t == "trigger.webhook" || t == "trigger.form" || t == chatType {
 			return &g.Nodes[i]
 		}
 	}
@@ -611,7 +630,7 @@ func (r *graphRun) legacyVar(n *Node, index int, name string) any {
 
 // record starts a node's record.
 func (r *graphRun) record(n *Node, inputs [][]Item) *nodeRec {
-	path := r.prefix + n.ID
+	path := r.pathOf(n)
 	counts := make([]int, len(inputs))
 	for i, items := range inputs {
 		counts[i] = len(items)
@@ -651,7 +670,7 @@ func (r *graphRun) finishNode(path, state string, outputs [][]Item, size int, er
 func (r *graphRun) runNode(ctx context.Context, n *Node, inputs [][]Item, arrived int) error {
 	t := nodeTypes[n.Type]
 	spec := t.Spec()
-	path := r.prefix + n.ID
+	path := r.pathOf(n)
 	s := n.Settings
 	_, outs := ports(n)
 	empty := func() [][]Item {

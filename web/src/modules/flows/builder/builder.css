@@ -325,6 +325,29 @@
 .bn-handle-label.in {
   right: calc(100% + 9px);
 }
+/* An AI Agent's Tools handle (bottom) and the handle tools hang from (top);
+   tool connections are dashed, since they carry no items. */
+.bn-node .react-flow__handle.bn-tools-handle,
+.bn-node .react-flow__handle.bn-tool-handle {
+  border-radius: 2px;
+  transform: translate(-50%, 50%) rotate(45deg);
+  border-color: var(--cyan);
+}
+.bn-node .react-flow__handle.bn-tool-handle {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.bn-handle-label.tools {
+  left: 50%;
+  top: calc(100% + 14px);
+  transform: translateX(-50%);
+}
+.bn-node.as-tool {
+  border-style: dashed;
+}
+.bn-canvas .react-flow__edge.tool .react-flow__edge-path {
+  stroke: var(--cyan);
+  stroke-dasharray: 4 4;
+}
 .bn-run {
   position: absolute;
   top: -10px;
@@ -745,6 +768,65 @@ input.bn-group-name {
 }
 .nd-settings > button.danger {
   align-self: flex-start;
+}
+/* AI nodes' sections: a tool's settings, an agent's tools and
+   conversations, a chat's address and token. */
+.nd-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+.nd-ai h4 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.nd-ai .field {
+  margin: 0;
+}
+.nd-ai > button {
+  align-self: flex-start;
+}
+.nd-label-text {
+  display: block;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  margin-bottom: 4px;
+}
+.nd-tool-inputs,
+.nd-tool-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nd-tool-inputs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem minmax(0, 1.4fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.nd-tool-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.nd-chat-url {
+  display: block;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+@media (max-width: 760px) {
+  .nd-tool-inputs li {
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
+  }
 }
 .nd-from {
   display: flex;

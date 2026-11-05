@@ -37,7 +37,7 @@ func isBackEdge(byID map[string]*Node, e Edge) bool {
 // without going through a back edge.
 func loopBodies(g *Graph, byID map[string]*Node) map[string]map[string]bool {
 	next := map[string][]string{}
-	for _, e := range g.Edges {
+	for _, e := range g.flowEdges() {
 		if !isBackEdge(byID, e) {
 			next[e.Source] = append(next[e.Source], e.Target)
 		}
@@ -58,7 +58,7 @@ func loopBodies(g *Graph, byID map[string]*Node) map[string]map[string]bool {
 				visit(to)
 			}
 		}
-		for _, e := range g.Edges {
+		for _, e := range g.flowEdges() {
 			if e.Source == n.ID && (e.SourceHandle == "" || e.SourceHandle == "loop") {
 				visit(e.Target)
 			}
@@ -76,7 +76,7 @@ func checkLoops(g *Graph, byID map[string]*Node, problem func(string, ...any)) {
 		name := byID[id].Name
 		after := map[string]bool{}
 		next := map[string][]string{}
-		for _, e := range g.Edges {
+		for _, e := range g.flowEdges() {
 			if !isBackEdge(byID, e) {
 				next[e.Source] = append(next[e.Source], e.Target)
 			}
@@ -91,7 +91,7 @@ func checkLoops(g *Graph, byID map[string]*Node, problem func(string, ...any)) {
 				visit(to)
 			}
 		}
-		for _, e := range g.Edges {
+		for _, e := range g.flowEdges() {
 			if e.Source == id && e.SourceHandle == "done" {
 				visit(e.Target)
 			}

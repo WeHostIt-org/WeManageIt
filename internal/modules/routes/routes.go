@@ -76,6 +76,14 @@ CREATE TABLE http_route_listens(route_id uuid PRIMARY KEY REFERENCES http_routes
  item jsonb,received_at timestamptz);
 INSERT INTO module_migrations VALUES('routes',3);`
 
+// schemaChat (version 4) lets Chat nodes own routes, served below /chat,
+// and keeps a public chat's token as its SHA-256 digest.
+const schemaChat = `
+ALTER TABLE http_routes DROP CONSTRAINT IF EXISTS http_routes_surface_check;
+ALTER TABLE http_routes ADD CONSTRAINT http_routes_surface_check CHECK(surface IN ('r','form','chat'));
+ALTER TABLE http_routes ADD COLUMN chat_token text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('routes',4);`
+
 // Route is an HTTP route: a method and path under /r that runs an Action
 // or Flow, or serves static files.
 type Route struct {
@@ -190,7 +198,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.routes.schema'))`); err != nil {
 		return nil, err
 	}
-	for i, step := range []string{schema, schemaHardening, schemaFlowNodes} {
+	for i, step := range []string{schema, schemaHardening, schemaFlowNodes, schemaChat} {
 		var exists bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='routes' AND version=$1)`, i+1).Scan(&exists); err != nil {
 			return nil, err
@@ -226,6 +234,13 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("/r/", m.serve)
 	public.HandleFunc("GET /hooks/forms/{path...}", m.formInfo)
 	public.HandleFunc("POST /form/{path...}", m.formSubmit)
+	private.HandleFunc("GET /api/flows/{id}/nodes/{node}/chat", m.chatSettings)
+	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/chat-token", m.rotateChatToken)
+	public.HandleFunc("GET /hooks/chat/{path...}", m.chatInfo)
+	public.HandleFunc("OPTIONS /hooks/chat/{path...}", m.chatPreflight)
+	public.HandleFunc("POST /chat/{path...}", m.chatMessage)
+	public.HandleFunc("OPTIONS /chat/{path...}", m.chatPreflight)
+	public.HandleFunc("GET /chat/widget.js", chatWidget)
 	public.HandleFunc("POST /hooks/actions/{id}", m.hook("action", false))
 	public.HandleFunc("POST /hooks/actions/{id}/wait", m.hook("action", true))
 	public.HandleFunc("POST /hooks/flows/{id}", m.hook("flow", false))

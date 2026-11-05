@@ -10,6 +10,7 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | On Failure | `trigger.error` | Trigger | Runs the nodes after it when a node fails the run, with the error as one item. | [on-failure.md](on-failure.md) |
 | Webhook | `trigger.webhook` | Trigger | Starts a run for each request to its URL below `/r`. | [webhook.md](webhook.md) |
 | Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
+| Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |
 | No Operation | `core.noop` | Flow | Passes its items on unchanged. | [no-operation.md](no-operation.md) |
 | Merge | `core.merge` | Flow | Joins the items of 2 to 10 inputs. | [merge.md](merge.md) |
 | If | `core.if` | Flow | Sends each item to its true or false output. | [if.md](if.md) |
@@ -32,8 +33,11 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Crypto | `core.crypto` | Data | Hashes a value, signs it with an HMAC key, or generates a random value. | [crypto.md](crypto.md) |
 | Code | `core.code` | Data | Runs JavaScript inside Core, or a script in any Action runtime; what it returns becomes items. | [code.md](code.md) |
 | HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
+| AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply. | [ai-agent.md](ai-agent.md) |
+| LLM Call | `ai.llm` | AI | Asks a model once for each item, for text or JSON of a schema. | [llm-call.md](llm-call.md) |
+| MCP Client | `ai.mcp` | AI | Gives an AI Agent the tools of an MCP server, or of This WeManageIt. | [mcp-client.md](mcp-client.md) |
 
-Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps).
+Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps). Providers, keys and usage limits of the AI nodes are in [AI in Flows](../FLOWS-AI.md).
 
 ## Reading These Pages
 

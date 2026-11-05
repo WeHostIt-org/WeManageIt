@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/credentials"
+	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
@@ -81,7 +82,42 @@ var CredentialTypes = []Type{
 			})},
 }
 
+// aiCredentialTypes are a Credential type for each model provider the AI
+// nodes reach (flows/llm): a key Core adds at egress, and where to send
+// it.
+func aiCredentialTypes() []Type {
+	var out []Type
+	for _, p := range llm.Providers {
+		key := secret("API key", "")
+		required := []string{"apiKey", "allowedHosts"}
+		base := str("Base URL", "Leave empty for "+p.BaseURL+".")
+		switch p.Name {
+		case "ai_ollama":
+			key.Description = "Only when the server asks for one."
+			required = []string{"allowedHosts"}
+		case "ai_openai_compatible":
+			key.Description = "Sent as Authorization: Bearer; leave empty when the endpoint takes none."
+			base.Description = "The endpoint's address before /chat/completions, such as https://gateway.example.com/v1."
+			required = []string{"baseUrl", "allowedHosts"}
+		}
+		hosts := allowedHostsField()
+		if p.Host != "" {
+			hosts.Default = p.Host
+		}
+		desc := "A " + p.Title + " API key for the AI nodes."
+		if p.Name == "ai_openai_compatible" {
+			desc = "An endpoint that serves the OpenAI Chat Completions API, for the AI nodes."
+		}
+		out = append(out, Type{Name: p.Name, Title: p.Title, Description: desc,
+			Schema: object([]string{"apiKey", "baseUrl", "allowedHosts"}, required, map[string]*actions.Schema{
+				"apiKey": key, "baseUrl": base, "allowedHosts": hosts,
+			})})
+	}
+	return out
+}
+
 func init() {
+	CredentialTypes = append(CredentialTypes, aiCredentialTypes()...)
 	for i := range CredentialTypes {
 		CredentialTypes[i].Credential = true
 	}
@@ -224,6 +260,12 @@ func checkCredential(kind string, v map[string]any, given map[string]any, admin 
 	case "api_key":
 		if s, ok := literal("name"); ok && (s == "" || strings.ContainsAny(s, " \t\r\n:")) {
 			return errors.New("name: give a header or parameter name")
+		}
+	case "ai_anthropic", "ai_openai", "ai_xai", "ai_deepseek", "ai_mistral", "ai_gemini", "ai_ollama", "ai_openai_compatible":
+		if s, ok := literal("baseUrl"); ok && s != "" {
+			if err := checkEndpoint("baseUrl", s, admin); err != nil {
+				return err
+			}
 		}
 	case "oauth2":
 		for _, k := range []string{"authUrl", "tokenUrl"} {
@@ -434,7 +476,15 @@ func (m *Module) Describe(ctx context.Context, use credentials.Use) (credentials
 	if err != nil {
 		return credentials.Info{}, errors.New("Could not read the credential")
 	}
-	return credentials.Info{ID: c.ID, Name: c.Name, Type: c.Type, AllowedHosts: c.AllowedHosts, Status: c.Status}, nil
+	info := credentials.Info{ID: c.ID, Name: c.Name, Type: c.Type, AllowedHosts: c.AllowedHosts, Status: c.Status}
+	if _, ai := llm.ProviderOf(s.Type); ai {
+		// A model provider's address is not secret; the node needs it.
+		u, _ := m.user(ctx, use.UserID)
+		if v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, s.Name, nil); err == nil {
+			info.BaseURL = text(v, "baseUrl")
+		}
+	}
+	return info, nil
 }
 
 // noteSaved records, when a Credential is saved, whether an instance

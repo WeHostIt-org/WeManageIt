@@ -1275,6 +1275,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	connModule.Trash = workspaces.Trash
 	// Graph Flow nodes send their Credentials' requests through it.
 	flowModule.Credentials = connModule
+	flowModule.Alert = alertModule.Raise
 	connModule.Register(private)
 	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists

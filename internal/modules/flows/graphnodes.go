@@ -138,7 +138,9 @@ func (c *NodeCall) scope(i int) *ExprScope {
 	if len(c.Inputs) > 0 && i < len(c.Inputs[0]) {
 		item = c.Inputs[0][i]
 	}
-	return c.r.exprScope(c.Node, item, c.Index+i, c.All)
+	s := c.r.exprScope(c.Node, item, c.Index+i, c.All)
+	s.Extra = c.r.extra
+	return s
 }
 
 // Params are the node's parameters with expressions evaluated for its
@@ -966,6 +968,11 @@ func (pluginNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 // such as $response.
 func (c *NodeCall) EvalWith(template string, i int, extra map[string]any) (any, error) {
 	s := c.scope(i)
+	if len(s.Extra) > 0 {
+		merged := maps.Clone(s.Extra)
+		maps.Copy(merged, extra)
+		extra = merged
+	}
 	s.Extra = extra
 	return graphExpressions.Eval(template, s)
 }

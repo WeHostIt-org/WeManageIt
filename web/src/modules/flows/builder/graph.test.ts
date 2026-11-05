@@ -16,6 +16,8 @@ import {
   record,
   redo,
   removeItems,
+  toolName,
+  toolsOf,
   undo,
   uniqueName,
   type Graph,
@@ -49,6 +51,8 @@ const specs: Record<string, NodeSpec> = {
     ],
   }),
   "core.switch": spec("core.switch", "Switch"),
+  "ai.agent": spec("ai.agent", "AI Agent", { group: "ai" }),
+  "ai.mcp": spec("ai.mcp", "MCP Client", { group: "ai" }),
 };
 
 // chain builds Start → If → (true: A, false: B) → Merge.
@@ -309,4 +313,61 @@ test("history undoes, redoes and merges keyed edits", () => {
   let big = emptyHistory();
   for (let i = 0; i < 150; i++) big = record(big, a, "", i * 2000);
   assert.equal(big.past.length, 100);
+});
+
+test("an agent's tools hang from its Tools handle", () => {
+  let g = blankGraph();
+  const add = (t: string) => {
+    const r = addNode(g, specs[t], [0, 0]);
+    g = r.graph;
+    return r.id;
+  };
+  const agent = add("ai.agent"),
+    tool = add("core.noop"),
+    mcp = add("ai.mcp"),
+    after = add("core.noop");
+  let r = connect(g, { source: "start", target: agent }, specs);
+  g = r.graph!;
+  r = connect(g, { source: agent, target: after }, specs);
+  g = r.graph!;
+  r = connect(g, { source: agent, sourceHandle: "tools", target: tool }, specs);
+  assert.ok(r.graph, r.error);
+  g = r.graph!;
+  const e = g.edges[g.edges.length - 1];
+  assert.equal(
+    e.targetHandle,
+    "tool",
+    "tool connections end on the tool handle",
+  );
+  assert.match(
+    connect(g, { source: after, target: mcp }, specs).error ?? "",
+    /only a tool/,
+  );
+  r = connect(g, { source: agent, sourceHandle: "tools", target: mcp }, specs);
+  assert.ok(r.graph, r.error);
+  g = r.graph!;
+  assert.deepEqual([...toolsOf(g).keys()].sort(), [tool, mcp].sort());
+  assert.deepEqual(ports(g.nodes.find((n) => n.id === mcp)!), {
+    inputs: [],
+    outputs: [],
+  });
+  assert.match(
+    connect(g, { source: tool, target: after }, specs).error ?? "",
+    /is a tool of/,
+  );
+  assert.match(
+    connect(g, { source: agent, sourceHandle: "tools", target: after }, specs)
+      .error ?? "",
+    /other connections/,
+  );
+  assert.match(
+    connect(g, { source: agent, sourceHandle: "tools", target: "start" }, specs)
+      .error ?? "",
+    /cannot be a tool/,
+  );
+  // Tool connections are no loop, and survive pruning.
+  assert.equal(pruneEdges(g, specs), g);
+  const t = g.nodes.find((n) => n.id === tool)!;
+  assert.equal(toolName({ ...t, name: "Restart Stack!" }), "restart_stack");
+  assert.equal(toolName({ ...t, settings: { tool: { name: "own" } } }), "own");
 });

@@ -31,6 +31,7 @@ import {
   type ParamSpec,
 } from "./graph";
 import { NodeIcon } from "./icons";
+import { AISections } from "./AINodeDetails";
 import {
   checkPinned,
   columns,
@@ -163,6 +164,8 @@ export default function NodeDetails({
         workspaceId={workspaceId}
         flowId={flowId}
         job={job}
+        specs={specs}
+        readOnly={readOnly}
         onChange={onChange}
         onDelete={onDelete}
       />
@@ -1089,6 +1092,8 @@ function SettingsPane({
   workspaceId,
   flowId,
   job,
+  specs,
+  readOnly,
   onChange,
   onDelete,
 }: {
@@ -1100,6 +1105,8 @@ function SettingsPane({
   workspaceId: string;
   flowId?: string;
   job: string;
+  specs: Record<string, NodeSpec>;
+  readOnly?: boolean;
   onChange: (n: GraphNode, key?: string) => void;
   onDelete: () => void;
 }) {
@@ -1179,18 +1186,29 @@ function SettingsPane({
           onEdit={credentialsPage}
         />
       ))}
-      {(spec?.parameters ?? []).map((p) => (
-        <Param
-          key={node.id + p.name}
-          id={"nd-p-" + node.id + "-" + p.name}
-          spec={p}
-          value={params[p.name]}
-          actions={actions}
-          flows={flows}
-          preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
-          onChange={(v) => setParam(p.name, v)}
-        />
-      ))}
+      {(spec?.parameters ?? [])
+        .filter((p) => shown(p, params, spec!.parameters))
+        .map((p) => (
+          <Param
+            key={node.id + p.name}
+            id={"nd-p-" + node.id + "-" + p.name}
+            spec={p}
+            value={params[p.name]}
+            actions={actions}
+            flows={flows}
+            preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
+            onChange={(v) => setParam(p.name, v)}
+          />
+        ))}
+      <AISections
+        graph={graph}
+        node={node}
+        spec={spec}
+        specs={specs}
+        flowId={flowId}
+        onChange={onChange}
+        readOnly={readOnly}
+      />
       <button
         type="button"
         className="nd-group"
@@ -1293,6 +1311,18 @@ function SettingsPane({
         </>
       )}
     </div>
+  );
+}
+
+// shown says whether a parameter applies: its showWhen parameters each
+// have one of the listed values (or their default does).
+function shown(
+  p: ParamSpec,
+  params: Record<string, unknown>,
+  all: ParamSpec[],
+) {
+  return Object.entries(p.showWhen ?? {}).every(([k, values]) =>
+    values.includes(params[k] ?? all.find((x) => x.name === k)?.default),
   );
 }
 
