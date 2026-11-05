@@ -1,7 +1,40 @@
-import { defineConfig } from "vite";
+import fs from "node:fs";
+import path from "node:path";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+
+// wikiDocs serves virtual:wiki-docs, the Markdown of every docs/*.md but
+// the ones src/modules/wiki/catalog-spec.json excludes, and README.md, by
+// file name. A glob cannot read its exclusions from the spec, and filtering
+// a glob's result would still bundle the excluded files.
+function wikiDocs(): Plugin {
+  const id = "virtual:wiki-docs";
+  const repo = path.resolve(__dirname, "..");
+  const specFile = path.join(__dirname, "src/modules/wiki/catalog-spec.json");
+  return {
+    name: "wiki-docs",
+    resolveId: (source) => (source === id ? "\0" + id : undefined),
+    load(resolved) {
+      if (resolved !== "\0" + id) return;
+      const spec = JSON.parse(fs.readFileSync(specFile, "utf8"));
+      const excluded = new Set<string>(spec.exclude);
+      const docs: Record<string, string> = {};
+      const read = (file: string, full: string) => {
+        this.addWatchFile(full);
+        docs[file] = fs.readFileSync(full, "utf8");
+      };
+      for (const file of fs.readdirSync(path.join(repo, "docs")).sort())
+        if (file.endsWith(".md") && !excluded.has(file))
+          read(file, path.join(repo, "docs", file));
+      read("README.md", path.join(repo, "README.md"));
+      this.addWatchFile(specFile);
+      return `export default ${JSON.stringify(docs)};`;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), wikiDocs()],
   resolve: {
     // y-monaco imports the whole of monaco-editor; the Action editor loads
     // only the editor API and TypeScript, so point it at the same core.

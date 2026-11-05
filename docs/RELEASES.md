@@ -39,15 +39,38 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 - **Every branch:**
   - builds the web app, agent binaries and CLI binaries;
   - runs the Go, client and integration tests;
-  - builds both images for `linux/amd64` and runs the same smoke tests. Nothing is pushed.
-- **Default branch:** runs the release job described above, then container scanning of the released `server:latest` and `agent:latest`.
+  - builds both images for `linux/amd64` and runs the same smoke tests. Nothing is pushed;
+  - builds the website's docs bundle (the `docs-bundle` job), so a change that would break it shows up before it is merged.
+- **Default branch:** runs the release job described above, then publishes the release's docs to the website (see [Docs on the website](#docs-on-the-website)) and runs container scanning of the released `server:latest` and `agent:latest`.
 - SAST, secret detection and dependency scanning run as before. The Auto DevOps template was replaced by these explicit security templates. Its own build and Kubernetes deploy jobs would have built a third image and needed a cluster.
 - Tag pipelines are skipped, because the release job creates the tags.
+
+## Docs on the website
+
+The website (`wehostit_staff/wemanageit-website`, <https://www.wemanageit.dev/docs>) shows the same pages as the in-app Wiki, for the released version. It reads them from its own `wiki/` folder, which each release updates:
+
+1. After the release job, the **publish-docs** job builds the docs bundle for the new version (`npm run docs:bundle` in `web/`): `manifest.json`, with the version, commit and the Wiki's sections and pages in the Wiki's order, and `pages/<slug>.md`, each document's Markdown unchanged.
+2. It commits the bundle to the website's `main` branch as one commit, `Update docs to WeManageIt v<version>`, so `wiki/` matches the bundle exactly: new pages are added, changed ones updated and ones the Wiki no longer has deleted.
+
+When nothing was released, the job does nothing, so a documentation-only change reaches the website with the next release, as it reaches the in-app Wiki.
+
+Which documents are shown, in which sections and order, is `web/src/modules/wiki/catalog-spec.json`. The Wiki, the command palette's index and the website's bundle all read it, so a document left out of the Wiki is never published either.
+
+The job needs a CI/CD variable `WEBSITE_DOCS_TOKEN`: a project access token created on the website repository, with the `api` scope and a role that can push to `main` (Developer, or Maintainer if `main` is protected against Developers). Make the variable masked and protected. Without it the job prints that the docs were not published and succeeds.
+
+To see what a publish would change, build the bundle and run the publish script with `DOCS_PUBLISH_DRY_RUN=1`; it lists each file it would create, update or delete and commits nothing (with `WEBSITE_DOCS_TOKEN` set it compares against the website's current `wiki/`, without it every file is planned as new):
+
+```sh
+cd web
+VERSION=1.22.1 npm run docs:bundle
+DOCS_PUBLISH_DRY_RUN=1 VERSION=1.22.1 npm run docs:publish
+```
 
 ## Runner and token requirements
 
 - The image jobs use Docker-in-Docker (`docker:28-dind`), so the runner must allow privileged containers. arm64 images are built with QEMU emulation, set up by the job (`tonistiigi/binfmt`).
 - The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token.
+- The publish-docs job commits to the website repository with `WEBSITE_DOCS_TOKEN` (see [Docs on the website](#docs-on-the-website)).
 - Set `IMAGE_PLATFORMS` to change the platforms, for example `linux/amd64` alone for faster releases.
 - The release job signs both images and the release's image digests with cosign (`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` in the protected `release` environment). In-app upgrades install only signed digests. See [security/04-release-integrity.md](security/04-release-integrity.md) for the key and the GitLab settings.
 

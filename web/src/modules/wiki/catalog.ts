@@ -1,11 +1,14 @@
 import { titleCase, type Page } from "../../lib/workspaces";
+import wikiDocs from "virtual:wiki-docs";
+import spec from "./catalog-spec.json";
 
 // The Wiki is built from the repository's own documentation: every
 // docs/*.md file (and the README as the introduction) is read at build
 // time, so the Wiki always matches the release it ships in.
 //
 // Audit of docs/ (2026-10-27). These are written for the people who build
-// WeManageIt, not for the people who run it, so the Wiki leaves them out:
+// WeManageIt, not for the people who run it, so the Wiki leaves them out
+// (catalog-spec.json "exclude"):
 // - FEATURE-CHECKLIST.md: the roadmap tracker of WMI item IDs and status.
 // - VERIFICATION.md: the dated log of test evidence behind each feature.
 // - AUTOMATION-DESIGN-PLAN.md: a design contract that is partly proposed;
@@ -14,23 +17,13 @@ import { titleCase, type Page } from "../../lib/workspaces";
 // docs/design (design references and prototypes), docs/examples (sample
 // files, shown as file references) and docs/openapi.json (the API page is
 // its reader) are not Markdown pages and are not read.
-const sources = {
-  ...import.meta.glob<string>(
-    [
-      "../../../../docs/*.md",
-      "!**/FEATURE-CHECKLIST.md",
-      "!**/VERIFICATION.md",
-      "!**/AUTOMATION-DESIGN-PLAN.md",
-      "!**/SECURITY-SCAN.md",
-    ],
-    { query: "?raw", import: "default", eager: true },
-  ),
-  ...import.meta.glob<string>("../../../../README.md", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
-};
+//
+// catalog-spec.json is the one list of what the Wiki shows and in what
+// order; the command palette's index (scripts/search-static.mjs) and the
+// website's docs bundle (scripts/docs-bundle.mjs) read it too.
+// virtual:wiki-docs (vite.config.ts) holds those files' Markdown by file
+// name; a glob would also bundle the excluded ones.
+const sources: Record<string, string> = wikiDocs;
 
 type Entry = {
   file: string;
@@ -43,345 +36,7 @@ type SectionSpec = { title: string; entries: Entry[] };
 // Sections follow the workspace areas, so a page's documentation is where
 // its page is. A new doc that is neither listed nor excluded still appears,
 // under More, so nothing written is ever missing from the Wiki.
-const specs: SectionSpec[] = [
-  {
-    title: "Getting started",
-    entries: [
-      { file: "README.md", label: "Introduction", pages: ["Overview"] },
-      { file: "ARCHITECTURE.md", label: "Architecture" },
-      {
-        file: "CONNECTIONS.md",
-        label: "Connection methods",
-        pages: ["Environments"],
-      },
-      { file: "AGENT-SETUP.md", label: "Agent setup", pages: ["Servers"] },
-      { file: "DEPLOYMENT.md", label: "Deploying Core" },
-      { file: "NATIVE.md", label: "Native installation" },
-      { file: "UPGRADES.md", label: "Upgrades" },
-      { file: "RELEASES.md", label: "Releases and images" },
-      {
-        file: "HIGH-AVAILABILITY.md",
-        label: "High availability",
-        pages: ["Settings"],
-      },
-    ],
-  },
-  {
-    title: "Dashboard",
-    entries: [
-      {
-        file: "DASHBOARDS.md",
-        label: "Dashboards",
-        pages: ["Dashboard", "Manage dashboards"],
-      },
-    ],
-  },
-  {
-    title: "Overview",
-    entries: [
-      {
-        file: "RESOURCES.md",
-        label: "Resource organization",
-        pages: ["Resources"],
-      },
-      { file: "SEARCH.md", label: "Search everything", pages: ["Search"] },
-      { file: "ALERTS.md", label: "Alerts", pages: ["Alerts"] },
-      { file: "NOTIFICATION-RECIPES.md", label: "Notification recipes" },
-      { file: "AUDIT.md", label: "Audit trail", pages: ["Activity"] },
-      { file: "TRACING.md", label: "Tracing and OpenTelemetry" },
-      {
-        file: "LOGS.md",
-        label: "Logs and inspection",
-        pages: ["Service logs"],
-      },
-      { file: "METRICS.md", label: "Prometheus metrics" },
-    ],
-  },
-  {
-    title: "Infrastructure",
-    entries: [
-      {
-        file: "INVENTORY.md",
-        label: "Inventory and service map",
-        pages: ["Inventory", "Service map", "Hardware"],
-      },
-      { file: "CONTAINERS.md", label: "Containers", pages: ["Containers"] },
-      { file: "STACKS.md", label: "Compose stacks", pages: ["Compose stacks"] },
-      { file: "IMAGES.md", label: "Images", pages: ["Images"] },
-      {
-        file: "IMAGE-UPDATES.md",
-        label: "Image updates",
-        pages: ["Image updates"],
-      },
-      { file: "NETWORKS.md", label: "Networks", pages: ["Networks"] },
-      { file: "VOLUMES.md", label: "Volumes", pages: ["Volumes"] },
-      { file: "TERMINALS.md", label: "Terminals", pages: ["Terminals"] },
-      { file: "HOSTS.md", label: "Hosts", pages: ["Hosts"] },
-      {
-        file: "MONITORING.md",
-        label: "Monitoring",
-        pages: ["Monitoring", "Infrastructure overview"],
-      },
-      { file: "FLEETS.md", label: "Fleets and Edge", pages: ["Fleets"] },
-      {
-        file: "TEMPLATES.md",
-        label: "App templates",
-        pages: ["App templates"],
-      },
-      { file: "MOVES.md", label: "Moving workloads" },
-      { file: "KUBERNETES.md", label: "Kubernetes", pages: ["Kubernetes"] },
-      {
-        file: "KUBERNETES-PROTECTION.md",
-        label: "Kubernetes volume protection",
-      },
-      { file: "SWARM.md", label: "Docker Swarm", pages: ["Docker Swarm"] },
-      { file: "PROXMOX.md", label: "Proxmox VE", pages: ["Proxmox"] },
-      {
-        file: "AZURE-CONTAINERS.md",
-        label: "Azure containers",
-        pages: ["Azure containers"],
-      },
-      { file: "PODMAN.md", label: "Podman" },
-    ],
-  },
-  {
-    title: "Automation",
-    entries: [
-      {
-        file: "WORKSPACES.md",
-        label: "Automation workspaces",
-        pages: ["Workspace home", "Folders", "Trash", "Workspace settings"],
-      },
-      {
-        file: "ACTIONS.md",
-        label: "Actions",
-        pages: ["Actions", "Dependencies"],
-      },
-      { file: "SCRIPT-ISOLATION.md", label: "Script isolation" },
-      { file: "FLOWS.md", label: "Flows", pages: ["Flows"] },
-      { file: "PROCEDURES.md", label: "Procedures", pages: ["Procedures"] },
-      { file: "RUNBOOKS.md", label: "Runbooks", pages: ["Runbooks"] },
-      { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },
-      { file: "TRIGGERS.md", label: "Triggers", pages: ["Triggers"] },
-      { file: "APPROVALS.md", label: "Approvals", pages: ["Approvals"] },
-      {
-        file: "CHANGE-CALENDAR.md",
-        label: "Change Calendar",
-        pages: ["Change calendar"],
-      },
-      { file: "HTTP-ROUTES.md", label: "HTTP routes", pages: ["HTTP routes"] },
-      { file: "APPS.md", label: "Apps", pages: ["Apps"] },
-      {
-        file: "AUTOMATION-RESOURCES.md",
-        label: "Connection resources",
-        pages: ["Connections"],
-      },
-      {
-        file: "AUTOMATION-STORAGE.md",
-        label: "Workspace storage",
-        pages: ["Storage"],
-      },
-      {
-        file: "AUTOMATION-DATA-TABLES.md",
-        label: "Data tables",
-        pages: ["Data tables"],
-      },
-      {
-        file: "AUTOMATION-PIPELINES.md",
-        label: "Pipelines",
-        pages: ["Pipelines"],
-      },
-      { file: "JOBS.md", label: "Jobs and executions", pages: ["Executions"] },
-      { file: "WORKERS.md", label: "Workers", pages: ["Workers"] },
-      {
-        file: "DELIVERY.md",
-        label: "Versions and promotion",
-        pages: ["Versions", "Changes & promotion", "Delivery settings"],
-      },
-      { file: "CHECKOUTS.md", label: "Checkouts", pages: ["Checkouts"] },
-      { file: "BUILDS.md", label: "Image builds", pages: ["Image builds"] },
-      { file: "BUILDERS.md", label: "Builders", pages: ["Builders"] },
-      {
-        file: "GITOPS.md",
-        label: "Resource syncs",
-        pages: ["Resource syncs"],
-      },
-      {
-        file: "GITOPS-AUTOMATION.md",
-        label: "GitOps automation",
-        pages: ["GitOps automation"],
-      },
-    ],
-  },
-  {
-    title: "Backup & recovery",
-    entries: [
-      {
-        file: "BACKUP-POLICIES.md",
-        label: "Backup policies",
-        pages: ["Backups"],
-      },
-      { file: "BACKUP-ADMINISTRATION.md", label: "Backup administration" },
-      { file: "BACKUPS.md", label: "Database backup and restore" },
-      { file: "DISASTER-RECOVERY.md", label: "Disaster recovery" },
-      { file: "PBS.md", label: "Proxmox Backup Server (plugin)" },
-    ],
-  },
-  {
-    title: "Security & access",
-    entries: [
-      {
-        file: "AUTHENTICATION.md",
-        label: "Authentication and sign-in",
-        pages: ["Identity & access", "Security"],
-      },
-      { file: "PERMISSIONS.md", label: "Permissions and groups" },
-      { file: "TLS.md", label: "TLS and environment security" },
-      {
-        file: "VULNERABILITIES.md",
-        label: "Vulnerabilities",
-        pages: ["Vulnerabilities", "Software"],
-      },
-      {
-        file: "COMPLIANCE.md",
-        label: "Compliance and drift",
-        pages: ["Compliance"],
-      },
-    ],
-  },
-  {
-    title: "Integrations",
-    entries: [
-      { file: "REGISTRIES.md", label: "Registries", pages: ["Registries"] },
-      { file: "GIT.md", label: "Git integration", pages: ["Git repositories"] },
-      { file: "WEBHOOKS.md", label: "Git webhooks", pages: ["Git webhooks"] },
-      {
-        file: "SHARED-CONFIGURATION.md",
-        label: "Shared configuration",
-        pages: ["Shared configuration"],
-      },
-      { file: "PANGOLIN.md", label: "Pangolin" },
-      {
-        file: "PLUGINS.md",
-        label: "Plugins and the Marketplace",
-        pages: ["Marketplace", "Plugin"],
-      },
-      { file: "ADDONS.md", label: "Core add-ons" },
-      {
-        file: "IMPORT.md",
-        label: "Import from Komodo, Portainer or Uptime Kuma",
-        pages: ["Import", "Uptime import"],
-      },
-    ],
-  },
-  {
-    title: "Websites",
-    entries: [
-      {
-        file: "WEBSITES.md",
-        label: "Websites",
-        pages: [
-          "Sites",
-          "Content",
-          "Assets",
-          "Code",
-          "Preview",
-          "Changes",
-          "Releases",
-          "Onboarding report",
-        ],
-      },
-    ],
-  },
-  {
-    title: "Web views",
-    entries: [
-      {
-        file: "WEB-VIEWS.md",
-        label: "Web views",
-        pages: ["Boards", "Web apps", "Embed policy"],
-      },
-    ],
-  },
-  {
-    title: "Status",
-    entries: [
-      {
-        file: "STATUS.md",
-        label: "Uptime monitoring",
-        pages: [
-          "Status overview",
-          "Monitors",
-          "Maintenance",
-          "Docker sockets",
-          "Vantage points",
-          "Status settings",
-        ],
-      },
-      {
-        file: "STATUS-PAGES.md",
-        label: "Status pages",
-        pages: ["Status pages", "Status page incidents"],
-      },
-    ],
-  },
-  {
-    title: "Incidents",
-    entries: [
-      {
-        file: "INCIDENTS.md",
-        label: "Incidents and on-call",
-        pages: [
-          "Incidents overview",
-          "Incidents",
-          "On-call",
-          "Escalation policies",
-          "My on-call",
-          "Incident reports",
-          "Incident rules",
-          "Inbound integrations",
-          "Incident settings",
-        ],
-      },
-    ],
-  },
-  {
-    title: "Observe",
-    entries: [
-      {
-        file: "OBSERVABILITY.md",
-        label: "Observe",
-        pages: [
-          "Explore",
-          "Metrics browser",
-          "Logs browser",
-          "Traces",
-          "Profiles",
-          "Alert rules",
-          "Silences",
-          "SLOs",
-          "Data sources",
-          "Ingestion",
-          "Telemetry storage",
-          "Correlations",
-          "Snapshots",
-        ],
-      },
-    ],
-  },
-  {
-    title: "API & tools",
-    entries: [
-      { file: "API-INTEGRATION.md", label: "API integration", pages: ["API"] },
-      { file: "API.md", label: "Management API" },
-      { file: "CLI.md", label: "Command-line client" },
-      { file: "CONFIGURATION.md", label: "Configuration as code" },
-      { file: "OPERATOR.md", label: "Kubernetes operator" },
-      { file: "CLIENTS.md", label: "Client libraries" },
-      { file: "MCP.md", label: "MCP for AI tools" },
-    ],
-  },
-];
+const specs = spec.sections as SectionSpec[];
 
 export type Doc = {
   slug: string;
@@ -396,8 +51,6 @@ export type Doc = {
   pages: Page[];
 };
 export type Section = { title: string; docs: Doc[] };
-
-const fileOf = (key: string) => key.split("/").pop()!;
 
 // plain strips inline Markdown, for summaries, search and heading anchors.
 export function plain(text: string) {
@@ -441,8 +94,8 @@ const slugOf = (file: string) =>
 
 function build(): { sections: Section[]; docs: Doc[] } {
   const byFile = new Map<string, string>();
-  for (const [key, markdown] of Object.entries(sources))
-    byFile.set(fileOf(key), markdown);
+  for (const [file, markdown] of Object.entries(sources))
+    byFile.set(file, markdown);
   const make = (e: Entry, section: string): Doc => {
     const markdown = byFile.get(e.file)!;
     const title =

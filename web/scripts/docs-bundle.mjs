@@ -1,0 +1,176 @@
+// Writes dist/docs-bundle/, the in-app Wiki's pages for the public website
+// (wehostit_staff/wemanageit-website, which serves them under /docs from its
+// wiki/ folder; see docs/RELEASES.md). The bundle is
+//
+//   manifest.json      version, commit, generatedAt and the Wiki's sections
+//                      and docs, in the Wiki's order
+//   pages/<slug>.md    each doc's Markdown, byte for byte
+//
+// and nothing else: the website builds its own search index from pages/.
+//
+// The choice and order of documents is src/modules/wiki/catalog-spec.json;
+// build, plain, summaryOf and slugOf repeat catalog.ts's, so every field is
+// what the Wiki shows (tests/docs-bundle.mjs compares the two).
+//
+// VERSION (default dev) and CI_COMMIT_SHA (default git rev-parse HEAD) set
+// the manifest's version and commit; DOCS_BUNDLE_OUT changes where it goes.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repo = path.join(web, "..");
+
+const { titleCase } = await import(
+  pathToFileURL(path.join(web, "src", "lib", "workspaces.ts")).href
+);
+const spec = JSON.parse(
+  fs.readFileSync(
+    path.join(web, "src", "modules", "wiki", "catalog-spec.json"),
+    "utf8",
+  ),
+);
+
+// sources reads what virtual:wiki-docs (vite.config.ts) serves the Wiki.
+export function sources(root = repo) {
+  const excluded = new Set(spec.exclude);
+  const byFile = new Map();
+  for (const file of fs.readdirSync(path.join(root, "docs")).sort())
+    if (file.endsWith(".md") && !excluded.has(file))
+      byFile.set(file, fs.readFileSync(path.join(root, "docs", file), "utf8"));
+  byFile.set(
+    "README.md",
+    fs.readFileSync(path.join(root, "README.md"), "utf8"),
+  );
+  return byFile;
+}
+
+export function plain(text) {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])[*_]([^*_]+)[*_](?=[^\w*]|$)/g, "$1$2")
+    .replace(/<(https?:[^>]+)>/g, "$1")
+    .replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
+function summaryOf(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  let i = lines.findIndex((l) => l.startsWith("# ")) + 1;
+  const para = [];
+  for (let fence = false; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (/^(```|~~~)/.test(l)) fence = !fence;
+    else if (fence) continue;
+    else if (!l || /^(#|\||>|[-*+] |\d+\. )/.test(l)) {
+      if (para.length) break;
+    } else para.push(l);
+  }
+  const text = plain(para.join(" "));
+  const first = (text.match(/^.{40,}?[.!?:](?=\s|$)/)?.[0] ?? text).replace(
+    /:$/,
+    ".",
+  );
+  return first.length > 220 ? first.slice(0, 217).trimEnd() + "…" : first;
+}
+
+const slugOf = (file) =>
+  file === "README.md"
+    ? "introduction"
+    : file.replace(/\.md$/i, "").toLowerCase();
+
+// build is catalog.ts's, over byFile (file name → Markdown).
+export function build(byFile) {
+  const make = (e) => {
+    const markdown = byFile.get(e.file);
+    const title =
+      plain(markdown.match(/^# (.+)$/m)?.[1] ?? e.label).trim() || e.label;
+    return {
+      slug: slugOf(e.file),
+      file: e.file,
+      path: e.file === "README.md" ? "README.md" : "docs/" + e.file,
+      label: titleCase(e.label),
+      title,
+      summary: summaryOf(markdown),
+      markdown,
+    };
+  };
+  const listed = new Set();
+  const sections = spec.sections.map((s) => ({
+    title: titleCase(s.title),
+    docs: s.entries
+      .filter((e) => byFile.has(e.file))
+      .map((e) => {
+        listed.add(e.file);
+        return make(e);
+      }),
+  }));
+  const more = [...byFile.keys()]
+    .filter((f) => !listed.has(f))
+    .sort()
+    .map((file) => {
+      const heading = byFile.get(file).match(/^# (.+)$/m)?.[1];
+      return make({ file, label: plain(heading ?? file) });
+    });
+  if (more.length) sections.push({ title: "More", docs: more });
+  return sections.filter((s) => s.docs.length);
+}
+
+function commit() {
+  if (process.env.CI_COMMIT_SHA) return process.env.CI_COMMIT_SHA;
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo })
+    .toString()
+    .trim();
+}
+
+// write replaces out with the bundle of the docs under root.
+export function write(out, { root = repo, version, sha } = {}) {
+  const sections = build(sources(root));
+  const manifest = {
+    version: (version ?? process.env.VERSION ?? "dev").replace(/^v/, ""),
+    commit: sha ?? commit(),
+    generatedAt: new Date().toISOString(),
+    sections: sections.map((s) => ({
+      title: s.title,
+      docs: s.docs.map(({ slug, file, path, label, title, summary }) => ({
+        slug,
+        file,
+        path,
+        label,
+        title,
+        summary,
+      })),
+    })),
+  };
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(path.join(out, "pages"), { recursive: true });
+  for (const s of sections)
+    for (const d of s.docs)
+      fs.copyFileSync(
+        path.join(root, d.path),
+        path.join(out, "pages", d.slug + ".md"),
+      );
+  fs.writeFileSync(
+    path.join(out, "manifest.json"),
+    JSON.stringify(manifest, null, 2) + "\n",
+  );
+  return manifest;
+}
+
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  const out =
+    process.env.DOCS_BUNDLE_OUT || path.join(web, "dist", "docs-bundle");
+  const m = write(out);
+  const pages = m.sections.reduce((n, s) => n + s.docs.length, 0);
+  console.log(
+    `Wrote ${path.relative(process.cwd(), out) || out}: WeManageIt ${m.version} (${m.commit.slice(0, 12)}), ${m.sections.length} sections, ${pages} pages.`,
+  );
+}
