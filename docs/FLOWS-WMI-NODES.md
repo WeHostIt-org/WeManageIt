@@ -4,7 +4,7 @@ Graph Flows can use WeManageIt itself: run Actions and Procedures, change Stacks
 
 ## How the nodes act
 
-Each node calls WeManageIt's own API inside Core, as the person the run acts as. That is whoever started the run, or for an event-triggered run, whoever last saved the Flow. The call is checked exactly as the same request made in the app would be:
+Each node calls WeManageIt's own API inside Core, as the person the run acts as. That is whoever started the run, or for a run the Flow's own triggers started (Webhook, Form or WeManageIt Event), whoever last saved the Flow. The run's owner needs run access to the Flow ([Flows: Who a Run Acts As](FLOWS.md#who-a-run-acts-as)). The call is checked exactly as the same request made in the app would be:
 
 - **Permissions and resource rules:** the node can do only what that person can do. A delegation that let the run start does not carry over, so a node never runs with a raised role.
 - **Stack locks** apply.

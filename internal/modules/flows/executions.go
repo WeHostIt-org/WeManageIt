@@ -217,7 +217,8 @@ func retryWait(minutes, attempt int) time.Duration {
 
 // afterFailure follows a graph run that failed for good: it queues the
 // next automatic retry, or once there are none left, the Error Flow. It
-// does each at most once per run, as the administrator who started it.
+// does each at most once per run, as the run's owner, who needs run access
+// to the Flow (and to the Error Flow).
 func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, cause error, out io.Writer) {
 	if p.Test || p.Graph == nil {
 		return
@@ -233,20 +234,16 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 		return
 	}
 	defer tx.Rollback(ctx)
-	var actorID, root string
+	var actorID, actor, root string
 	var number int64
 	var attempt int
 	var followed bool
 	var started time.Time
-	if tx.QueryRow(ctx, `SELECT j.actor_id::text,COALESCE(fr.retry_of,fr.job_id)::text,fr.attempt,fr.retry_job IS NOT NULL OR fr.error_flow_job IS NOT NULL,j.sequence,j.created_at
- FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id WHERE fr.job_id::text=$1 FOR UPDATE OF fr`, run).Scan(&actorID, &root, &attempt, &followed, &number, &started) != nil || followed {
+	if tx.QueryRow(ctx, `SELECT j.actor_id::text,j.actor,COALESCE(fr.retry_of,fr.job_id)::text,fr.attempt,fr.retry_job IS NOT NULL OR fr.error_flow_job IS NOT NULL,j.sequence,j.created_at
+ FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id WHERE fr.job_id::text=$1 FOR UPDATE OF fr`, run).Scan(&actorID, &actor, &root, &attempt, &followed, &number, &started) != nil || followed {
 		return
 	}
-	var u platform.User
-	if tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id::text=$1 AND role='admin' AND status='active'`, actorID).Scan(&u.ID, &u.Username, &u.Role) != nil {
-		fmt.Fprintln(out, "Not retrying and not starting the Error Flow: the administrator who started this run can no longer run Flows.")
-		return
-	}
+	owner := platform.User{ID: actorID, Username: actor}
 	// A rejected or expired Approval is an answer, not a failure to retry.
 	approval := false
 	if n := p.Graph.node(failed); n != nil && n.Type == "core.approval" {
@@ -260,8 +257,17 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 			next.RestartOf, next.From = run, failed
 		}
 		at := time.Now().Add(retryWait(rt.Minutes, attempt+1))
+		octx, u, err := m.runOwner(ctx, tx, actorID, p.FlowID, "")
+		if err == nil {
+			err = subFlowsAllowed(ctx, tx, ownRole(octx, u), p)
+		}
+		if err != nil {
+			fmt.Fprintln(out, "Not retrying: "+err.Error()+".")
+			m.blocked(ctx, owner, p.FlowID, run, "retry: "+err.Error())
+			return
+		}
 		label := fmt.Sprintf("Flow: %s (retry %d of %d)", p.Name, attempt+1, rt.Attempts)
-		j, err := m.Jobs.EnqueueTx(ctx, tx, u, "flow.run", "flow-retry:"+run, label, next)
+		j, err := m.Jobs.EnqueueTx(octx, tx, u, "flow.run", "flow-retry:"+run, label, next)
 		if err == nil {
 			_, err = tx.Exec(ctx, `UPDATE jobs SET run_after=$2 WHERE id::text=$1`, j.ID, at)
 		}
@@ -280,6 +286,7 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 			where = failed
 		}
 		fmt.Fprintf(out, "Retry %d of %d queued for %s, from %s.\n", attempt+1, rt.Attempts, at.UTC().Format(time.RFC3339), where)
+		m.started(ctx, m.DB, owner, p.FlowID, j.ID, "retry")
 		return
 	}
 	if s.ErrorFlow == "" || p.Source == "errorFlow" {
@@ -311,8 +318,17 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 		fmt.Fprintf(out, "Could not start the Error Flow %s: %v\n", f.Name, err)
 		return
 	}
+	octx, u, err := m.runOwner(ctx, tx, actorID, f.ID, "")
+	if err == nil {
+		err = subFlowsAllowed(ctx, tx, ownRole(octx, u), ep)
+	}
+	if err != nil {
+		fmt.Fprintf(out, "Not starting the Error Flow %s: %v.\n", f.Name, err)
+		m.blocked(ctx, owner, f.ID, run, "Error Flow: "+err.Error())
+		return
+	}
 	ep.Source, ep.ErrorOf = "errorFlow", run
-	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "flow.run", "flow-error:"+run, "Flow: "+f.Name+" (Error Flow of "+p.Name+")", ep)
+	j, err := m.Jobs.EnqueueTx(octx, tx, u, "flow.run", "flow-error:"+run, "Flow: "+f.Name+" (Error Flow of "+p.Name+")", ep)
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE flow_runs SET error_flow_job=$2 WHERE job_id::text=$1`, run, j.ID)
 	}
@@ -324,6 +340,7 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 		return
 	}
 	fmt.Fprintf(out, "Started the Error Flow %s.\n", f.Name)
+	m.started(ctx, m.DB, owner, f.ID, j.ID, "errorFlow")
 }
 
 // checkErrorFlow checks a graph Flow's Error Flow on save: another Flow

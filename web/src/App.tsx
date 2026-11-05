@@ -1375,6 +1375,10 @@ export default function App() {
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
       : []),
+    // Members open the Flows they may read; the Builder follows their access.
+    ...(!admin && automation.length > 0
+      ? [["Flows", Waypoints] as [Page, typeof Server]]
+      : []),
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
@@ -1581,584 +1585,612 @@ export default function App() {
           <ChangeRefusedDialog />
           <ErrorBox error={error} />
           <ErrorBoundary label="Page" resetKey={routeKey}>
-          {wiki && (
-            <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>
-              <Wiki
-                route={wiki}
-                context={detail ? detailParents[detail.kind] : page}
-                onClose={closeWiki}
-              />
-            </Suspense>
-          )}
-          {detail && (
-            <div className="page-layer" hidden={!!wiki}>
-              {renderDetail(detail)}
+            {wiki && (
+              <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>
+                <Wiki
+                  route={wiki}
+                  context={detail ? detailParents[detail.kind] : page}
+                  onClose={closeWiki}
+                />
+              </Suspense>
+            )}
+            {detail && (
+              <div className="page-layer" hidden={!!wiki}>
+                {renderDetail(detail)}
+              </div>
+            )}
+            <div className="page-layer" hidden={!!detail || !!wiki}>
+              {page === "Dashboard" && (
+                <DashboardPage
+                  user={user}
+                  refreshSeconds={settings.refreshSeconds}
+                />
+              )}
+              {page === "Manage dashboards" && <ManageDashboards />}
+              {page === "Overview" && (
+                <Overview
+                  user={user}
+                  environments={environments}
+                  health={health}
+                  failures={failures}
+                  refreshing={refreshing}
+                  refreshSeconds={settings.refreshSeconds}
+                  onRefresh={refresh}
+                  onConnect={admin ? () => setConnect(true) : undefined}
+                  onEnvironment={(e) =>
+                    e.kind === "kubernetes"
+                      ? openCluster(e.id)
+                      : openServer(e.id)
+                  }
+                  onVisit={(v) => {
+                    location.hash = v.hash;
+                  }}
+                  onAttention={(i) => {
+                    if (i.page === "Containers" && i.environmentId) {
+                      setSelected(i.environmentId);
+                      setContainerQuery(i.resourceName ?? "");
+                    } else if (i.page === "Compose stacks" && i.resourceId)
+                      setStackFocus({ stack: i.resourceId });
+                    go(
+                      allNav.some(([p]) => p === i.page)
+                        ? (i.page as Page)
+                        : "Alerts",
+                    );
+                  }}
+                />
+              )}
+              {page === "Search" && (
+                <SearchPage route={searchRoute} onOpen={open} />
+              )}
+              {(page === "Inventory" || page === "Resources") && (
+                <Inventory admin={admin} />
+              )}
+              {page === "Service map" && <ServiceMap />}
+              {page === "Hardware" && <Hardware />}
+              {page === "Environments" && (
+                <Environments
+                  environments={environments}
+                  health={health}
+                  failures={failures}
+                  admin={admin}
+                  onRefresh={refresh}
+                  onSelect={openServer}
+                  onCluster={openCluster}
+                />
+              )}
+              {page === "Containers" && (
+                <Containers
+                  environments={docker}
+                  selected={selected}
+                  onSelect={setSelected}
+                  user={user}
+                  refreshSeconds={settings.refreshSeconds}
+                  settings={settings}
+                  onTerminal={openTerminal}
+                  search={containerQuery}
+                  onSearch={setContainerQuery}
+                  onOpen={(environment, container) =>
+                    openDetail({
+                      kind: "container",
+                      environment,
+                      container,
+                      tab: "overview",
+                    })
+                  }
+                />
+              )}
+              {page === "Images" && (
+                <Images
+                  environments={docker}
+                  selected={selected}
+                  onSelect={setSelected}
+                  user={user}
+                />
+              )}
+              {page === "Compose stacks" && admin && (
+                <Stacks
+                  environments={docker}
+                  onTerminal={openTerminal}
+                  focus={stackFocus}
+                  onOpen={(id) =>
+                    openDetail({ kind: "stack", stack: id, tab: "overview" })
+                  }
+                />
+              )}
+              {page === "Settings" && (
+                <Settings
+                  settings={settings}
+                  onSaved={setSettings}
+                  user={user}
+                  link={settingsLink}
+                  onNavigate={settingsNavigate}
+                  onOpenPage={(hash) => openLink(hash)}
+                />
+              )}
+              {page === "Executions" && admin && (
+                <Executions
+                  username={user.username}
+                  onOpenSource={(s) => {
+                    if (s.kind === "action") setOpenAction(s.id);
+                    go(
+                      s.kind === "action"
+                        ? "Actions"
+                        : s.kind === "flow"
+                          ? "Flows"
+                          : "Procedures",
+                    );
+                  }}
+                />
+              )}
+              {page === "Workspace home" && (
+                <WorkspaceHome
+                  workspace={workspace}
+                  workspaces={automation}
+                  invitations={invitations}
+                  folder={homeFolder}
+                  onAnswered={(id, accepted) =>
+                    void loadWorkspaces(accepted ? id : undefined)
+                  }
+                  onChanged={() => void loadWorkspaces()}
+                  onEdit={(item) => {
+                    setOpenAction(item.kind === "action" ? item.id : "");
+                    go(editors[item.kind]);
+                  }}
+                />
+              )}
+              {page === "Storage" && workspace && (
+                <StoragePage workspace={workspace} />
+              )}
+              {page === "Pipelines" && workspace && (
+                <Pipelines workspace={workspace} />
+              )}
+              {page === "Data tables" && workspace && (
+                <DataTables workspace={workspace} />
+              )}
+              {page === "Connections" && workspace && (
+                <Connections workspace={workspace} />
+              )}
+              {page === "Folders" && workspace && (
+                <WorkspaceFolders
+                  workspace={workspace}
+                  onShow={(folder) => {
+                    setHomeFolder(folder);
+                    go("Workspace home");
+                  }}
+                />
+              )}
+              {page === "Trash" && workspace && (
+                <WorkspaceTrash
+                  workspace={workspace}
+                  onChanged={() => void loadWorkspaces()}
+                />
+              )}
+              {page === "Workspace settings" && workspace && (
+                <WorkspaceSettings
+                  workspace={workspace}
+                  userId={user.id}
+                  onChanged={() => void loadWorkspaces()}
+                  onCreated={(id) => void loadWorkspaces(id)}
+                  onLeft={() => {
+                    void loadWorkspaces();
+                    go("Workspace home");
+                  }}
+                />
+              )}
+              {page === "Procedures" && admin && (
+                <Procedures workspace={workspaceId || undefined} />
+              )}
+              {page === "Change calendar" && (
+                <Suspense
+                  fallback={
+                    <p className="muted">Loading the Change Calendar…</p>
+                  }
+                >
+                  <ChangeCalendar role={user.role} />
+                </Suspense>
+              )}
+              {page === "Runbooks" && (
+                <Suspense fallback={<p className="muted">Loading Runbooks…</p>}>
+                  <Runbooks workspace={workspaceId || undefined} />
+                </Suspense>
+              )}
+              {page === "Actions" && admin && (
+                <Actions
+                  workspace={workspaceId || undefined}
+                  username={user.username}
+                  initial={openAction}
+                  servers={docker}
+                />
+              )}
+              {page === "Flows" && (admin || automation.length > 0) && (
+                <Flows
+                  workspace={workspaceId || undefined}
+                  servers={docker}
+                  canCreate={
+                    admin ||
+                    workspace?.role === "admin" ||
+                    workspace?.role === "developer"
+                  }
+                />
+              )}
+              {page === "Apps" && admin && (
+                <Apps workspace={workspaceId || undefined} servers={docker} />
+              )}
+              {page === "Dependencies" && admin && (
+                <DependencySettings workspace={workspaceId || undefined} />
+              )}
+              {page === "Fleets" && (
+                <Fleets environments={environments} user={user} />
+              )}
+              {page === "App templates" && (
+                <AppTemplates environments={environments} user={user} />
+              )}
+              {page === "Registries" && admin && (
+                <Registries environments={docker} />
+              )}
+              {page === "Terminals" && admin && (
+                <Terminals
+                  environments={docker}
+                  request={terminal}
+                  onRequestHandled={() => setTerminal(null)}
+                />
+              )}
+              {page === "Schedules" && admin && (
+                <Schedules workspace={workspaceId || undefined} />
+              )}
+              {page === "HTTP routes" && admin && (
+                <HTTPRoutes workspace={workspaceId || undefined} />
+              )}
+              {page === "Triggers" && admin && workspaceId && (
+                <Triggers workspaceId={workspaceId} />
+              )}
+              {page === "Workers" && admin && <Workers />}
+              {page === "Service logs" && admin && <ServiceLogs />}
+              {page === "Versions" && admin && workspaceId && (
+                <Versions workspaceId={workspaceId} />
+              )}
+              {page === "Changes & promotion" && admin && workspaceId && (
+                <Promotions
+                  workspaceId={workspaceId}
+                  workspaces={automation}
+                  me={user.username}
+                />
+              )}
+              {page === "Delivery settings" && admin && workspaceId && (
+                <DeliverySettings
+                  workspaceId={workspaceId}
+                  workspaces={automation}
+                  onForked={(id) => void loadWorkspaces(id)}
+                />
+              )}
+              {page === "Approvals" && (admin || automation.length > 0) && (
+                <Approvals workspace={workspaceId || undefined} />
+              )}
+              {page === "Git webhooks" && admin && <Webhooks />}
+              {page === "Security" && <Security user={user} />}
+              {page === "API" && <APIExplorer />}
+              {page === "Servers" && (
+                <Servers
+                  admin={admin}
+                  onChanged={refresh}
+                  onSelect={openServer}
+                  onCluster={openCluster}
+                />
+              )}
+              {page === "Kubernetes" && (
+                <Kubernetes
+                  clusters={clusters}
+                  selected={cluster}
+                  onSelect={setCluster}
+                  onOpen={openDetail}
+                />
+              )}
+              {page === "Docker Swarm" && (
+                <SwarmPage environments={environments} user={user} />
+              )}
+              {page === "Infrastructure overview" && (
+                <InfrastructureOverview admin={admin} />
+              )}
+              {page === "Monitoring" && <Monitoring admin={admin} />}
+              {page === "Alerts" && (
+                <Alerts user={user} environments={environments} />
+              )}
+              {page === "Cost" && (
+                <CostPage
+                  onOpenServer={(id) =>
+                    openDetail({ kind: "server", environment: id, tab: "cost" })
+                  }
+                  onOpenStack={(id) =>
+                    openDetail({ kind: "stack", stack: id, tab: "cost" })
+                  }
+                />
+              )}
+              {page === "Proxmox" && admin && (
+                <Proxmox onOpenServer={openServer} />
+              )}
+              {page === "Marketplace" && admin && (
+                <Marketplace onOpenPlugin={(id) => openPlugin(id)} />
+              )}
+              {page === "Plugin" && admin && pluginRoute && (
+                <PluginWorkspace
+                  id={pluginRoute.id}
+                  tab={pluginRoute.tab}
+                  detail={pluginRoute.detail}
+                  onTab={(tab) => {
+                    history.replaceState(
+                      null,
+                      "",
+                      pluginHash(pluginRoute.id, tab),
+                    );
+                    setPluginRoute({ id: pluginRoute.id, tab });
+                  }}
+                  onMarketplace={() => go("Marketplace")}
+                />
+              )}
+              {page === "Content" &&
+                (() => {
+                  const site = sites.find((s) => s.id === siteId);
+                  return site ? (
+                    <Content
+                      key={site.id}
+                      site={site}
+                      file={contentFile}
+                      onReview={() => go("Changes")}
+                    />
+                  ) : null;
+                })()}
+              {page === "Onboarding report" &&
+                (() => {
+                  const site = sites.find((s) => s.id === siteId);
+                  return site ? (
+                    <SiteReport
+                      key={site.id}
+                      site={site}
+                      onContent={(file) => {
+                        setContentFile(file);
+                        go("Content");
+                      }}
+                      onChanges={() => go("Changes")}
+                    />
+                  ) : null;
+                })()}
+              {page === "Code" &&
+                admin &&
+                (() => {
+                  const site = sites.find((s) => s.id === siteId);
+                  return site ? (
+                    <Code
+                      key={site.id}
+                      site={site}
+                      onContent={() => go("Content")}
+                    />
+                  ) : null;
+                })()}
+              {page === "Preview" &&
+                (() => {
+                  const site = sites.find((s) => s.id === siteId);
+                  return site ? (
+                    <PreviewPage
+                      key={site.id}
+                      site={site}
+                      onContent={(file) => {
+                        setContentFile(file);
+                        go("Content");
+                      }}
+                    />
+                  ) : null;
+                })()}
+              {page === "Assets" &&
+                (() => {
+                  const site = sites.find((s) => s.id === siteId);
+                  return site ? <Assets key={site.id} site={site} /> : null;
+                })()}
+              {(page === "Changes" || page === "Releases") &&
+                (() => {
+                  const site = sites.find((s) => s.id === siteId);
+                  if (!site) return null;
+                  return page === "Changes" ? (
+                    <Changes
+                      key={site.id}
+                      site={site}
+                      onEdit={() => go("Content")}
+                      onReleases={() => go("Releases")}
+                      onCode={admin ? () => go("Code") : undefined}
+                    />
+                  ) : (
+                    <Releases key={site.id} site={site} />
+                  );
+                })()}
+              {page === "Sites" && (admin || sites.length > 0) && (
+                <Sites
+                  user={user}
+                  sites={sites}
+                  siteId={siteId}
+                  onSelect={setSiteId}
+                  onChanged={(select) => void loadSites(select)}
+                />
+              )}
+              {page === "Boards" && (
+                <WebViewsBoundary label="Boards">
+                  <Boards
+                    user={user}
+                    environments={docker}
+                    onOpenContainer={openContainer}
+                  />
+                </WebViewsBoundary>
+              )}
+              {page === "Status overview" && (
+                <StatusOverview
+                  role={user.role}
+                  onMonitors={() => go("Monitors")}
+                  onMaintenance={() => go("Maintenance")}
+                  onNew={() => {
+                    history.pushState(null, "", "#monitor/new");
+                    dispatchEvent(new PopStateEvent("popstate"));
+                  }}
+                />
+              )}
+              {page === "Monitors" && (
+                <Monitors role={user.role} environments={environments} />
+              )}
+              {page === "Status pages" && <StatusPages role={user.role} />}
+              {page === "Status page incidents" && (
+                <Incidents role={user.role} />
+              )}
+              {page === "Incidents overview" && (
+                <IncidentsOverview role={user.role} />
+              )}
+              {page === "Incidents" && <IncidentsRoute role={user.role} />}
+              {page === "On-call" && <OnCall role={user.role} />}
+              {page === "Escalation policies" && (
+                <EscalationPolicies role={user.role} />
+              )}
+              {page === "My on-call" && <MyOnCall />}
+              {page === "Incident reports" && <IncidentReports />}
+              {page === "Incident rules" && admin && <IncidentRules />}
+              {page === "Inbound integrations" && admin && (
+                <IncidentIntegrations />
+              )}
+              {page === "Incident settings" && admin && <IncidentSettings />}
+              {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
+              {page === "Vantage points" && <VantagePoints role={user.role} />}
+              {page === "Status settings" && (
+                <StatusSettings role={user.role} />
+              )}
+              {page === "Docker sockets" && <DockerSockets role={user.role} />}
+              {page === "Uptime import" && admin && <KumaImport />}
+              {page === "Web apps" && (
+                <WebViewsBoundary label="Web apps">
+                  <WebApps
+                    user={user}
+                    environments={docker}
+                    onOpenContainer={openContainer}
+                  />
+                </WebViewsBoundary>
+              )}
+              {page === "Embed policy" && admin && (
+                <WebViewsBoundary label="The embed policy">
+                  <EmbedPolicy />
+                </WebViewsBoundary>
+              )}
+              {page === "Hosts" && (
+                <Hosts
+                  environments={docker}
+                  selected={selected}
+                  onSelect={setSelected}
+                  admin={admin}
+                />
+              )}
+              {page === "Git repositories" && admin && (
+                <GitIntegration environments={docker} />
+              )}
+              {page === "Checkouts" && admin && <Checkouts />}
+              {page === "Image builds" && admin && (
+                <Builds environments={docker} />
+              )}
+              {page === "Build runners" && admin && (
+                <Builders environments={docker} />
+              )}
+              {page === "Shared configuration" && admin && (
+                <>
+                  <SectionTitle
+                    eyebrow="Workspace"
+                    title="Shared Configuration"
+                    description="Manage variables and secrets used by containers, Compose Stacks, and builds."
+                  />
+                  <SharedValues />
+                  <SecretBackends />
+                </>
+              )}
+              {page === "Image updates" && <ImageUpdates admin={admin} />}
+              {page === "Azure containers" && <AzureContainers user={user} />}
+              {page === "Compliance" && (
+                <Compliance role={user.role} userId={user.id} />
+              )}
+              {page === "Software" && <Software onOpen={openDetail} />}
+              {page === "Fail2ban" && (
+                <Fail2banPage
+                  user={user}
+                  onOpenServer={(id) =>
+                    openDetail({
+                      kind: "server",
+                      environment: id,
+                      tab: "fail2ban",
+                    })
+                  }
+                />
+              )}
+              {page === "Vulnerabilities" && (
+                <Vulnerabilities
+                  role={user.role}
+                  username={user.username}
+                  environments={environments}
+                  focus={findingFocus}
+                  onClearFocus={() => setFindingFocus(undefined)}
+                />
+              )}
+              {page === "Networks" && (
+                <Networks
+                  environments={docker}
+                  selected={selected}
+                  onSelect={setSelected}
+                  user={user}
+                />
+              )}
+              {page === "Volumes" && (
+                <Volumes
+                  environments={docker}
+                  selected={selected}
+                  onSelect={setSelected}
+                  user={user}
+                />
+              )}
+              {page === "Resource syncs" && admin && <ResourceSyncs />}
+              {page === "GitOps automation" && admin && <Automation />}
+              {page === "Activity" && admin && <Audit />}
+              {page === "Backups" && admin && (
+                <Backups
+                  environments={environments}
+                  server={backupServer}
+                  onClearServer={() => setBackupServer(undefined)}
+                />
+              )}
+              {page === "Identity & access" && admin && <Identity />}
+              {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
+                <Suspense
+                  fallback={
+                    <p className="muted" role="status">
+                      Opening {pageTitle(page)}…
+                    </p>
+                  }
+                >
+                  {page === "Explore" && <ObserveExplore user={user} />}
+                  {page === "Metrics browser" && <ObserveMetrics user={user} />}
+                  {page === "Logs browser" && <ObserveLogs user={user} />}
+                  {page === "Traces" && <ObserveTraces user={user} />}
+                  {page === "Profiles" && <ObserveProfiles user={user} />}
+                  {page === "Alert rules" && <ObserveRules user={user} />}
+                  {page === "Silences" && <ObserveSilences user={user} />}
+                  {page === "SLOs" && <ObserveSLOs user={user} />}
+                  {page === "Data sources" && (
+                    <ObserveSources user={user} environments={environments} />
+                  )}
+                  {page === "Ingestion" && admin && (
+                    <ObserveIngestion user={user} environments={environments} />
+                  )}
+                  {page === "Telemetry storage" && admin && (
+                    <ObserveStorage user={user} />
+                  )}
+                  {page === "Correlations" && admin && (
+                    <ObserveCorrelations user={user} />
+                  )}
+                  {page === "Snapshots" && <ObserveSnapshots user={user} />}
+                </Suspense>
+              )}
+              {page === "Import" && admin && (
+                <Import environments={environments} />
+              )}
             </div>
-          )}
-          <div className="page-layer" hidden={!!detail || !!wiki}>
-            {page === "Dashboard" && (
-              <DashboardPage
-                user={user}
-                refreshSeconds={settings.refreshSeconds}
-              />
-            )}
-            {page === "Manage dashboards" && <ManageDashboards />}
-            {page === "Overview" && (
-              <Overview
-                user={user}
-                environments={environments}
-                health={health}
-                failures={failures}
-                refreshing={refreshing}
-                refreshSeconds={settings.refreshSeconds}
-                onRefresh={refresh}
-                onConnect={admin ? () => setConnect(true) : undefined}
-                onEnvironment={(e) =>
-                  e.kind === "kubernetes" ? openCluster(e.id) : openServer(e.id)
-                }
-                onVisit={(v) => {
-                  location.hash = v.hash;
-                }}
-                onAttention={(i) => {
-                  if (i.page === "Containers" && i.environmentId) {
-                    setSelected(i.environmentId);
-                    setContainerQuery(i.resourceName ?? "");
-                  } else if (i.page === "Compose stacks" && i.resourceId)
-                    setStackFocus({ stack: i.resourceId });
-                  go(
-                    allNav.some(([p]) => p === i.page)
-                      ? (i.page as Page)
-                      : "Alerts",
-                  );
-                }}
-              />
-            )}
-            {page === "Search" && (
-              <SearchPage route={searchRoute} onOpen={open} />
-            )}
-            {(page === "Inventory" || page === "Resources") && (
-              <Inventory admin={admin} />
-            )}
-            {page === "Service map" && <ServiceMap />}
-            {page === "Hardware" && <Hardware />}
-            {page === "Environments" && (
-              <Environments
-                environments={environments}
-                health={health}
-                failures={failures}
-                admin={admin}
-                onRefresh={refresh}
-                onSelect={openServer}
-                onCluster={openCluster}
-              />
-            )}
-            {page === "Containers" && (
-              <Containers
-                environments={docker}
-                selected={selected}
-                onSelect={setSelected}
-                user={user}
-                refreshSeconds={settings.refreshSeconds}
-                settings={settings}
-                onTerminal={openTerminal}
-                search={containerQuery}
-                onSearch={setContainerQuery}
-                onOpen={(environment, container) =>
-                  openDetail({
-                    kind: "container",
-                    environment,
-                    container,
-                    tab: "overview",
-                  })
-                }
-              />
-            )}
-            {page === "Images" && (
-              <Images
-                environments={docker}
-                selected={selected}
-                onSelect={setSelected}
-                user={user}
-              />
-            )}
-            {page === "Compose stacks" && admin && (
-              <Stacks
-                environments={docker}
-                onTerminal={openTerminal}
-                focus={stackFocus}
-                onOpen={(id) =>
-                  openDetail({ kind: "stack", stack: id, tab: "overview" })
-                }
-              />
-            )}
-            {page === "Settings" && (
-              <Settings
-                settings={settings}
-                onSaved={setSettings}
-                user={user}
-                link={settingsLink}
-                onNavigate={settingsNavigate}
-                onOpenPage={(hash) => openLink(hash)}
-              />
-            )}
-            {page === "Executions" && admin && (
-              <Executions
-                username={user.username}
-                onOpenSource={(s) => {
-                  if (s.kind === "action") setOpenAction(s.id);
-                  go(
-                    s.kind === "action"
-                      ? "Actions"
-                      : s.kind === "flow"
-                        ? "Flows"
-                        : "Procedures",
-                  );
-                }}
-              />
-            )}
-            {page === "Workspace home" && (
-              <WorkspaceHome
-                workspace={workspace}
-                workspaces={automation}
-                invitations={invitations}
-                folder={homeFolder}
-                onAnswered={(id, accepted) =>
-                  void loadWorkspaces(accepted ? id : undefined)
-                }
-                onChanged={() => void loadWorkspaces()}
-                onEdit={(item) => {
-                  setOpenAction(item.kind === "action" ? item.id : "");
-                  go(editors[item.kind]);
-                }}
-              />
-            )}
-            {page === "Storage" && workspace && (
-              <StoragePage workspace={workspace} />
-            )}
-            {page === "Pipelines" && workspace && (
-              <Pipelines workspace={workspace} />
-            )}
-            {page === "Data tables" && workspace && (
-              <DataTables workspace={workspace} />
-            )}
-            {page === "Connections" && workspace && (
-              <Connections workspace={workspace} />
-            )}
-            {page === "Folders" && workspace && (
-              <WorkspaceFolders
-                workspace={workspace}
-                onShow={(folder) => {
-                  setHomeFolder(folder);
-                  go("Workspace home");
-                }}
-              />
-            )}
-            {page === "Trash" && workspace && (
-              <WorkspaceTrash
-                workspace={workspace}
-                onChanged={() => void loadWorkspaces()}
-              />
-            )}
-            {page === "Workspace settings" && workspace && (
-              <WorkspaceSettings
-                workspace={workspace}
-                userId={user.id}
-                onChanged={() => void loadWorkspaces()}
-                onCreated={(id) => void loadWorkspaces(id)}
-                onLeft={() => {
-                  void loadWorkspaces();
-                  go("Workspace home");
-                }}
-              />
-            )}
-            {page === "Procedures" && admin && (
-              <Procedures workspace={workspaceId || undefined} />
-            )}
-            {page === "Change calendar" && (
-              <Suspense fallback={<p className="muted">Loading the Change Calendar…</p>}>
-                <ChangeCalendar role={user.role} />
-              </Suspense>
-            )}
-            {page === "Runbooks" && (
-              <Suspense fallback={<p className="muted">Loading Runbooks…</p>}>
-                <Runbooks workspace={workspaceId || undefined} />
-              </Suspense>
-            )}
-            {page === "Actions" && admin && (
-              <Actions
-                workspace={workspaceId || undefined}
-                username={user.username}
-                initial={openAction}
-                servers={docker}
-              />
-            )}
-            {page === "Flows" && admin && (
-              <Flows workspace={workspaceId || undefined} servers={docker} />
-            )}
-            {page === "Apps" && admin && (
-              <Apps workspace={workspaceId || undefined} servers={docker} />
-            )}
-            {page === "Dependencies" && admin && (
-              <DependencySettings workspace={workspaceId || undefined} />
-            )}
-            {page === "Fleets" && (
-              <Fleets environments={environments} user={user} />
-            )}
-            {page === "App templates" && (
-              <AppTemplates environments={environments} user={user} />
-            )}
-            {page === "Registries" && admin && (
-              <Registries environments={docker} />
-            )}
-            {page === "Terminals" && admin && (
-              <Terminals
-                environments={docker}
-                request={terminal}
-                onRequestHandled={() => setTerminal(null)}
-              />
-            )}
-            {page === "Schedules" && admin && (
-              <Schedules workspace={workspaceId || undefined} />
-            )}
-            {page === "HTTP routes" && admin && (
-              <HTTPRoutes workspace={workspaceId || undefined} />
-            )}
-            {page === "Triggers" && admin && workspaceId && (
-              <Triggers workspaceId={workspaceId} />
-            )}
-            {page === "Workers" && admin && <Workers />}
-            {page === "Service logs" && admin && <ServiceLogs />}
-            {page === "Versions" && admin && workspaceId && (
-              <Versions workspaceId={workspaceId} />
-            )}
-            {page === "Changes & promotion" && admin && workspaceId && (
-              <Promotions
-                workspaceId={workspaceId}
-                workspaces={automation}
-                me={user.username}
-              />
-            )}
-            {page === "Delivery settings" && admin && workspaceId && (
-              <DeliverySettings
-                workspaceId={workspaceId}
-                workspaces={automation}
-                onForked={(id) => void loadWorkspaces(id)}
-              />
-            )}
-            {page === "Approvals" && (admin || automation.length > 0) && (
-              <Approvals workspace={workspaceId || undefined} />
-            )}
-            {page === "Git webhooks" && admin && <Webhooks />}
-            {page === "Security" && <Security user={user} />}
-            {page === "API" && <APIExplorer />}
-            {page === "Servers" && (
-              <Servers
-                admin={admin}
-                onChanged={refresh}
-                onSelect={openServer}
-                onCluster={openCluster}
-              />
-            )}
-            {page === "Kubernetes" && (
-              <Kubernetes
-                clusters={clusters}
-                selected={cluster}
-                onSelect={setCluster}
-                onOpen={openDetail}
-              />
-            )}
-            {page === "Docker Swarm" && (
-              <SwarmPage environments={environments} user={user} />
-            )}
-            {page === "Infrastructure overview" && (
-              <InfrastructureOverview admin={admin} />
-            )}
-            {page === "Monitoring" && <Monitoring admin={admin} />}
-            {page === "Alerts" && (
-              <Alerts user={user} environments={environments} />
-            )}
-            {page === "Cost" && (
-              <CostPage
-                onOpenServer={(id) => openDetail({ kind: "server", environment: id, tab: "cost" })}
-                onOpenStack={(id) => openDetail({ kind: "stack", stack: id, tab: "cost" })}
-              />
-            )}
-            {page === "Proxmox" && admin && <Proxmox onOpenServer={openServer} />}
-            {page === "Marketplace" && admin && (
-              <Marketplace onOpenPlugin={(id) => openPlugin(id)} />
-            )}
-            {page === "Plugin" && admin && pluginRoute && (
-              <PluginWorkspace
-                id={pluginRoute.id}
-                tab={pluginRoute.tab}
-                detail={pluginRoute.detail}
-                onTab={(tab) => {
-                  history.replaceState(
-                    null,
-                    "",
-                    pluginHash(pluginRoute.id, tab),
-                  );
-                  setPluginRoute({ id: pluginRoute.id, tab });
-                }}
-                onMarketplace={() => go("Marketplace")}
-              />
-            )}
-            {page === "Content" &&
-              (() => {
-                const site = sites.find((s) => s.id === siteId);
-                return site ? (
-                  <Content
-                    key={site.id}
-                    site={site}
-                    file={contentFile}
-                    onReview={() => go("Changes")}
-                  />
-                ) : null;
-              })()}
-            {page === "Onboarding report" &&
-              (() => {
-                const site = sites.find((s) => s.id === siteId);
-                return site ? (
-                  <SiteReport
-                    key={site.id}
-                    site={site}
-                    onContent={(file) => {
-                      setContentFile(file);
-                      go("Content");
-                    }}
-                    onChanges={() => go("Changes")}
-                  />
-                ) : null;
-              })()}
-            {page === "Code" &&
-              admin &&
-              (() => {
-                const site = sites.find((s) => s.id === siteId);
-                return site ? (
-                  <Code
-                    key={site.id}
-                    site={site}
-                    onContent={() => go("Content")}
-                  />
-                ) : null;
-              })()}
-            {page === "Preview" &&
-              (() => {
-                const site = sites.find((s) => s.id === siteId);
-                return site ? (
-                  <PreviewPage
-                    key={site.id}
-                    site={site}
-                    onContent={(file) => {
-                      setContentFile(file);
-                      go("Content");
-                    }}
-                  />
-                ) : null;
-              })()}
-            {page === "Assets" &&
-              (() => {
-                const site = sites.find((s) => s.id === siteId);
-                return site ? <Assets key={site.id} site={site} /> : null;
-              })()}
-            {(page === "Changes" || page === "Releases") &&
-              (() => {
-                const site = sites.find((s) => s.id === siteId);
-                if (!site) return null;
-                return page === "Changes" ? (
-                  <Changes
-                    key={site.id}
-                    site={site}
-                    onEdit={() => go("Content")}
-                    onReleases={() => go("Releases")}
-                    onCode={admin ? () => go("Code") : undefined}
-                  />
-                ) : (
-                  <Releases key={site.id} site={site} />
-                );
-              })()}
-            {page === "Sites" && (admin || sites.length > 0) && (
-              <Sites
-                user={user}
-                sites={sites}
-                siteId={siteId}
-                onSelect={setSiteId}
-                onChanged={(select) => void loadSites(select)}
-              />
-            )}
-            {page === "Boards" && (
-              <WebViewsBoundary label="Boards">
-                <Boards
-                  user={user}
-                  environments={docker}
-                  onOpenContainer={openContainer}
-                />
-              </WebViewsBoundary>
-            )}
-            {page === "Status overview" && (
-              <StatusOverview
-                role={user.role}
-                onMonitors={() => go("Monitors")}
-                onMaintenance={() => go("Maintenance")}
-                onNew={() => {
-                  history.pushState(null, "", "#monitor/new");
-                  dispatchEvent(new PopStateEvent("popstate"));
-                }}
-              />
-            )}
-            {page === "Monitors" && (
-              <Monitors role={user.role} environments={environments} />
-            )}
-            {page === "Status pages" && <StatusPages role={user.role} />}
-            {page === "Status page incidents" && <Incidents role={user.role} />}
-            {page === "Incidents overview" && (
-              <IncidentsOverview role={user.role} />
-            )}
-            {page === "Incidents" && <IncidentsRoute role={user.role} />}
-            {page === "On-call" && <OnCall role={user.role} />}
-            {page === "Escalation policies" && (
-              <EscalationPolicies role={user.role} />
-            )}
-            {page === "My on-call" && <MyOnCall />}
-            {page === "Incident reports" && <IncidentReports />}
-            {page === "Incident rules" && admin && <IncidentRules />}
-            {page === "Inbound integrations" && admin && (
-              <IncidentIntegrations />
-            )}
-            {page === "Incident settings" && admin && <IncidentSettings />}
-            {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
-            {page === "Vantage points" && <VantagePoints role={user.role} />}
-            {page === "Status settings" && <StatusSettings role={user.role} />}
-            {page === "Docker sockets" && <DockerSockets role={user.role} />}
-            {page === "Uptime import" && admin && <KumaImport />}
-            {page === "Web apps" && (
-              <WebViewsBoundary label="Web apps">
-                <WebApps
-                  user={user}
-                  environments={docker}
-                  onOpenContainer={openContainer}
-                />
-              </WebViewsBoundary>
-            )}
-            {page === "Embed policy" && admin && (
-              <WebViewsBoundary label="The embed policy">
-                <EmbedPolicy />
-              </WebViewsBoundary>
-            )}
-            {page === "Hosts" && (
-              <Hosts
-                environments={docker}
-                selected={selected}
-                onSelect={setSelected}
-                admin={admin}
-              />
-            )}
-            {page === "Git repositories" && admin && (
-              <GitIntegration environments={docker} />
-            )}
-            {page === "Checkouts" && admin && <Checkouts />}
-            {page === "Image builds" && admin && (
-              <Builds environments={docker} />
-            )}
-            {page === "Build runners" && admin && (
-              <Builders environments={docker} />
-            )}
-            {page === "Shared configuration" && admin && (
-              <>
-                <SectionTitle
-                  eyebrow="Workspace"
-                  title="Shared Configuration"
-                  description="Manage variables and secrets used by containers, Compose Stacks, and builds."
-                />
-                <SharedValues />
-                <SecretBackends />
-              </>
-            )}
-            {page === "Image updates" && <ImageUpdates admin={admin} />}
-            {page === "Azure containers" && <AzureContainers user={user} />}
-            {page === "Compliance" && (
-              <Compliance role={user.role} userId={user.id} />
-            )}
-            {page === "Software" && <Software onOpen={openDetail} />}
-            {page === "Fail2ban" && (
-              <Fail2banPage
-                user={user}
-                onOpenServer={(id) =>
-                  openDetail({ kind: "server", environment: id, tab: "fail2ban" })
-                }
-              />
-            )}
-            {page === "Vulnerabilities" && (
-              <Vulnerabilities
-                role={user.role}
-                username={user.username}
-                environments={environments}
-                focus={findingFocus}
-                onClearFocus={() => setFindingFocus(undefined)}
-              />
-            )}
-            {page === "Networks" && (
-              <Networks
-                environments={docker}
-                selected={selected}
-                onSelect={setSelected}
-                user={user}
-              />
-            )}
-            {page === "Volumes" && (
-              <Volumes
-                environments={docker}
-                selected={selected}
-                onSelect={setSelected}
-                user={user}
-              />
-            )}
-            {page === "Resource syncs" && admin && <ResourceSyncs />}
-            {page === "GitOps automation" && admin && <Automation />}
-            {page === "Activity" && admin && <Audit />}
-            {page === "Backups" && admin && (
-              <Backups
-                environments={environments}
-                server={backupServer}
-                onClearServer={() => setBackupServer(undefined)}
-              />
-            )}
-            {page === "Identity & access" && admin && <Identity />}
-            {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
-              <Suspense
-                fallback={
-                  <p className="muted" role="status">
-                    Opening {pageTitle(page)}…
-                  </p>
-                }
-              >
-                {page === "Explore" && <ObserveExplore user={user} />}
-                {page === "Metrics browser" && <ObserveMetrics user={user} />}
-                {page === "Logs browser" && <ObserveLogs user={user} />}
-                {page === "Traces" && <ObserveTraces user={user} />}
-                {page === "Profiles" && <ObserveProfiles user={user} />}
-                {page === "Alert rules" && <ObserveRules user={user} />}
-                {page === "Silences" && <ObserveSilences user={user} />}
-                {page === "SLOs" && <ObserveSLOs user={user} />}
-                {page === "Data sources" && (
-                  <ObserveSources user={user} environments={environments} />
-                )}
-                {page === "Ingestion" && admin && (
-                  <ObserveIngestion user={user} environments={environments} />
-                )}
-                {page === "Telemetry storage" && admin && (
-                  <ObserveStorage user={user} />
-                )}
-                {page === "Correlations" && admin && (
-                  <ObserveCorrelations user={user} />
-                )}
-                {page === "Snapshots" && <ObserveSnapshots user={user} />}
-              </Suspense>
-            )}
-            {page === "Import" && admin && (
-              <Import environments={environments} />
-            )}
-          </div>
           </ErrorBoundary>
           <footer className="main-footer">
             <span>

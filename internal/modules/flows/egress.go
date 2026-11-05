@@ -84,6 +84,7 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, http.StatusInternalServerError, "Could not save the Flow settings")
 		return
 	}
+	platform.Audit(m.DB, r, "flow.settings.update", "flows", "success")
 	platform.JSON(w, http.StatusOK, in)
 }
 

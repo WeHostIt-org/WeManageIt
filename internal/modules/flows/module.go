@@ -78,6 +78,8 @@ type Flow struct {
 	Definition *OpenFlow `json:"definition,omitempty"`
 	Graph      *Graph    `json:"graph,omitempty"`
 	LastRun    *RunInfo  `json:"lastRun,omitempty"`
+	// Access is what the caller may do with it: read, run or write.
+	Access string `json:"access,omitempty"`
 }
 
 // RunInfo summarizes a run.
@@ -300,6 +302,9 @@ func (m *Module) resolve(ctx context.Context, p *plan, scope string, def OpenFlo
 			}
 			if err = check(sub.Definition); err != nil {
 				return fmt.Errorf("Step %s: subflow %s: %w", key, sub.Name, err)
+			}
+			if err = m.callerMayRunFlow(ctx, p, sub); err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
 			}
 			p.Subflows[key] = *sub.Definition
 			p.editors = append(p.editors, sub.UpdatedBy)

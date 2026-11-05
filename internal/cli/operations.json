@@ -13126,7 +13126,7 @@
     "Method": "GET",
     "Path": "/api/flows",
     "Title": "List Flows",
-    "Note": "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.",
+    "Note": "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.",
     "Access": "admin",
     "Input": "",
     "Output": "Flow[]",

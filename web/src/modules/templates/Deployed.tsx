@@ -7,7 +7,8 @@ import { JobDialog } from "../jobs/Executions";
 import { ExecutionState, when } from "../fleets/shared";
 import { kinds, type AppDeployment } from "./types";
 
-const running = (d: AppDeployment) => d.execution === "pending" || d.execution === "running";
+const running = (d: AppDeployment) =>
+  d.execution === "pending" || d.execution === "running";
 
 // status is a deployment's state in words: an active deployment is only
 // deployed once its execution succeeded.
@@ -18,7 +19,11 @@ function status(d: AppDeployment): [string, string] {
     case "rejected":
       return ["bad", "Rejected"];
     case "removed":
-      return running(d) ? ["warn", "Removing"] : d.execution === "failed" ? ["bad", "Removal failed"] : ["neutral", "Removed"];
+      return running(d)
+        ? ["warn", "Removing"]
+        : d.execution === "failed"
+          ? ["bad", "Removal failed"]
+          : ["neutral", "Removed"];
   }
   if (running(d)) return ["warn", "Deploying"];
   if (d.execution === "failed") return ["bad", "Deployment failed"];
@@ -40,11 +45,16 @@ export default function Deployed({
     [job, setJob] = useState(""),
     [rejecting, setRejecting] = useState<AppDeployment | null>(null),
     [note, setNote] = useState("");
-  async function act(d: AppDeployment, action: "remove" | "approve" | "reject") {
+  async function act(
+    d: AppDeployment,
+    action: "remove" | "approve" | "reject",
+  ) {
     setError("");
     try {
-      if (action === "remove") await api(`/templates/deployments/${d.id}`, "DELETE");
-      else if (action === "approve") await api(`/templates/deployments/${d.id}/approve`, "POST");
+      if (action === "remove")
+        await api(`/templates/deployments/${d.id}`, "DELETE");
+      else if (action === "approve")
+        await api(`/templates/deployments/${d.id}/approve`, "POST");
       else await api(`/templates/deployments/${d.id}/reject`, "POST", { note });
       setConfirm("");
       setRejecting(null);
@@ -70,21 +80,28 @@ export default function Deployed({
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="app-deployed-title">
         <header>
-          <h2 id="app-deployed-title">{admin ? "Deployed Applications" : "My Applications"}</h2>
+          <h2 id="app-deployed-title">
+            {admin ? "Deployed Applications" : "My Applications"}
+          </h2>
           {pending > 0 && (
-            <span className="rpanel-meta">
-              {pending} waiting for approval
-            </span>
+            <span className="rpanel-meta">{pending} waiting for approval</span>
           )}
         </header>
         <ErrorBox error={error} />
         {deployments.length === 0 ? (
           <div className="quiet-state">
             <strong>Nothing deployed yet</strong>
-            <p>Applications you deploy from the catalog appear here, with their state and removal.</p>
+            <p>
+              Applications you deploy from the catalog appear here, with their
+              state and removal.
+            </p>
           </div>
         ) : (
-          <div className="table-scroll" tabIndex={0} aria-label="Deployed applications">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            aria-label="Deployed applications"
+          >
             <table>
               <thead>
                 <tr>
@@ -110,12 +127,19 @@ export default function Deployed({
                       </th>
                       <td>
                         {d.environment}
-                        {d.namespace && <span className="row-detail">namespace {d.namespace}</span>}
+                        {d.namespace && (
+                          <span className="row-detail">
+                            namespace {d.namespace}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <span className={"status-text " + tone}>{label}</span>
                         {d.execution && admin && d.jobId && (
-                          <button className="row-link row-detail" onClick={() => setJob(d.jobId!)}>
+                          <button
+                            className="row-link row-detail"
+                            onClick={() => setJob(d.jobId!)}
+                          >
                             Execution: <ExecutionState state={d.execution} />
                           </button>
                         )}
@@ -124,7 +148,9 @@ export default function Deployed({
                       {admin && (
                         <td>
                           {d.requestedBy}
-                          <span className="row-detail">{when(d.createdAt)}</span>
+                          <span className="row-detail">
+                            {when(d.createdAt)}
+                          </span>
                         </td>
                       )}
                       <td className="app-actions">
@@ -142,8 +168,13 @@ export default function Deployed({
                         )}
                         {(d.state === "pending" || d.state === "active") &&
                           (confirm === d.id ? (
-                            <button className="danger" onClick={() => void act(d, "remove")}>
-                              {d.state === "pending" ? "Withdraw Request" : "Take down " + d.name}
+                            <button
+                              className="danger"
+                              onClick={() => void act(d, "remove")}
+                            >
+                              {d.state === "pending"
+                                ? "Withdraw Request"
+                                : "Take down " + d.name}
                             </button>
                           ) : (
                             <button onClick={() => setConfirm(d.id)}>
@@ -161,22 +192,34 @@ export default function Deployed({
         )}
         {confirm && (
           <p className="panel-note">
-            Removing a Compose application runs docker compose down and forgets the stack; its named volumes are
-            kept. Removing a Kubernetes application deletes the objects it created; the namespace is kept.
+            Removing a Compose application runs docker compose down and forgets
+            the stack; its named volumes are kept. Removing a Kubernetes
+            application deletes the objects it created; the namespace is kept.
           </p>
         )}
       </section>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
       {rejecting && (
-        <Modal title={"Reject " + rejecting.name} onClose={() => setRejecting(null)}>
+        <Modal
+          title={"Reject " + rejecting.name}
+          onClose={() => setRejecting(null)}
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void act(rejecting, "reject");
             }}
           >
-            <Field label={"Tell " + rejecting.requestedBy + " why"} hint="Optional. Shown with the request.">
-              <textarea rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+            <Field
+              label={"Tell " + rejecting.requestedBy + " why"}
+              hint="Optional. Shown with the request."
+            >
+              <textarea
+                rows={3}
+                value={note}
+                maxLength={500}
+                onChange={(e) => setNote(e.target.value)}
+              />
             </Field>
             <div className="form-actions">
               <button type="button" onClick={() => setRejecting(null)}>

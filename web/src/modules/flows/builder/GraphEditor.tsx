@@ -57,6 +57,7 @@ export default function GraphEditor({
   onRunNode,
   onOpenRun,
   drawer,
+  readOnly = false,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -74,6 +75,9 @@ export default function GraphEditor({
   onOpenRun?: () => void;
   // drawer renders the Executions drawer under the canvas.
   drawer?: (ctx: DrawerContext) => ReactNode;
+  // readOnly shows the Flow without editing controls: the caller may read
+  // or run it but not change it.
+  readOnly?: boolean;
 }) {
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
@@ -101,7 +105,7 @@ export default function GraphEditor({
   }, [graph]);
 
   function change(next: Graph, key = "") {
-    if (next === graphRef.current) return;
+    if (readOnly || next === graphRef.current) return;
     setHistory((h) => record(h, graphRef.current, key));
     onGraph(pruneEdges(next, specs));
   }
@@ -147,26 +151,30 @@ export default function GraphEditor({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Undo"
-          title="Undo (Ctrl Z)"
-          disabled={!history.past.length}
-          onClick={() => step(undo)}
-        >
-          <Undo2 size={17} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Redo"
-          title="Redo (Ctrl Shift Z)"
-          disabled={!history.future.length}
-          onClick={() => step(redo)}
-        >
-          <Redo2 size={17} />
-        </button>
+        {!readOnly && (
+          <>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Undo"
+              title="Undo (Ctrl Z)"
+              disabled={!history.past.length}
+              onClick={() => step(undo)}
+            >
+              <Undo2 size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Redo"
+              title="Redo (Ctrl Shift Z)"
+              disabled={!history.future.length}
+              onClick={() => step(redo)}
+            >
+              <Redo2 size={17} />
+            </button>
+          </>
+        )}
         <span className="muted small bn-count">
           {graph.nodes.length} {graph.nodes.length === 1 ? "node" : "nodes"}
           {selection.nodes.length > 1
@@ -198,6 +206,7 @@ export default function GraphEditor({
               onSave={onSave}
               onOpenNode={open}
               onRunNode={onRunNode ? (id) => onRunNode(id, "node") : undefined}
+              readOnly={readOnly}
             />
           )}
           {view === "outline" && (
@@ -210,11 +219,16 @@ export default function GraphEditor({
               onSelect={(id) =>
                 setSelection({ ...noSelection, nodes: id ? [id] : [] })
               }
+              readOnly={readOnly}
               onChange={change}
             />
           )}
           {view === "json" && (
-            <JsonView graph={graph} onChange={(g) => change(g)} />
+            <JsonView
+              graph={graph}
+              onChange={(g) => change(g)}
+              readOnly={readOnly}
+            />
           )}
           {current && view !== "json" && (
             <NodeDetails
@@ -247,6 +261,7 @@ export default function GraphEditor({
                 onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
               }
               onOpenRun={onOpenRun}
+              readOnly={readOnly}
             />
           )}
         </div>
@@ -284,6 +299,7 @@ function Outline({
   runs,
   onSelect,
   onChange,
+  readOnly = false,
 }: {
   graph: Graph;
   specs: Record<string, NodeSpec>;
@@ -292,6 +308,7 @@ function Outline({
   runs?: Record<string, RunState>;
   onSelect: (id: string) => void;
   onChange: (g: Graph) => void;
+  readOnly?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const rows = useMemo(() => outline(graph, specs), [graph, specs]);
@@ -356,7 +373,10 @@ function Outline({
       {rows.length === 0 && (
         <p className="muted">This Flow has no nodes yet.</p>
       )}
-      <div className="form-actions start">
+      <div
+        className="form-actions start"
+        style={readOnly ? { display: "none" } : undefined}
+      >
         <button type="button" onClick={() => setAdding(true)}>
           <Plus size={16} /> Add Node
         </button>
@@ -397,9 +417,11 @@ function Outline({
 function JsonView({
   graph,
   onChange,
+  readOnly = false,
 }: {
   graph: Graph;
   onChange: (g: Graph) => void;
+  readOnly?: boolean;
 }) {
   const pretty = useMemo(() => JSON.stringify(graph, null, 2), [graph]);
   const [text, setText] = useState(pretty);
@@ -419,6 +441,7 @@ function JsonView({
         spellCheck={false}
         aria-label="Graph document"
         value={text}
+        readOnly={readOnly}
         onChange={(e) => {
           setText(e.target.value);
           setError("");
@@ -430,26 +453,30 @@ function JsonView({
         </p>
       )}
       <div className="form-actions start">
-        <button
-          type="button"
-          className="primary"
-          disabled={!edited}
-          onClick={() => {
-            const r = parseGraph(text);
-            if ("error" in r) return setError(r.error);
-            onChange(r.graph);
-            setText(JSON.stringify(r.graph, null, 2));
-          }}
-        >
-          Apply
-        </button>
-        <button
-          type="button"
-          disabled={!edited}
-          onClick={() => (setText(pretty), setError(""))}
-        >
-          Discard Edits
-        </button>
+        {!readOnly && (
+          <>
+            <button
+              type="button"
+              className="primary"
+              disabled={!edited}
+              onClick={() => {
+                const r = parseGraph(text);
+                if ("error" in r) return setError(r.error);
+                onChange(r.graph);
+                setText(JSON.stringify(r.graph, null, 2));
+              }}
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              disabled={!edited}
+              onClick={() => (setText(pretty), setError(""))}
+            >
+              Discard Edits
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={() =>

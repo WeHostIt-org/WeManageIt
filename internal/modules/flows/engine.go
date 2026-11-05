@@ -62,6 +62,9 @@ type plan struct {
 	RetryOf string `json:"retryOf,omitempty"`
 	Attempt int    `json:"attempt,omitempty"`
 	ErrorOf string `json:"errorOf,omitempty"`
+	// SubFlowIDs are the saved Flows its Run Flow nodes and flow steps
+	// run, which its owner needs run access to.
+	SubFlowIDs []string `json:"subFlowIds,omitempty"`
 	// editors are who last saved the subflows, for CheckReviewed.
 	editors []string
 }

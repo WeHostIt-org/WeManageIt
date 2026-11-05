@@ -34,6 +34,8 @@ export function test(name: string, fn: () => void | Promise<void>) {
       console.error(`  FAIL ${c.name}\n    ${(e as Error).stack ?? e}`);
     }
   }
-  console.log(`${failed ? "FAIL" : "ok  "} ${file}: ${cases.length - failed}/${cases.length} passed`);
+  console.log(
+    `${failed ? "FAIL" : "ok  "} ${file}: ${cases.length - failed}/${cases.length} passed`,
+  );
   if (failed) (globalThis as any).process.exitCode = 1;
 };

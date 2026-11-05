@@ -9493,7 +9493,7 @@ impl Client {
 
     /// List Flows.
     ///
-    /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
+    /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.
     ///
     /// `GET /api/flows` · requires administrator.
     pub async fn list_flows(&self, query: &[(&str, &str)]) -> Result<Value> {

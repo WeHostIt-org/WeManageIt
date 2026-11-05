@@ -315,6 +315,7 @@ func (m *Module) listen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		platform.Audit(m.DB, r, "route.listen", route.ID, "success")
+		platform.Audit(m.DB, r, "flow.node.listen", route.FlowID+"/"+route.NodeID, "success")
 	}
 	out := Listen{TestURL: "/r/test" + route.Path}
 	var item []byte

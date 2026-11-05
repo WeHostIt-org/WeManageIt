@@ -55,7 +55,11 @@ export type TimeSettings = {
   nowDelay?: string;
 };
 
-export type VariableOption = { text: string; value: string; selected?: boolean };
+export type VariableOption = {
+  text: string;
+  value: string;
+  selected?: boolean;
+};
 
 // Variable is a dashboard variable in Grafana's shape.
 export type Variable = {
@@ -327,9 +331,7 @@ export const restoreVersion = (id: string, v: number) =>
 // isConflict says whether a save failed because the dashboard changed
 // elsewhere (409).
 export const isConflict = (text: string) =>
-  /changed in another window/i.test(
-    text,
-  );
+  /changed in another window/i.test(text);
 
 // limitsOf gives each widget its smallest size, from the catalog. On a
 // 24-column dashboard other widgets keep their width (twice the columns),

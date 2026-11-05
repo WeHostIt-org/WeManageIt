@@ -52,17 +52,53 @@ export const promOps: {
   param?: string;
   hint: string;
 }[] = [
-  { id: "rate", name: "Rate", param: "5m", hint: "Per-second rate of a counter over the range" },
-  { id: "irate", name: "Instant rate", param: "5m", hint: "Rate from the last two samples" },
-  { id: "increase", name: "Increase", param: "5m", hint: "Increase of a counter over the range" },
-  { id: "sum", name: "Sum by", param: "", hint: "Sum, keeping the labels listed (comma separated)" },
-  { id: "avg", name: "Average by", param: "", hint: "Average, keeping the labels listed" },
-  { id: "max", name: "Maximum by", param: "", hint: "Maximum, keeping the labels listed" },
-  { id: "histogram_quantile", name: "Histogram quantile", param: "0.95", hint: "A quantile from _bucket series (sum by le first)" },
+  {
+    id: "rate",
+    name: "Rate",
+    param: "5m",
+    hint: "Per-second rate of a counter over the range",
+  },
+  {
+    id: "irate",
+    name: "Instant rate",
+    param: "5m",
+    hint: "Rate from the last two samples",
+  },
+  {
+    id: "increase",
+    name: "Increase",
+    param: "5m",
+    hint: "Increase of a counter over the range",
+  },
+  {
+    id: "sum",
+    name: "Sum by",
+    param: "",
+    hint: "Sum, keeping the labels listed (comma separated)",
+  },
+  {
+    id: "avg",
+    name: "Average by",
+    param: "",
+    hint: "Average, keeping the labels listed",
+  },
+  {
+    id: "max",
+    name: "Maximum by",
+    param: "",
+    hint: "Maximum, keeping the labels listed",
+  },
+  {
+    id: "histogram_quantile",
+    name: "Histogram quantile",
+    param: "0.95",
+    hint: "A quantile from _bucket series (sum by le first)",
+  },
   { id: "topk", name: "Top K", param: "10", hint: "The K largest series" },
 ];
 
-const quote = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+const quote = (s: string) =>
+  '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 
 export function buildPromQL(metric: string, filters: Filter[], ops: Op[]) {
   const sel = filters
@@ -95,12 +131,15 @@ export function buildPromQL(metric: string, filters: Filter[], ops: Op[]) {
 }
 
 // parseSimple reads a bare selector back into the builder.
-function parseSimple(expr: string): { metric: string; filters: Filter[] } | null {
+function parseSimple(
+  expr: string,
+): { metric: string; filters: Filter[] } | null {
   const m = /^\s*([a-zA-Z_:][\w:]*)?\s*(?:\{([^}]*)\})?\s*$/.exec(expr);
   if (!m || (!m[1] && m[2] === undefined)) return null;
   const filters: Filter[] = [];
   for (const part of (m[2] ?? "").split(",")) {
-    const f = /^\s*([a-zA-Z_]\w*)\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"\s*$/.exec(part);
+    const f =
+      /^\s*([a-zA-Z_]\w*)\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"\s*$/.exec(part);
     if (f) filters.push({ label: f[1], op: f[2], value: f[3] });
   }
   return { metric: m[1] ?? "", filters };
@@ -146,10 +185,17 @@ function PromQLEditor({
   const counter = /_(total|count|sum|bucket)$/.test(metric);
   const hasRate = ops.some((o) => ["rate", "irate", "increase"].includes(o.id));
   const shown = metrics
-    .filter((m) => !metricSearch || m.toLowerCase().includes(metricSearch.toLowerCase()))
+    .filter(
+      (m) =>
+        !metricSearch || m.toLowerCase().includes(metricSearch.toLowerCase()),
+    )
     .slice(0, 300);
   const completions = useMemo(
-    () => ({ metrics, labels, values: valueLabel ? { [valueLabel]: values } : {} }),
+    () => ({
+      metrics,
+      labels,
+      values: valueLabel ? { [valueLabel]: values } : {},
+    }),
     [metrics, labels, values, valueLabel],
   );
   return (
@@ -169,7 +215,11 @@ function PromQLEditor({
               id={ids + "-ms"}
               list={ids + "-metrics"}
               value={metricSearch || metric}
-              placeholder={metrics.length ? `Search ${metrics.length} metrics` : "Metric name"}
+              placeholder={
+                metrics.length
+                  ? `Search ${metrics.length} metrics`
+                  : "Metric name"
+              }
               onChange={(e) => {
                 setMetricSearch(e.target.value);
                 if (metrics.includes(e.target.value)) {
@@ -199,19 +249,33 @@ function PromQLEditor({
                   value={f.label}
                   onChange={(e) => {
                     setValueLabel(e.target.value);
-                    update(metric, filters.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)), ops);
+                    update(
+                      metric,
+                      filters.map((x, j) =>
+                        j === i ? { ...x, label: e.target.value } : x,
+                      ),
+                      ops,
+                    );
                   }}
                 >
                   <option value="">Choose a label</option>
-                  {[...new Set([f.label, ...labels].filter(Boolean))].map((l) => (
-                    <option key={l}>{l}</option>
-                  ))}
+                  {[...new Set([f.label, ...labels].filter(Boolean))].map(
+                    (l) => (
+                      <option key={l}>{l}</option>
+                    ),
+                  )}
                 </select>
                 <select
                   aria-label={`Operator of filter ${i + 1}`}
                   value={f.op}
                   onChange={(e) =>
-                    update(metric, filters.map((x, j) => (j === i ? { ...x, op: e.target.value } : x)), ops)
+                    update(
+                      metric,
+                      filters.map((x, j) =>
+                        j === i ? { ...x, op: e.target.value } : x,
+                      ),
+                      ops,
+                    )
                   }
                 >
                   <option value="=">equals (=)</option>
@@ -225,19 +289,33 @@ function PromQLEditor({
                   value={f.value}
                   onFocus={() => setValueLabel(f.label)}
                   onChange={(e) =>
-                    update(metric, filters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)), ops)
+                    update(
+                      metric,
+                      filters.map((x, j) =>
+                        j === i ? { ...x, value: e.target.value } : x,
+                      ),
+                      ops,
+                    )
                   }
                 />
                 <datalist id={ids + "-values-" + i}>
-                  {(valueLabel === f.label ? values : []).slice(0, 300).map((v) => (
-                    <option key={v} value={v} />
-                  ))}
+                  {(valueLabel === f.label ? values : [])
+                    .slice(0, 300)
+                    .map((v) => (
+                      <option key={v} value={v} />
+                    ))}
                 </datalist>
                 <button
                   type="button"
                   className="icon-button"
                   aria-label={`Remove filter ${i + 1}`}
-                  onClick={() => update(metric, filters.filter((_, j) => j !== i), ops)}
+                  onClick={() =>
+                    update(
+                      metric,
+                      filters.filter((_, j) => j !== i),
+                      ops,
+                    )
+                  }
                 >
                   <X size={16} />
                 </button>
@@ -245,7 +323,13 @@ function PromQLEditor({
             ))}
             <button
               type="button"
-              onClick={() => update(metric, [...filters, { label: "", op: "=", value: "" }], ops)}
+              onClick={() =>
+                update(
+                  metric,
+                  [...filters, { label: "", op: "=", value: "" }],
+                  ops,
+                )
+              }
             >
               <Plus size={16} aria-hidden="true" /> Add a Filter
             </button>
@@ -261,8 +345,21 @@ function PromQLEditor({
                     <input
                       aria-label={`${spec.name}: ${spec.id === "rate" || spec.id === "irate" || spec.id === "increase" ? "range" : spec.id === "topk" ? "K" : spec.id === "histogram_quantile" ? "quantile" : "labels"}`}
                       value={o.param}
-                      placeholder={spec.id.endsWith("by") || ["sum", "avg", "max"].includes(spec.id) ? "instance, job" : spec.param}
-                      onChange={(e) => update(metric, filters, ops.map((x, j) => (j === i ? { ...x, param: e.target.value } : x)))}
+                      placeholder={
+                        spec.id.endsWith("by") ||
+                        ["sum", "avg", "max"].includes(spec.id)
+                          ? "instance, job"
+                          : spec.param
+                      }
+                      onChange={(e) =>
+                        update(
+                          metric,
+                          filters,
+                          ops.map((x, j) =>
+                            j === i ? { ...x, param: e.target.value } : x,
+                          ),
+                        )
+                      }
                     />
                   )}
                   <small className="muted">{spec.hint}</small>
@@ -270,7 +367,13 @@ function PromQLEditor({
                     type="button"
                     className="icon-button"
                     aria-label={`Remove ${spec.name}`}
-                    onClick={() => update(metric, filters, ops.filter((_, j) => j !== i))}
+                    onClick={() =>
+                      update(
+                        metric,
+                        filters,
+                        ops.filter((_, j) => j !== i),
+                      )
+                    }
                   >
                     <X size={16} />
                   </button>
@@ -282,7 +385,11 @@ function PromQLEditor({
               value=""
               onChange={(e) => {
                 const spec = promOps.find((p) => p.id === e.target.value);
-                if (spec) update(metric, filters, [...ops, { id: spec.id, param: spec.param ?? "" }]);
+                if (spec)
+                  update(metric, filters, [
+                    ...ops,
+                    { id: spec.id, param: spec.param ?? "" },
+                  ]);
               }}
             >
               <option value="">Add an operation…</option>
@@ -319,14 +426,18 @@ function PromQLEditor({
           <input
             value={String(target.legendFormat ?? "")}
             placeholder="{{instance}}"
-            onChange={(e) => onChange({ ...target, legendFormat: e.target.value })}
+            onChange={(e) =>
+              onChange({ ...target, legendFormat: e.target.value })
+            }
           />
         </label>
         <label>
           Type
           <select
             value={target.instant ? "instant" : "range"}
-            onChange={(e) => onChange({ ...target, instant: e.target.value === "instant" })}
+            onChange={(e) =>
+              onChange({ ...target, instant: e.target.value === "instant" })
+            }
           >
             <option value="range">Range</option>
             <option value="instant">Instant</option>
@@ -344,7 +455,14 @@ function PromQLEditor({
           </select>
         </label>
         <label className="check">
-          <input type="checkbox" checked={!!target.exemplar} disabled={!!target.instant} onChange={(e) => onChange({ ...target, exemplar: e.target.checked })} />
+          <input
+            type="checkbox"
+            checked={!!target.exemplar}
+            disabled={!!target.instant}
+            onChange={(e) =>
+              onChange({ ...target, exemplar: e.target.checked })
+            }
+          />
           Exemplars
         </label>
       </div>
@@ -363,10 +481,18 @@ function ModeSwitch({
 }) {
   return (
     <div className="button-row ox-mode" role="group" aria-label="Editor mode">
-      <button type="button" aria-pressed={mode === "builder"} onClick={() => onMode("builder")}>
+      <button
+        type="button"
+        aria-pressed={mode === "builder"}
+        onClick={() => onMode("builder")}
+      >
         {builderLabel}
       </button>
-      <button type="button" aria-pressed={mode === "code"} onClick={() => onMode("code")}>
+      <button
+        type="button"
+        aria-pressed={mode === "code"}
+        onClick={() => onMode("code")}
+      >
         Code
       </button>
     </div>
@@ -397,7 +523,9 @@ function LogQLEditor({
   onRun: () => void;
 }) {
   const expr = String(target.expr ?? "");
-  const [mode, setMode] = useState<"builder" | "code">(expr ? "code" : "builder");
+  const [mode, setMode] = useState<"builder" | "code">(
+    expr ? "code" : "builder",
+  );
   const labels = useMeta(ds.uid, "labels");
   const [browse, setBrowse] = useState("");
   const values = useMeta(ds.uid, "values", { label: browse });
@@ -425,12 +553,18 @@ function LogQLEditor({
               <ul className="chip-list" aria-labelledby={"lb-" + target.refId}>
                 {labels.map((l) => (
                   <li key={l}>
-                    <button type="button" aria-pressed={browse === l} onClick={() => setBrowse(l)}>
+                    <button
+                      type="button"
+                      aria-pressed={browse === l}
+                      onClick={() => setBrowse(l)}
+                    >
                       {l}
                     </button>
                   </li>
                 ))}
-                {labels.length === 0 && <li className="muted">No labels found in the last hours.</li>}
+                {labels.length === 0 && (
+                  <li className="muted">No labels found in the last hours.</li>
+                )}
               </ul>
             </div>
             {browse && (
@@ -438,7 +572,9 @@ function LogQLEditor({
                 <h4>Values of {browse}</h4>
                 <ul className="chip-list">
                   {values.slice(0, 200).map((v) => {
-                    const on = sel.some((f) => f.label === browse && f.value === v);
+                    const on = sel.some(
+                      (f) => f.label === browse && f.value === v,
+                    );
                     return (
                       <li key={v}>
                         <button
@@ -447,8 +583,14 @@ function LogQLEditor({
                           onClick={() =>
                             update(
                               on
-                                ? sel.filter((f) => !(f.label === browse && f.value === v))
-                                : [...sel.filter((f) => f.label !== browse), { label: browse, op: "=", value: v }],
+                                ? sel.filter(
+                                    (f) =>
+                                      !(f.label === browse && f.value === v),
+                                  )
+                                : [
+                                    ...sel.filter((f) => f.label !== browse),
+                                    { label: browse, op: "=", value: v },
+                                  ],
                               contains,
                               level,
                             )
@@ -466,11 +608,17 @@ function LogQLEditor({
           <div className="ox-options">
             <label>
               Line contains
-              <input value={contains} onChange={(e) => update(sel, e.target.value, level)} />
+              <input
+                value={contains}
+                onChange={(e) => update(sel, e.target.value, level)}
+              />
             </label>
             <label>
               Level
-              <select value={level} onChange={(e) => update(sel, contains, e.target.value)}>
+              <select
+                value={level}
+                onChange={(e) => update(sel, contains, e.target.value)}
+              >
                 <option value="">Any level</option>
                 {["critical", "error", "warning", "info", "debug"].map((l) => (
                   <option key={l}>{l}</option>
@@ -501,7 +649,9 @@ function LogQLEditor({
             min={1}
             max={5000}
             value={Number(target.maxLines ?? 1000)}
-            onChange={(e) => onChange({ ...target, maxLines: Number(e.target.value) })}
+            onChange={(e) =>
+              onChange({ ...target, maxLines: Number(e.target.value) })
+            }
           />
         </label>
         <label>
@@ -532,9 +682,12 @@ function TraceQLEditor({
   onChange: (t: Target) => void;
   onRun: () => void;
 }) {
-  const [mode, setMode] = useState<"builder" | "code">(target.query ? "code" : "builder");
+  const [mode, setMode] = useState<"builder" | "code">(
+    target.query ? "code" : "builder",
+  );
   const services = useMeta(ds.uid, "services");
-  const set = (k: string, v: unknown) => onChange({ ...target, [k]: v, query: mode === "code" ? target.query : "" });
+  const set = (k: string, v: unknown) =>
+    onChange({ ...target, [k]: v, query: mode === "code" ? target.query : "" });
   const id = useId();
   return (
     <div className="ox-editor">
@@ -543,7 +696,10 @@ function TraceQLEditor({
         <div className="ox-options ox-trace-fields">
           <label>
             Service
-            <select value={String(target.serviceName ?? "")} onChange={(e) => set("serviceName", e.target.value)}>
+            <select
+              value={String(target.serviceName ?? "")}
+              onChange={(e) => set("serviceName", e.target.value)}
+            >
               <option value="">Any service</option>
               {services.map((s) => (
                 <option key={s}>{s}</option>
@@ -552,7 +708,10 @@ function TraceQLEditor({
           </label>
           <label>
             Span name
-            <input value={String(target.spanName ?? "")} onChange={(e) => set("spanName", e.target.value)} />
+            <input
+              value={String(target.spanName ?? "")}
+              onChange={(e) => set("spanName", e.target.value)}
+            />
           </label>
           <label>
             Longer than
@@ -601,7 +760,8 @@ function TraceQLEditor({
             completions={{ metrics: services }}
           />
           <p className="muted ox-small">
-            A trace ID, or a span set such as {'{ resource.service.name = "api" && duration > 500ms }'}.
+            A trace ID, or a span set such as{" "}
+            {'{ resource.service.name = "api" && duration > 500ms }'}.
           </p>
         </>
       )}
@@ -611,7 +771,17 @@ function TraceQLEditor({
 
 // ---- SQL and others ----
 
-function SQLEditor({ target, onChange, onRun, ds }: { ds: Datasource; target: Target; onChange: (t: Target) => void; onRun: () => void }) {
+function SQLEditor({
+  target,
+  onChange,
+  onRun,
+  ds,
+}: {
+  ds: Datasource;
+  target: Target;
+  onChange: (t: Target) => void;
+  onRun: () => void;
+}) {
   const tables = useMeta(ds.uid, "tables", {}, ds.capabilities?.tables ?? true);
   return (
     <div className="ox-editor">
@@ -634,15 +804,27 @@ function SQLEditor({ target, onChange, onRun, ds }: { ds: Datasource; target: Ta
           </select>
         </label>
         {tables.length > 0 && (
-          <p className="muted ox-small">Tables: {tables.slice(0, 30).join(", ")}</p>
+          <p className="muted ox-small">
+            Tables: {tables.slice(0, 30).join(", ")}
+          </p>
         )}
       </div>
-      <p className="muted ox-small">Macros: $__timeFilter(column), $__timeFrom(), $__timeTo(), $__interval.</p>
+      <p className="muted ox-small">
+        Macros: $__timeFilter(column), $__timeFrom(), $__timeTo(), $__interval.
+      </p>
     </div>
   );
 }
 
-function JSONEditor({ target, onChange, onRun }: { target: Target; onChange: (t: Target) => void; onRun: () => void }) {
+function JSONEditor({
+  target,
+  onChange,
+  onRun,
+}: {
+  target: Target;
+  onChange: (t: Target) => void;
+  onRun: () => void;
+}) {
   const { refId, datasource, ...rest } = target;
   const [text, setText] = useState(JSON.stringify(rest, null, 2));
   const [error, setError] = useState("");
@@ -659,7 +841,8 @@ function JSONEditor({ target, onChange, onRun }: { target: Target; onChange: (t:
             setText(e.target.value);
             try {
               const v = JSON.parse(e.target.value || "{}");
-              if (typeof v !== "object" || Array.isArray(v) || v === null) throw new Error("An object is expected");
+              if (typeof v !== "object" || Array.isArray(v) || v === null)
+                throw new Error("An object is expected");
               setError("");
               onChange({ ...v, refId, datasource });
             } catch (err) {
@@ -684,7 +867,10 @@ function JSONEditor({ target, onChange, onRun }: { target: Target; onChange: (t:
 // isProfilesSource reports a profiles data source: the built-in one, or an
 // external Pyroscope.
 export const isProfilesSource = (ds: Datasource | undefined) =>
-  !!ds && (ds.uid === UID.profiles || ds.kind === "pyroscope" || ds.queryLanguage === "pyroscope");
+  !!ds &&
+  (ds.uid === UID.profiles ||
+    ds.kind === "pyroscope" ||
+    ds.queryLanguage === "pyroscope");
 
 // useProfileTypes lists profile types: the built-in source's from the
 // Profiles API, an external one's through its metadata (profileTypes).
@@ -705,13 +891,29 @@ function useProfileTypes(ds: Datasource) {
   return builtin ? types : external.map((id) => ({ id, label: id }));
 }
 
-function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; target: Target; onChange: (t: Target) => void; onRun: () => void }) {
+function ProfilesEditor({
+  ds,
+  target,
+  onChange,
+  onRun,
+}: {
+  ds: Datasource;
+  target: Target;
+  onChange: (t: Target) => void;
+  onRun: () => void;
+}) {
   const types = useProfileTypes(ds);
   const id = useId();
   const type = String(target.profileTypeId ?? "");
   // Pick the best type (CPU) once the list is known.
   useEffect(() => {
-    if (!type && types.length) onChange({ ...target, profileTypeId: (types.find((t) => /^process_cpu:cpu:/.test(t.id)) ?? types[0]).id });
+    if (!type && types.length)
+      onChange({
+        ...target,
+        profileTypeId: (
+          types.find((t) => /^process_cpu:cpu:/.test(t.id)) ?? types[0]
+        ).id,
+      });
     // onChange and target are the latest by render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [types.length, type]);
@@ -721,8 +923,15 @@ function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; targe
         <label>
           Profile Type
           {types.length ? (
-            <select value={type} onChange={(e) => onChange({ ...target, profileTypeId: e.target.value })}>
-              {!types.some((t) => t.id === type) && <option value={type}>{type || "Choose a type"}</option>}
+            <select
+              value={type}
+              onChange={(e) =>
+                onChange({ ...target, profileTypeId: e.target.value })
+              }
+            >
+              {!types.some((t) => t.id === type) && (
+                <option value={type}>{type || "Choose a type"}</option>
+              )}
               {types.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
@@ -730,7 +939,13 @@ function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; targe
               ))}
             </select>
           ) : (
-            <input value={type} placeholder="process_cpu:cpu:nanoseconds:cpu:nanoseconds" onChange={(e) => onChange({ ...target, profileTypeId: e.target.value })} />
+            <input
+              value={type}
+              placeholder="process_cpu:cpu:nanoseconds:cpu:nanoseconds"
+              onChange={(e) =>
+                onChange({ ...target, profileTypeId: e.target.value })
+              }
+            />
           )}
         </label>
         <label className="ox-wide" htmlFor={id}>
@@ -740,7 +955,9 @@ function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; targe
             className="ox-mono"
             value={String(target.labelSelector ?? "{}")}
             placeholder='{service_name="api"}'
-            onChange={(e) => onChange({ ...target, labelSelector: e.target.value })}
+            onChange={(e) =>
+              onChange({ ...target, labelSelector: e.target.value })
+            }
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -751,7 +968,10 @@ function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; targe
         </label>
         <label>
           Show
-          <select value={String(target.queryType ?? "both")} onChange={(e) => onChange({ ...target, queryType: e.target.value })}>
+          <select
+            value={String(target.queryType ?? "both")}
+            onChange={(e) => onChange({ ...target, queryType: e.target.value })}
+          >
             <option value="both">Timeline and flame graph</option>
             <option value="flamegraph">Flame graph</option>
             <option value="metrics">Timeline</option>
@@ -761,7 +981,11 @@ function ProfilesEditor({ ds, target, onChange, onRun }: { ds: Datasource; targe
       {Array.isArray(target.spanSelector) && target.spanSelector.length > 0 && (
         <p className="muted ox-small">
           Narrowed to spans {(target.spanSelector as string[]).join(", ")}.{" "}
-          <button type="button" className="text-button" onClick={() => onChange({ ...target, spanSelector: undefined })}>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => onChange({ ...target, spanSelector: undefined })}
+          >
             Show All Spans
           </button>
         </p>
@@ -808,14 +1032,24 @@ export function QueryList({
   return (
     <div className="ox-queries">
       {targets.map((t, i) => (
-        <section className="ox-query" key={t.refId + ds.uid} aria-label={`Query ${t.refId}`}>
+        <section
+          className="ox-query"
+          key={t.refId + ds.uid}
+          aria-label={`Query ${t.refId}`}
+        >
           <header>
             <strong>{t.refId}</strong>
             <label className="check">
               <input
                 type="checkbox"
                 checked={!t.hide}
-                onChange={(e) => onChange(targets.map((x, j) => (j === i ? { ...x, hide: !e.target.checked } : x)))}
+                onChange={(e) =>
+                  onChange(
+                    targets.map((x, j) =>
+                      j === i ? { ...x, hide: !e.target.checked } : x,
+                    ),
+                  )
+                }
               />
               Run this query
             </label>
@@ -839,7 +1073,10 @@ export function QueryList({
         </section>
       ))}
       {targets.length < 26 && (
-        <button type="button" onClick={() => onChange([...targets, newTarget(ds, targets)])}>
+        <button
+          type="button"
+          onClick={() => onChange([...targets, newTarget(ds, targets)])}
+        >
           <Plus size={16} aria-hidden="true" /> Add a Query
         </button>
       )}
@@ -856,8 +1093,12 @@ export function nextRefId(taken: Target[]) {
 }
 
 export function newTarget(ds: Datasource, taken: Target[] = []): Target {
-  const t: Target = { refId: nextRefId(taken), datasource: { uid: ds.uid, type: ds.kind } };
-  if (ds.queryLanguage === "promql" || ds.queryLanguage === "logql") t.expr = "";
+  const t: Target = {
+    refId: nextRefId(taken),
+    datasource: { uid: ds.uid, type: ds.kind },
+  };
+  if (ds.queryLanguage === "promql" || ds.queryLanguage === "logql")
+    t.expr = "";
   if (ds.queryLanguage === "traceql") t.limit = 20;
   if (isProfilesSource(ds)) {
     t.profileTypeId = "";

@@ -10,7 +10,12 @@ import type { User } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox } from "../../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../../components/workspace";
-import { exploreFor, loadDeploys, refFromLabels, type ObjectRef } from "../inventory";
+import {
+  exploreFor,
+  loadDeploys,
+  refFromLabels,
+  type ObjectRef,
+} from "../inventory";
 import { useNames } from "../Related";
 import type { Annotation } from "../panels/types";
 import {
@@ -55,7 +60,9 @@ const refreshMs = 30_000;
 const isRelative = (r: Range) => /^now/.test(r.from) && /^now/.test(r.to);
 
 export default function Profiles(_props: { user: User }) {
-  const [s, setS] = useState<ProfilesState>(() => parseProfilesHash(hashParams()));
+  const [s, setS] = useState<ProfilesState>(() =>
+    parseProfilesHash(hashParams()),
+  );
   const set = (p: Partial<ProfilesState>) => setS((x) => ({ ...x, ...p }));
   const { status, error: statusError } = useProfilesStatus();
   const installed = status?.store.installed ?? false;
@@ -91,14 +98,30 @@ export default function Profiles(_props: { user: User }) {
   useLive(liveKeys, () => !pausedRef.current && setTick((n) => n + 1));
 
   const metaKey = JSON.stringify([installed, s.range, s.filters, tick]);
-  const types = useFetch(() => loadTypes(s.range), JSON.stringify([installed, s.range, tick]), installed);
+  const types = useFetch(
+    () => loadTypes(s.range),
+    JSON.stringify([installed, s.range, tick]),
+    installed,
+  );
   const others = selectorOf("", s.filters);
-  const services = useFetch(() => loadValues("service_name", s.range, others), metaKey, installed);
-  const names = useFetch(() => loadLabels(s.range, ""), JSON.stringify([installed, s.range]), installed);
+  const services = useFetch(
+    () => loadValues("service_name", s.range, others),
+    metaKey,
+    installed,
+  );
+  const names = useFetch(
+    () => loadLabels(s.range, ""),
+    JSON.stringify([installed, s.range]),
+    installed,
+  );
   const typeList = types.data ?? [];
-  const type: ProfileType | undefined = typeList.find((t) => t.id === s.type) ?? bestType(typeList);
+  const type: ProfileType | undefined =
+    typeList.find((t) => t.id === s.type) ?? bestType(typeList);
   const selector = selectorOf(s.service, s.filters);
-  const ref: ObjectRef | null = useMemo(() => refFromLabels(Object.fromEntries(s.filters)), [s.filters]);
+  const ref: ObjectRef | null = useMemo(
+    () => refFromLabels(Object.fromEntries(s.filters)),
+    [s.filters],
+  );
   const stack = ref?.stack ? ref : null;
   const serverNames = useNames();
 
@@ -109,24 +132,46 @@ export default function Profiles(_props: { user: User }) {
   );
   const abs = absolute(s.range);
   const sides = useMemo(() => {
-    if (s.baseline && s.comparison) return { baseline: s.baseline, comparison: s.comparison, deploy: null as number | null, explicit: true };
+    if (s.baseline && s.comparison)
+      return {
+        baseline: s.baseline,
+        comparison: s.comparison,
+        deploy: null as number | null,
+        explicit: true,
+      };
     const times = stack ? (deploys.data ?? []).map((a) => a.time) : [];
     return { ...defaultDiff(abs, times), explicit: false };
     // abs follows s.range; deploys by their data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.baseline, s.comparison, s.range.from, s.range.to, deploys.data, stack]);
   // Wait for a Stack's deploys before the default diff reads.
-  const diffReady = s.mode === "diff" && (sides.explicit || !stack || deploys.data !== null || !!deploys.error);
+  const diffReady =
+    s.mode === "diff" &&
+    (sides.explicit || !stack || deploys.data !== null || !!deploys.error);
 
   const ready = installed && !!type;
   const flameKey = JSON.stringify([type?.id, selector, s.range, s.spans, tick]);
   const flame = useFetch<FlameData>(
-    () => loadFlame({ profileType: type!.id, selector, from: s.range.from, to: s.range.to, spans: s.spans.length ? s.spans : undefined, maxNodes: 8192 }),
+    () =>
+      loadFlame({
+        profileType: type!.id,
+        selector,
+        from: s.range.from,
+        to: s.range.to,
+        spans: s.spans.length ? s.spans : undefined,
+        maxNodes: 8192,
+      }),
     flameKey,
     ready && s.mode === "single",
   );
   const series = useFetch<SeriesResponse>(
-    () => loadSeries({ profileType: type!.id, selector, from: s.range.from, to: s.range.to }),
+    () =>
+      loadSeries({
+        profileType: type!.id,
+        selector,
+        from: s.range.from,
+        to: s.range.to,
+      }),
     JSON.stringify([type?.id, selector, s.range, tick]),
     ready,
   );
@@ -138,13 +183,26 @@ export default function Profiles(_props: { user: User }) {
         comparison: { selector, ...sides.comparison },
         maxNodes: 8192,
       }),
-    JSON.stringify([type?.id, selector, sides.baseline, sides.comparison, tick]),
+    JSON.stringify([
+      type?.id,
+      selector,
+      sides.baseline,
+      sides.comparison,
+      tick,
+    ]),
     ready && diffReady,
   );
 
   const unit = type?.unit ?? series.data?.unit ?? "";
-  const frames = useMemo(() => seriesFrames(series.data, type?.label ?? "Total"), [series.data, type?.label]);
-  const timeline = (title: string, annotations: Annotation[], onRange: (r: Range) => void) => (
+  const frames = useMemo(
+    () => seriesFrames(series.data, type?.label ?? "Total"),
+    [series.data, type?.label],
+  );
+  const timeline = (
+    title: string,
+    annotations: Annotation[],
+    onRange: (r: Range) => void,
+  ) => (
     <Viz
       type="timeseries"
       title={title}
@@ -156,7 +214,13 @@ export default function Profiles(_props: { user: User }) {
       annotations={annotations}
       onRange={onRange}
       options={{ legend: { showLegend: false }, tooltip: { mode: "single" } }}
-      fieldConfig={{ defaults: { unit: panelUnit(unit), custom: { fillOpacity: 18, lineWidth: 1 } }, overrides: [] }}
+      fieldConfig={{
+        defaults: {
+          unit: panelUnit(unit),
+          custom: { fillOpacity: 18, lineWidth: 1 },
+        },
+        overrides: [],
+      }}
     />
   );
   const deployMarks = deploys.data ?? [];
@@ -173,7 +237,15 @@ export default function Profiles(_props: { user: User }) {
   const exploreLink = type
     ? exploreHash({
         ds: UID.profiles,
-        queries: [{ refId: "A", datasource: { uid: UID.profiles }, profileTypeId: type.id, labelSelector: selector || "{}", queryType: "both" }],
+        queries: [
+          {
+            refId: "A",
+            datasource: { uid: UID.profiles },
+            profileTypeId: type.id,
+            labelSelector: selector || "{}",
+            queryType: "both",
+          },
+        ],
         range: s.range,
       })
     : "";
@@ -187,21 +259,38 @@ export default function Profiles(_props: { user: User }) {
         meta="Where CPU time and memory go, by function, from continuous profiling"
         actions={
           <>
-            <div className="button-row" role="group" aria-label="Single or Diff">
-              <button type="button" aria-pressed={s.mode === "single"} onClick={() => set({ mode: "single" })}>
+            <div
+              className="button-row"
+              role="group"
+              aria-label="Single or Diff"
+            >
+              <button
+                type="button"
+                aria-pressed={s.mode === "single"}
+                onClick={() => set({ mode: "single" })}
+              >
                 <Flame size={16} aria-hidden="true" /> Single
               </button>
-              <button type="button" aria-pressed={s.mode === "diff"} onClick={() => set({ mode: "diff" })}>
+              <button
+                type="button"
+                aria-pressed={s.mode === "diff"}
+                onClick={() => set({ mode: "diff" })}
+              >
                 <GitCompare size={16} aria-hidden="true" /> Diff
               </button>
             </div>
             <TimePicker
               value={s.range}
-              onChange={(r) => set({ range: r, baseline: null, comparison: null })}
+              onChange={(r) =>
+                set({ range: r, baseline: null, comparison: null })
+              }
               onRefresh={() => setTick((n) => n + 1)}
               busy={flame.loading || diff.loading}
             />
-            <CopyButton text={location.origin + location.pathname + profilesHash(s)} label="Copy Link" />
+            <CopyButton
+              text={location.origin + location.pathname + profilesHash(s)}
+              label="Copy Link"
+            />
           </>
         }
       />
@@ -218,10 +307,14 @@ export default function Profiles(_props: { user: User }) {
           }
         >
           Install the Pyroscope add-on to keep profiles.{" "}
-          {status.admin ? "It is one of the Core add-ons in the Marketplace." : "Ask an administrator to install it."}
+          {status.admin
+            ? "It is one of the Core add-ons in the Marketplace."
+            : "Ask an administrator to install it."}
         </Empty>
       )}
-      {!status && !statusError && <p role="status">Reading the profile store…</p>}
+      {!status && !statusError && (
+        <p role="status">Reading the profile store…</p>
+      )}
       {installed && (
         <>
           <Panel title="Selection" meta={scopeText(ref, serverNames)}>
@@ -236,8 +329,9 @@ export default function Profiles(_props: { user: User }) {
             <ErrorBox error={types.error || services.error} />
             {s.spans.length > 0 && (
               <p className="ox-note">
-                Narrowed to {s.spans.length === 1 ? "span" : "spans"} <code>{s.spans.join(", ")}</code>. Spans are matched only
-                when the application's SDK labels its profiles with span IDs.
+                Narrowed to {s.spans.length === 1 ? "span" : "spans"}{" "}
+                <code>{s.spans.join(", ")}</code>. Spans are matched only when
+                the application's SDK labels its profiles with span IDs.
                 <button type="button" onClick={() => set({ spans: [] })}>
                   Show the Whole Range
                 </button>
@@ -250,33 +344,58 @@ export default function Profiles(_props: { user: User }) {
                 </a>
               )}
               {cpu && ref && (
-                <a className="button ox-explore-link" href={exploreFor(ref, "metrics", s.range)}>
-                  <Compass size={15} aria-hidden="true" /> Open CPU Metrics in Explore
+                <a
+                  className="button ox-explore-link"
+                  href={exploreFor(ref, "metrics", s.range)}
+                >
+                  <Compass size={15} aria-hidden="true" /> Open CPU Metrics in
+                  Explore
                 </a>
               )}
               {paused && isRelative(s.range) && (
-                <Status tone="neutral">Live refresh waits while you hover, zoom or choose a function</Status>
+                <Status tone="neutral">
+                  Live refresh waits while you hover, zoom or choose a function
+                </Status>
               )}
             </div>
           </Panel>
-          {!types.data && !types.error && <p role="status">Reading profile types…</p>}
+          {!types.data && !types.error && (
+            <p role="status">Reading profile types…</p>
+          )}
           {types.data && !typeList.length && (
             <Empty title="No Profiles Yet">
-              Nothing has sent profiles in this time range. Profiles come from Profile Targets the Alloy Gateway scrapes
-              (Ingestion › Profiles), a Profiler on a Server (Profile This Server on its Observe tab), or an
-              application's Pyroscope SDK.
+              Nothing has sent profiles in this time range. Profiles come from
+              Profile Targets the Alloy Gateway scrapes (Ingestion › Profiles),
+              a Profiler on a Server (Profile This Server on its Observe tab),
+              or an application's Pyroscope SDK.
             </Empty>
           )}
           {type && s.mode === "single" && (
             <>
-              <Panel title="Timeline" meta={`${type.label} over ${describeRange(s.range).toLowerCase()}. Drag across it to narrow the range.`}>
-                {timeline(`${type.label} Timeline`, deployMarks, (r) => set({ range: r }))}
+              <Panel
+                title="Timeline"
+                meta={`${type.label} over ${describeRange(s.range).toLowerCase()}. Drag across it to narrow the range.`}
+              >
+                {timeline(`${type.label} Timeline`, deployMarks, (r) =>
+                  set({ range: r }),
+                )}
               </Panel>
-              <Panel title="Flame Graph" meta={`${type.label}, ${selector || "all services"}`}>
+              <Panel
+                title="Flame Graph"
+                meta={`${type.label}, ${selector || "all services"}`}
+              >
                 <ErrorBox error={flame.error} />
-                {!flame.data && flame.loading && <p role="status">Reading profiles…</p>}
+                {!flame.data && flame.loading && (
+                  <p role="status">Reading profiles…</p>
+                )}
                 {flame.data && (
-                  <ProfileViewer data={flame.data} title={`${type.label} profile`} search={s.q} onSearch={(q) => set({ q })} onPause={onPause} />
+                  <ProfileViewer
+                    data={flame.data}
+                    title={`${type.label} profile`}
+                    search={s.q}
+                    onSearch={(q) => set({ q })}
+                    onPause={onPause}
+                  />
                 )}
               </Panel>
             </>
@@ -284,14 +403,30 @@ export default function Profiles(_props: { user: User }) {
           {type && s.mode === "diff" && (
             <>
               <div className="ox-two">
-                <Panel title="Baseline" meta={`${describeRange(sides.baseline)}. Drag on the timeline to choose it.`}>
-                  {timeline("Baseline Timeline", [sideMark(sides.baseline, "Baseline", "blue"), ...deployMarks], (r) =>
-                    set({ baseline: r, comparison: sides.comparison }),
+                <Panel
+                  title="Baseline"
+                  meta={`${describeRange(sides.baseline)}. Drag on the timeline to choose it.`}
+                >
+                  {timeline(
+                    "Baseline Timeline",
+                    [
+                      sideMark(sides.baseline, "Baseline", "blue"),
+                      ...deployMarks,
+                    ],
+                    (r) => set({ baseline: r, comparison: sides.comparison }),
                   )}
                 </Panel>
-                <Panel title="Comparison" meta={`${describeRange(sides.comparison)}. Drag on the timeline to choose it.`}>
-                  {timeline("Comparison Timeline", [sideMark(sides.comparison, "Comparison", "orange"), ...deployMarks], (r) =>
-                    set({ baseline: sides.baseline, comparison: r }),
+                <Panel
+                  title="Comparison"
+                  meta={`${describeRange(sides.comparison)}. Drag on the timeline to choose it.`}
+                >
+                  {timeline(
+                    "Comparison Timeline",
+                    [
+                      sideMark(sides.comparison, "Comparison", "orange"),
+                      ...deployMarks,
+                    ],
+                    (r) => set({ baseline: sides.baseline, comparison: r }),
                   )}
                 </Panel>
               </div>
@@ -308,16 +443,27 @@ export default function Profiles(_props: { user: User }) {
                 }
                 action={
                   sides.explicit ? (
-                    <button type="button" onClick={() => set({ baseline: null, comparison: null })}>
+                    <button
+                      type="button"
+                      onClick={() => set({ baseline: null, comparison: null })}
+                    >
                       Use the Default Ranges
                     </button>
                   ) : undefined
                 }
               >
                 <ErrorBox error={diff.error} />
-                {!diff.data && (diff.loading || !diffReady) && <p role="status">Comparing profiles…</p>}
+                {!diff.data && (diff.loading || !diffReady) && (
+                  <p role="status">Comparing profiles…</p>
+                )}
                 {diff.data && (
-                  <ProfileViewer data={diff.data} title={`${type.label} diff`} search={s.q} onSearch={(q) => set({ q })} onPause={onPause} />
+                  <ProfileViewer
+                    data={diff.data}
+                    title={`${type.label} diff`}
+                    search={s.q}
+                    onSearch={(q) => set({ q })}
+                    onPause={onPause}
+                  />
                 )}
               </Panel>
             </>
@@ -328,11 +474,18 @@ export default function Profiles(_props: { user: User }) {
   );
 }
 
-
 function scopeText(ref: ObjectRef | null, n: ReturnType<typeof useNames>) {
   if (!ref) return "Every Server and service you may read";
-  const env = n.environments.find((e) => e.id === ref.environment)?.name ?? ref.environment;
-  return ["Server " + env, ref.stack && "Stack " + ref.stack, ref.container && "Container " + ref.container].filter(Boolean).join(" · ");
+  const env =
+    n.environments.find((e) => e.id === ref.environment)?.name ??
+    ref.environment;
+  return [
+    "Server " + env,
+    ref.stack && "Stack " + ref.stack,
+    ref.container && "Container " + ref.container,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 // ProfileFilters picks the service, profile type and label filters. Label
@@ -357,7 +510,10 @@ function ProfileFilters({
   const applied = JSON.stringify(s.filters);
   useEffect(() => setDraft(s.filters), [applied]); // eslint-disable-line react-hooks/exhaustive-deps
   const groups = [...new Set(types.map((t) => t.group || "Profiles"))];
-  const serviceList = s.service && !services.includes(s.service) ? [s.service, ...services] : services;
+  const serviceList =
+    s.service && !services.includes(s.service)
+      ? [s.service, ...services]
+      : services;
   return (
     <form
       className="ox-profile-filters"
@@ -369,7 +525,10 @@ function ProfileFilters({
       <div className="ox-options">
         <label>
           Service
-          <select value={s.service} onChange={(e) => set({ service: e.target.value })}>
+          <select
+            value={s.service}
+            onChange={(e) => set({ service: e.target.value })}
+          >
             <option value="">All services</option>
             {serviceList.map((x) => (
               <option key={x}>{x}</option>
@@ -378,7 +537,11 @@ function ProfileFilters({
         </label>
         <label>
           Profile Type
-          <select value={type?.id ?? ""} onChange={(e) => set({ type: e.target.value })} disabled={!types.length}>
+          <select
+            value={type?.id ?? ""}
+            onChange={(e) => set({ type: e.target.value })}
+            disabled={!types.length}
+          >
             {!types.length && <option value="">No profile types yet</option>}
             {groups.length > 1
               ? groups.map((g) => (
@@ -400,7 +563,13 @@ function ProfileFilters({
           </select>
         </label>
       </div>
-      <Pairs label="Label Filters" value={draft} onChange={setDraft} names={labelNames.filter((n) => n !== "service_name")} placeholder={["label", "value"]} />
+      <Pairs
+        label="Label Filters"
+        value={draft}
+        onChange={setDraft}
+        names={labelNames.filter((n) => n !== "service_name")}
+        placeholder={["label", "value"]}
+      />
       {JSON.stringify(draft) !== applied && (
         <div className="button-row">
           <button type="submit" className="primary">

@@ -301,11 +301,12 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 }
 
 // startOnEvent starts a run of f at trigger node n, as whoever last saved
-// f.
+// f, who needs run access to it.
 func (m *Module) startOnEvent(ctx context.Context, f Flow, n Node, e Event, data map[string]any, chain []string) error {
-	var u platform.User
-	if err := m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE username=$1 AND role='admin' AND status='active'`, f.UpdatedBy).
-		Scan(&u.ID, &u.Username, &u.Role); err != nil {
+	octx, u, err := m.runOwnerNamed(ctx, m.DB, f.UpdatedBy, f.ID)
+	owner := ownRole(octx, u)
+	if err != nil {
+		m.blocked(ctx, platform.User{Username: f.UpdatedBy}, f.ID, "", n.Name+": "+err.Error())
 		return fmt.Errorf("%s, who last saved it, can no longer run it; save it again", orName(f.UpdatedBy, "whoever saved it"))
 	}
 	if e.Kind != "" && e.ID != "" && m.WMI != nil && m.WMI.CanRead != nil && !m.WMI.CanRead(ctx, u.ID, e.Kind, e.ID) {
@@ -315,19 +316,26 @@ func (m *Module) startOnEvent(ctx context.Context, f Flow, n Node, e Event, data
 	if err != nil {
 		return err
 	}
+	if err := subFlowsAllowed(ctx, m.DB, owner, p); err != nil {
+		m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
+		return err
+	}
 	p.Input, p.Trigger = data, n.ID
 	p.Chain = append(slices.Clone(chain), f.ID)
-	ctx = platform.WithChangeOrigin(ctx, platform.OriginAutomation)
+	ctx = platform.WithChangeOrigin(octx, platform.OriginAutomation)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := actions.CheckReviewed(ctx, tx, u, m.editors(ctx, f, p)); err != nil {
+	if err := actions.CheckReviewed(ctx, tx, owner, m.editors(ctx, f, p)); err != nil {
+		m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
 		return err
 	}
-	if _, err := m.enqueueRun(ctx, tx, u, f, p, "Flow: "+f.Name+" ("+e.Type+")"); err != nil {
+	j, err := m.enqueueRun(ctx, tx, u, f, p, "Flow: "+f.Name+" ("+e.Type+")")
+	if err != nil {
 		return err
 	}
+	m.started(ctx, tx, owner, f.ID, j.ID, n.Name)
 	return tx.Commit(ctx)
 }

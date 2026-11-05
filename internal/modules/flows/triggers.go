@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/platform"
 )
@@ -370,15 +371,29 @@ func (m *Module) PrepareTrigger(ctx context.Context, flowID, nodeID string, req 
 	p.Trigger, p.Input = n.ID, item
 	editors := m.editors(ctx, f, p)
 	label := "Flow: " + f.Name + " (" + n.Name + ")"
-	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
-		if err := actions.CheckReviewed(ctx, tx, u, editors); err != nil {
+	// The route runs as whoever last saved the Flow, who needs run access.
+	return func(ctx context.Context, tx pgx.Tx, owner platform.User, unique bool) (string, string, error) {
+		ctx, u, err := ownerContext(ctx, tx, owner, f.ID)
+		if err == nil {
+			err = subFlowsAllowed(ctx, tx, owner, p)
+		}
+		if err != nil {
+			m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
+			return "", "", errors.New("The Flow's owner can no longer run it; save it again")
+		}
+		if err := actions.CheckReviewed(ctx, tx, owner, editors); err != nil {
+			m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
 			return "", "", err
 		}
+		var j jobs.Job
 		if !unique {
-			j, err := m.enqueueRun(ctx, tx, u, f, p, label)
-			return j.ID, "flow:" + j.ID, err
+			j, err = m.enqueueRun(ctx, tx, u, f, p, label)
+		} else {
+			j, err = m.Jobs.EnqueueTx(ctx, tx, u, "flow.run", "flow-step:"+platform.ID(), label, p)
 		}
-		j, err := m.Jobs.EnqueueTx(ctx, tx, u, "flow.run", "flow-step:"+platform.ID(), label, p)
+		if err == nil {
+			m.started(ctx, tx, owner, f.ID, j.ID, n.Name)
+		}
 		return j.ID, "flow:" + j.ID, err
 	}, nil
 }

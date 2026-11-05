@@ -159,6 +159,7 @@ const specs: SectionSpec[] = [
       },
       { file: "SCRIPT-ISOLATION.md", label: "Script isolation" },
       { file: "FLOWS.md", label: "Flows", pages: ["Flows"] },
+      { file: "FLOWS-BUILDER.md", label: "Getting started with Flows" },
       { file: "PROCEDURES.md", label: "Procedures", pages: ["Procedures"] },
       { file: "RUNBOOKS.md", label: "Runbooks", pages: ["Runbooks"] },
       { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },

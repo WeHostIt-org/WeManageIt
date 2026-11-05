@@ -107,6 +107,9 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 					return errCycle
 				}
 			}
+			if err = m.callerMayRunFlow(ctx, p, sub); err != nil {
+				return fmt.Errorf("Node %s: %w", n.Name, err)
+			}
 			p.editors = append(p.editors, sub.UpdatedBy)
 			next := append(append([]string{}, stack...), sub.ID)
 			if sub.Kind == KindGraph {

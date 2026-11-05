@@ -108,9 +108,7 @@ export function formatLabels(
   const keys = Object.keys(labels).filter((k) => k !== "__name__");
   const name = withName ? (labels.__name__ ?? "") : "";
   if (!keys.length) return name || defaultValue;
-  return (
-    name + "{" + keys.map((k) => `${k}="${labels[k]}"`).join(", ") + "}"
-  );
+  return name + "{" + keys.map((k) => `${k}="${labels[k]}"`).join(", ") + "}";
 }
 
 // singleLabelName is the one label every labelled field shares when each
@@ -186,8 +184,7 @@ function calcDisplayName(
       const withName = !(field.name && field.name !== VALUE_FIELD);
       const all = formatLabels(field.labels, "", withName && !frameNameAdded);
       if (all) {
-        if (parts.length && all.startsWith("{"))
-          parts[parts.length - 1] += all;
+        if (parts.length && all.startsWith("{")) parts[parts.length - 1] += all;
         else parts.push(all);
         labelsAdded = true;
       }
@@ -219,7 +216,8 @@ export function joinFrames(
   const keyIndex = (f: Frame) =>
     opts.byField
       ? f.fields.findIndex(
-          (x) => x.name === opts.byField || fieldDisplayName(x, f) === opts.byField,
+          (x) =>
+            x.name === opts.byField || fieldDisplayName(x, f) === opts.byField,
         )
       : f.fields.findIndex((x) => x.type === "time");
   const withKey = usable.filter((f) => keyIndex(f) >= 0);
@@ -230,10 +228,15 @@ export function joinFrames(
     // A single frame: sort by its key so the result is still ordered.
     const order = [...Array(frameLength(f)).keys()];
     if (f.fields[k].type === "time" || f.fields[k].type === "number")
-      order.sort((a, b) => (f.fields[k].values[a] ?? 0) - (f.fields[k].values[b] ?? 0));
+      order.sort(
+        (a, b) => (f.fields[k].values[a] ?? 0) - (f.fields[k].values[b] ?? 0),
+      );
     return {
       ...f,
-      fields: f.fields.map((x) => ({ ...x, values: order.map((i) => x.values[i]) })),
+      fields: f.fields.map((x) => ({
+        ...x,
+        values: order.map((i) => x.values[i]),
+      })),
     };
   }
   const keyField = withKey[0].fields[keyIndex(withKey[0])];
@@ -365,42 +368,80 @@ export type ReducerId =
   | "uniqueValues"
   | string;
 
-export const reducers: { id: ReducerId; name: string; description: string }[] = [
-  { id: "lastNotNull", name: "Last *", description: "Last non-null value" },
-  { id: "last", name: "Last", description: "Last value" },
-  { id: "firstNotNull", name: "First *", description: "First non-null value" },
-  { id: "first", name: "First", description: "First value" },
-  { id: "min", name: "Min", description: "Minimum value" },
-  { id: "max", name: "Max", description: "Maximum value" },
-  { id: "mean", name: "Mean", description: "Average value" },
-  { id: "median", name: "Median", description: "Middle value" },
-  { id: "sum", name: "Total", description: "The sum of all values" },
-  { id: "count", name: "Count", description: "Number of values" },
-  { id: "range", name: "Range", description: "Difference between max and min" },
-  { id: "delta", name: "Delta", description: "Cumulative change, counting resets" },
-  { id: "diff", name: "Difference", description: "Last minus first" },
-  { id: "diffperc", name: "Difference percent", description: "Change from first to last as a share" },
-  { id: "p50", name: "50th percentile", description: "50th percentile" },
-  { id: "p75", name: "75th percentile", description: "75th percentile" },
-  { id: "p90", name: "90th percentile", description: "90th percentile" },
-  { id: "p95", name: "95th percentile", description: "95th percentile" },
-  { id: "p99", name: "99th percentile", description: "99th percentile" },
-  { id: "stdDev", name: "StdDev", description: "Standard deviation" },
-  { id: "variance", name: "Variance", description: "Variance" },
-  { id: "distinctCount", name: "Distinct count", description: "Number of distinct values" },
-  { id: "changeCount", name: "Change count", description: "Number of times the value changes" },
-  { id: "step", name: "Min interval", description: "Smallest step between values" },
-  { id: "logmin", name: "Min (above zero)", description: "Smallest value above zero" },
-  { id: "allIsNull", name: "All null", description: "Every value is null" },
-  { id: "allIsZero", name: "All zero", description: "Every value is zero" },
-  { id: "allValues", name: "All values", description: "Every value" },
-  { id: "uniqueValues", name: "All unique values", description: "Every distinct value" },
-];
+export const reducers: { id: ReducerId; name: string; description: string }[] =
+  [
+    { id: "lastNotNull", name: "Last *", description: "Last non-null value" },
+    { id: "last", name: "Last", description: "Last value" },
+    {
+      id: "firstNotNull",
+      name: "First *",
+      description: "First non-null value",
+    },
+    { id: "first", name: "First", description: "First value" },
+    { id: "min", name: "Min", description: "Minimum value" },
+    { id: "max", name: "Max", description: "Maximum value" },
+    { id: "mean", name: "Mean", description: "Average value" },
+    { id: "median", name: "Median", description: "Middle value" },
+    { id: "sum", name: "Total", description: "The sum of all values" },
+    { id: "count", name: "Count", description: "Number of values" },
+    {
+      id: "range",
+      name: "Range",
+      description: "Difference between max and min",
+    },
+    {
+      id: "delta",
+      name: "Delta",
+      description: "Cumulative change, counting resets",
+    },
+    { id: "diff", name: "Difference", description: "Last minus first" },
+    {
+      id: "diffperc",
+      name: "Difference percent",
+      description: "Change from first to last as a share",
+    },
+    { id: "p50", name: "50th percentile", description: "50th percentile" },
+    { id: "p75", name: "75th percentile", description: "75th percentile" },
+    { id: "p90", name: "90th percentile", description: "90th percentile" },
+    { id: "p95", name: "95th percentile", description: "95th percentile" },
+    { id: "p99", name: "99th percentile", description: "99th percentile" },
+    { id: "stdDev", name: "StdDev", description: "Standard deviation" },
+    { id: "variance", name: "Variance", description: "Variance" },
+    {
+      id: "distinctCount",
+      name: "Distinct count",
+      description: "Number of distinct values",
+    },
+    {
+      id: "changeCount",
+      name: "Change count",
+      description: "Number of times the value changes",
+    },
+    {
+      id: "step",
+      name: "Min interval",
+      description: "Smallest step between values",
+    },
+    {
+      id: "logmin",
+      name: "Min (above zero)",
+      description: "Smallest value above zero",
+    },
+    { id: "allIsNull", name: "All null", description: "Every value is null" },
+    { id: "allIsZero", name: "All zero", description: "Every value is zero" },
+    { id: "allValues", name: "All values", description: "Every value" },
+    {
+      id: "uniqueValues",
+      name: "All unique values",
+      description: "Every distinct value",
+    },
+  ];
 
 export const reducerName = (id: string) =>
   reducers.find((r) => r.id === id)?.name ?? id;
 
-const isNum = (v: any): v is number => typeof v === "number" && !Number.isNaN(v);
+const isNum = (v: any): v is number =>
+  typeof v === "number" && !Number.isNaN(v);
 
 // reduceValues computes the given calculations over a list of values. Nulls
 // are ignored except by first, last, count of nulls and allIsNull.
@@ -430,7 +471,11 @@ export function reduceValues(
     const v = values[i];
     if (i === 0) first = v;
     last = v;
-    if (v === null || v === undefined || (typeof v === "number" && Number.isNaN(v)))
+    if (
+      v === null ||
+      v === undefined ||
+      (typeof v === "number" && Number.isNaN(v))
+    )
       continue;
     nonNull++;
     allNull = false;
@@ -586,7 +631,9 @@ export function cloneFrame(f: Frame): Frame {
 
 // framesFromResponse flattens a query response (or a panel's results) to
 // frames, with each frame's refId set, and collects errors and statuses.
-export function framesFromResults(results: Record<string, QueryResult> | undefined): {
+export function framesFromResults(
+  results: Record<string, QueryResult> | undefined,
+): {
   frames: Frame[];
   errors: { refId: string; error: string; status?: number }[];
 } {
@@ -595,7 +642,8 @@ export function framesFromResults(results: Record<string, QueryResult> | undefin
   for (const [refId, r] of Object.entries(results ?? {})) {
     if (r.error || (r.status && r.status >= 400))
       errors.push({ refId, error: r.error ?? "", status: r.status });
-    for (const f of r.frames ?? []) frames.push({ ...f, refId: f.refId ?? refId });
+    for (const f of r.frames ?? [])
+      frames.push({ ...f, refId: f.refId ?? refId });
   }
   return { frames, errors };
 }
@@ -614,16 +662,22 @@ export function normalizeFrames(input: any): Frame[] {
         .filter((x: any) => x && typeof x === "object")
         .map((x: any) => {
           const values = Array.isArray(x.values) ? x.values : [];
-          const type: FieldType = ["time", "number", "string", "boolean", "other"].includes(
-            x.type,
-          )
+          const type: FieldType = [
+            "time",
+            "number",
+            "string",
+            "boolean",
+            "other",
+          ].includes(x.type)
             ? x.type
             : guessFieldType(values);
           return {
             name: typeof x.name === "string" ? x.name : "",
             type,
-            labels: x.labels && typeof x.labels === "object" ? x.labels : undefined,
-            config: x.config && typeof x.config === "object" ? x.config : undefined,
+            labels:
+              x.labels && typeof x.labels === "object" ? x.labels : undefined,
+            config:
+              x.config && typeof x.config === "object" ? x.config : undefined,
             values,
           };
         }),

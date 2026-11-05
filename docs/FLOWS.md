@@ -2,6 +2,8 @@
 
 A **Flow** is a workflow of steps: inline scripts in any [Action runtime](ACTIONS.md#runtimes), saved Actions and other Flows, arranged in order, in loops and in branches. Each run is one execution that you can watch step by step. Flows live in [automation workspaces](WORKSPACES.md) next to Actions, Procedures and Schedules. Schedules and Git webhooks can start them.
 
+New to Flows? [Getting Started with Flows and the Builder](FLOWS-BUILDER.md) walks through building, testing and running one.
+
 Flows are stored in the [OpenFlow](https://www.windmill.dev/docs/openflow) format, so definitions can be exported and imported as JSON or YAML. This is not Windmill compatibility: WeManageIt runs the subset described here.
 
 ## Building a flow
@@ -204,7 +206,7 @@ The Builder's **Executions** drawer sits under the canvas, collapsed to a bar na
 **When a run fails.** In Settings:
 
 - **Retry failed runs** (`settings.retry`: `attempts` 1 to 5, `minutes` 1, 5, 15 or 60, `from` `node` or `start`) retries a failed run automatically, from the failed node by default. The wait doubles after each retry, up to 6 hours. Test runs, and runs that failed at an Approval, are not retried. The failed run shows when its retry starts, with **Cancel Retry** (`POST /api/flow-runs/{job}/cancel-retry`). Retries list under the run they retry.
-- **Error Flow** (`settings.errorFlow`) is another Flow of the workspace, started once when a run fails for good: after its last retry, or straight away without retries. It runs as the failed run's actor, who must still be an active admin, with `{execution: {id, number, url, state, error, node, nodeName, attempt, startedAt, finishedAt, retryOf}, flow: {id, name, version}}` as its input; the error is masked. An Error Flow's own failures don't start another.
+- **Error Flow** (`settings.errorFlow`) is another Flow of the workspace, started once when a run fails for good: after its last retry, or straight away without retries. It runs as the failed run's owner, who must still be able to run it (see [Who a Run Acts As](#who-a-run-acts-as)), with `{execution: {id, number, url, state, error, node, nodeName, attempt, startedAt, finishedAt, retryOf}, flow: {id, name, version}}` as its input; the error is masked. An Error Flow's own failures don't start another.
 
 ### Graph Node Reference
 
@@ -305,6 +307,57 @@ Known differences:
 - Exporting as OpenFlow (`/openflow`) is for OpenFlow Flows only; `GET /api/flows/{id}/graph` exports a graph.
 - The workspace item detail shows a graph Flow's raw graph.
 
+## Permissions
+
+Flows follow the [workspace roles](WORKSPACES.md#who-can-do-what), raised or lowered by [folder and item permissions](WORKSPACES.md#folder-and-item-permissions). Instance administrators can do everything.
+
+| | Viewers (read) | Operators (run) | Developers and workspace admins (write) |
+|---|---|---|---|
+| See the Flow in **Flows**, open it in the Builder, Outline and JSON, export it, list and read its versions | Read-only | Read-only | Yes |
+| Executions: list and search runs, open one, its node items (masked), the live stream and the expression context | Yes | Yes | Yes |
+| Run and call it, cancel a run, retry from a node, cancel an automatic retry | No | Yes | Yes |
+| Create, save, delete (to the trash), restore a version, convert, pin data, test (with **Run This Node** and **Run to Here**), listen for a Webhook test event, preview expressions | No | No | Yes |
+
+- **Catalogs:** the node types, expression helpers and step languages are open to anyone in a workspace.
+- **Flow Settings** (the private hosts HTTP Request nodes may call) stay with instance administrators.
+- **Test runs:** a test of a saved Flow belongs to that Flow. A test of an unsaved definition can be read and cancelled by the person who started it.
+- **In the app:** **Flows** shows in the sidebar for everyone in a workspace, listing the Flows they may read, each with its access (**Edit**, **Run** or **View**). Below write access the Builder is read-only: the chip under the name says **Read Only · You can run this Flow** (or **view**), and the node panel, dragging, connecting, pinning, **Save** and **Test** are hidden. Node details still show their Input and Output. **New Flow** shows only to people who can create in the chosen workspace.
+- **Operators** may cancel and retry any run of a Flow they can run, not only their own, as with Actions.
+
+`GET /api/flows` and `GET /api/flows/{id}` return `access` (`read`, `run` or `write`) for the caller.
+
+### Who a Run Acts As
+
+Every run has an **owner**, and it acts with the owner's rights, never more:
+
+| Run started by | Owner |
+|---|---|
+| **Run**, **Call**, **Test**, **Retry** from a node | The person who started it |
+| Resume after an Approval or Wait, an automatic retry, the Error Flow | The original run's owner |
+| The Flow's own triggers: Webhook and Form nodes, WeManageIt Event | Whoever last saved the Flow, shown under **Settings → Automatic Runs** |
+
+- **The owner needs run access** to the Flow (an active instance administrator, or run access as above) when the run starts and again whenever it continues: a resume, a retry or the Error Flow, which needs run access to the Error Flow too. If the owner has lost access, the run stops (a waiting run is cancelled) and the audit log records `flow.run.blocked` with why. A Webhook or Form whose Flow's saver lost access answers 503; saving the Flow again makes the saver its owner.
+- **Raised for one Flow only.** A run owned by someone who is not an administrator is queued with the delegation `flow:<id>:execute`, which Jobs checks again before every execution, so its steps stop as soon as the owner loses access.
+- **Inside the run**, the owner's own rights apply:
+  - WeManageIt infrastructure nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks …) call Core as the owner, with the owner's role and resource permissions, and ask for an Approval as configured ([WeManageIt nodes](FLOWS-WMI-NODES.md)).
+  - Credentials need the owner's use access ([Credentials](CREDENTIALS.md)).
+  - **Run Action** needs run access to the Action, and **Run Flow** (and OpenFlow subflow steps) run access to the sub-Flow.
+  - Code nodes are sandboxed for owners who are not administrators, and `$vars` holds only the Shared Values the workspace lists.
+- **Reviewed code.** A run owned by an administrator still refuses to start when someone who is not an administrator last saved the code it runs ([Security 15](security/15-workspace-authorization.md)).
+- **Schedules and HTTP routes** are separate objects and keep their administrator owners.
+
+### Audit
+
+Besides saves, deletes, conversions, restores, manual runs (`job.queued`), restarts, cancels and WeManageIt node operations, the audit log records:
+
+- `flow.test`: a test run
+- `flow.run.start`: a run that started without a request, with what started it (a trigger node, `resume`, `retry` or `errorFlow`)
+- `flow.run.blocked`: a run that could not start or continue, with why
+- `flow.node.listen`: listening for a Webhook node's test event
+- `flow.settings.update`: Flow Settings saved
+
+Requests refused for lack of access (403) reach the audit log through authorization, as every refused request does.
+
 ## API
 
 | Route | Does |
@@ -328,7 +381,7 @@ Known differences:
 | `GET /api/flows/{id}/expressions/context` | What one node's expressions can read, with a run's fields. |
 | `POST /api/flows/{id}/expressions/evaluate` | Previews an expression for a node with a run's data. |
 
-Flows are administrator-only, like Actions; their runs act as the administrator who started them. Workspace members read Flows, their runs and steps through the workspace.
+Who may call each route is in [Permissions](#permissions).
 
 ## Not included
 
@@ -366,6 +419,8 @@ Flows are administrator-only, like Actions; their runs act as the administrator 
   - paired items through `$()`, nodes that have not run, `$vars`, `$ifEmpty`, and `$secrets` refused
   - the array, call depth, data size and run time limits
 - `internal/server` `TestGraphExpressions` runs a graph Flow whose expressions use paired items, dates in the Flow's time zone and `$vars` (with a secret left out), then reads the autocomplete context and previews expressions against the run.
+- `internal/server` `TestFlowPermissions` sends every Flow operation in the API catalog as an instance administrator, a workspace admin, a Developer, an Operator, a Viewer, another workspace's Developer and someone in no workspace, and fails when an operation has no expected result. It also covers the list and `access` per role, a restricted folder, an Operator's run resuming after an Approval as the Operator, a run stopped with `flow.run.blocked` when its owner lost access while it waited, Run Flow refusing a sub-Flow the owner may not run, and a Developer's Webhook running as them until they lose access.
+- `web/src/modules/flows/access.test.ts` covers what the editor shows for each access level.
 - `web/tests/flows.mjs` builds a flow in the browser, covering:
   - inserting steps, typing a script, Action and loop steps, and expression inputs
   - grouping and collapsing, duplicating, deleting and moving steps, and a Markdown note

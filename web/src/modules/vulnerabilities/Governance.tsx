@@ -983,8 +983,8 @@ export function Plans({
         <Modal title={open.name} onClose={() => setOpen(null)} wide>
           {open.archivedAt && (
             <p className="notice" role="note">
-              Archived by {open.archivedBy} on {day(open.archivedAt)}. It is
-              not changed or run until it is restored.
+              Archived by {open.archivedBy} on {day(open.archivedAt)}. It is not
+              changed or run until it is restored.
             </p>
           )}
           {admin && (
@@ -1106,14 +1106,14 @@ export function Plans({
             !open.auto &&
             !open.archivedAt &&
             open.status !== "stale" && (
-            <PlanAmendment
-              plan={open}
-              onChanged={(p) => {
-                setOpen(p);
-                void load();
-              }}
-            />
-          )}
+              <PlanAmendment
+                plan={open}
+                onChanged={(p) => {
+                  setOpen(p);
+                  void load();
+                }}
+              />
+            )}
           <RunsPanel
             plan={open}
             admin={admin && !open.archivedAt}

@@ -71,11 +71,27 @@ import { views, type Context } from "./widgets";
 import WidgetSettings from "./Settings";
 import DashboardSettings from "./DashboardSettings";
 import Share from "./Share";
-import { AnnotationToggles, RefreshPicker, TimePicker, VariablesBar } from "./Toolbar";
+import {
+  AnnotationToggles,
+  RefreshPicker,
+  TimePicker,
+  VariablesBar,
+} from "./Toolbar";
 import { useVariables } from "./useVariables";
-import { adhocFilters, interpolate, payload, scopeOf, valuesOf } from "./variables";
+import {
+  adhocFilters,
+  interpolate,
+  payload,
+  scopeOf,
+  valuesOf,
+} from "./variables";
 import { defaultSource, loadDatasources, type Datasource } from "./obsapi";
-import { durationMs, MIN_REFRESH_SECONDS, resolveRange, type Range } from "./time";
+import {
+  durationMs,
+  MIN_REFRESH_SECONDS,
+  resolveRange,
+  type Range,
+} from "./time";
 import {
   configOf,
   isPanel,
@@ -137,7 +153,8 @@ export function Starter({ onCreated }: { onCreated: (d: Board) => void }) {
   return (
     <div className="dg-starter">
       <Empty title="Build Your First Dashboard">
-        Start from a template and change anything: what each box shows, its size and where it sits. Or{" "}
+        Start from a template and change anything: what each box shows, its size
+        and where it sits. Or{" "}
         <a href="#dashboard/import">import a Grafana dashboard</a>.
       </Empty>
       {error && <p className="inline-error">{error}</p>}
@@ -146,7 +163,9 @@ export function Starter({ onCreated }: { onCreated: (d: Board) => void }) {
           <li key={t.key}>
             <strong>{t.name}</strong>
             <span>{t.description}</span>
-            <small>{t.widgets.length ? `${t.widgets.length} widgets` : "No widgets"}</small>
+            <small>
+              {t.widgets.length ? `${t.widgets.length} widgets` : "No widgets"}
+            </small>
             <button
               type="button"
               disabled={!!busy}
@@ -168,17 +187,37 @@ export function Starter({ onCreated }: { onCreated: (d: Board) => void }) {
 }
 
 // Picker adds a widget from the catalog.
-function Picker({ catalog, onAdd, onClose }: { catalog: Catalog; onAdd: (type: string) => void; onClose: () => void }) {
+function Picker({
+  catalog,
+  onAdd,
+  onClose,
+}: {
+  catalog: Catalog;
+  onAdd: (type: string) => void;
+  onClose: () => void;
+}) {
   const [q, setQ] = useState("");
-  const match = (s: Catalog["widgets"][number]) => !q || (s.name + " " + s.description + " " + s.category).toLowerCase().includes(q.toLowerCase());
+  const match = (s: Catalog["widgets"][number]) =>
+    !q ||
+    (s.name + " " + s.description + " " + s.category)
+      .toLowerCase()
+      .includes(q.toLowerCase());
   return (
     <Modal title="Add a Widget or Panel" onClose={onClose} wide>
       <div className="dg-picker">
         <Field label="Search widgets and panels">
-          <input type="search" value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
+          <input
+            type="search"
+            value={q}
+            autoFocus
+            onChange={(e) => setQ(e.target.value)}
+          />
         </Field>
         {catalog.categories.map((cat) => {
-          const items = catalog.widgets.filter((s) => s.category === cat && match(s) && s.type !== "obs.placeholder");
+          const items = catalog.widgets.filter(
+            (s) =>
+              s.category === cat && match(s) && s.type !== "obs.placeholder",
+          );
           return items.length ? (
             <section key={cat} aria-label={cat}>
               <h3>{cat}</h3>
@@ -189,7 +228,11 @@ function Picker({ catalog, onAdd, onClose }: { catalog: Catalog; onAdd: (type: s
                       <strong>{s.name}</strong>
                       <span>{s.description}</span>
                     </div>
-                    <button type="button" aria-label={`Add ${s.name}`} onClick={() => onAdd(s.type)}>
+                    <button
+                      type="button"
+                      aria-label={`Add ${s.name}`}
+                      onClick={() => onAdd(s.type)}
+                    >
                       <Plus size={16} aria-hidden="true" /> Add
                     </button>
                   </li>
@@ -209,7 +252,10 @@ function Picker({ catalog, onAdd, onClose }: { catalog: Catalog; onAdd: (type: s
 }
 
 // The page: #dashboard/import imports; anything else shows a dashboard.
-export default function Dashboard(props: { user: User; refreshSeconds: number }) {
+export default function Dashboard(props: {
+  user: User;
+  refreshSeconds: number;
+}) {
   const [ref, setRef] = useState(dashboardFromLocation);
   useEffect(() => {
     const follow = () => setRef(dashboardFromLocation());
@@ -229,22 +275,40 @@ export default function Dashboard(props: { user: User; refreshSeconds: number })
   return <DashboardView {...props} ref_={ref} />;
 }
 
-function dashboardLinkHref(l: DashboardLink, params: URLSearchParams, url: string) {
+function dashboardLinkHref(
+  l: DashboardLink,
+  params: URLSearchParams,
+  url: string,
+) {
   const keep = new URLSearchParams();
-  if (l.keepTime) for (const k of ["from", "to"]) if (params.get(k)) keep.set(k, params.get(k)!);
-  if (l.includeVars) for (const [k, v] of params) if (k.startsWith("var-")) keep.append(k, v);
+  if (l.keepTime)
+    for (const k of ["from", "to"])
+      if (params.get(k)) keep.set(k, params.get(k)!);
+  if (l.includeVars)
+    for (const [k, v] of params) if (k.startsWith("var-")) keep.append(k, v);
   const q = keep.toString();
   if (!q) return url;
   return url + (url.includes("?") ? "&" : "?") + q;
 }
 
-function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refreshSeconds: number; ref_: string }) {
+function DashboardView({
+  user,
+  refreshSeconds,
+  ref_: ref,
+}: {
+  user: User;
+  refreshSeconds: number;
+  ref_: string;
+}) {
   const [list, setList] = useState<DashboardSummary[] | null>(null),
     [board, setBoard] = useState<Board | null>(null),
     [catalog, setCatalog] = useState<Catalog | null>(null),
     [session, setSession] = useState<Session | null>(null),
     [picking, setPicking] = useState(false),
-    [configuring, setConfiguring] = useState<{ id: string; live: boolean } | null>(null),
+    [configuring, setConfiguring] = useState<{
+      id: string;
+      live: boolean;
+    } | null>(null),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
     [conflict, setConflict] = useState(false),
@@ -285,7 +349,10 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       let target = ref;
       if (!target) {
         const prefs = await loadPreferences().catch(() => null);
-        target = list.find((d) => d.id === prefs?.defaultDashboardId)?.slug ?? list[0]?.slug ?? "";
+        target =
+          list.find((d) => d.id === prefs?.defaultDashboardId)?.slug ??
+          list[0]?.slug ??
+          "";
       }
       if (!target) {
         setBoard(null);
@@ -312,7 +379,10 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
   useEffect(() => {
     if (!board) return;
     const p = hashParams();
-    setRange({ from: p.get("from") || board.time?.from || "now-6h", to: p.get("to") || board.time?.to || "now" });
+    setRange({
+      from: p.get("from") || board.time?.from || "now-6h",
+      to: p.get("to") || board.time?.to || "now",
+    });
     setTimezone(p.get("timezone") || board.time?.timezone || undefined);
     setRefresh(p.get("refresh") ?? board.time?.refresh ?? "");
     setViewPanel(p.get("viewPanel"));
@@ -326,16 +396,24 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
   const shown = session?.draft ?? board;
   const wide = shown?.columns === 24 ? 24 : 12;
   const cols = columns(bp, wide);
-  const hasObs = !!shown && (shown.widgets.some((w) => w.type.startsWith("obs.")) || (shown.variables?.length ?? 0) > 0 || (shown.annotations?.length ?? 0) > 0);
+  const hasObs =
+    !!shown &&
+    (shown.widgets.some((w) => w.type.startsWith("obs.")) ||
+      (shown.variables?.length ?? 0) > 0 ||
+      (shown.annotations?.length ?? 0) > 0);
   useEffect(() => {
-    if (hasObs && !sources.length) loadDatasources().then(setSources).catch(() => setSources([]));
+    if (hasObs && !sources.length)
+      loadDatasources()
+        .then(setSources)
+        .catch(() => setSources([]));
   }, [hasObs, sources.length]);
 
   // The link follows the time range, refresh and the panel on view.
   useEffect(() => {
     if (!board) return;
     const p = hashParams();
-    const set = (k: string, v: string | null | undefined, dflt?: string) => (v && v !== dflt ? p.set(k, v) : p.delete(k));
+    const set = (k: string, v: string | null | undefined, dflt?: string) =>
+      v && v !== dflt ? p.set(k, v) : p.delete(k);
     set("from", range.from, board.time?.from || "now-6h");
     set("to", range.to, board.time?.to || "now");
     set("timezone", timezone, board.time?.timezone);
@@ -348,39 +426,74 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
   useEffect(() => {
     const ms = durationMs(refresh);
     if (!Number.isFinite(ms) || ms <= 0) return;
-    const timer = setInterval(() => document.visibilityState === "visible" && setTick((t) => t + 1), Math.max(MIN_REFRESH_SECONDS * 1000, ms));
+    const timer = setInterval(
+      () => document.visibilityState === "visible" && setTick((t) => t + 1),
+      Math.max(MIN_REFRESH_SECONDS * 1000, ms),
+    );
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const timeOpts = { timezone, weekStart: shown?.time?.weekStart, fiscalYearStartMonth: shown?.time?.fiscalYearStartMonth };
-  // abs is resolved again on each refresh, so "now" moves on.
-  const abs = useMemo(() => resolveRange(range, timeOpts), [range.from, range.to, timezone, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const variables = useVariables(board?.variables, `${board?.id}:${board?.version}`, {
-    range: abs,
-    rangeKey: `${range.from}|${range.to}`,
-    dashboard: board?.uid ?? board?.name ?? "",
+  const timeOpts = {
     timezone,
-  });
+    weekStart: shown?.time?.weekStart,
+    fiscalYearStartMonth: shown?.time?.fiscalYearStartMonth,
+  };
+  // abs is resolved again on each refresh, so "now" moves on.
+  const abs = useMemo(
+    () => resolveRange(range, timeOpts),
+    [range.from, range.to, timezone, tick],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const variables = useVariables(
+    board?.variables,
+    `${board?.id}:${board?.version}`,
+    {
+      range: abs,
+      rangeKey: `${range.from}|${range.to}`,
+      dashboard: board?.uid ?? board?.name ?? "",
+      timezone,
+    },
+  );
   const vars = variables.vars;
   const varsPayload = useMemo(() => payload(vars, abs), [vars, abs]);
   const adhoc = useMemo(() => adhocFilters(vars), [vars]);
 
-  const { data, error: dataError, setData, reload } = useData(board?.id, board?.version ?? 0, refreshSeconds);
+  const {
+    data,
+    error: dataError,
+    setData,
+    reload,
+  } = useData(board?.id, board?.version ?? 0, refreshSeconds);
   const { library, reloadLibrary } = useLibrary(shown?.widgets ?? []);
   const resolved = useMemo(() => {
     const out: Record<string, ReturnType<typeof resolve>> = {};
     for (const w of shown?.widgets ?? []) out[w.id] = resolve(w, library);
     return out;
   }, [shown?.widgets, library]);
-  const limits = useMemo(() => limitsOf(shown?.widgets ?? [], catalog, wide), [shown?.widgets, catalog, wide]);
-  const ids = useMemo(() => (shown?.widgets ?? []).map((w) => w.id), [shown?.widgets]);
+  const limits = useMemo(
+    () => limitsOf(shown?.widgets ?? [], catalog, wide),
+    [shown?.widgets, catalog, wide],
+  );
+  const ids = useMemo(
+    () => (shown?.widgets ?? []).map((w) => w.id),
+    [shown?.widgets],
+  );
   const { layout, custom } = useMemo(
-    () => (shown ? layoutFor(shown.layouts, bp, ids, limits, wide) : { layout: [] as Layout, custom: false }),
+    () =>
+      shown
+        ? layoutFor(shown.layouts, bp, ids, limits, wide)
+        : { layout: [] as Layout, custom: false },
     [shown, bp, ids, limits, wide],
   );
   const view = useMemo(
-    () => viewLayout(layout, (shown?.widgets ?? []).map((w) => resolved[w.id]?.widget ?? w), vars, cols, { editing: !!session, collapsed }),
+    () =>
+      viewLayout(
+        layout,
+        (shown?.widgets ?? []).map((w) => resolved[w.id]?.widget ?? w),
+        vars,
+        cols,
+        { editing: !!session, collapsed },
+      ),
     [layout, shown?.widgets, resolved, vars, cols, session, collapsed],
   );
   const labels = useMemo(() => {
@@ -388,9 +501,14 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     for (const it of view.layout) {
       const w = view.instances[it.i]?.widget;
       if (!w) continue;
-      const base = w.type === "obs.row" ? ((w.config ?? {}) as RowConfig).title : w.title;
+      const base =
+        w.type === "obs.row" ? ((w.config ?? {}) as RowConfig).title : w.title;
       const scope = scopeOf(vars, { repeat: view.instances[it.i]?.repeat });
-      out[it.i] = interpolate(base || catalog?.widgets.find((s) => s.type === w.type)?.name || w.type, scope, { format: "text" });
+      out[it.i] = interpolate(
+        base || catalog?.widgets.find((s) => s.type === w.type)?.name || w.type,
+        scope,
+        { format: "text" },
+      );
     }
     return out;
   }, [view, vars, catalog]);
@@ -406,32 +524,73 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       const inst = view.instances[it.i];
       if (!inst || !runsQueries(inst.widget.type)) continue;
       const scope = scopeOf([], { repeat: inst.repeat });
-      const q = panelQuery(it.i, inst.widget, viewPanel ? width : it.w * colWidth, abs, scope, def);
+      const q = panelQuery(
+        it.i,
+        inst.widget,
+        viewPanel ? width : it.w * colWidth,
+        abs,
+        scope,
+        def,
+      );
       if (q) out.push(q);
     }
     return out;
   }, [view, sources, abs, colWidth, viewPanel, width]);
-  const queryInput = { dashboard: board?.uid ?? "", range: abs, vars: varsPayload, adhoc, timezone, defaultDatasource: "" };
-  const obs = useObsData(panelQueries, queryInput, tick, variables.ready && !editPanel && !settings);
+  const queryInput = {
+    dashboard: board?.uid ?? "",
+    range: abs,
+    vars: varsPayload,
+    adhoc,
+    timezone,
+    defaultDatasource: "",
+  };
+  const obs = useObsData(
+    panelQueries,
+    queryInput,
+    tick,
+    variables.ready && !editPanel && !settings,
+  );
   // Deploys are marked on every dashboard with Observe panels, scoped by
   // its Server, Stack or container variable.
   const charts = !!shown?.widgets.some((w) => w.type.startsWith("obs."));
   const annoQueries = useMemo(
-    () => (charts ? withDeploys(shown?.annotations ?? [], varsPayload) : (shown?.annotations ?? [])),
+    () =>
+      charts
+        ? withDeploys(shown?.annotations ?? [], varsPayload)
+        : (shown?.annotations ?? []),
     [charts, shown?.annotations, varsPayload],
   );
   const annotations = useAnnotations(annoQueries, annoOn, queryInput, tick);
-  const listTypes = useMemo(() => view.layout.filter((it) => !it.hidden).map((it) => view.instances[it.i]?.widget.type ?? ""), [view]);
+  const listTypes = useMemo(
+    () =>
+      view.layout
+        .filter((it) => !it.hidden)
+        .map((it) => view.instances[it.i]?.widget.type ?? ""),
+    [view],
+  );
   const items = useListItems(listTypes, abs, tick);
 
   // edit changes the draft, remembering the step for Undo.
   function edit(change: (d: Board) => Board) {
-    setSession((s) => (s ? { draft: change(s.draft), undo: [...s.undo.slice(-49), s.draft], redo: [] } : s));
+    setSession((s) =>
+      s
+        ? {
+            draft: change(s.draft),
+            undo: [...s.undo.slice(-49), s.draft],
+            redo: [],
+          }
+        : s,
+    );
   }
   const setLayout = (l: Layout) =>
     edit((d) => ({
       ...d,
-      layouts: { ...d.layouts, [bp]: l.filter((it) => !view.instances[it.i]?.copyOf).map((it) => ({ ...it, hidden: undefined })) },
+      layouts: {
+        ...d.layouts,
+        [bp]: l
+          .filter((it) => !view.instances[it.i]?.copyOf)
+          .map((it) => ({ ...it, hidden: undefined })),
+      },
     }));
 
   // mergePreview reads data for a widget that is not saved yet.
@@ -441,7 +600,11 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       .then((p: Data) =>
         setData((d) =>
           d
-            ? { ...d, keys: { ...d.keys, ...p.keys }, widgets: { ...d.widgets, [w.id]: p.widgets.preview ?? [] } }
+            ? {
+                ...d,
+                keys: { ...d.keys, ...p.keys },
+                widgets: { ...d.widgets, [w.id]: p.widgets.preview ?? [] },
+              }
             : { ...p, widgets: { [w.id]: p.widgets.preview ?? [] } },
         ),
       )
@@ -450,11 +613,18 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
 
   function starterConfig(type: string): Record<string, unknown> | undefined {
     if (type === "obs.row") return { title: "Row", panels: [] };
-    if (!type.startsWith("obs.") || !runsQueries(type)) return type === "obs.text" ? { options: { mode: "markdown", content: "" } } : undefined;
+    if (!type.startsWith("obs.") || !runsQueries(type))
+      return type === "obs.text"
+        ? { options: { mode: "markdown", content: "" } }
+        : undefined;
     const ds = defaultSource(sources);
     const uid = ds?.uid ?? "wmi-metrics";
-    const target: Record<string, unknown> = { refId: "A", datasource: { uid, type: ds?.kind } };
-    if (!ds || ds.queryLanguage === "promql" || ds.queryLanguage === "logql") target.expr = "";
+    const target: Record<string, unknown> = {
+      refId: "A",
+      datasource: { uid, type: ds?.kind },
+    };
+    if (!ds || ds.queryLanguage === "promql" || ds.queryLanguage === "logql")
+      target.expr = "";
     return { datasource: { uid, type: ds?.kind }, targets: [target] };
   }
 
@@ -466,11 +636,29 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     if (cfg) w.config = cfg;
     const scale = wide === 24 ? 2 : 1;
     const change = (d: Board) => {
-      const lims = { ...limitsOf(d.widgets, catalog, wide), [w.id]: { minW: spec.minW, minH: spec.minH } };
-      const lg = layoutFor(d.layouts, "lg", d.widgets.map((x) => x.id), lims, wide).layout;
+      const lims = {
+        ...limitsOf(d.widgets, catalog, wide),
+        [w.id]: { minW: spec.minW, minH: spec.minH },
+      };
+      const lg = layoutFor(
+        d.layouts,
+        "lg",
+        d.widgets.map((x) => x.id),
+        lims,
+        wide,
+      ).layout;
       const wW = type === "obs.row" ? wide : spec.w * scale;
-      const layouts = { ...d.layouts, lg: place(lg, { i: w.id, w: wW, h: spec.h }, wide, lims) };
-      if (bp !== "lg" && d.layouts[bp]?.length) layouts[bp] = place(layout, { i: w.id, w: Math.min(wW, cols), h: spec.h }, cols, lims);
+      const layouts = {
+        ...d.layouts,
+        lg: place(lg, { i: w.id, w: wW, h: spec.h }, wide, lims),
+      };
+      if (bp !== "lg" && d.layouts[bp]?.length)
+        layouts[bp] = place(
+          layout,
+          { i: w.id, w: Math.min(wW, cols), h: spec.h },
+          cols,
+          lims,
+        );
       return { ...d, widgets: [...d.widgets, w], layouts };
     };
     if (session) edit(change);
@@ -488,8 +676,25 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       ...d,
       widgets: d.widgets
         .filter((w) => w.id !== id)
-        .map((w) => (w.type === "obs.row" ? { ...w, config: { ...(w.config ?? {}), panels: (((w.config ?? {}) as RowConfig).panels ?? []).filter((k) => k !== id) } } : w)),
-      layouts: Object.fromEntries(Object.entries(d.layouts).map(([k, l]) => [k, (l ?? []).filter((it) => it.i !== id)])),
+        .map((w) =>
+          w.type === "obs.row"
+            ? {
+                ...w,
+                config: {
+                  ...(w.config ?? {}),
+                  panels: (((w.config ?? {}) as RowConfig).panels ?? []).filter(
+                    (k) => k !== id,
+                  ),
+                },
+              }
+            : w,
+        ),
+      layouts: Object.fromEntries(
+        Object.entries(d.layouts).map(([k, l]) => [
+          k,
+          (l ?? []).filter((it) => it.i !== id),
+        ]),
+      ),
     }));
   }
 
@@ -501,7 +706,13 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     edit((d) => ({
       ...d,
       widgets: [...d.widgets, copy],
-      layouts: { ...d.layouts, [bp]: place(layout, { i: copy.id, w: it.w, h: it.h }, cols, { ...limits, [copy.id]: limits[id] }) },
+      layouts: {
+        ...d.layouts,
+        [bp]: place(layout, { i: copy.id, w: it.w, h: it.h }, cols, {
+          ...limits,
+          [copy.id]: limits[id],
+        }),
+      },
     }));
     mergePreview(copy);
   }
@@ -528,7 +739,8 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       setSession(null);
       setError("");
       setConflict(false);
-      if (saved.slug !== board?.slug) history.replaceState(null, "", dashboardHash(saved.slug, hashParams()));
+      if (saved.slug !== board?.slug)
+        history.replaceState(null, "", dashboardHash(saved.slug, hashParams()));
       void reloadList();
       return saved;
     } catch (e) {
@@ -547,18 +759,26 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     const base = session?.draft ?? board;
     if (!base) return "The dashboard is not loaded";
     try {
-      await save({ ...base, widgets: base.widgets.map((x) => (x.id === w.id ? w : x)) });
+      await save({
+        ...base,
+        widgets: base.widgets.map((x) => (x.id === w.id ? w : x)),
+      });
       setEditPanel(null);
       reloadLibrary();
     } catch (e) {
       const text = message(e);
-      return isConflict(text) ? `${text}. Your panel changes are kept in this editor; copy what you need, then reload the dashboard.` : text;
+      return isConflict(text)
+        ? `${text}. Your panel changes are kept in this editor; copy what you need, then reload the dashboard.`
+        : text;
     }
   }
 
   function applyPanel(w: Widget) {
     if (!board) return;
-    const change = (d: Board) => ({ ...d, widgets: d.widgets.map((x) => (x.id === w.id ? w : x)) });
+    const change = (d: Board) => ({
+      ...d,
+      widgets: d.widgets.map((x) => (x.id === w.id ? w : x)),
+    });
     if (session) edit(change);
     else setSession({ draft: change(board), undo: [board], redo: [] });
     setEditPanel(null);
@@ -579,8 +799,13 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     const obsPanel = isPanel(w.type);
     const panelActions: RowAction[] = obsPanel
       ? [
-          { label: viewPanel === id ? "Back to the Dashboard (v)" : "View (v)", onSelect: () => setViewPanel(viewPanel === id ? null : id) },
-          ...(board?.canEdit ? [{ label: "Edit (e)", onSelect: () => startEdit(base) }] : []),
+          {
+            label: viewPanel === id ? "Back to the Dashboard (v)" : "View (v)",
+            onSelect: () => setViewPanel(viewPanel === id ? null : id),
+          },
+          ...(board?.canEdit
+            ? [{ label: "Edit (e)", onSelect: () => startEdit(base) }]
+            : []),
           { label: "Inspect (i)", onSelect: () => setInspecting(id) },
           { label: "Share", onSelect: () => setSharing({ panelId: id }) },
         ]
@@ -588,24 +813,84 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     if (!session)
       return [
         ...panelActions,
-        ...(board?.canEdit && !obsPanel && w.type !== "obs.row" ? [{ label: "Settings", onSelect: () => setConfiguring({ id, live: true }) }] : []),
+        ...(board?.canEdit && !obsPanel && w.type !== "obs.row"
+          ? [
+              {
+                label: "Settings",
+                onSelect: () => setConfiguring({ id, live: true }),
+              },
+            ]
+          : []),
       ];
-    const moveBy = (dx: number, dy: number) => setLayout(moveTo(layout, base, it.x + dx, it.y + dy, cols, limits, shown!.compact));
-    const sizeBy = (dw: number, dh: number) => setLayout(resizeTo(layout, base, it.w + dw, it.h + dh, cols, limits, shown!.compact));
+    const moveBy = (dx: number, dy: number) =>
+      setLayout(
+        moveTo(
+          layout,
+          base,
+          it.x + dx,
+          it.y + dy,
+          cols,
+          limits,
+          shown!.compact,
+        ),
+      );
+    const sizeBy = (dw: number, dh: number) =>
+      setLayout(
+        resizeTo(
+          layout,
+          base,
+          it.w + dw,
+          it.h + dh,
+          cols,
+          limits,
+          shown!.compact,
+        ),
+      );
     const scale = cols === 24 ? 2 : 1;
     const arrange: RowAction[] = [
       ...Object.entries(sizes).map(([name, [sw, sh]]) => ({
         label: `Size ${name}`,
-        onSelect: () => setLayout(resizeTo(layout, base, Math.min(sw * scale, cols), sh, cols, limits, shown!.compact)),
+        onSelect: () =>
+          setLayout(
+            resizeTo(
+              layout,
+              base,
+              Math.min(sw * scale, cols),
+              sh,
+              cols,
+              limits,
+              shown!.compact,
+            ),
+          ),
       })),
-      { label: "Move Left", onSelect: () => moveBy(-1, 0), disabled: it.x === 0 },
-      { label: "Move Right", onSelect: () => moveBy(1, 0), disabled: it.x + it.w >= cols },
+      {
+        label: "Move Left",
+        onSelect: () => moveBy(-1, 0),
+        disabled: it.x === 0,
+      },
+      {
+        label: "Move Right",
+        onSelect: () => moveBy(1, 0),
+        disabled: it.x + it.w >= cols,
+      },
       { label: "Move Up", onSelect: () => moveBy(0, -1), disabled: it.y === 0 },
       { label: "Move Down", onSelect: () => moveBy(0, 1) },
-      { label: "Wider", onSelect: () => sizeBy(1, 0), disabled: it.x + it.w >= cols },
-      { label: "Narrower", onSelect: () => sizeBy(-1, 0), disabled: it.w <= (limits[base]?.minW ?? 1) },
+      {
+        label: "Wider",
+        onSelect: () => sizeBy(1, 0),
+        disabled: it.x + it.w >= cols,
+      },
+      {
+        label: "Narrower",
+        onSelect: () => sizeBy(-1, 0),
+        disabled: it.w <= (limits[base]?.minW ?? 1),
+      },
       { label: "Taller", onSelect: () => sizeBy(0, 1) },
-      { label: "Shorter", onSelect: () => sizeBy(0, -1), disabled: it.h <= (limits[base]?.minH ?? 1) },
+      {
+        label: "Shorter",
+        onSelect: () => sizeBy(0, -1),
+        disabled: it.h <= (limits[base]?.minH ?? 1),
+      },
     ];
     if (only) return arrange;
     const rows = shown!.widgets.filter((x) => x.type === "obs.row");
@@ -613,14 +898,46 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     const rowActions: RowAction[] =
       w.type !== "obs.row" && rows.length
         ? [
-            ...rows.filter((r) => r.id !== inRow).map((r) => ({ label: `Put in row “${((r.config ?? {}) as RowConfig).title || r.id}”`, onSelect: () => moveToRow(base, r.id) })),
-            ...(inRow ? [{ label: "Take out of its row", onSelect: () => moveToRow(base, "") }] : []),
+            ...rows
+              .filter((r) => r.id !== inRow)
+              .map((r) => ({
+                label: `Put in row “${((r.config ?? {}) as RowConfig).title || r.id}”`,
+                onSelect: () => moveToRow(base, r.id),
+              })),
+            ...(inRow
+              ? [
+                  {
+                    label: "Take out of its row",
+                    onSelect: () => moveToRow(base, ""),
+                  },
+                ]
+              : []),
           ]
         : [];
     return [
-      ...(obsPanel ? [{ label: "Edit (e)", onSelect: () => startEdit(base) }] : w.type === "obs.row" ? [{ label: "Row settings", onSelect: () => setConfiguring({ id: base, live: false }) }] : [{ label: "Settings", onSelect: () => setConfiguring({ id: base, live: false }) }]),
+      ...(obsPanel
+        ? [{ label: "Edit (e)", onSelect: () => startEdit(base) }]
+        : w.type === "obs.row"
+          ? [
+              {
+                label: "Row settings",
+                onSelect: () => setConfiguring({ id: base, live: false }),
+              },
+            ]
+          : [
+              {
+                label: "Settings",
+                onSelect: () => setConfiguring({ id: base, live: false }),
+              },
+            ]),
       { label: "Move or Resize…", onSelect: () => setArranging(base) },
-      { label: it.locked ? "Unlock Position" : "Lock Position", onSelect: () => setLayout(layout.map((x) => (x.i === base ? { ...x, locked: !x.locked } : x))) },
+      {
+        label: it.locked ? "Unlock Position" : "Lock Position",
+        onSelect: () =>
+          setLayout(
+            layout.map((x) => (x.i === base ? { ...x, locked: !x.locked } : x)),
+          ),
+      },
       ...rowActions,
       { label: "Duplicate", onSelect: () => duplicate(base) },
       { label: "Remove", onSelect: () => remove(base), danger: true },
@@ -637,21 +954,45 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       canEdit: !!board?.canEdit,
       setConfig: async (config) => {
         if (!board) return;
-        await save({ ...board, widgets: board.widgets.map((x) => (x.id === w.id ? { ...x, config } : x)) });
+        await save({
+          ...board,
+          widgets: board.widgets.map((x) =>
+            x.id === w.id ? { ...x, config } : x,
+          ),
+        });
       },
       render: (child) => (
         <Boundary label={child.title || child.type} compact>
-          {views[child.type] ? createElement(views[child.type].view, context(child)) : <p className="dg-note">Unknown widget</p>}
+          {views[child.type] ? (
+            createElement(views[child.type].view, context(child))
+          ) : (
+            <p className="dg-note">Unknown widget</p>
+          )}
         </Boundary>
       ),
     };
   }
 
-  const varMap = useMemo(() => Object.fromEntries(vars.filter((v) => v.type !== "adhoc").map((v) => [v.name, valuesOf(v)])), [vars]);
+  const varMap = useMemo(
+    () =>
+      Object.fromEntries(
+        vars
+          .filter((v) => v.type !== "adhoc")
+          .map((v) => [v.name, valuesOf(v)]),
+      ),
+    [vars],
+  );
 
   function panelKey(e: KeyboardEvent, id: string, base: string) {
     const t = e.target as HTMLElement;
-    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return;
+    if (
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) ||
+      t.isContentEditable
+    )
+      return;
     if (e.key === "v") {
       e.preventDefault();
       setViewPanel(viewPanel === id ? null : id);
@@ -671,7 +1012,13 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     const w = inst.widget;
     const c = configOf(w);
     const d = obs.data[id];
-    const scope = scopeOf(vars, { from: abs.from, to: abs.to, dashboard: board?.name, user: user.username, repeat: inst.repeat });
+    const scope = scopeOf(vars, {
+      from: abs.from,
+      to: abs.to,
+      dashboard: board?.name,
+      user: user.username,
+      repeat: inst.repeat,
+    });
     const err = resolved[inst.copyOf ?? id]?.error;
     return (
       <Suspense fallback={<p className="dg-note">Loading…</p>}>
@@ -685,15 +1032,30 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
           timeRange={d ? { from: d.from, to: d.to } : abs}
           timeZone={timezone}
           loading={runsQueries(w.type) && (obs.loading || !d)}
-          error={err || d?.error || (runsQueries(w.type) && !d ? obs.error : "") || undefined}
+          error={
+            err ||
+            d?.error ||
+            (runsQueries(w.type) && !d ? obs.error : "") ||
+            undefined
+          }
           status={d?.status}
           keepColours={shown?.keepColours}
-          links={(c.links ?? []).map((l) => ({ ...l, url: interpolate(l.url, scope, { format: "percentencode" }) }))}
+          links={(c.links ?? []).map((l) => ({
+            ...l,
+            url: interpolate(l.url, scope, { format: "percentencode" }),
+          }))}
           annotations={annotations.annotations}
           vars={varMap}
           height={height}
-          onChangeTimeRange={(r) => setRange({ from: String(Math.round(r.from)), to: String(Math.round(r.to)) })}
-          onOpenTrace={(t) => (location.hash = `#observe/traces/${encodeURIComponent(t)}`)}
+          onChangeTimeRange={(r) =>
+            setRange({
+              from: String(Math.round(r.from)),
+              to: String(Math.round(r.to)),
+            })
+          }
+          onOpenTrace={(t) =>
+            (location.hash = `#observe/traces/${encodeURIComponent(t)}`)
+          }
         />
       </Suspense>
     );
@@ -708,14 +1070,32 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     if (w.type === "obs.row") {
       const rc = (w.config ?? {}) as RowConfig;
       const base = inst.copyOf ?? id;
-      const isCollapsed = collapsed[id] ?? (session ? false : !!((shown?.widgets.find((x) => x.id === base)?.config ?? {}) as RowConfig).collapsed);
+      const isCollapsed =
+        collapsed[id] ??
+        (session
+          ? false
+          : !!(
+              (shown?.widgets.find((x) => x.id === base)?.config ??
+                {}) as RowConfig
+            ).collapsed);
       const count = (rc.panels ?? []).length;
       return (
         <section className="dg-row" aria-label={`Row ${title}`}>
           {grip}
           <h2>
-            <button type="button" aria-expanded={!isCollapsed} onClick={() => setCollapsed((c) => ({ ...c, [id]: !isCollapsed }))} disabled={!!session}>
-              {isCollapsed ? <ChevronRight size={17} aria-hidden="true" /> : <ChevronDown size={17} aria-hidden="true" />}
+            <button
+              type="button"
+              aria-expanded={!isCollapsed}
+              onClick={() =>
+                setCollapsed((c) => ({ ...c, [id]: !isCollapsed }))
+              }
+              disabled={!!session}
+            >
+              {isCollapsed ? (
+                <ChevronRight size={17} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={17} aria-hidden="true" />
+              )}
               {title}
               <small>
                 {count} {count === 1 ? "panel" : "panels"}
@@ -723,7 +1103,9 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
               </small>
             </button>
           </h2>
-          {actions.length > 0 && <RowMenu label={`Row ${title}`} actions={actions} />}
+          {actions.length > 0 && (
+            <RowMenu label={`Row ${title}`} actions={actions} />
+          )}
         </section>
       );
     }
@@ -732,7 +1114,9 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       const base = inst.copyOf ?? id;
       return (
         <section
-          className={"dg-widget framed obs" + (c.transparent ? " transparent" : "")}
+          className={
+            "dg-widget framed obs" + (c.transparent ? " transparent" : "")
+          }
           aria-label={title}
           tabIndex={0}
           onKeyDown={(e) => panelKey(e, id, base)}
@@ -741,14 +1125,27 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
           <header>
             {grip}
             <h2>{title}</h2>
-            {c.timeFrom && !c.hideTimeOverride && <small className="dg-override">Last {c.timeFrom}{c.timeShift ? `, ${c.timeShift} earlier` : ""}</small>}
-            {!c.timeFrom && c.timeShift && !c.hideTimeOverride && <small className="dg-override">{c.timeShift} earlier</small>}
+            {c.timeFrom && !c.hideTimeOverride && (
+              <small className="dg-override">
+                Last {c.timeFrom}
+                {c.timeShift ? `, ${c.timeShift} earlier` : ""}
+              </small>
+            )}
+            {!c.timeFrom && c.timeShift && !c.hideTimeOverride && (
+              <small className="dg-override">{c.timeShift} earlier</small>
+            )}
             {c.description && (
               <details className="dg-info">
                 <summary aria-label={`About ${title}`}>
                   <Info size={15} aria-hidden="true" />
                 </summary>
-                <p>{interpolate(c.description, scopeOf(vars, { repeat: inst.repeat }), { format: "text" })}</p>
+                <p>
+                  {interpolate(
+                    c.description,
+                    scopeOf(vars, { repeat: inst.repeat }),
+                    { format: "text" },
+                  )}
+                </p>
               </details>
             )}
             {actions.length > 0 && <RowMenu label={title} actions={actions} />}
@@ -764,12 +1161,19 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     const view_ = views[w.type];
     const body = (
       <Boundary label={title} compact>
-        {view_ ? createElement(view_.view, context(w)) : <p className="dg-note">This widget needs a newer WeManageIt.</p>}
+        {view_ ? (
+          createElement(view_.view, context(w))
+        ) : (
+          <p className="dg-note">This widget needs a newer WeManageIt.</p>
+        )}
       </Boundary>
     );
     const framed = view_?.framed !== false || !!session;
     return (
-      <section className={"dg-widget" + (framed ? " framed" : " bare")} aria-label={title}>
+      <section
+        className={"dg-widget" + (framed ? " framed" : " bare")}
+        aria-label={title}
+      >
         {framed && (
           <header>
             {grip}
@@ -796,24 +1200,39 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       </div>
     );
 
-  const configWidget = configuring && shown?.widgets.find((w) => w.id === configuring.id);
+  const configWidget =
+    configuring && shown?.widgets.find((w) => w.id === configuring.id);
   const bpLabel = breakpoints.find((b) => b.id === bp)!.label;
   const editing = editPanel && shown?.widgets.find((w) => w.id === editPanel);
   const params = hashParams();
   const panelsForShare = view.layout
-    .filter((it) => !it.hidden && view.instances[it.i] && runsQueries(view.instances[it.i].widget.type))
+    .filter(
+      (it) =>
+        !it.hidden &&
+        view.instances[it.i] &&
+        runsQueries(view.instances[it.i].widget.type),
+    )
     .map((it) => ({ id: it.i, title: labels[it.i] ?? it.i }));
-  const framesForShare = Object.fromEntries(Object.entries(obs.data).map(([k, v]) => [k, v.frames]));
+  const framesForShare = Object.fromEntries(
+    Object.entries(obs.data).map(([k, v]) => [k, v.frames]),
+  );
 
   if (editing && shown) {
     const r = resolve(editing, library);
     return (
       <div className="workspace-page dg-page">
-        <Suspense fallback={<p className="dg-note">Loading the panel editor…</p>}>
+        <Suspense
+          fallback={<p className="dg-note">Loading the panel editor…</p>}
+        >
           <PanelEditor
             widget={r.widget}
             library={r.library}
-            dashboard={{ uid: shown.uid ?? shown.id, name: shown.name, timezone, keepColours: shown.keepColours }}
+            dashboard={{
+              uid: shown.uid ?? shown.id,
+              name: shown.name,
+              timezone,
+              keepColours: shown.keepColours,
+            }}
             range={abs}
             rangeRaw={range}
             vars={vars}
@@ -860,7 +1279,11 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     <div className="workspace-page dg-page">
       <nav className="dg-strip" aria-label="Your dashboards">
         {list.map((d) => (
-          <a key={d.id} href={dashboardHash(d.slug)} aria-current={d.id === board?.id ? "page" : undefined}>
+          <a
+            key={d.id}
+            href={dashboardHash(d.slug)}
+            aria-current={d.id === board?.id ? "page" : undefined}
+          >
             {d.name}
           </a>
         ))}
@@ -877,7 +1300,9 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
               {shown.description && <>{shown.description} · </>}
               {data ? <Ago at={data.at} prefix="updated " /> : "Loading data"}
               {custom && <> · Own layout for {bpLabel.toLowerCase()}</>}
-              {(shown.tags ?? []).length > 0 && <> · Tags: {shown.tags!.join(", ")}</>}
+              {(shown.tags ?? []).length > 0 && (
+                <> · Tags: {shown.tags!.join(", ")}</>
+              )}
             </>
           }
           actions={
@@ -890,7 +1315,16 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
                   type="button"
                   aria-label="Undo"
                   disabled={!session.undo.length}
-                  onClick={() => setSession((s) => s && { draft: s.undo.at(-1)!, undo: s.undo.slice(0, -1), redo: [s.draft, ...s.redo] })}
+                  onClick={() =>
+                    setSession(
+                      (s) =>
+                        s && {
+                          draft: s.undo.at(-1)!,
+                          undo: s.undo.slice(0, -1),
+                          redo: [s.draft, ...s.redo],
+                        },
+                    )
+                  }
                 >
                   <Undo2 size={17} aria-hidden="true" />
                 </button>
@@ -898,7 +1332,16 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
                   type="button"
                   aria-label="Redo"
                   disabled={!session.redo.length}
-                  onClick={() => setSession((s) => s && { draft: s.redo[0], undo: [...s.undo, s.draft], redo: s.redo.slice(1) })}
+                  onClick={() =>
+                    setSession(
+                      (s) =>
+                        s && {
+                          draft: s.redo[0],
+                          undo: [...s.undo, s.draft],
+                          redo: s.redo.slice(1),
+                        },
+                    )
+                  }
                 >
                   <Redo2 size={17} aria-hidden="true" />
                 </button>
@@ -922,14 +1365,26 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
                 <button type="button" onClick={() => setSession(null)}>
                   Cancel
                 </button>
-                <button type="button" className="primary" disabled={saving} onClick={() => void save(session.draft).catch(() => undefined)}>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={saving}
+                  onClick={() =>
+                    void save(session.draft).catch(() => undefined)
+                  }
+                >
                   {saving ? "Saving…" : "Done"}
                 </button>
               </>
             ) : (
               <>
                 {board?.canEdit && (
-                  <button type="button" onClick={() => setSession({ draft: board, undo: [], redo: [] })}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSession({ draft: board, undo: [], redo: [] })
+                    }
+                  >
                     <Pencil size={17} aria-hidden="true" /> Edit
                   </button>
                 )}
@@ -950,14 +1405,38 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
         />
       )}
       {shown && hasObs && (
-        <div className="dg-toolbar" role="toolbar" aria-label="Time, refresh and variables">
+        <div
+          className="dg-toolbar"
+          role="toolbar"
+          aria-label="Time, refresh and variables"
+        >
           <div className="dg-toolbar-row">
-            <VariablesBar vars={vars} loading={variables.loading} errors={variables.errors} sources={sources} onChange={variables.set} onFilters={variables.setFilters} />
+            <VariablesBar
+              vars={vars}
+              loading={variables.loading}
+              errors={variables.errors}
+              sources={sources}
+              onChange={variables.set}
+              onFilters={variables.setFilters}
+            />
             <div className="dg-toolbar-time">
-              {!shown.time?.hidePicker && <TimePicker value={range} timezone={timezone} onChange={setRange} onTimezone={(tz) => setTimezone(tz === "browser" ? undefined : tz)} weekStart={shown.time?.weekStart} fiscalYearStartMonth={shown.time?.fiscalYearStartMonth} />}
+              {!shown.time?.hidePicker && (
+                <TimePicker
+                  value={range}
+                  timezone={timezone}
+                  onChange={setRange}
+                  onTimezone={(tz) =>
+                    setTimezone(tz === "browser" ? undefined : tz)
+                  }
+                  weekStart={shown.time?.weekStart}
+                  fiscalYearStartMonth={shown.time?.fiscalYearStartMonth}
+                />
+              )}
               <RefreshPicker
                 value={refresh}
-                choices={shown.time?.refreshIntervals?.filter((c) => durationMs(c) >= MIN_REFRESH_SECONDS * 1000)}
+                choices={shown.time?.refreshIntervals?.filter(
+                  (c) => durationMs(c) >= MIN_REFRESH_SECONDS * 1000,
+                )}
                 onChange={setRefresh}
                 busy={obs.loading}
                 onRefresh={() => {
@@ -969,23 +1448,42 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
           </div>
           {variables.cycles.length > 0 && (
             <p className="inline-error" role="alert">
-              Some variables use each other in a loop: {variables.cycles.join("; ")}
+              Some variables use each other in a loop:{" "}
+              {variables.cycles.join("; ")}
             </p>
           )}
-          <AnnotationToggles queries={annoQueries} enabled={annoOn} onToggle={(n, on) => setAnnoOn((a) => ({ ...a, [n]: on }))} errors={annotations.errors} />
-          {links.length > 0 && <DashboardLinks links={links} params={params} list={list} current={board?.id} />}
+          <AnnotationToggles
+            queries={annoQueries}
+            enabled={annoOn}
+            onToggle={(n, on) => setAnnoOn((a) => ({ ...a, [n]: on }))}
+            errors={annotations.errors}
+          />
+          {links.length > 0 && (
+            <DashboardLinks
+              links={links}
+              params={params}
+              list={list}
+              current={board?.id}
+            />
+          )}
         </div>
       )}
       {session && (
         <p className="dg-note" role="note">
-          Editing the layout for {bpLabel.toLowerCase()} ({cols} {cols === 1 ? "column" : "columns"}). Drag a widget by its grip, or focus the grip and press Space, then use the arrow keys.
+          Editing the layout for {bpLabel.toLowerCase()} ({cols}{" "}
+          {cols === 1 ? "column" : "columns"}). Drag a widget by its grip, or
+          focus the grip and press Space, then use the arrow keys.
         </p>
       )}
       {error && (
         <p className="inline-error" role="alert">
           {error}
           {conflict && (
-            <button type="button" className="text-button" onClick={() => setNonce((n) => n + 1)}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setNonce((n) => n + 1)}
+            >
               Reload
             </button>
           )}
@@ -993,12 +1491,16 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
       )}
       {dataError && (
         <p className="dg-note">
-          <Status tone="unknown">Some data could not be read: {dataError}</Status>
+          <Status tone="unknown">
+            Some data could not be read: {dataError}
+          </Status>
         </p>
       )}
       {obs.error && hasObs && (
         <p className="dg-note">
-          <Status tone="unknown">The panels' data could not be read: {obs.error}</Status>
+          <Status tone="unknown">
+            The panels' data could not be read: {obs.error}
+          </Status>
         </p>
       )}
       <div ref={wrap} className="dg-wrap">
@@ -1027,39 +1529,77 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
               )
             }
           >
-            Add widgets for the servers, alerts, monitors, notes and links you want to see together, or observability panels that chart metrics, logs and traces.
+            Add widgets for the servers, alerts, monitors, notes and links you
+            want to see together, or observability panels that chart metrics,
+            logs and traces.
           </Empty>
         ) : (
-          shown && <Grid layout={view.layout} cols={cols} editing={!!session} limits={limits} gravity={shown.compact} labels={labels} onChange={setLayout} renderItem={frame} />
+          shown && (
+            <Grid
+              layout={view.layout}
+              cols={cols}
+              editing={!!session}
+              limits={limits}
+              gravity={shown.compact}
+              labels={labels}
+              onChange={setLayout}
+              renderItem={frame}
+            />
+          )
         )}
       </div>
       {arranging && session && layout.some((it) => it.i === arranging) && (
-        <Modal title={`Move or Resize ${labels[arranging]}`} onClose={() => setArranging(null)}>
+        <Modal
+          title={`Move or Resize ${labels[arranging]}`}
+          onClose={() => setArranging(null)}
+        >
           <p className="dg-note" aria-live="polite">
-            {labels[arranging]}: {describe(layout.find((it) => it.i === arranging)!, cols)}
+            {labels[arranging]}:{" "}
+            {describe(
+              layout.find((it) => it.i === arranging)!,
+              cols,
+            )}
           </p>
           <div className="dg-arrange">
             {menu(arranging, true).map((a) => (
-              <button key={a.label} type="button" disabled={a.disabled} onClick={a.onSelect}>
+              <button
+                key={a.label}
+                type="button"
+                disabled={a.disabled}
+                onClick={a.onSelect}
+              >
                 {a.label}
               </button>
             ))}
           </div>
           <div className="form-actions">
-            <button type="button" className="primary" onClick={() => setArranging(null)}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setArranging(null)}
+            >
               Close
             </button>
           </div>
         </Modal>
       )}
-      {picking && catalog && <Picker catalog={catalog} onAdd={add} onClose={() => setPicking(false)} />}
+      {picking && catalog && (
+        <Picker
+          catalog={catalog}
+          onAdd={add}
+          onClose={() => setPicking(false)}
+        />
+      )}
       {configWidget && catalog && configWidget.type === "obs.row" && (
         <RowSettings
           widget={configWidget}
           variables={vars.filter((v) => v.type !== "adhoc").map((v) => v.name)}
           onClose={() => setConfiguring(null)}
           onSave={(w) => {
-            edit((d) => ({ ...d, widgets: d.widgets.map((x) => (x.id === w.id ? w : x)) }));
+            edit((d) => ({
+              ...d,
+              widgets: d.widgets.map((x) => (x.id === w.id ? w : x)),
+            }));
             setConfiguring(null);
           }}
         />
@@ -1071,12 +1611,18 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
           onClose={() => setConfiguring(null)}
           onSave={(w) => {
             if (configuring.live && board) {
-              void save({ ...board, widgets: board.widgets.map((x) => (x.id === w.id ? w : x)) })
+              void save({
+                ...board,
+                widgets: board.widgets.map((x) => (x.id === w.id ? w : x)),
+              })
                 .then(() => setConfiguring(null))
                 .catch(() => undefined);
               return;
             }
-            edit((d) => ({ ...d, widgets: d.widgets.map((x) => (x.id === w.id ? w : x)) }));
+            edit((d) => ({
+              ...d,
+              widgets: d.widgets.map((x) => (x.id === w.id ? w : x)),
+            }));
             mergePreview(w);
             setConfiguring(null);
           }}
@@ -1090,16 +1636,34 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
               frames: obs.data[inspecting]?.frames ?? [],
               error: obs.data[inspecting]?.error,
               status: obs.data[inspecting]?.status,
-              request: { from: String(abs.from), to: String(abs.to), panels: panelQueries.filter((p) => p.id === inspecting), vars: varsPayload, adhoc, dashboard: board?.uid },
+              request: {
+                from: String(abs.from),
+                to: String(abs.to),
+                panels: panelQueries.filter((p) => p.id === inspecting),
+                vars: varsPayload,
+                adhoc,
+                dashboard: board?.uid,
+              },
               at: obs.at,
             }}
-            panelJSON={{ type: view.instances[inspecting].widget.type, title: view.instances[inspecting].widget.title, ...(view.instances[inspecting].widget.config ?? {}) }}
+            panelJSON={{
+              type: view.instances[inspecting].widget.type,
+              title: view.instances[inspecting].widget.title,
+              ...(view.instances[inspecting].widget.config ?? {}),
+            }}
             onClose={() => setInspecting(null)}
           />
         </Suspense>
       )}
       {sharing && board && (
-        <Share board={board} link={location.href} panelId={sharing.panelId} frames={framesForShare} panels={panelsForShare} onClose={() => setSharing(null)} />
+        <Share
+          board={board}
+          link={location.href}
+          panelId={sharing.panelId}
+          frames={framesForShare}
+          panels={panelsForShare}
+          onClose={() => setSharing(null)}
+        />
       )}
     </div>
   );
@@ -1107,15 +1671,32 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
 
 // DashboardLinks shows the dashboard's links: addresses, and dashboards
 // with given tags (as a list or a menu).
-function DashboardLinks({ links, params, list, current }: { links: DashboardLink[]; params: URLSearchParams; list: DashboardSummary[]; current?: string }) {
+function DashboardLinks({
+  links,
+  params,
+  list,
+  current,
+}: {
+  links: DashboardLink[];
+  params: URLSearchParams;
+  list: DashboardSummary[];
+  current?: string;
+}) {
   return (
     <nav className="dg-links" aria-label="Dashboard links">
       {links.map((l, i) => {
         if ((l.type ?? "link") === "link") {
           const href = dashboardLinkHref(l, params, l.url ?? "");
-          const safe = /^(https?:|#|\/)/i.test(href) || !/^[a-z][a-z0-9+.-]*:/i.test(href);
+          const safe =
+            /^(https?:|#|\/)/i.test(href) || !/^[a-z][a-z0-9+.-]*:/i.test(href);
           return safe ? (
-            <a key={i} href={href} title={l.tooltip} target={l.targetBlank ? "_blank" : undefined} rel={l.targetBlank ? "noopener noreferrer" : undefined}>
+            <a
+              key={i}
+              href={href}
+              title={l.tooltip}
+              target={l.targetBlank ? "_blank" : undefined}
+              rel={l.targetBlank ? "noopener noreferrer" : undefined}
+            >
               {l.title}
               {l.targetBlank && (
                 <>
@@ -1126,16 +1707,29 @@ function DashboardLinks({ links, params, list, current }: { links: DashboardLink
             </a>
           ) : null;
         }
-        const tagged = list.filter((d) => d.id !== current && (l.tags ?? []).every((t) => (d.tags ?? []).includes(t)));
+        const tagged = list.filter(
+          (d) =>
+            d.id !== current &&
+            (l.tags ?? []).every((t) => (d.tags ?? []).includes(t)),
+        );
         const items = tagged.map((d) => (
-          <a key={d.id} href={dashboardLinkHref(l, params, dashboardHash(d.slug))}>
+          <a
+            key={d.id}
+            href={dashboardLinkHref(l, params, dashboardHash(d.slug))}
+          >
             {d.name}
           </a>
         ));
         return l.asDropdown ? (
           <details key={i} className="dg-links-menu">
             <summary>{l.title || "Dashboards"}</summary>
-            <div>{items.length ? items : <span className="dg-note">No dashboards with these tags</span>}</div>
+            <div>
+              {items.length ? (
+                items
+              ) : (
+                <span className="dg-note">No dashboards with these tags</span>
+              )}
+            </div>
           </details>
         ) : (
           <span key={i} className="dg-links-group">
@@ -1148,7 +1742,17 @@ function DashboardLinks({ links, params, list, current }: { links: DashboardLink
 }
 
 // RowSettings edits a row's title and repeat.
-function RowSettings({ widget, variables, onClose, onSave }: { widget: Widget; variables: string[]; onClose: () => void; onSave: (w: Widget) => void }) {
+function RowSettings({
+  widget,
+  variables,
+  onClose,
+  onSave,
+}: {
+  widget: Widget;
+  variables: string[];
+  onClose: () => void;
+  onSave: (w: Widget) => void;
+}) {
   const rc = (widget.config ?? {}) as RowConfig;
   const [title, setTitle] = useState(rc.title ?? "");
   const [repeat, setRepeat] = useState(rc.repeat ?? "");
@@ -1158,14 +1762,27 @@ function RowSettings({ widget, variables, onClose, onSave }: { widget: Widget; v
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const config: RowConfig = { ...rc, title: title.trim() || "Row", collapsed: isCollapsed || undefined, repeat: repeat || undefined };
+          const config: RowConfig = {
+            ...rc,
+            title: title.trim() || "Row",
+            collapsed: isCollapsed || undefined,
+            repeat: repeat || undefined,
+          };
           onSave({ ...widget, config: config as Record<string, unknown> });
         }}
       >
         <Field label="Title" hint="Variables like $server are filled in">
-          <input value={title} maxLength={200} autoFocus onChange={(e) => setTitle(e.target.value)} />
+          <input
+            value={title}
+            maxLength={200}
+            autoFocus
+            onChange={(e) => setTitle(e.target.value)}
+          />
         </Field>
-        <Field label="Repeat for each value of" hint="The row and its panels are copied for each value, up to 48">
+        <Field
+          label="Repeat for each value of"
+          hint="The row and its panels are copied for each value, up to 48"
+        >
           <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
             <option value="">Do not repeat</option>
             {variables.map((v) => (
@@ -1176,9 +1793,16 @@ function RowSettings({ widget, variables, onClose, onSave }: { widget: Widget; v
           </select>
         </Field>
         <label className="check">
-          <input type="checkbox" checked={isCollapsed} onChange={(e) => setCollapsed(e.target.checked)} /> Collapsed when the dashboard opens
+          <input
+            type="checkbox"
+            checked={isCollapsed}
+            onChange={(e) => setCollapsed(e.target.checked)}
+          />{" "}
+          Collapsed when the dashboard opens
         </label>
-        <p className="dg-note">Put panels in this row from each panel's menu while editing.</p>
+        <p className="dg-note">
+          Put panels in this row from each panel's menu while editing.
+        </p>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -1191,4 +1815,3 @@ function RowSettings({ widget, variables, onClose, onSave }: { widget: Widget; v
     </Modal>
   );
 }
-

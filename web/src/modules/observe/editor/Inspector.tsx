@@ -32,7 +32,9 @@ export default function Inspector({
   data: InspectData;
   panelJSON: unknown;
   // onApplyJSON is given the edited panel; it returns an error to show.
-  onApplyJSON?: (v: Record<string, unknown>) => string | void | Promise<string | void>;
+  onApplyJSON?: (
+    v: Record<string, unknown>,
+  ) => string | void | Promise<string | void>;
   onClose: () => void;
   initialTab?: string;
 }) {
@@ -42,10 +44,15 @@ export default function Inspector({
   const [jsonError, setJsonError] = useState("");
   const [note, setNote] = useState("");
   const frames = processed && data.processed ? data.processed : data.frames;
-  const rows = data.frames.reduce((n, f) => n + f.fields.reduce((m, x) => Math.max(m, x.values.length), 0), 0);
+  const rows = data.frames.reduce(
+    (n, f) => n + f.fields.reduce((m, x) => Math.max(m, x.values.length), 0),
+    0,
+  );
   const stats = data.frames.flatMap((f) => f.meta?.stats ?? []);
   const notices = data.frames.flatMap((f) => f.meta?.notices ?? []);
-  const executed = data.frames.map((f, i) => ({ name: frameName(f, i), q: f.meta?.executedQueryString })).filter((x) => x.q);
+  const executed = data.frames
+    .map((f, i) => ({ name: frameName(f, i), q: f.meta?.executedQueryString }))
+    .filter((x) => x.q);
   return (
     <Modal title={`Inspect: ${title}`} onClose={onClose} wide>
       <Tabs
@@ -65,15 +72,30 @@ export default function Inspector({
             <div className="oe-row">
               {data.processed && (
                 <label className="check">
-                  <input type="checkbox" checked={processed} onChange={(e) => setProcessed(e.target.checked)} /> After transformations and field settings
+                  <input
+                    type="checkbox"
+                    checked={processed}
+                    onChange={(e) => setProcessed(e.target.checked)}
+                  />{" "}
+                  After transformations and field settings
                 </label>
               )}
               <button
                 type="button"
                 disabled={!frames.length}
                 onClick={() => {
-                  const csv = frames.map((f, i) => (frames.length > 1 ? `# ${frameName(f, i)}\n` : "") + toCSV(f)).join("\n\n");
-                  download(`${title.replace(/[^\w.-]+/g, "-") || "panel"}.csv`, csv, "text/csv");
+                  const csv = frames
+                    .map(
+                      (f, i) =>
+                        (frames.length > 1 ? `# ${frameName(f, i)}\n` : "") +
+                        toCSV(f),
+                    )
+                    .join("\n\n");
+                  download(
+                    `${title.replace(/[^\w.-]+/g, "-") || "panel"}.csv`,
+                    csv,
+                    "text/csv",
+                  );
                 }}
               >
                 <Download size={15} aria-hidden="true" /> Download CSV
@@ -106,7 +128,13 @@ export default function Inspector({
               </>
             )}
             <dt>Status</dt>
-            <dd>{data.error ? `Failed: ${data.error}` : data.status === 403 ? "Not available to you" : "OK"}</dd>
+            <dd>
+              {data.error
+                ? `Failed: ${data.error}`
+                : data.status === 403
+                  ? "Not available to you"
+                  : "OK"}
+            </dd>
             {stats.map((s, i) => (
               <div key={i} className="oe-stat">
                 <dt>{s.displayName}</dt>
@@ -118,7 +146,13 @@ export default function Inspector({
             ))}
             {notices.map((n, i) => (
               <div key={"n" + i} className="oe-stat">
-                <dt>{n.severity === "error" ? "Error" : n.severity === "warning" ? "Warning" : "Note"}</dt>
+                <dt>
+                  {n.severity === "error"
+                    ? "Error"
+                    : n.severity === "warning"
+                      ? "Warning"
+                      : "Note"}
+                </dt>
                 <dd>{n.text}</dd>
               </div>
             ))}
@@ -141,7 +175,9 @@ export default function Inspector({
                 ))}
               </ul>
             ) : (
-              <p className="dg-note">The data sources did not report the queries they ran.</p>
+              <p className="dg-note">
+                The data sources did not report the queries they ran.
+              </p>
             )}
           </div>
         )}
@@ -159,7 +195,9 @@ export default function Inspector({
               try {
                 v = JSON.parse(text);
               } catch (err) {
-                setJsonError("This is not valid JSON: " + (err as Error).message);
+                setJsonError(
+                  "This is not valid JSON: " + (err as Error).message,
+                );
                 return;
               }
               if (!v || typeof v !== "object" || Array.isArray(v)) {
@@ -175,7 +213,15 @@ export default function Inspector({
             }}
           >
             <label htmlFor="oe-panel-json">Panel JSON</label>
-            <textarea id="oe-panel-json" className="oe-json" rows={22} spellCheck={false} value={text} readOnly={!onApplyJSON} onChange={(e) => setText(e.target.value)} />
+            <textarea
+              id="oe-panel-json"
+              className="oe-json"
+              rows={22}
+              spellCheck={false}
+              value={text}
+              readOnly={!onApplyJSON}
+              onChange={(e) => setText(e.target.value)}
+            />
             {jsonError && (
               <p className="inline-error" role="alert">
                 {jsonError}
@@ -186,7 +232,10 @@ export default function Inspector({
             </p>
             {onApplyJSON && (
               <div className="form-actions">
-                <button type="button" onClick={() => setText(JSON.stringify(panelJSON, null, 2))}>
+                <button
+                  type="button"
+                  onClick={() => setText(JSON.stringify(panelJSON, null, 2))}
+                >
                   Reset
                 </button>
                 <button type="submit" className="primary">
@@ -194,7 +243,11 @@ export default function Inspector({
                 </button>
               </div>
             )}
-            {note && <p className="dg-note">{note} The dashboard checks it when you save.</p>}
+            {note && (
+              <p className="dg-note">
+                {note} The dashboard checks it when you save.
+              </p>
+            )}
           </form>
         )}
       </Tabs>

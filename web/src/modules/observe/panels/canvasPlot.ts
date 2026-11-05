@@ -2,7 +2,14 @@
 // histogram, heatmap, state timeline, status history): uPlot provides the
 // scales, axes, cursor and drag-to-zoom; the panel draws in a hook.
 import type { TimeRange } from "./types";
-import { timeAxis, tzDateFor, unitValues, uPlot, valueAxis, type ChartTheme } from "./uplot";
+import {
+  timeAxis,
+  tzDateFor,
+  unitValues,
+  uPlot,
+  valueAxis,
+  type ChartTheme,
+} from "./uplot";
 
 export type CustomPlotSpec = {
   theme: ChartTheme;
@@ -19,15 +26,27 @@ export type CustomPlotSpec = {
   rowsUp?: boolean; // the first row at the bottom (heatmap buckets)
   timeZone?: string;
   draw: (u: uPlot) => void;
-  onCursor?: (c: { idx: number | null; left: number; top: number; xVal: number; yVal: number } | null) => void;
+  onCursor?: (
+    c: {
+      idx: number | null;
+      left: number;
+      top: number;
+      xVal: number;
+      yVal: number;
+    } | null,
+  ) => void;
   onZoom?: (r: TimeRange) => void;
   // Data for the cursor's index lookup (x values).
   xs: number[];
 };
 
-export function customPlotOptions(spec: CustomPlotSpec): { options: Omit<uPlot.Options, "width" | "height">; data: uPlot.AlignedData } {
+export function customPlotOptions(spec: CustomPlotSpec): {
+  options: Omit<uPlot.Options, "width" | "height">;
+  data: uPlot.AlignedData;
+} {
   const { theme } = spec;
-  const indexAxisValues = (_u: uPlot, splits: number[]) => splits.map((v) => (spec.xLabels ? spec.xLabels(v) : String(v)));
+  const indexAxisValues = (_u: uPlot, splits: number[]) =>
+    splits.map((v) => (spec.xLabels ? spec.xLabels(v) : String(v)));
   const xAxis: uPlot.Axis = spec.xTime
     ? timeAxis(theme)
     : spec.xLabels
@@ -45,26 +64,53 @@ export function customPlotOptions(spec: CustomPlotSpec): { options: Omit<uPlot.O
           size: spec.horizontal ? undefined : 34,
           gap: 4,
         })
-      : valueAxis(theme, { side: spec.horizontal ? 3 : 2, values: unitValues(spec.xUnit), size: 30 });
+      : valueAxis(theme, {
+          side: spec.horizontal ? 3 : 2,
+          values: unitValues(spec.xUnit),
+          size: 30,
+        });
   const rows = spec.yLabels;
   const yAxis: uPlot.Axis = rows
     ? valueAxis(theme, {
         scale: "y",
         side: 3,
         splits: () => rows.map((_, i) => i),
-        values: (_u: uPlot, splits: number[]) => splits.map((i) => rows[Math.round(i)] ?? ""),
+        values: (_u: uPlot, splits: number[]) =>
+          splits.map((i) => rows[Math.round(i)] ?? ""),
         grid: { show: false },
-        size: (_self: uPlot, values: string[] | null) => Math.max(40, Math.min(180, Math.max(0, ...(values ?? []).map((v) => String(v).length)) * 6.6 + 16)),
+        size: (_self: uPlot, values: string[] | null) =>
+          Math.max(
+            40,
+            Math.min(
+              180,
+              Math.max(0, ...(values ?? []).map((v) => String(v).length)) *
+                6.6 +
+                16,
+            ),
+          ),
       })
-    : valueAxis(theme, { scale: "y", side: spec.horizontal ? 2 : 3, values: unitValues(spec.yUnit, spec.yDecimals) });
+    : valueAxis(theme, {
+        scale: "y",
+        side: spec.horizontal ? 2 : 3,
+        values: unitValues(spec.yUnit, spec.yDecimals),
+      });
   const options: Omit<uPlot.Options, "width" | "height"> = {
     ms: 1,
     tzDate: tzDateFor(spec.timeZone),
     legend: { show: false },
     padding: [8, 12, 0, 0],
     scales: {
-      x: { time: spec.xTime, range: () => spec.xRange as uPlot.Range.MinMax, ori: spec.horizontal ? 1 : 0, dir: spec.horizontal ? -1 : 1 },
-      y: { range: () => spec.yRange as uPlot.Range.MinMax, ori: spec.horizontal ? 0 : 1, dir: rows && !spec.rowsUp ? -1 : 1 },
+      x: {
+        time: spec.xTime,
+        range: () => spec.xRange as uPlot.Range.MinMax,
+        ori: spec.horizontal ? 1 : 0,
+        dir: spec.horizontal ? -1 : 1,
+      },
+      y: {
+        range: () => spec.yRange as uPlot.Range.MinMax,
+        ori: spec.horizontal ? 0 : 1,
+        dir: rows && !spec.rowsUp ? -1 : 1,
+      },
     },
     axes: spec.horizontal ? [xAxis, yAxis] : [xAxis, yAxis],
     series: [{}, { scale: "y", paths: () => null, points: { show: false } }],
@@ -81,7 +127,8 @@ export function customPlotOptions(spec: CustomPlotSpec): { options: Omit<uPlot.O
         (u) => {
           if (!spec.onCursor) return;
           const { left, top, idx } = u.cursor;
-          if (left === undefined || left < 0 || top === undefined) return spec.onCursor(null);
+          if (left === undefined || left < 0 || top === undefined)
+            return spec.onCursor(null);
           const xVal = u.posToVal(spec.horizontal ? top : left, "x");
           const yVal = u.posToVal(spec.horizontal ? left : top, "y");
           spec.onCursor({ idx: idx ?? null, left, top, xVal, yVal });
@@ -93,18 +140,26 @@ export function customPlotOptions(spec: CustomPlotSpec): { options: Omit<uPlot.O
           const from = u.posToVal(u.select.left, "x"),
             to = u.posToVal(u.select.left + u.select.width, "x");
           u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
-          if (to > from) spec.onZoom({ from: Math.round(from), to: Math.round(to) });
+          if (to > from)
+            spec.onZoom({ from: Math.round(from), to: Math.round(to) });
         },
       ],
     },
   };
-  const data: uPlot.AlignedData = [spec.xs, spec.xs.map(() => null)] as unknown as uPlot.AlignedData;
+  const data: uPlot.AlignedData = [
+    spec.xs,
+    spec.xs.map(() => null),
+  ] as unknown as uPlot.AlignedData;
   return { options, data };
 }
 
 // A diagonal hatch pattern, used for every second series of bars so
 // neighbouring series differ by texture as well as hue.
-export function hatch(ctx: CanvasRenderingContext2D, colour: string, background: string): CanvasPattern | string {
+export function hatch(
+  ctx: CanvasRenderingContext2D,
+  colour: string,
+  background: string,
+): CanvasPattern | string {
   if (typeof document === "undefined") return colour;
   const r = uPlot.pxRatio || 1;
   const size = Math.round(6 * r);
