@@ -34,6 +34,9 @@ type Info struct {
 	AllowedHosts []string `json:"allowedHosts"`
 	// Status is ready, connected, not_connected or reconnect.
 	Status string `json:"status"`
+	// Fields are its values that are not secret, such as an address, for
+	// $credential in plugin nodes.
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
 // Service adds Credentials to outgoing requests.

@@ -158,7 +158,7 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 		return res, access, err
 	}
 	res, access, err := send("")
-	if err == nil && res.StatusCode == http.StatusUnauthorized && s.Type == "oauth2" && retry {
+	if err == nil && res.StatusCode == http.StatusUnauthorized && credentialKind(s.Type) == "oauth2" && retry {
 		// One fresh token and one more try.
 		res.Body.Close()
 		res, access, err = send(access)
@@ -175,7 +175,7 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 // apply adds a Credential's values to a request; for OAuth2 it returns
 // the access token used.
 func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[string]any, u platform.User, job, stale string, adminSaved bool) (string, error) {
-	switch s.Type {
+	switch credentialKind(s.Type) {
 	case "api_key":
 		name, key := text(v, "name"), fmt.Sprint(v["key"])
 		if text(v, "in") == "query" {
@@ -197,6 +197,11 @@ func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[s
 		req.SetBasicAuth(text(v, "user"), fmt.Sprint(v["password"]))
 	case "bearer_token":
 		req.Header.Set("Authorization", "Bearer "+fmt.Sprint(v["token"]))
+	case "plugin":
+		t, _ := pluginType(s.Type)
+		if err := applyPlugin(t, req, v); err != nil {
+			return "", fmt.Errorf("Credential %s: %w", s.Name, err)
+		}
 	case "oauth2":
 		access, err := m.token(ctx, s, v, u, job, stale, adminSaved)
 		if err != nil {
