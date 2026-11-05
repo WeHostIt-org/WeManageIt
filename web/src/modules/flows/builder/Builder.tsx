@@ -77,7 +77,7 @@ import {
   type NodeSpec,
 } from "./graph";
 import { NodeIcon } from "./icons";
-import NodePalette, { DRAG_TYPE } from "./NodePalette";
+import NodePalette, { DRAG_OPERATION, DRAG_TYPE } from "./NodePalette";
 import { tidy } from "./tidy";
 
 export const NODE_W = 220;
@@ -176,7 +176,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         "bn-node" +
         (selected ? " selected" : "") +
         (node.settings.disabled ? " disabled" : "") +
-        (failed ? " failed" : "")
+        (failed ? " failed" : "") +
+        (!spec && node.type.startsWith("plugin:") ? " missing" : "")
       }
       style={{ height: nodeHeight(inputs.length, outputs.length) }}
       title={node.settings.notes || spec?.description}
@@ -199,11 +200,14 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
           )}
         </Fragment>
       ))}
-      <NodeIcon type={node.type} group={spec?.group} />
+      <NodeIcon type={node.type} group={spec?.group} icon={spec?.icon} />
       <span className="bn-node-text">
         <strong>{node.name}</strong>
         <small>
-          {spec?.title ?? node.type}
+          {spec?.title ??
+            (node.type.startsWith("plugin:")
+              ? "Plugin not installed"
+              : node.type)}
           {node.settings.disabled ? " · disabled" : ""}
         </small>
       </span>
@@ -913,7 +917,11 @@ function Canvas({
 
   // place adds a node of a type: where a dragged connection ended, after
   // the one selected node (connected to it), or in the middle of the view.
-  function place(spec: NodeSpec, at?: [number, number]) {
+  function place(
+    spec: NodeSpec,
+    at?: [number, number],
+    parameters?: Record<string, unknown>,
+  ) {
     let g = graphRef.current;
     let from: { id: string; handle: string } | null = null;
     let pos = at;
@@ -944,7 +952,7 @@ function Canvas({
       });
       pos = [c.x - NODE_W / 2, c.y - 32];
     }
-    const added = addNode(g, spec, pos);
+    const added = addNode(g, spec, pos, parameters);
     g = added.graph;
     if (from && !spec.trigger) {
       const r = connect(
@@ -1218,7 +1226,7 @@ function Canvas({
             <NodePalette
               ref={search}
               specs={specList}
-              onPick={(s) => place(s)}
+              onPick={(s, params) => place(s, undefined, params)}
               onClose={() => {
                 setPalette(null);
                 wrapper.current?.focus();
@@ -1255,7 +1263,12 @@ function Canvas({
             if (readOnly || !spec) return;
             e.preventDefault();
             const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-            place(spec, [p.x - NODE_W / 2, p.y - 32]);
+            const op = e.dataTransfer.getData(DRAG_OPERATION);
+            place(
+              spec,
+              [p.x - NODE_W / 2, p.y - 32],
+              op ? { operation: op } : undefined,
+            );
           }}
         >
           <ReactFlow

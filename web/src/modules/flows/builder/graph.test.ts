@@ -8,6 +8,8 @@ import {
   groupNodes,
   nodeId,
   outline,
+  paletteEntries,
+  paramShown,
   parseClip,
   parseGraph,
   pasteClip,
@@ -16,6 +18,7 @@ import {
   record,
   redo,
   removeItems,
+  resources,
   undo,
   uniqueName,
   type Graph,
@@ -309,4 +312,76 @@ test("history undoes, redoes and merges keyed edits", () => {
   let big = emptyHistory();
   for (let i = 0; i < 150; i++) big = record(big, a, "", i * 2000);
   assert.equal(big.past.length, 100);
+});
+
+// A plugin node (plugin API 7): two operations under one resource.
+const ticket = spec("plugin:dev.example.tickets:ticket", "Example", {
+  group: "plugin",
+  plugin: {
+    id: "dev.example.tickets",
+    name: "Tickets",
+    version: "1.0.0",
+    installed: true,
+  },
+  operations: [
+    { id: "list", resource: "Ticket", title: "List Tickets", action: "read" },
+    {
+      id: "create",
+      resource: "Ticket",
+      title: "Create Ticket",
+      action: "write",
+    },
+    { id: "me", resource: "User", title: "Get Me", action: "read" },
+  ],
+  parameters: [
+    { name: "operation", label: "Operation", type: "options", default: "list" },
+    {
+      name: "status",
+      label: "Status",
+      type: "options",
+      showWhen: { operation: ["list"] },
+    },
+    {
+      name: "title",
+      label: "Title",
+      type: "string",
+      showWhen: { operation: ["create"] },
+    },
+  ],
+});
+
+test("plugin nodes show each operation's parameters", () => {
+  const all = ticket.parameters;
+  const shown = (params: Record<string, unknown>) =>
+    all
+      .filter((p) => paramShown(p, params, all))
+      .map((p) => p.name)
+      .join(",");
+  assert.equal(shown({}), "operation,status", "a missing value is its default");
+  assert.equal(shown({ operation: "create" }), "operation,title");
+  assert.deepEqual(resources(ticket), ["Ticket", "User"]);
+});
+
+test("the node panel finds plugin operations", () => {
+  const list = [specs["trigger.manual"], ticket];
+  const hits = paletteEntries(list, "create ticket");
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].operation?.id, "create");
+  assert.equal(
+    paletteEntries(list, "tickets").some(
+      (e) => e.spec === ticket && !e.operation,
+    ),
+    true,
+    "the plugin's name finds its nodes",
+  );
+  assert.equal(
+    paletteEntries(list, "").length,
+    2,
+    "no search lists node types only",
+  );
+  const added = addNode(blankGraph(), ticket, [0, 0], { operation: "create" });
+  assert.equal(
+    added.graph.nodes.find((n) => n.id === added.id)?.parameters?.operation,
+    "create",
+  );
 });

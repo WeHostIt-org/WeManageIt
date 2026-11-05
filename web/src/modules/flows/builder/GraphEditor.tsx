@@ -316,14 +316,14 @@ function Outline({
     selected.length === 1
       ? graph.nodes.find((n) => n.id === selected[0])
       : undefined;
-  function add(spec: NodeSpec) {
+  function add(spec: NodeSpec, parameters?: Record<string, unknown>) {
     // A new node goes after the selected one, or after the last node.
     const prev = after ?? rows[rows.length - 1]?.node;
     let g = graph;
     const at: [number, number] = prev
       ? [prev.position[0] + 300, prev.position[1]]
       : [0, 0];
-    const r = addNode(g, spec, at);
+    const r = addNode(g, spec, at, parameters);
     g = r.graph;
     if (prev && !spec.trigger && ports(prev, specs[prev.type]).outputs.length) {
       const c = connect(g, { source: prev.id, target: r.id }, specs);
@@ -354,7 +354,11 @@ function Outline({
                   onSelect(selected.includes(r.node.id) ? "" : r.node.id)
                 }
               >
-                <NodeIcon type={r.node.type} group={spec?.group} />
+                <NodeIcon
+                  type={r.node.type}
+                  group={spec?.group}
+                  icon={spec?.icon}
+                />
                 <span>
                   <strong>{r.node.name}</strong>
                   <small>

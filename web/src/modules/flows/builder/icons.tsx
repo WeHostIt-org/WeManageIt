@@ -1,17 +1,27 @@
 import {
   ArrowRight,
   Box,
+  Cloud,
   Code,
+  Database,
   GitBranch,
+  Globe,
   Hourglass,
+  KeyRound,
   Layers,
   ListTree,
+  Mail,
   Merge,
+  MessageSquare,
   Play,
   Puzzle,
+  Server,
+  Shield,
   Split,
+  Ticket,
   TriangleAlert,
   UserCheck,
+  Webhook,
   Workflow,
   Zap,
   type LucideIcon,
@@ -38,15 +48,47 @@ const byGroup: Record<string, LucideIcon> = {
   wmi: Zap,
   plugin: Puzzle,
 };
+// byName are the Lucide icons a node may name (plugin nodes' lucide:<name>);
+// others fall back to the group's.
+const byName: Record<string, LucideIcon> = {
+  cloud: Cloud,
+  code: Code,
+  database: Database,
+  globe: Globe,
+  "key-round": KeyRound,
+  mail: Mail,
+  "message-square": MessageSquare,
+  puzzle: Puzzle,
+  server: Server,
+  shield: Shield,
+  ticket: Ticket,
+  webhook: Webhook,
+  workflow: Workflow,
+  zap: Zap,
+};
 
-// NodeIcon is a node type's icon tile; its colour says the group.
-export function NodeIcon({ type, group }: { type: string; group?: string }) {
-  const Icon = byType[type] ?? byGroup[group ?? ""] ?? Box;
+// NodeIcon is a node type's icon tile; its colour says the group. A plugin
+// node's own icon is an SVG Core serves as an image, which runs nothing.
+export function NodeIcon({
+  type,
+  group,
+  icon,
+}: {
+  type: string;
+  group?: string;
+  icon?: string;
+}) {
+  const className = "bn-icon g-" + (group || type.split(".")[0].split(":")[0]);
+  if (icon?.startsWith("/api/plugins/"))
+    return (
+      <span className={className + " image"} aria-hidden="true">
+        <img src={icon} alt="" width={16} height={16} loading="lazy" />
+      </span>
+    );
+  const Icon =
+    byType[type] ?? byName[icon ?? ""] ?? byGroup[group ?? ""] ?? Box;
   return (
-    <span
-      className={"bn-icon g-" + (group || type.split(".")[0])}
-      aria-hidden="true"
-    >
+    <span className={className} aria-hidden="true">
       <Icon size={15} />
     </span>
   );

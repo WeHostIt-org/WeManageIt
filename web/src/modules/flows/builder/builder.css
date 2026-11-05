@@ -216,6 +216,40 @@
 .bn-icon.g-ai {
   color: var(--status-warn);
 }
+.bn-icon.image img {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.bn-palette-sub {
+  margin: 6px 0 2px;
+  color: var(--secondary);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bn-node.missing {
+  border-style: dashed;
+}
+.nd-options-group {
+  display: grid;
+  gap: 12px;
+}
+.nd-loaded-row {
+  display: flex;
+  gap: 6px;
+}
+.nd-loaded-row input {
+  flex: 1;
+  min-width: 0;
+}
+.nd-hook {
+  display: grid;
+  gap: 6px;
+}
+.nd-hook code {
+  word-break: break-all;
+}
 
 .bn-canvas {
   position: relative;

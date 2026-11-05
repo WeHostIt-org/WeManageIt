@@ -428,6 +428,13 @@ export default function Flows({
   useEffect(() => {
     if (tab === "runs" && editing?.id) void loadRuns(editing.id);
   }, [tab, editing?.id, run?.jobId, run?.state]);
+  // Installing, updating or removing a plugin changes the node types it
+  // adds (plugin API 7); an open Builder picks them up.
+  useLive(["api:/plugins*"], () =>
+    api<NodeSpec[]>("/flows/node-types")
+      .then(setNodeSpecs)
+      .catch(() => undefined),
+  );
   // job@flow:* is any Flow run starting or ending, for the list's badges.
   useLive(
     [

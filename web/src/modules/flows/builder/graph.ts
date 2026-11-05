@@ -80,6 +80,33 @@ export type ParamSpec = {
   required?: boolean;
   default?: unknown;
   options?: string[];
+  // showWhen shows the parameter only while each named parameter has one of
+  // the listed values (a missing one counts as its default).
+  showWhen?: Record<string, unknown[]>;
+  fields?: ParamSpec[];
+  // Plugin nodes (plugin API 7): labelled choices (group is an
+  // operation's resource), choices loaded from POST /flows/node-options
+  // (load), searched as you type (search), the parameters they depend on,
+  // and advanced parameters shown under Options.
+  choices?: Choice[];
+  load?: boolean;
+  search?: boolean;
+  dependsOn?: string[];
+  advanced?: boolean;
+  placeholder?: string;
+};
+export type Choice = {
+  value: string;
+  label: string;
+  description?: string;
+  group?: string;
+};
+export type OperationSpec = {
+  id: string;
+  resource?: string;
+  title: string;
+  description?: string;
+  action: "read" | "write" | "infra";
 };
 export type NodeSpec = {
   type: string;
@@ -91,8 +118,21 @@ export type NodeSpec = {
   mode: string;
   perItem?: boolean;
   parameters: ParamSpec[];
-  credentials?: { name: string; label: string; types: string[] }[];
+  credentials?: {
+    name: string;
+    label: string;
+    types: string[];
+    required?: boolean;
+  }[];
   childJob?: boolean;
+  // icon is a Lucide icon name, or a plugin icon's address (/api/...).
+  icon?: string;
+  // plugin is the plugin a node comes from (installed false when a saved
+  // Flow uses a node whose plugin is gone), subgroup its heading under the
+  // plugin, and operations what it does.
+  plugin?: { id: string; name: string; version: string; installed: boolean };
+  subgroup?: string;
+  operations?: OperationSpec[];
 };
 
 // NodeRun is one node's record in a graph run.
@@ -265,6 +305,7 @@ export function addNode(
   g: Graph,
   spec: NodeSpec,
   position: [number, number],
+  parameters?: Record<string, unknown>,
 ): { graph: Graph; id: string } {
   const name = uniqueName(
     spec.title,
@@ -280,7 +321,7 @@ export function addNode(
     type: spec.type,
     typeVersion: spec.version,
     position: [Math.round(position[0]), Math.round(position[1])],
-    parameters: defaultParameters(spec),
+    parameters: { ...defaultParameters(spec), ...parameters },
     settings: {},
   };
   return { graph: { ...g, nodes: [...g.nodes, node] }, id };
@@ -878,4 +919,64 @@ export function redo(
       at: 0,
     },
   };
+}
+
+// paramShown says whether a parameter shows for a node's parameters: each
+// parameter its showWhen names must have one of the listed values, a
+// missing one counting as its default.
+export function paramShown(
+  p: ParamSpec,
+  params: Record<string, unknown>,
+  all: ParamSpec[],
+): boolean {
+  for (const [name, want] of Object.entries(p.showWhen ?? {})) {
+    let v = params[name];
+    if (v === undefined) v = all.find((x) => x.name === name)?.default;
+    if (!want.some((w) => String(w) === String(v))) return false;
+  }
+  return true;
+}
+
+// resources are a plugin node's operations' resources, in order.
+export function resources(spec: NodeSpec): string[] {
+  const out: string[] = [];
+  for (const o of spec.operations ?? [])
+    if (o.resource && !out.includes(o.resource)) out.push(o.resource);
+  return out;
+}
+
+// PaletteEntry is one entry in the node panel: a node type, or one of a
+// plugin node's operations ("Example: Create Ticket").
+export type PaletteEntry = { spec: NodeSpec; operation?: OperationSpec };
+
+// paletteEntries are the node panel's entries for a search: every node
+// type that matches, plus each plugin operation that matches on its own.
+export function paletteEntries(
+  specs: NodeSpec[],
+  query: string,
+): PaletteEntry[] {
+  const q = query.trim().toLowerCase();
+  const out: PaletteEntry[] = [];
+  for (const s of specs) {
+    const plugin = s.plugin?.name ?? "";
+    if (
+      !q ||
+      s.title.toLowerCase().includes(q) ||
+      s.type.toLowerCase().includes(q) ||
+      s.description.toLowerCase().includes(q) ||
+      plugin.toLowerCase().includes(q) ||
+      (groupLabels[s.group] ?? s.group).toLowerCase().includes(q)
+    )
+      out.push({ spec: s });
+    if (!q || (s.operations?.length ?? 0) < 2) continue;
+    for (const o of s.operations ?? []) {
+      const text = `${s.title} ${o.title} ${o.resource ?? ""} ${o.description ?? ""}`;
+      if (
+        text.toLowerCase().includes(q) ||
+        q.split(/\s+/).every((w) => text.toLowerCase().includes(w))
+      )
+        out.push({ spec: s, operation: o });
+    }
+  }
+  return out;
 }
