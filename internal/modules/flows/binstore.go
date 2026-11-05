@@ -587,12 +587,12 @@ func (m *Module) referBinary(ctx context.Context, workspace, job, flow string, i
 		return
 	}
 	if uuidRe.MatchString(job) {
-		_, _ = m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,job_id) SELECT f.id,$2 FROM flow_binary_files f
- WHERE f.id::text=ANY($1) AND f.workspace_id::text=$3 AND EXISTS(SELECT 1 FROM flow_runs WHERE job_id::text=$2) ON CONFLICT DO NOTHING`, ids, job, workspace)
+		_, _ = m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,job_id) SELECT f.id,$2::text::uuid FROM flow_binary_files f
+ WHERE f.id::text=ANY($1::text[]) AND f.workspace_id::text=$3 AND EXISTS(SELECT 1 FROM flow_runs WHERE job_id::text=$2::text) ON CONFLICT DO NOTHING`, ids, job, workspace)
 	}
 	if uuidRe.MatchString(flow) {
-		_, _ = m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,flow_id) SELECT f.id,$2 FROM flow_binary_files f
- WHERE f.id::text=ANY($1) AND f.workspace_id::text=$3 ON CONFLICT DO NOTHING`, ids, flow, workspace)
+		_, _ = m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,flow_id) SELECT f.id,$2::text::uuid FROM flow_binary_files f
+ WHERE f.id::text=ANY($1::text[]) AND f.workspace_id::text=$3 ON CONFLICT DO NOTHING`, ids, flow, workspace)
 	}
 }
 
@@ -786,7 +786,7 @@ func (p pgIndex) addFile(ctx context.Context, f BinaryFile, job string) error {
 		return err
 	}
 	if jobArg != nil {
-		_, _ = p.m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,job_id) SELECT $1,$2 WHERE EXISTS(SELECT 1 FROM flow_runs WHERE job_id::text=$2) ON CONFLICT DO NOTHING`, f.ID, job)
+		_, _ = p.m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,job_id) SELECT $1::text::uuid,$2::text::uuid WHERE EXISTS(SELECT 1 FROM flow_runs WHERE job_id::text=$2::text) ON CONFLICT DO NOTHING`, f.ID, job)
 	}
 	return nil
 }
