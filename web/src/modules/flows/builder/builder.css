@@ -216,6 +216,9 @@
 .bn-icon.g-ai {
   color: var(--status-warn);
 }
+.bn-icon.g-files {
+  color: var(--status-good);
+}
 
 .bn-canvas {
   position: relative;
@@ -1342,4 +1345,127 @@ textarea.nd-expr {
 /* The Flow editor's actions wrap rather than overflow on a phone. */
 .form-actions.wrap {
   flex-wrap: wrap;
+}
+
+/* Files: the items' files and a preview of one. */
+.nd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.nd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel-raised);
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.nd-chip + .nd-chip {
+  margin-left: 4px;
+}
+.nd-files {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.nd-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  max-height: 460px;
+  overflow: auto;
+}
+.nd-file-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: center;
+  text-align: left;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--foreground);
+}
+.nd-file-list button.active {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.nd-file-list .small {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nd-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nd-file {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.nd-file header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nd-file header > div {
+  display: grid;
+  min-width: 0;
+}
+.nd-file header strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nd-file header .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.nd-file-media {
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--canvas);
+  justify-self: start;
+}
+.nd-file-frame {
+  width: 100%;
+  height: 460px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--canvas);
+}
+.nd-file audio {
+  width: 100%;
+}
+@media (max-width: 720px) {
+  .nd-files {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nd-file-list {
+    max-height: 180px;
+  }
 }

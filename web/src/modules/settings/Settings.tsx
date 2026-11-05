@@ -33,6 +33,7 @@ import { AgentTrust } from "./AgentTrust";
 import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
 import { AuditForwarding, AuditRetention } from "./Audit";
 import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
@@ -200,6 +201,8 @@ export default function Settings({
     "audit-retention": <AuditRetention />,
     "audit-forwarding": <AuditForwarding />,
     mail: <MailServer />,
+    "flow-binary": <FlowBinaryData />,
+    "flow-hosts": <FlowPrivateHosts />,
     opentelemetry: <OpenTelemetry />,
     metrics: <Metrics />,
     telemetry: <Telemetry />,

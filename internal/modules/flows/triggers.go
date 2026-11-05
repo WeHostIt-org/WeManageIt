@@ -393,8 +393,12 @@ func triggerItem(n *Node, req map[string]any) (map[string]any, error) {
 	}
 	// Only the form's own fields; the rest is dropped.
 	kept := map[string]any{}
+	_, multipart := req["files"]
 	for _, name := range s.Names() {
 		if v, ok := values[name]; ok && !fileFields[name] {
+			if text, ok := v.(string); ok && multipart {
+				v = formValue(s.Properties[name], text)
+			}
 			kept[name] = v
 		}
 	}
@@ -407,6 +411,28 @@ func triggerItem(n *Node, req map[string]any) (map[string]any, error) {
 	}
 	item["submittedAt"] = time.Now().UTC().Format(time.RFC3339)
 	return item, nil
+}
+
+// formValue reads a field of a multipart submission, which is text: as
+// JSON for fields of other types (the form page sends them so), and on as
+// true for a plain checkbox. What does not parse is left to the schema.
+func formValue(p *actions.Schema, text string) any {
+	if p == nil {
+		return text
+	}
+	switch p.Type {
+	case "", "string":
+		return text
+	case "boolean":
+		if text == "on" {
+			return true
+		}
+	}
+	var v any
+	if json.Unmarshal([]byte(text), &v) == nil {
+		return v
+	}
+	return text
 }
 
 // PrepareTrigger prepares a run of a graph Flow that starts at a Webhook

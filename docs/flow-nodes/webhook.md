@@ -34,7 +34,19 @@ Runs started by the route run as the administrator who last saved the Flow.
 | `headers` | The request's headers by lower-case name, without `Authorization`, `Cookie` and `X-WMI-Signature`; `X-Api-Key`, `X-Auth-Token` and `Proxy-Authorization` are masked. |
 | `params` | The path's `:parameters`. |
 | `query` | The query string, without `token`. A name given more than once is a list. |
-| `body` | A JSON body as JSON; a form body (`application/x-www-form-urlencoded`) as an object of its first values; any other body as text; nothing when empty. |
+| `body` | A JSON body as JSON; a form body (`application/x-www-form-urlencoded` or `multipart/form-data`) as an object of its first values; any other body as text; nothing when empty. |
+
+### Files
+
+Files sent as `multipart/form-data` become the item's files, in the [binary data store](../FLOWS.md#binary-data), named under `binary` by their form field. A second file in the same field is named with `_2`, a third with `_3`, and so on: two files in the field `attachment` are `binary.attachment` and `binary.attachment_2`. Each file keeps its name and type; a file sent as `application/octet-stream`, or without a type, gets one from its name or first bytes. The form's other fields are in `body`.
+
+```sh
+curl -X POST "https://wmi.example.com/r/invoices" \
+  -H "Authorization: Bearer <webhook token>" \
+  -F "customer=acme" -F "invoice=@invoice.pdf"
+```
+
+gives an item with `"body": {"customer": "acme"}` and the PDF under `binary.invoice`. An [Extract from File](extract-from-file.md) or [Write File](write-file.md) node with **Binary property** `invoice` takes it from there.
 
 ### Responses
 
@@ -51,7 +63,7 @@ The Builder can listen for one request, so you can build the rest of the Flow on
 2. Start listening: `POST /api/flows/{id}/nodes/{node}/listen`. The node listens for two minutes. `GET` on the same address reads the state: `listening`, `expiresAt`, `testUrl` and the `item` received.
 3. Send the request to `/r/test` followed by the node's path, such as `/r/test/orders/42`, with the same method and authentication as the live route.
 
-The first request is kept as the node's item and pinned in the Builder; it starts no run, and is answered with 200. A second request while that item is kept gets 409. Listening needs an administrator.
+The first request is kept as the node's item and pinned in the Builder; it starts no run, and is answered with 200. A second request while that item is kept gets 409. Listening needs an administrator. A test request is at most 1 MiB, and its files are not kept: the pinned item has its fields only.
 
 ## Example
 
@@ -80,7 +92,9 @@ The node's item:
 
 ## Limits and Errors
 
-- A request body is at most 1 MiB.
+- A request body is at most 1 MiB, or 32 MiB as `multipart/form-data`; a larger one gets 413.
+- At most 20 files per request; further files are left out.
+- Each file counts against the limit for one file ([Binary Data](../FLOWS.md#binary-data)); a larger one gets 400 and starts no run.
 - The route has the usual rate limit (120 requests a minute) and concurrency limit (10 at once), per Core replica; over a limit, Core answers 429 with `Retry-After`.
 - Saving fails when another route already answers the same method and path below `/r`, or another node of the Flow does. Paths match regardless of case and parameter names, and `ANY` clashes with every method on its path.
 - A disabled node's route is turned off.

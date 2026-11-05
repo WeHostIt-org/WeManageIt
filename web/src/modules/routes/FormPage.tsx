@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
 import { message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { ErrorBox, Field } from "../../components/ui";
 import SchemaForm, {
   defaults,
   missing,
@@ -12,7 +12,57 @@ import { Markdown } from "../actions/ResultView";
 
 // A Flow's Form node, at /form/<path>: anyone with the link, or signed-in
 // users, fill it in and each submission starts the Flow. Built like the
-// approval page.
+// approval page. File fields are sent with the other fields as multipart
+// form data, at most 32 MiB in all; other values go as JSON text.
+
+const maxUpload = 32 << 20;
+
+// split takes the form's file fields out of its schema, for inputs of
+// their own: the schema form uploads files to Storage, which people
+// sending a form cannot.
+export function splitFiles(form: InputSchema): {
+  rest: InputSchema;
+  files: {
+    name: string;
+    title: string;
+    description?: string;
+    required: boolean;
+  }[];
+} {
+  const props = form.properties ?? {};
+  const files = Object.keys(props)
+    .filter((n) => props[n].format === "file")
+    .map((n) => ({
+      name: n,
+      title: props[n].title || n,
+      description: props[n].description,
+      required: !!form.required?.includes(n),
+    }));
+  if (!files.length) return { rest: form, files };
+  const keep = Object.fromEntries(
+    Object.entries(props).filter(([, v]) => v.format !== "file"),
+  );
+  return {
+    rest: {
+      ...form,
+      properties: keep,
+      required: form.required?.filter((n) => n in keep),
+      "x-wmi-order": form["x-wmi-order"]?.filter((n) => n in keep),
+    },
+    files,
+  };
+}
+
+// multipartBody is a submission with files: each value as text (JSON for
+// anything but text), then the files.
+export function multipartBody(values: Values, chosen: Record<string, File>) {
+  const body = new FormData();
+  for (const [k, v] of Object.entries(values))
+    if (v !== undefined)
+      body.append(k, typeof v === "string" ? v : JSON.stringify(v));
+  for (const [k, f] of Object.entries(chosen)) body.append(k, f, f.name);
+  return body;
+}
 
 type PublicForm = {
   title: string;
@@ -33,7 +83,10 @@ export function FormPage() {
     [sending, setSending] = useState(false),
     [done, setDone] = useState(""),
     [needsSignIn, setNeedsSignIn] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [chosen, setChosen] = useState<Record<string, File>>({});
+  const parts = info ? splitFiles(info.form) : null;
+  const total = Object.values(chosen).reduce((n, f) => n + f.size, 0);
   useEffect(() => {
     void (async () => {
       try {
@@ -53,11 +106,23 @@ export function FormPage() {
     setError("");
     setSending(true);
     try {
-      const res = await fetch("/form/" + path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
-        body: JSON.stringify(values),
-      });
+      const res = await fetch(
+        "/form/" + path,
+        parts?.files.length
+          ? {
+              method: "POST",
+              headers: { "X-WMI-Request": "1" },
+              body: multipartBody(values, chosen),
+            }
+          : {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-WMI-Request": "1",
+              },
+              body: JSON.stringify(values),
+            },
+      );
       const text = await res.text();
       let body: Record<string, unknown> = {};
       try {
@@ -121,14 +186,43 @@ export function FormPage() {
                 </p>
               )}
               <SchemaForm
-                schema={info.form}
+                schema={parts!.rest}
                 value={values}
                 onChange={setValues}
               />
+              {parts!.files.map((f) => (
+                <Field
+                  key={f.name}
+                  label={f.title + (f.required ? " (required)" : "")}
+                  hint={f.description}
+                >
+                  <input
+                    type="file"
+                    required={f.required}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      const next = { ...chosen };
+                      if (file) next[f.name] = file;
+                      else delete next[f.name];
+                      setChosen(next);
+                    }}
+                  />
+                </Field>
+              ))}
+              {total > maxUpload && (
+                <p className="error small" role="alert">
+                  The files come to more than 32 MiB; choose smaller ones.
+                </p>
+              )}
               <div className="form-actions">
                 <button
                   type="submit"
-                  disabled={sending || missing(info.form, values).length > 0}
+                  disabled={
+                    sending ||
+                    missing(parts!.rest, values).length > 0 ||
+                    parts!.files.some((f) => f.required && !chosen[f.name]) ||
+                    total > maxUpload
+                  }
                 >
                   <Send size={16} /> {info.buttonLabel}
                 </button>

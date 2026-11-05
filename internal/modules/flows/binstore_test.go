@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"wemanageit/internal/modules/routes"
 )
 
 // memIndex and memBackend stand in for Postgres and the disk or bucket.
@@ -765,5 +766,27 @@ func TestServeFile(t *testing.T) {
 	}
 	if previewKind("text/csv") != "text" || previewKind("video/mp4") != "video" || previewKind("application/zip") != "" || path.Ext("a.csv") != ".csv" {
 		t.Fatal("preview kinds")
+	}
+}
+
+func TestFormUploads(t *testing.T) {
+	n := &Node{Type: "trigger.form", Parameters: map[string]any{"form": map[string]any{"type": "object", "required": []any{"report", "count"},
+		"properties": map[string]any{"count": map[string]any{"type": "integer"}, "ok": map[string]any{"type": "boolean"},
+			"note": map[string]any{"type": "string"}, "report": map[string]any{"type": "object", "format": "file"}}}}}
+	files := []routes.UploadedFile{{Field: "report", FileName: "r.csv", Data: []byte("a")}, {Field: "report", FileName: "again.csv"}, {Field: "other", FileName: "x"}}
+	req := map[string]any{"body": map[string]any{"count": "3", "ok": "on", "note": "7", "report": "ignored"}, "files": files}
+	item, err := triggerItem(n, req)
+	if err != nil || item["count"] != 3.0 || item["ok"] != true || item["note"] != "7" || item["report"] != nil {
+		t.Fatalf("form item %v %v", item, err)
+	}
+	if kept := req["files"].([]routes.UploadedFile); len(kept) != 1 || kept[0].FileName != "r.csv" {
+		t.Fatalf("files kept %+v", kept)
+	}
+	if _, err = triggerItem(n, map[string]any{"body": map[string]any{"count": "1"}, "files": []routes.UploadedFile{}}); err == nil || !strings.Contains(err.Error(), "Choose a file for report") {
+		t.Fatalf("missing file: %v", err)
+	}
+	// A JSON submission keeps its values as they are.
+	if item, err = triggerItem(n, map[string]any{"body": map[string]any{"count": 2.0, "note": "x"}}); err == nil {
+		t.Fatalf("a JSON submission without the file: %v", item)
 	}
 }

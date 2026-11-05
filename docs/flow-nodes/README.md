@@ -31,6 +31,12 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Date & Time | `core.dateTime` | Data | Gets, changes, formats and compares dates. | [date-time.md](date-time.md) |
 | Crypto | `core.crypto` | Data | Hashes a value, signs it with an HMAC key, or generates a random value. | [crypto.md](crypto.md) |
 | Code | `core.code` | Data | Runs JavaScript inside Core, or a script in any Action runtime; what it returns becomes items. | [code.md](code.md) |
+| Read File | `core.readFile` | Files | Reads files from the workspace's Storage into items, by key or pattern. | [read-file.md](read-file.md) |
+| Write File | `core.writeFile` | Files | Writes each item's file to the workspace's Storage, and adds a file reference. | [write-file.md](write-file.md) |
+| Convert to File | `core.convertToFile` | Files | Turns items into a CSV, TSV, JSON, NDJSON, XLSX, text or base64 file. | [convert-to-file.md](convert-to-file.md) |
+| Extract from File | `core.extractFromFile` | Files | Reads each item's file into items: rows, entries, or its text or base64. | [extract-from-file.md](extract-from-file.md) |
+| Compress | `core.compress` | Files | Puts items' files in ZIP archives, or gzips each file. | [compress.md](compress.md) |
+| Decompress | `core.decompress` | Files | Unpacks ZIP, gzip, tar and tar.gz archives into files. | [decompress.md](decompress.md) |
 | HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
 
 Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps).
@@ -42,5 +48,6 @@ Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flow
 - **Pairing** is how an output item records the input items it came from (`pairedItem`). Expressions such as `$("Node").item` follow it back.
 - A node that no items reach is skipped, and so are the nodes after it, unless the node is a trigger.
 - Every node outputs at most 10,000 items on each output; an item is at most 1 MiB.
+- An item's **files** are under `binary`, by name, such as `{"data": {"id", "mimeType", "fileName", "size"}}`. Items hold only these references; the bytes are in the [binary data store](../FLOWS.md#binary-data). Nodes that take a file name it with **Binary property**, `data` unless set.
 
 [Flows](../FLOWS.md)

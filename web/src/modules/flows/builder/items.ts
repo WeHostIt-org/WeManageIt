@@ -222,3 +222,110 @@ export function checkPinned(
   }
   return { items };
 }
+
+// A file reference in an item's binary, as the binary data store gives it.
+export type FileRef = {
+  id: string;
+  mimeType: string;
+  fileName: string;
+  size: number;
+};
+
+// ItemFile is one file of the items: the item it is on and its name there.
+export type ItemFile = { item: number; name: string; ref: FileRef };
+
+const isRef = (v: unknown): v is FileRef =>
+  !!v &&
+  typeof v === "object" &&
+  typeof (v as FileRef).id === "string" &&
+  typeof (v as FileRef).size === "number";
+
+// filesOf lists the items' files, item by item, in each item's order.
+export function filesOf(items: Item[]): ItemFile[] {
+  const out: ItemFile[] = [];
+  items.forEach((it, item) => {
+    for (const [name, ref] of Object.entries(it.binary ?? {}))
+      if (isRef(ref)) out.push({ item, name, ref });
+  });
+  return out;
+}
+
+// previewKind is how a file can be previewed, as Core serves it with
+// ?inline=1 (binhttp.go): SVG and HTML are text, never rendered.
+export type PreviewKind = "image" | "pdf" | "audio" | "video" | "text" | "";
+const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const textTypes = [
+  "application/json",
+  "application/xml",
+  "application/x-ndjson",
+  "application/yaml",
+  "application/x-yaml",
+  "application/javascript",
+  "application/sql",
+  "image/svg+xml",
+];
+export function previewKind(mimeType: string): PreviewKind {
+  const t = mimeType.toLowerCase().split(";")[0].trim();
+  if (t === "application/pdf") return "pdf";
+  if (imageTypes.includes(t)) return "image";
+  if (t.startsWith("audio/")) return "audio";
+  if (t.startsWith("video/")) return "video";
+  if (
+    t.startsWith("text/") ||
+    textTypes.includes(t) ||
+    t.endsWith("+json") ||
+    t.endsWith("+xml")
+  )
+    return "text";
+  return "";
+}
+
+// fileURL is where Core serves a file: a run's, or a Flow's pinned one.
+export function fileURL(
+  ref: FileRef,
+  at: { job?: string; flowId?: string },
+  inline = false,
+): string {
+  const base = at.job
+    ? `/api/flow-runs/${encodeURIComponent(at.job)}/files/`
+    : `/api/flows/${encodeURIComponent(at.flowId ?? "")}/pinned-files/`;
+  return base + encodeURIComponent(ref.id) + (inline ? "?inline=1" : "");
+}
+
+// delimitedRows reads CSV or TSV text into rows, up to limit rows; quoted
+// fields may hold delimiters, doubled quotes and line breaks.
+export function delimitedRows(
+  text: string,
+  delimiter: string,
+  limit: number,
+): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length && rows.length < limit; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"' && field === "") quoted = true;
+    else if (c === delimiter) {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += c;
+  }
+  if ((field !== "" || row.length) && rows.length < limit) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}

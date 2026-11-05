@@ -2,9 +2,13 @@ import { assert, test } from "../../observe/lib/testing";
 import {
   checkPinned,
   columns,
+  delimitedRows,
   fieldExpression,
+  fileURL,
+  filesOf,
   fixedToExpression,
   insertAt,
+  previewKind,
   schema,
   template,
   valueAt,
@@ -102,4 +106,54 @@ test("pinned data is a list of objects", () => {
   assert.ok("error" in checkPinned('{"a":1}', 10));
   assert.ok("error" in checkPinned("[1]", 10));
   assert.ok("error" in checkPinned("[{},{}]", 1));
+});
+
+test("filesOf lists each item's file references and skips other values", () => {
+  const ref = { id: "f1", mimeType: "text/csv", fileName: "a.csv", size: 3 };
+  const got = filesOf([
+    { json: {} },
+    { json: {}, binary: { data: ref, junk: "x", other: { ...ref, id: "f2" } } },
+  ]);
+  assert.deepEqual(
+    got.map((f) => [f.item, f.name, f.ref.id]),
+    [
+      [1, "data", "f1"],
+      [1, "other", "f2"],
+    ],
+  );
+});
+
+test("previewKind matches what Core serves inline", () => {
+  assert.equal(previewKind("image/png"), "image");
+  assert.equal(previewKind("image/svg+xml"), "text");
+  assert.equal(previewKind("text/html; charset=utf-8"), "text");
+  assert.equal(previewKind("application/vnd.api+json"), "text");
+  assert.equal(previewKind("application/pdf"), "pdf");
+  assert.equal(previewKind("audio/mpeg"), "audio");
+  assert.equal(previewKind("application/zip"), "");
+  assert.equal(previewKind("image/tiff"), "");
+});
+
+test("fileURL serves a run's files and a Flow's pinned ones", () => {
+  const ref = { id: "f1", mimeType: "", fileName: "", size: 0 };
+  assert.equal(fileURL(ref, { job: "j1" }), "/api/flow-runs/j1/files/f1");
+  assert.equal(
+    fileURL(ref, { flowId: "w1" }, true),
+    "/api/flows/w1/pinned-files/f1?inline=1",
+  );
+});
+
+test("delimitedRows reads quoted fields and stops at the limit", () => {
+  assert.deepEqual(
+    delimitedRows('a,b\n"x, y","say ""hi"""\r\n"two\nlines",3\n4,5', ",", 3),
+    [
+      ["a", "b"],
+      ["x, y", 'say "hi"'],
+      ["two\nlines", "3"],
+    ],
+  );
+  assert.deepEqual(delimitedRows("a\tb\n1\t2", "\t", 10), [
+    ["a", "b"],
+    ["1", "2"],
+  ]);
 });
