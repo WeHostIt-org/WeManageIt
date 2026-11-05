@@ -59,7 +59,9 @@ func (f *fakePlugins) AuditNodeRequest(_ context.Context, a plugins.NodeAccess, 
 	defer f.mu.Unlock()
 	f.audits = append(f.audits, op+"/"+a.Action)
 }
-func (f *fakePlugins) VerifyNodeHook(pluginkit.WebhookTrigger, string, *http.Request, []byte) bool { return true }
+func (f *fakePlugins) VerifyNodeHook(pluginkit.WebhookTrigger, string, *http.Request, []byte) bool {
+	return true
+}
 
 // fakeCreds sends a Credential's requests to a test server, adding the
 // key as the plugin's credential type says.

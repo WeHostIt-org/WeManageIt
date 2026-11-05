@@ -35,6 +35,9 @@ const ManifestFile = "plugin.json"
 // Manifest describes a plugin: who made it, what it connects to, the
 // Integrations page it adds and the handlers that page calls.
 type Manifest struct {
+	// Schema is the JSON Schema editors check plugin.json against
+	// (plugin.schema.json); Core ignores it.
+	Schema      string `json:"$schema,omitempty"`
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Version     string `json:"version"`
@@ -329,7 +332,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			seen[op] = true
 		}
 	}
-	if len(m.Handlers) == 0 || len(m.Handlers) > 200 {
+	// An API 7 plugin of declarative nodes needs no code at all.
+	if (len(m.Handlers) == 0 && !(m.API >= 7 && len(m.Nodes) > 0)) || len(m.Handlers) > 200 {
 		bad("handlers: declare 1-200 handlers")
 	}
 	for name, h := range m.Handlers {
