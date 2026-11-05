@@ -57,6 +57,9 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 		}
 		switch n.Type {
 		case "core.code":
+			if codeMode(n) == "javascript" {
+				continue
+			}
 			v := codeModule(n)
 			runtime, err := runtimeOf(v)
 			if err != nil {
@@ -103,6 +106,9 @@ func (m *Module) resolveGraph(ctx context.Context, p *plan, prefix string, g Gra
 				if id == sub.ID {
 					return errCycle
 				}
+			}
+			if err = m.callerMayRunFlow(ctx, p, sub); err != nil {
+				return fmt.Errorf("Node %s: %w", n.Name, err)
 			}
 			p.editors = append(p.editors, sub.UpdatedBy)
 			next := append(append([]string{}, stack...), sub.ID)

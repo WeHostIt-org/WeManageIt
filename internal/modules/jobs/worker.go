@@ -40,6 +40,10 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// Ended, when set, is called after an execution Core or a worker ran
+	// ends, with its ID, kind and final state, for WeManageIt Event
+	// triggers.
+	Ended func(id, kind, state string)
 	// Trace, when set, starts a span for an execution Core runs; the
 	// function it returns ends the span with the final state.
 	Trace func(ctx context.Context, kind, id string) (context.Context, func(state string))
@@ -428,6 +432,14 @@ wait:
 	}
 	if state != "" {
 		m.ended(kind, state, time.Since(began), false)
+		m.endedJob(id, kind, state)
+	}
+}
+
+// endedJob tells Ended that an execution ended.
+func (m *Module) endedJob(id, kind, state string) {
+	if m.Ended != nil {
+		go m.Ended(id, kind, state)
 	}
 }
 

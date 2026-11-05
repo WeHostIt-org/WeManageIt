@@ -1,7 +1,13 @@
 import { assert, test } from "./testing";
-import { formatValue, toFixed, getValueFormat, formattedValueToString } from "./units";
+import {
+  formatValue,
+  toFixed,
+  getValueFormat,
+  formattedValueToString,
+} from "./units";
 
-const f = (v: number, unit: string, d?: number) => formatValue(v, unit, d, "utc");
+const f = (v: number, unit: string, d?: number) =>
+  formatValue(v, unit, d, "utc");
 
 test("Grafana-documented outputs", () => {
   assert.equal(f(1536, "bytes"), "1.50 KiB");
@@ -57,6 +63,9 @@ test("custom units", () => {
   assert.equal(f(5, "suffix:apples"), "5 apples");
   assert.equal(f(5, "prefix:#"), "#5");
   assert.equal(f(5, "widgets"), "5 widgets");
-  assert.equal(formattedValueToString(getValueFormat("count:jobs")(2000)), "2K jobs");
+  assert.equal(
+    formattedValueToString(getValueFormat("count:jobs")(2000)),
+    "2K jobs",
+  );
   assert.equal(f(Number.NaN, "bytes"), "NaN");
 });

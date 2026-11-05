@@ -339,6 +339,9 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 	if target, ok := classifyItem(r, t, p); ok {
 		return target, true
 	}
+	if t[1] == "flow-runs" && t[2] == "{job}" {
+		return m.classifyFlowRun(r, p[2])
+	}
 	get := r.Method == http.MethodGet
 	level := func(execute ...string) string {
 		if get {

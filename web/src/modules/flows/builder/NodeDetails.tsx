@@ -31,6 +31,7 @@ import {
   type ParamSpec,
 } from "./graph";
 import { NodeIcon } from "./icons";
+import { AISections } from "./AINodeDetails";
 import {
   checkPinned,
   columns,
@@ -91,6 +92,7 @@ export default function NodeDetails({
   onClose,
   onRun,
   onOpenRun,
+  readOnly = false,
 }: {
   graph: Graph;
   node: GraphNode;
@@ -111,6 +113,9 @@ export default function NodeDetails({
   onClose: () => void;
   onRun?: (mode: "node" | "to") => void;
   onOpenRun?: () => void;
+  // readOnly shows the node without its editing controls, for people
+  // who may read or run the Flow but not change it.
+  readOnly?: boolean;
 }) {
   const job = run ? run.currentJob || run.jobId : "";
   const recordOf = (id: string) =>
@@ -148,19 +153,23 @@ export default function NodeDetails({
     />
   );
   const settings = (
-    <SettingsPane
-      key={"set" + node.id}
-      graph={graph}
-      node={node}
-      spec={spec}
-      actions={actions}
-      flows={flows}
-      workspaceId={workspaceId}
-      flowId={flowId}
-      job={job}
-      onChange={onChange}
-      onDelete={onDelete}
-    />
+    <fieldset className="nd-readonly" disabled={readOnly}>
+      <SettingsPane
+        key={"set" + node.id}
+        graph={graph}
+        node={node}
+        spec={spec}
+        actions={actions}
+        flows={flows}
+        workspaceId={workspaceId}
+        flowId={flowId}
+        job={job}
+        specs={specs}
+        readOnly={readOnly}
+        onChange={onChange}
+        onDelete={onDelete}
+      />
+    </fieldset>
   );
   const output = (
     <OutputPane
@@ -171,7 +180,7 @@ export default function NodeDetails({
       job={job}
       record={record}
       pinned={pinned}
-      onGraph={onGraph}
+      onGraph={readOnly ? () => {} : onGraph}
     />
   );
   const runButton = onRun && (
@@ -495,6 +504,7 @@ function useItems(
   handle: string,
   version: string,
   limit: number,
+  side: "input" | "output" = "output",
 ): Page {
   const [page, setPage] = useState<Page>({
     total: 0,
@@ -510,7 +520,7 @@ function useItems(
     let live = true;
     setPage((p) => ({ ...p, loading: true }));
     api<{ total: number; items: Item[] }>(
-      `/flow-runs/${job}/nodes/${encodeURIComponent(path)}?side=output&handle=${encodeURIComponent(handle)}&limit=${limit}`,
+      `/flow-runs/${job}/nodes/${encodeURIComponent(path)}?side=${side}&handle=${encodeURIComponent(handle)}&limit=${limit}`,
     )
       .then((r) => {
         if (live)
@@ -528,7 +538,7 @@ function useItems(
     return () => {
       live = false;
     };
-  }, [job, path, handle, version, limit]);
+  }, [job, path, handle, version, limit, side]);
   return page;
 }
 
@@ -631,10 +641,12 @@ function InputPane({
 }
 
 // ItemsView shows a node's items as a schema tree, a table or JSON.
-function ItemsView({
+export function ItemsView({
   job,
   path,
   handle,
+  side,
+  initialView = "schema",
   version,
   fallback,
   source,
@@ -646,6 +658,9 @@ function ItemsView({
   job: string;
   path: string;
   handle: string;
+  // side is output (the default) or input, gathered from earlier nodes.
+  side?: "input" | "output";
+  initialView?: "schema" | "table" | "json";
   version: string;
   // fallback items show when the run has none (pinned data).
   fallback?: Item[];
@@ -655,10 +670,10 @@ function ItemsView({
   hint?: string;
   actions?: ReactNode;
 }) {
-  const [view, setView] = useState<View>("schema");
+  const [view, setView] = useState<View>(initialView);
   const [limit, setLimit] = useState(PAGE);
   const [index, setIndex] = useState(0);
-  const page = useItems(job, path, handle, version, limit);
+  const page = useItems(job, path, handle, version, limit, side);
   const items = job ? page.items : (fallback ?? []);
   const total = job ? page.total : items.length;
   useEffect(() => {
@@ -1077,6 +1092,8 @@ function SettingsPane({
   workspaceId,
   flowId,
   job,
+  specs,
+  readOnly,
   onChange,
   onDelete,
 }: {
@@ -1088,6 +1105,8 @@ function SettingsPane({
   workspaceId: string;
   flowId?: string;
   job: string;
+  specs: Record<string, NodeSpec>;
+  readOnly?: boolean;
   onChange: (n: GraphNode, key?: string) => void;
   onDelete: () => void;
 }) {
@@ -1167,18 +1186,29 @@ function SettingsPane({
           onEdit={credentialsPage}
         />
       ))}
-      {(spec?.parameters ?? []).map((p) => (
-        <Param
-          key={node.id + p.name}
-          id={"nd-p-" + node.id + "-" + p.name}
-          spec={p}
-          value={params[p.name]}
-          actions={actions}
-          flows={flows}
-          preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
-          onChange={(v) => setParam(p.name, v)}
-        />
-      ))}
+      {(spec?.parameters ?? [])
+        .filter((p) => shown(p, params, spec!.parameters))
+        .map((p) => (
+          <Param
+            key={node.id + p.name}
+            id={"nd-p-" + node.id + "-" + p.name}
+            spec={p}
+            value={params[p.name]}
+            actions={actions}
+            flows={flows}
+            preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
+            onChange={(v) => setParam(p.name, v)}
+          />
+        ))}
+      <AISections
+        graph={graph}
+        node={node}
+        spec={spec}
+        specs={specs}
+        flowId={flowId}
+        onChange={onChange}
+        readOnly={readOnly}
+      />
       <button
         type="button"
         className="nd-group"
@@ -1281,6 +1311,18 @@ function SettingsPane({
         </>
       )}
     </div>
+  );
+}
+
+// shown says whether a parameter applies: its showWhen parameters each
+// have one of the listed values (or their default does).
+function shown(
+  p: ParamSpec,
+  params: Record<string, unknown>,
+  all: ParamSpec[],
+) {
+  return Object.entries(p.showWhen ?? {}).every(([k, values]) =>
+    values.includes(params[k] ?? all.find((x) => x.name === k)?.default),
   );
 }
 

@@ -1,8 +1,22 @@
 // The dashboard toolbar: time picker, refresh picker, variables, ad hoc
 // filters and annotation toggles. Every control has a label and words;
 // nothing depends on colour.
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarClock, ChevronDown, Plus, RefreshCw, X, ZoomOut } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  CalendarClock,
+  ChevronDown,
+  Plus,
+  RefreshCw,
+  X,
+  ZoomOut,
+} from "lucide-react";
 import type { AdHocFilter, AnnotationQuery, Variable } from "./model";
 import { metadata, type Datasource } from "./obsapi";
 import {
@@ -23,7 +37,19 @@ import {
 import { ALL, currentValues, isAll, textOf } from "./variables";
 
 // Popover is a disclosure that closes on Escape and outside clicks.
-function Popover({ label, summary, icon, children, className = "" }: { label: string; summary: ReactNode; icon?: ReactNode; children: (close: () => void) => ReactNode; className?: string }) {
+function Popover({
+  label,
+  summary,
+  icon,
+  children,
+  className = "",
+}: {
+  label: string;
+  summary: ReactNode;
+  icon?: ReactNode;
+  children: (close: () => void) => ReactNode;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -31,7 +57,8 @@ function Popover({ label, summary, icon, children, className = "" }: { label: st
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
@@ -51,7 +78,14 @@ function Popover({ label, summary, icon, children, className = "" }: { label: st
         }
       }}
     >
-      <button ref={button} type="button" aria-expanded={open} aria-controls={id} aria-label={label} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={label}
+        onClick={() => setOpen((o) => !o)}
+      >
         {icon}
         <span>{summary}</span>
         <ChevronDown size={15} aria-hidden="true" />
@@ -85,7 +119,9 @@ export function TimePicker({
     [err, setErr] = useState(""),
     [recent, setRecent] = useState<Range[]>(() => {
       try {
-        return JSON.parse(localStorage.getItem("wmi.dashboard.recentRanges") ?? "[]");
+        return JSON.parse(
+          localStorage.getItem("wmi.dashboard.recentRanges") ?? "[]",
+        );
       } catch {
         return [];
       }
@@ -107,7 +143,10 @@ export function TimePicker({
     }
     setErr("");
     onChange(r);
-    const next = [r, ...recent.filter((x) => x.from !== r.from || x.to !== r.to)].slice(0, 5);
+    const next = [
+      r,
+      ...recent.filter((x) => x.from !== r.from || x.to !== r.to),
+    ].slice(0, 5);
     setRecent(next);
     try {
       localStorage.setItem("wmi.dashboard.recentRanges", JSON.stringify(next));
@@ -120,7 +159,12 @@ export function TimePicker({
   const zones = useMemo(() => timeZones(), []);
   return (
     <div className="dg-time-group">
-      <Popover label={`Time range: ${describeRange(value, timezone)}`} summary={describeRange(value, timezone)} icon={<CalendarClock size={16} aria-hidden="true" />} className="dg-time">
+      <Popover
+        label={`Time range: ${describeRange(value, timezone)}`}
+        summary={describeRange(value, timezone)}
+        icon={<CalendarClock size={16} aria-hidden="true" />}
+        className="dg-time"
+      >
         {(close) => (
           <div className="dg-time-body">
             <form
@@ -133,27 +177,52 @@ export function TimePicker({
               <h3>Range</h3>
               <label>
                 From
-                <input value={from} onChange={(e) => setFrom(e.target.value)} aria-describedby="dg-time-help" />
+                <input
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                  aria-describedby="dg-time-help"
+                />
               </label>
               <label>
                 <span className="sr-only">From, as a date and time</span>
-                <input type="datetime-local" value={toLocalInput(parseTime(from, false, opts) || abs.from, timezone)} onChange={(e) => {
-                  const ms = fromLocalInput(e.target.value, timezone);
-                  if (Number.isFinite(ms)) setFrom(new Date(ms).toISOString());
-                }} />
+                <input
+                  type="datetime-local"
+                  value={toLocalInput(
+                    parseTime(from, false, opts) || abs.from,
+                    timezone,
+                  )}
+                  onChange={(e) => {
+                    const ms = fromLocalInput(e.target.value, timezone);
+                    if (Number.isFinite(ms))
+                      setFrom(new Date(ms).toISOString());
+                  }}
+                />
               </label>
               <label>
                 To
-                <input value={to} onChange={(e) => setTo(e.target.value)} aria-describedby="dg-time-help" />
+                <input
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                  aria-describedby="dg-time-help"
+                />
               </label>
               <label>
                 <span className="sr-only">To, as a date and time</span>
-                <input type="datetime-local" value={toLocalInput(parseTime(to, true, opts) || abs.to, timezone)} onChange={(e) => {
-                  const ms = fromLocalInput(e.target.value, timezone);
-                  if (Number.isFinite(ms)) setTo(new Date(ms).toISOString());
-                }} />
+                <input
+                  type="datetime-local"
+                  value={toLocalInput(
+                    parseTime(to, true, opts) || abs.to,
+                    timezone,
+                  )}
+                  onChange={(e) => {
+                    const ms = fromLocalInput(e.target.value, timezone);
+                    if (Number.isFinite(ms)) setTo(new Date(ms).toISOString());
+                  }}
+                />
               </label>
-              <small id="dg-time-help">now, now-6h, now-1d/d (yesterday), now/w (this week), or a date.</small>
+              <small id="dg-time-help">
+                now, now-6h, now-1d/d (yesterday), now/w (this week), or a date.
+              </small>
               {err && (
                 <p className="inline-error" role="alert">
                   {err}
@@ -179,7 +248,10 @@ export function TimePicker({
               {onTimezone && (
                 <label>
                   Time zone
-                  <select value={timezone || "browser"} onChange={(e) => onTimezone(e.target.value)}>
+                  <select
+                    value={timezone || "browser"}
+                    onChange={(e) => onTimezone(e.target.value)}
+                  >
                     <option value="browser">This browser's time zone</option>
                     <option value="utc">UTC</option>
                     {zones.map((z) => (
@@ -196,7 +268,15 @@ export function TimePicker({
               <ul className="dg-time-list">
                 {timePresets.map((p) => (
                   <li key={p.label}>
-                    <button type="button" aria-pressed={value.from === p.from && value.to === (p.to ?? "now")} onClick={() => apply({ from: p.from, to: p.to ?? "now" }, close)}>
+                    <button
+                      type="button"
+                      aria-pressed={
+                        value.from === p.from && value.to === (p.to ?? "now")
+                      }
+                      onClick={() =>
+                        apply({ from: p.from, to: p.to ?? "now" }, close)
+                      }
+                    >
                       {p.label}
                     </button>
                   </li>
@@ -212,7 +292,10 @@ export function TimePicker({
         title="Zoom out"
         onClick={() => {
           const z = zoomOut(abs);
-          onChange({ from: String(z.from), to: String(Math.min(z.to, Date.now())) });
+          onChange({
+            from: String(z.from),
+            to: String(Math.min(z.to, Date.now())),
+          });
         }}
       >
         <ZoomOut size={16} aria-hidden="true" />
@@ -238,15 +321,26 @@ export function RefreshPicker({
   busy: boolean;
   choices?: string[];
 }) {
-  const list = (choices?.length ? ["", ...choices] : refreshChoices).filter((c, i, a) => a.indexOf(c) === i);
+  const list = (choices?.length ? ["", ...choices] : refreshChoices).filter(
+    (c, i, a) => a.indexOf(c) === i,
+  );
   return (
     <div className="dg-refresh">
       <button type="button" onClick={onRefresh} aria-busy={busy || undefined}>
-        <RefreshCw size={16} aria-hidden="true" className={busy ? "spin" : undefined} /> {busy ? "Refreshing…" : "Refresh"}
+        <RefreshCw
+          size={16}
+          aria-hidden="true"
+          className={busy ? "spin" : undefined}
+        />{" "}
+        {busy ? "Refreshing…" : "Refresh"}
       </button>
       <label>
         <span className="sr-only">Refresh every</span>
-        <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Refresh every">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label="Refresh every"
+        >
           {list.map((c) => (
             <option key={c} value={c}>
               {c ? `Every ${c}` : "Auto refresh off"}
@@ -259,7 +353,13 @@ export function RefreshPicker({
 }
 
 // VariablePicker chooses a variable's value(s).
-function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: string[]) => void }) {
+function VariablePicker({
+  v,
+  onChange,
+}: {
+  v: Variable;
+  onChange: (values: string[]) => void;
+}) {
   const label = v.label || v.name;
   const [q, setQ] = useState("");
   const [text, setText] = useState(currentValues(v)[0] ?? "");
@@ -274,7 +374,15 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
         }}
       >
         {v.hide !== 1 && <label htmlFor={"var-" + v.name}>{label}</label>}
-        <input id={"var-" + v.name} aria-label={v.hide === 1 ? label : undefined} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== (currentValues(v)[0] ?? "") && onChange([text])} />
+        <input
+          id={"var-" + v.name}
+          aria-label={v.hide === 1 ? label : undefined}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() =>
+            text !== (currentValues(v)[0] ?? "") && onChange([text])
+          }
+        />
       </form>
     );
   const options = v.options ?? [];
@@ -283,7 +391,12 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
     return (
       <div className="dg-var">
         {v.hide !== 1 && <label htmlFor={"var-" + v.name}>{label}</label>}
-        <select id={"var-" + v.name} aria-label={v.hide === 1 ? label : undefined} value={chosen[0] ?? ""} onChange={(e) => onChange([e.target.value])}>
+        <select
+          id={"var-" + v.name}
+          aria-label={v.hide === 1 ? label : undefined}
+          value={chosen[0] ?? ""}
+          onChange={(e) => onChange([e.target.value])}
+        >
           {!options.length && <option value="">No values</option>}
           {options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -293,16 +406,27 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
         </select>
       </div>
     );
-  const shown = options.filter((o) => !q || o.text.toLowerCase().includes(q.toLowerCase()));
+  const shown = options.filter(
+    (o) => !q || o.text.toLowerCase().includes(q.toLowerCase()),
+  );
   return (
     <div className="dg-var">
       {v.hide !== 1 && <span className="dg-var-label">{label}</span>}
-      <Popover label={`${label}: ${textOf(v) || "none"}`} summary={textOf(v) || "None"}>
+      <Popover
+        label={`${label}: ${textOf(v) || "none"}`}
+        summary={textOf(v) || "None"}
+      >
         {(close) => (
           <div className="dg-var-multi">
             <label>
               <span className="sr-only">Search {label}</span>
-              <input type="search" placeholder="Search values" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+              <input
+                type="search"
+                placeholder="Search values"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                autoFocus
+              />
             </label>
             <fieldset>
               <legend className="sr-only">{label}</legend>
@@ -310,11 +434,20 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
                 <label key={o.value} className="check">
                   <input
                     type="checkbox"
-                    checked={o.value === ALL ? isAll(v) : !isAll(v) && chosen.includes(o.value)}
+                    checked={
+                      o.value === ALL
+                        ? isAll(v)
+                        : !isAll(v) && chosen.includes(o.value)
+                    }
                     onChange={(e) => {
-                      if (o.value === ALL) return onChange(e.target.checked ? [ALL] : []);
+                      if (o.value === ALL)
+                        return onChange(e.target.checked ? [ALL] : []);
                       const base = chosen.filter((x) => x !== ALL);
-                      onChange(e.target.checked ? [...base, o.value] : base.filter((x) => x !== o.value));
+                      onChange(
+                        e.target.checked
+                          ? [...base, o.value]
+                          : base.filter((x) => x !== o.value),
+                      );
                     }}
                   />
                   {o.text}
@@ -323,7 +456,14 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
               {!shown.length && <p className="dg-note">No value matches.</p>}
             </fieldset>
             <div className="form-actions">
-              <button type="button" onClick={() => onChange(options.filter((o) => o.value !== ALL).map((o) => o.value))}>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange(
+                    options.filter((o) => o.value !== ALL).map((o) => o.value),
+                  )
+                }
+              >
                 Select All
               </button>
               <button type="button" onClick={() => onChange([])}>
@@ -343,30 +483,56 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
 const operators = ["=", "!=", "=~", "!~", "<", ">"];
 
 // AdHoc edits an ad hoc variable's filter pills.
-function AdHoc({ v, sources, onChange }: { v: Variable; sources: Datasource[]; onChange: (filters: AdHocFilter[]) => void }) {
+function AdHoc({
+  v,
+  sources,
+  onChange,
+}: {
+  v: Variable;
+  sources: Datasource[];
+  onChange: (filters: AdHocFilter[]) => void;
+}) {
   const [adding, setAdding] = useState<AdHocFilter | null>(null);
   const [keys, setKeys] = useState<string[]>([]);
   const [values, setValues] = useState<string[]>([]);
-  const uid = typeof v.datasource === "string" ? v.datasource : v.datasource?.uid ?? sources.find((s) => s.isDefault)?.uid ?? "wmi-metrics";
+  const uid =
+    typeof v.datasource === "string"
+      ? v.datasource
+      : (v.datasource?.uid ??
+        sources.find((s) => s.isDefault)?.uid ??
+        "wmi-metrics");
   useEffect(() => {
     if (!adding) return;
-    metadata(uid, "labels").then(setKeys).catch(() => setKeys([]));
+    metadata(uid, "labels")
+      .then(setKeys)
+      .catch(() => setKeys([]));
   }, [adding !== null, uid]);
   useEffect(() => {
     if (!adding?.key) return;
-    metadata(uid, "values", { label: adding.key }).then(setValues).catch(() => setValues([]));
+    metadata(uid, "values", { label: adding.key })
+      .then(setValues)
+      .catch(() => setValues([]));
   }, [adding?.key, uid]);
   const filters = v.filters ?? [];
   const listId = useId();
   return (
-    <div className="dg-adhoc" role="group" aria-label={`${v.label || v.name}: filters added to every query of ${uid}`}>
+    <div
+      className="dg-adhoc"
+      role="group"
+      aria-label={`${v.label || v.name}: filters added to every query of ${uid}`}
+    >
       <span className="dg-var-label">{v.label || v.name}</span>
       {filters.map((f, i) => (
         <span key={i} className="dg-pill">
           <code>
             {f.key} {f.operator} {f.value}
           </code>
-          <button type="button" className="icon-button" aria-label={`Remove filter ${f.key} ${f.operator} ${f.value}`} onClick={() => onChange(filters.filter((_, j) => j !== i))}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Remove filter ${f.key} ${f.operator} ${f.value}`}
+            onClick={() => onChange(filters.filter((_, j) => j !== i))}
+          >
             <X size={14} aria-hidden="true" />
           </button>
         </span>
@@ -383,7 +549,14 @@ function AdHoc({ v, sources, onChange }: { v: Variable; sources: Datasource[]; o
         >
           <label>
             <span className="sr-only">Label</span>
-            <input list={listId + "k"} placeholder="Label" value={adding.key} onChange={(e) => setAdding({ ...adding, key: e.target.value })} autoFocus required />
+            <input
+              list={listId + "k"}
+              placeholder="Label"
+              value={adding.key}
+              onChange={(e) => setAdding({ ...adding, key: e.target.value })}
+              autoFocus
+              required
+            />
           </label>
           <datalist id={listId + "k"}>
             {keys.slice(0, 500).map((k) => (
@@ -392,7 +565,12 @@ function AdHoc({ v, sources, onChange }: { v: Variable; sources: Datasource[]; o
           </datalist>
           <label>
             <span className="sr-only">Operator</span>
-            <select value={adding.operator} onChange={(e) => setAdding({ ...adding, operator: e.target.value })}>
+            <select
+              value={adding.operator}
+              onChange={(e) =>
+                setAdding({ ...adding, operator: e.target.value })
+              }
+            >
               {operators.map((o) => (
                 <option key={o}>{o}</option>
               ))}
@@ -400,7 +578,12 @@ function AdHoc({ v, sources, onChange }: { v: Variable; sources: Datasource[]; o
           </label>
           <label>
             <span className="sr-only">Value</span>
-            <input list={listId + "v"} placeholder="Value" value={adding.value} onChange={(e) => setAdding({ ...adding, value: e.target.value })} />
+            <input
+              list={listId + "v"}
+              placeholder="Value"
+              value={adding.value}
+              onChange={(e) => setAdding({ ...adding, value: e.target.value })}
+            />
           </label>
           <datalist id={listId + "v"}>
             {values.slice(0, 500).map((k) => (
@@ -413,7 +596,10 @@ function AdHoc({ v, sources, onChange }: { v: Variable; sources: Datasource[]; o
           </button>
         </form>
       ) : (
-        <button type="button" onClick={() => setAdding({ key: "", operator: "=", value: "" })}>
+        <button
+          type="button"
+          onClick={() => setAdding({ key: "", operator: "=", value: "" })}
+        >
           <Plus size={15} aria-hidden="true" /> Add Filter
         </button>
       )}
@@ -442,9 +628,18 @@ export function VariablesBar({
     <div className="dg-vars" role="group" aria-label="Variables">
       {shown.map((v) =>
         v.type === "adhoc" ? (
-          <AdHoc key={v.name} v={v} sources={sources} onChange={(f) => onFilters(v.name, f)} />
+          <AdHoc
+            key={v.name}
+            v={v}
+            sources={sources}
+            onChange={(f) => onFilters(v.name, f)}
+          />
         ) : (
-          <div key={v.name} className="dg-var-wrap" aria-busy={loading[v.name] || undefined}>
+          <div
+            key={v.name}
+            className="dg-var-wrap"
+            aria-busy={loading[v.name] || undefined}
+          >
             <VariablePicker v={v} onChange={(vals) => onChange(v.name, vals)} />
             {loading[v.name] && <small className="dg-note">Loading…</small>}
             {errors[v.name] && (
@@ -459,7 +654,17 @@ export function VariablesBar({
   );
 }
 
-export function AnnotationToggles({ queries, enabled, onToggle, errors }: { queries: AnnotationQuery[]; enabled: Record<string, boolean>; onToggle: (name: string, on: boolean) => void; errors: string[] }) {
+export function AnnotationToggles({
+  queries,
+  enabled,
+  onToggle,
+  errors,
+}: {
+  queries: AnnotationQuery[];
+  enabled: Record<string, boolean>;
+  onToggle: (name: string, on: boolean) => void;
+  errors: string[];
+}) {
   const shown = queries.filter((q) => !q.hide);
   if (!shown.length) return null;
   return (
@@ -467,7 +672,11 @@ export function AnnotationToggles({ queries, enabled, onToggle, errors }: { quer
       <legend>Annotations</legend>
       {shown.map((q) => (
         <label key={q.name} className="check">
-          <input type="checkbox" checked={enabled[q.name] ?? q.enable !== false} onChange={(e) => onToggle(q.name, e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={enabled[q.name] ?? q.enable !== false}
+            onChange={(e) => onToggle(q.name, e.target.checked)}
+          />
           {q.name}
         </label>
       ))}

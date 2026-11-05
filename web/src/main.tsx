@@ -21,6 +21,8 @@ import "./modules/observe/observe.css";
 import "./modules/flows/builder/builder.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
+import { FormPage } from "./modules/routes/FormPage";
+import { ChatPage } from "./modules/routes/ChatPage";
 import AppHost from "./modules/apps/AppHost";
 import ErrorBoundary from "./components/ErrorBoundary";
 applyAppearance();
@@ -29,12 +31,16 @@ if ("serviceWorker" in navigator && import.meta.env.PROD)
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
-// Approval links open their own page, signed in or not.
+// Approval links, Flow forms and chats open their own pages, signed in or not.
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary label="App">
       {location.pathname.startsWith("/approve/") ? (
         <ApprovalPage />
+      ) : location.pathname.startsWith("/form/") ? (
+        <FormPage />
+      ) : location.pathname.startsWith("/chat/") ? (
+        <ChatPage />
       ) : location.pathname.startsWith("/apps/") ? (
         <AppHost />
       ) : (

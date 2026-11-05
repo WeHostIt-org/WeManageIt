@@ -11,7 +11,10 @@ import {
   type Member,
 } from "./shared";
 
-type Draft = Omit<Group, "id" | "members" | "access" | "updatedAt" | "updatedBy" | "role"> & {
+type Draft = Omit<
+  Group,
+  "id" | "members" | "access" | "updatedAt" | "updatedBy" | "role"
+> & {
   id?: string;
 };
 const blank = (): Draft => ({
@@ -58,10 +61,10 @@ export default function Groups({
           <div className="quiet-state">
             <strong>No groups yet</strong>
             <p>
-              Group environments by stage, customer, site or business unit,
-              or gather agent-managed Servers into an Edge group. Fleet
-              deployments, Edge jobs, policies and access then target the
-              group instead of each environment.
+              Group environments by stage, customer, site or business unit, or
+              gather agent-managed Servers into an Edge group. Fleet
+              deployments, Edge jobs, policies and access then target the group
+              instead of each environment.
             </p>
           </div>
         ) : (
@@ -80,17 +83,25 @@ export default function Groups({
                 {groups.map((g) => (
                   <tr key={g.id} aria-selected={g.id === group?.id}>
                     <th scope="row">
-                      <button className="row-link" onClick={() => setSelected(g.id)}>
+                      <button
+                        className="row-link"
+                        onClick={() => setSelected(g.id)}
+                      >
                         {g.name}
                       </button>
-                      {g.kind === "edge" && <span className="kind-tag">Edge</span>}
-                      {g.description && <span className="row-detail">{g.description}</span>}
+                      {g.kind === "edge" && (
+                        <span className="kind-tag">Edge</span>
+                      )}
+                      {g.description && (
+                        <span className="row-detail">{g.description}</span>
+                      )}
                     </th>
                     <td>{purposes[g.purpose]}</td>
                     <td>{g.members.length}</td>
                     <td>
                       {[
-                        g.environmentIds.length && `${g.environmentIds.length} chosen`,
+                        g.environmentIds.length &&
+                          `${g.environmentIds.length} chosen`,
                         g.matchTags.length &&
                           `tags ${g.matchMode === "all" ? "all of" : "any of"} ${g.matchTags.join(", ")}`,
                       ]
@@ -140,7 +151,11 @@ export default function Groups({
             <dl className="facts">
               <div>
                 <dt>Kind</dt>
-                <dd>{group.kind === "edge" ? "Edge group (agent Servers only)" : "Environment group"}</dd>
+                <dd>
+                  {group.kind === "edge"
+                    ? "Edge group (agent Servers only)"
+                    : "Environment group"}
+                </dd>
               </div>
               <div>
                 <dt>Segments</dt>
@@ -158,15 +173,17 @@ export default function Groups({
                 <dt>People with access</dt>
                 <dd>
                   {group.role === "admin"
-                    ? group.access.map((a) => `${a.username} (${a.role})`).join(", ") ||
-                      "Administrators only"
+                    ? group.access
+                        .map((a) => `${a.username} (${a.role})`)
+                        .join(", ") || "Administrators only"
                     : "—"}
                 </dd>
               </div>
               <div>
                 <dt>Updated</dt>
                 <dd>
-                  {new Date(group.updatedAt).toLocaleString()} by {group.updatedBy || "—"}
+                  {new Date(group.updatedAt).toLocaleString()} by{" "}
+                  {group.updatedBy || "—"}
                 </dd>
               </div>
             </dl>
@@ -175,7 +192,8 @@ export default function Groups({
             members={group.members}
             onVariables={
               admin
-                ? (id) => setDevices(environments.find((e) => e.id === id) ?? null)
+                ? (id) =>
+                    setDevices(environments.find((e) => e.id === id) ?? null)
                 : undefined
             }
           />
@@ -204,7 +222,10 @@ export default function Groups({
         />
       )}
       {devices && (
-        <DeviceVariables environment={devices} onClose={() => setDevices(null)} />
+        <DeviceVariables
+          environment={devices}
+          onClose={() => setDevices(null)}
+        />
       )}
     </div>
   );
@@ -220,8 +241,8 @@ function MemberTable({
   if (members.length === 0)
     return (
       <p className="panel-note">
-        No environments match yet. Choose environments or tags; Edge groups
-        only hold agent-managed Servers.
+        No environments match yet. Choose environments or tags; Edge groups only
+        hold agent-managed Servers.
       </p>
     );
   return (
@@ -240,12 +261,19 @@ function MemberTable({
             <tr key={m.id}>
               <th scope="row">{m.name}</th>
               <td>
-                {m.kind === "kubernetes" ? "Kubernetes" : m.edge ? "Agent Server" : "Docker"}
+                {m.kind === "kubernetes"
+                  ? "Kubernetes"
+                  : m.edge
+                    ? "Agent Server"
+                    : "Docker"}
               </td>
               <td>{m.explicit ? "Chosen" : "Tag match"}</td>
               {onVariables && (
                 <td>
-                  <button className="text-button" onClick={() => onVariables(m.id)}>
+                  <button
+                    className="text-button"
+                    onClick={() => onVariables(m.id)}
+                  >
                     Edit
                   </button>
                 </td>
@@ -333,7 +361,10 @@ function GroupEditor({
             <select
               value={draft.purpose}
               onChange={(e) =>
-                setDraft({ ...draft, purpose: e.target.value as Group["purpose"] })
+                setDraft({
+                  ...draft,
+                  purpose: e.target.value as Group["purpose"],
+                })
               }
             >
               {Object.entries(purposes).map(([k, v]) => (
@@ -363,7 +394,9 @@ function GroupEditor({
                   ...draft,
                   kind: "edge",
                   environmentIds: draft.environmentIds.filter((id) =>
-                    environments.find((e) => e.id === id)?.endpoint.startsWith("agent://"),
+                    environments
+                      .find((e) => e.id === id)
+                      ?.endpoint.startsWith("agent://"),
                   ),
                 })
               }
@@ -375,7 +408,9 @@ function GroupEditor({
           <input
             value={draft.description}
             maxLength={500}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            onChange={(e) =>
+              setDraft({ ...draft, description: e.target.value })
+            }
           />
         </Field>
         <div className="form-grid">
@@ -393,7 +428,10 @@ function GroupEditor({
             <select
               value={draft.matchMode}
               onChange={(e) =>
-                setDraft({ ...draft, matchMode: e.target.value as "any" | "all" })
+                setDraft({
+                  ...draft,
+                  matchMode: e.target.value as "any" | "all",
+                })
               }
             >
               <option value="any">Any of the tags</option>
@@ -440,7 +478,11 @@ function GroupEditor({
         <div className="form-actions">
           {draft.id &&
             (confirm ? (
-              <button type="button" className="danger" onClick={() => void remove()}>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void remove()}
+              >
                 Delete {draft.name}
               </button>
             ) : (
@@ -471,7 +513,9 @@ function AccessEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [users, setUsers] = useState<{ id: string; username: string; role: string }[]>([]),
+  const [users, setUsers] = useState<
+      { id: string; username: string; role: string }[]
+    >([]),
     [grants, setGrants] = useState<Grant[]>(group.access),
     [error, setError] = useState("");
   useEffect(() => {
@@ -517,17 +561,27 @@ function AccessEditor({
                     <tr key={u.id}>
                       <th scope="row">
                         {u.username}
-                        <span className="row-detail">Platform role: {u.role}</span>
+                        <span className="row-detail">
+                          Platform role: {u.role}
+                        </span>
                       </th>
                       <td>
                         <select
                           aria-label={"Access for " + u.username}
                           value={grant?.role ?? ""}
                           onChange={(e) => {
-                            const rest = grants.filter((g) => g.userId !== u.id);
+                            const rest = grants.filter(
+                              (g) => g.userId !== u.id,
+                            );
                             setGrants(
                               e.target.value
-                                ? [...rest, { userId: u.id, role: e.target.value as Grant["role"] }]
+                                ? [
+                                    ...rest,
+                                    {
+                                      userId: u.id,
+                                      role: e.target.value as Grant["role"],
+                                    },
+                                  ]
                                 : rest,
                             );
                           }}

@@ -9493,7 +9493,7 @@ impl Client {
 
     /// List Flows.
     ///
-    /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
+    /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.
     ///
     /// `GET /api/flows` · requires administrator.
     pub async fn list_flows(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -9619,7 +9619,7 @@ impl Client {
 
     /// List Flow runs.
     ///
-    /// Latest 50 runs and test runs.
+    /// Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).
     ///
     /// `GET /api/flows/{id}/runs` · requires administrator.
     pub async fn list_flow_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -9633,6 +9633,122 @@ impl Client {
     /// `GET /api/flows/node-types` · requires administrator.
     pub async fn list_graph_node_types(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/flows/node-types", query, None).await
+    }
+
+    /// Read Flow settings.
+    ///
+    /// privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.
+    ///
+    /// `GET /api/flows/settings` · requires administrator.
+    pub async fn read_flow_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/settings", query, None).await
+    }
+
+    /// Save Flow settings.
+    ///
+    /// Up to 50 private hosts, as host names or addresses without ports or paths.
+    ///
+    /// `PUT /api/flows/settings` · requires administrator.
+    ///
+    /// Body schema: `FlowSettings` in the OpenAPI contract.
+    pub async fn save_flow_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Webhook node's test event.
+    ///
+    /// Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/listen` · requires administrator.
+    pub async fn read_webhook_node_s_test_event(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Listen for a Webhook node's test event.
+    ///
+    /// For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+    ///
+    /// `POST /api/flows/{id}/nodes/{node}/listen` · requires administrator.
+    pub async fn listen_for_webhook_node_s_test_event(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Read a Chat node's chat.
+    ///
+    /// Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/chat` · requires administrator.
+    pub async fn read_chat_node_s_chat(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/chat", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Make a public chat's token.
+    ///
+    /// A new pub_ token for the hosted page (?token=) and the widget (data-token), shown once and kept as a digest; the old one stops working. Write access to the Flow; audited as flow.chat.token.rotate.
+    ///
+    /// `POST /api/flows/{id}/nodes/{node}/chat-token` · requires administrator.
+    pub async fn make_public_chat_s_token(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/chat-token", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Read a workspace's AI usage.
+    ///
+    /// workspaceId (required) and month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost of Flows' AI nodes by provider and model, and each provider's spend against the instance's and the workspace's monthly limits; calls stop at the lower. Members of the workspace only.
+    ///
+    /// `GET /api/flows/ai/usage` · requires administrator.
+    pub async fn read_workspace_s_a_i_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/ai/usage", query, None).await
+    }
+
+    /// Set a workspace's AI limit.
+    ///
+    /// A monthly spending cap (monthlyUsd) and token budget (monthlyTokens) for one provider; null removes one. scope instance is for instance administrators; scope workspace for the workspace's Admins, and only the lower of the two applies. Alerters hear at 80% and 100%. Audited as ai.limits.update.
+    ///
+    /// `PUT /api/flows/ai/limits` · requires administrator.
+    ///
+    /// Body schema: `FlowAILimitInput` in the OpenAPI contract.
+    pub async fn set_workspace_s_a_i_limit<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/ai/limits", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List AI model prices.
+    ///
+    /// Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.
+    ///
+    /// `GET /api/flows/ai/prices` · requires administrator.
+    pub async fn list_a_i_model_prices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/ai/prices", query, None).await
+    }
+
+    /// Price an AI model.
+    ///
+    /// Instance administrators only. reset goes back to the built-in price (or none), keeping the custom price archived. Audited as ai.prices.update.
+    ///
+    /// `PUT /api/flows/ai/prices` · requires administrator.
+    ///
+    /// Body schema: `FlowAIPriceInput` in the OpenAPI contract.
+    pub async fn price_a_i_model<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/ai/prices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Flow's AI conversations.
+    ///
+    /// The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.
+    ///
+    /// `GET /api/flows/{id}/ai-sessions` · requires administrator.
+    pub async fn list_flow_s_a_i_conversations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/ai-sessions", &[("id", id)]), query, None).await
+    }
+
+    /// Clear an AI conversation.
+    ///
+    /// An AI Agent node's conversation (sessionId), or all of its conversations, start afresh. The turns are archived, not deleted. Run access to the Flow; audited as flow.ai.memory.clear.
+    ///
+    /// `POST /api/flows/{id}/ai-sessions/clear` · requires administrator.
+    ///
+    /// Body schema: `FlowAIClear` in the OpenAPI contract.
+    pub async fn clear_a_i_conversation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/ai-sessions/clear", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Convert an OpenFlow definition to a graph.
@@ -10480,6 +10596,15 @@ impl Client {
     /// `DELETE /api/jobs/{id}/links` · requires administrator.
     pub async fn revoke_run_s_public_links(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/jobs/{id}/links", &[("id", id)]), &[], None).await
+    }
+
+    /// Cancel a Flow run's automatic retry.
+    ///
+    /// Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.
+    ///
+    /// `POST /api/flow-runs/{job}/cancel-retry` · requires administrator.
+    pub async fn cancel_flow_run_s_automatic_retry(&self, job: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flow-runs/{job}/cancel-retry", &[("job", job)]), &[], None).await
     }
 
     /// Restart a Flow run from a step.
@@ -12982,6 +13107,17 @@ impl Client {
     /// `POST /api/alerts/{id}/resolve` · requires operator or administrator.
     pub async fn resolve_alert(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/alerts/{id}/resolve", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a Flow alert.
+    ///
+    /// For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.
+    ///
+    /// `POST /api/alerts/send` · requires administrator.
+    ///
+    /// Body schema: `AlertSend` in the OpenAPI contract.
+    pub async fn send_flow_alert<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/alerts/send", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List incidents.

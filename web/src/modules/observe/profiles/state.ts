@@ -41,7 +41,9 @@ const quote = (s: string) => JSON.stringify(s);
 export function selectorOf(service: string, filters: Pair[]): string {
   const parts = [
     ...(service ? [`service_name=${quote(service)}`] : []),
-    ...filters.filter(([k, v]) => k.trim() && v !== "" && k.trim() !== "service_name").map(([k, v]) => `${k.trim()}=${quote(v)}`),
+    ...filters
+      .filter(([k, v]) => k.trim() && v !== "" && k.trim() !== "service_name")
+      .map(([k, v]) => `${k.trim()}=${quote(v)}`),
   ];
   return parts.length ? `{${parts.join(", ")}}` : "";
 }
@@ -94,11 +96,15 @@ export function parseProfilesHash(p: URLSearchParams): ProfilesState {
   let filters: Pair[] = [];
   try {
     const f = JSON.parse(p.get("f") ?? "[]");
-    if (Array.isArray(f)) filters = f.filter((x) => Array.isArray(x) && x.length === 2).map(([k, v]) => [String(k), String(v)]);
+    if (Array.isArray(f))
+      filters = f
+        .filter((x) => Array.isArray(x) && x.length === 2)
+        .map(([k, v]) => [String(k), String(v)]);
   } catch {
     filters = [];
   }
-  const side = (a: string, b: string): Range | null => (p.get(a) && p.get(b) ? { from: p.get(a)!, to: p.get(b)! } : null);
+  const side = (a: string, b: string): Range | null =>
+    p.get(a) && p.get(b) ? { from: p.get(a)!, to: p.get(b)! } : null;
   return {
     service: p.get("service") ?? "",
     type: p.get("type") ?? "",
@@ -118,7 +124,11 @@ export function parseProfilesHash(p: URLSearchParams): ProfilesState {
 // objectFilters are the labels that scope profiles to a Server, Stack or
 // container (Core stamps wmi_environment; eBPF and container scrapes add
 // compose_project and container).
-export function objectFilters(r: { environment: string; stack?: string; container?: string }): Pair[] {
+export function objectFilters(r: {
+  environment: string;
+  stack?: string;
+  container?: string;
+}): Pair[] {
   return [
     ["wmi_environment", r.environment],
     ...(r.stack ? ([["compose_project", r.stack]] as Pair[]) : []),
@@ -137,10 +147,16 @@ export function defaultDiff(
   now = Date.now(),
 ): { baseline: Range; comparison: Range; deploy: number | null } {
   const end = Math.min(r.to, now);
-  const last = deploys.filter((t) => t > r.from && t < end).sort((a, b) => b - a)[0];
+  const last = deploys
+    .filter((t) => t > r.from && t < end)
+    .sort((a, b) => b - a)[0];
   const ms = (n: number) => String(Math.round(n));
   if (last !== undefined) {
-    const d = Math.min(60 * minute, Math.max(5 * minute, end - last), last - r.from);
+    const d = Math.min(
+      60 * minute,
+      Math.max(5 * minute, end - last),
+      last - r.from,
+    );
     return {
       baseline: { from: ms(last - d), to: ms(last) },
       comparison: { from: ms(last), to: ms(Math.min(end, last + d)) },
@@ -148,5 +164,9 @@ export function defaultDiff(
     };
   }
   const mid = r.from + (end - r.from) / 2;
-  return { baseline: { from: ms(r.from), to: ms(mid) }, comparison: { from: ms(mid), to: ms(end) }, deploy: null };
+  return {
+    baseline: { from: ms(r.from), to: ms(mid) },
+    comparison: { from: ms(mid), to: ms(end) },
+    deploy: null,
+  };
 }

@@ -17,6 +17,20 @@ export type NodeSettings = {
   tag?: string;
   priority?: number;
   notes?: string;
+  // tool is how an AI Agent sees the node when it is one of its tools.
+  tool?: ToolSettings;
+};
+export type ToolInput = {
+  name: string;
+  type: string;
+  description?: string;
+  required?: boolean;
+};
+export type ToolSettings = {
+  name?: string;
+  description?: string;
+  inputs?: ToolInput[];
+  requireApproval?: boolean;
 };
 export type GraphNode = {
   id: string;
@@ -53,8 +67,11 @@ export type GraphGroup = {
 export type GraphSettings = {
   concurrency?: number;
   parallelism?: number;
+  // errorFlow is the ID of a Flow to run once a run has failed for good.
   errorFlow?: string;
   timezone?: string;
+  // retry queues failed runs again, waiting minutes and doubling.
+  retry?: { attempts: number; minutes: number; from?: "node" | "start" };
 };
 export type Graph = {
   summary?: string;
@@ -77,6 +94,9 @@ export type ParamSpec = {
   required?: boolean;
   default?: unknown;
   options?: string[];
+  // showWhen shows the parameter only while each named parameter has one
+  // of the values listed.
+  showWhen?: Record<string, unknown[]>;
 };
 export type NodeSpec = {
   type: string;
@@ -99,15 +119,34 @@ export type NodeRun = {
   name: string;
   type: string;
   state: string;
+  startedAt?: string;
+  finishedAt?: string;
   durationMs?: number;
+  attempts?: number;
   jobIds?: string[];
   inputCounts: number[];
   outputCounts: number[];
   error?: string;
+  note?: string;
 };
 
 export const MAIN = "main";
 export const ERROR_HANDLE = "error";
+// An AI Agent's tools hang from its Tools handle (bottom) by their tool
+// handle (top); such tool connections carry no items (aitools.go).
+export const AGENT = "ai.agent";
+export const MCP = "ai.mcp";
+export const TOOLS_HANDLE = "tools";
+export const TOOL_HANDLE = "tool";
+export const TOOL_INPUT_TYPES = [
+  "string",
+  "number",
+  "integer",
+  "boolean",
+  "object",
+  "array",
+];
+const NOT_TOOLS = [AGENT, "core.loop", "core.merge", "core.respond"];
 export const NOTE_COLORS = ["yellow", "blue", "green", "pink", "grey"];
 
 // groupLabels name the node types' groups in the node panel, in order.
@@ -140,6 +179,9 @@ export function ports(
   const p = n.parameters ?? {};
   if (spec?.trigger || n.type.startsWith("trigger.")) inputs = [];
   switch (n.type) {
+    // An MCP Client is only ever a tool: no main input or output.
+    case MCP:
+      return { inputs: [], outputs: [] };
     case "core.merge": {
       const k = Math.min(Math.max(num(p.inputs, 2), 2), 10);
       inputs = Array.from({ length: k }, (_, i) => "in" + i);
@@ -178,7 +220,50 @@ export function handleLabel(
   if (handle === "false") return "False";
   if (handle === "fallback") return "Fallback";
   if (handle === ERROR_HANDLE) return "Error";
+  if (handle === TOOLS_HANDLE) return "Tool";
   return handle;
+}
+
+// canBeTool says whether a node may be an AI Agent's tool.
+export function canBeTool(
+  n: Pick<GraphNode, "type">,
+  spec?: NodeSpec,
+): boolean {
+  return (
+    !spec?.trigger &&
+    !n.type.startsWith("trigger.") &&
+    !NOT_TOOLS.includes(n.type)
+  );
+}
+
+// isToolEdge says an edge joins an agent's Tools handle to a tool.
+export function isToolEdge(g: Graph, e: GraphEdge): boolean {
+  return (
+    e.sourceHandle === TOOLS_HANDLE &&
+    g.nodes.some((n) => n.id === e.source && n.type === AGENT)
+  );
+}
+
+// toolsOf lists, for each tool node, the agent it is a tool of.
+export function toolsOf(g: Graph): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of g.edges) if (isToolEdge(g, e)) out.set(e.target, e.source);
+  return out;
+}
+
+// toolName is the name the model calls a tool by: its own, or the node's
+// name in snake case, as the engine names it.
+export function toolName(
+  n: Pick<GraphNode, "id" | "name" | "settings">,
+): string {
+  const own = n.settings.tool?.name;
+  if (own) return own;
+  return (
+    n.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || n.id
+  ).slice(0, 64);
 }
 
 // norm treats an empty handle as the node's first one, as the engine does.
@@ -283,7 +368,10 @@ export function addNode(
 export function reaches(g: Graph, source: string, target: string): boolean {
   const out = new Map<string, string[]>();
   for (const e of g.edges)
-    (out.get(e.source) ?? out.set(e.source, []).get(e.source)!).push(e.target);
+    if (!isToolEdge(g, e))
+      (out.get(e.source) ?? out.set(e.source, []).get(e.source)!).push(
+        e.target,
+      );
   const seen = new Set<string>();
   const stack = [source];
   while (stack.length) {
@@ -313,9 +401,25 @@ export function connectProblem(
     to = g.nodes.find((n) => n.id === c.target);
   if (!from || !to) return "That node is gone.";
   if (from.id === to.id) return "A node cannot connect to itself.";
+  if (c.sourceHandle === TOOLS_HANDLE || c.targetHandle === TOOL_HANDLE) {
+    if (from.type !== AGENT || c.sourceHandle !== TOOLS_HANDLE)
+      return "Connect an AI Agent's Tools to the top of a node.";
+    if (!canBeTool(to, specs[to.type]))
+      return `${to.name} cannot be a tool: triggers, AI Agents, Loop, Merge and Respond to Webhook cannot.`;
+    if (g.edges.some((e) => e.source === to.id || e.target === to.id))
+      return `${to.name} has other connections; a tool connects only to its agent.`;
+    return "";
+  }
+  const tools = toolsOf(g);
+  for (const n of [from, to])
+    if (tools.has(n.id))
+      return `${n.name} is a tool of ${g.nodes.find((x) => x.id === tools.get(n.id))?.name ?? "an agent"}, so it has no other connections.`;
   const fp = ports(from, specs[from.type]),
     tp = ports(to, specs[to.type]);
-  if (!tp.inputs.length) return `${to.name} is a trigger: it has no input.`;
+  if (!tp.inputs.length)
+    return to.type === MCP
+      ? `${to.name} is only a tool: connect an AI Agent's Tools to it.`
+      : `${to.name} is a trigger: it has no input.`;
   const sh = norm(c.sourceHandle ?? undefined, fp.outputs),
     th = norm(c.targetHandle ?? undefined, tp.inputs);
   if (!fp.outputs.includes(sh)) return `${from.name} has no output ${sh}.`;
@@ -345,6 +449,19 @@ export function connect(
   if (problem) return { error: problem };
   const from = g.nodes.find((n) => n.id === c.source)!,
     to = g.nodes.find((n) => n.id === c.target)!;
+  if (c.sourceHandle === TOOLS_HANDLE) {
+    const edge: GraphEdge = {
+      id: nextId(
+        "e",
+        g.edges.map((e) => e.id),
+      ),
+      source: from.id,
+      sourceHandle: TOOLS_HANDLE,
+      target: to.id,
+      targetHandle: TOOL_HANDLE,
+    };
+    return { graph: { ...g, edges: [...g.edges, edge] } };
+  }
   const sh = norm(
       c.sourceHandle ?? undefined,
       ports(from, specs[from.type]).outputs,
@@ -371,6 +488,8 @@ export function pruneEdges(g: Graph, specs: Record<string, NodeSpec>): Graph {
     const from = byId.get(e.source),
       to = byId.get(e.target);
     if (!from || !to) return false;
+    if (e.sourceHandle === TOOLS_HANDLE)
+      return from.type === AGENT && canBeTool(to, specs[to.type]);
     const fp = ports(from, specs[from.type]),
       tp = ports(to, specs[to.type]);
     return (

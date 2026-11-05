@@ -4,56 +4,132 @@
 // texture as well as hue.
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getDisplayProcessor, type DisplayValue } from "../lib/fieldConfig";
-import { fieldDisplayName, frameLength, reduceValues, type Field, type Frame } from "../lib/frames";
+import {
+  fieldDisplayName,
+  frameLength,
+  reduceValues,
+  type Field,
+  type Frame,
+} from "../lib/frames";
 import { cssColour, resolveColour, seriesColour } from "../lib/palette";
 import { dateTimeIso, formattedValueToString } from "../lib/units";
 import { customPlotOptions, hatch, pxr } from "./canvasPlot";
-import { describeValue, PanelFigure, Swatch, Tooltip, useThemeVersion } from "./common";
-import { Legend, legendSize, legendVisible, type LegendOptions } from "./legend";
+import {
+  describeValue,
+  PanelFigure,
+  Swatch,
+  Tooltip,
+  useThemeVersion,
+} from "./common";
+import {
+  Legend,
+  legendSize,
+  legendVisible,
+  type LegendOptions,
+} from "./legend";
 import type { PanelProps } from "./types";
 import { chartTheme, plotBox, uPlot, UPlotChart } from "./uplot";
 
-type BarSeries = { field: Field; label: string; color: string; proc: (v: any) => DisplayValue; values: (number | null)[]; hatched: boolean };
+type BarSeries = {
+  field: Field;
+  label: string;
+  color: string;
+  proc: (v: any) => DisplayValue;
+  values: (number | null)[];
+  hatched: boolean;
+};
 
-function buildBars(frames: Frame[], options: any, keepColours?: boolean, timeZone?: string) {
+function buildBars(
+  frames: Frame[],
+  options: any,
+  keepColours?: boolean,
+  timeZone?: string,
+) {
   const frame = frames.find((f) => f.fields.some((x) => x.type === "number"));
   if (!frame) return null;
   const xField =
-    (options.xField && frame.fields.find((f) => f.name === options.xField || fieldDisplayName(f, frame) === options.xField)) ||
+    (options.xField &&
+      frame.fields.find(
+        (f) =>
+          f.name === options.xField ||
+          fieldDisplayName(f, frame) === options.xField,
+      )) ||
     frame.fields.find((f) => f.type === "string") ||
     frame.fields.find((f) => f.type === "time") ||
     null;
   const n = frameLength(frame);
   const xProc = xField ? getDisplayProcessor(xField, { timeZone }) : null;
   const labels = Array.from({ length: n }, (_, i) =>
-    xField ? (xField.type === "time" ? dateTimeIso(xField.values[i], timeZone) : formattedValueToString(xProc!(xField.values[i]))) : String(i + 1),
+    xField
+      ? xField.type === "time"
+        ? dateTimeIso(xField.values[i], timeZone)
+        : formattedValueToString(xProc!(xField.values[i]))
+      : String(i + 1),
   );
   const series: BarSeries[] = [];
   let k = 0;
   for (const f of frame.fields) {
-    if (f === xField || f.type !== "number" || f.config?.custom?.hideFrom?.viz) continue;
+    if (f === xField || f.type !== "number" || f.config?.custom?.hideFrom?.viz)
+      continue;
     const proc = getDisplayProcessor(f, { keepColours, timeZone });
     const mode = f.config?.color?.mode ?? "palette-classic";
-    const color = mode === "fixed" ? cssColour(f.config?.color?.fixedColor, keepColours) : seriesColour(f.state?.seriesIndex ?? k);
-    series.push({ field: f, label: f.state?.displayName ?? fieldDisplayName(f, frame, frames), color, proc, values: f.values.map((v) => (typeof v === "number" ? v : null)), hatched: k % 2 === 1 });
+    const color =
+      mode === "fixed"
+        ? cssColour(f.config?.color?.fixedColor, keepColours)
+        : seriesColour(f.state?.seriesIndex ?? k);
+    series.push({
+      field: f,
+      label: f.state?.displayName ?? fieldDisplayName(f, frame, frames),
+      color,
+      proc,
+      values: f.values.map((v) => (typeof v === "number" ? v : null)),
+      hatched: k % 2 === 1,
+    });
     k++;
   }
   return { frame, xField, labels, series, n };
 }
 
 export default function BarChartPanel(props: PanelProps) {
-  const { frames, options = {}, width, height, title, timeZone, keepColours } = props;
+  const {
+    frames,
+    options = {},
+    width,
+    height,
+    title,
+    timeZone,
+    keepColours,
+  } = props;
   const themeV = useThemeVersion();
-  const model = useMemo(() => buildBars(frames, options, keepColours, timeZone), [frames, options, keepColours, timeZone]);
-  const [hover, setHover] = useState<{ idx: number; left: number; top: number } | null>(null);
+  const model = useMemo(
+    () => buildBars(frames, options, keepColours, timeZone),
+    [frames, options, keepColours, timeZone],
+  );
+  const [hover, setHover] = useState<{
+    idx: number;
+    left: number;
+    top: number;
+  } | null>(null);
   const plotRef = useRef<uPlot | null>(null);
-  const legendOpts: LegendOptions = { showLegend: true, displayMode: "list", placement: "bottom", calcs: [], ...(options.legend ?? {}) };
+  const legendOpts: LegendOptions = {
+    showLegend: true,
+    displayMode: "list",
+    placement: "bottom",
+    calcs: [],
+    ...(options.legend ?? {}),
+  };
   const nSeries = model?.series.length ?? 0;
-  const lsize = legendSize(legendOpts, nSeries > 1 ? nSeries : 0, width, height);
+  const lsize = legendSize(
+    legendOpts,
+    nSeries > 1 ? nSeries : 0,
+    width,
+    height,
+  );
   const chartW = Math.max(80, width - lsize.width),
     chartH = Math.max(60, height - lsize.height);
   const orientation: string = options.orientation ?? "auto";
-  const horizontal = orientation === "horizontal" || (orientation === "auto" && chartH > chartW);
+  const horizontal =
+    orientation === "horizontal" || (orientation === "auto" && chartH > chartW);
   const stacking: string = options.stacking ?? "none";
   const showValue: string = options.showValue ?? "auto";
   const groupWidth: number = options.groupWidth ?? 0.7;
@@ -68,17 +144,21 @@ export default function BarChartPanel(props: PanelProps) {
     let lo = 0,
       hi = 0;
     for (let i = 0; i < n; i++) {
-      if (stacking === "none") for (const s of series) {
-        const v = s.values[i];
-        if (v !== null) {
-          lo = Math.min(lo, v);
-          hi = Math.max(hi, v);
+      if (stacking === "none")
+        for (const s of series) {
+          const v = s.values[i];
+          if (v !== null) {
+            lo = Math.min(lo, v);
+            hi = Math.max(hi, v);
+          }
         }
-      }
       else {
         let pos = 0,
           neg = 0;
-        const total = series.reduce((t, s) => t + Math.abs(s.values[i] ?? 0), 0);
+        const total = series.reduce(
+          (t, s) => t + Math.abs(s.values[i] ?? 0),
+          0,
+        );
         for (const s of series) {
           const v = s.values[i] ?? 0;
           const x = stacking === "percent" ? (total ? v / total : 0) : v;
@@ -91,7 +171,8 @@ export default function BarChartPanel(props: PanelProps) {
     }
     if (hi === lo) hi = lo + 1;
     const pad = (hi - lo) * 0.08;
-    const unit = stacking === "percent" ? "percentunit" : series[0].field.config?.unit;
+    const unit =
+      stacking === "percent" ? "percentunit" : series[0].field.config?.unit;
     const draw = (u: uPlot) => {
       const ctx = u.ctx;
       const r = pxr();
@@ -106,7 +187,10 @@ export default function BarChartPanel(props: PanelProps) {
           c1 = u.valToPos(i + 0.5, "x", true);
         const span = Math.abs(c1 - c0) * groupWidth;
         const start = Math.min(c0, c1) + (Math.abs(c1 - c0) - span) / 2;
-        const total = series.reduce((t, s) => t + Math.abs(s.values[i] ?? 0), 0);
+        const total = series.reduce(
+          (t, s) => t + Math.abs(s.values[i] ?? 0),
+          0,
+        );
         let accPos = 0,
           accNeg = 0;
         series.forEach((s, j) => {
@@ -149,19 +233,33 @@ export default function BarChartPanel(props: PanelProps) {
           }
           // Value labels outside the bar end, when there is room.
           const text = formattedValueToString(s.proc(raw));
-          ctx.font = theme.font.replace(/^(\d+)px/, (_m, px) => `${Math.round(Number(px) * r)}px`);
+          ctx.font = theme.font.replace(
+            /^(\d+)px/,
+            (_m, px) => `${Math.round(Number(px) * r)}px`,
+          );
           const tw = ctx.measureText(text).width;
           const fits = horizontal ? catSize >= 11 * r : catSize >= tw + 2 * r;
-          if (showValue === "always" || (showValue === "auto" && fits && stacking === "none")) {
+          if (
+            showValue === "always" ||
+            (showValue === "auto" && fits && stacking === "none")
+          ) {
             ctx.fillStyle = theme.foreground;
             if (horizontal) {
               ctx.textAlign = v >= 0 ? "left" : "right";
               ctx.textBaseline = "middle";
-              ctx.fillText(text, v >= 0 ? lo2 + len + 4 * r : lo2 - 4 * r, catStart + catSize / 2);
+              ctx.fillText(
+                text,
+                v >= 0 ? lo2 + len + 4 * r : lo2 - 4 * r,
+                catStart + catSize / 2,
+              );
             } else {
               ctx.textAlign = "center";
               ctx.textBaseline = v >= 0 ? "bottom" : "top";
-              ctx.fillText(text, catStart + catSize / 2, v >= 0 ? lo2 - 3 * r : lo2 + len + 3 * r);
+              ctx.fillText(
+                text,
+                catStart + catSize / 2,
+                v >= 0 ? lo2 - 3 * r : lo2 + len + 3 * r,
+              );
             }
           }
         });
@@ -187,18 +285,33 @@ export default function BarChartPanel(props: PanelProps) {
         setHover({ idx, left: c.left, top: c.top });
       },
     });
-  }, [model, themeV, horizontal, stacking, showValue, groupWidth, barWidth, timeZone]);
+  }, [
+    model,
+    themeV,
+    horizontal,
+    stacking,
+    showValue,
+    groupWidth,
+    barWidth,
+    timeZone,
+  ]);
 
   const onCreate = useCallback((u: uPlot | null) => (plotRef.current = u), []);
 
   if (!model || !model.series.length)
     return (
-      <PanelFigure title={title} summary={`${title}: no numeric fields to draw.`} frames={frames} timeZone={timeZone}>
+      <PanelFigure
+        title={title}
+        summary={`${title}: no numeric fields to draw.`}
+        frames={frames}
+        timeZone={timeZone}
+      >
         <p className="obs-empty">No numeric fields to draw as bars.</p>
       </PanelFigure>
     );
 
-  const summary = `${title}: ${model.n} categories, ${model.series.length} series. ` +
+  const summary =
+    `${title}: ${model.n} categories, ${model.series.length} series. ` +
     model.series
       .slice(0, 8)
       .map((s) => {
@@ -206,15 +319,46 @@ export default function BarChartPanel(props: PanelProps) {
         const maxIdx = s.values.indexOf(r.max);
         return `${s.label}: highest ${model.labels[maxIdx] ?? ""} at ${describeValue(s.proc(r.max))}`;
       })
-      .join(". ") + ".";
-  const box = plotRef.current ? plotBox(plotRef.current) : { left: 0, top: 0, width: chartW, height: chartH };
+      .join(". ") +
+    ".";
+  const box = plotRef.current
+    ? plotBox(plotRef.current)
+    : { left: 0, top: 0, width: chartW, height: chartH };
   return (
-    <PanelFigure title={title} summary={summary} frames={[model.frame]} timeZone={timeZone} keepColours={keepColours} className="obs-barchart">
-      <div className={"obs-chart-with-legend" + (legendOpts.placement === "right" ? " right" : "")}>
-        <div className="obs-chart" style={{ width: chartW, height: chartH }} onMouseLeave={() => setHover(null)}>
-          {built && <UPlotChart options={built.options} data={built.data} width={chartW} height={chartH} onCreate={onCreate} />}
+    <PanelFigure
+      title={title}
+      summary={summary}
+      frames={[model.frame]}
+      timeZone={timeZone}
+      keepColours={keepColours}
+      className="obs-barchart"
+    >
+      <div
+        className={
+          "obs-chart-with-legend" +
+          (legendOpts.placement === "right" ? " right" : "")
+        }
+      >
+        <div
+          className="obs-chart"
+          style={{ width: chartW, height: chartH }}
+          onMouseLeave={() => setHover(null)}
+        >
+          {built && (
+            <UPlotChart
+              options={built.options}
+              data={built.data}
+              width={chartW}
+              height={chartH}
+              onCreate={onCreate}
+            />
+          )}
           {hover && (options.tooltip?.mode ?? "single") !== "none" && (
-            <Tooltip left={box.left + hover.left} top={box.top + hover.top} width={chartW}>
+            <Tooltip
+              left={box.left + hover.left}
+              top={box.top + hover.top}
+              width={chartW}
+            >
               <div className="obs-tooltip-head">{model.labels[hover.idx]}</div>
               <table>
                 <tbody>
@@ -224,7 +368,11 @@ export default function BarChartPanel(props: PanelProps) {
                         <Swatch color={s.color} shape="square" />
                         {s.label}
                       </th>
-                      <td>{s.values[hover.idx] === null ? "No value" : describeValue(s.proc(s.values[hover.idx]))}</td>
+                      <td>
+                        {s.values[hover.idx] === null
+                          ? "No value"
+                          : describeValue(s.proc(s.values[hover.idx]))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -233,7 +381,16 @@ export default function BarChartPanel(props: PanelProps) {
           )}
         </div>
         {legendVisible(legendOpts) && model.series.length > 1 && (
-          <Legend items={model.series.map((s, j) => ({ key: String(j), label: s.label + (s.hatched ? " (hatched)" : ""), color: s.color, shape: "square" }))} options={legendOpts} label={title} />
+          <Legend
+            items={model.series.map((s, j) => ({
+              key: String(j),
+              label: s.label + (s.hatched ? " (hatched)" : ""),
+              color: s.color,
+              shape: "square",
+            }))}
+            options={legendOpts}
+            label={title}
+          />
         )}
       </div>
     </PanelFigure>

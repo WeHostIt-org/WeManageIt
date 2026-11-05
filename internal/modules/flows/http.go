@@ -35,8 +35,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flow-runs/{job}", m.runDetail)
 	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
 	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
+	mux.HandleFunc("POST /api/flow-runs/{job}/cancel-retry", m.cancelRetry)
 	m.registerGraph(mux)
 	m.registerExpressions(mux)
+	m.registerAI(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.
@@ -135,7 +137,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT f.id,f.workspace_id,f.folder_id,f.name,f.description,f.version,f.updated_at,f.updated_by,
  j.id,CASE WHEN j.id IS NULL THEN NULL ELSE CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END END,j.actor,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,COALESCE(fr.test,false),COALESCE(fr.version,0),COALESCE(fr.skipped,false)
-FROM flows f LEFT JOIN LATERAL (SELECT id,state,actor,created_at,finished_at FROM jobs WHERE kind='flow.run' AND resource=ANY(`+RunResources("f")+`) ORDER BY sequence DESC LIMIT 1) j ON true
+FROM flows f LEFT JOIN LATERAL (SELECT id,state,actor,created_at,finished_at FROM jobs WHERE kind='flow.run' AND resource=ANY(`+RunResources("f")+`) AND NOT (state='pending' AND COALESCE(run_after,created_at)>now()) ORDER BY sequence DESC LIMIT 1) j ON true
 LEFT JOIN flow_runs fr ON fr.job_id=j.id LEFT JOIN jobs cj ON cj.id=fr.current_job
 WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
@@ -160,6 +162,10 @@ WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("work
 		}
 		out = append(out, f)
 	}
+	rows.Close()
+	for i := range out {
+		out[i].Access = m.callerAccess(r.Context(), out[i].ID)
+	}
 	platform.JSON(w, 200, out)
 }
 
@@ -172,6 +178,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Flow not found")
 		return
 	}
+	f.Access = m.callerAccess(r.Context(), f.ID)
 	platform.JSON(w, 200, f)
 }
 
@@ -263,6 +270,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
+	if in.Kind == KindGraph {
+		if err := m.checkErrorFlow(r.Context(), workspace, id, in.Graph); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	saved := Flow{ID: id, Kind: KindOpenFlow, Definition: &in.Definition}
 	var def any = in.Definition
 	if in.Kind == KindGraph {
@@ -298,6 +311,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = keepVersion(r.Context(), tx, id, "")
+	}
+	if err == nil {
+		synced := Flow{ID: id, WorkspaceID: workspace, Name: in.Name, Kind: saved.Kind, Graph: saved.Graph}
+		if err = m.syncRoutes(r.Context(), tx, synced, platform.CurrentUser(r).ID); err != nil {
+			badDefinition(w, err)
+			return
+		}
 	}
 	if err == nil {
 		err = tx.Commit(r.Context())
@@ -353,6 +373,14 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The routes of its Webhook and Form nodes go with it; restored, the
+	// Flow serves them again once saved.
+	if m.Routes != nil {
+		if err = m.Routes.RemoveManaged(r.Context(), tx, r.PathValue("id")); err != nil {
+			platform.Error(w, 500, "Could not remove the Flow's routes")
+			return
+		}
+	}
 	tag, err := tx.Exec(r.Context(), `DELETE FROM flows WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The flow is missing or changed since you opened it")
@@ -396,6 +424,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
+	p.Source = "run"
 	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	jobs.Accepted(w, j, err)
 }
@@ -453,6 +482,9 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		p.RestartOf, p.From = in.Reuse, p.Destination
 	}
 	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), label)
+	if err == nil {
+		platform.Audit(m.DB, r, "flow.test", orName(in.FlowID, j.ID), "success")
+	}
 	jobs.Accepted(w, j, err)
 }
 
@@ -489,6 +521,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
+	p.Source = "call"
 	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	if err != nil {
 		jobs.Accepted(w, j, err)
@@ -524,29 +557,6 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	rows, err := m.DB.Query(r.Context(), `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END
-FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.flow_id::text=$1 ORDER BY j.sequence DESC LIMIT 50`, r.PathValue("id"))
-	if err != nil {
-		platform.Error(w, 500, "Could not load runs")
-		return
-	}
-	defer rows.Close()
-	out := []RunInfo{}
-	for rows.Next() {
-		var run RunInfo
-		if err = rows.Scan(&run.JobID, &run.State, &run.Actor, &run.Test, &run.Version, &run.Skipped, &run.CreatedAt, &run.FinishedAt); err != nil {
-			platform.Error(w, 500, "Could not read runs")
-			return
-		}
-		out = append(out, run)
-	}
-	platform.JSON(w, 200, out)
-}
-
 // runDetail returns a run with its steps, for the run view.
 func (m *Module) runDetail(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -570,10 +580,8 @@ func (m *Module) Run(ctx context.Context, job string) (Run, error) {
 	var sealed string
 	var steps []byte
 	var result, early []byte
-	err := m.DB.QueryRow(ctx, `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition,
- COALESCE(fr.current_job,fr.job_id)::text,fr.kind
-FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.job_id::text=$1`, job).
-		Scan(&out.JobID, &out.State, &out.Actor, &out.Test, &out.Version, &out.Skipped, &out.CreatedAt, &out.FinishedAt, &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob, &out.Kind)
+	err := m.DB.QueryRow(ctx, `SELECT `+runColumns+`,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition,COALESCE(fr.current_job,fr.job_id)::text,fr.kind`+runFrom+` WHERE fr.job_id::text=$1`, job).
+		Scan(append(out.targets(), &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob, &out.Kind)...)
 	if err != nil {
 		return out, err
 	}

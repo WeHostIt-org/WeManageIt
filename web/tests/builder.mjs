@@ -122,7 +122,9 @@ try {
   await node("start").click();
   await openPalette();
   await palette().getByLabel("Search nodes").fill("if");
-  await expect(palette().getByRole("listitem")).toHaveCount(1);
+  // Descriptions match too (Date & Time works out 'differences'), so If
+  // leads and Enter adds it.
+  await expect(palette().getByRole("listitem").first()).toContainText("If");
   await palette().getByLabel("Search nodes").press("Enter");
   await expect(node("if")).toBeVisible();
   await expect(edges()).toHaveCount(1);
@@ -228,7 +230,12 @@ try {
   const panel = page.getByRole("complementary", { name: /^Node / });
   await expect(panel).toBeVisible();
   await panel.getByLabel("Name").fill("Is Unhealthy?");
-  await panel.getByLabel("Condition").fill("{{ $json.health == 'bad' }}");
+  await panel
+    .getByRole("combobox", { name: /^Test with/ })
+    .selectOption("expression");
+  await panel
+    .getByLabel("Condition", { exact: true })
+    .fill("{{ $json.health == 'bad' }}");
   await expect(node("if")).toContainText("Is Unhealthy?");
   await shot("panel");
 
@@ -354,15 +361,16 @@ try {
     .locator("dialog", { hasText: "Test simple" })
     .getByRole("button", { name: "Test", exact: true })
     .click();
-  const run = page.getByRole("region", { name: "Run", exact: true });
-  await expect(run.getByText("succeeded", { exact: true }).first()).toBeVisible(
-    { timeout: 60000 },
+  // A test stays on the canvas and follows the run in the Executions drawer.
+  const run = page.getByRole("region", { name: "Executions" }).first();
+  await expect(run.locator(".fx-run-head")).toContainText("Succeeded", {
+    timeout: 60000,
+  });
+  await expect(run.getByRole("grid", { name: "Node timeline" })).toContainText(
+    "Pass",
   );
   await expect(
-    run.getByRole("table", { name: "Nodes in this run" }),
-  ).toContainText("Pass");
-  await expect(
-    run.locator('.react-flow__node[data-id="pass"] .bn-run'),
+    page.locator('.react-flow__node[data-id="pass"] .bn-run'),
   ).toContainText("1 item");
   await shot("run");
 

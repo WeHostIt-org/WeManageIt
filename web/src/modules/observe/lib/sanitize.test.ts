@@ -1,5 +1,10 @@
 import { assert, test } from "./testing";
-import { markdownToHtml, renderMarkdown, safeImageUrl, sanitizeHtml } from "./sanitize";
+import {
+  markdownToHtml,
+  renderMarkdown,
+  safeImageUrl,
+  sanitizeHtml,
+} from "./sanitize";
 
 // An XSS corpus (OWASP filter evasion cheat sheet and friends). After
 // sanitizing, no output may hold a script element, an event handler, a
@@ -25,7 +30,7 @@ const corpus = [
   "<object data=javascript:alert(1)></object>",
   "<embed src=javascript:alert(1)>",
   "<body onload=alert(1)>",
-  "<div style=\"background:url(javascript:alert(1))\">x</div>",
+  '<div style="background:url(javascript:alert(1))">x</div>',
   "<style>@import 'javascript:alert(1)';</style>",
   "<link rel=stylesheet href=javascript:alert(1)>",
   "<meta http-equiv=refresh content='0;url=javascript:alert(1)'>",
@@ -37,9 +42,9 @@ const corpus = [
   "<scr<script>ipt>alert(1)</script>",
   "<img/src=x/onerror=alert(1)>",
   '<img src=x onerror="alert(1)"//',
-  "<a href=\"#\" onmouseover=alert(1)>x</a>",
+  '<a href="#" onmouseover=alert(1)>x</a>',
   "<!--<img src=x onerror=alert(1)>-->",
-  "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">",
+  '<noscript><p title="</noscript><img src=x onerror=alert(1)>">',
   "<template><img src=x onerror=alert(1)></template>",
   "<textarea><img src=x onerror=alert(1)></textarea>",
   "<a href='//evil.test' target=_self>x</a>",
@@ -55,10 +60,21 @@ const corpus = [
 
 function unsafe(html: string): string | null {
   const lower = html.toLowerCase();
-  if (/<\s*(script|style|iframe|object|embed|svg|math|link|meta|base|form|input|textarea|template|video|noscript|body)/.test(lower)) return "dangerous element";
+  if (
+    /<\s*(script|style|iframe|object|embed|svg|math|link|meta|base|form|input|textarea|template|video|noscript|body)/.test(
+      lower,
+    )
+  )
+    return "dangerous element";
   if (/<[^>]*\son[a-z]+\s*=/.test(lower)) return "event handler";
-  if (/(href|src)\s*=\s*"\s*(javascript|vbscript|data:text)/.test(lower)) return "dangerous url";
-  if (/javascript:/.test(lower) && /<a |<img /.test(lower) && /(href|src)="[^"]*javascript:/.test(lower)) return "javascript url";
+  if (/(href|src)\s*=\s*"\s*(javascript|vbscript|data:text)/.test(lower))
+    return "dangerous url";
+  if (
+    /javascript:/.test(lower) &&
+    /<a |<img /.test(lower) &&
+    /(href|src)="[^"]*javascript:/.test(lower)
+  )
+    return "javascript url";
   if (/\sstyle\s*=/.test(lower)) return "style attribute";
   return null;
 }
@@ -73,16 +89,32 @@ test("XSS corpus is neutralized", () => {
 
 test("markdown with embedded attacks is neutralized", () => {
   for (const input of corpus) {
-    const out = renderMarkdown(`Text ${input} and [link](javascript:alert(1)) ![i](javascript:alert(1))`);
+    const out = renderMarkdown(
+      `Text ${input} and [link](javascript:alert(1)) ![i](javascript:alert(1))`,
+    );
     assert.equal(unsafe(out), null, `${input}\n  -> ${out}`);
   }
 });
 
 test("allowed markup survives", () => {
-  assert.equal(sanitizeHtml('<p title="t">Hi <b>there</b></p>'), '<p title="t">Hi <b>there</b></p>');
-  assert.equal(sanitizeHtml('<a href="https://x.test/a?b=1&amp;c=2" target="_blank">x</a>'), '<a href="https://x.test/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">x</a>');
-  assert.equal(sanitizeHtml("<ul><li>a<li>b</ul>"), "<ul><li>a<li>b</li></li></ul>");
-  assert.equal(sanitizeHtml("<table><tr><td colspan=2>x</td></tr></table>"), '<table><tr><td colspan="2">x</td></tr></table>');
+  assert.equal(
+    sanitizeHtml('<p title="t">Hi <b>there</b></p>'),
+    '<p title="t">Hi <b>there</b></p>',
+  );
+  assert.equal(
+    sanitizeHtml(
+      '<a href="https://x.test/a?b=1&amp;c=2" target="_blank">x</a>',
+    ),
+    '<a href="https://x.test/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">x</a>',
+  );
+  assert.equal(
+    sanitizeHtml("<ul><li>a<li>b</ul>"),
+    "<ul><li>a<li>b</li></li></ul>",
+  );
+  assert.equal(
+    sanitizeHtml("<table><tr><td colspan=2>x</td></tr></table>"),
+    '<table><tr><td colspan="2">x</td></tr></table>',
+  );
   assert.equal(sanitizeHtml("<p>unclosed"), "<p>unclosed</p>");
   assert.equal(sanitizeHtml("a < b > c"), "a &lt; b &gt; c");
   assert.equal(sanitizeHtml("<custom>text</custom>"), "text");
@@ -101,7 +133,9 @@ test("images: only embedded or same-origin", () => {
 });
 
 test("markdown renders the common blocks", () => {
-  const html = markdownToHtml("# Title\n\nSome **bold** and *em* and `code` [link](https://x.test).\n\n- one\n- two\n\n1. first\n2. second\n\n> quote\n\n```\na < b\n```\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n---");
+  const html = markdownToHtml(
+    "# Title\n\nSome **bold** and *em* and `code` [link](https://x.test).\n\n- one\n- two\n\n1. first\n2. second\n\n> quote\n\n```\na < b\n```\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n---",
+  );
   assert.match(html, /<h1>Title<\/h1>/);
   assert.match(html, /<strong>bold<\/strong>/);
   assert.match(html, /<em>em<\/em>/);

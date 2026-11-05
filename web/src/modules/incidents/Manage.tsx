@@ -28,7 +28,14 @@ const contactKinds: [string, string, string[]][] = [
   ["webhook", "Webhook", ["url", "secret"]],
 ];
 
-type FieldInfo = { label: string; hint?: string; placeholder?: string; optional?: boolean; secret?: boolean; lines?: boolean };
+type FieldInfo = {
+  label: string;
+  hint?: string;
+  placeholder?: string;
+  optional?: boolean;
+  secret?: boolean;
+  lines?: boolean;
+};
 
 // fieldInfo labels a contact method's field; secret fields are masked and
 // optional ones may stay empty.
@@ -57,7 +64,10 @@ function fieldInfo(kind: string, key: string): FieldInfo {
   }
   const labels: Record<string, FieldInfo> = {
     address: { label: "Email address" },
-    number: { label: "Phone number", hint: "International form, such as +447700900123" },
+    number: {
+      label: "Phone number",
+      hint: "International form, such as +447700900123",
+    },
     url: { label: "URL" },
     token: { label: "Token", optional: true, secret: true },
     secret: { label: "Signing secret", optional: true, secret: true },
@@ -72,9 +82,16 @@ function fieldInfo(kind: string, key: string): FieldInfo {
 // MyOnCall is the person's own page: shifts, incidents, contact methods
 // and notification rules.
 export function MyOnCall() {
-  const [me, setMe] = useState<{ shifts: Shift[]; incidents: Incident[]; onCallNow: boolean } | null>(null);
+  const [me, setMe] = useState<{
+    shifts: Shift[];
+    incidents: Incident[];
+    onCallNow: boolean;
+  } | null>(null);
   const [methods, setMethods] = useState<ContactMethod[] | null>(null);
-  const [rules, setRules] = useState<{ high: { delayMinutes: number; contactMethodId: string }[]; low: { delayMinutes: number; contactMethodId: string }[] }>({ high: [], low: [] });
+  const [rules, setRules] = useState<{
+    high: { delayMinutes: number; contactMethodId: string }[];
+    low: { delayMinutes: number; contactMethodId: string }[];
+  }>({ high: [], low: [] });
   const [adding, setAdding] = useState(false);
   const [verifying, setVerifying] = useState<ContactMethod | null>(null);
   const [error, setError] = useState("");
@@ -91,11 +108,24 @@ export function MyOnCall() {
       .catch(() => {});
   }, []);
   useEffect(load, [load]);
-  useLive(["api:/me/contact-methods", "api:/me/notification-rules", "api:/me/oncall"], load);
+  useLive(
+    ["api:/me/contact-methods", "api:/me/notification-rules", "api:/me/oncall"],
+    load,
+  );
   async function test(c: ContactMethod) {
     try {
-      const r = await api<{ ok: boolean; message: string; codeSent: boolean }>(`/me/contact-methods/${c.id}/test`, "POST", {});
-      setNote(r.codeSent ? "A code was sent; enter it to verify." : r.ok ? "Test sent." : "Test failed: " + r.message);
+      const r = await api<{ ok: boolean; message: string; codeSent: boolean }>(
+        `/me/contact-methods/${c.id}/test`,
+        "POST",
+        {},
+      );
+      setNote(
+        r.codeSent
+          ? "A code was sent; enter it to verify."
+          : r.ok
+            ? "Test sent."
+            : "Test failed: " + r.message,
+      );
       if (r.codeSent) setVerifying(c);
       load();
     } catch (e) {
@@ -110,18 +140,33 @@ export function MyOnCall() {
       setError(message(e));
     }
   }
-  async function saveRule(urgency: "high" | "low", id: string, delay: number, on: boolean) {
-    const list = rules[urgency].filter((r) => !(r.contactMethodId === id && r.delayMinutes === delay));
+  async function saveRule(
+    urgency: "high" | "low",
+    id: string,
+    delay: number,
+    on: boolean,
+  ) {
+    const list = rules[urgency].filter(
+      (r) => !(r.contactMethodId === id && r.delayMinutes === delay),
+    );
     if (on) list.push({ contactMethodId: id, delayMinutes: delay });
     try {
-      setRules(await api<typeof rules>("/me/notification-rules", "PUT", { ...rules, [urgency]: list }));
+      setRules(
+        await api<typeof rules>("/me/notification-rules", "PUT", {
+          ...rules,
+          [urgency]: list,
+        }),
+      );
     } catch (e) {
       setError(message(e));
     }
   }
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="My On-Call" meta={me?.onCallNow ? "You are on call now" : "Not on call now"} />
+      <ResourceHeader
+        title="My On-Call"
+        meta={me?.onCallNow ? "You are on call now" : "Not on call now"}
+      />
       <ErrorBox error={error} />
       {note && <p role="status">{note}</p>}
       <Panel title="Your Shifts" meta="Next 30 days" flush>
@@ -129,7 +174,8 @@ export function MyOnCall() {
           {me?.shifts.length === 0 && <li>No shifts</li>}
           {me?.shifts.map((s, n) => (
             <li key={n}>
-              {s.name}: {new Date(s.starts).toLocaleString()} – {new Date(s.ends).toLocaleString()}
+              {s.name}: {new Date(s.starts).toLocaleString()} –{" "}
+              {new Date(s.ends).toLocaleString()}
             </li>
           ))}
         </ul>
@@ -160,7 +206,11 @@ export function MyOnCall() {
           <Empty
             title="No Contact Methods"
             action={
-              <button type="button" className="primary" onClick={() => setAdding(true)}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setAdding(true)}
+              >
                 <Plus size={16} aria-hidden="true" /> Add a Contact Method
               </button>
             }
@@ -170,60 +220,83 @@ export function MyOnCall() {
             when it pages you for each urgency.
           </Empty>
         ) : (
-        <div className="table-wrap">
-          <table className="inc-table">
-            <caption className="sr-only">Contact methods and when each pages you</caption>
-            <thead>
-              <tr>
-                <th scope="col">Method</th>
-                <th scope="col">Verified</th>
-                <th scope="col">High urgency</th>
-                <th scope="col">Low urgency</th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {methods?.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    {c.label} <small>{c.kind} · {c.hint}</small>
-                  </td>
-                  <td>
-                    <Status tone={c.verified ? "good" : "warn"}>{c.verified ? "Verified" : "Not verified"}</Status>
-                  </td>
-                  {(["high", "low"] as const).map((u) => (
-                    <td key={u}>
-                      <select
-                        aria-label={`${u} urgency delay for ${c.label}`}
-                        value={String(rules[u].find((r) => r.contactMethodId === c.id)?.delayMinutes ?? "off")}
-                        onChange={async (e) => {
-                          const old = rules[u].find((r) => r.contactMethodId === c.id);
-                          if (old) await saveRule(u, c.id, old.delayMinutes, false);
-                          if (e.target.value !== "off") await saveRule(u, c.id, Number(e.target.value), true);
-                        }}
-                      >
-                        <option value="off">Off</option>
-                        <option value="0">At once</option>
-                        <option value="5">After 5 min</option>
-                        <option value="15">After 15 min</option>
-                      </select>
-                    </td>
-                  ))}
-                  <td className="inc-actions">
-                    <button type="button" onClick={() => test(c)}>
-                      <Send size={14} aria-hidden="true" /> Test
-                    </button>
-                    <button type="button" className="danger" onClick={() => remove(c)}>
-                      Remove
-                    </button>
-                  </td>
+          <div className="table-wrap">
+            <table className="inc-table">
+              <caption className="sr-only">
+                Contact methods and when each pages you
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Method</th>
+                  <th scope="col">Verified</th>
+                  <th scope="col">High urgency</th>
+                  <th scope="col">Low urgency</th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {methods?.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      {c.label}{" "}
+                      <small>
+                        {c.kind} · {c.hint}
+                      </small>
+                    </td>
+                    <td>
+                      <Status tone={c.verified ? "good" : "warn"}>
+                        {c.verified ? "Verified" : "Not verified"}
+                      </Status>
+                    </td>
+                    {(["high", "low"] as const).map((u) => (
+                      <td key={u}>
+                        <select
+                          aria-label={`${u} urgency delay for ${c.label}`}
+                          value={String(
+                            rules[u].find((r) => r.contactMethodId === c.id)
+                              ?.delayMinutes ?? "off",
+                          )}
+                          onChange={async (e) => {
+                            const old = rules[u].find(
+                              (r) => r.contactMethodId === c.id,
+                            );
+                            if (old)
+                              await saveRule(u, c.id, old.delayMinutes, false);
+                            if (e.target.value !== "off")
+                              await saveRule(
+                                u,
+                                c.id,
+                                Number(e.target.value),
+                                true,
+                              );
+                          }}
+                        >
+                          <option value="off">Off</option>
+                          <option value="0">At once</option>
+                          <option value="5">After 5 min</option>
+                          <option value="15">After 15 min</option>
+                        </select>
+                      </td>
+                    ))}
+                    <td className="inc-actions">
+                      <button type="button" onClick={() => test(c)}>
+                        <Send size={14} aria-hidden="true" /> Test
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => remove(c)}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
       {adding && (
@@ -249,7 +322,13 @@ export function MyOnCall() {
   );
 }
 
-function AddContact({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+function AddContact({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [kind, setKind] = useState("email");
   const [label, setLabel] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -280,19 +359,30 @@ function AddContact({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
           </select>
         </Field>
         <Field label="Label">
-          <input required maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
+          <input
+            required
+            maxLength={60}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
         </Field>
         {keys.map((k) => {
           const info = fieldInfo(kind, k);
           return (
-            <Field key={kind + k} label={info.optional ? info.label + " (optional)" : info.label} hint={info.hint}>
+            <Field
+              key={kind + k}
+              label={info.optional ? info.label + " (optional)" : info.label}
+              hint={info.hint}
+            >
               {info.lines ? (
                 <textarea
                   rows={3}
                   spellCheck={false}
                   autoComplete="off"
                   value={fields[k] ?? ""}
-                  onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
+                  onChange={(e) =>
+                    setFields({ ...fields, [k]: e.target.value })
+                  }
                 />
               ) : (
                 <input
@@ -301,7 +391,9 @@ function AddContact({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
                   autoComplete="off"
                   placeholder={info.placeholder}
                   value={fields[k] ?? ""}
-                  onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
+                  onChange={(e) =>
+                    setFields({ ...fields, [k]: e.target.value })
+                  }
                 />
               )}
             </Field>
@@ -320,7 +412,15 @@ function AddContact({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
   );
 }
 
-function Verify({ method, onClose, onSaved }: { method: ContactMethod; onClose: () => void; onSaved: () => void }) {
+function Verify({
+  method,
+  onClose,
+  onSaved,
+}: {
+  method: ContactMethod;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   async function save(e: FormEvent) {
@@ -337,7 +437,14 @@ function Verify({ method, onClose, onSaved }: { method: ContactMethod; onClose: 
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Code">
-          <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
+          <input
+            required
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
         </Field>
         <div className="form-actions">
           <button type="submit" className="primary">
@@ -353,8 +460,17 @@ function Verify({ method, onClose, onSaved }: { method: ContactMethod; onClose: 
 export function IncidentRules() {
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [error, setError] = useState("");
-  const [sample, setSample] = useState({ type: "container_state", level: "critical", title: "web-1 stopped" });
-  const [result, setResult] = useState<{ action: string; severity: number; title: string; matched: Rule | null } | null>(null);
+  const [sample, setSample] = useState({
+    type: "container_state",
+    level: "critical",
+    title: "web-1 stopped",
+  });
+  const [result, setResult] = useState<{
+    action: string;
+    severity: number;
+    title: string;
+    matched: Rule | null;
+  } | null>(null);
   const load = useCallback(() => {
     api<Rule[]>("/incident-rules")
       .then(setRules)
@@ -363,7 +479,10 @@ export function IncidentRules() {
   useEffect(load, [load]);
   async function toggle(r: Rule) {
     try {
-      await api("/incident-rules/" + r.id, "PUT", { ...r, enabled: !r.enabled });
+      await api("/incident-rules/" + r.id, "PUT", {
+        ...r,
+        enabled: !r.enabled,
+      });
       load();
     } catch (e) {
       setError(message(e));
@@ -390,14 +509,22 @@ export function IncidentRules() {
   }
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="Incident Rules" meta="Evaluated in order; the first that matches decides" />
+      <ResourceHeader
+        title="Incident Rules"
+        meta="Evaluated in order; the first that matches decides"
+      />
       <ErrorBox error={error} />
       <Panel title="Rules" flush>
         <ol className="inc-rules">
           {rules?.map((r, n) => (
             <li key={r.id}>
               <label className="inc-check">
-                <input type="checkbox" checked={r.enabled} onChange={() => toggle(r)} /> {r.name}
+                <input
+                  type="checkbox"
+                  checked={r.enabled}
+                  onChange={() => toggle(r)}
+                />{" "}
+                {r.name}
               </label>
               <small>
                 {r.source} → {r.action}
@@ -405,10 +532,20 @@ export function IncidentRules() {
                 {r.escalationPolicyId ? " · pages" : " · no policy"}
               </small>
               <span className="inc-actions">
-                <button type="button" disabled={n === 0} onClick={() => move(n, -1)} aria-label={"Move " + r.name + " up"}>
+                <button
+                  type="button"
+                  disabled={n === 0}
+                  onClick={() => move(n, -1)}
+                  aria-label={"Move " + r.name + " up"}
+                >
                   ↑
                 </button>
-                <button type="button" disabled={n === rules.length - 1} onClick={() => move(n, 1)} aria-label={"Move " + r.name + " down"}>
+                <button
+                  type="button"
+                  disabled={n === rules.length - 1}
+                  onClick={() => move(n, 1)}
+                  aria-label={"Move " + r.name + " down"}
+                >
                   ↓
                 </button>
               </span>
@@ -418,18 +555,32 @@ export function IncidentRules() {
       </Panel>
       <Panel title="Test the Rules">
         <form className="inc-inline" onSubmit={test}>
-          <input aria-label="Alert type" value={sample.type} onChange={(e) => setSample({ ...sample, type: e.target.value })} />
-          <select aria-label="Level" value={sample.level} onChange={(e) => setSample({ ...sample, level: e.target.value })}>
+          <input
+            aria-label="Alert type"
+            value={sample.type}
+            onChange={(e) => setSample({ ...sample, type: e.target.value })}
+          />
+          <select
+            aria-label="Level"
+            value={sample.level}
+            onChange={(e) => setSample({ ...sample, level: e.target.value })}
+          >
             <option>info</option>
             <option>warning</option>
             <option>critical</option>
           </select>
-          <input aria-label="Title" value={sample.title} onChange={(e) => setSample({ ...sample, title: e.target.value })} />
+          <input
+            aria-label="Title"
+            value={sample.title}
+            onChange={(e) => setSample({ ...sample, title: e.target.value })}
+          />
           <button type="submit">Test</button>
         </form>
         {result && (
           <p role="status">
-            {result.matched ? `“${result.matched.name}”: ${result.action}, SEV${result.severity}, titled “${result.title}”` : "No rule matches; no incident opens."}
+            {result.matched
+              ? `“${result.matched.name}”: ${result.action}, SEV${result.severity}, titled “${result.title}”`
+              : "No rule matches; no incident opens."}
           </p>
         )}
       </Panel>
@@ -437,12 +588,24 @@ export function IncidentRules() {
   );
 }
 
-type Integration = { id: string; name: string; format: string; tokenHint: string; endpoint: string; eventsTotal: number; lastEventAt: string | null; lastError: string };
+type Integration = {
+  id: string;
+  name: string;
+  format: string;
+  tokenHint: string;
+  endpoint: string;
+  eventsTotal: number;
+  lastEventAt: string | null;
+  lastError: string;
+};
 
 // IncidentIntegrations manages inbound event endpoints.
 export function IncidentIntegrations() {
   const [list, setList] = useState<Integration[] | null>(null);
-  const [created, setCreated] = useState<{ endpoint: string; token: string } | null>(null);
+  const [created, setCreated] = useState<{
+    endpoint: string;
+    token: string;
+  } | null>(null);
   const [name, setName] = useState("");
   const [format, setFormat] = useState("alertmanager");
   const [error, setError] = useState("");
@@ -464,12 +627,17 @@ export function IncidentIntegrations() {
   }
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="Inbound Integrations" meta="Events from Alertmanager, Grafana and other systems" />
+      <ResourceHeader
+        title="Inbound Integrations"
+        meta="Events from Alertmanager, Grafana and other systems"
+      />
       <ErrorBox error={error} />
       {created && (
         <Panel title="Copy the Token Now">
           <p>
-            Send events to <code>{created.endpoint}</code> with the header <code>Authorization: Token {created.token}</code>. The token is not shown again.
+            Send events to <code>{created.endpoint}</code> with the header{" "}
+            <code>Authorization: Token {created.token}</code>. The token is not
+            shown again.
           </p>
         </Panel>
       )}
@@ -478,18 +646,35 @@ export function IncidentIntegrations() {
           {list?.length === 0 && <li>No integrations</li>}
           {list?.map((x) => (
             <li key={x.id}>
-              <strong>{x.name}</strong> <span className="kind-tag">{x.format}</span> <small>token …{x.tokenHint}</small>
+              <strong>{x.name}</strong>{" "}
+              <span className="kind-tag">{x.format}</span>{" "}
+              <small>token …{x.tokenHint}</small>
               <small>
                 {" "}
-                · {x.eventsTotal} events{x.lastEventAt && <>, last <Ago at={x.lastEventAt} /></>}
+                · {x.eventsTotal} events
+                {x.lastEventAt && (
+                  <>
+                    , last <Ago at={x.lastEventAt} />
+                  </>
+                )}
               </small>
               {x.lastError && <Status tone="bad">{x.lastError}</Status>}
             </li>
           ))}
         </ul>
         <form className="inc-inline" onSubmit={add}>
-          <input aria-label="Name" required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <select aria-label="Format" value={format} onChange={(e) => setFormat(e.target.value)}>
+          <input
+            aria-label="Name"
+            required
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <select
+            aria-label="Format"
+            value={format}
+            onChange={(e) => setFormat(e.target.value)}
+          >
             <option value="alertmanager">Alertmanager</option>
             <option value="grafana">Grafana</option>
             <option value="events_v2">Events v2 (PagerDuty-shaped)</option>
@@ -520,7 +705,10 @@ export function IncidentReports() {
         actions={
           <label>
             Group by{" "}
-            <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
+            <select
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value)}
+            >
               <option value="severity">Severity</option>
               <option value="source">Source</option>
               <option value="team">Team</option>
@@ -548,18 +736,19 @@ export function IncidentReports() {
               </tr>
             </thead>
             <tbody>
-              {report && [report.total, ...report.groups].map((g) => (
-                <tr key={g.key}>
-                  <th scope="row">{g.key || "—"}</th>
-                  <td>{g.count}</td>
-                  <td>{duration(g.mtta)}</td>
-                  <td>{duration(g.medianTta)}</td>
-                  <td>{duration(g.p90Tta)}</td>
-                  <td>{duration(g.mttr)}</td>
-                  <td>{duration(g.medianTtr)}</td>
-                  <td>{duration(g.p90Ttr)}</td>
-                </tr>
-              ))}
+              {report &&
+                [report.total, ...report.groups].map((g) => (
+                  <tr key={g.key}>
+                    <th scope="row">{g.key || "—"}</th>
+                    <td>{g.count}</td>
+                    <td>{duration(g.mtta)}</td>
+                    <td>{duration(g.medianTta)}</td>
+                    <td>{duration(g.p90Tta)}</td>
+                    <td>{duration(g.mttr)}</td>
+                    <td>{duration(g.medianTtr)}</td>
+                    <td>{duration(g.p90Ttr)}</td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -569,7 +758,8 @@ export function IncidentReports() {
           {report?.people.length === 0 && <li>No pages</li>}
           {report?.people.map((p) => (
             <li key={p.username}>
-              {p.username}: {p.pages} pages, {p.offHours} outside 08:00–20:00 UTC
+              {p.username}: {p.pages} pages, {p.offHours} outside 08:00–20:00
+              UTC
             </li>
           ))}
         </ul>
@@ -578,7 +768,15 @@ export function IncidentReports() {
   );
 }
 
-type Settings = { groupMinutes: number; reopenMinutes: number; linkHours: number; retentionDays: number; timelineAuditDetails: boolean; privateHosts: string[]; version: number };
+type Settings = {
+  groupMinutes: number;
+  reopenMinutes: number;
+  linkHours: number;
+  retentionDays: number;
+  timelineAuditDetails: boolean;
+  privateHosts: string[];
+  version: number;
+};
 
 // IncidentSettings are the instance's incident settings.
 export function IncidentSettings() {
@@ -602,7 +800,13 @@ export function IncidentSettings() {
   if (!s) return <ErrorBox error={error} />;
   const num = (k: keyof Settings, label: string, min: number, max: number) => (
     <Field label={label}>
-      <input type="number" min={min} max={max} value={s[k] as number} onChange={(e) => setS({ ...s, [k]: Number(e.target.value) })} />
+      <input
+        type="number"
+        min={min}
+        max={max}
+        value={s[k] as number}
+        onChange={(e) => setS({ ...s, [k]: Number(e.target.value) })}
+      />
     </Field>
   );
   return (
@@ -610,15 +814,52 @@ export function IncidentSettings() {
       <ResourceHeader title="Incident Settings" />
       <ErrorBox error={error} />
       <form className="inc-form" onSubmit={save}>
-        {num("groupMinutes", "Group signals about the same service within (minutes)", 0, 1440)}
-        {num("reopenMinutes", "Reopen instead of opening again within (minutes)", 0, 1440)}
+        {num(
+          "groupMinutes",
+          "Group signals about the same service within (minutes)",
+          0,
+          1440,
+        )}
+        {num(
+          "reopenMinutes",
+          "Reopen instead of opening again within (minutes)",
+          0,
+          1440,
+        )}
         {num("linkHours", "Acknowledge links last (hours)", 1, 168)}
-        {num("retentionDays", "Keep resolved incidents and reviews (days)", 90, 3650)}
-        <Field label="Private hosts people may page through" hint="One per line, such as ntfy.internal; others on private addresses are refused">
-          <textarea rows={3} value={s.privateHosts.join("\n")} onChange={(e) => setS({ ...s, privateHosts: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })} />
+        {num(
+          "retentionDays",
+          "Keep resolved incidents and reviews (days)",
+          90,
+          3650,
+        )}
+        <Field
+          label="Private hosts people may page through"
+          hint="One per line, such as ntfy.internal; others on private addresses are refused"
+        >
+          <textarea
+            rows={3}
+            value={s.privateHosts.join("\n")}
+            onChange={(e) =>
+              setS({
+                ...s,
+                privateHosts: e.target.value
+                  .split("\n")
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
         </Field>
         <label className="inc-check">
-          <input type="checkbox" checked={s.timelineAuditDetails} onChange={(e) => setS({ ...s, timelineAuditDetails: e.target.checked })} /> Show audit details on timelines to everyone who can read the incident
+          <input
+            type="checkbox"
+            checked={s.timelineAuditDetails}
+            onChange={(e) =>
+              setS({ ...s, timelineAuditDetails: e.target.checked })
+            }
+          />{" "}
+          Show audit details on timelines to everyone who can read the incident
         </label>
         <div className="form-actions">
           <button type="submit" className="primary">

@@ -1,17 +1,36 @@
 // Small form controls the panel editor builds its options from. Each
 // control has a visible label; sections are headings that collapse; the
 // options search hides what does not match.
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 export const SearchContext = createContext("");
 
 const matches = (search: string, ...words: (string | undefined)[]) =>
-  !search || words.some((w) => w && w.toLowerCase().includes(search.toLowerCase()));
+  !search ||
+  words.some((w) => w && w.toLowerCase().includes(search.toLowerCase()));
 
 // Section is a collapsible group of options with a heading. While the
 // options search is used, it opens and shows only what matches.
-export function Section({ title, children, open: initial = true, keywords = "" }: { title: string; children: ReactNode; open?: boolean; keywords?: string }) {
+export function Section({
+  title,
+  children,
+  open: initial = true,
+  keywords = "",
+}: {
+  title: string;
+  children: ReactNode;
+  open?: boolean;
+  keywords?: string;
+}) {
   const search = useContext(SearchContext);
   const [open, setOpen] = useState(initial);
   const body = useRef<HTMLDivElement>(null);
@@ -30,8 +49,17 @@ export function Section({ title, children, open: initial = true, keywords = "" }
   return (
     <section className="oe-section" aria-labelledby={id}>
       <h3>
-        <button type="button" id={id} aria-expanded={shown} onClick={() => setOpen((o) => !o)}>
-          {shown ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+        <button
+          type="button"
+          id={id}
+          aria-expanded={shown}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {shown ? (
+            <ChevronDown size={16} aria-hidden="true" />
+          ) : (
+            <ChevronRight size={16} aria-hidden="true" />
+          )}
           {title}
         </button>
       </h3>
@@ -45,7 +73,17 @@ export function Section({ title, children, open: initial = true, keywords = "" }
 }
 
 // Opt is one labelled option; it hides when the search does not match.
-export function Opt({ label, hint, children, wide }: { label: string; hint?: string; children: (id: string) => ReactNode; wide?: boolean }) {
+export function Opt({
+  label,
+  hint,
+  children,
+  wide,
+}: {
+  label: string;
+  hint?: string;
+  children: (id: string) => ReactNode;
+  wide?: boolean;
+}) {
   const search = useContext(SearchContext);
   const id = useId();
   if (!matches(search, label, hint)) return null;
@@ -58,21 +96,64 @@ export function Opt({ label, hint, children, wide }: { label: string; hint?: str
   );
 }
 
-export function TextOpt({ label, value, onChange, hint, placeholder, multiline }: { label: string; value: string | undefined; onChange: (v: string) => void; hint?: string; placeholder?: string; multiline?: boolean }) {
+export function TextOpt({
+  label,
+  value,
+  onChange,
+  hint,
+  placeholder,
+  multiline,
+}: {
+  label: string;
+  value: string | undefined;
+  onChange: (v: string) => void;
+  hint?: string;
+  placeholder?: string;
+  multiline?: boolean;
+}) {
   return (
     <Opt label={label} hint={hint} wide={multiline}>
       {(id) =>
         multiline ? (
-          <textarea id={id} rows={5} value={value ?? ""} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+          <textarea
+            id={id}
+            rows={5}
+            value={value ?? ""}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+          />
         ) : (
-          <input id={id} value={value ?? ""} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+          <input
+            id={id}
+            value={value ?? ""}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+          />
         )
       }
     </Opt>
   );
 }
 
-export function NumberOpt({ label, value, onChange, hint, min, max, step, placeholder }: { label: string; value: number | null | undefined; onChange: (v: number | undefined) => void; hint?: string; min?: number; max?: number; step?: number; placeholder?: string }) {
+export function NumberOpt({
+  label,
+  value,
+  onChange,
+  hint,
+  min,
+  max,
+  step,
+  placeholder,
+}: {
+  label: string;
+  value: number | null | undefined;
+  onChange: (v: number | undefined) => void;
+  hint?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+}) {
   return (
     <Opt label={label} hint={hint}>
       {(id) => (
@@ -83,21 +164,46 @@ export function NumberOpt({ label, value, onChange, hint, min, max, step, placeh
           max={max}
           step={step ?? "any"}
           placeholder={placeholder ?? "auto"}
-          value={value === null || value === undefined || Number.isNaN(value) ? "" : value}
-          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+          value={
+            value === null || value === undefined || Number.isNaN(value)
+              ? ""
+              : value
+          }
+          onChange={(e) =>
+            onChange(e.target.value === "" ? undefined : Number(e.target.value))
+          }
         />
       )}
     </Opt>
   );
 }
 
-export function SelectOpt({ label, value, options, onChange, hint }: { label: string; value: string | undefined; options: (string | [string, string])[]; onChange: (v: string) => void; hint?: string }) {
-  const list = options.map((o) => (Array.isArray(o) ? o : [o, o] as [string, string]));
-  if (value !== undefined && value !== "" && !list.some(([v]) => v === value)) list.push([value, value]);
+export function SelectOpt({
+  label,
+  value,
+  options,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: string | undefined;
+  options: (string | [string, string])[];
+  onChange: (v: string) => void;
+  hint?: string;
+}) {
+  const list = options.map((o) =>
+    Array.isArray(o) ? o : ([o, o] as [string, string]),
+  );
+  if (value !== undefined && value !== "" && !list.some(([v]) => v === value))
+    list.push([value, value]);
   return (
     <Opt label={label} hint={hint}>
       {(id) => (
-        <select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+        <select
+          id={id}
+          value={value ?? ""}
+          onChange={(e) => onChange(e.target.value)}
+        >
           {list.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
@@ -109,14 +215,29 @@ export function SelectOpt({ label, value, options, onChange, hint }: { label: st
   );
 }
 
-export function CheckOpt({ label, value, onChange, hint }: { label: string; value: boolean | undefined; onChange: (v: boolean) => void; hint?: string }) {
+export function CheckOpt({
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: boolean | undefined;
+  onChange: (v: boolean) => void;
+  hint?: string;
+}) {
   const search = useContext(SearchContext);
   const id = useId();
   if (!matches(search, label, hint)) return null;
   return (
     <div className="oe-opt check">
       <label htmlFor={id} className="check">
-        <input id={id} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
+        <input
+          id={id}
+          type="checkbox"
+          checked={!!value}
+          onChange={(e) => onChange(e.target.checked)}
+        />
         {label}
       </label>
       {hint && <small>{hint}</small>}
@@ -124,7 +245,17 @@ export function CheckOpt({ label, value, onChange, hint }: { label: string; valu
   );
 }
 
-export function MultiOpt({ label, value, options, onChange }: { label: string; value: string[]; options: [string, string][]; onChange: (v: string[]) => void }) {
+export function MultiOpt({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string[];
+  options: [string, string][];
+  onChange: (v: string[]) => void;
+}) {
   const search = useContext(SearchContext);
   if (!matches(search, label)) return null;
   return (
@@ -132,7 +263,17 @@ export function MultiOpt({ label, value, options, onChange }: { label: string; v
       <legend>{label}</legend>
       {options.map(([id, words]) => (
         <label key={id} className="check">
-          <input type="checkbox" checked={value.includes(id)} onChange={(e) => onChange(e.target.checked ? [...value, id] : value.filter((x) => x !== id))} />
+          <input
+            type="checkbox"
+            checked={value.includes(id)}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? [...value, id]
+                  : value.filter((x) => x !== id),
+              )
+            }
+          />
           {words}
         </label>
       ))}
@@ -141,8 +282,22 @@ export function MultiOpt({ label, value, options, onChange }: { label: string; v
 }
 
 // JsonOpt edits a value as JSON and applies it once it parses.
-export function JsonOpt({ label, value, onChange, hint, rows = 6 }: { label: string; value: unknown; onChange: (v: unknown) => void; hint?: string; rows?: number }) {
-  const [text, setText] = useState(() => JSON.stringify(value ?? null, null, 2));
+export function JsonOpt({
+  label,
+  value,
+  onChange,
+  hint,
+  rows = 6,
+}: {
+  label: string;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  hint?: string;
+  rows?: number;
+}) {
+  const [text, setText] = useState(() =>
+    JSON.stringify(value ?? null, null, 2),
+  );
   const [error, setError] = useState("");
   const last = useRef(value);
   if (last.current !== value) {
@@ -188,13 +343,18 @@ export function JsonOpt({ label, value, onChange, hint, rows = 6 }: { label: str
 export function getPath(obj: unknown, path: string): unknown {
   let cur = obj as Record<string, unknown> | undefined;
   for (const k of path.split(".")) {
-    if (cur === null || cur === undefined || typeof cur !== "object") return undefined;
+    if (cur === null || cur === undefined || typeof cur !== "object")
+      return undefined;
     cur = cur[k] as Record<string, unknown> | undefined;
   }
   return cur;
 }
 
-export function setPath<T extends Record<string, unknown>>(obj: T, path: string, value: unknown): T {
+export function setPath<T extends Record<string, unknown>>(
+  obj: T,
+  path: string,
+  value: unknown,
+): T {
   const [k, ...rest] = path.split(".");
   const base = (obj ?? {}) as Record<string, unknown>;
   if (!rest.length) {
@@ -203,7 +363,10 @@ export function setPath<T extends Record<string, unknown>>(obj: T, path: string,
     else out[k] = value;
     return out as T;
   }
-  const child = base[k] && typeof base[k] === "object" && !Array.isArray(base[k]) ? (base[k] as Record<string, unknown>) : {};
+  const child =
+    base[k] && typeof base[k] === "object" && !Array.isArray(base[k])
+      ? (base[k] as Record<string, unknown>)
+      : {};
   return { ...base, [k]: setPath(child, rest.join("."), value) } as T;
 }
 

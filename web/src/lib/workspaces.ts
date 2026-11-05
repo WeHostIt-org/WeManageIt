@@ -61,6 +61,7 @@ export const pageAreas = {
   Connections: "Automation",
   Storage: "Automation",
   "Data tables": "Automation",
+  "AI usage": "Automation",
   Pipelines: "Automation",
   Dependencies: "Automation",
   Schedules: "Automation",
@@ -199,7 +200,7 @@ export const adminPages: Page[] = [
   "GitOps automation",
   "Procedures",
   "Actions",
-  "Flows",
+  // Flows open to workspace members, read-only below write access.
   "Apps",
   "Dependencies",
   "Terminals",

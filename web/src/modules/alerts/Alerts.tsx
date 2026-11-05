@@ -108,6 +108,7 @@ export const alertTypes: [string, string][] = [
   ["fail2ban", "Fail2ban ban spike or stopped"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
+  ["ai_usage", "AI usage limit"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

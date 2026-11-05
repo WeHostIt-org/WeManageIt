@@ -195,6 +195,15 @@ func (l *limiter) acquire(id string, perMinute, concurrent int, now time.Time) (
 	}
 	s := l.routes[id]
 	if s == nil {
+		// Chats limit per address and session too, so forget the idle
+		// entries now and then; an idle bucket refills within a minute.
+		if len(l.routes) >= 10000 {
+			for k, v := range l.routes {
+				if v.running == 0 && now.Sub(v.last) > 2*time.Minute {
+					delete(l.routes, k)
+				}
+			}
+		}
 		s = &routeLimit{tokens: float64(perMinute), last: now}
 		l.routes[id] = s
 	}

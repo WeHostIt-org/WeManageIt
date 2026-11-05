@@ -1068,6 +1068,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	flowModule.Register(private)
+	flowModule.RegisterPublic(public)
 	// Service logs and workers that run Actions over HTTPS.
 	serviceLogs, err := servicelogs.New(migrationCtx, db)
 	if err != nil {
@@ -1272,6 +1273,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	connModule.Trash = workspaces.Trash
+	// Graph Flow nodes send their Credentials' requests through it.
+	flowModule.Credentials = connModule
+	flowModule.Alert = alertModule.Raise
 	connModule.Register(private)
 	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
@@ -1432,6 +1436,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(run.Steps)
 	}
 	routeModule.Protect = a.Protect
+	// Graph Flows' Webhook and Form nodes are served on routes they own.
+	routeModule.Flows = flowModule
+	flowModule.Routes = routeModule
 	routeModule.Register(private, public)
 	triggerModule, err := triggers.New(migrationCtx, db, vault)
 	if err != nil {
@@ -1499,6 +1506,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
 	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
+	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})

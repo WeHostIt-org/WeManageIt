@@ -33,6 +33,18 @@ The page shows a `curl` example for each route.
 
 A static route serves uploaded files below its path (`GET /r/docs/…`): up to 500 files and 10 MiB, uploaded as files or a whole folder. A folder serves its `index.html`. Files are served with `Content-Security-Policy: sandbox` (forms may post only to Core: `form-action 'self'`), so pages cannot act as the person signed in to WeManageIt.
 
+## Routes Owned by Flows
+
+A graph Flow's [Webhook](flow-nodes/webhook.md), [Form](flow-nodes/form.md) and [Chat](flow-nodes/chat-trigger.md) nodes each own a route. The Flow manages them:
+
+- **Synced on save:** saving the Flow creates a route for each new node, updates the routes of changed nodes (keeping their IDs, tokens and secrets), and removes the routes of nodes that are gone. A disabled node's route is turned off. A path that another route already answers is a save problem that names the node.
+- **Read-only on the Routes page:** **HTTP Routes** lists them as *Flow: node*, marked as managed by the Flow, without **Edit** or **Delete**; the API refuses changes with 409. Change them in the node. A signed route's secret is still created and rotated on the Routes page, and webhook tokens with `route:<id>` still apply.
+- **Surfaces:** a Webhook node's route is below `/r`, like any route. A Form node's route is below `/form`: the page is `/form/<path>`, its definition is `GET /hooks/forms/<path>`, and submissions are `POST /form/<path>`. A Chat node's route is below `/chat`: the page is `/chat/<path>`, its description is `GET /hooks/chat/<path>`, and messages are `POST /chat/<path>/messages`, answered as a stream of the reply. A public chat's token is kept on its route and survives saves.
+- **Test events:** while the Builder listens on a Webhook node (`POST /api/flows/{id}/nodes/{node}/listen`, for two minutes), the first request to `/r/test/<path>` is kept as the node's test item and starts no run.
+- **Removed with the Flow:** deleting the Flow removes its routes. A Flow restored from the trash serves them again once it is saved, as new routes with new IDs, so tokens scoped to the old routes and their secrets no longer apply.
+
+Requests run the Flow from the node, as the administrator who last saved the Flow; a signed-in chat runs as the person chatting. A route answers at once, with the run's result, or with what a [Respond to Webhook](flow-nodes/respond-to-webhook.md) node sends while the run carries on.
+
 ## Webhook endpoints of Actions and Flows
 
 - `POST /hooks/actions/{id}` and `POST /hooks/flows/{id}` start a run with the JSON body as arguments and answer 202 with the run.

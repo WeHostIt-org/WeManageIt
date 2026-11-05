@@ -45,6 +45,9 @@ type plan struct {
 	// Trigger names the trigger node a graph run starts at; empty is the
 	// first Start.
 	Trigger string `json:"trigger,omitempty"`
+	// Chain are the Flows whose runs led to a WeManageIt Event that started
+	// this one, for the loop guard.
+	Chain []string `json:"chain,omitempty"`
 	// RestartOf is the graph run a restarted run continues from node From;
 	// Again are approval nodes that ask again.
 	RestartOf string `json:"restartOf,omitempty"`
@@ -53,6 +56,15 @@ type plan struct {
 	// depends on run, and it.
 	Destination string          `json:"destination,omitempty"`
 	Again       map[string]bool `json:"again,omitempty"`
+	// Source is how the run started (RunInfo.Source); RetryOf and Attempt
+	// mark an automatic retry, ErrorOf an Error Flow's run.
+	Source  string `json:"source,omitempty"`
+	RetryOf string `json:"retryOf,omitempty"`
+	Attempt int    `json:"attempt,omitempty"`
+	ErrorOf string `json:"errorOf,omitempty"`
+	// SubFlowIDs are the saved Flows its Run Flow nodes and flow steps
+	// run, which its owner needs run access to.
+	SubFlowIDs []string `json:"subFlowIds,omitempty"`
 	// editors are who last saved the subflows, for CheckReviewed.
 	editors []string
 }

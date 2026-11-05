@@ -51,6 +51,39 @@ func classifyItem(r *http.Request, t, p []string) (resourceTarget, bool) {
 	return target, true
 }
 
+// classifyFlowRun finds the Flow a run's operations act on: reading a run
+// (its nodes, items and live stream) needs read on its Flow, and
+// cancelling, restarting or cancelling its retry needs run. A test run of
+// an unsaved definition has no Flow; see ownTestRun.
+func (m *Module) classifyFlowRun(r *http.Request, job string) (resourceTarget, bool) {
+	ctx := r.Context()
+	if !hasTable(ctx, m.DB, "flow_runs") {
+		return resourceTarget{}, false
+	}
+	var flow string
+	if m.DB.QueryRow(ctx, `SELECT f.id::text FROM flow_runs fr JOIN flows f ON f.id=fr.flow_id WHERE fr.job_id::text=$1`, job).Scan(&flow) != nil {
+		return resourceTarget{}, false
+	}
+	target := resourceTarget{Kind: "flow", ID: flow, Level: "read"}
+	if r.Method != http.MethodGet {
+		target.Level = "execute"
+	}
+	return target, true
+}
+
+// ownTestRun reports whether a run is a test of an unsaved definition that
+// the caller started; they may read and cancel it while they develop in a
+// workspace.
+func (m *Module) ownTestRun(ctx context.Context, job, userID string) bool {
+	if !hasTable(ctx, m.DB, "flow_runs") {
+		return false
+	}
+	var own bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id
+ WHERE fr.job_id::text=$1 AND fr.test AND j.actor_id::text=$2 AND NOT EXISTS(SELECT 1 FROM flows f WHERE f.id=fr.flow_id))`, job, userID).Scan(&own)
+	return own
+}
+
 // itemLevel is the caller's level on a workspace item.
 func (m *Module) itemLevel(ctx context.Context, userID, kind, id string) int {
 	if !hasTable(ctx, m.DB, "workspace_members") {
@@ -71,8 +104,16 @@ var createsInWorkspace = map[string]bool{"/api/actions": true, "/api/flows": tru
 // developerTools are editing helpers any workspace developer may call.
 var developerTools = map[string]bool{
 	"POST /api/actions/infer": true, "GET /api/actions/runtime": true, "GET /api/actions/languages": true,
-	"POST /api/flows/check": true, "POST /api/flows/test": true, "POST /api/flows/openflow": true, "GET /api/flows/languages": true,
+	"POST /api/flows/check": true, "POST /api/flows/test": true, "POST /api/flows/openflow": true, "POST /api/flows/convert": true,
 	"POST /api/apps/types": true, "GET /api/apps/templates": true,
+}
+
+// memberTools are catalogs any workspace member may read: the Builder
+// shows them to read-only members too. The AI usage routes are here as
+// well; their handlers check the caller's role in the workspace named.
+var memberTools = map[string]bool{
+	"GET /api/flows/node-types": true, "GET /api/flows/expressions/helpers": true, "GET /api/flows/languages": true,
+	"GET /api/flows/ai/usage": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
 }
 
 // workspaceAccess opens workspace operations to members. It reports
@@ -101,6 +142,23 @@ func (m *Module) workspaceAccess(w http.ResponseWriter, r *http.Request, next ht
 			return false
 		}
 		m.serveAs(w, r, next, u, need, "workspace:"+workspace+":developer", nil)
+		return true
+	case memberTools[key]:
+		if !m.memberAnywhere(ctx, u.ID) {
+			return false
+		}
+		m.serveAs(w, r, next, u, need, "workspace:*:member", nil)
+		return true
+	case strings.HasPrefix(op.Path, "/api/flow-runs/{job}"):
+		// Only reading and cancelling: a test run is never restarted.
+		p := pathSegments(r.URL.EscapedPath())
+		if len(p) < 3 || r.Method != http.MethodGet && op.Path != "/api/flow-runs/{job}/cancel" {
+			return false
+		}
+		if !m.ownTestRun(ctx, p[2], u.ID) || !workspaces.DeveloperAnywhere(ctx, m.DB, u.ID) {
+			return false
+		}
+		m.serveAs(w, r, next, u, need, "workspace:*:developer", nil)
 		return true
 	}
 	return false
@@ -140,7 +198,13 @@ func (m *Module) toolWorkspace(ctx context.Context, r *http.Request, u platform.
 
 // workspaceGrant re-checks a workspace delegation for Permits.
 func (m *Module) workspaceGrant(ctx context.Context, userID, workspace, role string) bool {
-	if role != "developer" || !hasTable(ctx, m.DB, "workspace_members") {
+	if !hasTable(ctx, m.DB, "workspace_members") {
+		return false
+	}
+	if role == "member" && workspace == "*" {
+		return workspaces.MemberAnywhere(ctx, m.DB, userID)
+	}
+	if role != "developer" {
 		return false
 	}
 	if workspace == "*" {

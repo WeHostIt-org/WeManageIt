@@ -11,7 +11,13 @@ import { ErrorBox } from "../../../components/ui";
 import { Panel, Status } from "../../../components/workspace";
 import { absolute, type Range } from "../pages/api";
 import type { ObjectRef } from "../inventory";
-import { bestType, loadFlame, loadTypes, useFetch, useProfilesStatus } from "./api";
+import {
+  bestType,
+  loadFlame,
+  loadTypes,
+  useFetch,
+  useProfilesStatus,
+} from "./api";
 import { formatProfileValue, layout, shareText, topFunctions } from "./flame";
 import { objectFilters, profilesHash, selectorOf } from "./state";
 
@@ -36,29 +42,52 @@ export default function ProfilesCard({
   const installed = status?.store.installed ?? false;
   const filters = objectFilters(object);
   const selector = selectorOf("", filters);
-  const types = useFetch(() => loadTypes(range), JSON.stringify([installed, range]), installed);
+  const types = useFetch(
+    () => loadTypes(range),
+    JSON.stringify([installed, range]),
+    installed,
+  );
   const cpu = bestType(types.data ?? []);
   const flame = useFetch(
-    () => loadFlame({ profileType: cpu!.id, selector, from: range.from, to: range.to, maxNodes: 2048 }),
+    () =>
+      loadFlame({
+        profileType: cpu!.id,
+        selector,
+        from: range.from,
+        to: range.to,
+        maxNodes: 2048,
+      }),
     JSON.stringify([cpu?.id, selector, range, tick]),
     installed && !!cpu,
   );
   const top = useMemo(() => {
     if (!flame.data) return null;
     const l = layout(flame.data);
-    return { rows: topFunctions(l).sort((a, b) => b.self - a.self).slice(0, 5), total: l.total, unit: l.unit };
+    return {
+      rows: topFunctions(l)
+        .sort((a, b) => b.self - a.self)
+        .slice(0, 5),
+      total: l.total,
+      unit: l.unit,
+    };
   }, [flame.data]);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState("");
   if (!status || !installed) return null;
-  const profiler = (status.profilers ?? []).find((p) => p.serverId === object.environment);
+  const profiler = (status.profilers ?? []).find(
+    (p) => p.serverId === object.environment,
+  );
   // A diff link looks back at least a day, for a deploy to compare around.
   const { from, to } = absolute(range);
   const diffRange = to - from >= day ? range : { from: "now-24h", to: "now" };
   const install = () => {
     setInstalling(true);
     setError("");
-    api("/addons/alloy-profiler/install", "POST", { environmentId: object.environment, name: "wmi-profiler", values: {} })
+    api("/addons/alloy-profiler/install", "POST", {
+      environmentId: object.environment,
+      name: "wmi-profiler",
+      values: {},
+    })
       .then(() => reload())
       .catch((e) => setError(message(e)))
       .finally(() => setInstalling(false));
@@ -69,12 +98,25 @@ export default function ProfilesCard({
       meta={`Functions using the most CPU in this ${kind}`}
       action={
         <span className="button-row">
-          <a className="button ox-explore-link" href={profilesHash({ filters, range, type: cpu?.id })} aria-label={`Open ${name} in Profiles`}>
+          <a
+            className="button ox-explore-link"
+            href={profilesHash({ filters, range, type: cpu?.id })}
+            aria-label={`Open ${name} in Profiles`}
+          >
             <Flame size={15} aria-hidden="true" /> Open in Profiles
           </a>
           {kind === "Stack" && (
-            <a className="button ox-explore-link" href={profilesHash({ filters, range: diffRange, type: cpu?.id, mode: "diff" })}>
-              <GitCompare size={15} aria-hidden="true" /> Compare With Last Deploy
+            <a
+              className="button ox-explore-link"
+              href={profilesHash({
+                filters,
+                range: diffRange,
+                type: cpu?.id,
+                mode: "diff",
+              })}
+            >
+              <GitCompare size={15} aria-hidden="true" /> Compare With Last
+              Deploy
             </a>
           )}
         </span>
@@ -82,7 +124,12 @@ export default function ProfilesCard({
     >
       <ErrorBox error={error || types.error || flame.error} />
       {top && top.rows.length > 0 ? (
-        <div className="table-scroll" tabIndex={0} role="region" aria-label={`Top functions by CPU in ${name}`}>
+        <div
+          className="table-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label={`Top functions by CPU in ${name}`}
+        >
           <table className="ox-table">
             <thead>
               <tr>
@@ -101,7 +148,9 @@ export default function ProfilesCard({
                   <th scope="row" className="ox-fn" title={r.label}>
                     {r.label}
                   </th>
-                  <td className="num">{formatProfileValue(r.self, top.unit)}</td>
+                  <td className="num">
+                    {formatProfileValue(r.self, top.unit)}
+                  </td>
                   <td className="num">{shareText(r.self, top.total)}</td>
                 </tr>
               ))}
@@ -111,8 +160,12 @@ export default function ProfilesCard({
       ) : types.data && (!cpu || flame.data) ? (
         <p className="muted">
           No CPU profiles for this {kind} in this time range.
-          {!profiler && kind === "Server" ? " A Profiler on this Server records whole-host CPU profiles." : ""}
-          {!profiler && kind !== "Server" ? " Its Server has no Profiler; containers can still send profiles through Profile Targets or an SDK." : ""}
+          {!profiler && kind === "Server"
+            ? " A Profiler on this Server records whole-host CPU profiles."
+            : ""}
+          {!profiler && kind !== "Server"
+            ? " Its Server has no Profiler; containers can still send profiles through Profile Targets or an SDK."
+            : ""}
         </p>
       ) : (
         <p role="status">Reading profiles…</p>
@@ -120,19 +173,23 @@ export default function ProfilesCard({
       {kind === "Server" && !profiler && status.admin && (
         <div className="button-row">
           <button type="button" onClick={install} disabled={installing}>
-            <Flame size={16} aria-hidden="true" /> {installing ? "Installing…" : "Profile This Server"}
+            <Flame size={16} aria-hidden="true" />{" "}
+            {installing ? "Installing…" : "Profile This Server"}
           </button>
           <span className="muted ox-small">
-            Installs the Profiler add-on here: a privileged Alloy that records CPU profiles of every process. You'll be asked
-            to confirm it's you.
+            Installs the Profiler add-on here: a privileged Alloy that records
+            CPU profiles of every process. You'll be asked to confirm it's you.
           </span>
         </div>
       )}
-      {profiler && kind === "Server" && profiler.status && !/running/i.test(profiler.status) && (
-        <p>
-          <Status tone="neutral">Profiler: {profiler.status}</Status>
-        </p>
-      )}
+      {profiler &&
+        kind === "Server" &&
+        profiler.status &&
+        !/running/i.test(profiler.status) && (
+          <p>
+            <Status tone="neutral">Profiler: {profiler.status}</Status>
+          </p>
+        )}
     </Panel>
   );
 }

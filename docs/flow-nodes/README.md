@@ -1,0 +1,50 @@
+# Flow Nodes
+
+These pages describe the core nodes of graph Flows: what each one does, its parameters, the items it takes and gives, and the limits it enforces. For graph Flows in general (items, scheduling, node settings, expressions), see [Flows: Graph Flows](../FLOWS.md#graph-flows).
+
+`GET /api/flows/node-types` lists every node type with its parameters. Each type's `docs` field names its page here.
+
+| Node | Type | Group | Does | Page |
+|---|---|---|---|---|
+| Start | `trigger.manual` | Trigger | Starts a run when the Flow is run, scheduled or called, with its inputs as one item. | [start.md](start.md) |
+| On Failure | `trigger.error` | Trigger | Runs the nodes after it when a node fails the run, with the error as one item. | [on-failure.md](on-failure.md) |
+| Webhook | `trigger.webhook` | Trigger | Starts a run for each request to its URL below `/r`. | [webhook.md](webhook.md) |
+| Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
+| Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |
+| No Operation | `core.noop` | Flow | Passes its items on unchanged. | [no-operation.md](no-operation.md) |
+| Merge | `core.merge` | Flow | Joins the items of 2 to 10 inputs. | [merge.md](merge.md) |
+| If | `core.if` | Flow | Sends each item to its true or false output. | [if.md](if.md) |
+| Switch | `core.switch` | Flow | Sends each item to the output of the rule it matches, or to the output an expression gives. | [switch.md](switch.md) |
+| Loop Over Items | `core.loop` | Flow | Runs the nodes on its Loop output once per batch of items. | [loop-over-items.md](loop-over-items.md) |
+| Wait | `core.wait` | Flow | Waits for a time, until a date, or until its resume URL is called. | [wait.md](wait.md) |
+| Stop and Error | `core.stopAndError` | Flow | Fails the run on purpose, with a message or an error object. | [stop-and-error.md](stop-and-error.md) |
+| Approval | `core.approval` | Flow | Waits for someone to approve, then puts the response on each item. | [approval.md](approval.md) |
+| Run Flow | `core.subflow` | Flow | Runs another Flow of the workspace; its result becomes items. | [run-flow.md](run-flow.md) |
+| Respond to Webhook | `core.respond` | Flow | Answers the request that started the run, while the run carries on. | [respond-to-webhook.md](respond-to-webhook.md) |
+| Edit Fields | `core.set` | Data | Sets, keeps and removes fields on each item. | [edit-fields.md](edit-fields.md) |
+| Filter | `core.filter` | Data | Keeps the items that meet conditions or an expression. | [filter.md](filter.md) |
+| Sort | `core.sort` | Data | Sorts items by fields, by an expression, or randomly. | [sort.md](sort.md) |
+| Limit | `core.limit` | Data | Keeps the first or last items, up to a number. | [limit.md](limit.md) |
+| Remove Duplicates | `core.dedupe` | Data | Keeps the first of the items that are the same. | [remove-duplicates.md](remove-duplicates.md) |
+| Aggregate | `core.aggregate` | Data | Gathers every item into one. | [aggregate.md](aggregate.md) |
+| Split Out | `core.splitOut` | Data | Turns a list into one item per entry. | [split-out.md](split-out.md) |
+| Summarize | `core.summarize` | Data | Groups items and works out counts, sums, averages and lists per group. | [summarize.md](summarize.md) |
+| Date & Time | `core.dateTime` | Data | Gets, changes, formats and compares dates. | [date-time.md](date-time.md) |
+| Crypto | `core.crypto` | Data | Hashes a value, signs it with an HMAC key, or generates a random value. | [crypto.md](crypto.md) |
+| Code | `core.code` | Data | Runs JavaScript inside Core, or a script in any Action runtime; what it returns becomes items. | [code.md](code.md) |
+| HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
+| AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply. | [ai-agent.md](ai-agent.md) |
+| LLM Call | `ai.llm` | AI | Asks a model once for each item, for text or JSON of a schema. | [llm-call.md](llm-call.md) |
+| MCP Client | `ai.mcp` | AI | Gives an AI Agent the tools of an MCP server, or of This WeManageIt. | [mcp-client.md](mcp-client.md) |
+
+Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps). Providers, keys and usage limits of the AI nodes are in [AI in Flows](../FLOWS-AI.md).
+
+## Reading These Pages
+
+- **Parameters** lists each parameter by its label in the Builder, with its JSON name in brackets. Options are shown as the values the node stores, such as `combineByKey`.
+- Any text parameter can hold `{{ }}` expressions. Most data nodes evaluate their parameters once per input item, so `{{ $json.x }}` reads the item being worked on. See [Expressions](../FLOWS.md#expressions).
+- **Pairing** is how an output item records the input items it came from (`pairedItem`). Expressions such as `$("Node").item` follow it back.
+- A node that no items reach is skipped, and so are the nodes after it, unless the node is a trigger.
+- Every node outputs at most 10,000 items on each output; an item is at most 1 MiB.
+
+[Flows](../FLOWS.md)

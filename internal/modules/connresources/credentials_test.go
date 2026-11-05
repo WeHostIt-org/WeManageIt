@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"wemanageit/internal/modules/flows/llm"
 
 	"wemanageit/internal/platform"
 )
@@ -103,7 +104,7 @@ func TestCheckCredential(t *testing.T) {
 }
 
 func TestCredentialTypesAreBuiltinAndSecret(t *testing.T) {
-	for _, name := range []string{"api_key", "header_auth", "basic_auth", "bearer_token", "oauth2"} {
+	for _, name := range append([]string{"api_key", "header_auth", "basic_auth", "bearer_token", "oauth2"}, llm.ProviderNames()...) {
 		typ, ok := builtin(name)
 		if !ok || !typ.Credential || !IsCredentialType(name) {
 			t.Fatalf("%s: %+v", name, typ)
@@ -138,6 +139,11 @@ func TestApplyCredentials(t *testing.T) {
 		{"header_auth", map[string]any{"headers": "X-One: 1\nX-Two: 2"}, func(r *http.Request) bool { return r.Header.Get("X-One") == "1" && r.Header.Get("X-Two") == "2" }},
 		{"basic_auth", map[string]any{"user": "ann", "password": "pw:1"}, func(r *http.Request) bool { u, p, ok := r.BasicAuth(); return ok && u == "ann" && p == "pw:1" }},
 		{"bearer_token", map[string]any{"token": "tok-123456"}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer tok-123456" }},
+		{"ai_anthropic", map[string]any{"apiKey": "sk-ant-1"}, func(r *http.Request) bool { return r.Header.Get("X-Api-Key") == "sk-ant-1" }},
+		{"ai_gemini", map[string]any{"apiKey": "g-1"}, func(r *http.Request) bool { return r.Header.Get("X-Goog-Api-Key") == "g-1" }},
+		{"ai_xai", map[string]any{"apiKey": "x-1"}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer x-1" }},
+		// A keyless Ollama adds no header of its own.
+		{"ai_ollama", map[string]any{}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer from-the-node" }},
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest("GET", "https://api.example.com/x?q=1", nil)

@@ -6,7 +6,10 @@ import type { PanelJob, PanelJobResult } from "./pipeline";
 
 export type { PanelJob, PanelJobResult };
 
-type Pending = { resolve: (r: PanelJobResult) => void; reject: (e: Error) => void };
+type Pending = {
+  resolve: (r: PanelJobResult) => void;
+  reject: (e: Error) => void;
+};
 
 let worker: Worker | null = null;
 let broken = false;
@@ -17,8 +20,13 @@ function getWorker(): Worker | null {
   if (broken || typeof Worker === "undefined") return null;
   if (worker) return worker;
   try {
-    worker = new Worker(new URL("./panel.worker.ts", import.meta.url), { type: "module", name: "observe-panels" });
-    worker.onmessage = (e: MessageEvent<{ id: number; result: PanelJobResult }>) => {
+    worker = new Worker(new URL("./panel.worker.ts", import.meta.url), {
+      type: "module",
+      name: "observe-panels",
+    });
+    worker.onmessage = (
+      e: MessageEvent<{ id: number; result: PanelJobResult }>,
+    ) => {
       const p = pending.get(e.data.id);
       if (!p) return;
       pending.delete(e.data.id);
@@ -49,7 +57,10 @@ export async function runSync(job: PanelJob): Promise<PanelJobResult> {
 
 // processPanelData runs a job, in the worker when it can. sync forces the
 // fallback (tests).
-export async function processPanelData(job: PanelJob, opts: { sync?: boolean } = {}): Promise<PanelJobResult> {
+export async function processPanelData(
+  job: PanelJob,
+  opts: { sync?: boolean } = {},
+): Promise<PanelJobResult> {
   const w = opts.sync ? null : getWorker();
   if (!w) return runSync(job);
   const id = nextId++;

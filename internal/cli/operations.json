@@ -13126,7 +13126,7 @@
     "Method": "GET",
     "Path": "/api/flows",
     "Title": "List Flows",
-    "Note": "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.",
+    "Note": "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.",
     "Access": "admin",
     "Input": "",
     "Output": "Flow[]",
@@ -13282,7 +13282,7 @@
     "Method": "GET",
     "Path": "/api/flows/{id}/runs",
     "Title": "List Flow runs",
-    "Note": "Latest 50 runs and test runs.",
+    "Note": "Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).",
     "Access": "admin",
     "Input": "",
     "Output": "FlowRunInfo[]",
@@ -13301,6 +13301,166 @@
     "Input": "",
     "Output": "FlowNodeType[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFlowSettings",
+    "Method": "GET",
+    "Path": "/api/flows/settings",
+    "Title": "Read Flow settings",
+    "Note": "privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFlowSettings",
+    "Method": "PUT",
+    "Path": "/api/flows/settings",
+    "Title": "Save Flow settings",
+    "Note": "Up to 50 private hosts, as host names or addresses without ports or paths.",
+    "Access": "admin",
+    "Input": "FlowSettings",
+    "Output": "FlowSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebhookNodeSTestEvent",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/listen",
+    "Title": "Read a Webhook node's test event",
+    "Note": "Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeListen",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listenForWebhookNodeSTestEvent",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/listen",
+    "Title": "Listen for a Webhook node's test event",
+    "Note": "For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeListen",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readChatNodeSChat",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/chat",
+    "Title": "Read a Chat node's chat",
+    "Note": "Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowChatSettings",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicChatSToken",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/chat-token",
+    "Title": "Make a public chat's token",
+    "Note": "A new pub_ token for the hosted page (?token=) and the widget (data-token), shown once and kept as a digest; the old one stops working. Write access to the Flow; audited as flow.chat.token.rotate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowChatToken",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSAIUsage",
+    "Method": "GET",
+    "Path": "/api/flows/ai/usage",
+    "Title": "Read a workspace's AI usage",
+    "Note": "workspaceId (required) and month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost of Flows' AI nodes by provider and model, and each provider's spend against the instance's and the workspace's monthly limits; calls stop at the lower. Members of the workspace only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAIUsage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setWorkspaceSAILimit",
+    "Method": "PUT",
+    "Path": "/api/flows/ai/limits",
+    "Title": "Set a workspace's AI limit",
+    "Note": "A monthly spending cap (monthlyUsd) and token budget (monthlyTokens) for one provider; null removes one. scope instance is for instance administrators; scope workspace for the workspace's Admins, and only the lower of the two applies. Alerters hear at 80% and 100%. Audited as ai.limits.update.",
+    "Access": "admin",
+    "Input": "FlowAILimitInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAIModelPrices",
+    "Method": "GET",
+    "Path": "/api/flows/ai/prices",
+    "Title": "List AI model prices",
+    "Note": "Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAIPrice[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "priceAIModel",
+    "Method": "PUT",
+    "Path": "/api/flows/ai/prices",
+    "Title": "Price an AI model",
+    "Note": "Instance administrators only. reset goes back to the built-in price (or none), keeping the custom price archived. Audited as ai.prices.update.",
+    "Access": "admin",
+    "Input": "FlowAIPriceInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowSAIConversations",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/ai-sessions",
+    "Title": "List a Flow's AI conversations",
+    "Note": "The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAISession[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "clearAIConversation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/ai-sessions/clear",
+    "Title": "Clear an AI conversation",
+    "Note": "An AI Agent node's conversation (sessionId), or all of its conversations, start afresh. The turns are archived, not deleted. Run access to the Flow; audited as flow.ai.memory.clear.",
+    "Access": "admin",
+    "Input": "FlowAIClear",
+    "Output": "FlowAICleared",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -14460,6 +14620,20 @@
     "Output": "Revoked",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelFlowRunSAutomaticRetry",
+    "Method": "POST",
+    "Path": "/api/flow-runs/{job}/cancel-retry",
+    "Title": "Cancel a Flow run's automatic retry",
+    "Note": "Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowRun",
+    "Params": [
+      "job"
     ],
     "Status": 200
   },
@@ -17792,6 +17966,18 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "sendFlowAlert",
+    "Method": "POST",
+    "Path": "/api/alerts/send",
+    "Title": "Send a Flow alert",
+    "Note": "For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.",
+    "Access": "admin",
+    "Input": "AlertSend",
+    "Output": "AlertSent",
+    "Params": [],
     "Status": 200
   },
   {

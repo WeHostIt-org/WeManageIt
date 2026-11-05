@@ -2,7 +2,14 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Rocket, Search } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
-import { kinds, sources, type AppDeployment, type Catalog, type Parameter, type Template } from "./types";
+import {
+  kinds,
+  sources,
+  type AppDeployment,
+  type Catalog,
+  type Parameter,
+  type Template,
+} from "./types";
 
 // Offer is a template people can deploy, and the catalog it comes from
 // (none for administrators deploying directly).
@@ -47,7 +54,11 @@ export default function Browse({
                 onChange={(e) => setSearch(e.target.value)}
               />
             </label>
-            <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select
+              aria-label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
               <option value="">All categories</option>
               {categories.map((c) => (
                 <option key={c} value={c}>
@@ -71,7 +82,11 @@ export default function Browse({
             {shown.map((o) => (
               <li key={(o.catalog?.id ?? "") + o.template.id}>
                 <div className="app-logo" aria-hidden>
-                  {o.template.logo ? <img src={o.template.logo} alt="" /> : o.template.title.slice(0, 1)}
+                  {o.template.logo ? (
+                    <img src={o.template.logo} alt="" />
+                  ) : (
+                    o.template.title.slice(0, 1)
+                  )}
                 </div>
                 <div className="app-text">
                   <strong>{o.template.title}</strong>
@@ -80,7 +95,8 @@ export default function Browse({
                     {kinds[o.template.kind]}
                     {" · "}
                     {o.catalog ? o.catalog.name : sources[o.template.source]}
-                    {o.template.categories.length > 0 && " · " + o.template.categories.join(", ")}
+                    {o.template.categories.length > 0 &&
+                      " · " + o.template.categories.join(", ")}
                   </small>
                 </div>
                 <button onClick={() => setDeploying(o)}>
@@ -96,7 +112,11 @@ export default function Browse({
       {deploying && (
         <DeployDialog
           offer={deploying}
-          environments={targets(deploying).filter((e) => (e.kind === "kubernetes") === (deploying.template.kind === "kubernetes"))}
+          environments={targets(deploying).filter(
+            (e) =>
+              (e.kind === "kubernetes") ===
+              (deploying.template.kind === "kubernetes"),
+          )}
           onClose={() => setDeploying(null)}
           onDeployed={(d) => {
             setDeploying(null);
@@ -128,7 +148,11 @@ export function ParameterField({
     case "select":
       return (
         <Field label={p.label} hint={hint}>
-          <select value={value} required={p.required} onChange={(e) => onChange(e.target.value)}>
+          <select
+            value={value}
+            required={p.required}
+            onChange={(e) => onChange(e.target.value)}
+          >
             {!p.required && <option value="">—</option>}
             {(p.options ?? []).map((o) => (
               <option key={o.value} value={o.value}>
@@ -141,7 +165,11 @@ export function ParameterField({
     case "boolean":
       return (
         <label className="check">
-          <input type="checkbox" checked={value === "true"} onChange={(e) => onChange(e.target.checked ? "true" : "false")} />
+          <input
+            type="checkbox"
+            checked={value === "true"}
+            onChange={(e) => onChange(e.target.checked ? "true" : "false")}
+          />
           {p.label}
         </label>
       );
@@ -149,7 +177,13 @@ export function ParameterField({
       return (
         <Field label={p.label} hint={hint}>
           <input
-            type={p.type === "password" ? "password" : p.type === "number" ? "number" : "text"}
+            type={
+              p.type === "password"
+                ? "password"
+                : p.type === "number"
+                  ? "number"
+                  : "text"
+            }
             autoComplete={p.type === "password" ? "new-password" : "off"}
             value={value}
             required={p.required}
@@ -173,10 +207,19 @@ function DeployDialog({
 }) {
   const t = offer.template;
   const [env, setEnv] = useState(environments[0]?.id ?? ""),
-    [name, setName] = useState(t.name.replace(/^community-/, "").replace(/[^a-z0-9-]/g, "-").slice(0, 40)),
+    [name, setName] = useState(
+      t.name
+        .replace(/^community-/, "")
+        .replace(/[^a-z0-9-]/g, "-")
+        .slice(0, 40),
+    ),
     [namespace, setNamespace] = useState(""),
     [values, setValues] = useState<Record<string, string>>(() =>
-      Object.fromEntries(t.parameters.filter((p) => !p.preset).map((p) => [p.name, p.default ?? ""])),
+      Object.fromEntries(
+        t.parameters
+          .filter((p) => !p.preset)
+          .map((p) => [p.name, p.default ?? ""]),
+      ),
     ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -207,8 +250,11 @@ function DeployDialog({
         {t.note && <p className="muted">{t.note}</p>}
         {environments.length === 0 ? (
           <p className="muted">
-            No {t.kind === "kubernetes" ? "Kubernetes cluster" : "Docker environment"} is available to you for this
-            catalog.
+            No{" "}
+            {t.kind === "kubernetes"
+              ? "Kubernetes cluster"
+              : "Docker environment"}{" "}
+            is available to you for this catalog.
           </p>
         ) : (
           <div className="form-grid">
@@ -221,12 +267,28 @@ function DeployDialog({
                 ))}
               </select>
             </Field>
-            <Field label={t.kind === "kubernetes" ? "Application name" : "Stack name"} hint="Lowercase letters, digits and dashes.">
-              <input value={name} required onChange={(e) => setName(e.target.value)} />
+            <Field
+              label={
+                t.kind === "kubernetes" ? "Application name" : "Stack name"
+              }
+              hint="Lowercase letters, digits and dashes."
+            >
+              <input
+                value={name}
+                required
+                onChange={(e) => setName(e.target.value)}
+              />
             </Field>
             {t.kind === "kubernetes" && (
-              <Field label="Namespace" hint="Created when missing. Defaults to the application name.">
-                <input value={namespace} placeholder={name} onChange={(e) => setNamespace(e.target.value)} />
+              <Field
+                label="Namespace"
+                hint="Created when missing. Defaults to the application name."
+              >
+                <input
+                  value={namespace}
+                  placeholder={name}
+                  onChange={(e) => setNamespace(e.target.value)}
+                />
               </Field>
             )}
           </div>
@@ -248,7 +310,10 @@ function DeployDialog({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || environments.length === 0}>
+          <button
+            className="primary"
+            disabled={busy || environments.length === 0}
+          >
             <Rocket size={16} aria-hidden />
             {busy ? "Deploying…" : "Deploy"}
           </button>

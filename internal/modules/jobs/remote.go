@@ -136,6 +136,7 @@ func (m *Module) FinishRemote(ctx context.Context, id, worker, state, output str
 		took = time.Since(*started)
 	}
 	m.ended(kind, state, took, true)
+	m.endedJob(id, kind, state)
 	return nil
 }
 

@@ -6,7 +6,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import FlameGraph, { useWidth } from "./FlameGraph";
 import TopTable from "./TopTable";
-import { findPath, formatProfileValue, layout, matching, pathOf, shareText, viewOf, type FlameData } from "./flame";
+import {
+  findPath,
+  formatProfileValue,
+  layout,
+  matching,
+  pathOf,
+  shareText,
+  viewOf,
+  type FlameData,
+} from "./flame";
 
 export type ViewerMode = "both" | "flame" | "table";
 
@@ -40,7 +49,11 @@ export default function ProfileViewer({
   // Zoom is a path of labels, so it holds across new data of one stack.
   const focus = findPath(l, zoom);
   const view = useMemo(() => viewOf(l, focus), [l, focus]);
-  const found = useMemo(() => (chosen ? matching(l, chosen, true) : q.trim() ? matching(l, q) : null), [l, chosen, q]);
+  const found = useMemo(
+    () =>
+      chosen ? matching(l, chosen, true) : q.trim() ? matching(l, q) : null,
+    [l, chosen, q],
+  );
   const paused = hover || focus >= 0 || chosen !== null;
   useEffect(() => {
     onPause?.(paused);
@@ -80,7 +93,9 @@ export default function ProfileViewer({
         </label>
         {found && (
           <span className="muted ox-small" role="status">
-            {found.hits.size} {found.hits.size === 1 ? "match" : "matches"}, {formatProfileValue(found.total, l.unit)} ({shareText(found.total, l.total)})
+            {found.hits.size} {found.hits.size === 1 ? "match" : "matches"},{" "}
+            {formatProfileValue(found.total, l.unit)} (
+            {shareText(found.total, l.total)})
           </span>
         )}
         {chosen && (
@@ -88,14 +103,30 @@ export default function ProfileViewer({
             Clear Chosen Function
           </button>
         )}
-        <div className="button-row ox-profile-mode" role="group" aria-label="Show">
-          <button type="button" aria-pressed={mode === "both"} onClick={() => setMode("both")}>
+        <div
+          className="button-row ox-profile-mode"
+          role="group"
+          aria-label="Show"
+        >
+          <button
+            type="button"
+            aria-pressed={mode === "both"}
+            onClick={() => setMode("both")}
+          >
             Both
           </button>
-          <button type="button" aria-pressed={mode === "flame"} onClick={() => setMode("flame")}>
+          <button
+            type="button"
+            aria-pressed={mode === "flame"}
+            onClick={() => setMode("flame")}
+          >
             Flame Graph
           </button>
-          <button type="button" aria-pressed={mode === "table"} onClick={() => setMode("table")}>
+          <button
+            type="button"
+            aria-pressed={mode === "table"}
+            onClick={() => setMode("table")}
+          >
             Top Table
           </button>
         </div>
@@ -104,7 +135,12 @@ export default function ProfileViewer({
         <nav className="ox-flame-crumbs" aria-label="Zoom">
           <ol>
             <li>
-              <button type="button" className="text-button" aria-current={focus < 0 ? "true" : undefined} onClick={() => setZoom([])}>
+              <button
+                type="button"
+                className="text-button"
+                aria-current={focus < 0 ? "true" : undefined}
+                onClick={() => setZoom([])}
+              >
                 All
               </button>
             </li>
@@ -129,15 +165,24 @@ export default function ProfileViewer({
           )}
           {l.diff && (
             <span className="ox-flame-key muted ox-small">
-              <span className="ox-key-swatch worse" aria-hidden="true" /> More in Comparison
-              <span className="ox-key-swatch better" aria-hidden="true" /> Less in Comparison
+              <span className="ox-key-swatch worse" aria-hidden="true" /> More
+              in Comparison
+              <span className="ox-key-swatch better" aria-hidden="true" /> Less
+              in Comparison
             </span>
           )}
         </nav>
       )}
       <div className={"ox-profile-body" + (side ? " side" : "")}>
         {mode !== "flame" && (
-          <TopTable layout={l} selected={chosen} onSelect={choose} maxHeight={side || mode === "table" ? height : Math.min(320, height)} />
+          <TopTable
+            layout={l}
+            selected={chosen}
+            onSelect={choose}
+            maxHeight={
+              side || mode === "table" ? height : Math.min(320, height)
+            }
+          />
         )}
         {mode !== "table" && (
           <FlameGraph

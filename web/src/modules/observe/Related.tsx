@@ -59,11 +59,19 @@ export function objectsIn(frames: Frame[]) {
       if (x.labels) sets.push(x.labels);
       if (x.name === "labels")
         for (const v of x.values.slice(0, 1000))
-          if (v && typeof v === "object") sets.push(v as Record<string, unknown>);
+          if (v && typeof v === "object")
+            sets.push(v as Record<string, unknown>);
       if (x.name === "serviceTags")
         for (const v of x.values.slice(0, 1000))
           if (Array.isArray(v))
-            sets.push(Object.fromEntries(v.map((kv: { key: string; value: unknown }) => [kv.key, kv.value])));
+            sets.push(
+              Object.fromEntries(
+                v.map((kv: { key: string; value: unknown }) => [
+                  kv.key,
+                  kv.value,
+                ]),
+              ),
+            );
     }
   }
   return refsOf(sets);
@@ -90,15 +98,22 @@ export function RelatedStrip({
     <div className="ox-related-strip" role="group" aria-label="Related objects">
       <span className="muted ox-small">Related</span>
       {shown.map((r) => {
-        const env = n.environments.find((e) => e.id === r.environment)?.name ?? "Server";
+        const env =
+          n.environments.find((e) => e.id === r.environment)?.name ?? "Server";
         return (
-          <button key={refKey(r)} type="button" onClick={() => onOpen(labelsOf(r))}>
+          <button
+            key={refKey(r)}
+            type="button"
+            onClick={() => onOpen(labelsOf(r))}
+          >
             {[env, r.stack, r.container].filter(Boolean).join(" · ")}
           </button>
         );
       })}
       {objects.length > shown.length && (
-        <span className="muted ox-small">and {objects.length - shown.length} more</span>
+        <span className="muted ox-small">
+          and {objects.length - shown.length} more
+        </span>
       )}
     </div>
   );
@@ -190,21 +205,41 @@ export function RelatedLinks({
           </span>
           <span className="button-row">
             {r.page && (
-              <a className="button ox-explore-link" href={r.page} onClick={onFollow}>
+              <a
+                className="button ox-explore-link"
+                href={r.page}
+                onClick={onFollow}
+              >
                 Open {r.kind === "Compose project" ? "Stack" : r.kind}
               </a>
             )}
-            <a className="button ox-explore-link" href={exploreFor(r.ref, "logs", range)} onClick={onFollow}>
+            <a
+              className="button ox-explore-link"
+              href={exploreFor(r.ref, "logs", range)}
+              onClick={onFollow}
+            >
               Logs
             </a>
-            <a className="button ox-explore-link" href={exploreFor(r.ref, "metrics", range)} onClick={onFollow}>
+            <a
+              className="button ox-explore-link"
+              href={exploreFor(r.ref, "metrics", range)}
+              onClick={onFollow}
+            >
               Metrics
             </a>
-            <a className="button ox-explore-link" href={exploreFor(r.ref, "traces", range)} onClick={onFollow}>
+            <a
+              className="button ox-explore-link"
+              href={exploreFor(r.ref, "traces", range)}
+              onClick={onFollow}
+            >
               Traces
             </a>
             {profiles && (
-              <a className="button ox-explore-link" href={profilesHash({ filters: objectFilters(r.ref), range })} onClick={onFollow}>
+              <a
+                className="button ox-explore-link"
+                href={profilesHash({ filters: objectFilters(r.ref), range })}
+                onClick={onFollow}
+              >
                 Profiles
               </a>
             )}
@@ -232,7 +267,9 @@ export function DeployList({
       </p>
     );
   if (!items.length)
-    return <p className="muted">No deploys or executions in this time range.</p>;
+    return (
+      <p className="muted">No deploys or executions in this time range.</p>
+    );
   return (
     <ol className="ox-deploys">
       {items.slice(0, max).map((a) => (
@@ -276,7 +313,10 @@ export function RelatedDialog({
   return (
     <Modal title="Related" onClose={onClose} medium>
       {!ref_ ? (
-        <p>These labels do not name a Server, so there is nothing to relate them to.</p>
+        <p>
+          These labels do not name a Server, so there is nothing to relate them
+          to.
+        </p>
       ) : (
         <>
           <p className="muted">

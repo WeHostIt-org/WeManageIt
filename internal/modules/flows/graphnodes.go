@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"wemanageit/internal/modules/actions"
 )
@@ -45,9 +44,20 @@ type NodeSpec struct {
 	// ChildJob nodes run as executions of their own; the others run in
 	// Core.
 	ChildJob bool `json:"childJob,omitempty"`
+	// Icon is a Lucide icon name; Docs the node's page under docs/.
+	Icon string `json:"icon,omitempty"`
+	Docs string `json:"docs,omitempty"`
 }
 
-// ParamSpec is one of a node type's parameters.
+// ParamSpec is one of a node type's parameters. Types are string,
+// number, boolean, options, expression, code, markdown, object, list,
+// inputs, schema and the references (action, flow), plus the structured
+// ones the Builder renders as editors: conditions (conditionsParam),
+// keyValues ([{name, value}]), fieldList ([]string), sortFields
+// ([{field, order}]), aggregations ([{operation, field, as}]), fields
+// (Edit Fields' [{name, type, value}]); schema is an Action input schema,
+// as Approval and Form nodes' forms. A list parameter's rows are
+// described by Fields.
 type ParamSpec struct {
 	Name        string   `json:"name"`
 	Label       string   `json:"label"`
@@ -56,6 +66,30 @@ type ParamSpec struct {
 	Required    bool     `json:"required,omitempty"`
 	Default     any      `json:"default,omitempty"`
 	Options     []string `json:"options,omitempty"`
+	// ShowWhen shows the parameter only while each named parameter has
+	// one of the listed values (a missing one counts as its default).
+	ShowWhen map[string][]any `json:"showWhen,omitempty"`
+	// Fields are the columns of a list's rows.
+	Fields []ParamSpec `json:"fields,omitempty"`
+}
+
+// show is ShowWhen for one value list.
+func show(pairs ...any) map[string][]any {
+	out := map[string][]any{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		k := pairs[i].(string)
+		switch v := pairs[i+1].(type) {
+		case []any:
+			out[k] = v
+		case []string:
+			for _, s := range v {
+				out[k] = append(out[k], s)
+			}
+		default:
+			out[k] = []any{v}
+		}
+	}
+	return out
 }
 
 // nodeTypes are the registered node types, by type.
@@ -94,6 +128,8 @@ type NodeCall struct {
 	// Arrived is the input that arrived first, for a Merge that takes it.
 	Arrived int
 	perItem bool
+	// creds are the Credentials the node run used.
+	creds *nodeCreds
 }
 
 // scope is the expression scope for the node's ith input item.
@@ -102,7 +138,9 @@ func (c *NodeCall) scope(i int) *ExprScope {
 	if len(c.Inputs) > 0 && i < len(c.Inputs[0]) {
 		item = c.Inputs[0][i]
 	}
-	return c.r.exprScope(c.Node, item, c.Index+i, c.All)
+	s := c.r.exprScope(c.Node, item, c.Index+i, c.All)
+	s.Extra = c.r.extra
+	return s
 }
 
 // Params are the node's parameters with expressions evaluated for its
@@ -122,15 +160,29 @@ func (c *NodeCall) ParamsFor(i int) (map[string]any, error) {
 	return out, nil
 }
 
+// ParamsExcept is ParamsFor without the named parameters, which the node
+// evaluates itself later with variables of its own (EvalWith).
+func (c *NodeCall) ParamsExcept(i int, names ...string) (map[string]any, error) {
+	params := make(map[string]any, len(c.Node.Parameters))
+	for k, v := range c.Node.Parameters {
+		if !slices.Contains(names, k) {
+			params[k] = v
+		}
+	}
+	v, err := evalParams(params, c.scope(i))
+	if err != nil {
+		return nil, err
+	}
+	out, _ := v.(map[string]any)
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out, nil
+}
+
 // Eval evaluates one template for input item i.
 func (c *NodeCall) Eval(template string, i int) (any, error) {
 	return graphExpressions.Eval(template, c.scope(i))
-}
-
-// Credential resolves the node's credential for a slot; its values are
-// masked in the run.
-func (c *NodeCall) Credential(ctx context.Context, slot string) (Credential, error) {
-	return c.r.credential(ctx, c.Node, slot)
 }
 
 func (c *NodeCall) Logf(format string, args ...any) {
@@ -211,7 +263,7 @@ var mainHandle = []string{"main"}
 type manualTrigger struct{}
 
 func (manualTrigger) Spec() NodeSpec {
-	return NodeSpec{Type: "trigger.manual", Version: 1, Title: "Start", Group: "trigger", Trigger: true, Mode: "once",
+	return NodeSpec{Type: "trigger.manual", Version: 1, Title: "Start", Group: "trigger", Trigger: true, Mode: "once", Icon: "play", Docs: "flow-nodes/start.md",
 		Description: "Starts the Flow when it is run, scheduled or called, with its inputs as one item.", Parameters: []ParamSpec{}}
 }
 func (manualTrigger) Ports(*Node) ([]string, []string)  { return nil, mainHandle }
@@ -224,7 +276,7 @@ func (manualTrigger) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 type errorTrigger struct{}
 
 func (errorTrigger) Spec() NodeSpec {
-	return NodeSpec{Type: "trigger.error", Version: 1, Title: "On Failure", Group: "trigger", Trigger: true, Mode: "once",
+	return NodeSpec{Type: "trigger.error", Version: 1, Title: "On Failure", Group: "trigger", Trigger: true, Mode: "once", Icon: "alert", Docs: "flow-nodes/on-failure.md",
 		Description: "Runs the nodes after it when a node fails the run, with the error (message and node) as one item.", Parameters: []ParamSpec{}}
 }
 func (errorTrigger) Ports(*Node) ([]string, []string)  { return nil, mainHandle }
@@ -238,7 +290,7 @@ func (errorTrigger) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 type noopNode struct{}
 
 func (noopNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.noop", Version: 1, Title: "No Operation", Group: "flow", Mode: "once",
+	return NodeSpec{Type: "core.noop", Version: 1, Title: "No Operation", Group: "flow", Mode: "once", Icon: "arrow-right", Docs: "flow-nodes/no-operation.md",
 		Description: "Passes its items on unchanged.", Parameters: []ParamSpec{}}
 }
 func (noopNode) Ports(*Node) ([]string, []string)  { return mainHandle, mainHandle }
@@ -254,7 +306,7 @@ type mergeNode struct{}
 var mergeModes = []string{"append", "combineByPosition", "combineByKey", "allCombinations", "chooseInput", "firstArrived"}
 
 func (mergeNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.merge", Version: 1, Title: "Merge", Group: "flow", Mode: "once",
+	return NodeSpec{Type: "core.merge", Version: 1, Title: "Merge", Group: "flow", Mode: "once", Icon: "merge", Docs: "flow-nodes/merge.md",
 		Description: "Joins items from several inputs: appends them, combines them by position or key, makes every combination, picks one input, or takes the first to arrive.",
 		Parameters: []ParamSpec{
 			{Name: "mode", Label: "Mode", Type: "options", Options: mergeModes, Default: "append", Required: true},
@@ -485,26 +537,61 @@ func merge(c *NodeCall) ([][]Item, error) {
 type ifNode struct{}
 
 func (ifNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.if", Version: 1, Title: "If", Group: "flow", Mode: "once",
-		Description: "Sends each item to the true or the false output, by a condition.",
-		Parameters:  []ParamSpec{{Name: "condition", Label: "Condition", Type: "expression", Required: true, Description: "An expression such as {{ $json.count > 0 }}."}}}
+	return NodeSpec{Type: "core.if", Version: 1, Title: "If", Group: "flow", Mode: "once", Icon: "split", Docs: "flow-nodes/if.md",
+		Description: "Sends each item to the true or the false output, by conditions or an expression.",
+		Parameters: []ParamSpec{
+			{Name: "mode", Label: "Test with", Type: "options", Options: []string{"conditions", "expression"}, Default: "conditions"},
+			conditionsSpec("conditions", "Conditions", show("mode", "conditions")),
+			{Name: "condition", Label: "Condition", Type: "expression", Required: true, Description: "An expression such as {{ $json.count > 0 }}.", ShowWhen: show("mode", "expression")},
+		}}
 }
-func (ifNode) Ports(*Node) ([]string, []string) { return mainHandle, []string{"true", "false"} }
-func (ifNode) Check(n *Node, problem func(string, ...any)) {
-	if !strings.Contains(paramString(n, "condition"), "{{") {
-		problem("write the condition as an expression, such as {{ $json.ok }}")
+
+// testMode is how an If or Filter tests items: conditions, or an
+// expression (what nodes saved before conditions use).
+func testMode(n *Node) string {
+	switch m := paramString(n, "mode"); {
+	case m != "":
+		return m
+	case n.Parameters["conditions"] == nil && n.Parameters["condition"] != nil:
+		return "expression"
+	}
+	return "conditions"
+}
+
+func checkTest(n *Node, problem func(string, ...any)) {
+	switch testMode(n) {
+	case "expression":
+		if !strings.Contains(paramString(n, "condition"), "{{") {
+			problem("write the condition as an expression, such as {{ $json.ok }}")
+		}
+	case "conditions":
+		checkConditions(n.Parameters["conditions"], problem)
+	default:
+		problem("test with conditions or an expression")
 	}
 }
+
+// passes says whether input item i passes an If's or Filter's test.
+func (c *NodeCall) passes(i int) (bool, error) {
+	if testMode(c.Node) == "expression" {
+		v, err := c.Eval(paramString(c.Node, "condition"), i)
+		return truth(v), err
+	}
+	return c.itemConditions("conditions", i)
+}
+
+func (ifNode) Ports(*Node) ([]string, []string)            { return mainHandle, []string{"true", "false"} }
+func (ifNode) Check(n *Node, problem func(string, ...any)) { checkTest(n, problem) }
 func (ifNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 	c.passLegacy()
 	out := [][]Item{{}, {}}
 	for i, it := range c.input0() {
-		v, err := c.Eval(paramString(c.Node, "condition"), i)
+		ok, err := c.passes(i)
 		if err != nil {
 			return nil, fmt.Errorf("item %d: %w", i, err)
 		}
 		h := 1
-		if truth(v) {
+		if ok {
 			h = 0
 		}
 		out[h] = append(out[h], it)
@@ -512,18 +599,29 @@ func (ifNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 	return out, nil
 }
 
-// switchNode routes each item by rules.
+// switchNode routes each item by rules, or to the output an expression
+// names.
 type switchNode struct{}
 
 func (switchNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.switch", Version: 1, Title: "Switch", Group: "flow", Mode: "once",
-		Description: "Routes each item to the output of the first rule it matches, or of every rule it matches, with a fallback.",
+	return NodeSpec{Type: "core.switch", Version: 1, Title: "Switch", Group: "flow", Mode: "once", Icon: "signpost", Docs: "flow-nodes/switch.md",
+		Description: "Routes each item to the output of the first rule it matches, or of every rule it matches, with a fallback; or to the output an expression gives.",
 		Parameters: []ParamSpec{
-			{Name: "rules", Label: "Rules", Type: "list", Required: true, Description: "Each rule has a condition expression and an optional name."},
-			{Name: "matchAll", Label: "Send to every matching output", Type: "boolean", Default: false},
-			{Name: "fallback", Label: "Fallback output", Type: "boolean", Default: true, Description: "Items that match no rule go to the fallback output."},
+			{Name: "mode", Label: "Route by", Type: "options", Options: []string{"rules", "expression"}, Default: "rules"},
+			{Name: "rules", Label: "Rules", Type: "list", Required: true, ShowWhen: show("mode", "rules"),
+				Description: "Each rule has conditions (or a condition expression) and an optional output name.",
+				Fields: []ParamSpec{
+					{Name: "name", Label: "Output name", Type: "string"},
+					{Name: "conditions", Label: "Conditions", Type: "conditions"},
+				}},
+			{Name: "matchAll", Label: "Send to every matching output", Type: "boolean", Default: false, ShowWhen: show("mode", "rules")},
+			{Name: "fallback", Label: "Fallback output", Type: "boolean", Default: true, ShowWhen: show("mode", "rules"), Description: "Items that match no rule go to the fallback output."},
+			{Name: "outputs", Label: "Outputs", Type: "number", Default: 2, ShowWhen: show("mode", "expression"), Description: "1 to 31."},
+			{Name: "output", Label: "Output number", Type: "expression", ShowWhen: show("mode", "expression"), Description: "An expression giving the output for each item, from 0, such as {{ $json.priority }}."},
 		}}
 }
+
+func switchExpression(n *Node) bool { return paramString(n, "mode") == "expression" }
 
 func switchRules(n *Node) []map[string]any {
 	list, _ := n.Parameters["rules"].([]any)
@@ -543,6 +641,12 @@ func switchFallback(n *Node) bool {
 
 func (switchNode) Ports(n *Node) ([]string, []string) {
 	out := []string{}
+	if switchExpression(n) {
+		for i := range min(max(paramInt(n, "outputs", 2), 1), 31) {
+			out = append(out, "out"+strconv.Itoa(i))
+		}
+		return mainHandle, out
+	}
 	for i := range switchRules(n) {
 		out = append(out, "out"+strconv.Itoa(i))
 	}
@@ -553,13 +657,31 @@ func (switchNode) Ports(n *Node) ([]string, []string) {
 }
 
 func (switchNode) Check(n *Node, problem func(string, ...any)) {
+	switch paramString(n, "mode") {
+	case "", "rules":
+	case "expression":
+		if k := paramInt(n, "outputs", 2); k < 1 || k > 31 {
+			problem("give 1 to 31 outputs")
+		}
+		if !strings.Contains(paramString(n, "output"), "{{") {
+			problem("write the output number as an expression, such as {{ $json.priority }}")
+		}
+		return
+	default:
+		problem("route by rules or an expression")
+		return
+	}
 	rules := switchRules(n)
 	if len(rules) == 0 || len(rules) > 31 {
 		problem("give 1 to 31 rules")
 	}
 	for i, r := range rules {
+		if r["conditions"] != nil {
+			checkConditions(r["conditions"], func(f string, a ...any) { problem("rule %d: "+f, append([]any{i + 1}, a...)...) })
+			continue
+		}
 		if !strings.Contains(str(r["condition"]), "{{") {
-			problem("rule %d: write the condition as an expression", i+1)
+			problem("rule %d: give conditions or a condition expression", i+1)
 		}
 		checkParams(r["condition"], func(err error) { problem("rule %d: %v", i+1, err) })
 	}
@@ -567,21 +689,59 @@ func (switchNode) Check(n *Node, problem func(string, ...any)) {
 
 func (switchNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 	c.passLegacy()
-	rules := switchRules(c.Node)
-	all, _ := c.Node.Parameters["matchAll"].(bool)
 	_, outs := switchNode{}.Ports(c.Node)
 	out := make([][]Item, len(outs))
 	for h := range out {
 		out[h] = []Item{}
 	}
+	if switchExpression(c.Node) {
+		for i, it := range c.input0() {
+			v, err := c.Eval(paramString(c.Node, "output"), i)
+			if err != nil {
+				return nil, fmt.Errorf("item %d: %w", i, err)
+			}
+			k, ok := num(v)
+			if !ok || k != float64(int(k)) || int(k) < 0 || int(k) >= len(out) {
+				return nil, fmt.Errorf("item %d: the output is %s; give a whole number from 0 to %d", i, describe(v), len(out)-1)
+			}
+			out[int(k)] = append(out[int(k)], it)
+		}
+		return out, nil
+	}
+	rules := switchRules(c.Node)
+	all, _ := c.Node.Parameters["matchAll"].(bool)
 	for i, it := range c.input0() {
+		var p map[string]any
 		matched := false
 		for k, r := range rules {
-			v, err := c.Eval(str(r["condition"]), i)
-			if err != nil {
-				return nil, fmt.Errorf("rule %d, item %d: %w", k+1, i, err)
+			var hit bool
+			if r["conditions"] != nil {
+				if p == nil {
+					var err error
+					if p, err = c.ParamsFor(i); err != nil {
+						return nil, fmt.Errorf("item %d: %w", i, err)
+					}
+				}
+				evaluated, _ := p["rules"].([]any)
+				var row map[string]any
+				if k < len(evaluated) {
+					row, _ = evaluated[k].(map[string]any)
+				}
+				cs, err := parseConditions(row["conditions"])
+				if err == nil {
+					hit, err = cs.test()
+				}
+				if err != nil {
+					return nil, fmt.Errorf("rule %d, item %d: %w", k+1, i, err)
+				}
+			} else {
+				v, err := c.Eval(str(r["condition"]), i)
+				if err != nil {
+					return nil, fmt.Errorf("rule %d, item %d: %w", k+1, i, err)
+				}
+				hit = truth(v)
 			}
-			if truth(v) {
+			if hit {
 				out[k] = append(out[k], it)
 				matched = true
 				if !all {
@@ -596,128 +756,12 @@ func (switchNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
 	return out, nil
 }
 
-// --- Data -------------------------------------------------------------
-
-// splitOutNode turns a list into items.
-type splitOutNode struct{}
-
-func (splitOutNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.splitOut", Version: 1, Title: "Split Out", Group: "data", Mode: "once",
-		Description: "Turns a list into one item per entry: objects as they are, other values as {value}.",
-		Parameters: []ParamSpec{
-			{Name: "list", Label: "List", Type: "expression", Required: true, Description: "An expression for the list, such as {{ $json.users }}."},
-			{Name: "withIndex", Label: "Include the index", Type: "boolean", Description: "Every item is {value, index}."},
-		}}
-}
-func (splitOutNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
-func (splitOutNode) Check(n *Node, problem func(string, ...any)) {
-	if paramString(n, "list") == "" {
-		problem("give the list to split out")
-	}
-}
-func (splitOutNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
-	withIndex, _ := c.Node.Parameters["withIndex"].(bool)
-	inputs := c.input0()
-	if len(inputs) == 0 {
-		inputs = []Item{{JSON: map[string]any{}}}
-	}
-	out := []Item{}
-	for i := range inputs {
-		v, err := c.Eval(paramString(c.Node, "list"), i)
-		if err != nil {
-			return nil, err
-		}
-		list, ok := v.([]any)
-		if !ok {
-			if v != nil {
-				return nil, fmt.Errorf("the list is %T, not a list", v)
-			}
-			list = []any{}
-		}
-		for k, e := range list {
-			it := Item{PairedItem: []Pair{{Item: i}}}
-			obj, isObj := e.(map[string]any)
-			switch {
-			case withIndex:
-				it.JSON = map[string]any{"value": e, "index": k}
-			case isObj:
-				it.JSON = obj
-			default:
-				it.JSON = map[string]any{"value": e}
-			}
-			out = append(out, it)
-		}
-	}
-	return one(out), nil
-}
-
-// aggregateNode gathers items into one.
-type aggregateNode struct{}
-
-func (aggregateNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.aggregate", Version: 1, Title: "Aggregate", Group: "data", Mode: "once",
-		Description: "Gathers every item's JSON into one item, as a list under a field.",
-		Parameters:  []ParamSpec{{Name: "field", Label: "Field", Type: "string", Default: "items"}}}
-}
-func (aggregateNode) Ports(*Node) ([]string, []string)  { return mainHandle, mainHandle }
-func (aggregateNode) Check(*Node, func(string, ...any)) {}
-func (aggregateNode) Run(_ context.Context, c *NodeCall) ([][]Item, error) {
-	field := paramString(c.Node, "field")
-	if field == "" {
-		field = "items"
-	}
-	in := c.input0()
-	pairs := make([]Pair, len(in))
-	for i := range in {
-		pairs[i] = Pair{Item: i}
-	}
-	// A converted loop's result: every iteration's.
-	if paramString(c.Node, "legacyResult") == "list" {
-		c.legacy(c.r.legacyList(c.Node, in))
-	}
-	return one([]Item{{JSON: map[string]any{field: jsonOf(in)}, PairedItem: pairs}}), nil
-}
-
-// waitNode waits, then passes its items on.
-type waitNode struct{}
-
-func (waitNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.wait", Version: 1, Title: "Wait", Group: "flow", Mode: "once",
-		Description: "Waits up to 6 hours, then passes its items on.",
-		Parameters:  []ParamSpec{{Name: "seconds", Label: "Seconds", Type: "number", Required: true}}}
-}
-func (waitNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
-func (waitNode) Check(n *Node, problem func(string, ...any)) {
-	if v, ok := n.Parameters["seconds"].(float64); ok && (v < 0 || v > maxSleep) {
-		problem("wait 0 to %d seconds", maxSleep)
-	}
-}
-func (waitNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
-	p, err := c.Params()
-	if err != nil {
-		return nil, err
-	}
-	seconds, _ := num(p["seconds"])
-	seconds = min(max(seconds, 0), maxSleep)
-	if seconds > 0 {
-		c.Logf("waiting %g seconds.", seconds)
-		c.r.note(c.Path, fmt.Sprintf("waited %gs", seconds))
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(time.Duration(seconds * float64(time.Second))):
-		}
-	}
-	c.passLegacy()
-	return one(c.input0()), nil
-}
-
 // approvalNode waits for an Approval: the run ends its execution and
 // resumes on another once someone responds.
 type approvalNode struct{}
 
 func (approvalNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.approval", Version: 1, Title: "Approval", Group: "flow", Mode: "once",
+	return NodeSpec{Type: "core.approval", Version: 1, Title: "Approval", Group: "flow", Mode: "once", Icon: "check", Docs: "flow-nodes/approval.md",
 		Description: "Waits for someone to approve, up to 30 days; the response is on each item as approval.",
 		Parameters: []ParamSpec{
 			{Name: "title", Label: "Title", Type: "string"},
@@ -795,22 +839,42 @@ func checkInputs(n *Node, problem func(string, ...any)) {
 	}
 }
 
-// codeNode runs an inline script in any Action runtime, sandboxed.
+// codeNode runs a script: JavaScript inside Core (jscode.go), or any
+// Action runtime's language in the sandbox.
 type codeNode struct{}
 
+const defaultScript = `// $input.all() are the input items; return the items to output.
+return $input.all().map(item => ({json: {...item.json, checked: true}}));`
+
 func (codeNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.code", Version: 1, Title: "Code", Group: "data", Mode: "once", PerItem: true, ChildJob: true,
-		Description: "Runs a script in any Action runtime, in the sandbox; what it returns becomes items.",
+	runtime := show("mode", "runtime")
+	js := show("mode", "javascript")
+	return NodeSpec{Type: "core.code", Version: 1, Title: "Code", Group: "data", Mode: "once", PerItem: true, ChildJob: true, Icon: "code", Docs: "flow-nodes/code.md",
+		Description: "Runs JavaScript inside Core, or a script in any Action runtime in the sandbox; what it returns becomes items.",
 		Parameters: []ParamSpec{
-			{Name: "language", Label: "Language", Type: "options", Options: Languages(), Required: true},
-			{Name: "runtime", Label: "Runtime", Type: "string", Description: "An Action runtime the language does not name."},
-			{Name: "code", Label: "Code", Type: "code", Required: true},
-			{Name: "settings", Label: "Runtime settings", Type: "object"},
-			{Name: "inputs", Label: "Inputs", Type: "inputs"},
+			{Name: "mode", Label: "Run in", Type: "options", Options: codeModes, Default: "javascript",
+				Description: "JavaScript runs inside Core in moments; an Action runtime runs any language as an execution of its own."},
+			{Name: "run", Label: "Run the script", Type: "options", Options: []string{"all", "each"}, Default: "all", ShowWhen: js,
+				Description: "Once for all items, or once for each item ($json is the item)."},
+			{Name: "language", Label: "Language", Type: "options", Options: Languages(), ShowWhen: runtime},
+			{Name: "runtime", Label: "Runtime", Type: "string", ShowWhen: runtime, Description: "An Action runtime the language does not name."},
+			{Name: "code", Label: "Code", Type: "code", Required: true, Default: defaultScript},
+			{Name: "timeout", Label: "Timeout (seconds)", Type: "number", Default: defaultCodeTimeout, ShowWhen: js, Description: "Up to 60."},
+			{Name: "settings", Label: "Runtime settings", Type: "object", ShowWhen: runtime},
+			{Name: "inputs", Label: "Inputs", Type: "inputs", ShowWhen: runtime},
 		}}
 }
 func (codeNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
-func (codeNode) Check(n *Node, problem func(string, ...any)) {
+func (t codeNode) Check(n *Node, problem func(string, ...any)) {
+	switch codeMode(n) {
+	case "javascript":
+		t.checkJS(n, problem)
+		return
+	case "runtime":
+	default:
+		problem("run the script as javascript or in a runtime")
+		return
+	}
 	if _, err := runtimeOf(codeModule(n)); err != nil {
 		problem("%v", err)
 	}
@@ -824,7 +888,12 @@ func (codeNode) Check(n *Node, problem func(string, ...any)) {
 	}
 	checkInputs(n, problem)
 }
-func (codeNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) { return c.r.childStep(ctx, c) }
+func (codeNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
+	if codeMode(c.Node) == "javascript" {
+		return c.runJS(ctx)
+	}
+	return c.r.childStep(ctx, c)
+}
 
 // codeModule is a code node as the OpenFlow step it matches.
 func codeModule(n *Node) ModuleValue {
@@ -846,11 +915,15 @@ func codeSettings(n *Node) (actions.Settings, error) {
 type subflowNode struct{}
 
 func (subflowNode) Spec() NodeSpec {
-	return NodeSpec{Type: "core.subflow", Version: 1, Title: "Run Flow", Group: "flow", Mode: "once", PerItem: true,
-		Description: "Runs another Flow of the workspace with inputs; its result becomes items.",
+	return NodeSpec{Type: "core.subflow", Version: 1, Title: "Run Flow", Group: "flow", Mode: "once", PerItem: true, Icon: "workflow", Docs: "flow-nodes/run-flow.md",
+		Description: "Runs another Flow of the workspace with inputs, or with all the items; its result becomes items.",
 		Parameters: []ParamSpec{
 			{Name: "flow", Label: "Flow", Type: "flow", Required: true},
+			{Name: "source", Label: "Send", Type: "options", Options: []string{"inputs", "items"}, Default: "inputs",
+				Description: "The inputs below, or all the input items at once as the input items (a list of their JSON)."},
 			{Name: "inputs", Label: "Inputs", Type: "inputs"},
+			{Name: "wait", Label: "Wait for it to finish", Type: "boolean", Default: true,
+				Description: "Off starts the Flow as a run of its own and carries on at once with {flowRunId}."},
 		}}
 }
 func (subflowNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
@@ -858,6 +931,7 @@ func (subflowNode) Check(n *Node, problem func(string, ...any)) {
 	if strings.TrimSpace(paramString(n, "flow")) == "" {
 		problem("choose the Flow to run")
 	}
+	checkOption(n, "source", []string{"inputs", "items"}, problem)
 	checkInputs(n, problem)
 }
 func (subflowNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
@@ -888,4 +962,17 @@ func (pluginNode) Check(n *Node, problem func(string, ...any)) {
 }
 func (pluginNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	return c.r.pluginStep(ctx, c)
+}
+
+// EvalWith evaluates a template for input item i with extra variables,
+// such as $response.
+func (c *NodeCall) EvalWith(template string, i int, extra map[string]any) (any, error) {
+	s := c.scope(i)
+	if len(s.Extra) > 0 {
+		merged := maps.Clone(s.Extra)
+		maps.Copy(merged, extra)
+		extra = merged
+	}
+	s.Extra = extra
+	return graphExpressions.Eval(template, s)
 }

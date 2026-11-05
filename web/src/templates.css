@@ -93,7 +93,10 @@
 }
 .app-parameter {
   display: grid;
-  grid-template-columns: minmax(7rem, 1fr) minmax(8rem, 1.2fr) 8rem minmax(7rem, 1fr) auto auto auto;
+  grid-template-columns: minmax(7rem, 1fr) minmax(8rem, 1.2fr) 8rem minmax(
+      7rem,
+      1fr
+    ) auto auto auto;
   gap: 0.5rem;
   align-items: center;
 }

@@ -73,6 +73,8 @@ type NodeSettings struct {
 	Tag      string `json:"tag,omitempty"`
 	Priority int    `json:"priority,omitempty"`
 	Notes    string `json:"notes,omitempty"`
+	// Tool is how an AI Agent sees the node when it is one of its tools.
+	Tool *ToolSettings `json:"tool,omitempty"`
 }
 
 // GraphRetry repeats a failed node: Attempts more times, waiting Seconds
@@ -100,10 +102,23 @@ type GraphSettings struct {
 	Concurrency int `json:"concurrency,omitempty"`
 	// Parallelism is how many nodes of one run run at once; 0 is 4.
 	Parallelism int `json:"parallelism,omitempty"`
-	// ErrorFlow names a Flow to run when a run fails (MR 8).
+	// ErrorFlow is the ID of a Flow to run once a run has failed for good.
 	ErrorFlow string `json:"errorFlow,omitempty"`
 	Timezone  string `json:"timezone,omitempty"`
+	// Retry queues failed runs again.
+	Retry *RunRetry `json:"retry,omitempty"`
 }
+
+// RunRetry retries a failed run up to Attempts times, waiting Minutes
+// before the first and doubling after each, from the failed node or, with
+// From "start", from the start.
+type RunRetry struct {
+	Attempts int    `json:"attempts"`
+	Minutes  int    `json:"minutes"`
+	From     string `json:"from,omitempty"`
+}
+
+var retryMinutes = []int{1, 5, 15, 60}
 
 const (
 	maxNodes             = 500
@@ -186,6 +201,9 @@ func checkGraph(g *Graph) error {
 	if s := g.Settings; s.Parallelism < 0 || s.Parallelism > maxGraphParallelism {
 		c.problem("Run 1 to %d nodes at once", maxGraphParallelism)
 	}
+	if rt := g.Settings.Retry; rt != nil && (rt.Attempts < 1 || rt.Attempts > 5 || !slices.Contains(retryMinutes, rt.Minutes) || (rt.From != "" && rt.From != "node" && rt.From != "start")) {
+		c.problem("Retry failed runs 1 to 5 times, waiting 1, 5, 15 or 60 minutes, from the failed node or the start")
+	}
 	if tz := g.Settings.Timezone; tz != "" && exprZone(tz) == nil {
 		c.problem("Unknown time zone %q; use an IANA name such as Europe/London, UTC, or an offset such as UTC+2", tz)
 	}
@@ -260,7 +278,7 @@ func checkGraph(g *Graph) error {
 			c.problem("%s: a node has at most %d inputs and %d outputs", where, maxHandles, maxHandles)
 		}
 		t.Check(n, func(format string, args ...any) { c.problem(where+": "+format, args...) })
-		checkParams(n.Parameters, func(err error) { c.problem("%s: %v", where, err) })
+		checkParams(expressionParams(t, n), func(err error) { c.problem("%s: %v", where, err) })
 	}
 	edgeIDs := map[string]bool{}
 	seen := map[[4]string]bool{}
@@ -278,6 +296,10 @@ func checkGraph(g *Graph) error {
 			c.problem("Node %s is connected to itself", src.Name)
 			continue
 		}
+		if isToolEdge(byID, e) {
+			checkToolEdge(g, byID, e, c.problem)
+			continue
+		}
 		_, out := ports(src)
 		in, _ := ports(dst)
 		if handleIndex(out, e.SourceHandle) < 0 {
@@ -292,12 +314,19 @@ func checkGraph(g *Graph) error {
 		}
 		seen[key] = true
 	}
+	for i := range g.Nodes {
+		if n := &g.Nodes[i]; n.Type == agentType {
+			checkAgentTools(g, n, c.problem)
+		}
+	}
 	if cycle := findCycle(g); len(cycle) > 0 {
 		names := make([]string, len(cycle))
 		for i, id := range cycle {
 			names[i] = byID[id].Name
 		}
-		c.problem("Connections cannot loop back: %s", strings.Join(names, " → "))
+		c.problem("Connections cannot loop back except into a Loop Over Items node's Back input: %s", strings.Join(names, " → "))
+	} else {
+		checkLoops(g, byID, c.problem)
 	}
 	for id := range g.PinData {
 		if byID[id] == nil {
@@ -327,6 +356,21 @@ func checkGraph(g *Graph) error {
 	return nil
 }
 
+// expressionParams are a node's parameters that may hold expressions:
+// all but scripts, whose {{ is their own.
+func expressionParams(t NodeType, n *Node) map[string]any {
+	out := make(map[string]any, len(n.Parameters))
+	for k, v := range n.Parameters {
+		out[k] = v
+	}
+	for _, p := range t.Spec().Parameters {
+		if p.Type == "code" {
+			delete(out, p.Name)
+		}
+	}
+	return out
+}
+
 // checkParams compiles every expression in a node's parameters.
 func checkParams(v any, problem func(error)) {
 	switch x := v.(type) {
@@ -347,11 +391,18 @@ func checkParams(v any, problem func(error)) {
 	}
 }
 
-// findCycle returns the nodes of a cycle, or nil when the graph has none.
+// findCycle returns the nodes of a cycle, or nil when the graph has none;
+// an edge into a loop node's back input is not one (graphloop.go).
 func findCycle(g *Graph) []string {
+	byID := map[string]*Node{}
+	for i := range g.Nodes {
+		byID[g.Nodes[i].ID] = &g.Nodes[i]
+	}
 	next := map[string][]string{}
-	for _, e := range g.Edges {
-		next[e.Source] = append(next[e.Source], e.Target)
+	for _, e := range g.flowEdges() {
+		if !isBackEdge(byID, e) {
+			next[e.Source] = append(next[e.Source], e.Target)
+		}
 	}
 	const (
 		white = iota
@@ -392,7 +443,7 @@ func findCycle(g *Graph) []string {
 // downstream are the nodes reachable from id, id included.
 func downstream(g *Graph, id string) map[string]bool {
 	next := map[string][]string{}
-	for _, e := range g.Edges {
+	for _, e := range g.flowEdges() {
 		next[e.Source] = append(next[e.Source], e.Target)
 	}
 	out := map[string]bool{}
@@ -413,7 +464,7 @@ func downstream(g *Graph, id string) map[string]bool {
 // upstream are the nodes id depends on, id included.
 func upstream(g *Graph, id string) map[string]bool {
 	prev := map[string][]string{}
-	for _, e := range g.Edges {
+	for _, e := range g.flowEdges() {
 		prev[e.Target] = append(prev[e.Target], e.Source)
 	}
 	out := map[string]bool{}

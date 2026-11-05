@@ -30,7 +30,8 @@ function decimalsForValue(value: number): number {
 export function toFixed(value: number, decimals?: DecimalCount): string {
   if (value === null || value === undefined) return "";
   if (!Number.isFinite(value)) return value.toLocaleString();
-  if (decimals === null || decimals === undefined) decimals = decimalsForValue(value);
+  if (decimals === null || decimals === undefined)
+    decimals = decimalsForValue(value);
   decimals = Math.min(20, Math.max(0, Math.floor(decimals)));
   if (value === 0) return value.toFixed(decimals);
   const factor = decimals ? Math.pow(10, decimals) : 1;
@@ -46,7 +47,11 @@ export function toFixed(value: number, decimals?: DecimalCount): string {
   return formatted;
 }
 
-const toFixedScaled = (value: number, decimals: DecimalCount, suffix: string) => ({
+const toFixedScaled = (
+  value: number,
+  decimals: DecimalCount,
+  suffix: string,
+) => ({
   text: toFixed(value, decimals),
   suffix,
 });
@@ -68,32 +73,63 @@ export function toFixedUnit(unit: string, asPrefix = false): ValueFormatter {
   };
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, v));
 const logb = (b: number, x: number) => Math.log10(x) / Math.log10(b);
 
 // scaledUnits picks the unit from a ladder by powers of factor; offset is
 // the ladder index of the base unit.
-export function scaledUnits(factor: number, ext: string[], offset = 0): ValueFormatter {
+export function scaledUnits(
+  factor: number,
+  ext: string[],
+  offset = 0,
+): ValueFormatter {
   return (size, decimals) => {
     const bad = nonFinite(size);
     if (bad) return bad;
     const idx = size === 0 ? 0 : Math.floor(logb(factor, Math.abs(size)));
     const suffix = ext[clamp(offset + idx, 0, ext.length - 1)];
     return {
-      text: toFixed(size / factor ** clamp(idx, -offset, ext.length - offset - 1), decimals),
+      text: toFixed(
+        size / factor ** clamp(idx, -offset, ext.length - offset - 1),
+        decimals,
+      ),
       suffix,
     };
   };
 }
 
-const SI = ["f", "p", "n", "µ", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y"];
+const SI = [
+  "f",
+  "p",
+  "n",
+  "µ",
+  "m",
+  "",
+  "k",
+  "M",
+  "G",
+  "T",
+  "P",
+  "E",
+  "Z",
+  "Y",
+];
 const SI_BASE = SI.indexOf("");
 const BIN = ["", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei", "Zi", "Yi"];
 
 export const SIPrefix = (unit: string, offset = 0) =>
-  scaledUnits(1000, SI.map((p) => " " + p + unit), SI_BASE + offset);
+  scaledUnits(
+    1000,
+    SI.map((p) => " " + p + unit),
+    SI_BASE + offset,
+  );
 export const binaryPrefix = (unit: string, offset = 0) =>
-  scaledUnits(1024, BIN.map((p) => " " + p + unit), offset);
+  scaledUnits(
+    1024,
+    BIN.map((p) => " " + p + unit),
+    offset,
+  );
 
 export function simpleCountUnit(symbol: string): ValueFormatter {
   const scaler = scaledUnits(1000, ["", "K", "M", "B", "T"]);
@@ -118,7 +154,17 @@ export function currency(symbol: string, asSuffix = false): ValueFormatter {
   };
 }
 
-const short = scaledUnits(1000, ["", " K", " Mil", " Bil", " Tri", " Quadr", " Quint", " Sext", " Sept"]);
+const short = scaledUnits(1000, [
+  "",
+  " K",
+  " Mil",
+  " Bil",
+  " Tri",
+  " Quadr",
+  " Quint",
+  " Sext",
+  " Sept",
+]);
 
 // ---- time ---------------------------------------------------------------
 
@@ -254,11 +300,25 @@ const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 function zonedParts(ms: number, timeZone?: string) {
   if (!timeZone || timeZone === "browser") {
     const d = new Date(ms);
-    return { y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), mi: d.getMinutes(), s: d.getSeconds() };
+    return {
+      y: d.getFullYear(),
+      mo: d.getMonth() + 1,
+      d: d.getDate(),
+      h: d.getHours(),
+      mi: d.getMinutes(),
+      s: d.getSeconds(),
+    };
   }
   if (timeZone === "utc" || timeZone === "UTC") {
     const d = new Date(ms);
-    return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds() };
+    return {
+      y: d.getUTCFullYear(),
+      mo: d.getUTCMonth() + 1,
+      d: d.getUTCDate(),
+      h: d.getUTCHours(),
+      mi: d.getUTCMinutes(),
+      s: d.getUTCSeconds(),
+    };
   }
   try {
     const parts = new Intl.DateTimeFormat("en-US", {
@@ -271,8 +331,16 @@ function zonedParts(ms: number, timeZone?: string) {
       minute: "2-digit",
       second: "2-digit",
     }).formatToParts(new Date(ms));
-    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-    return { y: get("year"), mo: get("month"), d: get("day"), h: get("hour") % 24, mi: get("minute"), s: get("second") };
+    const get = (t: string) =>
+      Number(parts.find((p) => p.type === t)?.value ?? 0);
+    return {
+      y: get("year"),
+      mo: get("month"),
+      d: get("day"),
+      h: get("hour") % 24,
+      mi: get("minute"),
+      s: get("second"),
+    };
   } catch {
     return zonedParts(ms);
   }
@@ -288,7 +356,8 @@ export function fromNow(ms: number, now = Date.now()): string {
   const a = Math.abs(diff);
   const say = (n: number, unit: string) => {
     const r = Math.round(n);
-    const words = r === 1 ? (unit === "hour" ? "an hour" : `a ${unit}`) : `${r} ${unit}s`;
+    const words =
+      r === 1 ? (unit === "hour" ? "an hour" : `a ${unit}`) : `${r} ${unit}s`;
     return diff < 0 ? `${words} ago` : `in ${words}`;
   };
   if (a < 45) return diff < 0 ? "a few seconds ago" : "in a few seconds";
@@ -301,19 +370,24 @@ export function fromNow(ms: number, now = Date.now()): string {
 
 // ---- registry -----------------------------------------------------------
 
-const bool = (t: string, f: string): ValueFormatter => (v) => ({ text: v ? t : f });
+const bool =
+  (t: string, f: string): ValueFormatter =>
+  (v) => ({ text: v ? t : f });
 
 const formats: Record<string, ValueFormatter> = {
   none: toFixedUnit(""),
   short,
   string: (v) => ({ text: v === null || v === undefined ? "" : String(v) }),
-  percent: (v, d) => (nonFinite(v) ?? { text: toFixed(v, d), suffix: "%" }),
-  percentunit: (v, d) => (nonFinite(v) ?? { text: toFixed(100 * v, d), suffix: "%" }),
+  percent: (v, d) => nonFinite(v) ?? { text: toFixed(v, d), suffix: "%" },
+  percentunit: (v, d) =>
+    nonFinite(v) ?? { text: toFixed(100 * v, d), suffix: "%" },
   humidity: toFixedUnit("%H"),
   dB: toFixedUnit("dB"),
-  hex0x: (v) => (nonFinite(v) ?? { text: "0x" + Math.round(v).toString(16).toUpperCase() }),
-  hex: (v) => (nonFinite(v) ?? { text: Math.round(v).toString(16).toUpperCase() }),
-  sci: (v, d) => (nonFinite(v) ?? { text: v.toExponential(d ?? undefined) }),
+  hex0x: (v) =>
+    nonFinite(v) ?? { text: "0x" + Math.round(v).toString(16).toUpperCase() },
+  hex: (v) =>
+    nonFinite(v) ?? { text: Math.round(v).toString(16).toUpperCase() },
+  sci: (v, d) => nonFinite(v) ?? { text: v.toExponential(d ?? undefined) },
   locale: (v, d) =>
     nonFinite(v) ?? {
       text: v.toLocaleString(undefined, { maximumFractionDigits: d ?? 3 }),
@@ -384,9 +458,10 @@ const formats: Record<string, ValueFormatter> = {
   dtdurations: (v, d) => toDuration(v, d, "second"),
   dtdurationms: (v, d) => toDuration(v, d, "millisecond"),
   // date and time
-  dateTimeAsIso: (v, _d, tz) => (nonFinite(v) ?? { text: dateTimeIso(v, tz) }),
-  dateTimeAsSystem: (v) => (nonFinite(v) ?? { text: new Date(v).toLocaleString() }),
-  dateTimeFromNow: (v) => (nonFinite(v) ?? { text: fromNow(v) }),
+  dateTimeAsIso: (v, _d, tz) => nonFinite(v) ?? { text: dateTimeIso(v, tz) },
+  dateTimeAsSystem: (v) =>
+    nonFinite(v) ?? { text: new Date(v).toLocaleString() },
+  dateTimeFromNow: (v) => nonFinite(v) ?? { text: fromNow(v) },
   // temperature
   celsius: toFixedUnit("°C"),
   fahrenheit: toFixedUnit("°F"),
@@ -470,11 +545,16 @@ export function formatValue(
   decimals?: DecimalCount,
   timeZone?: string,
 ): string {
-  return formattedValueToString(getValueFormat(unit)(value, decimals, timeZone));
+  return formattedValueToString(
+    getValueFormat(unit)(value, decimals, timeZone),
+  );
 }
 
 // unitCategories lists units for the unit picker, in Grafana's grouping.
-export const unitCategories: { name: string; units: { id: string; name: string }[] }[] = [
+export const unitCategories: {
+  name: string;
+  units: { id: string; name: string }[];
+}[] = [
   {
     name: "Misc",
     units: [
