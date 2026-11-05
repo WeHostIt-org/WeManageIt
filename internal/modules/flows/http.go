@@ -36,6 +36,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
 	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
 	m.registerGraph(mux)
+	m.registerExpressions(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.
@@ -78,6 +79,11 @@ type TestInput struct {
 	Definition  OpenFlow       `json:"definition"`
 	Graph       *Graph         `json:"graph,omitempty"`
 	Input       map[string]any `json:"input"`
+	// Destination runs a graph test only up to this node; Reuse, an
+	// earlier run of the same Flow, gives the nodes before it their
+	// results from that run, so only the ones without one run again.
+	Destination string `json:"destination,omitempty"`
+	Reuse       string `json:"reuse,omitempty"`
 }
 
 type CallInput struct {
@@ -424,7 +430,29 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		badDefinition(w, err)
 		return
 	}
-	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), "Test: "+in.Name)
+	label := "Test: " + in.Name
+	if in.Destination != "" || in.Reuse != "" {
+		n := (*Node)(nil)
+		if p.Kind == KindGraph {
+			n = p.Graph.node(in.Destination)
+		}
+		if n == nil {
+			platform.Error(w, 400, "Choose one of the Flow's nodes to run to")
+			return
+		}
+		p.Destination = n.ID
+		label = "Test: " + in.Name + " (to " + n.Name + ")"
+	}
+	if in.Reuse != "" {
+		var flowID string
+		err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(flow_id::text,'') FROM flow_runs WHERE job_id::text=$1 AND kind=$2`, in.Reuse, KindGraph).Scan(&flowID)
+		if err != nil || in.FlowID == "" || flowID != in.FlowID {
+			platform.Error(w, 400, "Reuse a run of this Flow")
+			return
+		}
+		p.RestartOf, p.From = in.Reuse, p.Destination
+	}
+	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), label)
 	jobs.Accepted(w, j, err)
 }
 
