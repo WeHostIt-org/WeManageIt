@@ -9520,6 +9520,15 @@ impl Client {
         self.call("GET", "/api/flows/languages", query, None).await
     }
 
+    /// Summarize Flow insights.
+    ///
+    /// Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
+    ///
+    /// `GET /api/flows/insights` · requires administrator.
+    pub async fn summarize_flow_insights(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/insights", query, None).await
+    }
+
     /// Check a Flow definition.
     ///
     /// Problems that would stop it saving or running; empty when there are none.
@@ -9572,6 +9581,17 @@ impl Client {
     /// Body schema: `FlowInput` in the OpenAPI contract.
     pub async fn update_flow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/flows/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set a Flow's time saved.
+    ///
+    /// savedMinutes is the time each successful production run saves, 0 to 10080 minutes in tenths of a minute; null clears it. It is not part of a version, and counts for runs that end from now on.
+    ///
+    /// `PUT /api/flows/{id}/insights` · requires administrator.
+    ///
+    /// Body schema: `FlowSavedTime` in the OpenAPI contract.
+    pub async fn set_flow_s_time_saved<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/flows/{id}/insights", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Delete a Flow.

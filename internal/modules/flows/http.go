@@ -22,6 +22,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows", m.list)
 	mux.HandleFunc("POST /api/flows", m.save)
 	mux.HandleFunc("GET /api/flows/languages", m.languages)
+	mux.HandleFunc("GET /api/flows/insights", m.insights)
+	mux.HandleFunc("PUT /api/flows/{id}/insights", m.setSaved)
 	mux.HandleFunc("POST /api/flows/check", m.checkDefinition)
 	mux.HandleFunc("POST /api/flows/test", m.test)
 	mux.HandleFunc("POST /api/flows/openflow", m.parse)
@@ -134,7 +136,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT f.id,f.workspace_id,f.folder_id,f.name,f.description,f.version,f.updated_at,f.updated_by,
+	rows, err := m.DB.Query(r.Context(), `SELECT f.id,f.workspace_id,f.folder_id,f.name,f.description,f.version,f.updated_at,f.updated_by,f.saved_seconds,
  j.id,CASE WHEN j.id IS NULL THEN NULL ELSE CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END END,j.actor,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,COALESCE(fr.test,false),COALESCE(fr.version,0),COALESCE(fr.skipped,false)
 FROM flows f LEFT JOIN LATERAL (SELECT id,state,actor,created_at,finished_at FROM jobs WHERE kind='flow.run' AND resource=ANY(`+RunResources("f")+`) AND NOT (state='pending' AND COALESCE(run_after,created_at)>now()) ORDER BY sequence DESC LIMIT 1) j ON true
 LEFT JOIN flow_runs fr ON fr.job_id=j.id LEFT JOIN jobs cj ON cj.id=fr.current_job
@@ -150,7 +152,8 @@ WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("work
 		var id, state, actor *string
 		var created *time.Time
 		var run RunInfo
-		if err = rows.Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy,
+		var saved *int
+		if err = rows.Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &saved,
 			&id, &state, &actor, &created, &run.FinishedAt, &run.Test, &run.Version, &run.Skipped); err != nil {
 			platform.Error(w, 500, "Could not read flows")
 			return
@@ -159,6 +162,7 @@ WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("work
 			run.JobID, run.State, run.Actor, run.CreatedAt = *id, *state, *actor, *created
 			f.LastRun = &run
 		}
+		f.SavedMinutes = savedMinutes(saved)
 		out = append(out, f)
 	}
 	platform.JSON(w, 200, out)

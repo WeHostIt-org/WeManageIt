@@ -330,6 +330,8 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	run(app.Actions.RunWorkflows)
 	// Flows waiting for approvals resume on new executions.
 	run(app.Flows.RunResumes)
+	// Ended Flow runs count into the Flow insights rollup.
+	run(app.Flows.RunInsights)
 	run(app.Monitoring.Run)
 	run(app.Uptime.Run)
 	run(func(ctx context.Context) { app.Automation.Run(ctx, 30*time.Second) })

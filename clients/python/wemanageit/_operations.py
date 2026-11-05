@@ -9131,6 +9131,15 @@ class Operations:
         """
         return self.call("GET", "/api/flows/languages", query, None)
 
+    def summarize_flow_insights(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Summarize Flow insights.
+
+        Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
+
+        ``GET /api/flows/insights`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/insights", query, None)
+
     def check_flow_definition(self, body: Any) -> Any:
         """Check a Flow definition.
 
@@ -9180,6 +9189,16 @@ class Operations:
         Body schema: ``FlowInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/flows/{id}", {"id": id}), None, body)
+
+    def set_flow_s_time_saved(self, id: str, body: Any) -> Any:
+        """Set a Flow's time saved.
+
+        savedMinutes is the time each successful production run saves, 0 to 10080 minutes in tenths of a minute; null clears it. It is not part of a version, and counts for runs that end from now on.
+
+        ``PUT /api/flows/{id}/insights`` · requires administrator.
+        Body schema: ``FlowSavedTime`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flows/{id}/insights", {"id": id}), None, body)
 
     def delete_flow(self, id: str, body: Any) -> Any:
         """Delete a Flow.

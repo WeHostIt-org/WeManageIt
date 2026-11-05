@@ -730,6 +730,12 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 			in.Description = t.Description
 		}
 		in.Widgets, in.Layouts = t.Widgets, t.Layouts
+		if len(t.Time) > 0 {
+			in.Time = t.Time
+		}
+		if len(t.Variables) > 0 {
+			in.Variables = t.Variables
+		}
 		in.Widgets = Catalog(u.Role).only(in.Widgets)
 		in.Layouts = in.Layouts.only(in.Widgets)
 	}
@@ -1075,6 +1081,10 @@ type Template struct {
 	Description string   `json:"description"`
 	Widgets     []Widget `json:"widgets"`
 	Layouts     Layouts  `json:"layouts"`
+	// Time and Variables, when set, are the new dashboard's time range and
+	// variables (observability templates).
+	Time      json.RawMessage `json:"time,omitempty"`
+	Variables json.RawMessage `json:"variables,omitempty"`
 }
 
 //go:embed templates/*.json
@@ -1083,7 +1093,7 @@ var templateFiles embed.FS
 // Templates are the starter dashboards, in the order they are offered.
 func Templates() ([]Template, error) {
 	out := []Template{}
-	for _, key := range []string{"operator-home", "blank"} {
+	for _, key := range []string{"operator-home", "flow-insights", "blank"} {
 		b, err := templateFiles.ReadFile("templates/" + key + ".json")
 		if err != nil {
 			return nil, err

@@ -65,6 +65,9 @@ type Flow struct {
 	Definition *OpenFlow `json:"definition,omitempty"`
 	Graph      *Graph    `json:"graph,omitempty"`
 	LastRun    *RunInfo  `json:"lastRun,omitempty"`
+	// SavedMinutes is the time each successful production run saves, for
+	// insights (null: not set).
+	SavedMinutes *float64 `json:"savedMinutes"`
 }
 
 // RunInfo summarizes a run.
@@ -129,7 +132,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaExecutions); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaExecutions+schemaInsights); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -158,12 +161,14 @@ func (m *Module) open(sealed string) (OpenFlow, error) {
 func (m *Module) load(ctx context.Context, workspaceID, ref string) (Flow, error) {
 	var f Flow
 	var sealed string
-	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,kind,definition FROM flows
+	var saved *int
+	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,kind,definition,saved_seconds FROM flows
  WHERE id::text=$1 OR ($2<>'' AND name=$1 AND workspace_id::text=$2) ORDER BY id::text=$1 DESC LIMIT 1`, ref, workspaceID).
-		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &f.Kind, &sealed)
+		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &f.Kind, &sealed, &saved)
 	if err != nil {
 		return f, err
 	}
+	f.SavedMinutes = savedMinutes(saved)
 	return f, m.openFlow(&f, sealed)
 }
 
