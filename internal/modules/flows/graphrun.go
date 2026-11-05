@@ -204,7 +204,7 @@ func (r *graphRun) execute(ctx context.Context, start *Node, item Item) error {
 	}
 	// Triggers that did not start the run send nothing.
 	for _, n := range r.g.Nodes {
-		if nodeTypes[n.Type] != nil && nodeTypes[n.Type].Spec().Trigger && n.ID != start.ID {
+		if typeOf(n.Type) != nil && typeOf(n.Type).Spec().Trigger && n.ID != start.ID {
 			resolved[n.ID] = true
 		}
 	}
@@ -224,7 +224,7 @@ func (r *graphRun) execute(ctx context.Context, start *Node, item Item) error {
 			return false
 		}
 		n := r.byID[id]
-		if m, ok := nodeTypes[n.Type].(mergeNode); ok && m.firstArrives(n) {
+		if m, ok := typeOf(n.Type).(mergeNode); ok && m.firstArrives(n) {
 			for _, e := range edges {
 				if resolved[e.Source] && len(r.edgeItems(e)) > 0 {
 					return true
@@ -649,7 +649,7 @@ func (r *graphRun) finishNode(path, state string, outputs [][]Item, size int, er
 // runNode runs one node with its settings: disabled, pinned data, skip
 // condition, per-item runs, retries, timeouts and what to do on errors.
 func (r *graphRun) runNode(ctx context.Context, n *Node, inputs [][]Item, arrived int) error {
-	t := nodeTypes[n.Type]
+	t := typeOf(n.Type)
 	spec := t.Spec()
 	path := r.prefix + n.ID
 	s := n.Settings
@@ -837,7 +837,7 @@ func (r *graphRun) attempts(ctx context.Context, n *Node, call *NodeCall) ([][]I
 
 // once runs a node one time: for all its items, or item by item.
 func (r *graphRun) once(ctx context.Context, n *Node, call *NodeCall) ([][]Item, error) {
-	t := nodeTypes[n.Type]
+	t := typeOf(n.Type)
 	spec := t.Spec()
 	mode := n.Settings.Mode
 	if mode == "" {
@@ -1078,7 +1078,7 @@ func (r *graphRun) result() any {
 		if rec == nil || !rec.done() || rec.State == "skipped" && rec.Note == "no input items" || rec.FinishedAt == nil {
 			continue
 		}
-		if spec := nodeTypes[n.Type]; spec != nil && spec.Spec().Trigger {
+		if spec := typeOf(n.Type); spec != nil && spec.Spec().Trigger {
 			continue
 		}
 		if last == nil || rec.FinishedAt.After(*last.FinishedAt) {

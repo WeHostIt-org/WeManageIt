@@ -1456,7 +1456,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		_ = json.Unmarshal(raw, &payload)
 		return triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
 	}
-	flowModule.Plugins = pluginModule
+	// Plugin API 7: plugin nodes, with workspace Credentials.
+	pluginModule.Credentials = connModule
+	flowModule.UsePlugins(pluginModule)
+	pluginModule.NodesChanged = flowModule.PluginsChanged
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err

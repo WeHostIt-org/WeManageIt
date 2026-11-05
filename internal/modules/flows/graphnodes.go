@@ -44,9 +44,15 @@ type NodeSpec struct {
 	// ChildJob nodes run as executions of their own; the others run in
 	// Core.
 	ChildJob bool `json:"childJob,omitempty"`
-	// Icon is a Lucide icon name; Docs the node's page under docs/.
+	// Icon is a Lucide icon name, or a plugin icon's address; Docs the
+	// node's page under docs/.
 	Icon string `json:"icon,omitempty"`
 	Docs string `json:"docs,omitempty"`
+	// Plugin is the plugin a node comes from, Subgroup its heading under
+	// the plugin, and Operations what a plugin node does (plugin API 7).
+	Plugin     *PluginInfo     `json:"plugin,omitempty"`
+	Subgroup   string          `json:"subgroup,omitempty"`
+	Operations []OperationSpec `json:"operations,omitempty"`
 }
 
 // ParamSpec is one of a node type's parameters. Types are string,
@@ -71,6 +77,16 @@ type ParamSpec struct {
 	ShowWhen map[string][]any `json:"showWhen,omitempty"`
 	// Fields are the columns of a list's rows.
 	Fields []ParamSpec `json:"fields,omitempty"`
+	// Choices label Options; Load says the choices come from POST
+	// /api/flows/node-options, Search that it searches as you type,
+	// DependsOn the parameters they depend on. Advanced parameters show
+	// under Options, collapsed.
+	Choices     []Choice `json:"choices,omitempty"`
+	Load        bool     `json:"load,omitempty"`
+	Search      bool     `json:"search,omitempty"`
+	DependsOn   []string `json:"dependsOn,omitempty"`
+	Advanced    bool     `json:"advanced,omitempty"`
+	Placeholder string   `json:"placeholder,omitempty"`
 }
 
 // show is ShowWhen for one value list.
@@ -103,6 +119,7 @@ func NodeTypes() []NodeSpec {
 	for _, t := range nodeTypes {
 		out = append(out, t.Spec())
 	}
+	out = append(out, pluginNodeSpecs()...)
 	slices.SortFunc(out, func(a, b NodeSpec) int { return strings.Compare(a.Group+a.Title, b.Group+b.Title) })
 	return out
 }

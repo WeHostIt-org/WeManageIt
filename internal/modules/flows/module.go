@@ -15,8 +15,10 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
 )
 
 // Steps runs script and Action steps; the actions module provides it.
@@ -31,6 +33,14 @@ type Steps interface {
 type PluginSteps interface {
 	CheckFlowStep(ctx context.Context, ref, connection string) error
 	RunFlowStep(ctx context.Context, actor platform.User, ref, connection string, args map[string]any, run string) (any, error)
+	// NodePlugins lists the installed plugins that add nodes (plugin API 7)
+	// or Flow steps and events; the rest run their nodes.
+	NodePlugins(ctx context.Context) ([]plugins.NodePlugin, error)
+	NodeConnection(ctx context.Context, a plugins.NodeAccess) (map[string]any, error)
+	NodeRequest(ctx context.Context, a plugins.NodeAccess, req *http.Request) (*http.Response, error)
+	RunNode(ctx context.Context, a plugins.NodeAccess, handler string, input map[string]any) (json.RawMessage, error)
+	AuditNodeRequest(ctx context.Context, a plugins.NodeAccess, operation string, err error)
+	VerifyNodeHook(h pluginkit.WebhookTrigger, secret string, r *http.Request, body []byte) bool
 }
 
 type Module struct {

@@ -61,6 +61,12 @@ func (r *graphRun) wmiActor(ctx context.Context) (platform.User, error) {
 	if r.m.WMI == nil || r.m.WMI.API == nil {
 		return platform.User{}, errors.New("WeManageIt nodes are unavailable")
 	}
+	return r.runUser(ctx)
+}
+
+// runUser is whoever the run acts as, with their own role, while they are
+// active.
+func (r *graphRun) runUser(ctx context.Context) (platform.User, error) {
 	var u platform.User
 	err := r.m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE (id::text=$1 OR ($1='' AND username=$2)) AND status='active'`,
 		r.actor.ID, r.actor.Username).Scan(&u.ID, &u.Username, &u.Role)
@@ -160,7 +166,8 @@ func pathOf(first string, parts ...string) string {
 type gateOp struct {
 	// Label says what it does, for the Approval ("Deploy Stack web").
 	Label string
-	// Method and Path are the API call it makes, checked before asking.
+	// Method and Path are the API call it makes, checked before asking;
+	// a plugin node's operation has none.
 	Method, Path string
 	// Change, when set, is previewed against the change calendar.
 	Change *changeCheck
@@ -215,7 +222,7 @@ func (r *graphRun) gate(ctx context.Context, c *NodeCall, u platform.User, what 
 	}
 	var lines, verdicts []string
 	for _, op := range ops {
-		if !r.can(ctx, u, op.Method, op.Path) {
+		if op.Method != "" && !r.can(ctx, u, op.Method, op.Path) {
 			return approved{}, fmt.Errorf("%s may not %s", u.Username, lowerFirst(op.Label))
 		}
 		lines = append(lines, "- "+op.Label)
