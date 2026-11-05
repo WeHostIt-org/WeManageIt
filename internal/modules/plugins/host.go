@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/secretref"
@@ -80,6 +81,9 @@ type invocation struct {
 	// Login runs a session's login handler, which alone sees the fields
 	// Core holds (credentials.go).
 	Login bool
+	// Credential is a node's workspace Credential, whose hosts Core reaches
+	// for the handler (API 7, nodes.go).
+	Credential *credentials.Use
 }
 
 type invocationKey struct{}
