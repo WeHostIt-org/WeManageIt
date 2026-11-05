@@ -267,9 +267,9 @@ func (m *Module) formSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit(route, r)))
 	if err != nil {
-		platform.Error(w, 413, "Send a form of up to 1 MiB")
+		platform.Error(w, 413, "Send a form of up to 1 MiB, or files of up to 32 MiB in all")
 		return
 	}
 	m.gate(w, r, route, body, func(w http.ResponseWriter, r *http.Request) {

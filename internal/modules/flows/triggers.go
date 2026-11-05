@@ -1,10 +1,12 @@
 package flows
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/url"
 	"regexp"
 	"slices"
@@ -173,6 +175,10 @@ func (respondNode) Spec() NodeSpec {
 			{Name: "respondWith", Label: "Respond with", Type: "options", Options: respondWith, Default: "firstItem"},
 			{Name: "text", Label: "Text", Type: "string", ShowWhen: show("respondWith", "text")},
 			{Name: "redirect", Label: "Redirect to", Type: "string", ShowWhen: show("respondWith", "redirect")},
+			{Name: "binaryProperty", Label: "Binary property", Type: "string", Default: "data", ShowWhen: show("respondWith", "binary"),
+				Description: "The first item's file to send, up to 10 MiB."},
+			{Name: "disposition", Label: "Send as", Type: "options", Options: []string{"attachment", "inline"}, Default: "attachment", ShowWhen: show("respondWith", "binary"),
+				Description: "A download, or shown in the browser."},
 			{Name: "status", Label: "Status code", Type: "number", Default: 200},
 			keyValueSpec("headers", "Headers", nil),
 		}}
@@ -180,9 +186,7 @@ func (respondNode) Spec() NodeSpec {
 func (respondNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
 func (respondNode) Check(n *Node, problem func(string, ...any)) {
 	checkOption(n, "respondWith", respondWith, problem)
-	if paramString(n, "respondWith") == "binary" {
-		problem("binary responses need the binary data store, which Flows do not have yet")
-	}
+	checkOption(n, "disposition", []string{"attachment", "inline"}, problem)
 	if s, ok := n.Parameters["status"].(float64); ok && (s < 100 || s > 599) {
 		problem("a status code is 100 to 599")
 	}
@@ -233,6 +237,24 @@ func (respondNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		if resp.Status == 200 {
 			resp.Status = 204
 		}
+	case "binary":
+		if len(in) == 0 {
+			return nil, errors.New("there is no item whose file to send")
+		}
+		ref, err := itemFile(in[0], 0, optionOr(c.Node, "binaryProperty", "data"))
+		if err != nil {
+			return nil, err
+		}
+		if resp.Body, err = c.ReadFile(ctx, ref, maxResponseBody); err != nil {
+			return nil, err
+		}
+		if !hasHeader(resp.Headers, "content-type") {
+			resp.Headers["Content-Type"] = cleanMime(ref.MimeType)
+		}
+		if !hasHeader(resp.Headers, "content-disposition") {
+			resp.Headers["Content-Disposition"] = mime.FormatMediaType(optionOr(c.Node, "disposition", "attachment"), map[string]string{"filename": nameOr(ref.FileName)})
+		}
+		resp.Headers["X-Content-Type-Options"] = "nosniff"
 	default:
 		return nil, fmt.Errorf("cannot respond with %s", str(p["respondWith"]))
 	}
@@ -311,7 +333,12 @@ func (m *Module) TriggerItem(ctx context.Context, flowID, nodeID string, req map
 	if err != nil {
 		return nil, err
 	}
-	return triggerItem(n, req)
+	item, err := triggerItem(n, req)
+	if err == nil {
+		// Test events are pinned as JSON: uploaded files are not kept.
+		delete(item, binaryInput)
+	}
+	return item, err
 }
 
 func triggerItem(n *Node, req map[string]any) (map[string]any, error) {
@@ -337,12 +364,42 @@ func triggerItem(n *Node, req map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// File fields come as uploads, checked here rather than by the schema.
+	fileFields := map[string]bool{}
+	for name, p := range s.Properties {
+		if p != nil && p.Format == "file" {
+			fileFields[name] = true
+		}
+	}
+	uploaded := map[string]bool{}
+	if files, ok := req["files"].([]routes.UploadedFile); ok {
+		keep := files[:0:0]
+		for _, f := range files {
+			if fileFields[f.Field] && !uploaded[f.Field] {
+				uploaded[f.Field] = true
+				keep = append(keep, f)
+			}
+		}
+		req["files"] = keep
+	}
+	required := s.Required
+	s.Required = nil
+	for _, name := range required {
+		if !fileFields[name] {
+			s.Required = append(s.Required, name)
+		} else if !uploaded[name] {
+			return nil, fmt.Errorf("Choose a file for %s", name)
+		}
+	}
 	// Only the form's own fields; the rest is dropped.
 	kept := map[string]any{}
 	for _, name := range s.Names() {
-		if v, ok := values[name]; ok {
+		if v, ok := values[name]; ok && !fileFields[name] {
 			kept[name] = v
 		}
+	}
+	for name := range fileFields {
+		delete(s.Properties, name)
 	}
 	item, err := s.Apply(kept)
 	if err != nil {
@@ -366,6 +423,9 @@ func (m *Module) PrepareTrigger(ctx context.Context, flowID, nodeID string, req 
 	p, err := m.planGraph(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Graph, nil, false)
 	if err != nil {
 		return nil, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	if err := m.triggerFiles(ctx, f.WorkspaceID, req, item, n.Type == "trigger.form"); err != nil {
+		return nil, err
 	}
 	p.Trigger, p.Input = n.ID, item
 	editors := m.editors(ctx, f, p)
@@ -474,4 +534,58 @@ func (m *Module) syncRoutes(ctx context.Context, tx pgx.Tx, f Flow, owner string
 		return &Problems{List: []string{"Node " + err.Error()}}
 	}
 	return err
+}
+
+// binaryInput is the key of a run's input that carries the files of the
+// item it starts with; the run takes it out of the item's JSON.
+const binaryInput = "$binary"
+
+// triggerFiles keeps a request's uploaded files in the binary data store,
+// for the item a run starts with, by form field name. A form's item also
+// gets each file's name, type and size in its field.
+func (m *Module) triggerFiles(ctx context.Context, workspace string, req, item map[string]any, describe bool) error {
+	files, _ := req["files"].([]routes.UploadedFile)
+	if len(files) == 0 {
+		return nil
+	}
+	refs := map[string]any{}
+	for _, f := range files {
+		t := cleanMime(f.MimeType)
+		if t == "application/octet-stream" {
+			t = typeOf(f.FileName, f.Data[:min(len(f.Data), 512)])
+		}
+		ref, err := m.writeBinary(ctx, workspace, "", nil, bytes.NewReader(f.Data), f.FileName, t)
+		if err != nil {
+			return fmt.Errorf("could not keep the file %s: %w", f.FileName, err)
+		}
+		name := f.Field
+		for k := 2; refs[name] != nil; k++ {
+			name = fmt.Sprintf("%s_%d", f.Field, k)
+		}
+		refs[name] = map[string]any{"id": ref.ID, "mimeType": ref.MimeType, "fileName": ref.FileName, "size": ref.Size}
+		if _, ok := item[f.Field]; describe && !ok {
+			item[f.Field] = map[string]any{"fileName": ref.FileName, "mimeType": ref.MimeType, "size": ref.Size}
+		}
+	}
+	item[binaryInput] = refs
+	return nil
+}
+
+// startItem is the item a run starts with: its input, with the files a
+// trigger kept under binaryInput moved to the item's binary.
+func startItem(input map[string]any) Item {
+	raw, ok := input[binaryInput]
+	if !ok {
+		return Item{JSON: input}
+	}
+	j := make(map[string]any, len(input))
+	for k, v := range input {
+		if k != binaryInput {
+			j[k] = v
+		}
+	}
+	it := Item{JSON: j}
+	b, _ := json.Marshal(raw)
+	_ = json.Unmarshal(b, &it.Binary)
+	return it
 }

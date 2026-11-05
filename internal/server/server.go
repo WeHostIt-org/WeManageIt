@@ -1285,6 +1285,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	storageModule.Register(private)
 	actionModule.Volumes = storageModule.Volumes
+	// Flows keep items' files on Core's disk or in an S3 Backup Repository,
+	// and Read and Write File use the workspace's storage.
+	flowModule.BinaryDir, flowModule.S3, flowModule.Storage = filepath.Join(dataDir, "flow-binary"), policyModule, storageModule
+	leader = append(leader, func(ctx context.Context) error { go flowModule.RunBinarySweep(ctx); return nil })
 	// Data tables are a workspace's PostgreSQL resource.
 	dataModule, err := datatables.New(migrationCtx, db, connModule, queue)
 	if err != nil {

@@ -69,6 +69,8 @@ type graphStore struct {
 	// response is a Respond to Webhook node's response, in runs held in
 	// memory (triggers.go).
 	response *routes.Response
+	// binary counts the files the run writes, for its limit.
+	binary runBinary
 }
 
 // graphRun runs one graph: the Flow's, or a sub-Flow's inside it.
@@ -1238,7 +1240,7 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 		return errors.New("The Flow has no Start node")
 	}
 	r.dest = p.Destination
-	err := r.execute(ctx, start, Item{JSON: p.Input})
+	err := r.execute(ctx, start, startItem(p.Input))
 	if errors.Is(err, errSuspended) {
 		m.saveNodeRuns(ctx, r)
 		m.suspendRun(ctx, &run{p: p, id: r.id})

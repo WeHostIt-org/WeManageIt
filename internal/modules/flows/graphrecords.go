@@ -79,7 +79,7 @@ func (m *Module) saveNodeRuns(ctx context.Context, r *graphRun) {
 		legacy []byte
 	}
 	var rows []row
-	var secrets []string
+	var secrets, files []string
 	r.store.mu.Lock()
 	for _, n := range r.store.recs {
 		if !n.dirty {
@@ -89,6 +89,7 @@ func (m *Module) saveNodeRuns(ctx context.Context, r *graphRun) {
 		out := row{rec: n.NodeRun}
 		if n.outputs != nil {
 			out.output, _ = json.Marshal(n.outputs)
+			files = append(files, binaryIDs(n.outputs)...)
 		}
 		if n.hasLegacy || n.itemLegacy != nil || n.loop != nil {
 			l := legacyRec{Value: n.legacy, Has: n.hasLegacy, Loop: n.loop}
@@ -139,6 +140,7 @@ func (m *Module) saveNodeRuns(ctx context.Context, r *graphRun) {
 			r.id, n.Path, n.NodeID, n.Name, n.Type, n.State, n.StartedAt, n.FinishedAt, n.DurationMs, n.Attempts, jobIDs,
 			nonNil(n.InputCounts), nonNil(n.OutputCounts), mask(w.output), mask(w.legacy), m.Jobs.MaskText(cleanup, r.parent, n.Error), n.Note, n.RunIndex)
 	}
+	m.referBinary(cleanup, r.p.WorkspaceID, r.id, "", files)
 	_, _ = m.DB.Exec(cleanup, `UPDATE flow_runs SET updated_at=now() WHERE job_id::text=$1`, r.id)
 }
 
@@ -224,6 +226,8 @@ func (m *Module) copyNodeRuns(ctx context.Context, p plan, job string) int {
 	if err != nil {
 		return 0
 	}
+	// The files the kept results carry stay while this run does.
+	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_binary_refs(file_id,job_id) SELECT file_id,$1 FROM flow_binary_refs WHERE job_id::text=$2 ON CONFLICT DO NOTHING`, job, p.RestartOf)
 	return int(tag.RowsAffected())
 }
 

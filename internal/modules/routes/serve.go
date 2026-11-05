@@ -1,11 +1,14 @@
 package routes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"math"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,8 +18,29 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// maxBody is the largest request body a route accepts.
-const maxBody = 1 << 20
+// maxBody is the largest request body a route accepts; maxUploadBody the
+// largest multipart body (file uploads) a graph Flow's Webhook or Form
+// route accepts, whose files go to the Flow's binary data store.
+const (
+	maxBody       = 1 << 20
+	maxUploadBody = 32 << 20
+)
+
+// bodyLimit is the largest body a request to route may send.
+func bodyLimit(route Route, r *http.Request) int64 {
+	if route.NodeID != "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		return maxUploadBody
+	}
+	return maxBody
+}
+
+// tooLarge says how large a body route takes.
+func tooLarge(route Route) string {
+	if route.NodeID != "" {
+		return "Send a body of up to 1 MiB, or files of up to 32 MiB in all as multipart form data"
+	}
+	return "Send a body of up to 1 MiB"
+}
 
 // match finds the route for a method and path (below /r): run routes by
 // their segments, the one with the most fixed segments first, then static
@@ -104,9 +128,9 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit(route, r)))
 	if err != nil {
-		platform.Error(w, 413, "Send a body of up to 1 MiB")
+		platform.Error(w, 413, tooLarge(route))
 		return
 	}
 	handle := func(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +210,12 @@ func request(r *http.Request, params map[string]string, body []byte) map[string]
 				form[k] = v[0]
 			}
 			parsed = form
+		}
+	case strings.HasPrefix(ct, "multipart/form-data"):
+		form, files := multipartBody(ct, body)
+		parsed = form
+		if len(files) > 0 {
+			return map[string]any{"method": r.Method, "path": r.URL.Path, "params": p, "query": query, "headers": headers, "body": parsed, "files": files}
 		}
 	default:
 		parsed = string(body)
@@ -490,4 +520,52 @@ func tokenValue(r *http.Request) string {
 		return v
 	}
 	return r.URL.Query().Get("token")
+}
+
+// UploadedFile is a file sent in a multipart body: graph Flows' Webhook
+// and Form nodes keep it in the binary data store.
+type UploadedFile struct {
+	Field    string
+	FileName string
+	MimeType string
+	Data     []byte
+}
+
+// maxUploadFiles bounds the files one request sends.
+const maxUploadFiles = 20
+
+// multipartBody parses a multipart body into its fields (the first value
+// of each) and files.
+func multipartBody(ct string, body []byte) (map[string]any, []UploadedFile) {
+	form := map[string]any{}
+	_, params, err := mime.ParseMediaType(ct)
+	if err != nil || params["boundary"] == "" {
+		return form, nil
+	}
+	mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	var files []UploadedFile
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			return form, files
+		}
+		data, err := io.ReadAll(part)
+		part.Close()
+		if err != nil {
+			return form, files
+		}
+		name := part.FormName()
+		if name == "" {
+			continue
+		}
+		if part.FileName() == "" {
+			if _, ok := form[name]; !ok {
+				form[name] = string(data)
+			}
+			continue
+		}
+		if len(files) < maxUploadFiles {
+			files = append(files, UploadedFile{Field: name, FileName: part.FileName(), MimeType: part.Header.Get("Content-Type"), Data: data})
+		}
+	}
 }

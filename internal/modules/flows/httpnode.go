@@ -1,15 +1,19 @@
 package flows
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,8 +66,13 @@ func (httpNode) Spec() NodeSpec {
 			keyValueSpec("bodyFields", "Fields", show("bodyType", []string{"form", "multipart"})),
 			{Name: "raw", Label: "Body", Type: "string", ShowWhen: show("bodyType", "raw")},
 			{Name: "contentType", Label: "Content type", Type: "string", Default: "text/plain", ShowWhen: show("bodyType", "raw")},
-			{Name: "binaryProperty", Label: "Binary property", Type: "string", Default: "data", ShowWhen: show("bodyType", "binary")},
-			{Name: "responseFormat", Label: "Response format", Type: "options", Options: httpResponses, Default: "auto"},
+			{Name: "binaryProperty", Label: "Binary property", Type: "string", Default: "data", ShowWhen: show("bodyType", []string{"binary", "multipart"}),
+				Description: "The item's file to send. With a multipart body it goes in the File field."},
+			{Name: "fileField", Label: "File field", Type: "string", ShowWhen: show("bodyType", "multipart"), Description: "Sends the item's file as this form field; empty sends no file."},
+			{Name: "responseFormat", Label: "Response format", Type: "options", Options: httpResponses, Default: "auto",
+				Description: "Auto reads JSON and text, and keeps images, PDFs, archives and other files as a file; binary always keeps a file."},
+			{Name: "responseProperty", Label: "File property", Type: "string", Default: "data", ShowWhen: show("responseFormat", []string{"auto", "binary"}),
+				Description: "The name the response file gets under binary."},
 			{Name: "fullResponse", Label: "Include status and headers", Type: "boolean", Default: false, Description: "Each item is {statusCode, headers, body}."},
 			{Name: "neverError", Label: "Never fail on a status code", Type: "boolean", Default: false, Description: "Output 4xx and 5xx responses instead of failing."},
 			{Name: "split", Label: "Split into items", Type: "string", Description: "A field of the response that holds a list, such as data.items; each entry becomes an item."},
@@ -136,6 +145,8 @@ type httpResponse struct {
 	StatusCode int            `json:"statusCode"`
 	Headers    map[string]any `json:"headers"`
 	Body       any            `json:"body"`
+	// File is a response kept as a file instead of a body.
+	File *BinaryRef `json:"-"`
 }
 
 func (h httpResponse) value() map[string]any {
@@ -239,11 +250,14 @@ func (c *NodeCall) request(ctx context.Context, client *http.Client, i int, time
 				p["query"] = append(slices.Clone(q), map[string]any{"name": name, "value": str(page)})
 			}
 		}
-		resp, err := c.send(ctx, client, p, target, timeout)
+		resp, err := c.send(ctx, client, p, target, timeout, i)
 		if err != nil {
 			return nil, err
 		}
 		pageItems, err := responseItems(p, resp)
+		if err == nil && resp.File != nil && n+1 < maxPages && paging == "nextUrl" {
+			return nil, errors.New("a response kept as a file has no next URL to read; turn off pagination")
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -298,7 +312,10 @@ func (c *NodeCall) request(ctx context.Context, client *http.Client, i int, time
 }
 
 // buildRequest makes the request from evaluated parameters.
-func buildRequest(ctx context.Context, p map[string]any, target string) (*http.Request, error) {
+// file opens one of the item's files, for binary and multipart bodies; nil
+// sends none.
+func buildRequest(ctx context.Context, p map[string]any, target string, file func(prop string) (io.ReadCloser, BinaryFile, error)) (*http.Request, error) {
+	var size int64 = -1
 	method := strings.ToUpper(str(p["method"]))
 	if method == "" {
 		method = "GET"
@@ -341,26 +358,74 @@ func buildRequest(ctx context.Context, p map[string]any, target string) (*http.R
 		}
 		body, contentType = strings.NewReader(f.Encode()), "application/x-www-form-urlencoded"
 	case "multipart":
-		var buf bytes.Buffer
-		w := multipart.NewWriter(&buf)
-		for _, r := range listRows(p["bodyFields"]) {
-			_ = w.WriteField(str(r["name"]), str(r["value"]))
+		field := strings.TrimSpace(str(p["fileField"]))
+		if field == "" {
+			var buf bytes.Buffer
+			w := multipart.NewWriter(&buf)
+			for _, r := range listRows(p["bodyFields"]) {
+				_ = w.WriteField(str(r["name"]), str(r["value"]))
+			}
+			_ = w.Close()
+			body, contentType = &buf, w.FormDataContentType()
+			break
 		}
-		_ = w.Close()
-		body, contentType = &buf, w.FormDataContentType()
+		if file == nil {
+			return nil, errors.New("this request has no item file to send")
+		}
+		fr, f, err := file(str(p["binaryProperty"]))
+		if err != nil {
+			return nil, err
+		}
+		// The file streams into the body as the request is sent.
+		pr, pw := io.Pipe()
+		w := multipart.NewWriter(pw)
+		go func() {
+			defer fr.Close()
+			for _, r := range listRows(p["bodyFields"]) {
+				if err := w.WriteField(str(r["name"]), str(r["value"])); err != nil {
+					pw.CloseWithError(err)
+					return
+				}
+			}
+			h := textproto.MIMEHeader{}
+			h.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": field, "filename": nameOr(f.FileName)}))
+			h.Set("Content-Type", f.MimeType)
+			part, err := w.CreatePart(h)
+			if err == nil {
+				_, err = io.Copy(part, fr)
+			}
+			if err == nil {
+				err = w.Close()
+			}
+			pw.CloseWithError(err)
+		}()
+		body, contentType = pr, w.FormDataContentType()
 	case "raw":
 		body, contentType = strings.NewReader(str(p["raw"])), str(p["contentType"])
 		if contentType == "" {
 			contentType = "text/plain"
 		}
 	case "binary":
-		return nil, errors.New("binary bodies need the binary data store, which Flows do not have yet")
+		if file == nil {
+			return nil, errors.New("this request has no item file to send")
+		}
+		fr, f, err := file(str(p["binaryProperty"]))
+		if err != nil {
+			return nil, err
+		}
+		body, contentType, size = fr, f.MimeType, f.Size
 	default:
 		return nil, fmt.Errorf("unknown body type %q", str(p["bodyType"]))
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
+		if c, ok := body.(io.Closer); ok {
+			c.Close()
+		}
 		return nil, err
+	}
+	if size >= 0 {
+		req.ContentLength = size
 	}
 	req.Header.Set("User-Agent", "WeManageIt-Flows/1")
 	if contentType != "" {
@@ -383,7 +448,21 @@ func secretHeaderName(name string) bool {
 }
 
 // send sends one request, retrying on 429 and 5xx when asked.
-func (c *NodeCall) send(ctx context.Context, client *http.Client, p map[string]any, target string, timeout time.Duration) (httpResponse, error) {
+func (c *NodeCall) send(ctx context.Context, client *http.Client, p map[string]any, target string, timeout time.Duration, i int) (httpResponse, error) {
+	var it Item
+	if in := c.input0(); i < len(in) {
+		it = in[i]
+	}
+	file := func(prop string) (io.ReadCloser, BinaryFile, error) {
+		ref, err := itemFile(it, i, prop)
+		if err != nil {
+			return nil, BinaryFile{}, err
+		}
+		return c.OpenFile(ctx, ref)
+	}
+	keep := func(r io.Reader, name, mimeType string) (BinaryRef, error) {
+		return c.WriteFile(ctx, r, name, mimeType)
+	}
 	retry := true
 	if b, ok := p["retryOnStatus"].(bool); ok {
 		retry = b
@@ -394,7 +473,7 @@ func (c *NodeCall) send(ctx context.Context, client *http.Client, p map[string]a
 		tries = 4
 	}
 	for attempt := 1; ; attempt++ {
-		req, err := buildRequest(ctx, p, target)
+		req, err := buildRequest(ctx, p, target, file)
 		if err != nil {
 			return httpResponse{}, err
 		}
@@ -418,7 +497,7 @@ func (c *NodeCall) send(ctx context.Context, client *http.Client, p map[string]a
 			}
 			return httpResponse{}, fmt.Errorf("%s %s: %w", req.Method, req.URL.Redacted(), unwrapURLError(err))
 		}
-		out, err := readResponse(resp, str(p["responseFormat"]))
+		out, err := readResponse(resp, str(p["responseFormat"]), keep)
 		resp.Body.Close()
 		cancel()
 		if err != nil {
@@ -467,15 +546,11 @@ func retryAfter(h string, attempt int) time.Duration {
 	return time.Duration(1<<(attempt-1)) * time.Second
 }
 
-// readResponse reads a response, at most 10 MiB, as format says.
-func readResponse(resp *http.Response, format string) (httpResponse, error) {
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponse+1))
-	if err != nil {
-		return httpResponse{}, fmt.Errorf("reading the response: %w", err)
-	}
-	if len(b) > maxHTTPResponse {
-		return httpResponse{}, errors.New("the response is larger than 10 MiB; large files belong in binary data")
-	}
+// readResponse reads a response, at most 10 MiB, as format says. A file
+// (format binary, or auto and a file type) goes to the binary data store
+// through keep instead, up to its own limits; error statuses are always
+// read as text.
+func readResponse(resp *http.Response, format string, keep func(r io.Reader, name, mimeType string) (BinaryRef, error)) (httpResponse, error) {
 	out := httpResponse{StatusCode: resp.StatusCode, Headers: map[string]any{}}
 	for k, v := range resp.Header {
 		name := strings.ToLower(k)
@@ -485,10 +560,33 @@ func readResponse(resp *http.Response, format string) (httpResponse, error) {
 		out.Headers[name] = strings.Join(v, ", ")
 	}
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if resp.StatusCode < 400 && (format == "binary" || ((format == "" || format == "auto") && fileContent(ct))) {
+		if keep == nil {
+			return out, errors.New("binary responses need the binary data store")
+		}
+		br := bufio.NewReader(resp.Body)
+		head, _ := br.Peek(512)
+		name := responseFileName(resp)
+		t := cleanMime(ct)
+		if t == "application/octet-stream" {
+			t = typeOf(name, head)
+		}
+		ref, err := keep(br, name, t)
+		if err != nil {
+			return out, err
+		}
+		out.File = &ref
+		return out, nil
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponse+1))
+	if err != nil {
+		return httpResponse{}, fmt.Errorf("reading the response: %w", err)
+	}
+	if len(b) > maxHTTPResponse {
+		return httpResponse{}, errors.New("the response is larger than 10 MiB; set Response format to binary to keep it as a file")
+	}
 	switch format {
-	case "binary":
-		return out, errors.New("binary responses need the binary data store, which Flows do not have yet")
-	case "text":
+	case "text", "binary":
 		out.Body = string(b)
 	case "json":
 		if len(b) == 0 {
@@ -504,8 +602,6 @@ func readResponse(resp *http.Response, format string) (httpResponse, error) {
 			if json.Unmarshal(b, &out.Body) != nil {
 				out.Body = string(b)
 			}
-		case strings.HasPrefix(ct, "image/") || strings.HasPrefix(ct, "audio/") || strings.HasPrefix(ct, "video/") || ct == "application/octet-stream" || strings.Contains(ct, "zip") || ct == "application/pdf":
-			return out, fmt.Errorf("the response is a %s file; binary responses need the binary data store, which Flows do not have yet", ct)
 		default:
 			out.Body = string(b)
 		}
@@ -513,11 +609,43 @@ func readResponse(resp *http.Response, format string) (httpResponse, error) {
 	return out, nil
 }
 
+// fileContent says a content type is a file rather than a body to read.
+func fileContent(ct string) bool {
+	return strings.HasPrefix(ct, "image/") || strings.HasPrefix(ct, "audio/") || strings.HasPrefix(ct, "video/") || strings.HasPrefix(ct, "application/octet-stream") ||
+		strings.Contains(ct, "zip") || strings.Contains(ct, "gzip") || strings.HasPrefix(ct, "application/pdf") || strings.Contains(ct, "spreadsheetml") ||
+		strings.Contains(ct, "officedocument") || strings.HasPrefix(ct, "application/x-tar")
+}
+
+// responseFileName is the name a response file gets: its
+// Content-Disposition filename, else the last part of the URL path.
+func responseFileName(resp *http.Response) string {
+	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
+		return path.Base(params["filename"])
+	}
+	if resp.Request != nil && resp.Request.URL != nil {
+		if b := path.Base(resp.Request.URL.Path); b != "/" && b != "." {
+			return b
+		}
+	}
+	return "response"
+}
+
 // responseItems turns a response into items: the body (an object is one
 // item, a list one per entry), the full response, or the entries of a
 // split field.
 func responseItems(p map[string]any, resp httpResponse) ([]Item, error) {
 	full, _ := p["fullResponse"].(bool)
+	if resp.File != nil {
+		prop := strings.TrimSpace(str(p["responseProperty"]))
+		if prop == "" {
+			prop = "data"
+		}
+		j := map[string]any{"fileName": resp.File.FileName, "mimeType": resp.File.MimeType, "size": resp.File.Size}
+		if full {
+			j = map[string]any{"statusCode": resp.StatusCode, "headers": resp.Headers}
+		}
+		return []Item{{JSON: j, Binary: map[string]BinaryRef{prop: *resp.File}}}, nil
+	}
 	body := resp.Body
 	if split := strings.TrimSpace(str(p["split"])); split != "" {
 		obj, ok := body.(map[string]any)
