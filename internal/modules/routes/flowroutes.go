@@ -143,7 +143,12 @@ func (m *Module) runTrigger(w http.ResponseWriter, r *http.Request, route Route,
 		platform.Error(w, 503, err.Error())
 		return
 	}
-	starter, err := m.Flows.PrepareTrigger(r.Context(), route.FlowID, route.NodeID, request(r, params, body))
+	req := request(r, params, body, true)
+	if tooManyFiles(req) {
+		platform.Error(w, 413, fmt.Sprintf("Send at most %d files", maxUploadFiles))
+		return
+	}
+	starter, err := m.Flows.PrepareTrigger(r.Context(), route.FlowID, route.NodeID, req)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -346,7 +351,7 @@ func (m *Module) testEvent(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	m.gate(w, r, route, body, func(w http.ResponseWriter, r *http.Request) {
-		item, err := m.Flows.TriggerItem(r.Context(), route.FlowID, route.NodeID, request(r, params, body))
+		item, err := m.Flows.TriggerItem(r.Context(), route.FlowID, route.NodeID, request(r, params, body, true))
 		if err != nil {
 			platform.Error(w, 400, err.Error())
 			return

@@ -131,6 +131,8 @@ export function FlowBinaryData() {
     e.preventDefault();
     void act(async () => {
       show(await saveSettings((now) => ({ ...now, binary: binary() })));
+      // What changed meanwhile is in what the save returned.
+      if (live.stale) await live.reload();
       setNotice(
         "Saved. New files go to the store chosen; files already kept stay where they are.",
       );
@@ -306,6 +308,7 @@ export function FlowPrivateHosts() {
     setNotice("");
     try {
       show(await saveSettings((now) => ({ ...now, privateHosts: list })));
+      if (live.stale) await live.reload();
       setNotice("Saved.");
     } catch (err) {
       setError(message(err));

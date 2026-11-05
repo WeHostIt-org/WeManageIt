@@ -705,6 +705,11 @@ func TestHTTPRequestFiles(t *testing.T) {
 	if _, err := run(map[string]any{"url": srv.URL + "/upload", "method": "POST", "bodyType": "binary"}, Item{JSON: map[string]any{}}); err == nil || !strings.Contains(err.Error(), "has no files") {
 		t.Fatalf("no file: %v", err)
 	}
+	for _, paging := range []string{"nextUrl", "pageParameter"} {
+		if _, err := run(map[string]any{"url": srv.URL + "/report.pdf", "pagination": paging, "nextUrl": "{{ 'x' }}"}); err == nil || !strings.Contains(err.Error(), "not paged") {
+			t.Fatalf("%s with a file: %v", paging, err)
+		}
+	}
 }
 
 func TestRespondWithFile(t *testing.T) {
@@ -721,6 +726,12 @@ func TestRespondWithFile(t *testing.T) {
 	resp := r.store.response
 	if resp == nil || string(resp.Body) != "<svg/>" || resp.Headers["Content-Type"] != "image/svg+xml" || resp.Headers["Content-Disposition"] != `attachment; filename=logo.svg` || resp.Headers["X-Content-Type-Options"] != "nosniff" {
 		t.Fatalf("respond: %+v", resp)
+	}
+	// At most 10 MiB, said as a response limit.
+	big := []Item{fileItem(f.put("big.bin", "application/octet-stream", make([]byte, maxResponseBody+1)))}
+	c = &NodeCall{r: r, Node: &g.Nodes[1], Path: "node", Inputs: [][]Item{big}, All: big, creds: &nodeCreds{}}
+	if _, err := nodeTypes["core.respond"].Run(context.Background(), c); err == nil || !strings.Contains(err.Error(), "a response sends at most 10 MiB") {
+		t.Fatalf("large file: %v", err)
 	}
 	if p := checkProblems("core.respond", map[string]any{"respondWith": "binary"}); p != "" {
 		t.Fatalf("check: %q", p)

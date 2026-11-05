@@ -255,8 +255,8 @@ func (c *NodeCall) request(ctx context.Context, client *http.Client, i int, time
 			return nil, err
 		}
 		pageItems, err := responseItems(p, resp)
-		if err == nil && resp.File != nil && n+1 < maxPages && paging == "nextUrl" {
-			return nil, errors.New("a response kept as a file has no next URL to read; turn off pagination")
+		if err == nil && resp.File != nil && paging != "none" && paging != "" {
+			return nil, errors.New("responses kept as files are not paged; turn off pagination")
 		}
 		if err != nil {
 			return nil, err

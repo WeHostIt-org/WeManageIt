@@ -68,7 +68,7 @@ Send a report as a download: a [Read File](read-file.md) node reads `reports/{{ 
 
 - The body is at most 10 MiB; a larger one fails the node.
 - A status outside 100 to 599 does not save.
-- With `binary`, the file is read into memory and is at most 10 MiB; a larger one fails the node. With no input items, or an item without the file, the node fails too: *there is no item whose file to send*, or *item 0 has no file "data"; its files are report*.
+- With `binary`, the file is read into memory and is at most 10 MiB; a larger one fails the node, *a response sends at most 10 MiB*. With no input items, or an item without the file, the node fails too: *there is no item whose file to send*, or *item 0 has no file "data"; its files are report*.
 
 ---
 

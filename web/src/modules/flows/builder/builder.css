@@ -1371,11 +1371,21 @@ textarea.nd-expr {
 .nd-chip + .nd-chip {
   margin-left: 4px;
 }
+/* The list sits beside the preview when there is room, above it in the
+   docked panel. */
 .nd-files {
-  display: grid;
-  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 12px;
   min-height: 0;
+}
+.nd-files > .nd-file-list {
+  flex: 1 1 200px;
+  max-width: 100%;
+}
+.nd-files > .nd-file {
+  flex: 3 1 320px;
 }
 .nd-file-list {
   list-style: none;
@@ -1384,7 +1394,7 @@ textarea.nd-expr {
   display: grid;
   gap: 4px;
   align-content: start;
-  max-height: 460px;
+  max-height: 260px;
   overflow: auto;
 }
 .nd-file-list button {
@@ -1460,12 +1470,4 @@ textarea.nd-expr {
 }
 .nd-file audio {
   width: 100%;
-}
-@media (max-width: 720px) {
-  .nd-files {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .nd-file-list {
-    max-height: 180px;
-  }
 }

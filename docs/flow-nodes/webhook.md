@@ -93,7 +93,7 @@ The node's item:
 ## Limits and Errors
 
 - A request body is at most 1 MiB, or 32 MiB as `multipart/form-data`; a larger one gets 413.
-- At most 20 files per request; further files are left out.
+- At most 20 files per request; more gets 413, and no run starts.
 - Each file counts against the limit for one file ([Binary Data](../FLOWS.md#binary-data)); a larger one gets 400 and starts no run.
 - The route has the usual rate limit (120 requests a minute) and concurrency limit (10 at once), per Core replica; over a limit, Core answers 429 with `Retry-After`.
 - Saving fails when another route already answers the same method and path below `/r`, or another node of the Flow does. Paths match regardless of case and parameter names, and `ANY` clashes with every method on its path.

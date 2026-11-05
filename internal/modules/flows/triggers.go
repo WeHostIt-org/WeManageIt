@@ -245,6 +245,9 @@ func (respondNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		if err != nil {
 			return nil, err
 		}
+		if ref.Size > maxResponseBody {
+			return nil, fmt.Errorf("the file %q is %s; a response sends at most %s", ref.FileName, mib(ref.Size), mib(maxResponseBody))
+		}
 		if resp.Body, err = c.ReadFile(ctx, ref, maxResponseBody); err != nil {
 			return nil, err
 		}

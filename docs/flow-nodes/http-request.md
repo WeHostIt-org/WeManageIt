@@ -126,7 +126,7 @@ A 4xx or 5xx response fails the node with the status and the start of the body: 
 
 - A response read as JSON or text is at most 10 MiB; a larger one fails the node: *the response is larger than 10 MiB; set Response format to binary to keep it as a file*.
 - A response kept as a file is at most the limit for one file, 256 MiB unless an instance administrator changed it, and counts against the run's limit ([Binary Data](../FLOWS.md#binary-data)).
-- With **Pagination** `nextUrl`, a page kept as a file fails the node: *a response kept as a file has no next URL to read; turn off pagination*. With `pageParameter`, each page kept as a file is an item; **Stop when** `emptyResponse` stops after the first such page.
+- Responses kept as files are not paged: with **Pagination** on, a response kept as a file fails the node, *responses kept as files are not paged; turn off pagination*.
 - A `binary` or `multipart` body (with **File field**) needs the item to have the file; otherwise the node fails and names the item's files.
 - At most 100 pages per item, and 10,000 items in all.
 - Each request times out after **Timeout**, at most 300 seconds.

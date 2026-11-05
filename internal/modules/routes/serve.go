@@ -171,8 +171,10 @@ func (m *Module) gate(w http.ResponseWriter, r *http.Request, route Route, body 
 	handle(w, r)
 }
 
-// request is what a route passes on about its request.
-func request(r *http.Request, params map[string]string, body []byte) map[string]any {
+// request is what a route passes on about its request. With uploads (a
+// graph Flow's Webhook or Form), a multipart body becomes its fields and
+// files; otherwise it is passed on as text, as before files were taken.
+func request(r *http.Request, params map[string]string, body []byte, uploads bool) map[string]any {
 	query := map[string]any{}
 	for k, v := range r.URL.Query() {
 		if k == "token" {
@@ -211,12 +213,12 @@ func request(r *http.Request, params map[string]string, body []byte) map[string]
 			}
 			parsed = form
 		}
-	case strings.HasPrefix(ct, "multipart/form-data"):
+	case uploads && strings.HasPrefix(ct, "multipart/form-data"):
 		form, files := multipartBody(ct, body)
-		parsed = form
-		if len(files) > 0 {
-			return map[string]any{"method": r.Method, "path": r.URL.Path, "params": p, "query": query, "headers": headers, "body": parsed, "files": files}
+		if files == nil {
+			files = []UploadedFile{}
 		}
+		return map[string]any{"method": r.Method, "path": r.URL.Path, "params": p, "query": query, "headers": headers, "body": form, "files": files}
 	default:
 		parsed = string(body)
 	}
@@ -318,7 +320,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params
 		platform.Error(w, status, err.Error())
 		return
 	}
-	req := request(r, params, body)
+	req := request(r, params, body, false)
 	var args map[string]any
 	switch {
 	case route.PreprocessorID != "":
@@ -534,8 +536,15 @@ type UploadedFile struct {
 // maxUploadFiles bounds the files one request sends.
 const maxUploadFiles = 20
 
+// tooManyFiles reports a request with more files than a run takes.
+func tooManyFiles(req map[string]any) bool {
+	files, _ := req["files"].([]UploadedFile)
+	return len(files) > maxUploadFiles
+}
+
 // multipartBody parses a multipart body into its fields (the first value
-// of each) and files.
+// of each) and files, at most one more than a run takes so callers can
+// refuse too many.
 func multipartBody(ct string, body []byte) (map[string]any, []UploadedFile) {
 	form := map[string]any{}
 	_, params, err := mime.ParseMediaType(ct)
@@ -564,7 +573,7 @@ func multipartBody(ct string, body []byte) (map[string]any, []UploadedFile) {
 			}
 			continue
 		}
-		if len(files) < maxUploadFiles {
+		if len(files) <= maxUploadFiles {
 			files = append(files, UploadedFile{Field: name, FileName: part.FileName(), MimeType: part.Header.Get("Content-Type"), Data: data})
 		}
 	}

@@ -386,4 +386,59 @@ func TestFlowBinary(t *testing.T) {
 		t.Fatalf("large upload: %v %v", res, err)
 	}
 	res.Body.Close()
+	// So is a request with more files than a run takes.
+	post := func(p string, fill func(*multipart.Writer)) (int, string) {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		fill(mw)
+		mw.Close()
+		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+p, &b)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("X-WMI-Request", "1")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(body)
+	}
+	if code, body := post("/r/convert", func(mw *multipart.Writer) {
+		for i := range 21 {
+			part, _ := mw.CreateFormFile("report", "r"+string(rune('a'+i))+".csv")
+			io.WriteString(part, report)
+		}
+	}); code != 413 || !strings.Contains(body, "at most 20 files") {
+		t.Fatalf("21 files: %d %s", code, body)
+	}
+
+	// A Form sent as multipart without files keeps its fields' types.
+	survey := map[string]any{
+		"nodes": []any{simple("form", "Survey", "trigger.form", map[string]any{"path": "/survey", "title": "Survey",
+			"form": map[string]any{"type": "object", "required": []any{"score"}, "properties": map[string]any{
+				"score": map[string]any{"type": "integer"}, "ok": map[string]any{"type": "boolean"}, "note": map[string]any{"type": "string"}}}})},
+		"edges": []any{},
+	}
+	surveyID := id(call("POST", "/api/flows", map[string]any{"name": "survey", "kind": "graph", "graph": survey}, 200))
+	if code, body := post("/form/survey", func(mw *multipart.Writer) {
+		mw.WriteField("score", "4")
+		mw.WriteField("ok", "true")
+		mw.WriteField("note", "12")
+	}); code != 200 {
+		t.Fatalf("survey: %d %s", code, body)
+	}
+	var runs []struct{ JobID, State string }
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		json.Unmarshal(call("GET", "/api/flows/"+surveyID+"/runs", nil, 200), &runs)
+		if len(runs) > 0 && runs[0].State == "succeeded" {
+			break
+		}
+	}
+	var page struct {
+		Items []struct{ JSON map[string]any }
+	}
+	json.Unmarshal(call("GET", "/api/flow-runs/"+runs[0].JobID+"/nodes/form", nil, 200), &page)
+	if len(page.Items) != 1 || page.Items[0].JSON["score"] != 4.0 || page.Items[0].JSON["ok"] != true || page.Items[0].JSON["note"] != "12" {
+		t.Fatalf("survey item %+v", page.Items)
+	}
 }

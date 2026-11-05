@@ -78,8 +78,8 @@ An [Approval](approval.md) node after it can ask the system's owner, with the ti
 ## Limits and Errors
 
 - A submission is at most 1 MiB as a JSON object, or 32 MiB as `multipart/form-data`; a larger one gets 413.
-- At most 20 files per submission, and each within the limit for one file ([Binary Data](../FLOWS.md#binary-data)).
-- Fields sent as `multipart/form-data` are text, so a number, integer or boolean field sent that way is refused as the wrong type.
+- At most 20 files per submission (more gets 413), and each within the limit for one file ([Binary Data](../FLOWS.md#binary-data)).
+- Fields sent as `multipart/form-data` are text. A field of another type is read as JSON, such as `42` or `["a", "b"]`, and a boolean field's `on` is true; what does not read is checked as it is.
 - A required file field without a file is refused with 400: *Choose a file for attachment*.
 - The route has the usual rate and concurrency limits; over them, Core answers 429.
 - Saving fails when another form already uses the path.
