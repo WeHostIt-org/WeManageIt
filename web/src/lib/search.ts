@@ -209,7 +209,7 @@ const legacyGroups: Record<string, [string, string, string]> = {
   repository: ["repository", "Git repositories", "git-branch"],
   checkout: ["checkout", "Checkouts", "folder-git"],
   build: ["build", "Image builds", "hammer"],
-  builder: ["builder", "Builders", "factory"],
+  builder: ["builder", "Build runners", "factory"],
   sync: ["sync", "Resource syncs", "refresh-cw"],
   automation: ["automation", "GitOps automation", "repeat"],
   procedure: ["procedure", "Procedures", "list-checks"],
