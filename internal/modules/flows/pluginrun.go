@@ -29,10 +29,10 @@ const (
 	// pluginConcurrency is how many requests a node sends at once.
 	pluginConcurrency = 4
 	// pluginPages bounds pagination when the operation sets no max.
-	pluginPages = 100
+	pluginPages    = 100
 	maxPluginPages = 1000
 	// handlerBatch is how many items one handler call gets.
-	handlerBatch = 100
+	handlerBatch  = 100
 	pluginTimeout = 30 * time.Second
 )
 
@@ -788,7 +788,7 @@ func (r *graphRun) pluginHandler(ctx context.Context, c *NodeCall, t apiNode, o 
 			batch = append(batch, map[string]any{"json": in[i].JSON, "parameters": p, "index": i})
 		}
 		input := map[string]any{"items": batch, "operation": o.ID,
-			"node": map[string]any{"type": t.spec.Type, "operation": o.ID, "name": c.Node.Name},
+			"node":      map[string]any{"type": t.spec.Type, "operation": o.ID, "name": c.Node.Name},
 			"execution": map[string]any{"id": r.id, "flow": r.p.FlowID}, "credential": use.fields,
 			"continueOnFail": c.Node.Settings.OnError == "continue" || c.Node.Settings.OnError == "errorOutput"}
 		raw, err := r.m.Plugins.RunNode(ctx, use.access, o.Handler, input)

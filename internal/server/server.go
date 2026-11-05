@@ -1454,7 +1454,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		raw, _ := json.Marshal(e)
 		payload := map[string]any{}
 		_ = json.Unmarshal(raw, &payload)
-		return triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+		n, err := triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+		return n + flowModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload), err
 	}
 	// Plugin API 7: plugin nodes, with workspace Credentials.
 	pluginModule.Credentials = connModule

@@ -61,7 +61,13 @@ func (m *Module) UsePlugins(p PluginSteps) {
 }
 
 // PluginsChanged makes the next lookup read the installed plugins again.
-func (m *Module) PluginsChanged() { pluginStamp.Store(0) }
+func (m *Module) PluginsChanged() {
+	pluginStamp.Store(0)
+	// Saved Flows' triggers are read again with the new node types.
+	m.events.mu.Lock()
+	m.events.flows = nil
+	m.events.mu.Unlock()
+}
 
 // refreshPluginNodes rebuilds the plugin node types when they are older
 // than pluginRefresh, or always with force.

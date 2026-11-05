@@ -155,11 +155,13 @@ func matchValue(want, got string) bool {
 
 // eventFlow is a saved graph Flow's WeManageIt Event triggers.
 type eventFlow struct {
-	version  int
-	nodes    []Node
-	flow     Flow
-	lastFire time.Time
-	fired    int
+	version int
+	nodes   []Node
+	// pluginEvents and polls are its plugin event and poll triggers.
+	pluginEvents, polls []Node
+	flow                Flow
+	lastFire            time.Time
+	fired               int
 }
 
 type eventIndex struct {
@@ -277,8 +279,17 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 		}
 		ef := &eventFlow{version: f.Version, flow: f}
 		for _, n := range f.Graph.Nodes {
-			if n.Type == "trigger.wmi" && !n.Settings.Disabled {
+			if n.Settings.Disabled {
+				continue
+			}
+			if n.Type == "trigger.wmi" {
 				ef.nodes = append(ef.nodes, n)
+			}
+			switch _, kind := pluginTriggerKind(&n); kind {
+			case "event":
+				ef.pluginEvents = append(ef.pluginEvents, n)
+			case "poll":
+				ef.polls = append(ef.polls, n)
 			}
 		}
 		m.events.mu.Lock()
@@ -292,7 +303,7 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 	defer m.events.mu.Unlock()
 	out := make([]*eventFlow, 0, len(m.events.flows))
 	for _, ef := range m.events.flows {
-		if len(ef.nodes) > 0 {
+		if len(ef.nodes)+len(ef.pluginEvents)+len(ef.polls) > 0 {
 			out = append(out, ef)
 		}
 	}
