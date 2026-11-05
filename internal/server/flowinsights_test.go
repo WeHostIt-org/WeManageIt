@@ -128,6 +128,7 @@ func TestFlowInsights(t *testing.T) {
 	ok := save("Insight OK", graph(node("pass", "core.noop", nil)))
 	bad := save("Insight Fails", graph(node("check", "core.if", map[string]any{"condition": "{{ $json.missing.deep }}"})))
 	slow := save("Insight Slow", graph(node("pause", "core.wait", map[string]any{"seconds": 60})))
+	idle := save("Insight Idle", graph(node("pass", "core.noop", nil)))
 
 	// Time saved is per Flow, in tenths of a minute, outside its versions.
 	var saved struct{ SavedMinutes *float64 }
@@ -210,6 +211,9 @@ func TestFlowInsights(t *testing.T) {
 		`wmi_flow_runs_total{workspace="Default",flow="Insight OK",flow_id="` + ok + `",kind="graph",state="succeeded"} 2`,
 		`wmi_flow_runs_total{workspace="Default",flow="Insight Fails",flow_id="` + bad + `",kind="graph",state="failed"} 1`,
 		`wmi_flow_time_saved_seconds_total{workspace="Default",flow="Insight OK",flow_id="` + ok + `",kind="graph"} 180`,
+		// A Flow that never ran is exported at 0, so increase() counts its
+		// first runs.
+		`wmi_flow_runs_total{workspace="Default",flow="Insight Idle",flow_id="` + idle + `",kind="graph",state="succeeded"} 0`,
 		"# TYPE wmi_flow_run_duration_seconds histogram",
 		`wmi_flow_run_duration_seconds_count{workspace="Default",flow="Insight OK",flow_id="` + ok + `",kind="graph"} 2`,
 		`wmi_flow_run_duration_seconds_bucket{workspace="Default",flow="Insight OK",flow_id="` + ok + `",kind="graph",le="+Inf"} 2`,

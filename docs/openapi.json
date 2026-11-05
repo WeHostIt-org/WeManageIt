@@ -25204,6 +25204,8 @@
           "name": {
             "type": "string"
           },
+          "time": {},
+          "variables": {},
           "widgets": {
             "anyOf": [
               {

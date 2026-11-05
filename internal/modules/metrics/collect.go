@@ -228,11 +228,15 @@ func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 func (m *Module) flows(ctx context.Context) []metrics.Sample {
 	ctx, cancel := context.WithTimeout(ctx, collectTimeout)
 	defer cancel()
-	rows, err := m.DB.Query(ctx, `SELECT f.id::text,f.name,COALESCE(w.name,''),i.kind,sum(i.succeeded)::float8,sum(i.failed)::float8,sum(i.cancelled)::float8,
- sum(i.timed)::float8,sum(i.seconds)::float8,sum(i.saved_seconds)::float8,
+	// Every Flow is exported, at 0 until it runs, so increase() counts its
+	// first runs too.
+	rows, err := m.DB.Query(ctx, `SELECT f.id::text,f.name,COALESCE(w.name,''),COALESCE(i.kind,f.kind),COALESCE(i.succeeded,0),COALESCE(i.failed,0),COALESCE(i.cancelled,0),
+ COALESCE(i.timed,0),COALESCE(i.seconds,0),COALESCE(i.saved,0),
  ARRAY(SELECT COALESCE(sum(b.v),0)::float8 FROM flow_insights x, unnest(x.buckets) WITH ORDINALITY b(v,n) WHERE x.flow_id=f.id AND x.kind=i.kind GROUP BY b.n ORDER BY b.n)
- FROM flow_insights i JOIN flows f ON f.id=i.flow_id LEFT JOIN workspaces w ON w.id=f.workspace_id
- GROUP BY f.id,f.name,w.name,i.kind ORDER BY f.name LIMIT 5000`)
+ FROM flows f LEFT JOIN workspaces w ON w.id=f.workspace_id
+ LEFT JOIN LATERAL (SELECT kind,sum(succeeded)::float8 succeeded,sum(failed)::float8 failed,sum(cancelled)::float8 cancelled,sum(timed)::float8 timed,
+  sum(seconds)::float8 seconds,sum(saved_seconds)::float8 saved FROM flow_insights WHERE flow_id=f.id GROUP BY kind) i ON true
+ ORDER BY f.name LIMIT 5000`)
 	if err != nil {
 		return nil
 	}
