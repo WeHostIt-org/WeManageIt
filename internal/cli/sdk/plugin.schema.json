@@ -105,7 +105,7 @@
             "authUrl": { "type": "string" },
             "tokenUrl": { "type": "string" },
             "scopes": { "type": "array", "items": { "type": "string" } },
-            "authParams": { "type": "object", "additionalProperties": { "type": "string" } },
+            "authParams": { "type": "string", "description": "Extra query parameters for the authorization address, as a query string." },
             "clientAuth": { "enum": ["header", "body"] },
             "pkce": { "type": "boolean" }
           }
@@ -134,7 +134,7 @@
         "query": { "type": "object" },
         "headers": { "type": "object", "additionalProperties": { "type": "string" } },
         "body": {},
-        "bodyType": { "enum": ["json", "form"] }
+        "bodyType": { "enum": ["json", "form", "text"] }
       }
     },
     "response": {
@@ -230,7 +230,7 @@
           "additionalProperties": false,
           "properties": { "size": { "type": "integer", "minimum": 1 }, "interval": { "type": "string" } }
         },
-        "approval": { "type": "string" },
+        "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" } } }] },
         "workspaceRole": { "enum": ["operator", "admin"] }
       }
     },

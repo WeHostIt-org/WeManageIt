@@ -1,6 +1,6 @@
 # Plugin API 7: Nodes
 
-> **Status:** Design, waiting for Kyle's approval (Automation v2 MR 12). Nothing below is built yet.
+> **Status:** Built (Automation v2 MR 12), not yet released. Kyle approved the design; departures are listed under "As built" at the end. User docs: [Plugins](../PLUGINS.md#flow-builder-nodes-api-7).
 
 API 1–6 let plugins draw pages, reach their service and take part in Core. API 7 lets them add **nodes** to the Flow
 Builder: integration nodes with operations, trigger nodes, and credential types, described mostly as data so that most
@@ -262,3 +262,14 @@ integrations themselves (MR 13); npm-style community nodes (catalogs stay the on
    to "Approval on every run" right, or too strict for things like a Cloudflare cache purge?
 3. **Free nodes for API 4–6 plugins.** Show every existing plugin's Flow steps and events as nodes straight away (yes
    in this design), or only for plugins that opt in with API 7?
+
+## As built
+
+Kyle approved the design with the defaults: no real plugin converted (a fixture plugin, `internal/pluginkit/testdata/nodes`, is used); `infra` as designed; API 4–6 Flow steps and events become nodes automatically.
+
+Where the build goes beyond or differs from the text above:
+
+- **Webhook address panel.** A saved webhook trigger node shows its address and subscription state in its details. Making a new secret needs a recent sign-in, is audited as `flow.hook.rotate`, and shows the secret once, as API 4 webhook sources do.
+- **Connection picker.** A node slot that takes `connection` lists the plugin's connections the Flow's workspace may use (`GET /api/plugins/{id}/node-connections`).
+- **Body type `text`.** A request may set `bodyType: text` as well as `json` and `form`.
+- **Not done.** Hooks of a deleted Flow stay subscribed until the service drops them. A `{{ }}` in a request path is not URL-escaped; a parameter sent with `send: path` is.

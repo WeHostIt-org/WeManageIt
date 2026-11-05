@@ -2657,6 +2657,24 @@ class Operations:
         """
         return self.call("GET", self._path("/api/plugins/{id}/events", {"id": id}), query, None)
 
+    def read_plugin_icon(self, id: str, path: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plugin icon.
+
+        Plugin API 7: an .svg icon from the plugin's bundle, checked safe to draw (shapes only, no scripts or outside references) and served as an image with a sandboxing Content-Security-Policy.
+
+        ``GET /api/plugins/{id}/icons/{path}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/icons/{path}", {"id": id, "path": path}), query, None)
+
+    def list_plugin_s_connections_for_nodes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's connections for nodes.
+
+        Plugin API 7: the plugin's connections a Flow in workspaceId may use as a node credential: id, name and the connection's own workspace (empty for an instance connection). Values are never returned.
+
+        ``GET /api/plugins/{id}/node-connections`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/node-connections", {"id": id}), query, None)
+
     def draw_plugin_s_identity_access_tab(self, id: str, body: Any) -> Any:
         """Draw a plugin's Identity & Access tab.
 
@@ -9238,6 +9256,34 @@ class Operations:
         ``GET /api/flows/node-types`` · requires administrator.
         """
         return self.call("GET", "/api/flows/node-types", query, None)
+
+    def load_plugin_node_parameter_s_choices(self, body: Any) -> Any:
+        """Load a plugin node parameter's choices.
+
+        Plugin API 7: the choices of an options parameter with optionsFrom, for the node type and parameter given, from the plugin's handler or declarative request with the node's parameters and credentials (search and cursor page them; up to 1000 a page). Needs edit access to the Flow, or to the workspace for a new Flow. Secrets are never returned.
+
+        ``POST /api/flows/node-options`` · requires administrator.
+        Body schema: ``FlowNodeOptionsInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/node-options", None, body)
+
+    def read_webhook_trigger_node_s_address(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a webhook trigger node's address.
+
+        Plugin API 7: the public address a saved webhook trigger node receives on, and its subscription state (subscribe, subscribed, unsubscribe) and last error. The secret is never returned.
+
+        ``GET /api/flows/{id}/nodes/{node}/hook`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/hook", {"id": id, "node": node}), query, None)
+
+    def make_webhook_trigger_node_s_secret(self, id: str, node: str) -> Any:
+        """Make a webhook trigger node's secret.
+
+        Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.
+
+        ``POST /api/flows/{id}/nodes/{node}/hook/secret`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/hook/secret", {"id": id, "node": node}), None, None)
 
     def read_flow_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Flow settings.

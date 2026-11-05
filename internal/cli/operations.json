@@ -4005,6 +4005,35 @@
     "Status": 200
   },
   {
+    "Name": "readPluginIcon",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/icons/{path}",
+    "Title": "Read a plugin icon",
+    "Note": "Plugin API 7: an .svg icon from the plugin's bundle, checked safe to draw (shapes only, no scripts or outside references) and served as an image with a sandboxing Content-Security-Policy.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PluginIcon",
+    "Params": [
+      "id",
+      "path"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginSConnectionsForNodes",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/node-connections",
+    "Title": "List a plugin's connections for nodes",
+    "Note": "Plugin API 7: the plugin's connections a Flow in workspaceId may use as a node credential: id, name and the connection's own workspace (empty for an instance connection). Values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PluginNodeConnection[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "drawPluginSIdentityAccessTab",
     "Method": "POST",
     "Path": "/api/plugins/{id}/identity-tab",
@@ -13301,6 +13330,48 @@
     "Input": "",
     "Output": "FlowNodeType[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "loadPluginNodeParameterSChoices",
+    "Method": "POST",
+    "Path": "/api/flows/node-options",
+    "Title": "Load a plugin node parameter's choices",
+    "Note": "Plugin API 7: the choices of an options parameter with optionsFrom, for the node type and parameter given, from the plugin's handler or declarative request with the node's parameters and credentials (search and cursor page them; up to 1000 a page). Needs edit access to the Flow, or to the workspace for a new Flow. Secrets are never returned.",
+    "Access": "admin",
+    "Input": "FlowNodeOptionsInput",
+    "Output": "FlowNodeOptions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebhookTriggerNodeSAddress",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/hook",
+    "Title": "Read a webhook trigger node's address",
+    "Note": "Plugin API 7: the public address a saved webhook trigger node receives on, and its subscription state (subscribe, subscribed, unsubscribe) and last error. The secret is never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeHook",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeWebhookTriggerNodeSSecret",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/hook/secret",
+    "Title": "Make a webhook trigger node's secret",
+    "Note": "Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeHook",
+    "Params": [
+      "id",
+      "node"
+    ],
     "Status": 200
   },
   {

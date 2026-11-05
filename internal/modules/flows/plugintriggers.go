@@ -735,6 +735,9 @@ func (m *Module) rotateHook(w http.ResponseWriter, r *http.Request) {
 	if !m.mayEdit(w, r, &ws, r.PathValue("id")) {
 		return
 	}
+	if m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
 	secret := newHookSecret()
 	tag, err := m.DB.Exec(r.Context(), `UPDATE flow_plugin_hooks SET secret=$3,state=CASE WHEN state IN ('subscribed','subscribe') THEN 'subscribe' ELSE state END,updated_at=now()
  WHERE flow_id=$1 AND node_id=$2 AND state NOT IN ('unsubscribe','removed')`, r.PathValue("id"), r.PathValue("node"), m.Vault.Seal(secret))

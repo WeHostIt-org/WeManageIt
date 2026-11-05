@@ -56,6 +56,9 @@ type Module struct {
 	// Approvals holds the approvals runs wait for; nil disables approval
 	// steps.
 	Approvals *approvals.Module
+	// StepUp requires a recent sign-in before a webhook trigger node's
+	// secret is shown, answering the request when not; nil skips it.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
 	// Credentials adds workspace Credentials to graph nodes' requests
 	// (Credentials v2); nil makes nodes that need one fail.
 	Credentials credentials.Service
