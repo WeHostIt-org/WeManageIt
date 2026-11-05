@@ -111,6 +111,7 @@ func (r *graphRun) prepareResume(ctx context.Context, base, secret string) {
 // resume URL of runs that wait for it.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/flow-runs/{job}/resume", m.resumeHook)
+	mux.HandleFunc("POST /hooks/plugin-nodes/{flow}/{node}", m.pluginHook)
 	mux.HandleFunc("GET /hooks/flow-runs/{job}/resume", m.resumeHook)
 }
 

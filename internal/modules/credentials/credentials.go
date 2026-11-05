@@ -36,6 +36,9 @@ type Info struct {
 	Status string `json:"status"`
 	// BaseURL is a model provider Credential's address, when it names one.
 	BaseURL string `json:"baseUrl,omitempty"`
+	// Fields are its values that are not secret, such as an address, for
+	// $credential in plugin nodes.
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
 // Service adds Credentials to outgoing requests.

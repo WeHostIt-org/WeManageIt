@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
@@ -78,8 +79,14 @@ type Module struct {
 	Links func(ctx context.Context, kind, pluginID, connID string) bool
 	// API is Core's API router, called in-process as the person an
 	// import or a provisioner's consumer acts for (corecalls.go).
-	API       http.Handler
-	consumers map[string]Consumer
+	API http.Handler
+	// Credentials adds workspace Credentials to node handlers' requests
+	// (API 7); nil makes Credential nodes fail. NodesChanged is told when
+	// installed plugins change, so the Builder's node types follow.
+	Credentials  credentials.Service
+	NodesChanged func()
+	consumers    map[string]Consumer
+	nodes        nodeCache
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -91,7 +98,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -120,6 +127,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/plugins/{id}/connection/test", m.testConnection)
 	mux.HandleFunc("POST /api/plugins/{id}/call/{handler}", m.call)
 	mux.HandleFunc("POST /api/plugin-runtime/relay", m.relayCall)
+	mux.HandleFunc("GET /api/plugins/{id}/icons/{path...}", m.icon)
+	mux.HandleFunc("GET /api/plugins/{id}/node-connections", m.nodeConnections)
 	m.registerExtensions(mux)
 	if m.Jobs != nil {
 		m.Jobs.Handle("plugin.install", m.runInstall)
@@ -289,6 +298,7 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, errNotInstalled.Error())
 		return
 	}
+	m.forgetNodes()
 	m.unregisterAssets(context.WithoutCancel(r.Context()), id, "*")
 	platform.Audit(m.DB, r, "plugin.uninstall", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})

@@ -308,7 +308,7 @@ func (m *Module) oauthStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.Type != "oauth2" {
+	if credentialKind(s.Type) != "oauth2" {
 		platform.Error(w, 400, "Only OAuth2 credentials connect")
 		return
 	}
@@ -437,7 +437,7 @@ func (m *Module) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, err := scanResource(m.DB.QueryRow(ctx, `SELECT `+resourceColumns+resourceFrom+`WHERE r.id::text=$1`, resourceID))
-	if err != nil || s.Type != "oauth2" || m.level(ctx, u, s.ID) < 3 {
+	if err != nil || credentialKind(s.Type) != "oauth2" || m.level(ctx, u, s.ID) < 3 {
 		page(403, false, "Sign-In Failed", "The credential is gone, or you may no longer edit it.")
 		return
 	}
@@ -524,7 +524,7 @@ func (m *Module) oauthDisconnect(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.Type != "oauth2" {
+	if credentialKind(s.Type) != "oauth2" {
 		platform.Error(w, 400, "Only OAuth2 credentials connect")
 		return
 	}

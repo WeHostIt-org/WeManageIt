@@ -16,8 +16,10 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
 )
 
 // Steps runs script and Action steps; the actions module provides it.
@@ -32,6 +34,14 @@ type Steps interface {
 type PluginSteps interface {
 	CheckFlowStep(ctx context.Context, ref, connection string) error
 	RunFlowStep(ctx context.Context, actor platform.User, ref, connection string, args map[string]any, run string) (any, error)
+	// NodePlugins lists the installed plugins that add nodes (plugin API 7)
+	// or Flow steps and events; the rest run their nodes.
+	NodePlugins(ctx context.Context) ([]plugins.NodePlugin, error)
+	NodeConnection(ctx context.Context, a plugins.NodeAccess) (map[string]any, error)
+	NodeRequest(ctx context.Context, a plugins.NodeAccess, req *http.Request) (*http.Response, error)
+	RunNode(ctx context.Context, a plugins.NodeAccess, handler string, input map[string]any) (json.RawMessage, error)
+	AuditNodeRequest(ctx context.Context, a plugins.NodeAccess, operation string, err error)
+	VerifyNodeHook(h pluginkit.WebhookTrigger, secret string, r *http.Request, body []byte) bool
 }
 
 type Module struct {
@@ -47,6 +57,9 @@ type Module struct {
 	// Approvals holds the approvals runs wait for; nil disables approval
 	// steps.
 	Approvals *approvals.Module
+	// StepUp requires a recent sign-in before a webhook trigger node's
+	// secret is shown, answering the request when not; nil skips it.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
 	// Credentials adds workspace Credentials to graph nodes' requests
 	// (Credentials v2); nil makes nodes that need one fail.
 	Credentials credentials.Service
@@ -148,7 +161,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema+schemaExecutions+schemaAI); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

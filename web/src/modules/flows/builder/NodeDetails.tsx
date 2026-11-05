@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -21,17 +22,26 @@ import { api, message } from "../../../lib/api";
 import { CredentialPicker } from "../../connections/Credentials";
 import {
   handleLabel,
+  paramShown,
   ports,
   renameProblem,
   type Graph,
   type GraphNode,
   type NodeRun,
   type NodeSettings,
+  type Choice,
   type NodeSpec,
   type ParamSpec,
 } from "./graph";
 import { NodeIcon } from "./icons";
 import { AISections } from "./AINodeDetails";
+import {
+  ConnectionPicker,
+  HookInfo,
+  LoadedOptions,
+  OperationPicker,
+  type LoadAt,
+} from "./PluginParams";
 import {
   checkPinned,
   columns,
@@ -227,7 +237,7 @@ export default function NodeDetails({
   const head = (
     <>
       <header className="bn-panel-head">
-        <NodeIcon type={node.type} group={spec?.group} />
+        <NodeIcon type={node.type} group={spec?.group} icon={spec?.icon} />
         <span>
           <strong>{node.name}</strong>
           <small>
@@ -1144,6 +1154,31 @@ function SettingsPane({
   };
   const credentialsPage = () =>
     window.open(location.pathname + "#Connections", "_blank", "noopener");
+  // Plugin nodes show each operation's parameters only while it is chosen,
+  // and their advanced ones under Options.
+  const [options, setOptions] = useState(false);
+  const allParams = spec?.parameters ?? [];
+  const shownParams = allParams.filter((p) => paramShown(p, params, allParams));
+  const load: LoadAt = {
+    workspaceId,
+    flowId,
+    type: node.type,
+    parameters: params,
+    credentials: node.credentials,
+  };
+  const param = (p: ParamSpec, i: number) => (
+    <Param
+      key={node.id + p.name + ":" + i}
+      id={"nd-p-" + node.id + "-" + p.name}
+      spec={p}
+      value={params[p.name]}
+      actions={actions}
+      flows={flows}
+      load={spec?.plugin ? load : undefined}
+      preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
+      onChange={(v) => setParam(p.name, v)}
+    />
+  );
   return (
     <div className="nd-settings">
       {spec?.description && <p className="muted small">{spec.description}</p>}
@@ -1173,33 +1208,83 @@ function SettingsPane({
           {problem || "Expressions refer to the node by this name."}
         </small>
       </div>
-      {(spec?.credentials ?? []).map((slot) => (
-        <CredentialPicker
-          key={slot.name}
-          id={"nd-cred-" + node.id + "-" + slot.name}
-          label={slot.label || "Credential"}
-          workspaceId={workspaceId}
-          types={slot.types?.length ? slot.types : undefined}
-          value={node.credentials?.[slot.name] ?? ""}
-          onChange={(id) => setCredential(slot.name, id)}
-          onNew={credentialsPage}
-          onEdit={credentialsPage}
-        />
-      ))}
-      {(spec?.parameters ?? [])
-        .filter((p) => shown(p, params, spec!.parameters))
-        .map((p) => (
-          <Param
-            key={node.id + p.name}
-            id={"nd-p-" + node.id + "-" + p.name}
-            spec={p}
-            value={params[p.name]}
-            actions={actions}
-            flows={flows}
-            preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
-            onChange={(v) => setParam(p.name, v)}
-          />
-        ))}
+      {(spec?.credentials ?? []).map((slot) => {
+        const value = node.credentials?.[slot.name] ?? "";
+        const conns = (slot.types ?? []).filter((t) =>
+          t.startsWith("plugin-connection:"),
+        );
+        const types = (slot.types ?? []).filter(
+          (t) => !t.startsWith("plugin-connection:"),
+        );
+        return (
+          <Fragment key={slot.name}>
+            {(types.length > 0 || conns.length === 0) && (
+              <CredentialPicker
+                id={"nd-cred-" + node.id + "-" + slot.name}
+                label={slot.label || "Credential"}
+                workspaceId={workspaceId}
+                types={types.length ? types : undefined}
+                value={value.startsWith("connection:") ? "" : value}
+                onChange={(id) => setCredential(slot.name, id)}
+                onNew={credentialsPage}
+                onEdit={credentialsPage}
+              />
+            )}
+            {conns.map((t) => (
+              <ConnectionPicker
+                key={t}
+                id={"nd-conn-" + node.id + "-" + slot.name}
+                plugin={t.slice("plugin-connection:".length)}
+                label={
+                  types.length
+                    ? "Or a " + (spec?.plugin?.name ?? "plugin") + " connection"
+                    : slot.label || "Connection"
+                }
+                workspaceId={workspaceId}
+                value={value}
+                onChange={(id) => setCredential(slot.name, id)}
+              />
+            ))}
+          </Fragment>
+        );
+      })}
+      {spec?.plugin && spec.trigger && flowId && (
+        <HookInfo flowId={flowId} node={node.id} />
+      )}
+      {shownParams
+        .filter((p) => !p.advanced)
+        .map((p, i) =>
+          p.name === "operation" && spec?.operations?.length ? (
+            <OperationPicker
+              key={node.id + p.name}
+              id={"nd-p-" + node.id + "-" + p.name}
+              spec={spec}
+              param={p}
+              value={String(params.operation ?? p.default ?? "")}
+              onChange={(v) => setParam("operation", v)}
+            />
+          ) : (
+            param(p, i)
+          ),
+        )}
+      {shownParams.some((p) => p.advanced) && (
+        <>
+          <button
+            type="button"
+            className="nd-group"
+            aria-expanded={options}
+            onClick={() => setOptions((o) => !o)}
+          >
+            Options
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          {options && (
+            <div className="nd-options-group">
+              {shownParams.filter((p) => p.advanced).map(param)}
+            </div>
+          )}
+        </>
+      )}
       <AISections
         graph={graph}
         node={node}
@@ -1354,6 +1439,7 @@ function Param({
   actions,
   flows,
   preview: at,
+  load,
   onChange,
 }: {
   id: string;
@@ -1362,6 +1448,7 @@ function Param({
   actions: Named[];
   flows: Named[];
   preview?: PreviewAt;
+  load?: LoadAt;
   onChange: (v: unknown) => void;
 }) {
   const [exprMode, setExprMode] = useState(isExpression(value));
@@ -1499,6 +1586,16 @@ function Param({
         />,
       );
     case "options":
+      if (spec.load && load)
+        return wrap(
+          <LoadedOptions
+            id={id}
+            spec={spec}
+            value={asText(value)}
+            at={load}
+            onChange={onChange}
+          />,
+        );
       return wrap(
         <select
           id={id}
@@ -1506,9 +1603,12 @@ function Param({
           onChange={(e) => onChange(e.target.value || undefined)}
         >
           {!spec.required && <option value="">Default</option>}
-          {(spec.options ?? []).map((o) => (
-            <option key={o} value={o}>
-              {o}
+          {(
+            spec.choices ??
+            (spec.options ?? []).map((o) => ({ value: o, label: o }))
+          ).map((o: Choice) => (
+            <option key={o.value} value={o.value} title={o.description}>
+              {o.label}
             </option>
           ))}
         </select>,

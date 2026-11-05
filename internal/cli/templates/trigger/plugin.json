@@ -1,0 +1,53 @@
+{
+  "$schema": "./plugin.schema.json",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "publisher": "Your name",
+  "summary": "Starts Flows when something happens in __NAME__.",
+  "category": "other",
+  "license": "AGPL-3.0-only",
+  "api": 7,
+  "icon": "lucide:webhook",
+  "egress": ["api.example.com"],
+  "handlers": {
+    "subscribe": { "file": "handlers/main.ts", "export": "subscribe", "mode": "write" },
+    "unsubscribe": { "file": "handlers/main.ts", "export": "unsubscribe", "mode": "write" }
+  },
+  "credentials": [
+    {
+      "id": "apiKey",
+      "title": "__NAME__ API Key",
+      "fields": [{ "id": "key", "label": "API key", "type": "secret", "required": true }],
+      "hosts": ["api.example.com"],
+      "auth": [{ "type": "header", "name": "X-API-Key", "value": "{key}" }]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "new-record",
+      "version": 1,
+      "title": "On New __NAME__ Record",
+      "description": "Checks __NAME__ for new records every few minutes.",
+      "credentials": [{ "name": "auth", "types": ["apiKey"], "required": true }],
+      "trigger": {
+        "poll": {
+          "every": "5m",
+          "request": { "url": "https://api.example.com/v1/records", "query": { "sort": "-created" } },
+          "response": { "items": "body.records" },
+          "dedupe": "id"
+        }
+      }
+    },
+    {
+      "id": "record-changed",
+      "version": 1,
+      "title": "On __NAME__ Record Changed",
+      "description": "Starts when __NAME__ calls this trigger's URL.",
+      "credentials": [{ "name": "auth", "types": ["apiKey"], "required": true }],
+      "trigger": {
+        "webhook": { "verify": "hmac-sha256", "header": "X-Signature", "subscribe": "subscribe", "unsubscribe": "unsubscribe" }
+      }
+    }
+  ]
+}

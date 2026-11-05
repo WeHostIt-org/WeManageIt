@@ -1,0 +1,70 @@
+{
+  "$schema": "./plugin.schema.json",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "publisher": "Your name",
+  "summary": "__NAME__ records as Flow Builder nodes.",
+  "category": "other",
+  "license": "AGPL-3.0-only",
+  "api": 7,
+  "icon": "icons/node.svg",
+  "egress": ["api.example.com"],
+  "credentials": [
+    {
+      "id": "apiKey",
+      "title": "__NAME__ API Key",
+      "description": "An API key from the service's settings.",
+      "fields": [{ "id": "key", "label": "API key", "type": "secret", "required": true }],
+      "hosts": ["api.example.com"],
+      "auth": [{ "type": "header", "name": "X-API-Key", "value": "{key}" }],
+      "test": { "method": "GET", "url": "https://api.example.com/v1/me" }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "record",
+      "version": 1,
+      "title": "__NAME__",
+      "description": "Lists, reads and creates records in __NAME__.",
+      "credentials": [{ "name": "auth", "label": "Credential", "types": ["apiKey"], "required": true }],
+      "request": { "baseUrl": "https://api.example.com/v1", "headers": { "Accept": "application/json" } },
+      "operations": [
+        {
+          "id": "list",
+          "resource": "Record",
+          "title": "List Records",
+          "action": "read",
+          "parameters": [
+            { "name": "status", "label": "Status", "type": "options", "options": ["open", "closed"], "send": { "in": "query" } },
+            { "name": "returnAll", "label": "Return all", "type": "boolean", "default": false }
+          ],
+          "request": { "url": "/records" },
+          "response": {
+            "items": "body.records",
+            "pagination": { "type": "cursor", "cursor": "body.next", "send": { "in": "query", "name": "after" }, "while": "{{ $parameter.returnAll }}", "max": 50 }
+          }
+        },
+        {
+          "id": "get",
+          "resource": "Record",
+          "title": "Get Record",
+          "action": "read",
+          "parameters": [{ "name": "id", "label": "Record ID", "type": "string", "required": true, "send": { "in": "path" } }],
+          "request": { "url": "/records/{id}" }
+        },
+        {
+          "id": "create",
+          "resource": "Record",
+          "title": "Create Record",
+          "action": "write",
+          "parameters": [
+            { "name": "title", "label": "Title", "type": "string", "required": true, "send": { "in": "body" } },
+            { "name": "notes", "label": "Notes", "type": "string", "advanced": true, "send": { "in": "body" } }
+          ],
+          "request": { "method": "POST", "url": "/records" }
+        }
+      ]
+    }
+  ]
+}

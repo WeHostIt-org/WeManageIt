@@ -32,6 +32,10 @@ export type ResourceType = {
   testable: boolean;
   /** Credential types are picked by Flow nodes (Credentials.tsx). */
   credential: boolean;
+  /** plugin and kind: a plugin's credential type (plugin API 7), and the
+   * built-in kind it behaves as (oauth2 or plugin). */
+  plugin?: string;
+  kind?: string;
   version: number;
 };
 export type ConnectionResource = {

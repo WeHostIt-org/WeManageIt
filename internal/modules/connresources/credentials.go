@@ -126,6 +126,9 @@ func init() {
 
 // IsCredentialType reports whether a type name is a credential type.
 func IsCredentialType(name string) bool {
+	if _, ok := pluginType(name); ok {
+		return true
+	}
 	return slices.ContainsFunc(CredentialTypes, func(t Type) bool { return t.Name == name })
 }
 
@@ -133,6 +136,9 @@ func credentialTypeNames() []string {
 	out := make([]string, len(CredentialTypes))
 	for i, t := range CredentialTypes {
 		out[i] = t.Name
+	}
+	for _, t := range PluginTypes() {
+		out = append(out, t.Name)
 	}
 	return out
 }
@@ -360,13 +366,13 @@ func (m *Module) credential(ctx context.Context, s stored, level int) (Credentia
 		return Credential{}, err
 	}
 	s.Access = accessName(level)
-	hosts, _ := ParseHosts(fmt.Sprint(s.Value["allowedHosts"]))
-	c := Credential{Resource: s.Resource, AllowedHosts: hosts, Status: status(s.Type, s.Value, st), Error: st.err, Uses: st.uses,
+	hosts, _ := ParseHosts(fmt.Sprint(pluginValues(s.Type, s.Value)["allowedHosts"]))
+	c := Credential{Resource: s.Resource, AllowedHosts: hosts, Status: status(credentialKind(s.Type), pluginValues(s.Type, s.Value), st), Error: st.err, Uses: st.uses,
 		LastUsedAt: st.usedAt, LastUsedIn: st.usedIn}
 	if c.AllowedHosts == nil {
 		c.AllowedHosts = []string{}
 	}
-	if s.Type == "oauth2" && c.Status != "not_connected" {
+	if credentialKind(s.Type) == "oauth2" && c.Status != "not_connected" {
 		c.Scope, c.ExpiresAt, c.ConnectedBy, c.ConnectedAt, c.RefreshedAt = st.scope, st.expiresAt, st.connectedBy, st.connectedAt, st.refreshedAt
 	}
 	return c, nil
@@ -476,12 +482,26 @@ func (m *Module) Describe(ctx context.Context, use credentials.Use) (credentials
 	if err != nil {
 		return credentials.Info{}, errors.New("Could not read the credential")
 	}
-	info := credentials.Info{ID: c.ID, Name: c.Name, Type: c.Type, AllowedHosts: c.AllowedHosts, Status: c.Status}
+	info := credentials.Info{ID: c.ID, Name: c.Name, Type: c.Type, AllowedHosts: c.AllowedHosts, Status: c.Status, Fields: map[string]any{}}
 	if _, ai := llm.ProviderOf(s.Type); ai {
 		// A model provider's address is not secret; the node needs it.
 		u, _ := m.user(ctx, use.UserID)
 		if v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, s.Name, nil); err == nil {
 			info.BaseURL = text(v, "baseUrl")
+		}
+	}
+	// Fields are what $credential shows plugin nodes: never a secret, a
+	// reference or a value sealed with the workspace key.
+	if t, err := m.typeOf(ctx, s.WorkspaceID, s.Type); err == nil {
+		secrets := SecretFields(t.Schema)
+		for k, v := range s.Value {
+			if text, ok := v.(string); slices.Contains(secrets, k) || ok && isReference(text) {
+				continue
+			}
+			if _, sealed := sealedValue(s.raw[k]); sealed {
+				continue
+			}
+			info.Fields[k] = v
 		}
 	}
 	return info, nil

@@ -33,10 +33,16 @@ type Type struct {
 	Testable bool `json:"testable"`
 	// Credential types are Credentials v2 types: Flow nodes pick them and
 	// Core adds them to requests at egress (credentials.go).
-	Credential bool       `json:"credential"`
-	Version    int        `json:"version"`
-	UpdatedAt  *time.Time `json:"updatedAt"`
-	UpdatedBy  string     `json:"updatedBy"`
+	Credential bool `json:"credential"`
+	// Plugin is the plugin a credential type comes from, and Auth how Core
+	// sends it (plugin API 7, plugintypes.go).
+	Plugin string `json:"plugin,omitempty"`
+	// Kind is the built-in kind a plugin type behaves as: oauth2 or plugin.
+	Kind      string      `json:"kind,omitempty"`
+	Auth      *PluginAuth `json:"-"`
+	Version   int         `json:"version"`
+	UpdatedAt *time.Time  `json:"updatedAt"`
+	UpdatedBy string      `json:"updatedBy"`
 }
 
 // TypeInput creates or updates a custom resource type.
@@ -155,7 +161,7 @@ func builtin(name string) (Type, bool) {
 			return t, true
 		}
 	}
-	return Type{}, false
+	return pluginType(name)
 }
 
 // SecretFields lists a schema's secret fields.
@@ -211,6 +217,7 @@ func (m *Module) listTypes(w http.ResponseWriter, r *http.Request) {
 		t.Builtin = true
 		out = append(out, t)
 	}
+	out = append(out, PluginTypes()...)
 	rows, err := m.DB.Query(r.Context(), `SELECT `+typeColumns+` FROM resource_types WHERE workspace_id::text=$1 ORDER BY name`, workspace)
 	if err != nil {
 		platform.Error(w, 500, "Could not load resource types")
