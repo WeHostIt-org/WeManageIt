@@ -1068,6 +1068,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	flowModule.Register(private)
+	flowModule.RegisterPublic(public)
 	// Service logs and workers that run Actions over HTTPS.
 	serviceLogs, err := servicelogs.New(migrationCtx, db)
 	if err != nil {
@@ -1272,6 +1273,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	connModule.Trash = workspaces.Trash
+	// Graph Flow nodes send their Credentials' requests through it.
+	flowModule.Credentials = connModule
 	connModule.Register(private)
 	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
@@ -1432,6 +1435,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(run.Steps)
 	}
 	routeModule.Protect = a.Protect
+	// Graph Flows' Webhook and Form nodes are served on routes they own.
+	routeModule.Flows = flowModule
+	flowModule.Routes = routeModule
 	routeModule.Register(private, public)
 	triggerModule, err := triggers.New(migrationCtx, db, vault)
 	if err != nil {

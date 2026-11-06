@@ -372,13 +372,15 @@ export type FlowGraph = { description: string; edges: ({ id: string; source: str
 export type FlowInput = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; description?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; timezone?: string; }; summary?: string; } | null; kind?: string; name: string; version?: number; workspaceId?: string; };
 export type FlowLanguage = { language: string; runtime: string; };
 export type FlowNodeItems = { handle: string; handles: string[] | null; items: ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null; offset: number; path: string; side: string; total: number; };
-export type FlowNodeType = { childJob: boolean; credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; mode: string; parameters: ({ default: unknown; description: string; label: string; name: string; options: string[] | null; required: boolean; type: string; })[] | null; perItem: boolean; title: string; trigger: boolean; type: string; version: number; };
+export type FlowNodeListen = { expiresAt: string | null; item: Record<string, unknown> | null; listening: boolean; testUrl: string; };
+export type FlowNodeType = { childJob: boolean; credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; docs: string; group: string; icon: string; mode: string; parameters: (Record<string, unknown>)[] | null; perItem: boolean; title: string; trigger: boolean; type: string; version: number; };
 export type FlowParsed = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; }; problems: string[] | null; };
 export type FlowProblems = { problems: string[] | null; };
 export type FlowRestart = { from: string; latest?: boolean; };
-export type FlowRun = { actor: string; createdAt: string; currentJob: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; earlyResult: unknown; finishedAt: string | null; flowId: string; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; timezone: string; }; summary: string; } | null; jobId: string; kind: string; nodes: ({ attempts: number; durationMs: number | null; error: string; finishedAt: string | null; inputCounts: number[] | null; jobIds: string[] | null; name: string; nodeId: string; note: string; outputCounts: number[] | null; path: string; startedAt: string; state: string; type: string; })[] | null; result: unknown; skipped: boolean; state: string; steps: ({ attempts: number; error: string; finishedAt: string | null; id: string; jobIds: string[] | null; note: string; path: string; result: unknown; startedAt: string; state: string; summary: string; type: string; })[] | null; test: boolean; version: number; };
+export type FlowRun = { actor: string; createdAt: string; currentJob: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; earlyResult: unknown; finishedAt: string | null; flowId: string; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; timezone: string; }; summary: string; } | null; jobId: string; kind: string; nodes: ({ attempts: number; durationMs: number | null; error: string; finishedAt: string | null; inputCounts: number[] | null; jobIds: string[] | null; name: string; nodeId: string; note: string; outputCounts: number[] | null; path: string; runIndex: number; startedAt: string; state: string; type: string; })[] | null; result: unknown; skipped: boolean; state: string; steps: ({ attempts: number; error: string; finishedAt: string | null; id: string; jobIds: string[] | null; note: string; path: string; result: unknown; startedAt: string; state: string; summary: string; type: string; })[] | null; test: boolean; version: number; };
 export type FlowRunInfo = { actor: string; createdAt: string; finishedAt: string | null; jobId: string; skipped: boolean; state: string; test: boolean; version: number; };
 export type FlowRunInput = { input?: Record<string, unknown> | null; version: number; };
+export type FlowSettings = { privateHosts?: string[] | null; };
 export type FlowTest = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; destination?: string; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; timezone?: string; }; summary?: string; } | null; input?: Record<string, unknown> | null; kind?: string; name?: string; reuse?: string; workspaceId?: string; };
 export type FlowText = { text: string; };
 export type FlowVersion = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; timezone: string; }; summary: string; } | null; kind: string; note: string; savedAt: string; savedBy: string; version: number; };
@@ -402,7 +404,7 @@ export type GrafanaImportResult = { dashboard: { access: string; annotations: un
 export type Group = { canManage: boolean; createdAt: string; createdBy: string; description: string; everyone: boolean; externalId: string; id: string; managers: ({ id: string; username: string; })[] | null; members: number; name: string; role: string; source: string; version: number; };
 export type GroupInput = { description?: string; managers?: string[] | null; name?: string; role?: string; version?: number; };
 export type GroupMember = { addedAt: string; addedBy: string; source: string; status: string; userId: string; username: string; via: string; };
-export type HTTPRoute = { actionId: string; auth: string; createdAt: string; description: string; enabled: boolean; files: number; flowId: string; hasSecret: boolean; id: string; kind: string; legacySignature: boolean; maxConcurrent: number; method: string; mode: string; name: string; owner: string; path: string; preprocessorId: string; rateLimit: number; rawResponse: boolean; requestArg: string; timeoutSeconds: number; updatedAt: string; version: number; workspaceId: string; };
+export type HTTPRoute = { actionId: string; auth: string; createdAt: string; description: string; enabled: boolean; files: number; flowId: string; hasSecret: boolean; id: string; kind: string; legacySignature: boolean; maxConcurrent: number; method: string; mode: string; name: string; nodeId: string; owner: string; path: string; preprocessorId: string; rateLimit: number; rawResponse: boolean; requestArg: string; surface: string; timeoutSeconds: number; updatedAt: string; version: number; workspaceId: string; };
 export type HTTPRouteInput = { actionId?: string; auth?: string; description?: string; enabled?: boolean; flowId?: string; kind?: string; legacySignature?: boolean | null; maxConcurrent?: number | null; method: string; mode?: string; name: string; path: string; preprocessorId?: string; rateLimit?: number | null; rawResponse?: boolean; requestArg?: string; timeoutSeconds?: number; version?: number; workspaceId?: string; };
 export type Health = { containers: number; cpus: number; memory: number; name: string; os: string; running: number; version: string; };
 export type Held = { held: boolean; };
@@ -7075,6 +7077,30 @@ export interface Operations {
    */
   listGraphNodeTypes(query?: Query): Promise<FlowNodeType[]>;
   /**
+   * Read Flow settings.
+   * privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.
+   * `GET /api/flows/settings` · requires administrator.
+   */
+  readFlowSettings(query?: Query): Promise<FlowSettings>;
+  /**
+   * Save Flow settings.
+   * Up to 50 private hosts, as host names or addresses without ports or paths.
+   * `PUT /api/flows/settings` · requires administrator.
+   */
+  saveFlowSettings(body: FlowSettings): Promise<FlowSettings>;
+  /**
+   * Read a Webhook node's test event.
+   * Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.
+   * `GET /api/flows/{id}/nodes/{node}/listen` · requires administrator.
+   */
+  readWebhookNodeSTestEvent(id: string, node: string, query?: Query): Promise<FlowNodeListen>;
+  /**
+   * Listen for a Webhook node's test event.
+   * For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+   * `POST /api/flows/{id}/nodes/{node}/listen` · requires administrator.
+   */
+  listenForWebhookNodeSTestEvent(id: string, node: string): Promise<FlowNodeListen>;
+  /**
    * Convert an OpenFlow definition to a graph.
    * Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.
    * `POST /api/flows/convert` · requires administrator.
@@ -10746,6 +10772,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
+  listenForWebhookNodeSTestEvent: ["POST","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
   lokiCompatibleInstantQuery: ["GET","/api/loki/loki/api/v1/query",[],false],
   lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
   lokiCompatibleLabelValues: ["GET","/api/loki/loki/api/v1/label/{name}/values",["name"],false],
@@ -10927,6 +10954,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFleetSFail2ban: ["GET","/api/fail2ban",[],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
+  readFlowSettings: ["GET","/api/flows/settings",[],false],
   readFlowVersion: ["GET","/api/flows/{id}/versions/{version}",["id","version"],false],
   readFolderPermissions: ["GET","/api/dashboard-folders/{id}/permissions",["id"],false],
   readFramework: ["GET","/api/compliance/frameworks/{id}",["id"],false],
@@ -11075,6 +11103,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
+  readWebhookNodeSTestEvent: ["GET","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
   readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
   readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
   readWebsiteDraft: ["GET","/api/websites/sites/{id}/draft",["id"],false],
@@ -11257,6 +11286,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
+  saveFlowSettings: ["PUT","/api/flows/settings",[],true],
   saveFreezeWindow: ["PUT","/api/changes/freezes/{id}",["id"],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],

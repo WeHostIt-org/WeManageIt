@@ -9635,6 +9635,44 @@ impl Client {
         self.call("GET", "/api/flows/node-types", query, None).await
     }
 
+    /// Read Flow settings.
+    ///
+    /// privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.
+    ///
+    /// `GET /api/flows/settings` · requires administrator.
+    pub async fn read_flow_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/settings", query, None).await
+    }
+
+    /// Save Flow settings.
+    ///
+    /// Up to 50 private hosts, as host names or addresses without ports or paths.
+    ///
+    /// `PUT /api/flows/settings` · requires administrator.
+    ///
+    /// Body schema: `FlowSettings` in the OpenAPI contract.
+    pub async fn save_flow_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Webhook node's test event.
+    ///
+    /// Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/listen` · requires administrator.
+    pub async fn read_webhook_node_s_test_event(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Listen for a Webhook node's test event.
+    ///
+    /// For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+    ///
+    /// `POST /api/flows/{id}/nodes/{node}/listen` · requires administrator.
+    pub async fn listen_for_webhook_node_s_test_event(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), &[], None).await
+    }
+
     /// Convert an OpenFlow definition to a graph.
     ///
     /// Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.
