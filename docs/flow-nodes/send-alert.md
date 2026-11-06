@@ -27,7 +27,7 @@ Send Alert sends an alert through the alert routing rules, or straight to chosen
 
 The node runs once per input item by default. Alerts from Flows have the type `flow`, so routing rules can select them. Their keys are kept under `flow:`, so a Flow can resolve only alerts Flows raised. Each alert carries the Flow, run and node as its source.
 
-The alert API is for instance administrators, so the person the run acts as must be one for this node to send.
+The alert API is for instance administrators, but a Flow run's own calls are let through, so the node sends whoever owns the run. When the owner is not an administrator, the keys are also kept under that Flow, so it can resolve only alerts it raised itself.
 
 ## Example
 

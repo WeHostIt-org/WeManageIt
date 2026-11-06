@@ -41,7 +41,7 @@ Writes into a protected workspace are refused unless the key's user may bypass i
 
 ## From a Flow
 
-An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without an API key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call, so it works only when the run's owner may use this endpoint, which takes administrators only (see [Notes](#notes)). Tools not marked read-only (running an Action or Flow, `save_item`, `delete_item`) ask for an Approval before each call.
+An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without an API key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call. The endpoint lets a Flow run's own calls through, so the owner need not be an administrator, but every tool call is checked as the owner and reaches only what they may. Tools not marked read-only (running an Action or Flow, `save_item`, `delete_item`) ask for an Approval before each call.
 
 Core can also call other MCP servers from a Flow; see [MCP Client](flow-nodes/mcp-client.md).
 

@@ -369,7 +369,7 @@ export default function Servers({
                       Core&rsquo;s certificate is issued by{" "}
                       {h.trustProblem.issuer}, which this agent does not trust
                       (reported <Ago at={h.trustProblem.at} />
-                      ). Settings → HTTPS → Agent Trust says how to fix it.
+                      ). Settings → Security → Agent Trust says how to fix it.
                     </dd>
                   </>
                 )}
