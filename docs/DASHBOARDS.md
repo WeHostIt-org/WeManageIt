@@ -4,7 +4,7 @@ The **Dashboard** area, first in the workspace switcher, holds your dashboards. 
 
 ## Your dashboards
 
-- The first time you open Dashboard, pick a template. **Operator home** shows what Overview shows, as widgets you can change. **Blank** starts empty.
+- The first time you open Dashboard, pick a template. **Operator home** shows what Overview shows, as widgets you can change. **Flow Insights** charts Flow runs, failures, run time and time saved from the `wmi_flow_*` metrics ([Flow Insights](FLOW-INSIGHTS.md#the-flow-insights-dashboard)). **Blank** starts empty. **New Dashboard** offers the same templates later.
 - The strip above a dashboard lists your dashboards. Each one has its own link, `#dashboard/<name>`.
 - **Manage Dashboards** (**Manage** above a dashboard) has two tabs:
   - **Dashboards** lists dashboards and **folders**. **New Dashboard**, **New Folder** and **Import** (a [Grafana dashboard](#grafana-dashboards)) are at the top. Each dashboard's menu has Open, Make default, Rename, Move to folder…, Duplicate, Move up and Move down, and Delete. A folder's menu has Rename or Move Folder, Permissions, New Folder Inside and Delete Folder.

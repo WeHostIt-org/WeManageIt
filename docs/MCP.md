@@ -1,4 +1,4 @@
-# MCP: WeManageIt for AI tools
+# MCP: WeManageIt for AI Tools
 
 Core serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/api/mcp`, so AI clients such as Claude, editors and agent frameworks can run your Actions and Flows and develop workspace items. It speaks MCP 2025-06-18 over Streamable HTTP: JSON-RPC requests by POST, each answered with JSON. There is no server-initiated stream.
 
@@ -38,6 +38,12 @@ Create an API key (**Security & Access → Security → API Keys**) for the clie
 | `list_runs`, `get_run` | Recent runs (by state or text in their output) and one run's state, output and result |
 
 Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
+
+## From a Flow
+
+An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without an API key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call, so it works only when the run's owner may use this endpoint, which takes administrators only (see [Notes](#notes)). Tools not marked read-only (running an Action or Flow, `save_item`, `delete_item`) ask for an Approval before each call.
+
+Core can also call other MCP servers from a Flow; see [MCP Client](flow-nodes/mcp-client.md).
 
 ## Notes
 

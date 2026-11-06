@@ -793,6 +793,11 @@ Each operation's `action` sets how it is gated:
 Without an `action`, an operation reads when it is a GET or a read handler. Otherwise it is `infra` in the dns,
 storage, cloud, security, access and identity categories, and `write` in the rest.
 
+An operation can also set `mode` (`perItem`, the default, sends one request per item; `once` sends one for the first
+item), `batch` (`size` 1 to 16 requests at once, and an `interval` of up to 1m between groups) and `workspaceRole`
+(`operator` or `admin`), the workspace role the run's owner needs, as for API 6 calls. [Evaluations](FLOW-EVALUATIONS.md)
+skip every operation that isn't a `read`.
+
 **Triggers** take exactly one of three forms:
 
 - `poll`: a read handler that keeps its own state, or a request with `dedupe` or `since`. It runs every `every` (1m to
