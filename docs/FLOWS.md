@@ -174,10 +174,14 @@ An Outline Flow's **Builder** view previews how it would convert. **Convert to B
 | Wait | Waits for a time, until a date or for a webhook, up to 30 days. |
 | Wait for Approval | Waits for someone to approve, as an OpenFlow approval step does; each item gets the response as `approval`. |
 | No Operation | Passes its items on. |
+| HTTP Request | Calls any HTTP API, with a Credential or none. |
+| Database | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource, with values bound as parameters; rows become items. |
+| Object Storage | Lists, reads, writes, copies and deletes objects in an S3 bucket (a Connection Resource or an S3 backup repository), and makes presigned URLs. |
+| Send Email | Sends an email for each item through an SMTP server Connection Resource. |
 
 The WeManageIt nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks, the change calendar, Observe and Inventory) and the WeManageIt Event trigger are in [Flows: WeManageIt Nodes](FLOWS-WMI-NODES.md). Infrastructure nodes ask for an Approval on every run.
 
-Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs.
+Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage and Send Email take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3` or `smtp`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
 
 **Runs.** Each node's run is recorded with:
 
@@ -354,6 +358,8 @@ Besides saves, deletes, conversions, restores, manual runs (`job.queued`), resta
 - `flow.run.start`: a run that started without a request, with what started it (a trigger node, `resume`, `retry` or `errorFlow`)
 - `flow.run.blocked`: a run that could not start or continue, with why
 - `flow.node.listen`: listening for a Webhook node's test event
+- `credential.use`: a node run's use of a Credential or Connection Resource, once per node run
+- `flow.node.database.<operation>`, `flow.node.storage.<operation>` and `flow.node.email.send`: a Database, Object Storage or Send Email node run that changed something (Object Storage on a backup repository: every run)
 - `flow.settings.update`: Flow Settings saved
 
 Requests refused for lack of access (403) reach the audit log through authorization, as every refused request does.

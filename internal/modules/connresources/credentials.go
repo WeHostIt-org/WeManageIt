@@ -358,7 +358,9 @@ func (m *Module) listCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	kinds := credentialTypeNames()
 	if t := q.Get("types"); t != "" {
-		kinds = slices.DeleteFunc(strings.Split(t, ","), func(k string) bool { return !IsCredentialType(k) })
+		// Nodes that use Core's own drivers (Database, Object Storage, Send
+		// Email) pick Connection Resources of those types in their slots.
+		kinds = slices.DeleteFunc(strings.Split(t, ","), func(k string) bool { return !IsCredentialType(k) && !IsNodeResourceType(k) })
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT `+resourceColumns+resourceFrom+`WHERE r.workspace_id::text=$1 AND r.type=ANY($2) ORDER BY r.name`, workspace, kinds)
 	if err != nil {

@@ -1167,7 +1167,7 @@ function SettingsPane({
       value={params[p.name]}
       actions={actions}
       flows={flows}
-      load={spec?.plugin ? load : undefined}
+      load={spec?.plugin || p.load ? load : undefined}
       preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
       onChange={(v) => setParam(p.name, v)}
     />

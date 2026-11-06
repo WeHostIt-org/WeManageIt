@@ -32,6 +32,9 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Crypto | `core.crypto` | Data | Hashes a value, signs it with an HMAC key, or generates a random value. | [crypto.md](crypto.md) |
 | Code | `core.code` | Data | Runs JavaScript inside Core, or a script in any Action runtime; what it returns becomes items. | [code.md](code.md) |
 | HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
+| Database | `core.database` | Core | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource: a query with bound parameters, or a select, insert, update, upsert or delete. | [database.md](database.md) |
+| Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
+| Send Email | `core.sendEmail` | Core | Sends an email for each item through an SMTP server Connection Resource. | [send-email.md](send-email.md) |
 
 Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps).
 

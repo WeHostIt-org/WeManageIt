@@ -62,6 +62,10 @@ func (m *Module) nodeOptions(w http.ResponseWriter, r *http.Request) {
 // loadOptions loads a parameter's choices with the node's Credential or
 // connection, as u.
 func (m *Module) loadOptions(ctx context.Context, u platform.User, in NodeOptionsInput) (NodeOptions, error) {
+	if core, ok := typeOf(in.Type).(coreOptions); ok {
+		out, err := core.options(ctx, m, u, in)
+		return clipOptions(out), err
+	}
 	t, ok := typeOf(in.Type).(apiNode)
 	if !ok {
 		if typeOf(in.Type) == nil {

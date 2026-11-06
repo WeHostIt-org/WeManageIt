@@ -54,3 +54,29 @@ type Service interface {
 	// that called Do, with the node's error.
 	Done(ctx context.Context, use Use, err error)
 }
+
+// Resource is a Connection Resource a node opened with Resources: its
+// values with the secrets in them, for Core's own drivers only.
+type Resource struct {
+	ID     string
+	Name   string
+	Type   string
+	Values map[string]any
+}
+
+// Resources opens Connection Resources for the nodes that talk to a
+// service with Core's own drivers rather than HTTP: Database (postgresql,
+// mysql, mssql), Object Storage (s3) and Send Email (smtp). The values
+// reach only those drivers, never items, expressions or logs.
+type Resources interface {
+	// Resource opens the Connection Resource use.Credential names: it must
+	// be in use.Workspace, one of kinds, and use.UserID needs use access.
+	// Its secrets are hidden in use.Job's output. Each call counts toward
+	// the node run's one audit entry, written by Service.Done.
+	Resource(ctx context.Context, use Use, kinds ...string) (Resource, error)
+	// Connect turns a database Resource into a connection string, and for
+	// SQL Server signed in with Entra ID an access token, signing in with
+	// its cloud identity when it has one. Both are hidden in use.Job's
+	// output.
+	Connect(ctx context.Context, use Use, r Resource) (dsn, token string, err error)
+}

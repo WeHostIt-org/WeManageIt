@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/jobs"
@@ -132,5 +133,26 @@ func fireAlert(ctx context.Context, db *pgxpool.Pool, f *flows.Module, id int64,
 			return
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// flowBackups lets the Object Storage node use S3 backup repositories.
+func flowBackups(p *backuppolicies.Module) *flows.BackupStorage {
+	if p == nil {
+		return nil
+	}
+	return &flows.BackupStorage{
+		List: func(ctx context.Context) ([]flows.Choice, error) {
+			list, err := p.S3Repositories(ctx)
+			out := make([]flows.Choice, 0, len(list))
+			for _, r := range list {
+				out = append(out, flows.Choice{Value: r.ID, Label: r.Name})
+			}
+			return out, err
+		},
+		Open: func(ctx context.Context, ref string) (flows.BackupBucket, error) {
+			c, repo, prefix, err := p.S3Client(ctx, ref)
+			return flows.BackupBucket{Client: c, ID: repo.ID, Name: repo.Name, Prefix: prefix}, err
+		},
 	}
 }
