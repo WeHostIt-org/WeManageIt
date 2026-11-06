@@ -380,8 +380,34 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 | `GET /api/flows/expressions/helpers` | What expressions can use, for autocomplete. |
 | `GET /api/flows/{id}/expressions/context` | What one node's expressions can read, with a run's fields. |
 | `POST /api/flows/{id}/expressions/evaluate` | Previews an expression for a node with a run's data. |
+| `GET/POST /api/flow-templates`, `GET/PUT /api/flow-templates/{id}` | The built-in templates (IDs start `builtin:`, read-only) and the workspace's library (`workspaceId`, `archived=true` to include archived ones). Saving bumps the version; names are unique in a workspace. |
+| `POST /api/flow-templates/{id}/archive`, `POST /api/flow-templates/{id}/restore` | Archives or restores a library template (409 when restoring would clash with a name). |
+| `POST /api/flows/import/n8n` | Converts an exported n8n workflow (`text`, up to 2 MB) to a graph with a report. Nothing is saved or run. |
 
-Who may call each route is in [Permissions](#permissions).
+Who may call each route is in [Permissions](#permissions). Workspace members read templates; the workspace's developers and admins create, change, archive and restore them, and import from n8n.
+
+## Import From n8n
+
+The importer reads workflows exported from n8n and builds a Builder Flow: nodes, their settings (retries, on error, notes, always output data, execute once), connections and sticky notes. Expressions keep their `{{ }}` form; the expressions Flows don't support are listed as warnings. Credentials are never imported, only listed as slots to fill.
+
+| n8n node | Becomes |
+|---|---|
+| Manual Trigger, Execute Workflow Trigger | Start |
+| Schedule Trigger, Cron, Interval | Start, with a note to add a Schedule |
+| Error Trigger | On Failure |
+| Webhook | Webhook (token auth; the URL changes) |
+| Form Trigger | Form |
+| If, Filter, Switch, Merge | If, Filter, Switch, Merge |
+| Set (Edit Fields) | Set |
+| Code, Function, Function Item | Code (Python runs as `python3`) |
+| HTTP Request | HTTP Request (choose a Credential) |
+| Wait, No Operation, Respond to Webhook | Wait, No Operation, Respond to Webhook |
+| Split in Batches (Loop Over Items) | Loop |
+| Split Out, Aggregate, Sort, Limit, Remove Duplicates, Summarize | The node of the same name |
+| Date & Time, Crypto, Stop and Error | The node of the same name |
+| Execute Workflow | Run Flow (choose the Flow) |
+
+Every other node, including AI and community nodes and app integrations, is kept as a disabled **No Operation** placeholder that keeps its name, position and connections, and the report marks it **Not converted** with the reason. Plugins can add conversions with `flows.RegisterN8nImport`.
 
 ## Not included
 

@@ -13582,6 +13582,98 @@
     "Status": 200
   },
   {
+    "Name": "importWorkflowExportedFromN8n",
+    "Method": "POST",
+    "Path": "/api/flows/import/n8n",
+    "Title": "Import a workflow exported from n8n",
+    "Note": "Converts the JSON of one workflow exported from n8n (text) into an unsaved graph for the Builder, with what happened to each node: converted, note (converted, with something to check) or unconverted (kept as a disabled placeholder). Credentials are never imported; credentials lists the slots to fill. Nothing runs or is fetched. Developers of the workspace (workspaceId, the default when empty) may; 400 says why the text is not an exported workflow.",
+    "Access": "admin",
+    "Input": "FlowN8nImportInput",
+    "Output": "FlowN8nImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowTemplates",
+    "Method": "GET",
+    "Path": "/api/flow-templates",
+    "Title": "List Flow templates",
+    "Note": "The built-in templates and the template library of workspaceId (a query parameter; the default workspace when empty), which the caller must be a member of. archived=true includes archived library templates. needs lists each template's infrastructure and plugin nodes.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFlowAsTemplate",
+    "Method": "POST",
+    "Path": "/api/flow-templates",
+    "Title": "Save a Flow as a template",
+    "Note": "Adds a template to the library of workspaceId, for its developers and admins. Credentials, pinned data, the Error Flow and password fields are left out of the graph. 409 when another template of the workspace has the name.",
+    "Access": "admin",
+    "Input": "FlowTemplateInput",
+    "Output": "FlowTemplate",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readFlowTemplate",
+    "Method": "GET",
+    "Path": "/api/flow-templates/{id}",
+    "Title": "Read a Flow template",
+    "Note": "A built-in template (builtin:\u003cname\u003e) or a library template of a workspace the caller belongs to, with its graph.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeFlowTemplate",
+    "Method": "PUT",
+    "Path": "/api/flow-templates/{id}",
+    "Title": "Change a Flow template",
+    "Note": "Changes a library template's name, description and category, and its graph when given; version, when not 0, must be the current one (409 otherwise). Built-in and archived templates can't be changed.",
+    "Access": "admin",
+    "Input": "FlowTemplateInput",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFlowTemplate",
+    "Method": "POST",
+    "Path": "/api/flow-templates/{id}/archive",
+    "Title": "Archive a Flow template",
+    "Note": "Hides a library template from the gallery. Nothing is deleted; restore shows it again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFlowTemplate",
+    "Method": "POST",
+    "Path": "/api/flow-templates/{id}/restore",
+    "Title": "Restore a Flow template",
+    "Note": "Shows an archived library template again; 409 when another template now has its name.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSchedules",
     "Method": "GET",
     "Path": "/api/schedules",

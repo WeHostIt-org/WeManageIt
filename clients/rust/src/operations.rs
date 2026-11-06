@@ -9827,6 +9827,75 @@ impl Client {
         self.call("POST", &crate::path("/api/flows/{id}/expressions/evaluate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Import a workflow exported from n8n.
+    ///
+    /// Converts the JSON of one workflow exported from n8n (text) into an unsaved graph for the Builder, with what happened to each node: converted, note (converted, with something to check) or unconverted (kept as a disabled placeholder). Credentials are never imported; credentials lists the slots to fill. Nothing runs or is fetched. Developers of the workspace (workspaceId, the default when empty) may; 400 says why the text is not an exported workflow.
+    ///
+    /// `POST /api/flows/import/n8n` · requires administrator.
+    ///
+    /// Body schema: `FlowN8nImportInput` in the OpenAPI contract.
+    pub async fn import_workflow_exported_from_n_8n<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/import/n8n", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Flow templates.
+    ///
+    /// The built-in templates and the template library of workspaceId (a query parameter; the default workspace when empty), which the caller must be a member of. archived=true includes archived library templates. needs lists each template's infrastructure and plugin nodes.
+    ///
+    /// `GET /api/flow-templates` · requires administrator.
+    pub async fn list_flow_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flow-templates", query, None).await
+    }
+
+    /// Save a Flow as a template.
+    ///
+    /// Adds a template to the library of workspaceId, for its developers and admins. Credentials, pinned data, the Error Flow and password fields are left out of the graph. 409 when another template of the workspace has the name.
+    ///
+    /// `POST /api/flow-templates` · requires administrator.
+    ///
+    /// Body schema: `FlowTemplateInput` in the OpenAPI contract.
+    pub async fn save_flow_as_template<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flow-templates", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Flow template.
+    ///
+    /// A built-in template (builtin:<name>) or a library template of a workspace the caller belongs to, with its graph.
+    ///
+    /// `GET /api/flow-templates/{id}` · requires administrator.
+    pub async fn read_flow_template(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flow-templates/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Flow template.
+    ///
+    /// Changes a library template's name, description and category, and its graph when given; version, when not 0, must be the current one (409 otherwise). Built-in and archived templates can't be changed.
+    ///
+    /// `PUT /api/flow-templates/{id}` · requires administrator.
+    ///
+    /// Body schema: `FlowTemplateInput` in the OpenAPI contract.
+    pub async fn change_flow_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/flow-templates/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a Flow template.
+    ///
+    /// Hides a library template from the gallery. Nothing is deleted; restore shows it again.
+    ///
+    /// `POST /api/flow-templates/{id}/archive` · requires administrator.
+    pub async fn archive_flow_template(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flow-templates/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore a Flow template.
+    ///
+    /// Shows an archived library template again; 409 when another template now has its name.
+    ///
+    /// `POST /api/flow-templates/{id}/restore` · requires administrator.
+    pub async fn restore_flow_template(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flow-templates/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
     /// List schedules.
     ///
     /// workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first.
