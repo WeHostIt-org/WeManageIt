@@ -1,6 +1,6 @@
 # OpenBao: Core add-on and secrets backend
 
-Status: built on branch `claude/ns-openbao-7845ee` (parts a to c), with the decisions in section 5. User docs: [Core add-ons › OpenBao](../ADDONS.md#openbao) and [bao references](../AUTOMATION-RESOURCES.md#bao-references). Phase (d) is not built.
+> **Status:** Built (v1.22.0, parts a to c; built on branch `claude/ns-openbao-7845ee`), with the decisions in section 5. User docs: [Core add-ons › OpenBao](../ADDONS.md#openbao) and [bao references](../AUTOMATION-RESOURCES.md#bao-references). Phase (d) is not built.
 
 **Changed while building:**
 

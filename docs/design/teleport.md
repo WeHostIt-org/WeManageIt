@@ -1,6 +1,6 @@
 # Teleport: optional access path for Terminals, Servers, Approvals, Audit and Observe
 
-Status: **built (unreleased)**, except T5 (Kubernetes, databases and apps through Teleport), which is later. Approved as recommended (the eleven questions in section 12). Not yet tried against a real Teleport cluster: see [As built](#as-built). User docs: [Teleport](../TELEPORT.md).
+> **Status:** Built (v1.22.0), except T5 (Kubernetes, databases and apps through Teleport), which is later. Approved as recommended (the eleven questions in section 12). Not yet tried against a real Teleport cluster: see [As built](#as-built). User docs: [Teleport](../TELEPORT.md).
 
 Builds on the [step-ca design](step-ca.md) (its Server SSH sessions) and the [Observability design](observability-workspace.md).
 

@@ -1,6 +1,6 @@
 # Design: Git Stack config drift
 
-Status: approved by Kyle 2026-11-01 and built on branch `claude/ns-git-drift-a66be1`. "As built" at the end records where the build differs from the design below.
+> **Status:** Built (v1.22.0). Approved by Kyle 2026-11-01 and built on branch `claude/ns-git-drift-a66be1`. User docs: [Compliance › Git Stacks](../COMPLIANCE.md#git-stacks). "As built" at the end records where the build differs from the design below.
 
 ## 1. What exists today (and what this builds on)
 

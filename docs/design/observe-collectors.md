@@ -1,7 +1,7 @@
 <!-- Approved by Kyle on 2026-11-01: Alloy; edge collectors add to the agent; Pyroscope (AGPL-3.0) as an unmodified add-on; gRPC through Core's address; F1–F3 in parallel with C1. -->
 # Observe: collector add-on and the plan to compete with Grafana
 
-Approved on 2026-11-01. C1 (the Alloy Gateway) is built; the rest follows the roadmap below.
+> **Status:** Approved on 2026-11-01. Built in v1.22.0: C1 (the Alloy Gateway), C6 (Pyroscope profiles) and the fix-ups F1 to F3. The rest follows the roadmap below. User docs: [Observability › Collectors](../OBSERVABILITY.md#collectors).
 
 ## In short
 

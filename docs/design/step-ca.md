@@ -1,6 +1,6 @@
 # step-ca: Core add-on for agent mTLS and SSH certificates
 
-> **Status:** Built (next-steps release). User docs: [Core add-ons › step-ca](../ADDONS.md#step-ca).
+> **Status:** Built (v1.22.0). User docs: [Core add-ons › step-ca](../ADDONS.md#step-ca).
 
 Approved on 2026-11-01 with the answers recorded in §13 and §14. Built on branch `claude/ns-step-ca-19a5c0`.
 
