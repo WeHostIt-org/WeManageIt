@@ -58,6 +58,7 @@ const specs: SectionSpec[] = [
       { file: "DEPLOYMENT.md", label: "Deploying Core" },
       { file: "NATIVE.md", label: "Native installation" },
       { file: "UPGRADES.md", label: "Upgrades" },
+      { file: "LIVE-UPDATES.md", label: "Live Updates" },
       { file: "RELEASES.md", label: "Releases and images" },
       {
         file: "HIGH-AVAILABILITY.md",
@@ -86,6 +87,7 @@ const specs: SectionSpec[] = [
       },
       { file: "SEARCH.md", label: "Search everything", pages: ["Search"] },
       { file: "ALERTS.md", label: "Alerts", pages: ["Alerts"] },
+      { file: "COST.md", label: "Cost", pages: ["Cost"] },
       { file: "NOTIFICATION-RECIPES.md", label: "Notification recipes" },
       { file: "AUDIT.md", label: "Audit trail", pages: ["Activity"] },
       { file: "TRACING.md", label: "Tracing and OpenTelemetry" },
@@ -240,6 +242,8 @@ const specs: SectionSpec[] = [
       },
       { file: "PERMISSIONS.md", label: "Permissions and groups" },
       { file: "TLS.md", label: "TLS and environment security" },
+      { file: "TELEPORT.md", label: "Teleport" },
+      { file: "FAIL2BAN.md", label: "Fail2ban", pages: ["Fail2ban"] },
       {
         file: "VULNERABILITIES.md",
         label: "Vulnerabilities",
