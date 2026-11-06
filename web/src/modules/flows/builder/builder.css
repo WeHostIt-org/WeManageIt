@@ -1678,3 +1678,339 @@ fieldset.nd-readonly {
     border-top: 1px solid var(--edge);
   }
 }
+
+/* --- Co-editing: presence, cursors and selections ----------------------- */
+/* Peer colours come from Core's co-editing palette (bright on both themes),
+   so labels on them use dark ink, as the Action editor's cursors do. */
+.bn-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bn-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--secondary);
+}
+.bn-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--secondary);
+}
+.bn-live.live {
+  color: var(--status-good);
+}
+.bn-live.live::before {
+  background: var(--status-good);
+}
+.bn-live.offline {
+  color: var(--status-warn);
+}
+.bn-live.offline::before {
+  background: var(--status-warn);
+}
+.bn-faces {
+  display: inline-flex;
+}
+.bn-face {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: #0f1215;
+  border: 2px solid var(--panel);
+  margin-left: -6px;
+}
+.bn-face:first-child {
+  margin-left: 0;
+}
+.bn-node.peer {
+  outline: 2px solid var(--peer);
+  outline-offset: 2px;
+}
+.bn-peer-tag {
+  position: absolute;
+  top: -22px;
+  left: -2px;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: #0f1215;
+  background: var(--peer);
+  pointer-events: none;
+}
+.bn-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 10;
+  transition: transform 80ms linear;
+}
+.bn-cursor svg {
+  display: block;
+}
+.bn-cursor path {
+  fill: var(--peer);
+  stroke: #0f1215;
+  stroke-width: 1;
+}
+.bn-cursor span {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  font-size: 0.6875rem;
+  padding: 0 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  color: #0f1215;
+  background: var(--peer);
+}
+.nd-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nd-typing::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--peer);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bn-cursor {
+    transition: none;
+  }
+}
+
+/* --- Review and Compare ----------------------------------------------- */
+.bn-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.bn-compare-title {
+  font-size: 0.9375rem;
+}
+.bn-compare-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bn-spacer {
+  flex: 1;
+}
+.bn-compare-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  height: clamp(460px, calc(100vh - 330px), 960px);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.bn-compare-canvas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.bn-compare-canvas > .bn-builder {
+  flex: 1;
+  min-height: 0;
+}
+.bn-compare-side {
+  border-left: 1px solid var(--edge);
+  background: var(--panel);
+  padding: 12px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+.bn-compare-side h4 {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+}
+@container bn (max-width: 760px) {
+  .bn-compare-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(320px, 1fr) auto;
+    height: auto;
+  }
+  .bn-compare-side {
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+  }
+}
+.bn-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bn-changes button {
+  width: 100%;
+  min-height: 0;
+  justify-content: flex-start;
+  text-align: left;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.bn-changes button:hover {
+  background: var(--panel-raised);
+}
+.bn-changes button.on {
+  background: var(--selected);
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+}
+.dot.added {
+  background: var(--status-good);
+}
+.dot.removed {
+  background: var(--status-bad);
+}
+.dot.changed {
+  background: var(--status-warn);
+}
+.dot.moved {
+  background: var(--secondary);
+}
+.bn-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--secondary);
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+}
+.bn-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bn-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bn-field {
+  font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+  font-size: 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.bn-field-label {
+  font-family: inherit;
+  padding: 3px 8px;
+  background: var(--panel-raised);
+  color: var(--secondary);
+}
+.bn-line {
+  padding: 1px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.bn-line > span:first-child {
+  display: inline-block;
+  width: 1.2em;
+  color: var(--secondary);
+}
+.bn-line.del {
+  background: color-mix(in srgb, var(--status-bad) 12%, transparent);
+}
+.bn-line.add {
+  background: color-mix(in srgb, var(--status-good) 12%, transparent);
+}
+.bn-json-compare {
+  max-height: clamp(460px, calc(100vh - 330px), 960px);
+  overflow: auto;
+}
+.bn-node.diff-added {
+  border-color: var(--status-good);
+  background: color-mix(in srgb, var(--status-good) 10%, var(--panel));
+}
+.bn-node.diff-removed {
+  border: 1.5px dashed var(--status-bad);
+  background: color-mix(in srgb, var(--status-bad) 8%, var(--panel));
+  opacity: 0.8;
+}
+.bn-node.diff-removed .bn-node-text strong {
+  text-decoration: line-through;
+}
+.bn-node.diff-changed {
+  border-color: var(--status-warn);
+  background: color-mix(in srgb, var(--status-warn) 10%, var(--panel));
+}
+.bn-node.diff-moved {
+  border-style: dashed;
+}
+.bn-diff-tag {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 9px;
+  color: var(--panel);
+}
+.bn-diff-tag.added {
+  background: var(--status-good);
+}
+.bn-diff-tag.removed {
+  background: var(--status-bad);
+}
+.bn-diff-tag.changed {
+  background: var(--status-warn);
+}
+.bn-canvas .react-flow__edge.diff-added .react-flow__edge-path {
+  stroke: var(--status-good);
+  stroke-width: 2.2;
+}
+.bn-canvas .react-flow__edge.diff-removed .react-flow__edge-path {
+  stroke: var(--status-bad);
+  stroke-dasharray: 6 5;
+  stroke-width: 2;
+}
+.bn-version-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}

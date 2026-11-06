@@ -141,6 +141,21 @@ Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the 
 
 An Outline Flow's **Builder** view previews how it would convert. **Convert to Builder** saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. The **Versions** tab lists every saved version of either kind. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
 
+#### Editing together
+
+Everyone who opens the same saved Builder Flow edits it together. The toolbar shows who else is there ("Editing together", one initial each in their colour), and the canvas shows their pointers, the nodes they have selected, and "Ava is editing" under the node field they are typing in. People who can edit the Flow join: workspace Developers and administrators. Operators and Viewers keep the read-only view, which reloads when a version is saved.
+
+- **How edits merge.** Each field of each node merges on its own: a parameter, a setting, the name, the position. Edits to different fields or nodes are all kept. If two people change the same field at the same moment, the later change wins. Deleting a node wins over editing it. A connection to a node someone deleted is dropped. Two nodes given the same name stay unique: the one added later becomes "Name 2", because expressions find nodes by name. Two connections that together would make a loop: the later one is dropped, and its author sees why. While others are in the room, new node IDs get a short suffix, so two people adding the same node make two nodes.
+- **Undo and Redo** undo only your own changes.
+- **Saving.** The shared draft lives while anyone has the Flow open. Anyone can save it; the others see "Ava saved version 8." and their draft is clean too. A version saved from elsewhere (a restore, the API) loads into the room when nobody has unsaved changes; otherwise a banner offers **Load Saved Version** or **Keep Draft**. When the last person leaves, unsaved changes go with them. Moving the Flow to the trash tells everyone in the room.
+- **Offline.** If the connection drops, the toolbar says "Offline: editing on your own"; your edits stay and you can still save them.
+
+Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collaborate`), the one Actions use. Core relays Yjs updates and presence without reading them; saved versions still go through `PUT /api/flows/{id}` and its version check.
+
+#### Reviewing changes
+
+**Review Changes**, next to Save while a Builder Flow has unsaved changes, draws the draft against the saved version. **Versions → Compare** draws a saved version against the current one; the pickers choose any two. Both use one read-only canvas: added nodes and connections are green, removed ones red and dashed where they were, changed nodes amber, and nodes that only moved get a dashed outline. Nodes match by ID, so a renamed node counts as changed. The list beside the canvas has every change; choosing a node shows its field-by-field diff (parameters, credentials by name, settings, name, type version), with long values as a line diff. Flow settings, inputs, notes, groups and pinned data are listed under **Flow Changes**. **Previous Change** and **Next Change** (or **[** and **]**) step through the list. Compare also offers **Restore Version N**. Versions of an Outline Flow are compared as JSON.
+
 **Items.** Nodes pass items along their connections. An item is `{json, binary, pairedItem}`: a JSON object, references to binary files, and the input items it came from. What a script or Action returns becomes items: an object is one item, a list of objects one item each, and anything else one item `{result: value}`. A node outputs at most 10,000 items on each output, an item is at most 1 MiB, and a run's items are at most 64 MiB in all.
 
 **Scheduling.** A node runs once every connection into it has finished. Nodes that are ready run at once, up to `settings.parallelism` (default 4, at most 16). A node no items reach is skipped, and so are the nodes after it. A Merge in first-to-arrive mode runs as soon as one input has items. The run's result is the output of the node that finished last among those with no connections out.

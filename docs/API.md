@@ -107,7 +107,7 @@ The TypeScript (`clients/typescript`), Rust (`clients/rust`) and Python (`client
 - **Items:** `GET …/{id}/items` is the catalog, filtered by `kind`, `folder` (an ID or `none`), `tag` and `q`. `GET …/items/{kind}/{item}` reads a definition and its runs, and `GET …/runs/{job}` reads a run's output. `PUT …/items/{kind}/{item}/folder` files an item (workspace admins); `POST …/move` moves it to another workspace (administrators).
 - **Trash:** `GET …/{id}/trash` lists deleted items; administrators restore (`POST …/trash/{entry}/restore`) or purge (`DELETE`) them.
 - **Search:** `GET /api/workspaces/search?q=` searches content in every visible workspace, or one with `workspace`.
-- **Co-editing:** `GET /api/actions/{id}/collaborate` is the co-editing WebSocket (`wmi.collab.v1`).
+- **Co-editing:** `GET /api/actions/{id}/collaborate` and `GET /api/flows/{id}/collaborate` are the co-editing WebSockets (`wmi.collab.v1`).
 
 Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actions and Procedures accept `workspaceId` when created. A Schedule lives in its Procedure's workspace. Names are unique per workspace, and deleting moves items to the trash. See [WORKSPACES.md](WORKSPACES.md).
 

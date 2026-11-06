@@ -339,6 +339,13 @@ export function normalizeGraph(g: Partial<Graph> | null | undefined): Graph {
   };
 }
 
+// idSuffix, while others co-edit the Flow, goes on every new ID, so two
+// people adding the same node at once make different nodes.
+let idSuffix = "";
+export function setIdSuffix(suffix: string) {
+  idSuffix = suffix;
+}
+
 // nodeId makes a node ID from a name: ^[a-z][a-z0-9_]{0,63}$, unique.
 export function nodeId(name: string, taken: Iterable<string>): string {
   const used = new Set(taken);
@@ -347,7 +354,7 @@ export function nodeId(name: string, taken: Iterable<string>): string {
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
   if (!/^[a-z]/.test(base)) base = "node" + (base ? "_" + base : "");
-  base = base.slice(0, 56);
+  base = base.slice(0, 56) + (idSuffix ? "_" + idSuffix : "");
   if (!used.has(base)) return base;
   for (let i = 2; ; i++) if (!used.has(`${base}_${i}`)) return `${base}_${i}`;
 }
@@ -365,6 +372,7 @@ export function uniqueName(name: string, taken: Iterable<string>): string {
 
 function nextId(prefix: string, taken: Iterable<string>) {
   const used = new Set(taken);
+  if (idSuffix) prefix += idSuffix + "_";
   for (let i = 1; ; i++) if (!used.has(prefix + i)) return prefix + i;
 }
 

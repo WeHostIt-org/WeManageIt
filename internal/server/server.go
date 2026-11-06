@@ -1264,6 +1264,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Procedures run Actions as steps.
 	procedureModule.PrepareAction = actionModule.PrepareRun
 	actionModule.Deleted = workspaceModule.Deleted
+	flowModule.Saved, flowModule.Deleted = workspaceModule.FlowSaved, workspaceModule.FlowDeleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
 	appModule.Trash = workspaces.Trash
 	// Connection resources are workspace items; Actions, Flow steps and

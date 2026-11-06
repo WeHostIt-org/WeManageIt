@@ -21,7 +21,20 @@ import {
 } from "./graph";
 import { NodeIcon } from "./icons";
 import NodePalette from "./NodePalette";
-import NodeDetails, { type DetailsTab, type ShownRun } from "./NodeDetails";
+import NodeDetails, {
+  FieldPeers,
+  type DetailsTab,
+  type ShownRun,
+} from "./NodeDetails";
+import type { CollabStatus } from "../../../lib/collab";
+import type { FlowRoom, PeerView } from "./coedit";
+
+// Collab is the co-editing room of the open Flow and who is in it.
+export type Collab = {
+  room: FlowRoom;
+  peers: PeerView[];
+  status: CollabStatus;
+};
 
 type Named = { id: string; name: string };
 export type View = "builder" | "outline" | "json";
@@ -58,6 +71,7 @@ export default function GraphEditor({
   onOpenRun,
   drawer,
   readOnly = false,
+  collab,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -78,6 +92,7 @@ export default function GraphEditor({
   // readOnly shows the Flow without editing controls: the caller may read
   // or run it but not change it.
   readOnly?: boolean;
+  collab?: Collab;
 }) {
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
@@ -104,17 +119,56 @@ export default function GraphEditor({
       setSelection((s) => ({ ...s, nodes: keep }));
   }, [graph]);
 
+  const room = collab?.room;
+  const live = !!room?.live;
   function change(next: Graph, key = "") {
     if (readOnly || next === graphRef.current) return;
+    const pruned = pruneEdges(next, specs);
+    // In a room, the edit merges with everyone else's and undo is the
+    // room's, limited to this browser's own changes.
+    if (room?.live)
+      return onGraph(room.editGraph(graphRef.current, pruned, key));
     setHistory((h) => record(h, graphRef.current, key));
-    onGraph(pruneEdges(next, specs));
+    onGraph(pruned);
   }
   function step(fn: typeof undo) {
+    if (room?.live) return room.step(fn === redo);
     const r = fn(historyRef.current, graphRef.current);
     if (!r) return;
     setHistory(r.history);
     onGraph(r.graph);
   }
+
+  // Presence: what this browser has selected, where its pointer is (hidden
+  // after 10 seconds without moving) and which field it is typing in.
+  useEffect(() => {
+    room?.setPresence({ selected: selection.nodes });
+  }, [room, selection.nodes]);
+  const pointerAt = useRef(0);
+  const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(idle.current), []);
+  const onPointer = room
+    ? (at: [number, number] | null) => {
+        clearTimeout(idle.current);
+        if (at)
+          idle.current = setTimeout(
+            () => room.setPresence({ cursor: null }),
+            10_000,
+          );
+        const now = Date.now();
+        if (at && now - pointerAt.current < 50) return;
+        pointerAt.current = now;
+        room.setPresence({ cursor: at });
+      }
+    : undefined;
+  const fieldPeers = useMemo(() => {
+    const out: Record<string, { name: string; color: string }[]> = {};
+    for (const p of collab?.peers ?? [])
+      if (p.field) (out[p.field] ??= []).push(p);
+    return out;
+  }, [collab?.peers]);
+  const canUndo = live ? room!.canStep(false) : history.past.length > 0;
+  const canRedo = live ? room!.canStep(true) : history.future.length > 0;
 
   const current =
     selection.nodes.length === 1
@@ -158,7 +212,7 @@ export default function GraphEditor({
               className="icon-button"
               aria-label="Undo"
               title="Undo (Ctrl Z)"
-              disabled={!history.past.length}
+              disabled={!canUndo}
               onClick={() => step(undo)}
             >
               <Undo2 size={17} />
@@ -168,7 +222,7 @@ export default function GraphEditor({
               className="icon-button"
               aria-label="Redo"
               title="Redo (Ctrl Shift Z)"
-              disabled={!history.future.length}
+              disabled={!canRedo}
               onClick={() => step(redo)}
             >
               <Redo2 size={17} />
@@ -181,6 +235,7 @@ export default function GraphEditor({
             ? ` · ${selection.nodes.length} selected`
             : ""}
         </span>
+        {collab && <Presence collab={collab} />}
       </div>
       <Stage
         drawer={drawer?.({
@@ -191,7 +246,14 @@ export default function GraphEditor({
           graph,
         })}
       >
-        <div className={"bn-body" + (current ? " with-panel" : "")}>
+        <div
+          className={"bn-body" + (current ? " with-panel" : "")}
+          onFocus={(e) => {
+            const id = (e.target as HTMLElement).id;
+            if (room && id.startsWith("nd-")) room.setPresence({ field: id });
+          }}
+          onBlur={() => room?.setPresence({ field: null })}
+        >
           {view === "builder" && (
             <Builder
               graph={graph}
@@ -207,6 +269,8 @@ export default function GraphEditor({
               onOpenNode={open}
               onRunNode={onRunNode ? (id) => onRunNode(id, "node") : undefined}
               readOnly={readOnly}
+              peers={collab?.peers}
+              onPointer={onPointer}
             />
           )}
           {view === "outline" && (
@@ -231,38 +295,42 @@ export default function GraphEditor({
             />
           )}
           {current && view !== "json" && (
-            <NodeDetails
-              graph={graph}
-              node={current}
-              spec={specs[current.type]}
-              specs={specs}
-              actions={actions}
-              flows={flows}
-              workspaceId={workspaceId}
-              flowId={flowId}
-              run={run}
-              tab={detailsTab}
-              onTab={setDetailsTab}
-              expanded={expanded}
-              onExpand={setExpanded}
-              onChange={(n, key) =>
-                change(
-                  updateNode(graphRef.current, n.id, () => n),
-                  key,
-                )
-              }
-              onGraph={(g, key) => change(g, key)}
-              onDelete={() => {
-                change(removeItems(graphRef.current, { nodes: [current.id] }));
-                setSelection(noSelection);
-              }}
-              onClose={() => setSelection(noSelection)}
-              onRun={
-                onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
-              }
-              onOpenRun={onOpenRun}
-              readOnly={readOnly}
-            />
+            <FieldPeers.Provider value={fieldPeers}>
+              <NodeDetails
+                graph={graph}
+                node={current}
+                spec={specs[current.type]}
+                specs={specs}
+                actions={actions}
+                flows={flows}
+                workspaceId={workspaceId}
+                flowId={flowId}
+                run={run}
+                tab={detailsTab}
+                onTab={setDetailsTab}
+                expanded={expanded}
+                onExpand={setExpanded}
+                onChange={(n, key) =>
+                  change(
+                    updateNode(graphRef.current, n.id, () => n),
+                    key,
+                  )
+                }
+                onGraph={(g, key) => change(g, key)}
+                onDelete={() => {
+                  change(
+                    removeItems(graphRef.current, { nodes: [current.id] }),
+                  );
+                  setSelection(noSelection);
+                }}
+                onClose={() => setSelection(noSelection)}
+                onRun={
+                  onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
+                }
+                onOpenRun={onOpenRun}
+                readOnly={readOnly}
+              />
+            </FieldPeers.Provider>
           )}
         </div>
       </Stage>
@@ -285,6 +353,68 @@ function Stage({
       {children}
       {drawer}
     </div>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .split(/[s._@-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("") || "?";
+
+// Presence shows who else is editing the Flow and whether this browser is
+// connected to them.
+function Presence({ collab }: { collab: Collab }) {
+  const { status, peers, room } = collab;
+  const me = room.me();
+  const label =
+    status === "connecting"
+      ? "Connecting…"
+      : status === "offline"
+        ? "Offline: editing on your own"
+        : peers.length
+          ? "Editing together"
+          : "";
+  // One face per person, however many tabs they have open.
+  const people = [...new Map(peers.map((p) => [p.name, p])).values()];
+  return (
+    <span className="bn-presence">
+      {label && (
+        <span className={"bn-live " + status} role="status">
+          {label}
+        </span>
+      )}
+      {status === "live" && people.length > 0 && (
+        <span
+          className="bn-faces"
+          aria-label={
+            "Editing now: " + ["you", ...people.map((p) => p.name)].join(", ")
+          }
+        >
+          {me && (
+            <span
+              className="bn-face"
+              style={{ background: me.color }}
+              title={me.name + " (you)"}
+            >
+              {initials(me.name)}
+            </span>
+          )}
+          {people.map((p) => (
+            <span
+              key={p.client}
+              className="bn-face"
+              style={{ background: p.color }}
+              title={p.name}
+            >
+              {initials(p.name)}
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 
