@@ -117,9 +117,7 @@ try {
     .click();
   await nav("Flows");
   // New Flow makes a Builder Flow; this test builds an Outline Flow.
-  await page
-    .getByRole("button", { name: "New Flow options" })
-    .click();
+  await page.getByRole("button", { name: "New Flow options" }).click();
   await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("pipeline");
 
