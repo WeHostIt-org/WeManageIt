@@ -1,0 +1,94 @@
+{
+  "name": "Route requests",
+  "nodes": [
+    {
+      "name": "Request form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [0, 0],
+      "parameters": {
+        "formTitle": "Access request",
+        "formDescription": "Ask for access to a system.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Email", "fieldType": "email", "requiredField": true },
+            { "fieldLabel": "System", "fieldType": "dropdown", "fieldOptions": { "values": [ { "option": "VPN" }, { "option": "Git" }, { "option": "Mail" } ] }, "requiredField": true },
+            { "fieldLabel": "Days needed", "fieldType": "number" },
+            { "fieldLabel": "Badge photo", "fieldType": "file" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Which system",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [240, 0],
+      "parameters": {
+        "rules": {
+          "values": [
+            { "conditions": { "combinator": "and", "conditions": [ { "leftValue": "={{ $json.System }}", "rightValue": "VPN", "operator": { "type": "string", "operation": "equals" } } ] }, "renameOutput": true, "outputKey": "VPN" },
+            { "conditions": { "combinator": "and", "conditions": [ { "leftValue": "={{ $json.System }}", "rightValue": "Git", "operator": { "type": "string", "operation": "equals" } } ] } },
+            { "conditions": { "combinator": "and", "conditions": [ { "leftValue": "={{ $json.System }}", "rightValue": "Ma", "operator": { "type": "string", "operation": "startsWith" } } ] } }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      }
+    },
+    { "name": "Grant VPN", "type": "n8n-nodes-base.executeWorkflow", "typeVersion": 1.1, "position": [480, -150], "parameters": { "workflowId": "=42" } },
+    {
+      "name": "Grant Git",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, -50],
+      "parameters": { "language": "python", "pythonCode": "for item in _input.all():\n    item.json['granted'] = True\nreturn _input.all()" }
+    },
+    {
+      "name": "Draft reply",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [480, 50],
+      "parameters": { "text": "={{ $json.Email }}" }
+    },
+    {
+      "name": "Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.2,
+      "position": [480, 200],
+      "parameters": {},
+      "credentials": { "anthropicApi": { "id": "3", "name": "Claude key" } }
+    },
+    { "name": "Unknown system", "type": "n8n-nodes-base.stopAndError", "typeVersion": 1, "position": [480, 300], "parameters": { "errorMessage": "=No system called {{ $json.System }}" } },
+    {
+      "name": "Join",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [720, -100],
+      "parameters": { "mode": "combine", "fieldsToMatchString": "Email", "joinMode": "keepEverything", "options": {} }
+    },
+    {
+      "name": "Count by system",
+      "type": "n8n-nodes-base.summarize",
+      "typeVersion": 1,
+      "position": [960, -100],
+      "parameters": { "fieldsToSplitBy": "System", "fieldsToSummarize": { "values": [ { "aggregation": "count", "field": "Email" }, { "aggregation": "median", "field": "Days needed" } ] } }
+    },
+    { "name": "Community thing", "type": "n8n-nodes-acme.widget", "typeVersion": 1, "position": [1200, -100], "parameters": {} }
+  ],
+  "connections": {
+    "Request form": { "main": [ [ { "node": "Which system", "type": "main", "index": 0 } ] ] },
+    "Which system": {
+      "main": [
+        [ { "node": "Grant VPN", "type": "main", "index": 0 } ],
+        [ { "node": "Grant Git", "type": "main", "index": 0 } ],
+        [ { "node": "Draft reply", "type": "main", "index": 0 } ],
+        [ { "node": "Unknown system", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Grant VPN": { "main": [ [ { "node": "Join", "type": "main", "index": 0 } ] ] },
+    "Grant Git": { "main": [ [ { "node": "Join", "type": "main", "index": 1 } ] ] },
+    "Model": { "ai_languageModel": [ [ { "node": "Draft reply", "type": "ai_languageModel", "index": 0 } ] ] },
+    "Join": { "main": [ [ { "node": "Count by system", "type": "main", "index": 0 } ] ] },
+    "Count by system": { "main": [ [ { "node": "Community thing", "type": "main", "index": 0 } ] ] }
+  }
+}

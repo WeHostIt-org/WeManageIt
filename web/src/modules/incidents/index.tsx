@@ -28,5 +28,9 @@ export function IncidentsRoute({ role }: { role: Role }) {
       removeEventListener("popstate", update);
     };
   }, []);
-  return at ? <IncidentPage number={at.number} tab={at.tab} /> : <IncidentList role={role} />;
+  return at ? (
+    <IncidentPage number={at.number} tab={at.tab} />
+  ) : (
+    <IncidentList role={role} />
+  );
 }

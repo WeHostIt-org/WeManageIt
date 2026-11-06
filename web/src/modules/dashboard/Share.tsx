@@ -45,7 +45,11 @@ export default function Share({
 }) {
   const [tab, setTab] = useState("link");
   return (
-    <Modal title={panelId ? `Share Panel` : `Share ${board.name}`} onClose={onClose} wide>
+    <Modal
+      title={panelId ? `Share Panel` : `Share ${board.name}`}
+      onClose={onClose}
+      wide
+    >
       <Tabs
         label="Share"
         active={tab}
@@ -58,7 +62,9 @@ export default function Share({
         ]}
       >
         {tab === "link" && <LinkTab link={link} panelId={panelId} />}
-        {tab === "snapshot" && <SnapshotTab board={board} frames={frames} panels={panels} />}
+        {tab === "snapshot" && (
+          <SnapshotTab board={board} frames={frames} panels={panels} />
+        )}
         {tab === "export" && <ExportTab board={board} />}
         {tab === "reports" && <ReportsTab board={board} panels={panels} />}
       </Tabs>
@@ -101,7 +107,8 @@ function LinkTab({ link, panelId }: { link: string; panelId?: string }) {
     p.delete("from");
     p.delete("to");
   }
-  if (!vars) for (const k of [...p.keys()]) if (k.startsWith("var-")) p.delete(k);
+  if (!vars)
+    for (const k of [...p.keys()]) if (k.startsWith("var-")) p.delete(k);
   if (panelId) p.set("viewPanel", panelId);
   else p.delete("viewPanel");
   p.delete("editPanel");
@@ -109,13 +116,29 @@ function LinkTab({ link, panelId }: { link: string; panelId?: string }) {
   return (
     <div className="dg-share">
       <label className="check">
-        <input type="checkbox" checked={time} onChange={(e) => setTime(e.target.checked)} /> Keep the current time range
+        <input
+          type="checkbox"
+          checked={time}
+          onChange={(e) => setTime(e.target.checked)}
+        />{" "}
+        Keep the current time range
       </label>
       <label className="check">
-        <input type="checkbox" checked={vars} onChange={(e) => setVars(e.target.checked)} /> Keep the variables' values
+        <input
+          type="checkbox"
+          checked={vars}
+          onChange={(e) => setVars(e.target.checked)}
+        />{" "}
+        Keep the variables' values
       </label>
-      <CopyField label={panelId ? "Link to this panel" : "Link to this dashboard"} value={u.toString()} />
-      <p className="dg-note">The link opens only for signed-in people who may see the dashboard. WeManageIt has no public dashboards.</p>
+      <CopyField
+        label={panelId ? "Link to this panel" : "Link to this dashboard"}
+        value={u.toString()}
+      />
+      <p className="dg-note">
+        The link opens only for signed-in people who may see the dashboard.
+        WeManageIt has no public dashboards.
+      </p>
     </div>
   );
 }
@@ -127,38 +150,81 @@ const expiries: [number, string][] = [
   [24 * 30, "30 days"],
 ];
 
-function SnapshotTab({ board, frames, panels }: { board: Dashboard; frames: Record<string, Frame[]>; panels: { id: string; title: string }[] }) {
-  const [name, setName] = useState(`${board.name} ${new Date().toLocaleString()}`);
+function SnapshotTab({
+  board,
+  frames,
+  panels,
+}: {
+  board: Dashboard;
+  frames: Record<string, Frame[]>;
+  panels: { id: string; title: string }[];
+}) {
+  const [name, setName] = useState(
+    `${board.name} ${new Date().toLocaleString()}`,
+  );
   const [hours, setHours] = useState(24);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [made, setMade] = useState<{ id: string; url: string } | null>(null);
-  const [list, setList] = useState<{ id: string; name: string; createdAt: string; expiresAt: string }[] | null>(null);
-  const load = () => api<{ id: string; name: string; createdAt: string; expiresAt: string }[]>("/observe/snapshots").then(setList).catch(() => setList([]));
+  const [list, setList] = useState<
+    { id: string; name: string; createdAt: string; expiresAt: string }[] | null
+  >(null);
+  const load = () =>
+    api<{ id: string; name: string; createdAt: string; expiresAt: string }[]>(
+      "/observe/snapshots",
+    )
+      .then(setList)
+      .catch(() => setList([]));
   useEffect(() => {
     void load();
   }, []);
   const withData = panels.filter((p) => frames[p.id]?.length);
   return (
     <div className="dg-share">
-      <p>A snapshot keeps the data the panels show now ({withData.length} of {panels.length} panels have data), not the queries. Anyone signed in who has the link can open it until it expires.</p>
+      <p>
+        A snapshot keeps the data the panels show now ({withData.length} of{" "}
+        {panels.length} panels have data), not the queries. Anyone signed in who
+        has the link can open it until it expires.
+      </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           if (!ack) return;
           setBusy(true);
           setError("");
-          const model = { name: board.name, uid: board.uid, columns: board.columns, widgets: board.widgets, layouts: board.layouts, time: board.time, keepColours: board.keepColours };
-          api<{ id: string; key: string; url: string }>("/observe/snapshots", "POST", {
-            name: name.trim(),
-            dashboard: model,
-            panels: Object.fromEntries(withData.map((p) => [p.id, frames[p.id]])),
-            expiresHours: hours,
-            acknowledgeDataSharing: true,
-          })
+          const model = {
+            name: board.name,
+            uid: board.uid,
+            columns: board.columns,
+            widgets: board.widgets,
+            layouts: board.layouts,
+            time: board.time,
+            keepColours: board.keepColours,
+          };
+          api<{ id: string; key: string; url: string }>(
+            "/observe/snapshots",
+            "POST",
+            {
+              name: name.trim(),
+              dashboard: model,
+              panels: Object.fromEntries(
+                withData.map((p) => [p.id, frames[p.id]]),
+              ),
+              expiresHours: hours,
+              acknowledgeDataSharing: true,
+            },
+          )
             .then((r) => {
-              setMade({ id: r.id, url: location.origin + location.pathname + (r.url.startsWith("#") ? r.url : "#observe/snapshot/" + r.key) });
+              setMade({
+                id: r.id,
+                url:
+                  location.origin +
+                  location.pathname +
+                  (r.url.startsWith("#")
+                    ? r.url
+                    : "#observe/snapshot/" + r.key),
+              });
               void load();
             })
             .catch((err) => setError(message(err)))
@@ -166,10 +232,18 @@ function SnapshotTab({ board, frames, panels }: { board: Dashboard; frames: Reco
         }}
       >
         <Field label="Snapshot name">
-          <input value={name} maxLength={120} required onChange={(e) => setName(e.target.value)} />
+          <input
+            value={name}
+            maxLength={120}
+            required
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <Field label="Expires after" hint="At most 30 days">
-          <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+          <select
+            value={hours}
+            onChange={(e) => setHours(Number(e.target.value))}
+          >
             {expiries.map(([h, w]) => (
               <option key={h} value={h}>
                 {w}
@@ -178,7 +252,12 @@ function SnapshotTab({ board, frames, panels }: { board: Dashboard; frames: Reco
           </select>
         </Field>
         <label className="check dg-ack">
-          <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} required />
+          <input
+            type="checkbox"
+            checked={ack}
+            onChange={(e) => setAck(e.target.checked)}
+            required
+          />
           Anyone signed in with the link can see this data until it expires.
         </label>
         {error && (
@@ -187,13 +266,24 @@ function SnapshotTab({ board, frames, panels }: { board: Dashboard; frames: Reco
           </p>
         )}
         <div className="form-actions">
-          <button type="submit" className="primary" disabled={!ack || busy || !withData.length}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!ack || busy || !withData.length}
+          >
             {busy ? "Creating…" : "Create Snapshot"}
           </button>
         </div>
-        {!withData.length && <p className="dg-note">No panel has data to keep yet.</p>}
+        {!withData.length && (
+          <p className="dg-note">No panel has data to keep yet.</p>
+        )}
       </form>
-      {made && <CopyField label="Snapshot link (shown once; keep it)" value={made.url} />}
+      {made && (
+        <CopyField
+          label="Snapshot link (shown once; keep it)"
+          value={made.url}
+        />
+      )}
       {list && list.length > 0 && (
         <>
           <h3>Your Snapshots</h3>
@@ -264,9 +354,14 @@ function ExportTab({ board }: { board: Dashboard }) {
   const grafana = async () => {
     setError("");
     try {
-      const res = await fetch(`/api/dashboards/${board.id}/export?format=grafana`, { credentials: "same-origin", headers: { "X-WMI-Request": "1" } });
+      const res = await fetch(
+        `/api/dashboards/${board.id}/export?format=grafana`,
+        { credentials: "same-origin", headers: { "X-WMI-Request": "1" } },
+      );
       if (!res.ok) {
-        const d = await res.json().catch(() => ({ error: "Could not export the dashboard" }));
+        const d = await res
+          .json()
+          .catch(() => ({ error: "Could not export the dashboard" }));
         throw new Error(d.error || "Could not export the dashboard");
       }
       download(`${board.slug}.grafana.json`, await res.text());
@@ -276,7 +371,10 @@ function ExportTab({ board }: { board: Dashboard }) {
   };
   return (
     <div className="dg-share">
-      <p>Export the dashboard to keep a copy, put it in Git, or move it to another WeManageIt or Grafana.</p>
+      <p>
+        Export the dashboard to keep a copy, put it in Git, or move it to
+        another WeManageIt or Grafana.
+      </p>
       <div className="form-actions">
         <button type="button" onClick={own}>
           <Download size={15} aria-hidden="true" /> WeManageIt JSON
@@ -285,7 +383,11 @@ function ExportTab({ board }: { board: Dashboard }) {
           <Download size={15} aria-hidden="true" /> Grafana JSON
         </button>
       </div>
-      <p className="dg-note">Grafana JSON keeps the panels, queries, variables and layout. Widgets that are not panels (notes, bookmarks and the like) export as text panels.</p>
+      <p className="dg-note">
+        Grafana JSON keeps the panels, queries, variables and layout. Widgets
+        that are not panels (notes, bookmarks and the like) export as text
+        panels.
+      </p>
       {error && <p className="inline-error">{error}</p>}
     </div>
   );
@@ -298,7 +400,13 @@ const ranges: [string, string][] = [
   ["30d", "Last 30 days"],
 ];
 
-function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string; title: string }[] }) {
+function ReportsTab({
+  board,
+  panels,
+}: {
+  board: Dashboard;
+  panels: { id: string; title: string }[];
+}) {
   const [list, setList] = useState<Report[] | null>(null);
   const [alerters, setAlerters] = useState<Alerter[] | null>(null);
   const [alertersError, setAlertersError] = useState("");
@@ -317,10 +425,21 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
         setAlertersError(message(e));
       });
   }, [board.id]);
-  const blank: Report = { dashboardId: board.id, name: `${board.name} report`, schedule: "daily 08:00", recipients: [], panelsCsv: [], range: "24h", enabled: true };
+  const blank: Report = {
+    dashboardId: board.id,
+    name: `${board.name} report`,
+    schedule: "daily 08:00",
+    recipients: [],
+    panelsCsv: [],
+    range: "24h",
+    enabled: true,
+  };
   return (
     <div className="dg-share">
-      <p>A scheduled report sends a snapshot link and CSV files of the panels you choose through Alerters. Times are UTC.</p>
+      <p>
+        A scheduled report sends a snapshot link and CSV files of the panels you
+        choose through Alerters. Times are UTC.
+      </p>
       {error && <p className="inline-error">{error}</p>}
       {list && list.length > 0 && (
         <table>
@@ -342,15 +461,35 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
                   {!r.enabled && <small className="row-detail">Paused</small>}
                 </th>
                 <td>{r.schedule} UTC</td>
-                <td>{r.lastRun ? <Ago at={r.lastRun} /> : "Not yet"}{r.lastError && <small className="row-detail">Failed: {r.lastError}</small>}</td>
+                <td>
+                  {r.lastRun ? <Ago at={r.lastRun} /> : "Not yet"}
+                  {r.lastError && (
+                    <small className="row-detail">Failed: {r.lastError}</small>
+                  )}
+                </td>
                 <td className="dg-row-actions">
                   <button type="button" onClick={() => setForm(r)}>
                     Edit
                   </button>
-                  <button type="button" onClick={() => api(`/observe/reports/${r.id}/run`, "POST").then(load).catch((e) => setError(message(e)))}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      api(`/observe/reports/${r.id}/run`, "POST")
+                        .then(load)
+                        .catch((e) => setError(message(e)))
+                    }
+                  >
                     Send Now
                   </button>
-                  <button type="button" className="danger" onClick={() => api(`/observe/reports/${r.id}`, "DELETE").then(load).catch((e) => setError(message(e)))}>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() =>
+                      api(`/observe/reports/${r.id}`, "DELETE")
+                        .then(load)
+                        .catch((e) => setError(message(e)))
+                    }
+                  >
                     Delete
                   </button>
                 </td>
@@ -359,7 +498,9 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
           </tbody>
         </table>
       )}
-      {list && !list.length && !form && <p className="dg-note">No reports for this dashboard yet.</p>}
+      {list && !list.length && !form && (
+        <p className="dg-note">No reports for this dashboard yet.</p>
+      )}
       {!form && (
         <button type="button" onClick={() => setForm(blank)}>
           New Scheduled Report
@@ -373,7 +514,11 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
           alertersError={alertersError}
           onCancel={() => setForm(null)}
           onSave={async (r) => {
-            await api(r.id ? `/observe/reports/${r.id}` : "/observe/reports", r.id ? "PUT" : "POST", r);
+            await api(
+              r.id ? `/observe/reports/${r.id}` : "/observe/reports",
+              r.id ? "PUT" : "POST",
+              r,
+            );
             setForm(null);
             void load();
           }}
@@ -383,14 +528,39 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
   );
 }
 
-function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }: { value: Report; panels: { id: string; title: string }[]; alerters: Alerter[] | null; alertersError: string; onCancel: () => void; onSave: (r: Report) => Promise<void> }) {
+function ReportForm({
+  value,
+  panels,
+  alerters,
+  alertersError,
+  onCancel,
+  onSave,
+}: {
+  value: Report;
+  panels: { id: string; title: string }[];
+  alerters: Alerter[] | null;
+  alertersError: string;
+  onCancel: () => void;
+  onSave: (r: Report) => Promise<void>;
+}) {
   const [r, setR] = useState(value);
   const [error, setError] = useState("");
   const parts = r.schedule.split(/\s+/);
-  const kind = parts[0] === "weekly" ? "weekly" : parts[0] === "hourly" ? "hourly" : "daily";
+  const kind =
+    parts[0] === "weekly"
+      ? "weekly"
+      : parts[0] === "hourly"
+        ? "hourly"
+        : "daily";
   const day = kind === "weekly" ? parts[1] : "mon";
-  const clock = kind === "weekly" ? parts[2] : kind === "daily" ? parts[1] : "08:00";
-  const schedule = (k: string, d: string, c: string) => (k === "hourly" ? "hourly" : k === "weekly" ? `weekly ${d} ${c}` : `daily ${c}`);
+  const clock =
+    kind === "weekly" ? parts[2] : kind === "daily" ? parts[1] : "08:00";
+  const schedule = (k: string, d: string, c: string) =>
+    k === "hourly"
+      ? "hourly"
+      : k === "weekly"
+        ? `weekly ${d} ${c}`
+        : `daily ${c}`;
   return (
     <form
       className="dg-form-grid"
@@ -404,10 +574,23 @@ function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }
       }}
     >
       <Field label="Name">
-        <input value={r.name} maxLength={120} required onChange={(e) => setR({ ...r, name: e.target.value })} />
+        <input
+          value={r.name}
+          maxLength={120}
+          required
+          onChange={(e) => setR({ ...r, name: e.target.value })}
+        />
       </Field>
       <Field label="How often">
-        <select value={kind} onChange={(e) => setR({ ...r, schedule: schedule(e.target.value, day, clock || "08:00") })}>
+        <select
+          value={kind}
+          onChange={(e) =>
+            setR({
+              ...r,
+              schedule: schedule(e.target.value, day, clock || "08:00"),
+            })
+          }
+        >
           <option value="hourly">Every hour</option>
           <option value="daily">Every day</option>
           <option value="weekly">Every week</option>
@@ -415,10 +598,25 @@ function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }
       </Field>
       {kind === "weekly" && (
         <Field label="Day">
-          <select value={day} onChange={(e) => setR({ ...r, schedule: schedule(kind, e.target.value, clock) })}>
+          <select
+            value={day}
+            onChange={(e) =>
+              setR({ ...r, schedule: schedule(kind, e.target.value, clock) })
+            }
+          >
             {["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => (
               <option key={d} value={d}>
-                {{ mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" }[d]}
+                {
+                  {
+                    mon: "Monday",
+                    tue: "Tuesday",
+                    wed: "Wednesday",
+                    thu: "Thursday",
+                    fri: "Friday",
+                    sat: "Saturday",
+                    sun: "Sunday",
+                  }[d]
+                }
               </option>
             ))}
           </select>
@@ -426,11 +624,21 @@ function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }
       )}
       {kind !== "hourly" && (
         <Field label="Time (UTC)">
-          <input type="time" value={clock} required onChange={(e) => setR({ ...r, schedule: schedule(kind, day, e.target.value) })} />
+          <input
+            type="time"
+            value={clock}
+            required
+            onChange={(e) =>
+              setR({ ...r, schedule: schedule(kind, day, e.target.value) })
+            }
+          />
         </Field>
       )}
       <Field label="Time range in the report">
-        <select value={r.range} onChange={(e) => setR({ ...r, range: e.target.value })}>
+        <select
+          value={r.range}
+          onChange={(e) => setR({ ...r, range: e.target.value })}
+        >
           {ranges.map(([v, w]) => (
             <option key={v} value={v}>
               {w}
@@ -441,10 +649,26 @@ function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }
       <fieldset className="dg-choices">
         <legend>Send through</legend>
         {alerters === null && <p className="dg-note">Loading Alerters…</p>}
-        {alertersError && <p className="dg-note">The Alerters could not be listed: {alertersError}. Only admins may choose them.</p>}
+        {alertersError && (
+          <p className="dg-note">
+            The Alerters could not be listed: {alertersError}. Only admins may
+            choose them.
+          </p>
+        )}
         {alerters?.map((a) => (
           <label key={a.id}>
-            <input type="checkbox" checked={r.recipients.includes(a.id)} onChange={(e) => setR({ ...r, recipients: e.target.checked ? [...r.recipients, a.id] : r.recipients.filter((x) => x !== a.id) })} />
+            <input
+              type="checkbox"
+              checked={r.recipients.includes(a.id)}
+              onChange={(e) =>
+                setR({
+                  ...r,
+                  recipients: e.target.checked
+                    ? [...r.recipients, a.id]
+                    : r.recipients.filter((x) => x !== a.id),
+                })
+              }
+            />
             {a.name} ({a.kind}){!a.enabled && " · turned off"}
           </label>
         ))}
@@ -453,14 +677,32 @@ function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }
         <legend>Attach CSV of</legend>
         {panels.map((p) => (
           <label key={p.id}>
-            <input type="checkbox" checked={r.panelsCsv.includes(p.id)} onChange={(e) => setR({ ...r, panelsCsv: e.target.checked ? [...r.panelsCsv, p.id] : r.panelsCsv.filter((x) => x !== p.id) })} />
+            <input
+              type="checkbox"
+              checked={r.panelsCsv.includes(p.id)}
+              onChange={(e) =>
+                setR({
+                  ...r,
+                  panelsCsv: e.target.checked
+                    ? [...r.panelsCsv, p.id]
+                    : r.panelsCsv.filter((x) => x !== p.id),
+                })
+              }
+            />
             {p.title}
           </label>
         ))}
-        {!panels.length && <p className="dg-note">This dashboard has no panels with data.</p>}
+        {!panels.length && (
+          <p className="dg-note">This dashboard has no panels with data.</p>
+        )}
       </fieldset>
       <label className="check">
-        <input type="checkbox" checked={r.enabled} onChange={(e) => setR({ ...r, enabled: e.target.checked })} /> Send on schedule
+        <input
+          type="checkbox"
+          checked={r.enabled}
+          onChange={(e) => setR({ ...r, enabled: e.target.checked })}
+        />{" "}
+        Send on schedule
       </label>
       {error && (
         <p className="inline-error" role="alert">

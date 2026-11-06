@@ -131,6 +131,9 @@ type Module struct {
 	// Resolved is told when an approval is answered, for kinds that do
 	// not poll (remediation plans).
 	Resolved func(ctx context.Context, a Approval)
+	// Answered is told about every approval someone answers, whatever its
+	// kind, for WeManageIt Event triggers.
+	Answered func(ctx context.Context, a Approval)
 	// Separated reports whether someone may use a right separated from
 	// administration (always, while duties are not separated); nil does
 	// not check.
@@ -534,6 +537,9 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 			k.Resolved(ctx, out)
 		} else if m.Resolved != nil {
 			m.Resolved(ctx, out)
+		}
+		if m.Answered != nil {
+			go m.Answered(context.WithoutCancel(ctx), out)
 		}
 	}
 	return out, err

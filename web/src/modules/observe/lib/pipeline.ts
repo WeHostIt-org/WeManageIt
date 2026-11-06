@@ -4,7 +4,11 @@
 import { decodeFrames } from "./arrow";
 import { applyFieldConfig, type FieldConfigSource } from "./fieldConfig";
 import { normalizeFrames, type Frame } from "./frames";
-import { applyTransformations, type TransformationConfig, type TransformContext } from "./transformations";
+import {
+  applyTransformations,
+  type TransformationConfig,
+  type TransformContext,
+} from "./transformations";
 
 export type PanelJob = {
   // A wmi-frames body, JSON text or parsed JSON frames; or frames already
@@ -30,11 +34,25 @@ export type PanelJobResult = {
 
 export function runPipeline(job: PanelJob): PanelJobResult {
   try {
-    const input = job.frames ? normalizeFrames(job.frames) : job.body !== undefined ? decodeFrames(job.body) : [];
-    const t = applyTransformations(input, job.transformations, job.ctx ?? {}, job.debug);
+    const input = job.frames
+      ? normalizeFrames(job.frames)
+      : job.body !== undefined
+        ? decodeFrames(job.body)
+        : [];
+    const t = applyTransformations(
+      input,
+      job.transformations,
+      job.ctx ?? {},
+      job.debug,
+    );
     const frames = applyFieldConfig(t.frames, job.fieldConfig);
     return { frames, raw: t.frames, notices: t.notices, steps: t.steps };
   } catch (e) {
-    return { frames: [], raw: [], notices: [], error: (e as Error).message || String(e) };
+    return {
+      frames: [],
+      raw: [],
+      notices: [],
+      error: (e as Error).message || String(e),
+    };
   }
 }

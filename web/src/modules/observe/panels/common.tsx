@@ -2,11 +2,14 @@
 // summary, the "Show data" table (LineChart's pattern), threshold names
 // with icons, reduced values for stat-like panels, and theme hooks.
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, CircleHelp, MinusCircle, XCircle } from "lucide-react";
 import {
-  getDisplayProcessor,
-  type DisplayValue,
-} from "../lib/fieldConfig";
+  AlertTriangle,
+  CheckCircle2,
+  CircleHelp,
+  MinusCircle,
+  XCircle,
+} from "lucide-react";
+import { getDisplayProcessor, type DisplayValue } from "../lib/fieldConfig";
 import {
   fieldDisplayName,
   frameLength,
@@ -35,8 +38,13 @@ export function useThemeVersion(): number {
 }
 
 export function useReducedMotion(): boolean {
-  const q = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const [reduce, setReduce] = useState(() => !!q?.matches || document.documentElement.dataset.motion === "reduce");
+  const q =
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  const [reduce, setReduce] = useState(
+    () => !!q?.matches || document.documentElement.dataset.motion === "reduce",
+  );
   useEffect(() => {
     if (!q) return;
     const on = () => setReduce(q.matches);
@@ -49,7 +57,13 @@ export function useReducedMotion(): boolean {
 export const valueText = (d: DisplayValue) => formattedValueToString(d);
 
 // ThresholdName writes the active threshold step's name beside an icon.
-export function ThresholdName({ d, hideBase = false }: { d: DisplayValue; hideBase?: boolean }) {
+export function ThresholdName({
+  d,
+  hideBase = false,
+}: {
+  d: DisplayValue;
+  hideBase?: boolean;
+}) {
   if (!d.threshold) return null;
   if (hideBase && d.threshold.index === 0 && d.tone === "neutral") return null;
   const Icon = toneIcons[d.tone] ?? MinusCircle;
@@ -62,25 +76,54 @@ export function ThresholdName({ d, hideBase = false }: { d: DisplayValue; hideBa
 }
 
 // A mapped value's icon, or the tone's icon when the value has a state.
-export function StateIcon({ d, size = 14 }: { d: DisplayValue; size?: number }) {
+export function StateIcon({
+  d,
+  size = 14,
+}: {
+  d: DisplayValue;
+  size?: number;
+}) {
   const tone: StatusTone = d.tone;
   if (tone === "neutral" && !d.threshold && !d.icon) return null;
   const Icon = toneIcons[tone] ?? MinusCircle;
-  return <Icon size={size} aria-hidden="true" className={"obs-state-icon tone-" + tone} />;
+  return (
+    <Icon
+      size={size}
+      aria-hidden="true"
+      className={"obs-state-icon tone-" + tone}
+    />
+  );
 }
 
 // The text a table cell or tooltip writes: value, then the threshold's
 // name when there is one.
 export function describeValue(d: DisplayValue): string {
   const v = valueText(d);
-  return d.threshold && !(d.threshold.index === 0 && d.tone === "neutral") ? `${v} (${d.threshold.name})` : v;
+  return d.threshold && !(d.threshold.index === 0 && d.tone === "neutral")
+    ? `${v} (${d.threshold.name})`
+    : v;
 }
 
-export function Swatch({ color, dash, shape = "line" }: { color: string; dash?: number[]; shape?: "line" | "square" | "dot" }) {
+export function Swatch({
+  color,
+  dash,
+  shape = "line",
+}: {
+  color: string;
+  dash?: number[];
+  shape?: "line" | "square" | "dot";
+}) {
   if (shape === "square")
     return (
       <svg width="12" height="12" aria-hidden="true" className="obs-swatch">
-        <rect x="1" y="1" width="10" height="10" rx="2" style={{ fill: color }} />
+        <rect
+          x="1"
+          y="1"
+          width="10"
+          height="10"
+          rx="2"
+          style={{ fill: color }}
+        />
       </svg>
     );
   if (shape === "dot")
@@ -91,7 +134,15 @@ export function Swatch({ color, dash, shape = "line" }: { color: string; dash?: 
     );
   return (
     <svg width="22" height="8" aria-hidden="true" className="obs-swatch">
-      <line x1="0" x2="22" y1="4" y2="4" style={{ stroke: color }} strokeWidth="2.5" strokeDasharray={dash?.length ? dash.join(" ") : undefined} />
+      <line
+        x1="0"
+        x2="22"
+        y1="4"
+        y2="4"
+        style={{ stroke: color }}
+        strokeWidth="2.5"
+        strokeDasharray={dash?.length ? dash.join(" ") : undefined}
+      />
     </svg>
   );
 }
@@ -100,9 +151,27 @@ export function Swatch({ color, dash, shape = "line" }: { color: string; dash?: 
 
 const MAX_ROWS = 1000;
 
-function FrameTable({ frame, frames, timeZone, keepColours, caption }: { frame: Frame; frames: Frame[]; timeZone?: string; keepColours?: boolean; caption: string }) {
+function FrameTable({
+  frame,
+  frames,
+  timeZone,
+  keepColours,
+  caption,
+}: {
+  frame: Frame;
+  frames: Frame[];
+  timeZone?: string;
+  keepColours?: boolean;
+  caption: string;
+}) {
   const n = frameLength(frame);
-  const procs = useMemo(() => frame.fields.map((f) => getDisplayProcessor(f, { timeZone, keepColours })), [frame, timeZone, keepColours]);
+  const procs = useMemo(
+    () =>
+      frame.fields.map((f) =>
+        getDisplayProcessor(f, { timeZone, keepColours }),
+      ),
+    [frame, timeZone, keepColours],
+  );
   const shown = Math.min(n, MAX_ROWS);
   const cell = (f: Field, i: number, r: number) => {
     const v = f.values[r];
@@ -114,7 +183,12 @@ function FrameTable({ frame, frames, timeZone, keepColours, caption }: { frame: 
     return describeValue(procs[i](v));
   };
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label={caption}>
+    <div
+      className="table-scroll"
+      tabIndex={0}
+      role="region"
+      aria-label={caption}
+    >
       <table>
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -170,7 +244,10 @@ export function DataToggle({
   const [open, setOpen] = useState(false);
   const withFields = frames.filter((f) => f.fields.length);
   return (
-    <details className="chart-data obs-data" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details
+      className="chart-data obs-data"
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
       <summary>Show Data</summary>
       {open && (
         <div className="obs-data-body">
@@ -220,13 +297,25 @@ export function PanelFigure({
 }) {
   const id = useId();
   return (
-    <figure className={"obs-panel " + className} aria-label={title} aria-describedby={id}>
+    <figure
+      className={"obs-panel " + className}
+      aria-label={title}
+      aria-describedby={id}
+    >
       <div className="obs-viz">{children}</div>
       {footer}
       <p id={id} className="sr-only">
         {summary}
       </p>
-      {!hideData && <DataToggle frames={frames} title={title} timeZone={timeZone} keepColours={keepColours} extra={extraData} />}
+      {!hideData && (
+        <DataToggle
+          frames={frames}
+          title={title}
+          timeZone={timeZone}
+          keepColours={keepColours}
+          extra={extraData}
+        />
+      )}
     </figure>
   );
 }
@@ -281,21 +370,31 @@ export function displayItems(
     const time = frame.fields.find((f) => f.type === "time");
     for (const field of frame.fields) {
       if (field.type === "time") continue;
-      const name = field.state?.displayName ?? fieldDisplayName(field, frame, frames);
+      const name =
+        field.state?.displayName ?? fieldDisplayName(field, frame, frames);
       if (!match(field, name)) continue;
       if (field.config?.custom?.hideFrom?.viz) continue;
       const proc = getDisplayProcessor(field, opts);
       const spark =
         time && field.type === "number"
-          ? { x: time.values as number[], y: field.values.map((v) => (typeof v === "number" ? v : null)) }
+          ? {
+              x: time.values as number[],
+              y: field.values.map((v) => (typeof v === "number" ? v : null)),
+            }
           : undefined;
       if (reduce?.values) {
         // Every row: the name comes from a string field when there is one.
-        const label = frame.fields.find((f) => f.type === "string" && f !== field);
+        const label = frame.fields.find(
+          (f) => f.type === "string" && f !== field,
+        );
         for (let r = 0; r < field.values.length && out.length < limit; r++)
           out.push({
             key: `${name}-${r}`,
-            name: label ? String(label.values[r] ?? name) : frame.fields.length > 2 || !time ? `${name} ${r + 1}` : name,
+            name: label
+              ? String(label.values[r] ?? name)
+              : frame.fields.length > 2 || !time
+                ? `${name} ${r + 1}`
+                : name,
             field,
             frame,
             display: proc(field.values[r]),
@@ -310,7 +409,11 @@ export function displayItems(
           name: calcs.length > 1 ? `${name} ${reducerName(c)}` : name,
           field,
           frame,
-          display: proc(c === "count" || c === "distinctCount" || c === "changeCount" ? r[c] : r[c]),
+          display: proc(
+            c === "count" || c === "distinctCount" || c === "changeCount"
+              ? r[c]
+              : r[c],
+          ),
           calc: c,
           spark,
         });
@@ -322,7 +425,12 @@ export function displayItems(
 
 // gridFor lays out n items in a grid that fits width × height, preferring
 // near-square cells.
-export function gridFor(n: number, width: number, height: number, orientation?: string) {
+export function gridFor(
+  n: number,
+  width: number,
+  height: number,
+  orientation?: string,
+) {
   if (n <= 1) return { cols: 1, rows: 1 };
   if (orientation === "horizontal") return { cols: 1, rows: n };
   if (orientation === "vertical") return { cols: n, rows: 1 };
@@ -344,13 +452,33 @@ export const summarizeItems = (items: DisplayItem[]) =>
 
 // Tooltip places its content beside the cursor, flipping left near the
 // right edge. left/top are in the chart's CSS pixels.
-export function Tooltip({ left, top, width, children }: { left: number; top: number; width: number; children: ReactNode }) {
+export function Tooltip({
+  left,
+  top,
+  width,
+  children,
+}: {
+  left: number;
+  top: number;
+  width: number;
+  children: ReactNode;
+}) {
   const flip = left > width * 0.6;
   return (
-    <div className="obs-tooltip" role="status" style={{ left: flip ? undefined : left + 14, right: flip ? width - left + 14 : undefined, top: Math.max(0, top - 10) }}>
+    <div
+      className="obs-tooltip"
+      role="status"
+      style={{
+        left: flip ? undefined : left + 14,
+        right: flip ? width - left + 14 : undefined,
+        top: Math.max(0, top - 10),
+      }}
+    >
       {children}
     </div>
   );
 }
 
-export const NoValues =({ text = "No data" }: { text?: string }) => <p className="obs-empty">{text}</p>;
+export const NoValues = ({ text = "No data" }: { text?: string }) => (
+  <p className="obs-empty">{text}</p>
+);

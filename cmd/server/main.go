@@ -17,6 +17,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/replicas"
+	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/server"
@@ -103,16 +104,9 @@ func main() {
 	tlsOn := tlsMode != "off" || os.Getenv("TLS_CERT_FILE") != ""
 	// WMI_HA=on lets several Cores share the database; see docs/HIGH-AVAILABILITY.md.
 	ha := strings.ToLower(get("WMI_HA", "off")) == "on"
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
-	if err != nil {
-		log.Fatal(err)
-	}
-	// The official plugin catalog; overridden to test a catalog or until
-	// this build carries the official key.
-	app.Plugins.OfficialURL = get("WMI_OFFICIAL_CATALOG_URL", app.Plugins.OfficialURL)
-	app.Plugins.OfficialKey = get("WMI_OFFICIAL_CATALOG_KEY", app.Plugins.OfficialKey)
 	listen := get("LISTEN_ADDR", "127.0.0.1:8080")
 	local := ""
+	var certOptions certificates.Options
 	if tlsOn {
 		var names []string
 		if raw := os.Getenv("TLS_HOSTNAMES"); raw != "" {
@@ -131,8 +125,31 @@ func main() {
 				}
 			}
 		}
-		app.Certificates.Options = certificates.Options{Enabled: true, CertFile: os.Getenv("TLS_CERT_FILE"), KeyFile: os.Getenv("TLS_KEY_FILE"), Hostnames: names,
+		certOptions = certificates.Options{Enabled: true, CertFile: os.Getenv("TLS_CERT_FILE"), KeyFile: os.Getenv("TLS_KEY_FILE"), Hostnames: names,
 			ACMEDomains: acmeDomains, ACMEEmail: os.Getenv("TLS_ACME_EMAIL"), ACMEDirectory: os.Getenv("TLS_ACME_DIRECTORY")}
+		// Health checks and Actions on this machine use a plain HTTP
+		// listener that only accepts loopback connections.
+		local = get("LOCAL_ADDR", "127.0.0.1:8081")
+		if h, _, err := net.SplitHostPort(local); err != nil || !net.ParseIP(h).IsLoopback() {
+			log.Fatal("LOCAL_ADDR must be a loopback address and port, such as 127.0.0.1:8081")
+		}
+	}
+	// Core moves its bundled database to the pgvector image and rebuilds
+	// text indexes when text is ordered differently, before anything
+	// writes; meanwhile it serves only a progress page (internal/pgmaint).
+	if err := maintainDatabase(db, vault, tlsOn, certOptions, listen, local, ha); err != nil {
+		log.Fatal("Database maintenance failed: ", err)
+	}
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
+	if err != nil {
+		log.Fatal(err)
+	}
+	// The official plugin catalog; overridden to test a catalog or until
+	// this build carries the official key.
+	app.Plugins.OfficialURL = get("WMI_OFFICIAL_CATALOG_URL", app.Plugins.OfficialURL)
+	app.Plugins.OfficialKey = get("WMI_OFFICIAL_CATALOG_KEY", app.Plugins.OfficialKey)
+	if tlsOn {
+		app.Certificates.Options = certOptions
 		app.Certificates.HSTS = strings.ToLower(os.Getenv("TLS_HSTS"))
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err = app.Certificates.Start(ctx)
@@ -141,12 +158,6 @@ func main() {
 			log.Fatal("TLS: ", err)
 		}
 		app.Certificates.Serving = true
-		// Health checks and Actions on this machine use a plain HTTP
-		// listener that only accepts loopback connections.
-		local = get("LOCAL_ADDR", "127.0.0.1:8081")
-		if h, _, err := net.SplitHostPort(local); err != nil || !net.ParseIP(h).IsLoopback() {
-			log.Fatal("LOCAL_ADDR must be a loopback address and port, such as 127.0.0.1:8081")
-		}
 	}
 	// Actions call back into this server on its own listening address.
 	host, port, _ := net.SplitHostPort(listen)
@@ -235,6 +246,10 @@ func main() {
 	// exit is Core's exit status: 1 after the active Core lost its lock,
 	// so the service manager starts it again, as a standby.
 	exit := 0
+	// A PostgreSQL that starts ordering text differently under a running
+	// Core (another image put under it) restarts Core, which rebuilds the
+	// text indexes before it writes more.
+	go pgmaint.Watch(workerCtx, db, 10*time.Second, func() { exit = 1; stop() })
 	var leaderDone chan struct{}
 	if ha {
 		// Cores sharing the database elect one active Core; the others
@@ -330,6 +345,10 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	run(app.Actions.RunWorkflows)
 	// Flows waiting for approvals resume on new executions.
 	run(app.Flows.RunResumes)
+	// Plugin poll triggers, and webhook triggers' subscriptions.
+	run(app.Flows.RunPolls)
+	// Ended Flow runs count into the Flow insights rollup.
+	run(app.Flows.RunInsights)
 	run(app.Monitoring.Run)
 	run(app.Uptime.Run)
 	run(func(ctx context.Context) { app.Automation.Run(ctx, 30*time.Second) })

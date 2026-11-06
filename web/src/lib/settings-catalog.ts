@@ -332,6 +332,33 @@ export const settingsCategories: SettingsCategory[] = [
     ],
   },
   {
+    slug: "flows",
+    title: "Flows",
+    intro:
+      "Where graph Flows keep the files in their items, and which private hosts they may call.",
+    admin: true,
+    cards: [
+      card("flow-binary", "Binary Data", [
+        "Store",
+        "Core's disk",
+        "S3 Backup Repository",
+        "Prefix",
+        "Largest file (MiB)",
+        "Files one run may write (MiB)",
+        "Test Store",
+        "files",
+        "uploads",
+        "retention",
+      ]),
+      card("flow-hosts", "Private Hosts", [
+        "Allowed private hosts",
+        "HTTP Request",
+        "private network",
+      ]),
+    ],
+    elsewhere: [],
+  },
+  {
     slug: "observability",
     title: "Observability",
     intro:

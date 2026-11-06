@@ -185,6 +185,18 @@ export default function Inspector({
               />
             </>
           )}
+          {d.graph && (
+            <>
+              <h4>Nodes</h4>
+              <ol className="stage-outline" aria-label="Nodes">
+                {(d.graph.nodes ?? []).map((n) => (
+                  <li key={n.id}>
+                    <strong>{n.name}</strong> <code>{n.type}</code>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
           {d.schedule && (
             <dl className="definition-list">
               <dt>Runs</dt>

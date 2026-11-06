@@ -116,7 +116,9 @@ try {
     .getByRole("button", { name: /^Automation/ })
     .click();
   await nav("Flows");
-  await page.getByRole("button", { name: "New Flow" }).click();
+  // New Flow makes a Builder Flow; this test builds an Outline Flow.
+  await page.getByRole("button", { name: "New Flow options" }).click();
+  await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("pipeline");
 
   // a: an inline script whose main takes x, from an expression.
@@ -278,7 +280,7 @@ try {
   );
 
   // Import OpenFlow YAML with a branch and a subflow, then expand it.
-  await page.getByRole("tab", { name: "Graph" }).click();
+  await page.getByRole("tab", { name: "Flow", exact: true }).click();
   await page.getByRole("button", { name: "Import" }).click();
   await page
     .getByLabel("OpenFlow (JSON or YAML)")

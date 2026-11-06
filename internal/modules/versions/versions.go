@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
@@ -121,6 +122,9 @@ type Overview struct {
 	// AgentUpgrade says whether agents can be upgraded from here at all:
 	// they upgrade to Core's version, from its signed release.
 	AgentUpgrade Eligibility `json:"agentUpgrade"`
+	// Database is what Core last did to its bundled database container
+	// (moving it to the pgvector image), when it did anything.
+	Database *pgmaint.SwitchStatus `json:"database"`
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -217,6 +221,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	o.CoreUpgrade, _ = m.coreEligibility(r.Context(), false)
 	o.AgentUpgrade = m.agentsReady(r.Context(), o)
+	o.Database, _ = pgmaint.Status(r.Context(), m.DB, m.socket(), m.DB.Config().ConnConfig.Host)
 	if err = m.recentUpgrades(r.Context(), &o); err != nil {
 		platform.Error(w, 500, "Could not load versions")
 		return

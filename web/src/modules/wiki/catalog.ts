@@ -159,6 +159,7 @@ const specs: SectionSpec[] = [
       },
       { file: "SCRIPT-ISOLATION.md", label: "Script isolation" },
       { file: "FLOWS.md", label: "Flows", pages: ["Flows"] },
+      { file: "FLOWS-BUILDER.md", label: "Getting started with Flows" },
       { file: "PROCEDURES.md", label: "Procedures", pages: ["Procedures"] },
       { file: "RUNBOOKS.md", label: "Runbooks", pages: ["Runbooks"] },
       { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },
@@ -186,6 +187,8 @@ const specs: SectionSpec[] = [
         label: "Data tables",
         pages: ["Data tables"],
       },
+      { file: "FLOWS-AI.md", label: "AI in Flows", pages: ["AI usage"] },
+      { file: "FLOW-EVALUATIONS.md", label: "Flow evaluations" },
       {
         file: "AUTOMATION-PIPELINES.md",
         label: "Pipelines",
@@ -200,7 +203,7 @@ const specs: SectionSpec[] = [
       },
       { file: "CHECKOUTS.md", label: "Checkouts", pages: ["Checkouts"] },
       { file: "BUILDS.md", label: "Image builds", pages: ["Image builds"] },
-      { file: "BUILDERS.md", label: "Builders", pages: ["Builders"] },
+      { file: "BUILDERS.md", label: "Build runners", pages: ["Build runners"] },
       {
         file: "GITOPS.md",
         label: "Resource syncs",

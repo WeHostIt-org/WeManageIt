@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/design/pgvector-migration/mock.html"
+        ],
+        "createdAt": "2026-11-06T05:28:47.386Z",
+        "reason": "Kyle approved this mock (Approve, build it, 2026-11-05); it is a design record"
+      }
+    ]
+  }
+}

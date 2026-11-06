@@ -148,7 +148,7 @@ func (c *Client) sign(req *http.Request) {
 	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+c.AccessKey+"/"+scope+", SignedHeaders="+signed+", Signature="+hex.EncodeToString(hmacSHA256(key, toSign)))
 }
 
-func (c *Client) do(ctx context.Context, method, key string, body io.Reader, size int64, contentType string) (*http.Response, error) {
+func (c *Client) do(ctx context.Context, method, key string, body io.Reader, size int64, contentType string, headers ...string) (*http.Response, error) {
 	u, err := c.object(key)
 	if err != nil {
 		return nil, err
@@ -163,6 +163,9 @@ func (c *Client) do(ctx context.Context, method, key string, body io.Reader, siz
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
 	c.sign(req)
 	client := c.HTTP
 	if client == nil {
@@ -175,18 +178,23 @@ func (c *Client) do(ctx context.Context, method, key string, body io.Reader, siz
 	if res.StatusCode >= 300 {
 		defer res.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		e := &Error{Status: res.StatusCode}
-		if i := strings.Index(string(b), "<Code>"); i >= 0 {
-			rest := string(b[i+6:])
-			e.Code, _, _ = strings.Cut(rest, "</Code>")
-		}
-		if i := strings.Index(string(b), "<Message>"); i >= 0 {
-			rest := string(b[i+9:])
-			e.Message, _, _ = strings.Cut(rest, "</Message>")
-		}
-		return nil, e
+		return nil, errorOf(res.StatusCode, b)
 	}
 	return res, nil
+}
+
+// errorOf reads an S3 error document.
+func errorOf(status int, b []byte) *Error {
+	e := &Error{Status: status}
+	if i := strings.Index(string(b), "<Code>"); i >= 0 {
+		rest := string(b[i+6:])
+		e.Code, _, _ = strings.Cut(rest, "</Code>")
+	}
+	if i := strings.Index(string(b), "<Message>"); i >= 0 {
+		rest := string(b[i+9:])
+		e.Message, _, _ = strings.Cut(rest, "</Message>")
+	}
+	return e
 }
 
 // Exists reports whether an object exists.
@@ -217,6 +225,8 @@ type Object struct {
 	Size         int64
 	ContentType  string
 	LastModified time.Time
+	// ETag is the object's entity tag, without quotes.
+	ETag string
 }
 
 // Open opens an object with its size, type and modification time.
@@ -225,18 +235,61 @@ func (c *Client) Open(ctx context.Context, key string) (io.ReadCloser, Object, e
 	if err != nil {
 		return nil, Object{}, err
 	}
-	o := Object{Key: key, Size: res.ContentLength, ContentType: res.Header.Get("Content-Type")}
+	return res.Body, objectOf(key, res), nil
+}
+
+func objectOf(key string, res *http.Response) Object {
+	o := Object{Key: key, Size: res.ContentLength, ContentType: res.Header.Get("Content-Type"), ETag: strings.Trim(res.Header.Get("ETag"), `"`)}
 	o.LastModified, _ = http.ParseTime(res.Header.Get("Last-Modified"))
-	return res.Body, o, nil
+	return o
+}
+
+// Head reads an object's metadata.
+func (c *Client) Head(ctx context.Context, key string) (Object, error) {
+	res, err := c.do(ctx, "HEAD", key, nil, 0, "")
+	if err != nil {
+		return Object{}, err
+	}
+	res.Body.Close()
+	return objectOf(key, res), nil
 }
 
 // List lists up to max objects whose keys start with prefix, in key
 // order, after the continuation token from an earlier page; next is empty
 // on the last page.
 func (c *Client) List(ctx context.Context, prefix, token string, max int) (objects []Object, next string, err error) {
+	l, err := c.ListObjects(ctx, ListOptions{Prefix: prefix, Token: token, Max: max})
+	return l.Objects, l.Next, err
+}
+
+// ListOptions choose a page of a listing.
+type ListOptions struct {
+	Prefix string
+	// Delimiter groups the keys that share a prefix up to it, such as "/",
+	// into Prefixes.
+	Delimiter string
+	// Token continues an earlier page; Max is at most 1000.
+	Token string
+	Max   int
+}
+
+// Listing is a page of objects; Next is empty on the last page.
+type Listing struct {
+	Objects  []Object
+	Prefixes []string
+	Next     string
+}
+
+// ListObjects lists a page of the objects whose keys start with a prefix,
+// in key order.
+func (c *Client) ListObjects(ctx context.Context, o ListOptions) (Listing, error) {
+	max := o.Max
+	if max <= 0 || max > 1000 {
+		max = 1000
+	}
 	u, err := url.Parse(strings.TrimRight(c.Endpoint, "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, "", errors.New("Use an http or https S3 endpoint")
+		return Listing{}, errors.New("Use an http or https S3 endpoint")
 	}
 	if c.PathStyle {
 		u.Path = strings.TrimRight(u.Path, "/") + "/" + c.Bucket
@@ -247,16 +300,19 @@ func (c *Client) List(ctx context.Context, prefix, token string, max int) (objec
 		u.Path = "/"
 	}
 	q := url.Values{"list-type": {"2"}, "max-keys": {fmt.Sprint(max)}}
-	if prefix != "" {
-		q.Set("prefix", prefix)
+	if o.Prefix != "" {
+		q.Set("prefix", o.Prefix)
 	}
-	if token != "" {
-		q.Set("continuation-token", token)
+	if o.Token != "" {
+		q.Set("continuation-token", o.Token)
+	}
+	if o.Delimiter != "" {
+		q.Set("delimiter", o.Delimiter)
 	}
 	u.RawQuery = strings.ReplaceAll(q.Encode(), "+", "%20")
 	req, err := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
 	if err != nil {
-		return nil, "", err
+		return Listing{}, err
 	}
 	c.sign(req)
 	client := c.HTTP
@@ -265,32 +321,99 @@ func (c *Client) List(ctx context.Context, prefix, token string, max int) (objec
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, "", err
+		return Listing{}, err
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	if res.StatusCode >= 300 {
-		return nil, "", &Error{Status: res.StatusCode}
+		return Listing{}, errorOf(res.StatusCode, body)
 	}
 	var out struct {
 		Contents []struct {
 			Key          string
 			Size         int64
 			LastModified time.Time
+			ETag         string
+		}
+		CommonPrefixes []struct {
+			Prefix string
 		}
 		IsTruncated           bool
 		NextContinuationToken string
 	}
 	if err := xml.Unmarshal(body, &out); err != nil {
-		return nil, "", errors.New("The S3 listing could not be read")
+		return Listing{}, errors.New("The S3 listing could not be read")
 	}
-	for _, o := range out.Contents {
-		objects = append(objects, Object{Key: o.Key, Size: o.Size, LastModified: o.LastModified})
+	var l Listing
+	for _, e := range out.Contents {
+		l.Objects = append(l.Objects, Object{Key: e.Key, Size: e.Size, LastModified: e.LastModified, ETag: strings.Trim(e.ETag, `"`)})
+	}
+	for _, p := range out.CommonPrefixes {
+		l.Prefixes = append(l.Prefixes, p.Prefix)
 	}
 	if out.IsTruncated {
-		next = out.NextContinuationToken
+		l.Next = out.NextContinuationToken
 	}
-	return objects, next, nil
+	return l, nil
+}
+
+// Copy copies an object of the bucket to another key of it.
+func (c *Client) Copy(ctx context.Context, from, to string) error {
+	res, err := c.do(ctx, "PUT", to, nil, 0, "", "x-amz-copy-source", "/"+c.Bucket+"/"+escapePath(from))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	// A copy can fail after its 200 was sent: the error is then the body.
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	if strings.Contains(string(b), "<Error>") {
+		return errorOf(500, b)
+	}
+	return nil
+}
+
+// Presign makes a URL that lets whoever holds it GET or PUT one object
+// until it expires (1 second to 7 days), without the keys.
+func (c *Client) Presign(method, key string, expires time.Duration) (string, error) {
+	if method != "GET" && method != "PUT" {
+		return "", errors.New("Presign GET or PUT")
+	}
+	if expires < time.Second || expires > 7*24*time.Hour {
+		return "", errors.New("A presigned URL lasts 1 second to 7 days")
+	}
+	u, err := c.object(key)
+	if err != nil {
+		return "", err
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	t := now().UTC()
+	region := c.Region
+	if region == "" {
+		region = "us-east-1"
+	}
+	amzDate, day := t.Format("20060102T150405Z"), t.Format("20060102")
+	scope := day + "/" + region + "/s3/aws4_request"
+	q := map[string]string{"X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Credential": c.AccessKey + "/" + scope, "X-Amz-Date": amzDate,
+		"X-Amz-Expires": fmt.Sprint(int(expires.Seconds())), "X-Amz-SignedHeaders": "host"}
+	keys := make([]string, 0, len(q))
+	for k := range q {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, url.QueryEscape(k)+"="+strings.ReplaceAll(url.QueryEscape(q[k]), "+", "%20"))
+	}
+	query := strings.Join(parts, "&")
+	canonical := strings.Join([]string{method, u.EscapedPath(), query, "host:" + u.Host + "\n", "host", "UNSIGNED-PAYLOAD"}, "\n")
+	digest := sha256.Sum256([]byte(canonical))
+	toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + hex.EncodeToString(digest[:])
+	signing := hmacSHA256(hmacSHA256(hmacSHA256(hmacSHA256([]byte("AWS4"+c.SecretKey), day), region), "s3"), "aws4_request")
+	u.RawQuery = query + "&X-Amz-Signature=" + hex.EncodeToString(hmacSHA256(signing, toSign))
+	return u.String(), nil
 }
 
 // Put stores an object of a known size.

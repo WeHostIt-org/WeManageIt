@@ -62,7 +62,12 @@ export default function EdgeJobs({
   }, [j?.id]);
   // Follow a run while its executions are unfinished.
   useEffect(() => {
-    if (!j || !runs?.some((r) => r.targets.some((t) => t.state === "pending" || t.state === "running")))
+    if (
+      !j ||
+      !runs?.some((r) =>
+        r.targets.some((t) => t.state === "pending" || t.state === "running"),
+      )
+    )
       return;
     const t = setTimeout(() => void loadRuns(j.id), 3000);
     return () => clearTimeout(t);
@@ -134,11 +139,18 @@ export default function EdgeJobs({
                 {jobs.map((x) => (
                   <tr key={x.id}>
                     <th scope="row">
-                      <button className="row-link" onClick={() => setSelected(x.id)}>
+                      <button
+                        className="row-link"
+                        onClick={() => setSelected(x.id)}
+                      >
                         {x.name}
                       </button>
-                      {x.hostAccess && <span className="kind-tag">Host access</span>}
-                      {x.description && <span className="row-detail">{x.description}</span>}
+                      {x.hostAccess && (
+                        <span className="kind-tag">Host access</span>
+                      )}
+                      {x.description && (
+                        <span className="row-detail">{x.description}</span>
+                      )}
                     </th>
                     <td>
                       {x.schedule ? (
@@ -179,7 +191,11 @@ export default function EdgeJobs({
             <h2 id="edge-job-detail">{j.name}</h2>
             <div className="rpanel-aside">
               {admin && <button onClick={() => setDraft(j)}>Edit</button>}
-              <button className="primary" disabled={busy} onClick={() => void run()}>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => void run()}
+              >
                 <Play size={16} aria-hidden />
                 {busy ? "Starting…" : "Run Now"}
               </button>
@@ -225,10 +241,17 @@ export default function EdgeJobs({
                   <div className="edge-run-head">
                     <strong>{when(r.startedAt)}</strong>
                     <span className="muted">
-                      {r.trigger === "schedule" ? "Scheduled" : "Run by " + r.actor}
+                      {r.trigger === "schedule"
+                        ? "Scheduled"
+                        : "Run by " + r.actor}
                     </span>
-                    {r.targets.some((t) => t.state === "pending" || t.state === "running") && (
-                      <button className="text-button" onClick={() => void cancel(r.id)}>
+                    {r.targets.some(
+                      (t) => t.state === "pending" || t.state === "running",
+                    ) && (
+                      <button
+                        className="text-button"
+                        onClick={() => void cancel(r.id)}
+                      >
                         <Square size={14} aria-hidden />
                         Cancel Unfinished
                       </button>
@@ -239,13 +262,18 @@ export default function EdgeJobs({
                       <li key={t.environmentId}>
                         <span>{t.environment}</span>
                         {t.executionId && admin ? (
-                          <button className="row-link" onClick={() => setJob(t.executionId!)}>
+                          <button
+                            className="row-link"
+                            onClick={() => setJob(t.executionId!)}
+                          >
                             <ExecutionState state={t.state} />
                           </button>
                         ) : (
                           <ExecutionState state={t.state} />
                         )}
-                        {t.problem && <small className="muted">{t.problem}</small>}
+                        {t.problem && (
+                          <small className="muted">{t.problem}</small>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -295,7 +323,14 @@ function EdgeJobEditor({
     setBusy(true);
     setError("");
     try {
-      const { id, lastRun: _l, nextRun: _n, updatedAt: _u, updatedBy: _b, ...body } = draft as EdgeJob;
+      const {
+        id,
+        lastRun: _l,
+        nextRun: _n,
+        updatedAt: _u,
+        updatedBy: _b,
+        ...body
+      } = draft as EdgeJob;
       const saved = await api<EdgeJob>(
         id ? "/fleets/edge-jobs/" + id : "/fleets/edge-jobs",
         id ? "PUT" : "POST",
@@ -317,7 +352,11 @@ function EdgeJobEditor({
     }
   }
   return (
-    <Modal title={draft.id ? "Edit Edge Job" : "New Edge Job"} onClose={onClose} wide>
+    <Modal
+      title={draft.id ? "Edit Edge Job" : "New Edge Job"}
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <Field label="Name">
@@ -332,7 +371,9 @@ function EdgeJobEditor({
           <input
             value={draft.description}
             maxLength={500}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            onChange={(e) =>
+              setDraft({ ...draft, description: e.target.value })
+            }
           />
         </Field>
         <TargetPicker
@@ -341,9 +382,14 @@ function EdgeJobEditor({
           groupIds={draft.groupIds ?? []}
           environmentIds={draft.environmentIds ?? []}
           only={(e) => e.kind !== "kubernetes"}
-          onChange={(groupIds, environmentIds) => setDraft({ ...draft, groupIds, environmentIds })}
+          onChange={(groupIds, environmentIds) =>
+            setDraft({ ...draft, groupIds, environmentIds })
+          }
         />
-        <Field label="Script" hint="Runs with sh -c. Its output and exit status become each server's execution.">
+        <Field
+          label="Script"
+          hint="Runs with sh -c. Its output and exit status become each server's execution."
+        >
           <textarea
             rows={8}
             spellCheck={false}
@@ -357,7 +403,9 @@ function EdgeJobEditor({
           <input
             type="checkbox"
             checked={draft.hostAccess}
-            onChange={(e) => setDraft({ ...draft, hostAccess: e.target.checked })}
+            onChange={(e) =>
+              setDraft({ ...draft, hostAccess: e.target.checked })
+            }
           />
           Run on the host
         </label>
@@ -365,11 +413,14 @@ function EdgeJobEditor({
           <p className="fleet-warning" role="note">
             <ShieldAlert size={16} aria-hidden />
             The script runs as root in the host's filesystem, process and
-            network namespaces, through a privileged container. Use it for
-            host maintenance only.
+            network namespaces, through a privileged container. Use it for host
+            maintenance only.
           </p>
         ) : (
-          <Field label="Image" hint="The container the script runs in, pulled when the server lacks it.">
+          <Field
+            label="Image"
+            hint="The container the script runs in, pulled when the server lacks it."
+          >
             <input
               value={draft.image}
               required
@@ -378,7 +429,10 @@ function EdgeJobEditor({
           </Field>
         )}
         <div className="form-grid">
-          <Field label="Schedule" hint="Optional five-field cron expression, such as 0 3 * * *, or @daily.">
+          <Field
+            label="Schedule"
+            hint="Optional five-field cron expression, such as 0 3 * * *, or @daily."
+          >
             <input
               value={draft.schedule}
               placeholder="On demand only"
@@ -397,7 +451,9 @@ function EdgeJobEditor({
             <input
               type="checkbox"
               checked={draft.enabled}
-              onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
+              onChange={(e) =>
+                setDraft({ ...draft, enabled: e.target.checked })
+              }
             />
             Schedule enabled
           </label>
@@ -407,14 +463,20 @@ function EdgeJobEditor({
               min={10}
               max={86400}
               value={draft.timeoutSeconds}
-              onChange={(e) => setDraft({ ...draft, timeoutSeconds: Number(e.target.value) })}
+              onChange={(e) =>
+                setDraft({ ...draft, timeoutSeconds: Number(e.target.value) })
+              }
             />
           </Field>
         </div>
         <div className="form-actions">
           {draft.id &&
             (confirm ? (
-              <button type="button" className="danger" onClick={() => void remove()}>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void remove()}
+              >
                 Delete {draft.name} and Its History
               </button>
             ) : (

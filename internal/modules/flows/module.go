@@ -5,16 +5,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
 )
 
 // Steps runs script and Action steps; the actions module provides it.
@@ -29,6 +35,14 @@ type Steps interface {
 type PluginSteps interface {
 	CheckFlowStep(ctx context.Context, ref, connection string) error
 	RunFlowStep(ctx context.Context, actor platform.User, ref, connection string, args map[string]any, run string) (any, error)
+	// NodePlugins lists the installed plugins that add nodes (plugin API 7)
+	// or Flow steps and events; the rest run their nodes.
+	NodePlugins(ctx context.Context) ([]plugins.NodePlugin, error)
+	NodeConnection(ctx context.Context, a plugins.NodeAccess) (map[string]any, error)
+	NodeRequest(ctx context.Context, a plugins.NodeAccess, req *http.Request) (*http.Response, error)
+	RunNode(ctx context.Context, a plugins.NodeAccess, handler string, input map[string]any) (json.RawMessage, error)
+	AuditNodeRequest(ctx context.Context, a plugins.NodeAccess, operation string, err error)
+	VerifyNodeHook(h pluginkit.WebhookTrigger, secret string, r *http.Request, body []byte) bool
 }
 
 type Module struct {
@@ -44,6 +58,51 @@ type Module struct {
 	// Approvals holds the approvals runs wait for; nil disables approval
 	// steps.
 	Approvals *approvals.Module
+	// StepUp requires a recent sign-in before a webhook trigger node's
+	// secret is shown, answering the request when not; nil skips it.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// Credentials adds workspace Credentials to graph nodes' requests
+	// (Credentials v2); nil makes nodes that need one fail.
+	Credentials credentials.Service
+	// Resources opens Connection Resources for the Database, Object
+	// Storage and Send Email nodes (integrations.go); nil makes them fail.
+	Resources credentials.Resources
+	// Backups lets Object Storage use S3 backup repositories; nil makes
+	// them unavailable.
+	Backups *BackupStorage
+	// Routes serves graph Flows' Webhook and Form nodes; nil makes them
+	// unavailable.
+	Routes RouteSync
+	// BinaryDir is where the local binary data store keeps files, and
+	// where files are staged; S3 reaches S3 Backup Repositories for it.
+	BinaryDir string
+	S3        S3Targets
+	// Storage reads and writes workspace Storage for Read and Write File;
+	// nil makes them unavailable.
+	Storage WorkspaceFiles
+
+	// testSettings and testClient stand in for the saved Flow settings and
+	// the egress client in tests.
+	testSettings *Settings
+	testClient   *http.Client
+	// Alert raises alerts, for AI usage limits; nil sends none.
+	Alert func(ctx context.Context, e alerts.Event) error
+	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
+	WMI    *WMI
+	events eventIndex
+	mem    aiMem
+	// Saved and Deleted tell people co-editing a Flow about a new version
+	// (saved, restored or converted) and about a move to the trash; nil
+	// skips that.
+	Saved       func(id string, version int, by string)
+	Deleted     func(id, by string)
+	testBackend blobBackend
+	testIndex   binaryIndex
+	// evalCancels stop the Evaluation runs this Core minds, by run ID.
+	evalCancels sync.Map
+	// vec is pgvector support; rag holds vector stores without a database.
+	vec vectorState
+	rag ragMem
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -57,20 +116,50 @@ type Flow struct {
 	Version     int       `json:"version"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	UpdatedBy   string    `json:"updatedBy"`
-	Definition  *OpenFlow `json:"definition,omitempty"`
-	LastRun     *RunInfo  `json:"lastRun,omitempty"`
+	// Kind is openflow (Definition) or graph (Graph).
+	Kind       string    `json:"kind"`
+	Definition *OpenFlow `json:"definition,omitempty"`
+	Graph      *Graph    `json:"graph,omitempty"`
+	LastRun    *RunInfo  `json:"lastRun,omitempty"`
+	// Access is what the caller may do with it: read, run or write.
+	Access string `json:"access,omitempty"`
+	// SavedMinutes is the time each successful production run saves, for
+	// insights (null: not set).
+	SavedMinutes *float64 `json:"savedMinutes"`
 }
 
 // RunInfo summarizes a run.
 type RunInfo struct {
-	JobID      string     `json:"jobId"`
-	State      string     `json:"state"`
-	Actor      string     `json:"actor"`
-	Test       bool       `json:"test"`
-	Version    int        `json:"version"`
-	Skipped    bool       `json:"skipped"`
-	CreatedAt  time.Time  `json:"createdAt"`
+	JobID     string    `json:"jobId"`
+	State     string    `json:"state"`
+	Actor     string    `json:"actor"`
+	Test      bool      `json:"test"`
+	Version   int       `json:"version"`
+	Skipped   bool      `json:"skipped"`
+	CreatedAt time.Time `json:"createdAt"`
+	// StartedAt is when its first execution started; a delayed retry is
+	// created well before it starts.
+	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt"`
+	// Number is the run's execution number.
+	Number int64 `json:"number"`
+	// Source is how the run started: test, run, call, restart, retry,
+	// errorFlow, or empty for a Schedule, webhook or other trigger.
+	Source string `json:"source,omitempty"`
+	// RetryOf is the run an automatic retry retries, the first of them;
+	// Attempt is which retry it is.
+	RetryOf string `json:"retryOf,omitempty"`
+	Attempt int    `json:"attempt,omitempty"`
+	// RetryJob is the execution queued to retry this failed run, at RetryAt.
+	RetryJob   string     `json:"retryJob,omitempty"`
+	RetryAt    *time.Time `json:"retryAt,omitempty"`
+	RetryState string     `json:"retryState,omitempty"`
+	// ErrorFlowJob is the Error Flow run this failed run started; ErrorOf,
+	// on an Error Flow's run, the run it was for.
+	ErrorFlowJob string `json:"errorFlowJob,omitempty"`
+	ErrorOf      string `json:"errorOf,omitempty"`
+	// Match says where a search matched the run.
+	Match *RunMatch `json:"match,omitempty"`
 }
 
 const schema = `
@@ -101,18 +190,19 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary+schemaEvals+schemaRAG); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	m := &Module{DB: db, Vault: vault, Jobs: queue, Actions: steps}
+	m.Vectors(ctx)
 	queue.Handle("flow.run", m.execute)
 	return m, nil
 }
 
-func (m *Module) seal(def OpenFlow) string {
+func (m *Module) seal(def any) string {
 	b, _ := json.Marshal(def)
 	return m.Vault.Seal(string(b))
 }
@@ -130,18 +220,42 @@ func (m *Module) open(sealed string) (OpenFlow, error) {
 func (m *Module) load(ctx context.Context, workspaceID, ref string) (Flow, error) {
 	var f Flow
 	var sealed string
-	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,definition FROM flows
+	var saved *int
+	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,kind,definition,saved_seconds FROM flows
  WHERE id::text=$1 OR ($2<>'' AND name=$1 AND workspace_id::text=$2) ORDER BY id::text=$1 DESC LIMIT 1`, ref, workspaceID).
-		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &sealed)
+		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &f.Kind, &sealed, &saved)
 	if err != nil {
 		return f, err
+	}
+	f.SavedMinutes = savedMinutes(saved)
+	return f, m.openFlow(&f, sealed)
+}
+
+// openFlow reads a sealed definition of the Flow's kind into it.
+func (m *Module) openFlow(f *Flow, sealed string) error {
+	if f.Kind == KindGraph {
+		g, err := m.openGraph(sealed)
+		if err != nil {
+			return err
+		}
+		f.Graph = &g
+		return nil
 	}
 	def, err := m.open(sealed)
 	if err != nil {
-		return f, err
+		return err
 	}
 	f.Definition = &def
-	return f, nil
+	return nil
+}
+
+func (m *Module) openGraph(sealed string) (Graph, error) {
+	var g Graph
+	raw, err := m.Vault.Open(sealed)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &g)
+	}
+	return g, err
 }
 
 const maxSubflowDepth = 4
@@ -232,8 +346,14 @@ func (m *Module) resolve(ctx context.Context, p *plan, scope string, def OpenFlo
 					return errCycle
 				}
 			}
+			if sub.Kind == KindGraph {
+				return fmt.Errorf("Step %s: Flow %s is a graph Flow; run it from a graph Flow's Run Flow node", key, sub.Name)
+			}
 			if err = check(sub.Definition); err != nil {
 				return fmt.Errorf("Step %s: subflow %s: %w", key, sub.Name, err)
+			}
+			if err = m.callerMayRunFlow(ctx, p, sub); err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
 			}
 			p.Subflows[key] = *sub.Definition
 			p.editors = append(p.editors, sub.UpdatedBy)
@@ -250,7 +370,7 @@ func (m *Module) PrepareSchedule(ctx context.Context, id string) (jobs.Prepared,
 	if err != nil {
 		return jobs.Prepared{}, 0, errors.New("Flow not found")
 	}
-	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, map[string]any{}, false)
+	p, err := m.planFlow(ctx, f, map[string]any{}, false)
 	if err != nil {
 		return jobs.Prepared{}, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
@@ -268,8 +388,8 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 	}
 	if args == nil || loose {
 		kept := map[string]any{}
-		if loose && f.Definition.Schema != nil {
-			for _, n := range f.Definition.Schema.Names() {
+		if loose && f.schema() != nil {
+			for _, n := range f.schema().Names() {
 				if v, ok := args[n]; ok {
 					kept[n] = v
 				}
@@ -281,7 +401,7 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		}
 		args = kept
 	}
-	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, args, false)
+	p, err := m.planFlow(ctx, f, args, false)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
@@ -294,11 +414,11 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		if err := actions.CheckReviewed(ctx, tx, u, editors); err != nil {
 			return "", "", err
 		}
-		resource := prepared.Resource
-		if unique {
-			resource = "flow-step:" + platform.ID()
+		if !unique {
+			j, err := m.enqueueRun(ctx, tx, u, f, p, prepared.Label)
+			return j.ID, "flow:" + j.ID, err
 		}
-		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, resource, prepared.Label, prepared.Payload)
+		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, "flow-step:"+platform.ID(), prepared.Label, prepared.Payload)
 		return j.ID, "flow:" + j.ID, err
 	}, f.Version, nil
 }
@@ -321,8 +441,18 @@ func (m *Module) editors(ctx context.Context, f Flow, p plan) []string {
 
 // begin records a run when its coordinator starts, whoever queued it.
 func (m *Module) begin(ctx context.Context, job string, p plan) {
-	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-		job, p.FlowID, p.Version, p.Test, m.seal(p.Root))
+	kind, def := KindOpenFlow, any(p.Root)
+	if p.Kind == KindGraph {
+		kind, def = KindGraph, p.Graph
+	}
+	source := p.Source
+	if p.Test {
+		source = "test"
+	} else if source == "" && p.RestartOf != "" {
+		source = "restart"
+	}
+	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition,kind,source,retry_of,attempt,error_of) VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')::uuid,$9,NULLIF($10,'')::uuid) ON CONFLICT DO NOTHING`,
+		job, p.FlowID, p.Version, p.Test, m.seal(def), kind, source, p.RetryOf, p.Attempt, p.ErrorOf)
 }
 
 func trimName(s string) string { return strings.TrimSpace(s) }
@@ -338,9 +468,10 @@ func (m *Module) PrepareCall(ctx context.Context, workspaceID, ref string, input
 	if input == nil {
 		input = map[string]any{}
 	}
-	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, input, false)
+	p, err := m.planFlow(ctx, f, input, false)
 	if err != nil {
 		return jobs.Prepared{}, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
+	p.Source = "call"
 	return jobs.Prepare("flow.run", "flow-step:"+platform.ID(), "Flow: "+f.Name, p)
 }

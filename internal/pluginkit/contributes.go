@@ -227,6 +227,7 @@ func (m *Manifest) Grants() []string {
 	}
 	out = append(out, m.grants6()...)
 	out = append(out, m.grantsCore()...)
+	out = append(out, m.grants7()...)
 	sort.Strings(out)
 	return out
 }

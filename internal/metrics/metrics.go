@@ -21,8 +21,10 @@ const ContentType = "text/plain; version=0.0.4; charset=utf-8"
 
 // Sample is one value collected at scrape time. Kind is gauge or counter.
 type Sample struct {
-	Name   string
-	Help   string
+	Name string
+	Help string
+	// Kind is gauge (the default), counter or histogram. A histogram's
+	// samples are its _bucket (with an le label), _sum and _count series.
 	Kind   string
 	Labels []string // name, value, name, value…
 	Value  float64
@@ -219,7 +221,16 @@ func (r *Registry) Write(ctx context.Context, out io.Writer) error {
 			if kind == "" {
 				kind = "gauge"
 			}
-			f := fam(s.Name, s.Help, kind)
+			name := s.Name
+			if kind == "histogram" {
+				for _, suffix := range []string{"_bucket", "_sum", "_count"} {
+					if base, ok := strings.CutSuffix(name, suffix); ok {
+						name = base
+						break
+					}
+				}
+			}
+			f := fam(name, s.Help, kind)
 			f.lines = append(f.lines, s.Name+labels(s.Labels)+" "+number(s.Value))
 		}
 	}

@@ -4005,6 +4005,35 @@
     "Status": 200
   },
   {
+    "Name": "readPluginIcon",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/icons/{path}",
+    "Title": "Read a plugin icon",
+    "Note": "Plugin API 7: an .svg icon from the plugin's bundle, checked safe to draw (shapes only, no scripts or outside references) and served as an image with a sandboxing Content-Security-Policy.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PluginIcon",
+    "Params": [
+      "id",
+      "path"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginSConnectionsForNodes",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/node-connections",
+    "Title": "List a plugin's connections for nodes",
+    "Note": "Plugin API 7: the plugin's connections a Flow in workspaceId may use as a node credential: id, name and the connection's own workspace (empty for an instance connection). Values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PluginNodeConnection[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "drawPluginSIdentityAccessTab",
     "Method": "POST",
     "Path": "/api/plugins/{id}/identity-tab",
@@ -9998,6 +10027,60 @@
     "Status": 200
   },
   {
+    "Name": "listCredentials",
+    "Method": "GET",
+    "Path": "/api/credentials",
+    "Title": "List credentials",
+    "Note": "The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CredentialList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCredential",
+    "Method": "GET",
+    "Path": "/api/credentials/{id}",
+    "Title": "Read a credential",
+    "Note": "Members who may read it. Secret values and tokens are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Credential",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startOAuth2SignIn",
+    "Method": "POST",
+    "Path": "/api/credentials/{id}/oauth/start",
+    "Title": "Start an OAuth2 sign-in",
+    "Note": "Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OAuthStart",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectOAuth2Credential",
+    "Method": "POST",
+    "Path": "/api/credentials/{id}/oauth/disconnect",
+    "Title": "Disconnect an OAuth2 credential",
+    "Note": "Members who may edit it. Forgets the stored tokens; the credential stays.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPipelines",
     "Method": "GET",
     "Path": "/api/pipelines",
@@ -13072,7 +13155,7 @@
     "Method": "GET",
     "Path": "/api/flows",
     "Title": "List Flows",
-    "Note": "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.",
+    "Note": "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.",
     "Access": "admin",
     "Input": "",
     "Output": "Flow[]",
@@ -13084,7 +13167,7 @@
     "Method": "POST",
     "Path": "/api/flows",
     "Title": "Create a Flow",
-    "Note": "definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace.",
+    "Note": "kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).",
     "Access": "admin",
     "Input": "FlowInput",
     "Output": "Flow",
@@ -13100,6 +13183,18 @@
     "Access": "admin",
     "Input": "",
     "Output": "FlowLanguage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "summarizeFlowInsights",
+    "Method": "GET",
+    "Path": "/api/flows/insights",
+    "Title": "Summarize Flow insights",
+    "Note": "Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowInsights",
     "Params": [],
     "Status": 200
   },
@@ -13120,7 +13215,7 @@
     "Method": "POST",
     "Path": "/api/flows/test",
     "Title": "Test a Flow definition",
-    "Note": "Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any.",
+    "Note": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.",
     "Access": "admin",
     "Input": "FlowTest",
     "Output": "Job",
@@ -13168,6 +13263,20 @@
     "Status": 200
   },
   {
+    "Name": "setFlowSTimeSaved",
+    "Method": "PUT",
+    "Path": "/api/flows/{id}/insights",
+    "Title": "Set a Flow's time saved",
+    "Note": "savedMinutes is the time each successful production run saves, 0 to 10080 minutes in tenths of a minute; null clears it. It is not part of a version, and counts for runs that end from now on.",
+    "Access": "admin",
+    "Input": "FlowSavedTime",
+    "Output": "FlowSavedTime",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "deleteFlow",
     "Method": "DELETE",
     "Path": "/api/flows/{id}",
@@ -13186,7 +13295,7 @@
     "Method": "GET",
     "Path": "/api/flows/{id}/openflow",
     "Title": "Export a Flow",
-    "Note": "The OpenFlow document; ?format=yaml returns YAML.",
+    "Note": "The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph).",
     "Access": "admin",
     "Input": "",
     "Output": "OpenFlow",
@@ -13200,7 +13309,7 @@
     "Method": "POST",
     "Path": "/api/flows/{id}/run",
     "Title": "Run a Flow",
-    "Note": "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time.",
+    "Note": "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running.",
     "Access": "admin",
     "Input": "FlowRunInput",
     "Output": "Job",
@@ -13228,7 +13337,7 @@
     "Method": "GET",
     "Path": "/api/flows/{id}/runs",
     "Title": "List Flow runs",
-    "Note": "Latest 50 runs and test runs.",
+    "Note": "Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).",
     "Access": "admin",
     "Input": "",
     "Output": "FlowRunInfo[]",
@@ -13238,16 +13347,766 @@
     "Status": 200
   },
   {
+    "Name": "listGraphNodeTypes",
+    "Method": "GET",
+    "Path": "/api/flows/node-types",
+    "Title": "List graph node types",
+    "Note": "The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "loadPluginNodeParameterSChoices",
+    "Method": "POST",
+    "Path": "/api/flows/node-options",
+    "Title": "Load a plugin node parameter's choices",
+    "Note": "Plugin API 7: the choices of an options parameter with optionsFrom, for the node type and parameter given, from the plugin's handler or declarative request with the node's parameters and credentials (search and cursor page them; up to 1000 a page). Needs edit access to the Flow, or to the workspace for a new Flow. Secrets are never returned.",
+    "Access": "admin",
+    "Input": "FlowNodeOptionsInput",
+    "Output": "FlowNodeOptions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebhookTriggerNodeSAddress",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/hook",
+    "Title": "Read a webhook trigger node's address",
+    "Note": "Plugin API 7: the public address a saved webhook trigger node receives on, and its subscription state (subscribe, subscribed, unsubscribe) and last error. The secret is never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeHook",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeWebhookTriggerNodeSSecret",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/hook/secret",
+    "Title": "Make a webhook trigger node's secret",
+    "Note": "Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeHook",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFlowSettings",
+    "Method": "GET",
+    "Path": "/api/flows/settings",
+    "Title": "Read Flow settings",
+    "Note": "privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused. binary: where items' files are kept (store local, or s3 with an S3 Backup Repository and a prefix, default wmi-flow-binary) and the largest file (maxFileMiB, 1 to 512, default 256) and total a run may write (maxRunMiB, 16 to 8192, default 1024). binaryUsage (files and stored bytes) and s3Repositories are read-only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testBinaryDataStore",
+    "Method": "POST",
+    "Path": "/api/flows/settings/binary/test",
+    "Title": "Test a binary data store",
+    "Note": "Writes, reads back and removes a small encrypted file in the store given, before it is saved. ok false with a message when that fails; 400 when the settings are not valid.",
+    "Access": "admin",
+    "Input": "FlowBinarySettings",
+    "Output": "FlowBinaryTest",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFlowSettings",
+    "Method": "PUT",
+    "Path": "/api/flows/settings",
+    "Title": "Save Flow settings",
+    "Note": "Up to 50 private hosts, as host names or addresses without ports or paths. The binary settings replace the saved ones; an S3 store must name a Backup Repository of kind S3 that Core can connect to. Files already kept stay in the store they were written to. Audited.",
+    "Access": "admin",
+    "Input": "FlowSettings",
+    "Output": "FlowSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebhookNodeSTestEvent",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/listen",
+    "Title": "Read a Webhook node's test event",
+    "Note": "Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeListen",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listenForWebhookNodeSTestEvent",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/listen",
+    "Title": "Listen for a Webhook node's test event",
+    "Note": "For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeListen",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readChatNodeSChat",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/chat",
+    "Title": "Read a Chat node's chat",
+    "Note": "Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowChatSettings",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicChatSToken",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/nodes/{node}/chat-token",
+    "Title": "Make a public chat's token",
+    "Note": "A new pub_ token for the hosted page (?token=) and the widget (data-token), shown once and kept as a digest; the old one stops working. Write access to the Flow; audited as flow.chat.token.rotate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowChatToken",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSAIUsage",
+    "Method": "GET",
+    "Path": "/api/flows/ai/usage",
+    "Title": "Read a workspace's AI usage",
+    "Note": "workspaceId (required) and month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost of Flows' AI nodes by provider and model, and each provider's spend against the instance's and the workspace's monthly limits; calls stop at the lower. Members of the workspace only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAIUsage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setWorkspaceSAILimit",
+    "Method": "PUT",
+    "Path": "/api/flows/ai/limits",
+    "Title": "Set a workspace's AI limit",
+    "Note": "A monthly spending cap (monthlyUsd) and token budget (monthlyTokens) for one provider; null removes one. scope instance is for instance administrators; scope workspace for the workspace's Admins, and only the lower of the two applies. Alerters hear at 80% and 100%. Audited as ai.limits.update.",
+    "Access": "admin",
+    "Input": "FlowAILimitInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAIModelPrices",
+    "Method": "GET",
+    "Path": "/api/flows/ai/prices",
+    "Title": "List AI model prices",
+    "Note": "Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAIPrice[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "priceAIModel",
+    "Method": "PUT",
+    "Path": "/api/flows/ai/prices",
+    "Title": "Price an AI model",
+    "Note": "Instance administrators only. reset goes back to the built-in price (or none), keeping the custom price archived. Audited as ai.prices.update.",
+    "Access": "admin",
+    "Input": "FlowAIPriceInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowSEvaluations",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations",
+    "Title": "List a Flow's evaluations",
+    "Note": "Its datasets of test cases with their checks, case counts and last run. Read access to the Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvaluation[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createEvaluation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations",
+    "Title": "Create an evaluation",
+    "Note": "A name, a target (flow, or the ID of an AI Agent or LLM Call node), checks (up to 20: equals, contains, regex, includes, number, duration, judge; each with a weight), a pass mark (0.8 by default), nodes allowed to run although they change things, and the judge's Credential and model. Write access; audited as flow.evaluation.create.",
+    "Access": "admin",
+    "Input": "FlowEvaluationInput",
+    "Output": "FlowEvaluation",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readEvaluation",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}",
+    "Title": "Read an evaluation",
+    "Note": "Read access to the Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvaluation",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveEvaluation",
+    "Method": "PUT",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}",
+    "Title": "Save an evaluation",
+    "Note": "Write access; audited as flow.evaluation.update.",
+    "Access": "admin",
+    "Input": "FlowEvaluationInput",
+    "Output": "FlowEvaluation",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveEvaluation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/archive",
+    "Title": "Archive an evaluation",
+    "Note": "Hides it with its cases and runs; nothing is deleted. Write access; audited as flow.evaluation.archive.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listEvaluationSCases",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases",
+    "Title": "List an evaluation's cases",
+    "Note": "In order, with their input and expected output (kept encrypted). Read access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvalCase[]",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addCase",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases",
+    "Title": "Add a case",
+    "Note": "An input item, the expected output and notes; at most 256 KB a case and 500 cases. Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCaseInput",
+    "Output": "FlowEvalCaseIDs",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "importCases",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/import",
+    "Title": "Import cases",
+    "Note": "Adds up to 500 cases at once (the Builder reads them from JSON or CSV). Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCasesImport",
+    "Output": "FlowEvalCaseIDs",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "addCaseFromExecution",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/from-run",
+    "Title": "Add a case from an execution",
+    "Note": "The execution's input becomes the case's input and its result the expected output. The execution must be of this Flow. Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCaseFromRun",
+    "Output": "FlowEvalCaseIDs",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "saveCase",
+    "Method": "PUT",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",
+    "Title": "Save a case",
+    "Note": "Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCaseInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "evaluation",
+      "caseId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCase",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",
+    "Title": "Archive a case",
+    "Note": "Nothing is deleted. Write access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "evaluation",
+      "caseId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listEvaluationSRuns",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
+    "Title": "List an evaluation's runs",
+    "Note": "Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvalRun[]",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runEvaluation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
+    "Title": "Run an evaluation",
+    "Note": "Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.",
+    "Access": "admin",
+    "Input": "FlowEvalRunInput",
+    "Output": "FlowEvalRun",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readEvaluationRun",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluation-runs/{run}",
+    "Title": "Read an evaluation run",
+    "Note": "With each case's output, expected output, checks, score and execution. Read access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvalRun",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelEvaluationRun",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluation-runs/{run}/cancel",
+    "Title": "Cancel an evaluation run",
+    "Note": "Stops its executions; the cases done so far keep their results. Run access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowSAIConversations",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/ai-sessions",
+    "Title": "List a Flow's AI conversations",
+    "Note": "The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowAISession[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "clearAIConversation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/ai-sessions/clear",
+    "Title": "Clear an AI conversation",
+    "Note": "An AI Agent node's conversation (sessionId), or all of its conversations, start afresh. The turns are archived, not deleted. Run access to the Flow; audited as flow.ai.memory.clear.",
+    "Access": "admin",
+    "Input": "FlowAIClear",
+    "Output": "FlowAICleared",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWorkspaceSVectorStores",
+    "Method": "GET",
+    "Path": "/api/flows/ai/vector-stores",
+    "Title": "List a workspace's vector stores",
+    "Note": "workspaceId (required). The vector stores its Flows fill with Vector Store Insert and search with Vector Store Query: the embedding model and size each holds, its chunks and documents, and whether searches use a pgvector index. pgvector says whether the database has the extension, or why not. Chunk text is never listed. Members of the workspace only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowVectorStores",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "archiveVectorStore",
+    "Method": "POST",
+    "Path": "/api/flows/ai/vector-stores/archive",
+    "Title": "Archive a vector store",
+    "Note": "store is the store's name or ID. The store and its chunks are archived, never deleted, and its name is free for a new store. Developers of the workspace; audited as flow.ai.vector_store.archive.",
+    "Access": "admin",
+    "Input": "FlowVectorStoreArchive",
+    "Output": "FlowVectorStoreArchived",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertOpenFlowDefinitionToGraph",
+    "Method": "POST",
+    "Path": "/api/flows/convert",
+    "Title": "Convert an OpenFlow definition to a graph",
+    "Note": "Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.",
+    "Access": "admin",
+    "Input": "FlowConvert",
+    "Output": "FlowConverted",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertFlowToGraph",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/convert",
+    "Title": "Convert a Flow to a graph",
+    "Note": "Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already.",
+    "Access": "admin",
+    "Input": "FlowConvert",
+    "Output": "FlowConverted",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportGraphFlow",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/graph",
+    "Title": "Export a graph Flow",
+    "Note": "The graph: nodes, connections, settings, pinned data, notes and groups. 409 for an OpenFlow Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowGraph",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowSVersions",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/versions",
+    "Title": "List a Flow's versions",
+    "Note": "Every saved version, newest first (at most 200), with its kind, who saved it and when.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFlowVersion",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/versions/{version}",
+    "Title": "Read a Flow version",
+    "Note": "With its definition or graph.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFlowVersion",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/versions/{version}/restore",
+    "Title": "Restore a Flow version",
+    "Note": "Current version required. Saves the old version's definition as a new version.",
+    "Access": "admin",
+    "Input": "Version",
+    "Output": "Flow",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readFlowRun",
     "Method": "GET",
     "Path": "/api/flow-runs/{job}",
     "Title": "Read a Flow run",
-    "Note": "Its steps (loop iterations as id[n]/step, subflow steps as sub\u003estep) with states, attempts, child executions and results, the result and early result, and the definition it ran.",
+    "Note": "Its steps (loop iterations as id[n]/step, subflow steps as sub\u003estep) with states, attempts, child executions and results, the result and early result, and the definition it ran. A graph run has kind graph, its nodes (path, state, attempts, child executions, item counts per input and output) and the graph it ran.",
     "Access": "admin",
     "Input": "",
     "Output": "FlowRun",
     "Params": [
       "job"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFlowRunSFile",
+    "Method": "GET",
+    "Path": "/api/flow-runs/{job}/files/{file}",
+    "Title": "Download a Flow run's file",
+    "Note": "A file in the run's items (an item's binary). An attachment of type application/octet-stream unless inline=1: then images, PDF, audio and video as their type, text-like files (SVG and HTML included) as text/plain, all sandboxed with nosniff. 404 when the run holds no such file.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "job",
+      "file"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadPinnedFile",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/pinned-files/{file}",
+    "Title": "Download a pinned file",
+    "Note": "A file in the Flow's pinned data, served like a run's files (inline=1 for previews).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "id",
+      "file"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadPinnedFile",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/pinned-files",
+    "Title": "Upload a pinned file",
+    "Note": "Multipart form data with the file in the field file, up to the largest file setting. Returns the reference to put in a pinned item's binary; the Flow keeps it while it exists. 413 when the file is too large. Audited.",
+    "Access": "admin",
+    "Input": "FlowFileUpload",
+    "Output": "FlowBinaryRef",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGraphNodeSItems",
+    "Method": "GET",
+    "Path": "/api/flow-runs/{job}/nodes/{path}",
+    "Title": "Read a graph node's items",
+    "Note": "A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeItems",
+    "Params": [
+      "job",
+      "path"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listExpressionHelpers",
+    "Method": "GET",
+    "Path": "/api/flows/expressions/helpers",
+    "Title": "List expression helpers",
+    "Note": "What graph Flow expressions ({{ }} in node parameters) can use, for autocomplete: variables ($json, $input, $node and $(), $now, $today, $vars, $flow, $execution), functions, and DateTime and Duration methods, each with its signature, description and the text to insert.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowExprHelper[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNodeSExpressionContext",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/expressions/context",
+    "Title": "Read a node's expression context",
+    "Note": "Autocomplete data for node (required) of a graph Flow: the fields of $json (its first input) and of every earlier node's output as job (default: the latest run) had them, or the earlier nodes' pinned data, with the expression that reads each; the names of the Shared Values $vars holds (never secrets, never values); and the keys of $flow and $execution. Values are masked and clipped to 80 characters.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowExprContext",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewExpression",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/expressions/evaluate",
+    "Title": "Preview an expression",
+    "Note": "Evaluates template for node with a run's data (job, default the latest) for input item itemIndex, with the limits runs have. graph previews an unsaved graph. The value comes back masked; error says why there is none.",
+    "Access": "admin",
+    "Input": "FlowExprEvaluate",
+    "Output": "FlowExprResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importWorkflowExportedFromN8n",
+    "Method": "POST",
+    "Path": "/api/flows/import/n8n",
+    "Title": "Import a workflow exported from n8n",
+    "Note": "Converts the JSON of one workflow exported from n8n (text) into an unsaved graph for the Builder, with what happened to each node: converted, note (converted, with something to check) or unconverted (kept as a disabled placeholder). Credentials are never imported; credentials lists the slots to fill. Nothing runs or is fetched. Developers of the workspace (workspaceId, the default when empty) may; 400 says why the text is not an exported workflow.",
+    "Access": "admin",
+    "Input": "FlowN8nImportInput",
+    "Output": "FlowN8nImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFlowTemplates",
+    "Method": "GET",
+    "Path": "/api/flow-templates",
+    "Title": "List Flow templates",
+    "Note": "The built-in templates and the template library of workspaceId (a query parameter; the default workspace when empty), which the caller must be a member of. archived=true includes archived library templates. needs lists each template's infrastructure and plugin nodes.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFlowAsTemplate",
+    "Method": "POST",
+    "Path": "/api/flow-templates",
+    "Title": "Save a Flow as a template",
+    "Note": "Adds a template to the library of workspaceId, for its developers and admins. Credentials, pinned data, the Error Flow and password fields are left out of the graph. 409 when another template of the workspace has the name.",
+    "Access": "admin",
+    "Input": "FlowTemplateInput",
+    "Output": "FlowTemplate",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readFlowTemplate",
+    "Method": "GET",
+    "Path": "/api/flow-templates/{id}",
+    "Title": "Read a Flow template",
+    "Note": "A built-in template (builtin:\u003cname\u003e) or a library template of a workspace the caller belongs to, with its graph.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeFlowTemplate",
+    "Method": "PUT",
+    "Path": "/api/flow-templates/{id}",
+    "Title": "Change a Flow template",
+    "Note": "Changes a library template's name, description and category, and its graph when given; version, when not 0, must be the current one (409 otherwise). Built-in and archived templates can't be changed.",
+    "Access": "admin",
+    "Input": "FlowTemplateInput",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFlowTemplate",
+    "Method": "POST",
+    "Path": "/api/flow-templates/{id}/archive",
+    "Title": "Archive a Flow template",
+    "Note": "Hides a library template from the gallery. Nothing is deleted; restore shows it again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFlowTemplate",
+    "Method": "POST",
+    "Path": "/api/flow-templates/{id}/restore",
+    "Title": "Restore a Flow template",
+    "Note": "Shows an archived library template again; 409 when another template now has its name.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowTemplate",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },
@@ -13607,7 +14466,7 @@
     "Method": "GET",
     "Path": "/api/workspaces/{id}/items/{kind}/{item}",
     "Title": "Read a workspace item",
-    "Note": "Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.",
+    "Note": "Members and administrators: the definition (an Action's script and default arguments, an Outline Flow's OpenFlow document or a Builder Flow's graph, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.",
     "Access": "user",
     "Input": "",
     "Output": "WorkspaceItemDetail",
@@ -14259,11 +15118,25 @@
     "Status": 200
   },
   {
+    "Name": "cancelFlowRunSAutomaticRetry",
+    "Method": "POST",
+    "Path": "/api/flow-runs/{job}/cancel-retry",
+    "Title": "Cancel a Flow run's automatic retry",
+    "Note": "Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowRun",
+    "Params": [
+      "job"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "restartFlowRunFromStep",
     "Method": "POST",
     "Path": "/api/flow-runs/{job}/restart",
     "Title": "Restart a Flow run from a step",
-    "Note": "from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.",
+    "Note": "from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version.",
     "Access": "admin",
     "Input": "FlowRestart",
     "Output": "Job",
@@ -17587,6 +18460,18 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "sendFlowAlert",
+    "Method": "POST",
+    "Path": "/api/alerts/send",
+    "Title": "Send a Flow alert",
+    "Note": "For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.",
+    "Access": "admin",
+    "Input": "AlertSend",
+    "Output": "AlertSent",
+    "Params": [],
     "Status": 200
   },
   {

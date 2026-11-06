@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
+	"strconv"
 	"time"
 
 	"wemanageit/internal/metrics"
@@ -219,3 +221,57 @@ func (r *recorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// flows exports each Flow's lifetime insights from the Flows rollup
+// (flow_insights). The totals come from the database, so they survive
+// restarts and every replica reports the same values.
+func (m *Module) flows(ctx context.Context) []metrics.Sample {
+	ctx, cancel := context.WithTimeout(ctx, collectTimeout)
+	defer cancel()
+	// Every Flow is exported, at 0 until it runs, so increase() counts its
+	// first runs too.
+	rows, err := m.DB.Query(ctx, `SELECT f.id::text,f.name,COALESCE(w.name,''),COALESCE(i.kind,f.kind),COALESCE(i.succeeded,0),COALESCE(i.failed,0),COALESCE(i.cancelled,0),
+ COALESCE(i.timed,0),COALESCE(i.seconds,0),COALESCE(i.saved,0),
+ ARRAY(SELECT COALESCE(sum(b.v),0)::float8 FROM flow_insights x, unnest(x.buckets) WITH ORDINALITY b(v,n) WHERE x.flow_id=f.id AND x.kind=i.kind GROUP BY b.n ORDER BY b.n)
+ FROM flows f LEFT JOIN workspaces w ON w.id=f.workspace_id
+ LEFT JOIN LATERAL (SELECT kind,sum(succeeded)::float8 succeeded,sum(failed)::float8 failed,sum(cancelled)::float8 cancelled,sum(timed)::float8 timed,
+  sum(seconds)::float8 seconds,sum(saved_seconds)::float8 saved FROM flow_insights WHERE flow_id=f.id GROUP BY kind) i ON true
+ ORDER BY f.name LIMIT 5000`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []metrics.Sample{}
+	for rows.Next() {
+		var id, name, workspace, kind string
+		var succeeded, failed, cancelled, timed, seconds, saved float64
+		var buckets []float64
+		if rows.Scan(&id, &name, &workspace, &kind, &succeeded, &failed, &cancelled, &timed, &seconds, &saved, &buckets) != nil {
+			continue
+		}
+		flow := []string{"workspace", workspace, "flow", name, "flow_id", id}
+		const runs = "Production Flow runs that ended, by Flow and final state (succeeded, failed or cancelled). Each retry attempt is a run; tests are not counted."
+		for _, s := range []struct {
+			state string
+			n     float64
+		}{{"succeeded", succeeded}, {"failed", failed}, {"cancelled", cancelled}} {
+			out = append(out, metrics.Sample{Name: "wmi_flow_runs_total", Help: runs, Kind: "counter", Labels: append(slices.Clone(flow), "kind", kind, "state", s.state), Value: s.n})
+		}
+		out = append(out, metrics.Sample{Name: "wmi_flow_time_saved_seconds_total", Help: "Time saved by a Flow's successful production runs, from its time saved per run.", Kind: "counter",
+			Labels: append(slices.Clone(flow), "kind", kind), Value: saved})
+		const took = "Running time of ended production Flow runs (time waiting for an Approval is left out)."
+		var cumulative float64
+		for i, le := range metrics.DurationBuckets {
+			if i < len(buckets) {
+				cumulative += buckets[i]
+			}
+			out = append(out, metrics.Sample{Name: "wmi_flow_run_duration_seconds_bucket", Help: took, Kind: "histogram",
+				Labels: append(slices.Clone(flow), "kind", kind, "le", strconv.FormatFloat(le, 'g', -1, 64)), Value: cumulative})
+		}
+		out = append(out,
+			metrics.Sample{Name: "wmi_flow_run_duration_seconds_bucket", Help: took, Kind: "histogram", Labels: append(slices.Clone(flow), "kind", kind, "le", "+Inf"), Value: timed},
+			metrics.Sample{Name: "wmi_flow_run_duration_seconds_sum", Help: took, Kind: "histogram", Labels: append(slices.Clone(flow), "kind", kind), Value: seconds},
+			metrics.Sample{Name: "wmi_flow_run_duration_seconds_count", Help: took, Kind: "histogram", Labels: append(slices.Clone(flow), "kind", kind), Value: timed})
+	}
+	return out
+}

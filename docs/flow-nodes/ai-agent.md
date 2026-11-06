@@ -1,0 +1,81 @@
+# AI Agent
+
+AI Agent gives each item to a model with tools. The model may call the tools, read their results and call more, until it answers or reaches a limit. Its tools are the nodes connected to its **Tools** handle, at the bottom of the node: HTTP Request, Code, the data nodes, Run Flow, Run Action, the WeManageIt nodes and [MCP Client](mcp-client.md) nodes. It can remember conversations and stream its reply to a [Chat](chat-trigger.md) node's page or widget.
+
+Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md).
+
+## Parameters
+
+| Parameter | What It Does | Default |
+|---|---|---|
+| Model Credential (`credential`) | Required. An AI provider Credential: Anthropic, OpenAI, xAI Grok, DeepSeek, Mistral, Google Gemini, Ollama or an OpenAI-compatible endpoint. | none |
+| Model (`model`) | Required. The provider's model name. | `claude-sonnet-5-5` |
+| Effort (`effort`) | For Claude models: `low`, `medium`, `high`, `xhigh` or `max`. Empty is the model's default. | empty |
+| Max reply tokens (`maxTokens`) | 1 to 128,000. | 16,000 |
+| Temperature (`temperature`) | 0 to 2, for providers that take one. Never sent to Claude models. | empty |
+| System prompt (`system`) | How the agent should behave. | A short operator-assistant prompt |
+| Prompt (`prompt`) | Required. The message for the model. | `{{ $json.chatInput }}` |
+| Memory (`memory`) | `none`, or `conversation`: keep each session's turns for later runs. | `none` |
+| Session key (`sessionKey`) | With memory: which conversation the item belongs to. | `{{ $json.sessionId }}` |
+| Turns to remember (`memoryTurns`) | With memory: how many earlier exchanges go back to the model. | 10 |
+| Forget after idle days (`retainDays`) | With memory: a session idle this long starts afresh. Empty keeps it while the Flow exists. | empty |
+| Tool rounds (`maxRounds`) | How many times the model may call tools for one item, 1 to 50. | 10 |
+| Time limit (seconds) (`timeLimit`) | How long one item may take, up to 1,800. | 300 |
+| Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model. | 64 |
+| Stream the reply (`stream`) | Send the reply as it is written to a Chat page, the widget, or a streaming Route. | on |
+
+## Tools
+
+Connect a node's top handle to the agent's **Tools** handle. The node becomes one of the agent's tools: it no longer runs in the Flow's order, and it has no other connections. Triggers, AI Agents, Loop Over Items, Merge and Respond to Webhook cannot be tools.
+
+A tool node has these settings in Node Details:
+
+| Setting | Does |
+|---|---|
+| Tool name | The name the model calls it by: letters, digits, `_` and `-`. Empty is the node's name in snake case, such as `restart_stack`. |
+| Tool description | What the tool does, for the model. Empty is the node type's description. |
+| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. |
+| Require approval | Ask a person before each call. |
+
+A tool call runs the node once with the agent's item as its input, and its first output becomes the tool's result. Each call is recorded as a node run of its own, at the path `<agent>[<item>]><tool>`, so Executions shows every call with its input and output. A failed call goes back to the model as an error, and the model may try something else.
+
+Core checks the model's input against the tool's inputs before the call. A call with a missing or wrongly typed input is not made, and the model is told what was wrong.
+
+### Approvals
+
+WeManageIt nodes that make changes always ask for an approval, as they do anywhere in a Flow. Tools with **Require approval**, and the This WeManageIt MCP tools that make changes, ask too. The run waits until someone decides, with the agent's conversation kept, then:
+
+- **approved:** the call is made and the agent carries on.
+- **rejected:** the model is told the operator declined the call, and carries on without it.
+
+Tools act as the run's owner. The agent can never do more than the person the run acts as.
+
+## Input and Output
+
+- **Inputs:** `main`, one run per item.
+- **Outputs:** `main`, one item per input item:
+
+```json
+{
+  "output": "Two of three containers are healthy…",
+  "stopReason": "end",
+  "model": "claude-sonnet-5-5",
+  "usage": {"calls": 3, "inputTokens": 4812, "outputTokens": 611, "cacheReadTokens": 3900, "cacheWriteTokens": 0, "costUsd": 0.016},
+  "toolCalls": [{"tool": "search_inventory", "callId": "toolu_…", "input": {"query": "billing"}, "output": "…", "durationMs": 412}],
+  "sessionId": "c1f…"
+}
+```
+
+`stopReason` is `end`, or `max_rounds` when the agent ran out of tool rounds before answering. `usage` adds up the item's model calls; `costUsd` is left out when the model has no price. `toolCalls` lists each call with its input and its result or error, cut to 2,000 characters. A model that refuses the request fails the node with an error that says so, and the run takes its normal error path.
+
+## Memory
+
+With **Memory** set to `conversation`, each run's exchange is kept for its session: the prompt, the tool calls and their results, and the reply. The next run with the same session key starts with the last **Turns to remember** exchanges. Turns are stored encrypted, without the model's thinking. **Clear Conversation** in Node Details archives a session's turns; they are not deleted. A Chat node's signed-in sessions are their user's own.
+
+## Limits
+
+- Each item may use **Tool rounds** rounds of tool calls and **Time limit** seconds.
+- At most 128 tools, from nodes and MCP servers together.
+- Each call counts against the workspace's AI usage limits. A call over a limit fails the node; see [AI in Flows](../FLOWS-AI.md#usage-limits).
+
+[Flow Nodes](README.md)

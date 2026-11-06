@@ -175,7 +175,11 @@ export function IncidentsOverview({ role }: { role: Role }) {
           ]}
         />
       )}
-      <Panel title="Open Incidents" meta={open ? String(open.length) : ""} flush>
+      <Panel
+        title="Open Incidents"
+        meta={open ? String(open.length) : ""}
+        flush
+      >
         {!open ? (
           <p className="inc-pad">Loading…</p>
         ) : open.length === 0 ? (
@@ -188,9 +192,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
       </Panel>
       <Panel title="On Call Now" flush>
         {schedules.length === 0 ? (
-          <p className="inc-pad">
-            No schedules yet. Add one under On-call.
-          </p>
+          <p className="inc-pad">No schedules yet. Add one under On-call.</p>
         ) : (
           <ul className="inc-oncall">
             {schedules.map((s) => (
@@ -277,7 +279,10 @@ export function IncidentList({ role }: { role: Role }) {
         </label>
         <label>
           Severity{" "}
-          <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
+          <select
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value)}
+          >
             <option value="">Any</option>
             {[1, 2, 3, 4].map((s) => (
               <option key={s} value={s}>
@@ -311,7 +316,11 @@ export function IncidentList({ role }: { role: Role }) {
         </Empty>
       ) : (
         <Panel title="Incidents" flush>
-          {page ? <IncidentRows list={page.items} /> : <p className="inc-pad">Loading…</p>}
+          {page ? (
+            <IncidentRows list={page.items} />
+          ) : (
+            <p className="inc-pad">Loading…</p>
+          )}
         </Panel>
       )}
       {creating && (

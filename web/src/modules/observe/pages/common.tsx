@@ -112,7 +112,15 @@ export function useLoad<T>(
     void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  return { data, error, loading, reload, setData, setError, stale: updates.stale };
+  return {
+    data,
+    error,
+    loading,
+    reload,
+    setData,
+    setError,
+    stale: updates.stale,
+  };
 }
 
 // useLiveForm keeps an edit form in step with its record while the record
@@ -135,9 +143,12 @@ export function useLiveForm<R, V>(
   const [stale, setStale] = useState(false);
   const latest = useRef(o);
   latest.current = o;
-  const sig = (r: R) => JSON.stringify(latest.current.version ? latest.current.version(r) : r);
+  const sig = (r: R) =>
+    JSON.stringify(latest.current.version ? latest.current.version(r) : r);
   const dirty = () =>
-    base !== null && JSON.stringify(latest.current.values) !== JSON.stringify(latest.current.init(base));
+    base !== null &&
+    JSON.stringify(latest.current.values) !==
+      JSON.stringify(latest.current.init(base));
   const take = (r: R) => {
     latest.current.apply(latest.current.init(r));
     setBase(r);
@@ -147,7 +158,9 @@ export function useLiveForm<R, V>(
   useEffect(() => {
     if (!record || !base || signature === sig(base)) return;
     // The input already matches it (this form saved it): nothing to keep.
-    const same = JSON.stringify(latest.current.values) === JSON.stringify(latest.current.init(record));
+    const same =
+      JSON.stringify(latest.current.values) ===
+      JSON.stringify(latest.current.init(record));
     if (dirty() && !same) setStale(true);
     else take(record);
     // signature stands for record.
@@ -163,7 +176,11 @@ export function useLiveForm<R, V>(
 
 // LiveForm shows what useLiveForm found: a change made elsewhere to a form
 // being edited, or its record deleted.
-export function LiveForm({ form }: { form: { stale: boolean; gone: boolean; reload: () => unknown } }) {
+export function LiveForm({
+  form,
+}: {
+  form: { stale: boolean; gone: boolean; reload: () => unknown };
+}) {
   if (form.gone)
     return (
       <div className="notice live-notice" role="status">
@@ -246,7 +263,11 @@ export function Viz({
           loading={loading}
           onChangeTimeRange={
             onRange
-              ? (r) => onRange({ from: String(Math.round(r.from)), to: String(Math.round(r.to)) })
+              ? (r) =>
+                  onRange({
+                    from: String(Math.round(r.from)),
+                    to: String(Math.round(r.to)),
+                  })
               : undefined
           }
           onOpenTrace={onOpenTrace}
@@ -308,7 +329,12 @@ export function TimePicker({
         </button>
       )}
       {open && (
-        <div className="ox-time-menu" id={id} role="group" aria-label="Time range">
+        <div
+          className="ox-time-menu"
+          id={id}
+          role="group"
+          aria-label="Time range"
+        >
           <ul>
             {presets.map((p) => (
               <li key={p.from}>
@@ -328,7 +354,10 @@ export function TimePicker({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              onChange({ from: from.trim() || "now-1h", to: to.trim() || "now" });
+              onChange({
+                from: from.trim() || "now-1h",
+                to: to.trim() || "now",
+              });
               setOpen(false);
             }}
           >
@@ -414,7 +443,9 @@ export function Pairs({
             value={k}
             list={names ? list : undefined}
             onChange={(e) =>
-              onChange(value.map((p, j) => (j === i ? [e.target.value, p[1]] : p)))
+              onChange(
+                value.map((p, j) => (j === i ? [e.target.value, p[1]] : p)),
+              )
             }
           />
           <input
@@ -422,7 +453,9 @@ export function Pairs({
             placeholder={placeholder[1]}
             value={v}
             onChange={(e) =>
-              onChange(value.map((p, j) => (j === i ? [p[0], e.target.value] : p)))
+              onChange(
+                value.map((p, j) => (j === i ? [p[0], e.target.value] : p)),
+              )
             }
           />
           <button
@@ -443,7 +476,13 @@ export function Pairs({
 }
 
 // Copy copies text and says so.
-export function Copy_({ text, label = "Copy" }: { text: string; label?: string }) {
+export function Copy_({
+  text,
+  label = "Copy",
+}: {
+  text: string;
+  label?: string;
+}) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -455,7 +494,11 @@ export function Copy_({ text, label = "Copy" }: { text: string; label?: string }
         });
       }}
     >
-      {done ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+      {done ? (
+        <Check size={16} aria-hidden="true" />
+      ) : (
+        <Copy size={16} aria-hidden="true" />
+      )}
       {done ? "Copied" : label}
     </button>
   );
@@ -463,7 +506,13 @@ export function Copy_({ text, label = "Copy" }: { text: string; label?: string }
 export { Copy_ as CopyButton };
 
 // FrameTable shows a frame's rows as a data table.
-export function FrameTable({ frame, max = 500 }: { frame: Frame; max?: number }) {
+export function FrameTable({
+  frame,
+  max = 500,
+}: {
+  frame: Frame;
+  max?: number;
+}) {
   const n = rowsOf(frame);
   const shown = Math.min(n, max);
   const caption =
@@ -477,7 +526,12 @@ export function FrameTable({ frame, max = 500 }: { frame: Frame; max?: number })
           )
         : "");
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label={caption}>
+    <div
+      className="table-scroll"
+      tabIndex={0}
+      role="region"
+      aria-label={caption}
+    >
       <table className="ox-table">
         <caption className="ox-caption">
           {caption} · {n} {n === 1 ? "row" : "rows"}

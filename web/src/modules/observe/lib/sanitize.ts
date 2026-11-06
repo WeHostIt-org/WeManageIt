@@ -10,23 +10,116 @@
 // attributes, and javascript:/vbscript:/data: links.
 
 const ALLOWED = new Set([
-  "a", "abbr", "article", "b", "blockquote", "br", "caption", "cite", "code", "col", "colgroup",
-  "dd", "del", "details", "dfn", "div", "dl", "dt", "em", "figcaption", "figure", "footer",
-  "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "i", "img", "ins", "kbd", "li", "mark",
-  "ol", "p", "pre", "q", "s", "samp", "section", "small", "span", "strong", "sub", "summary",
-  "sup", "table", "tbody", "td", "tfoot", "th", "thead", "time", "tr", "u", "ul", "var", "wbr",
+  "a",
+  "abbr",
+  "article",
+  "b",
+  "blockquote",
+  "br",
+  "caption",
+  "cite",
+  "code",
+  "col",
+  "colgroup",
+  "dd",
+  "del",
+  "details",
+  "dfn",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "figcaption",
+  "figure",
+  "footer",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hr",
+  "i",
+  "img",
+  "ins",
+  "kbd",
+  "li",
+  "mark",
+  "ol",
+  "p",
+  "pre",
+  "q",
+  "s",
+  "samp",
+  "section",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "summary",
+  "sup",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "time",
+  "tr",
+  "u",
+  "ul",
+  "var",
+  "wbr",
 ]);
 
 // Elements removed together with everything inside them.
 const DROP_CONTENT = new Set([
-  "script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "noscript",
-  "noembed", "noframes", "template", "svg", "math", "textarea", "select", "option", "title",
-  "xmp", "plaintext", "head", "audio", "video", "canvas", "button", "form", "base", "link", "meta",
+  "script",
+  "style",
+  "iframe",
+  "frame",
+  "frameset",
+  "object",
+  "embed",
+  "applet",
+  "noscript",
+  "noembed",
+  "noframes",
+  "template",
+  "svg",
+  "math",
+  "textarea",
+  "select",
+  "option",
+  "title",
+  "xmp",
+  "plaintext",
+  "head",
+  "audio",
+  "video",
+  "canvas",
+  "button",
+  "form",
+  "base",
+  "link",
+  "meta",
 ]);
 
 // Raw text elements: their content is not markup, so it is skipped to the
 // matching end tag without tokenizing.
-const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "noscript", "noembed", "noframes", "iframe", "plaintext"]);
+const RAW_TEXT = new Set([
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+  "noscript",
+  "noembed",
+  "noframes",
+  "iframe",
+  "plaintext",
+]);
 
 const VOID = new Set(["br", "hr", "img", "wbr", "col"]);
 
@@ -47,12 +140,25 @@ const TAG_ATTRS: Record<string, Set<string>> = {
   blockquote: new Set(["cite"]),
 };
 
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", colon: ":", tab: "\t", newline: "\n" };
+const NAMED: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  colon: ":",
+  tab: "\t",
+  newline: "\n",
+};
 
 export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (m, e: string) => {
     if (e[0] === "#") {
-      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      const code =
+        e[1] === "x" || e[1] === "X"
+          ? parseInt(e.slice(2), 16)
+          : parseInt(e.slice(1), 10);
       if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return "�";
       try {
         return String.fromCodePoint(code);
@@ -65,14 +171,22 @@ export function decodeEntities(s: string): string {
 }
 
 export const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 const escapeText = (s: string) => s.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // The scheme of a URL after decoding entities and removing the control
 // characters and whitespace browsers ignore.
 function scheme(url: string): string | null {
-  const clean = decodeEntities(url).replace(/[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/g, "");
+  const clean = decodeEntities(url).replace(
+    /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/g,
+    "",
+  );
   const m = /^([a-z][a-z0-9+.\-]*):/i.exec(clean);
   return m ? m[1].toLowerCase() : null;
 }
@@ -89,7 +203,10 @@ export function safeLinkUrl(url: string): boolean {
 export function safeImageUrl(url: string): boolean {
   const clean = decodeEntities(url).trim();
   const s = scheme(clean);
-  if (s === "data") return /^data:image\/(png|gif|jpe?g|webp|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(clean);
+  if (s === "data")
+    return /^data:image\/(png|gif|jpe?g|webp|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(
+      clean,
+    );
   if (s !== null) return false;
   // Relative or root paths only; "//host" and "\\host" are other origins.
   return !/^[\s]*[/\\][/\\]/.test(clean);
@@ -101,7 +218,8 @@ function parseAttrs(src: string): Attr[] {
   const out: Attr[] = [];
   const re = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(src))) out.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? null });
+  while ((m = re.exec(src)))
+    out.push({ name: m[1].toLowerCase(), value: m[2] ?? m[3] ?? m[4] ?? null });
   return out;
 }
 
@@ -114,21 +232,41 @@ function cleanAttrs(tag: string, attrs: Attr[]): string {
     if (seen.has(a.name)) continue;
     seen.add(a.name);
     if (a.name.startsWith("on")) continue;
-    if (!GLOBAL_ATTRS.has(a.name) && !allowed?.has(a.name) && !a.name.startsWith("aria-")) continue;
+    if (
+      !GLOBAL_ATTRS.has(a.name) &&
+      !allowed?.has(a.name) &&
+      !a.name.startsWith("aria-")
+    )
+      continue;
     let value = a.value === null ? "" : decodeEntities(a.value);
     if (tag === "a" && a.name === "href" && !safeLinkUrl(value)) continue;
     if (tag === "img" && a.name === "src" && !safeImageUrl(value)) continue;
-    if ((a.name === "cite") && !safeLinkUrl(value)) continue;
+    if (a.name === "cite" && !safeLinkUrl(value)) continue;
     if (a.name === "target") {
       if (value !== "_blank") continue;
       blank = true;
     }
     if (a.name === "rel") continue; // set below
-    if ((a.name === "width" || a.name === "height" || a.name === "colspan" || a.name === "rowspan" || a.name === "span" || a.name === "start" || a.name === "value") && !/^\d{1,5}%?$/.test(value)) continue;
-    value = value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    if (
+      (a.name === "width" ||
+        a.name === "height" ||
+        a.name === "colspan" ||
+        a.name === "rowspan" ||
+        a.name === "span" ||
+        a.name === "start" ||
+        a.name === "value") &&
+      !/^\d{1,5}%?$/.test(value)
+    )
+      continue;
+    value = value
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
     out += ` ${a.name}="${value}"`;
   }
-  if (tag === "a") out += blank ? ' rel="noopener noreferrer"' : ' rel="noreferrer"';
+  if (tag === "a")
+    out += blank ? ' rel="noopener noreferrer"' : ' rel="noreferrer"';
   if (tag === "img" && !out.includes(" src=")) return "\u0000drop";
   return out;
 }
@@ -241,16 +379,29 @@ function inline(src: string): string {
     tags.push(t);
     return `\u0001${tags.length - 1}\u0001`;
   });
-  s = s.replace(/<((?:https?:|mailto:)[^\s<>]+)>/gi, (_m, u: string) => `\u0002${u}\u0002`);
-  s = s.replace(/&(?![a-z]+;|#\d+;|#x[0-9a-f]+;)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  s = s.replace(
+    /<((?:https?:|mailto:)[^\s<>]+)>/gi,
+    (_m, u: string) => `\u0002${u}\u0002`,
+  );
   s = s
-    .replace(/!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"([^"]*)")?\s*\)/g, (_m, alt, url, title) =>
-      `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ""}>`,
+    .replace(/&(?![a-z]+;|#\d+;|#x[0-9a-f]+;)/gi, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  s = s
+    .replace(
+      /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"([^"]*)")?\s*\)/g,
+      (_m, alt, url, title) =>
+        `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ""}>`,
     )
-    .replace(/\[([^\]]+)\]\(\s*([^)\s]+)(?:\s+"([^"]*)")?\s*\)/g, (_m, text, url, title) =>
-      `<a href="${escapeHtml(url)}"${title ? ` title="${escapeHtml(title)}"` : ""}>${text}</a>`,
+    .replace(
+      /\[([^\]]+)\]\(\s*([^)\s]+)(?:\s+"([^"]*)")?\s*\)/g,
+      (_m, text, url, title) =>
+        `<a href="${escapeHtml(url)}"${title ? ` title="${escapeHtml(title)}"` : ""}>${text}</a>`,
     )
-    .replace(/\u0002([^\u0002]+)\u0002/g, (_m, u) => `<a href="${escapeHtml(u)}">${u}</a>`)
+    .replace(
+      /\u0002([^\u0002]+)\u0002/g,
+      (_m, u) => `<a href="${escapeHtml(u)}">${u}</a>`,
+    )
     .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "<strong>$2</strong>")
     .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?!\*)/g, "$1<em>$2</em>")
     .replace(/(^|[^\w])_(?=\S)([^_]*?\S)_(?!\w)/g, "$1<em>$2</em>")
@@ -264,7 +415,9 @@ function inline(src: string): string {
 // lists, block quotes, fenced and indented code, tables and rules. Raw
 // HTML passes through to the sanitizer, which the caller must run.
 export function markdownToHtml(md: string): string {
-  const lines = String(md ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const lines = String(md ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
   const out: string[] = [];
   let i = 0;
   const isBlank = (l: string) => /^\s*$/.test(l);
@@ -279,15 +432,24 @@ export function markdownToHtml(md: string): string {
     if (fence) {
       const body: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith(fence[1])) body.push(lines[i++]);
+      while (i < lines.length && !lines[i].trim().startsWith(fence[1]))
+        body.push(lines[i++]);
       i++;
-      out.push(`<pre><code${fence[2] ? ` class="language-${escapeHtml(fence[2])}"` : ""}>${escapeHtml(body.join("\n"))}</code></pre>`);
+      out.push(
+        `<pre><code${fence[2] ? ` class="language-${escapeHtml(fence[2])}"` : ""}>${escapeHtml(body.join("\n"))}</code></pre>`,
+      );
       continue;
     }
     if (/^( {4}|\t)/.test(line)) {
       const body: string[] = [];
-      while (i < lines.length && (/^( {4}|\t)/.test(lines[i]) || isBlank(lines[i]))) body.push(lines[i++].replace(/^( {4}|\t)/, ""));
-      out.push(`<pre><code>${escapeHtml(body.join("\n").replace(/\n+$/, ""))}</code></pre>`);
+      while (
+        i < lines.length &&
+        (/^( {4}|\t)/.test(lines[i]) || isBlank(lines[i]))
+      )
+        body.push(lines[i++].replace(/^( {4}|\t)/, ""));
+      out.push(
+        `<pre><code>${escapeHtml(body.join("\n").replace(/\n+$/, ""))}</code></pre>`,
+      );
       continue;
     }
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
@@ -303,7 +465,8 @@ export function markdownToHtml(md: string): string {
     }
     if (/^\s*>/.test(line)) {
       const body: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) body.push(lines[i++].replace(/^\s*>\s?/, ""));
+      while (i < lines.length && /^\s*>/.test(lines[i]))
+        body.push(lines[i++].replace(/^\s*>\s?/, ""));
       out.push(`<blockquote>${markdownToHtml(body.join("\n"))}</blockquote>`);
       continue;
     }
@@ -318,10 +481,20 @@ export function markdownToHtml(md: string): string {
           if (cur.length) items.push(cur.join("\n"));
           cur = [m[3]];
           i++;
-        } else if (!isBlank(lines[i]) && (/^\s+/.test(lines[i]) || !listRe.test(lines[i])) && cur.length && !/^#{1,6}\s/.test(lines[i])) {
+        } else if (
+          !isBlank(lines[i]) &&
+          (/^\s+/.test(lines[i]) || !listRe.test(lines[i])) &&
+          cur.length &&
+          !/^#{1,6}\s/.test(lines[i])
+        ) {
           cur.push(lines[i].replace(/^\s{1,4}/, ""));
           i++;
-        } else if (isBlank(lines[i]) && i + 1 < lines.length && listRe.test(lines[i + 1])) i++;
+        } else if (
+          isBlank(lines[i]) &&
+          i + 1 < lines.length &&
+          listRe.test(lines[i + 1])
+        )
+          i++;
         else break;
       }
       if (cur.length) items.push(cur.join("\n"));
@@ -330,7 +503,12 @@ export function markdownToHtml(md: string): string {
         `<${tag}>${items
           .map((it) => {
             const [first, ...rest] = it.split("\n");
-            const nested = rest.length && listRe.test(rest[0]) ? markdownToHtml(rest.join("\n")) : rest.length ? " " + inline(rest.join("\n")) : "";
+            const nested =
+              rest.length && listRe.test(rest[0])
+                ? markdownToHtml(rest.join("\n"))
+                : rest.length
+                  ? " " + inline(rest.join("\n"))
+                  : "";
             return `<li>${inline(first)}${nested}</li>`;
           })
           .join("")}</${tag}>`,
@@ -338,23 +516,46 @@ export function markdownToHtml(md: string): string {
       continue;
     }
     // Tables: a header row, a separator row, then body rows.
-    if (line.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1])) {
-      const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+    if (
+      line.includes("|") &&
+      i + 1 < lines.length &&
+      /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1])
+    ) {
+      const cells = (l: string) =>
+        l
+          .trim()
+          .replace(/^\|/, "")
+          .replace(/\|$/, "")
+          .split("|")
+          .map((c) => c.trim());
       const head = cells(line);
-      const align = cells(lines[i + 1]).map((c) => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : ""));
+      const align = cells(lines[i + 1]).map((c) =>
+        c.startsWith(":") && c.endsWith(":")
+          ? "center"
+          : c.endsWith(":")
+            ? "right"
+            : "",
+      );
       i += 2;
       const body: string[][] = [];
-      while (i < lines.length && lines[i].includes("|") && !isBlank(lines[i])) body.push(cells(lines[i++]));
+      while (i < lines.length && lines[i].includes("|") && !isBlank(lines[i]))
+        body.push(cells(lines[i++]));
       const al = (k: number) => (align[k] ? ` align="${align[k]}"` : "");
       out.push(
         `<table><thead><tr>${head.map((c, k) => `<th${al(k)}>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body
-          .map((r) => `<tr>${head.map((_, k) => `<td${al(k)}>${inline(r[k] ?? "")}</td>`).join("")}</tr>`)
+          .map(
+            (r) =>
+              `<tr>${head.map((_, k) => `<td${al(k)}>${inline(r[k] ?? "")}</td>`).join("")}</tr>`,
+          )
           .join("")}</tbody></table>`,
       );
       continue;
     }
     // A raw HTML block.
-    if (/^\s*<\/?[a-zA-Z][^>]*>\s*/.test(line) && !/^\s*<(https?:|mailto:)/i.test(line)) {
+    if (
+      /^\s*<\/?[a-zA-Z][^>]*>\s*/.test(line) &&
+      !/^\s*<(https?:|mailto:)/i.test(line)
+    ) {
       const body: string[] = [];
       while (i < lines.length && !isBlank(lines[i])) body.push(lines[i++]);
       out.push(body.join("\n"));

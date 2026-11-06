@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { BookOpen, CheckCircle2, Eye, Pin, ShieldCheck, Wrench } from "lucide-react";
+import {
+  BookOpen,
+  CheckCircle2,
+  Eye,
+  Pin,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
 import { ErrorBox, Field } from "../../components/ui";
 import {
   Ago,
@@ -125,19 +132,25 @@ export default function IncidentPage({
     { id: "overview", label: "Overview" },
     { id: "timeline", label: "Timeline" },
     { id: "review", label: "Review" },
-    { id: "pages", label: "Pages", badge: i.pages?.failed ? String(i.pages.failed) : undefined },
+    {
+      id: "pages",
+      label: "Pages",
+      badge: i.pages?.failed ? String(i.pages.failed) : undefined,
+    },
     { id: "proposals", label: "Proposals" },
   ];
   return (
     <div className="workspace-page inc-page">
       <ResourceHeader
-        crumbs={[{ label: "Incidents", onClick: () => (location.hash = "#Incidents") }]}
+        crumbs={[
+          { label: "Incidents", onClick: () => (location.hash = "#Incidents") },
+        ]}
         title={`INC-${i.number}: ${i.title}`}
         kind={"SEV" + i.severity}
         meta={
           <>
-            <SeverityTag severity={i.severity} /> <StateText incident={i} /> · opened{" "}
-            <Ago at={i.triggeredAt} /> from {i.source}
+            <SeverityTag severity={i.severity} /> <StateText incident={i} /> ·
+            opened <Ago at={i.triggeredAt} /> from {i.source}
             {i.escalationPolicy && <> · policy {i.escalationPolicy}</>}
           </>
         }
@@ -152,11 +165,13 @@ export default function IncidentPage({
                 {next[1]}
               </button>
             )}
-            {can("resolve") && i.state !== "resolved" && next[0] !== "resolve" && (
-              <button type="button" onClick={() => act("resolve")}>
-                <CheckCircle2 size={16} aria-hidden="true" /> Resolve
-              </button>
-            )}
+            {can("resolve") &&
+              i.state !== "resolved" &&
+              next[0] !== "resolve" && (
+                <button type="button" onClick={() => act("resolve")}>
+                  <CheckCircle2 size={16} aria-hidden="true" /> Resolve
+                </button>
+              )}
             {can("resolve") && i.state === "resolved" && (
               <button type="button" onClick={() => act("reopen")}>
                 Reopen
@@ -170,7 +185,9 @@ export default function IncidentPage({
           <li
             key={s}
             aria-current={s === i.state ? "step" : undefined}
-            className={states.indexOf(s) <= states.indexOf(i.state) ? "done" : ""}
+            className={
+              states.indexOf(s) <= states.indexOf(i.state) ? "done" : ""
+            }
           >
             {stateWord[s]}
           </li>
@@ -199,10 +216,22 @@ function Overview({ i }: { i: Incident }) {
       <MetricStrip
         label="Incident"
         items={[
-          { label: "Acknowledged", value: i.acknowledgedAt ? <Ago at={i.acknowledgedAt} /> : "Not yet", detail: i.acknowledgedBy },
-          { label: "Resolved", value: i.resolvedAt ? <Ago at={i.resolvedAt} /> : "Open", detail: i.resolveReason || undefined },
+          {
+            label: "Acknowledged",
+            value: i.acknowledgedAt ? <Ago at={i.acknowledgedAt} /> : "Not yet",
+            detail: i.acknowledgedBy,
+          },
+          {
+            label: "Resolved",
+            value: i.resolvedAt ? <Ago at={i.resolvedAt} /> : "Open",
+            detail: i.resolveReason || undefined,
+          },
           { label: "Signals", value: i.signalCount },
-          { label: "Pages", value: i.pages ? `${i.pages.sent} sent` : "—", detail: i.pages?.failed ? `${i.pages.failed} failed` : undefined },
+          {
+            label: "Pages",
+            value: i.pages ? `${i.pages.sent} sent` : "—",
+            detail: i.pages?.failed ? `${i.pages.failed} failed` : undefined,
+          },
         ]}
       />
       {i.summary && (
@@ -250,7 +279,16 @@ function Overview({ i }: { i: Incident }) {
                     {b.title}
                   </a>
                 ) : (
-                  <a href={"#" + (b.kind === "flow" ? "Flows" : b.kind === "action" ? "Actions" : "Procedures")}>
+                  <a
+                    href={
+                      "#" +
+                      (b.kind === "flow"
+                        ? "Flows"
+                        : b.kind === "action"
+                          ? "Actions"
+                          : "Procedures")
+                    }
+                  >
                     {b.title} ({b.kind})
                   </a>
                 )}
@@ -298,7 +336,12 @@ function Timeline({ i, onChanged }: { i: Incident; onChanged: () => void }) {
       {i.can?.includes("note") && (
         <form onSubmit={add} className="inc-form">
           <Field label="Add a note (Markdown)">
-            <textarea rows={3} required value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea
+              rows={3}
+              required
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
           </Field>
           <div className="form-actions">
             <button type="submit" className="primary">
@@ -317,7 +360,9 @@ function Timeline({ i, onChanged }: { i: Incident; onChanged: () => void }) {
               {t.actor && <small> · {t.actor}</small>}
               {t.outcome && <small> · {t.outcome}</small>}
             </span>
-            {t.event?.kind === "note" && <p className="inc-pre">{t.event.body}</p>}
+            {t.event?.kind === "note" && (
+              <p className="inc-pre">{t.event.body}</p>
+            )}
             {t.event && i.can?.includes("note") && (
               <button
                 type="button"
@@ -325,7 +370,8 @@ function Timeline({ i, onChanged }: { i: Incident; onChanged: () => void }) {
                 aria-pressed={t.event.pinned}
                 onClick={() => pin(t.event!.id, !t.event!.pinned)}
               >
-                <Pin size={14} aria-hidden="true" /> {t.event.pinned ? "Pinned" : "Pin"}
+                <Pin size={14} aria-hidden="true" />{" "}
+                {t.event.pinned ? "Pinned" : "Pin"}
               </button>
             )}
           </li>
@@ -357,7 +403,11 @@ function ReviewTab({ i }: { i: Incident }) {
   async function save() {
     try {
       setReview(
-        await api<Review>(`/incidents/${i.id}/review`, "PUT", review ?? { sections: {}, version: 0 }),
+        await api<Review>(
+          `/incidents/${i.id}/review`,
+          "PUT",
+          review ?? { sections: {}, version: 0 },
+        ),
       );
     } catch (e) {
       setError(message(e));
@@ -365,7 +415,9 @@ function ReviewTab({ i }: { i: Incident }) {
   }
   async function publish(action: string) {
     try {
-      setReview(await api<Review>(`/incidents/${i.id}/review/${action}`, "POST", {}));
+      setReview(
+        await api<Review>(`/incidents/${i.id}/review/${action}`, "POST", {}),
+      );
     } catch (e) {
       setError(message(e));
     }
@@ -396,12 +448,19 @@ function ReviewTab({ i }: { i: Incident }) {
       <ErrorBox error={error} />
       {missing && !review ? (
         <Panel title="Review">
-          <p>Reviews open on their own when a SEV1 or SEV2 incident resolves.</p>
+          <p>
+            Reviews open on their own when a SEV1 or SEV2 incident resolves.
+          </p>
           {i.can?.includes("review") && (
             <button
               type="button"
               onClick={() => {
-                setReview({ state: "draft", dueAt: null, sections: {}, version: 0 });
+                setReview({
+                  state: "draft",
+                  dueAt: null,
+                  sections: {},
+                  version: 0,
+                });
                 setMissing(false);
               }}
             >
@@ -426,7 +485,10 @@ function ReviewTab({ i }: { i: Incident }) {
                   readOnly={!editable}
                   value={review.sections[key] ?? ""}
                   onChange={(e) =>
-                    setReview({ ...review, sections: { ...review.sections, [key]: e.target.value } })
+                    setReview({
+                      ...review,
+                      sections: { ...review.sections, [key]: e.target.value },
+                    })
                   }
                 />
               </Field>
@@ -437,11 +499,17 @@ function ReviewTab({ i }: { i: Incident }) {
                   Save Draft
                 </button>
               )}
-              {i.can?.includes("review") && review.state !== "published" && review.version > 0 && (
-                <button type="button" className="primary" onClick={() => publish("publish")}>
-                  <ShieldCheck size={16} aria-hidden="true" /> Publish
-                </button>
-              )}
+              {i.can?.includes("review") &&
+                review.state !== "published" &&
+                review.version > 0 && (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => publish("publish")}
+                  >
+                    <ShieldCheck size={16} aria-hidden="true" /> Publish
+                  </button>
+                )}
               {i.can?.includes("review") && review.state === "published" && (
                 <button type="button" onClick={() => publish("reopen")}>
                   Reopen Review
@@ -470,7 +538,11 @@ function ReviewTab({ i }: { i: Incident }) {
               {a.externalUrl && (
                 <>
                   {" "}
-                  <a href={a.externalUrl} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={a.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     ticket
                   </a>
                 </>
@@ -529,7 +601,15 @@ function Pages({ i }: { i: Incident }) {
                   {p.step > 0 && ` (step ${p.step + 1})`}
                 </td>
                 <td>
-                  <Status tone={p.state === "sent" ? "good" : p.state === "exhausted" || p.state === "failed" ? "bad" : "neutral"}>
+                  <Status
+                    tone={
+                      p.state === "sent"
+                        ? "good"
+                        : p.state === "exhausted" || p.state === "failed"
+                          ? "bad"
+                          : "neutral"
+                    }
+                  >
                     {p.state}
                   </Status>
                 </td>
@@ -561,9 +641,17 @@ function Proposals({ i }: { i: Incident }) {
         )}
         {list?.map((p) => (
           <li key={p.id}>
-            <Eye size={14} aria-hidden="true" /> <strong>{p.kind}</strong> by {p.proposedBy}:{" "}
-            {p.rationale}{" "}
-            <Status tone={p.state === "done" ? "good" : p.state === "waiting" ? "warn" : "neutral"}>
+            <Eye size={14} aria-hidden="true" /> <strong>{p.kind}</strong> by{" "}
+            {p.proposedBy}: {p.rationale}{" "}
+            <Status
+              tone={
+                p.state === "done"
+                  ? "good"
+                  : p.state === "waiting"
+                    ? "warn"
+                    : "neutral"
+              }
+            >
               {p.state}
             </Status>
             {p.decidedBy && <small> · {p.decidedBy}</small>}

@@ -45,6 +45,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /flows/{id}/run; POST /flows/test; POST /flows/{id}/call; GET /flows/{id}/runs; GET /flow-runs/{job} | Admin | Run the saved version or test a definition (202 Job), run and wait for the result or early result, list runs, read a run's steps and results |
 | POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs. For a durable workflow, waits for the whole run and returns `workflowRunId` |
 | GET, POST /connection-resources; GET, PUT, DELETE /connection-resources/{id}; POST /connection-resources/{id}/test; GET /connection-resources/value; GET, POST /resource-types; PUT, DELETE /resource-types/{id}; GET, POST /workspaces/{id}/encryption-key | Workspace members by role | [Connection resources](AUTOMATION-RESOURCES.md) and their types; secret values are never returned, and resolution answers only running Actions |
+| GET /credentials; GET /credentials/{id}; POST /credentials/{id}/oauth/start; POST /credentials/{id}/oauth/disconnect | Workspace members by role | [Credentials](CREDENTIALS.md) for Flow nodes and their OAuth2 sign-in; secrets and tokens are never returned |
 | GET, POST /apps; GET, PUT, DELETE /apps/{id}; POST /apps/{id}/deploy; POST /apps/{id}/preview; GET /apps/{id}/builds; POST /apps/{id}/backends/{name}/test; POST /apps/types; GET /apps/templates; GET, PUT /apps/settings | Admin | [Apps](APPS.md): files, builds, previews and deploys, typed declarations, local development and anonymous publishing |
 | GET /approvals; GET /approvals/{id}; POST /approvals/{id}/approve; POST /approvals/{id}/reject | User | [Approvals](APPROVALS.md) that workflows and Flows wait for, in your workspaces; answer one when you may |
 | GET, POST /workspaces/{id}/groups; PUT, DELETE /workspaces/{id}/groups/{group} | User | Workspace groups; workspace admins and administrators manage them |
@@ -106,7 +107,7 @@ The TypeScript (`clients/typescript`), Rust (`clients/rust`) and Python (`client
 - **Items:** `GET …/{id}/items` is the catalog, filtered by `kind`, `folder` (an ID or `none`), `tag` and `q`. `GET …/items/{kind}/{item}` reads a definition and its runs, and `GET …/runs/{job}` reads a run's output. `PUT …/items/{kind}/{item}/folder` files an item (workspace admins); `POST …/move` moves it to another workspace (administrators).
 - **Trash:** `GET …/{id}/trash` lists deleted items; administrators restore (`POST …/trash/{entry}/restore`) or purge (`DELETE`) them.
 - **Search:** `GET /api/workspaces/search?q=` searches content in every visible workspace, or one with `workspace`.
-- **Co-editing:** `GET /api/actions/{id}/collaborate` is the co-editing WebSocket (`wmi.collab.v1`).
+- **Co-editing:** `GET /api/actions/{id}/collaborate` and `GET /api/flows/{id}/collaborate` are the co-editing WebSockets (`wmi.collab.v1`).
 
 Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actions and Procedures accept `workspaceId` when created. A Schedule lives in its Procedure's workspace. Names are unique per workspace, and deleting moves items to the trash. See [WORKSPACES.md](WORKSPACES.md).
 
@@ -242,6 +243,8 @@ Three unauthenticated endpoints report Core's health:
   "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
+
+While Core updates its database before it starts ([Database updates](UPGRADES.md#database-updates-before-core-starts)), `/readyz` answers **200** with `"status":"migrating"`, so Docker and Kubernetes keep Core in service and visitors reach the progress page; it answers 503 only if the update fails. `GET /api/maintenance` (public) reports the steps and their progress; every other API answers 503 with `X-WMI-Maintenance: 1` until Core starts.
 
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 

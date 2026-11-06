@@ -10,12 +10,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
-import {
-  Ago,
-  MetricStrip,
-  Panel,
-  Status,
-} from "../../components/workspace";
+import { Ago, MetricStrip, Panel, Status } from "../../components/workspace";
 import BarChart from "../../components/BarChart";
 import {
   filterBans,
@@ -84,7 +79,13 @@ function Requests({ list }: { list: Fail2banRequest[] }) {
                 <td>
                   <Ago at={r.createdAt} />
                 </td>
-                <td title={failed.map((s) => `${s.server} ${s.jail}: ${s.message ?? ""}`).join("\n") || undefined}>
+                <td
+                  title={
+                    failed
+                      .map((s) => `${s.server} ${s.jail}: ${s.message ?? ""}`)
+                      .join("\n") || undefined
+                  }
+                >
                   <Status
                     tone={
                       r.state === "done"
@@ -131,18 +132,29 @@ function BanDialog({
   onDone: (r: Fail2banRequest) => void;
 }) {
   const [address, setAddress] = useState(""),
-    [jail, setJail] = useState(jails.includes("sshd") ? "sshd" : (jails[0] ?? "")),
+    [jail, setJail] = useState(
+      jails.includes("sshd") ? "sshd" : (jails[0] ?? ""),
+    ),
     [chosen, setChosen] = useState<string[]>(servers?.map((s) => s.id) ?? []),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const valid = isAddress(address) && jail.trim() !== "" && (!servers || chosen.length > 0);
+  const valid =
+    isAddress(address) && jail.trim() !== "" && (!servers || chosen.length > 0);
   async function submit() {
     setBusy(true);
     setError("");
     try {
       const r = environment
-        ? await api<Fail2banRequest>(`/environments/${environment}/fail2ban/ban`, "POST", { address: address.trim(), jail })
-        : await api<Fail2banRequest>("/fail2ban/ban", "POST", { address: address.trim(), jail: jail.trim(), servers: chosen });
+        ? await api<Fail2banRequest>(
+            `/environments/${environment}/fail2ban/ban`,
+            "POST",
+            { address: address.trim(), jail },
+          )
+        : await api<Fail2banRequest>("/fail2ban/ban", "POST", {
+            address: address.trim(),
+            jail: jail.trim(),
+            servers: chosen,
+          });
       onDone(r);
     } catch (e) {
       setError(message(e));
@@ -198,7 +210,11 @@ function BanDialog({
                   type="checkbox"
                   checked={chosen.includes(s.id)}
                   onChange={(e) =>
-                    setChosen(e.target.checked ? [...chosen, s.id] : chosen.filter((c) => c !== s.id))
+                    setChosen(
+                      e.target.checked
+                        ? [...chosen, s.id]
+                        : chosen.filter((c) => c !== s.id),
+                    )
                   }
                 />
                 {s.name}
@@ -213,7 +229,11 @@ function BanDialog({
       )}
       <div className="form-actions">
         <button onClick={onClose}>Cancel</button>
-        <button className="danger" disabled={!valid || busy} onClick={() => void submit()}>
+        <button
+          className="danger"
+          disabled={!valid || busy}
+          onClick={() => void submit()}
+        >
           {busy ? "Banning…" : servers ? "Ban Everywhere" : "Ban Address"}
         </button>
       </div>
@@ -259,7 +279,11 @@ function UnbanDialog({
       <ErrorBox error={error} />
       <div className="form-actions">
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy} onClick={() => void submit()}>
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => void submit()}
+        >
           {busy ? "Unbanning…" : "Unban"}
         </button>
       </div>
@@ -283,7 +307,9 @@ export function ServerFail2ban({
     [query, setQuery] = useState(""),
     [jail, setJail] = useState(""),
     [banning, setBanning] = useState(false),
-    [unban, setUnban] = useState<{ address: string; jail: string } | null>(null),
+    [unban, setUnban] = useState<{ address: string; jail: string } | null>(
+      null,
+    ),
     [refreshing, setRefreshing] = useState(false),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
@@ -291,7 +317,11 @@ export function ServerFail2ban({
     try {
       setData(await api<ServerFail2ban>(`/environments/${id}/fail2ban`));
       if (view === "history")
-        setEvents(await api<Fail2banEvent[]>(`/environments/${id}/fail2ban/events?limit=500`));
+        setEvents(
+          await api<Fail2banEvent[]>(
+            `/environments/${id}/fail2ban/events?limit=500`,
+          ),
+        );
       setError("");
     } catch (e) {
       setError(message(e));
@@ -308,7 +338,12 @@ export function ServerFail2ban({
   async function refresh() {
     setRefreshing(true);
     try {
-      setData(await api<ServerFail2ban>(`/environments/${id}/fail2ban/refresh`, "POST"));
+      setData(
+        await api<ServerFail2ban>(
+          `/environments/${id}/fail2ban/refresh`,
+          "POST",
+        ),
+      );
       setError("");
     } catch (e) {
       setError(message(e));
@@ -316,8 +351,16 @@ export function ServerFail2ban({
       setRefreshing(false);
     }
   }
-  const bans = useMemo(() => filterBans(data?.bans ?? [], query, jail), [data, query, jail]);
-  if (!data) return error ? <ErrorBox error={error} /> : <p className="panel-text">Loading Fail2ban…</p>;
+  const bans = useMemo(
+    () => filterBans(data?.bans ?? [], query, jail),
+    [data, query, jail],
+  );
+  if (!data)
+    return error ? (
+      <ErrorBox error={error} />
+    ) : (
+      <p className="panel-text">Loading Fail2ban…</p>
+    );
   const state = stateText(data.state, data.message);
   const act = canAct(user) && data.state === "ok";
   const empty =
@@ -342,19 +385,45 @@ export function ServerFail2ban({
       <MetricStrip
         label="Fail2ban summary"
         items={[
-          { label: "Fail2ban", value: <Status tone={state.tone}>{state.text}</Status>, detail: data.version ? `Version ${data.version}${data.mode.startsWith("container:") ? " · in " + data.mode.slice(10) : ""}` : undefined },
-          { label: "Jails", value: data.state === "ok" ? data.jails.length : "Unknown" },
-          { label: "Currently Banned", value: data.state === "ok" || data.bans.length ? data.bans.length + (data.more ? "+" : "") : "Unknown" },
-          { label: "Last Read", value: data.checkedAt ? <Ago at={data.checkedAt} /> : "Never" },
+          {
+            label: "Fail2ban",
+            value: <Status tone={state.tone}>{state.text}</Status>,
+            detail: data.version
+              ? `Version ${data.version}${data.mode.startsWith("container:") ? " · in " + data.mode.slice(10) : ""}`
+              : undefined,
+          },
+          {
+            label: "Jails",
+            value: data.state === "ok" ? data.jails.length : "Unknown",
+          },
+          {
+            label: "Currently Banned",
+            value:
+              data.state === "ok" || data.bans.length
+                ? data.bans.length + (data.more ? "+" : "")
+                : "Unknown",
+          },
+          {
+            label: "Last Read",
+            value: data.checkedAt ? <Ago at={data.checkedAt} /> : "Never",
+          },
         ]}
       />
       <div className="toolbar">
-        <button type="button" onClick={() => void refresh()} disabled={refreshing || !data.hostManagement}>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          disabled={refreshing || !data.hostManagement}
+        >
           <RefreshCw size={16} aria-hidden="true" />
           {refreshing ? "Reading…" : "Refresh"}
         </button>
         {act && (
-          <button type="button" className="danger" onClick={() => setBanning(true)}>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => setBanning(true)}
+          >
             <Ban size={16} aria-hidden="true" /> Ban Address
           </button>
         )}
@@ -365,7 +434,8 @@ export function ServerFail2ban({
         <>
           {data.state !== "ok" && (
             <p className="inline-error" role="alert">
-              {state.text}. The jails and bans below are from the last successful read{data.okAt ? ", " : ""}
+              {state.text}. The jails and bans below are from the last
+              successful read{data.okAt ? ", " : ""}
               {data.okAt && <Ago at={data.okAt} />}.
             </p>
           )}
@@ -391,14 +461,21 @@ export function ServerFail2ban({
                       {data.jails.map((j) => (
                         <tr key={j.name}>
                           <td>
-                            <button type="button" className="link-button" onClick={() => setJail(jail === j.name ? "" : j.name)}>
+                            <button
+                              type="button"
+                              className="link-button"
+                              onClick={() =>
+                                setJail(jail === j.name ? "" : j.name)
+                              }
+                            >
                               {j.name}
                             </button>
                           </td>
                           <td>{j.currentBanned}</td>
                           <td>{j.totalBanned}</td>
                           <td>
-                            {j.currentFailed} <span className="muted">/ {j.totalFailed}</span>
+                            {j.currentFailed}{" "}
+                            <span className="muted">/ {j.totalFailed}</span>
                           </td>
                           <td>{seconds(j.banTime)}</td>
                           <td>{seconds(j.findTime)}</td>
@@ -411,7 +488,10 @@ export function ServerFail2ban({
               )}
             </Panel>
             <Panel title="Bans" meta="Last 7 days">
-              <BanChart points={data.hourly} label={`Bans on ${environment.name}, last 7 days`} />
+              <BanChart
+                points={data.hourly}
+                label={`Bans on ${environment.name}, last 7 days`}
+              />
             </Panel>
           </div>
           <div className="host-tabs" role="tablist" aria-label="Fail2ban views">
@@ -434,7 +514,15 @@ export function ServerFail2ban({
             ))}
           </div>
           {view === "banned" ? (
-            <Panel title="Banned Addresses" meta={data.truncated ? "Fail2ban listed more than WeManageIt keeps" : undefined} flush>
+            <Panel
+              title="Banned Addresses"
+              meta={
+                data.truncated
+                  ? "Fail2ban listed more than WeManageIt keeps"
+                  : undefined
+              }
+              flush
+            >
               <div className="toolbar">
                 <input
                   aria-label="Search banned addresses"
@@ -442,7 +530,11 @@ export function ServerFail2ban({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <select aria-label="Jail" value={jail} onChange={(e) => setJail(e.target.value)}>
+                <select
+                  aria-label="Jail"
+                  value={jail}
+                  onChange={(e) => setJail(e.target.value)}
+                >
                   <option value="">All jails</option>
                   {data.jails.map((j) => (
                     <option key={j.name}>{j.name}</option>
@@ -450,7 +542,11 @@ export function ServerFail2ban({
                 </select>
               </div>
               {bans.length === 0 ? (
-                <p className="panel-text">{data.bans.length ? "No banned address matches." : "Nothing is banned."}</p>
+                <p className="panel-text">
+                  {data.bans.length
+                    ? "No banned address matches."
+                    : "Nothing is banned."}
+                </p>
               ) : (
                 <div className="table-wrap">
                   <table aria-label="Banned addresses">
@@ -473,10 +569,23 @@ export function ServerFail2ban({
                           <td>
                             <Ago at={b.bannedAt ?? b.firstSeen} />
                           </td>
-                          <td>{b.endsAt ? <Ago at={b.endsAt} /> : b.bannedAt ? "Permanent" : "Unknown"}</td>
+                          <td>
+                            {b.endsAt ? (
+                              <Ago at={b.endsAt} />
+                            ) : b.bannedAt ? (
+                              "Permanent"
+                            ) : (
+                              "Unknown"
+                            )}
+                          </td>
                           {act && (
                             <td>
-                              <button type="button" onClick={() => setUnban({ address: b.address, jail: b.jail })}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setUnban({ address: b.address, jail: b.jail })
+                                }
+                              >
                                 Unban
                               </button>
                             </td>
@@ -485,7 +594,11 @@ export function ServerFail2ban({
                       ))}
                     </tbody>
                   </table>
-                  {bans.length > 2000 && <p className="panel-text">Showing 2,000 of {bans.length}; search to narrow them.</p>}
+                  {bans.length > 2000 && (
+                    <p className="panel-text">
+                      Showing 2,000 of {bans.length}; search to narrow them.
+                    </p>
+                  )}
                 </div>
               )}
             </Panel>
@@ -513,12 +626,22 @@ export function ServerFail2ban({
                           <td>
                             <Ago at={e.at} />
                           </td>
-                          <td>{e.kind === "ban" ? "Banned" : e.kind === "unban" ? "Unbanned" : "Ban ended"}</td>
+                          <td>
+                            {e.kind === "ban"
+                              ? "Banned"
+                              : e.kind === "unban"
+                                ? "Unbanned"
+                                : "Ban ended"}
+                          </td>
                           <td>
                             <code>{e.address}</code>
                           </td>
                           <td>{e.jail}</td>
-                          <td>{e.source === "wemanageit" ? e.actor || "WeManageIt" : "Fail2ban"}</td>
+                          <td>
+                            {e.source === "wemanageit"
+                              ? e.actor || "WeManageIt"
+                              : "Fail2ban"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -584,7 +707,9 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
-  const { stale } = useLive(["api:/fail2ban/settings"], load, { dirty: () => edited });
+  const { stale } = useLive(["api:/fail2ban/settings"], load, {
+    dirty: () => edited,
+  });
   const set = (v: Fail2banSettings) => {
     setS(v);
     setEdited(true);
@@ -594,7 +719,10 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError("");
     try {
-      await api<Fail2banSettings>("/fail2ban/settings", "PUT", { ...s, protected: protectedLines(protectedText) });
+      await api<Fail2banSettings>("/fail2ban/settings", "PUT", {
+        ...s,
+        protected: protectedLines(protectedText),
+      });
       onClose();
     } catch (e) {
       setError(message(e));
@@ -610,7 +738,10 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <p>Loading…</p>
       ) : (
         <>
-          <Field label="Never ban" hint="Addresses and ranges, one per line: your servers and admin networks. WeManageIt's own address and yours are always protected.">
+          <Field
+            label="Never ban"
+            hint="Addresses and ranges, one per line: your servers and admin networks. WeManageIt's own address and yours are always protected."
+          >
             <textarea
               rows={5}
               value={protectedText}
@@ -623,19 +754,68 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           </Field>
           <div className="form-grid">
             <Field label="Ban spike: at least this many bans in 15 minutes">
-              <input type="number" min={1} value={s.spikeMinimum} onChange={(e) => set({ ...s, spikeMinimum: Number(e.target.value) })} />
+              <input
+                type="number"
+                min={1}
+                value={s.spikeMinimum}
+                onChange={(e) =>
+                  set({ ...s, spikeMinimum: Number(e.target.value) })
+                }
+              />
             </Field>
-            <Field label="Ban spike: and this many times the usual" hint="The usual is the jail's median over 7 days.">
-              <input type="number" min={1} step={0.5} value={s.spikeFactor} onChange={(e) => set({ ...s, spikeFactor: Number(e.target.value) })} />
+            <Field
+              label="Ban spike: and this many times the usual"
+              hint="The usual is the jail's median over 7 days."
+            >
+              <input
+                type="number"
+                min={1}
+                step={0.5}
+                value={s.spikeFactor}
+                onChange={(e) =>
+                  set({ ...s, spikeFactor: Number(e.target.value) })
+                }
+              />
             </Field>
-            <Field label="Keep history (days)" hint="Ban history holds addresses, which are personal data.">
-              <input type="number" min={7} max={365} value={s.eventDays} onChange={(e) => set({ ...s, eventDays: Number(e.target.value) })} />
+            <Field
+              label="Keep history (days)"
+              hint="Ban history holds addresses, which are personal data."
+            >
+              <input
+                type="number"
+                min={7}
+                max={365}
+                value={s.eventDays}
+                onChange={(e) =>
+                  set({ ...s, eventDays: Number(e.target.value) })
+                }
+              />
             </Field>
             <Field label="Keep ban counts (days)">
-              <input type="number" min={7} max={730} value={s.countDays} onChange={(e) => set({ ...s, countDays: Number(e.target.value) })} />
+              <input
+                type="number"
+                min={7}
+                max={730}
+                value={s.countDays}
+                onChange={(e) =>
+                  set({ ...s, countDays: Number(e.target.value) })
+                }
+              />
             </Field>
             <Field label="Approval needed for">
-              <select value={s.approval.mode} onChange={(e) => set({ ...s, approval: { ...s.approval, mode: e.target.value as Fail2banSettings["approval"]["mode"] } })}>
+              <select
+                value={s.approval.mode}
+                onChange={(e) =>
+                  set({
+                    ...s,
+                    approval: {
+                      ...s.approval,
+                      mode: e.target
+                        .value as Fail2banSettings["approval"]["mode"],
+                    },
+                  })
+                }
+              >
                 <option value="none">No request</option>
                 <option value="unban">Unban requests</option>
                 <option value="all">Ban and Unban requests</option>
@@ -648,7 +828,15 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
                 max={720}
                 value={s.approval.expiresHours}
                 disabled={s.approval.mode === "none"}
-                onChange={(e) => set({ ...s, approval: { ...s.approval, expiresHours: Number(e.target.value) } })}
+                onChange={(e) =>
+                  set({
+                    ...s,
+                    approval: {
+                      ...s.approval,
+                      expiresHours: Number(e.target.value),
+                    },
+                  })
+                }
               />
             </Field>
           </div>
@@ -657,17 +845,31 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               type="checkbox"
               checked={s.approval.noSelfApproval}
               disabled={s.approval.mode === "none"}
-              onChange={(e) => set({ ...s, approval: { ...s.approval, noSelfApproval: e.target.checked } })}
+              onChange={(e) =>
+                set({
+                  ...s,
+                  approval: { ...s.approval, noSelfApproval: e.target.checked },
+                })
+              }
             />
             Whoever asks may not approve their own request
           </label>
           <label className="check">
-            <input type="checkbox" checked={s.stepUpFleet} onChange={(e) => set({ ...s, stepUpFleet: e.target.checked })} />
-            Confirm who you are before banning or unbanning on several Servers at once
+            <input
+              type="checkbox"
+              checked={s.stepUpFleet}
+              onChange={(e) => set({ ...s, stepUpFleet: e.target.checked })}
+            />
+            Confirm who you are before banning or unbanning on several Servers
+            at once
           </label>
           <div className="form-actions">
             <button onClick={onClose}>Cancel</button>
-            <button className="primary" disabled={busy} onClick={() => void save()}>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => void save()}
+            >
               {busy ? "Saving…" : "Save Settings"}
             </button>
           </div>
@@ -700,7 +902,10 @@ export default function Fail2banPage({
     try {
       const [f, a, r] = await Promise.all([
         api<Fleet>("/fail2ban"),
-        api<FleetAddress[]>("/fail2ban/addresses" + (search ? "?q=" + encodeURIComponent(search) : "")),
+        api<FleetAddress[]>(
+          "/fail2ban/addresses" +
+            (search ? "?q=" + encodeURIComponent(search) : ""),
+        ),
         api<Fail2banRequest[]>("/fail2ban/requests"),
       ]);
       setFleet(f);
@@ -759,7 +964,11 @@ export default function Fail2banPage({
             <MetricStrip
               label="Fail2ban across the fleet"
               items={[
-                { label: "Servers Running Fail2ban", value: fleet.running, detail: `of ${fleet.servers.length} read` },
+                {
+                  label: "Servers Running Fail2ban",
+                  value: fleet.running,
+                  detail: `of ${fleet.servers.length} read`,
+                },
                 { label: "Currently Banned", value: fleet.banned },
                 { label: "Bans in 24 Hours", value: fleet.bans24h },
                 { label: "Servers With a Ban Spike", value: fleet.spiking },
@@ -785,13 +994,19 @@ export default function Fail2banPage({
                         return (
                           <tr key={s.environmentId}>
                             <td>
-                              <button type="button" className="link-button" onClick={() => onOpenServer(s.environmentId)}>
+                              <button
+                                type="button"
+                                className="link-button"
+                                onClick={() => onOpenServer(s.environmentId)}
+                              >
                                 {s.name}
                               </button>
                             </td>
                             <td>
                               {s.spiking ? (
-                                <Status tone="warn">Ban spike: {s.recent} in 15 min</Status>
+                                <Status tone="warn">
+                                  Ban spike: {s.recent} in 15 min
+                                </Status>
                               ) : (
                                 <Status tone={st.tone}>{st.text}</Status>
                               )}
@@ -799,7 +1014,9 @@ export default function Fail2banPage({
                             <td>{s.jails}</td>
                             <td>{s.banned}</td>
                             <td>{s.bans24h}</td>
-                            <td>{s.checkedAt ? <Ago at={s.checkedAt} /> : "Never"}</td>
+                            <td>
+                              {s.checkedAt ? <Ago at={s.checkedAt} /> : "Never"}
+                            </td>
                           </tr>
                         );
                       })}
@@ -808,7 +1025,10 @@ export default function Fail2banPage({
                 </div>
               </Panel>
               <Panel title="Bans" meta="Last 7 days">
-                <BanChart points={fleet.hourly} label="Bans across the fleet, last 7 days" />
+                <BanChart
+                  points={fleet.hourly}
+                  label="Bans across the fleet, last 7 days"
+                />
               </Panel>
             </div>
           </>
@@ -844,7 +1064,9 @@ export default function Fail2banPage({
         {!addresses ? (
           <p className="panel-text">Loading…</p>
         ) : addresses.length === 0 ? (
-          <p className="panel-text">{search ? "No banned address matches." : "Nothing is banned."}</p>
+          <p className="panel-text">
+            {search ? "No banned address matches." : "Nothing is banned."}
+          </p>
         ) : (
           <div className="table-wrap">
             <table aria-label="Banned addresses across the fleet">
@@ -869,7 +1091,8 @@ export default function Fail2banPage({
                         .slice(0, 4)
                         .map((p) => `${p.server} (${p.jail})`)
                         .join(", ")}
-                      {a.places.length > 4 && ` and ${a.places.length - 4} more`}
+                      {a.places.length > 4 &&
+                        ` and ${a.places.length - 4} more`}
                     </td>
                     <td>
                       <Ago at={a.lastSeen} />
@@ -911,9 +1134,16 @@ export default function Fail2banPage({
       {unban && (
         <UnbanDialog
           address={unban.address}
-          where={unban.servers === 1 ? unban.places[0].server : `${unban.servers} Servers`}
+          where={
+            unban.servers === 1
+              ? unban.places[0].server
+              : `${unban.servers} Servers`
+          }
           path="/fail2ban/unban"
-          body={{ address: unban.address, servers: [...new Set(unban.places.map((p) => p.environmentId))] }}
+          body={{
+            address: unban.address,
+            servers: [...new Set(unban.places.map((p) => p.environmentId))],
+          }}
           onClose={() => setUnban(null)}
           onDone={(r) => {
             setUnban(null);

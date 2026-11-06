@@ -12,10 +12,11 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// RestartInput restarts a run from one of its top-level steps.
+// RestartInput restarts a run from one of its top-level steps, or a graph
+// run from one of its nodes.
 type RestartInput struct {
-	// From is the step to run again; the steps before it keep their
-	// results.
+	// From is the step or node to run again; the steps before it, or the
+	// nodes that do not depend on it, keep their results.
 	From string `json:"from"`
 	// Latest runs the saved version instead of the run's own.
 	Latest bool `json:"latest"`
@@ -33,7 +34,7 @@ func topLevel(path string) string {
 // planDigest identifies what a plan runs: its definition, subflows and
 // step snapshots.
 func planDigest(p plan) string {
-	b, _ := json.Marshal([]any{p.Root, p.Subflows, p.Steps})
+	b, _ := json.Marshal([]any{p.Root, p.Subflows, p.Steps, p.Graph, p.SubGraphs})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -103,10 +104,14 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 404, "The flow no longer exists")
 			return
 		}
-		if p, err = m.plan(r.Context(), f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, p.Input, false); err != nil {
+		if p, err = m.planFlow(r.Context(), f, p.Input, false); err != nil {
 			badDefinition(w, err)
 			return
 		}
+	}
+	if p.Kind == KindGraph {
+		m.restartGraph(w, r, job, p, planDigest(p) != before, in.From)
+		return
 	}
 	// Approvals given for another plan do not approve this one: their
 	// steps ask again.
@@ -134,6 +139,36 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 	p.Test = false
 	label := "Flow: " + p.Name + " (restarted from " + in.From + ")"
 	j, err := m.enqueue(r, p, "flow:"+p.FlowID, label)
+	if err == nil {
+		platform.Audit(m.DB, r, "flow.run.restart", job, "queued")
+	}
+	jobs.Accepted(w, j, err)
+}
+
+// restartGraph runs a finished graph run again from a node: the nodes
+// that do not depend on it keep their results.
+func (m *Module) restartGraph(w http.ResponseWriter, r *http.Request, job string, p plan, changed bool, from string) {
+	n := p.Graph.node(from)
+	if n == nil {
+		platform.Error(w, 400, "Restart from one of the Flow's nodes")
+		return
+	}
+	p.Again = map[string]bool{}
+	// Approvals given for another plan do not approve this one.
+	if changed {
+		for _, node := range p.Graph.Nodes {
+			if node.Type == "core.approval" {
+				p.Again[node.ID] = true
+			}
+		}
+	}
+	p.RestartOf, p.From, p.Test = job, from, false
+	label := "Flow: " + p.Name + " (restarted from " + n.Name + ")"
+	f, err := m.load(r.Context(), "", p.FlowID)
+	if err != nil {
+		f = Flow{ID: p.FlowID}
+	}
+	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, label)
 	if err == nil {
 		platform.Audit(m.DB, r, "flow.run.restart", job, "queued")
 	}

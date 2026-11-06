@@ -111,8 +111,10 @@ export type ItemDetail = Item & {
   script?: string;
   arguments?: Record<string, unknown>;
   stages?: { name: string; steps: Step[] }[];
-  // flow is a Flow's OpenFlow definition.
+  // flow is an Outline Flow's OpenFlow definition.
   flow?: import("../flows/model").OpenFlow;
+  // graph is a Builder Flow's graph.
+  graph?: import("../flows/builder/graph").Graph;
   webhook?: boolean;
   schedule?: {
     procedureId: string;

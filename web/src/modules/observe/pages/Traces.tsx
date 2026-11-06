@@ -23,22 +23,37 @@ import {
 import { TimePicker, Viz } from "./common";
 import { TraceSearch } from "./Explore";
 
-type Red = { service: string; requests: number; errors: number; p95: number | null };
+type Red = {
+  service: string;
+  requests: number;
+  errors: number;
+  p95: number | null;
+};
 
 // red reads request and error counts per service from the edges into it,
 // and the slowest p95 of its incoming edges.
 function red(frames: Frame[], services: string[]): Red[] {
-  const edges = frames.find((f) => f.name === "edges" || f.meta?.type === "node-graph-edges");
-  const nodes = frames.find((f) => f.name === "nodes" || f.meta?.type === "node-graph-nodes");
+  const edges = frames.find(
+    (f) => f.name === "edges" || f.meta?.type === "node-graph-edges",
+  );
+  const nodes = frames.find(
+    (f) => f.name === "nodes" || f.meta?.type === "node-graph-nodes",
+  );
   const out = new Map<string, Red>();
-  for (const s of services) out.set(s, { service: s, requests: 0, errors: 0, p95: null });
+  for (const s of services)
+    out.set(s, { service: s, requests: 0, errors: 0, p95: null });
   if (edges) {
     const target = fieldOf(edges, "target")?.values ?? [];
     const reqs = fieldOf(edges, "mainstat")?.values ?? [];
     const errs = fieldOf(edges, "secondarystat")?.values ?? [];
     const p95 = fieldOf(edges, "detail__p95_ms")?.values ?? [];
     target.forEach((t, i) => {
-      const r = out.get(String(t)) ?? { service: String(t), requests: 0, errors: 0, p95: null };
+      const r = out.get(String(t)) ?? {
+        service: String(t),
+        requests: 0,
+        errors: 0,
+        p95: null,
+      };
       r.requests += Number(reqs[i] ?? 0);
       r.errors += Number(errs[i] ?? 0);
       const p = Number(p95[i]);
@@ -51,7 +66,12 @@ function red(frames: Frame[], services: string[]): Red[] {
     const rate = fieldOf(nodes, "arc__errors")?.values ?? [];
     ids.forEach((id, i) => {
       const n = Number(main[i] ?? 0);
-      out.set(String(id), { service: String(id), requests: n, errors: Math.round(n * Number(rate[i] ?? 0)), p95: null });
+      out.set(String(id), {
+        service: String(id),
+        requests: n,
+        errors: Math.round(n * Number(rate[i] ?? 0)),
+        p95: null,
+      });
     });
   }
   return [...out.values()].sort((a, b) => b.requests - a.requests);
@@ -62,13 +82,35 @@ export default function Traces(_props: { user: User }) {
   const [services, setServices] = useState<string[]>([]);
   const [graph, setGraph] = useState<QueryResponse | null>(null);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState({ serviceName: "", spanName: "", minDuration: "", errorsOnly: false });
+  const [search, setSearch] = useState({
+    serviceName: "",
+    spanName: "",
+    minDuration: "",
+    errorsOnly: false,
+  });
   const [found, setFound] = useState<QueryResponse | null>(null);
   const [busy, setBusy] = useState(false);
-  const [trace, setTrace] = useState<{ id: string; frames: Frame[]; error: string } | null>(null);
-  const readServices = () => metadata(UID.traces, "services").then(setServices).catch((e) => setError(message(e)));
+  const [trace, setTrace] = useState<{
+    id: string;
+    frames: Frame[];
+    error: string;
+  } | null>(null);
+  const readServices = () =>
+    metadata(UID.traces, "services")
+      .then(setServices)
+      .catch((e) => setError(message(e)));
   const readGraph = () =>
-    runQuery({ from: range.from, to: range.to, queries: [{ refId: "A", datasource: { uid: UID.traces }, queryType: "serviceMap" }] })
+    runQuery({
+      from: range.from,
+      to: range.to,
+      queries: [
+        {
+          refId: "A",
+          datasource: { uid: UID.traces },
+          queryType: "serviceMap",
+        },
+      ],
+    })
       .then(setGraph)
       .catch((e) => setError(message(e)));
   useEffect(() => {
@@ -80,10 +122,18 @@ export default function Traces(_props: { user: User }) {
   }, [range.from, range.to]); // eslint-disable-line react-hooks/exhaustive-deps
   // Switching the trace store changes what is read; spans themselves are
   // read again with the time picker.
-  useLive(["api:/observe/storage"], () => Promise.all([readServices(), readGraph()]));
+  useLive(["api:/observe/storage"], () =>
+    Promise.all([readServices(), readGraph()]),
+  );
   const find = (s = search) => {
     setBusy(true);
-    runQuery({ from: range.from, to: range.to, queries: [{ refId: "A", datasource: { uid: UID.traces }, ...s, limit: 50 }] })
+    runQuery({
+      from: range.from,
+      to: range.to,
+      queries: [
+        { refId: "A", datasource: { uid: UID.traces }, ...s, limit: 50 },
+      ],
+    })
       .then(setFound)
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
@@ -108,18 +158,38 @@ export default function Traces(_props: { user: User }) {
       />
       <ErrorBox error={error} />
       <Panel title="Services" meta={`${rows.length} seen`} flush>
-        {!graph && <p role="status" className="ox-pad">Reading spans…</p>}
-        {graph && rows.length === 0 && <p className="muted ox-pad">No spans in this time range. Send OpenTelemetry traces to /otlp/v1/traces (see Ingestion).</p>}
+        {!graph && (
+          <p role="status" className="ox-pad">
+            Reading spans…
+          </p>
+        )}
+        {graph && rows.length === 0 && (
+          <p className="muted ox-pad">
+            No spans in this time range. Send OpenTelemetry traces to
+            /otlp/v1/traces (see Ingestion).
+          </p>
+        )}
         {rows.length > 0 && (
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Services: rate, errors and duration">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Services: rate, errors and duration"
+          >
             <table className="ox-table">
               <thead>
                 <tr>
                   <th scope="col">Service</th>
-                  <th scope="col" className="num">Requests per second</th>
+                  <th scope="col" className="num">
+                    Requests per second
+                  </th>
                   <th scope="col">Errors</th>
-                  <th scope="col" className="num">p95 duration</th>
-                  <th scope="col"><span className="sr-only">Actions</span></th>
+                  <th scope="col" className="num">
+                    p95 duration
+                  </th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -128,7 +198,11 @@ export default function Traces(_props: { user: User }) {
                   return (
                     <tr key={r.service}>
                       <th scope="row">{r.service}</th>
-                      <td className="num">{r.requests ? (r.requests / seconds).toFixed(2) : "None called"}</td>
+                      <td className="num">
+                        {r.requests
+                          ? (r.requests / seconds).toFixed(2)
+                          : "None called"}
+                      </td>
                       <td>
                         {!r.requests ? (
                           <Status tone="unknown">Unknown</Status>
@@ -140,7 +214,9 @@ export default function Traces(_props: { user: User }) {
                           <Status tone="good">None</Status>
                         )}
                       </td>
-                      <td className="num">{r.p95 === null ? "Unknown" : durationText(r.p95)}</td>
+                      <td className="num">
+                        {r.p95 === null ? "Unknown" : durationText(r.p95)}
+                      </td>
                       <td>
                         <button
                           type="button"
@@ -162,15 +238,38 @@ export default function Traces(_props: { user: User }) {
           </div>
         )}
       </Panel>
-      <Panel title="Service Graph" meta="Calls between services; the data table lists every edge">
-        <Viz type="nodeGraph" title="Service Graph" frames={frames} range={range} height={420} loading={!graph} />
+      <Panel
+        title="Service Graph"
+        meta="Calls between services; the data table lists every edge"
+      >
+        <Viz
+          type="nodeGraph"
+          title="Service Graph"
+          frames={frames}
+          range={range}
+          height={420}
+          loading={!graph}
+        />
       </Panel>
       <Panel
         title="Trace Search"
         action={
           <button
             type="button"
-            onClick={() => openExplore({ ds: UID.traces, queries: [{ refId: "A", datasource: { uid: UID.traces }, ...search, limit: 50 }], range })}
+            onClick={() =>
+              openExplore({
+                ds: UID.traces,
+                queries: [
+                  {
+                    refId: "A",
+                    datasource: { uid: UID.traces },
+                    ...search,
+                    limit: 50,
+                  },
+                ],
+                range,
+              })
+            }
           >
             <Telescope size={16} aria-hidden="true" /> Open in Explore
           </button>
@@ -185,7 +284,12 @@ export default function Traces(_props: { user: User }) {
         >
           <label>
             Service
-            <select value={search.serviceName} onChange={(e) => setSearch({ ...search, serviceName: e.target.value })}>
+            <select
+              value={search.serviceName}
+              onChange={(e) =>
+                setSearch({ ...search, serviceName: e.target.value })
+              }
+            >
               <option value="">Any service</option>
               {services.map((s) => (
                 <option key={s}>{s}</option>
@@ -194,31 +298,65 @@ export default function Traces(_props: { user: User }) {
           </label>
           <label>
             Span name
-            <input value={search.spanName} onChange={(e) => setSearch({ ...search, spanName: e.target.value })} />
+            <input
+              value={search.spanName}
+              onChange={(e) =>
+                setSearch({ ...search, spanName: e.target.value })
+              }
+            />
           </label>
           <label>
             Longer than
-            <input value={search.minDuration} placeholder="250ms" onChange={(e) => setSearch({ ...search, minDuration: e.target.value })} />
+            <input
+              value={search.minDuration}
+              placeholder="250ms"
+              onChange={(e) =>
+                setSearch({ ...search, minDuration: e.target.value })
+              }
+            />
           </label>
           <label className="check">
-            <input type="checkbox" checked={search.errorsOnly} onChange={(e) => setSearch({ ...search, errorsOnly: e.target.checked })} />
+            <input
+              type="checkbox"
+              checked={search.errorsOnly}
+              onChange={(e) =>
+                setSearch({ ...search, errorsOnly: e.target.checked })
+              }
+            />
             Errors only
           </label>
           <button type="submit" className="primary" disabled={busy}>
             {busy ? "Searching…" : "Search Traces"}
           </button>
         </form>
-        {found && framesOf(found).map((f, i) => <TraceSearch key={i} frame={f} onOpen={openTrace} />)}
-        {found && !framesOf(found).length && <p className="muted">No traces match.</p>}
+        {found &&
+          framesOf(found).map((f, i) => (
+            <TraceSearch key={i} frame={f} onOpen={openTrace} />
+          ))}
+        {found && !framesOf(found).length && (
+          <p className="muted">No traces match.</p>
+        )}
         {trace && (
           <section className="ox-trace" aria-label={`Trace ${trace.id}`}>
             <header className="ox-row-head">
               <h3>Trace {trace.id}</h3>
-              <button type="button" onClick={() => setTrace(null)}>Close Trace</button>
+              <button type="button" onClick={() => setTrace(null)}>
+                Close Trace
+              </button>
             </header>
             <ErrorBox error={trace.error} />
-            {!trace.error && !trace.frames.length && <p role="status">Loading the trace…</p>}
-            {trace.frames.length > 0 && <Viz type="traces" title={`Trace ${trace.id}`} frames={trace.frames} range={range} height={520} />}
+            {!trace.error && !trace.frames.length && (
+              <p role="status">Loading the trace…</p>
+            )}
+            {trace.frames.length > 0 && (
+              <Viz
+                type="traces"
+                title={`Trace ${trace.id}`}
+                frames={trace.frames}
+                range={range}
+                height={520}
+              />
+            )}
           </section>
         )}
       </Panel>

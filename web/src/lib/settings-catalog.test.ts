@@ -94,7 +94,7 @@ test("moving between cards of one category is not leaving it", () => {
 
 // Role visibility
 
-test("administrators see all eight categories in order", () => {
+test("administrators see all nine categories in order", () => {
   assert.deepEqual(
     visibleCategories(admin).map((c) => c.title),
     [
@@ -103,6 +103,7 @@ test("administrators see all eight categories in order", () => {
       "People & Access",
       "Security",
       "Notifications",
+      "Flows",
       "Observability",
       "Search",
       "Updates & Platform",
@@ -129,6 +130,11 @@ test("everyone else sees Your Account, and only Access Boundaries under People &
 });
 
 // Filter
+
+test("a Flow setting finds its card under Flows", () => {
+  const [first] = findSettings("binary data", admin);
+  assert.equal(first.kind === "card" && first.category, "flows");
+});
 
 test("a field label finds its card, in its category", () => {
   const [first] = findSettings("smtp host", admin);

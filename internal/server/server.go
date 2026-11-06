@@ -36,6 +36,7 @@ import (
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/costs"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
@@ -112,12 +113,15 @@ type App struct {
 	Schedules  *schedules.Module
 	Monitoring *monitoring.Module
 	Actions    *actions.Module
-	Terminals  *terminals.Module
-	Automation *automation.Module
-	Updates    *updates.Module
-	Builds     *builds.Module
-	Backups    *backups.Module
-	Alerts     *alerts.Module
+	// Credentials adds workspace Credentials to Flow node requests at
+	// egress; the graph engine calls it (docs/CREDENTIALS.md).
+	Credentials credentials.Service
+	Terminals   *terminals.Module
+	Automation  *automation.Module
+	Updates     *updates.Module
+	Builds      *builds.Module
+	Backups     *backups.Module
+	Alerts      *alerts.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
@@ -1064,6 +1068,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	flowModule.Register(private)
+	flowModule.RegisterPublic(public)
 	// Service logs and workers that run Actions over HTTPS.
 	serviceLogs, err := servicelogs.New(migrationCtx, db)
 	if err != nil {
@@ -1259,6 +1264,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Procedures run Actions as steps.
 	procedureModule.PrepareAction = actionModule.PrepareRun
 	actionModule.Deleted = workspaceModule.Deleted
+	flowModule.Saved, flowModule.Deleted = workspaceModule.FlowSaved, workspaceModule.FlowDeleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
 	appModule.Trash = workspaces.Trash
 	// Connection resources are workspace items; Actions, Flow steps and
@@ -1268,7 +1274,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	connModule.Trash = workspaces.Trash
+	// Graph Flow nodes send their Credentials' requests through it.
+	flowModule.Credentials = connModule
+	flowModule.Alert = alertModule.Raise
+	// Database, Object Storage and Send Email open Connection Resources
+	// with it, and Object Storage S3 backup repositories.
+	flowModule.Resources = connModule
+	flowModule.Backups = flowBackups(policyModule)
 	connModule.Register(private)
+	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
 	storageModule, err := storage.New(migrationCtx, db, connModule)
@@ -1277,6 +1291,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	storageModule.Register(private)
 	actionModule.Volumes = storageModule.Volumes
+	// Flows keep items' files on Core's disk or in an S3 Backup Repository,
+	// and Read and Write File use the workspace's storage.
+	flowModule.BinaryDir, flowModule.S3, flowModule.Storage = filepath.Join(dataDir, "flow-binary"), policyModule, storageModule
+	leader = append(leader, func(ctx context.Context) error { go flowModule.RunBinarySweep(ctx); return nil })
 	// Data tables are a workspace's PostgreSQL resource.
 	dataModule, err := datatables.New(migrationCtx, db, connModule, queue)
 	if err != nil {
@@ -1309,6 +1327,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// A webhook trigger node's new secret is shown once, after step-up.
+	flowModule.StepUp = a.Recent
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	approvalModule.Separated = a.Separated
@@ -1427,6 +1447,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(run.Steps)
 	}
 	routeModule.Protect = a.Protect
+	// Graph Flows' Webhook and Form nodes are served on routes they own.
+	routeModule.Flows = flowModule
+	flowModule.Routes = routeModule
 	routeModule.Register(private, public)
 	triggerModule, err := triggers.New(migrationCtx, db, vault)
 	if err != nil {
@@ -1443,9 +1466,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		raw, _ := json.Marshal(e)
 		payload := map[string]any{}
 		_ = json.Unmarshal(raw, &payload)
-		return triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+		n, err := triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+		return n + flowModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload), err
 	}
-	flowModule.Plugins = pluginModule
+	// Plugin API 7: plugin nodes, with workspace Credentials.
+	pluginModule.Credentials = connModule
+	flowModule.UsePlugins(pluginModule)
+	pluginModule.NodesChanged = flowModule.PluginsChanged
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
@@ -1494,6 +1521,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
 	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
+	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -1771,28 +1800,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		platform.JSON(w, 200, map[string]string{"status": "ok"})
 	})
-	files := http.FileServer(http.Dir(webDir))
-	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" && r.Method != "HEAD" {
-			platform.Error(w, 405, "Method not allowed")
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			platform.Error(w, 404, "Route not found")
-			return
-		}
-		clean := filepath.Clean("/" + r.URL.Path)
-		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil {
-			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
-			return
-		}
-		// The service worker and manifest are checked for updates each time.
-		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
-		files.ServeHTTP(w, r)
+	public.HandleFunc("GET /api/maintenance", func(w http.ResponseWriter, r *http.Request) {
+		platform.JSON(w, 200, map[string]bool{"active": false})
 	})
+	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {
 		mux := public
@@ -1814,7 +1825,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop
@@ -1849,6 +1860,33 @@ func (a *App) StartLeader(ctx context.Context) error {
 // does not use.
 const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
 	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
+
+// webFiles serves the web app from webDir: index.html for any path that
+// is not a file, so the app's own routes load it.
+func webFiles(webDir string) http.HandlerFunc {
+	files := http.FileServer(http.Dir(webDir))
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			platform.Error(w, 405, "Method not allowed")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			platform.Error(w, 404, "Route not found")
+			return
+		}
+		clean := filepath.Clean("/" + r.URL.Path)
+		p := filepath.Join(webDir, clean)
+		if _, err := os.Stat(p); err != nil {
+			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
+			return
+		}
+		// The service worker and manifest are checked for updates each time.
+		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	}
+}
 
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

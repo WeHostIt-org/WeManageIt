@@ -365,6 +365,7 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
+	m.forgetNodes()
 	if replaced {
 		previous = ""
 	}

@@ -385,6 +385,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		keep = nil
 	}
 	value, print, err := m.prepare(ctx, u, in, keep)
+	if err == nil && IsCredentialType(in.Type) {
+		err = checkCredential(credentialKind(in.Type), value, in.Value, u.Role == "admin" && !workspaces.Delegated(ctx))
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -420,6 +423,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		platform.Error(w, 409, "A resource named "+in.Name+" already exists in this workspace")
 		return
+	}
+	if err == nil && (IsCredentialType(in.Type) || IsCredentialType(previous.Type)) {
+		err = noteSaved(ctx, tx, id, u.Role == "admin" && !workspaces.Delegated(ctx),
+			previous.Type != in.Type || credentialKind(in.Type) == "oauth2" && oauthChanged(keep, value, in.Value))
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the resource")
@@ -537,7 +544,7 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 	if m.Jobs != nil {
 		m.Jobs.Mask(ctx, job, masks...)
 	}
-	return out, s.Type, nil
+	return pluginValues(s.Type, out), s.Type, nil
 }
 
 // reference follows $var: and $res: references; secret reports whether
@@ -697,7 +704,7 @@ func (m *Module) jobWorkspace(ctx context.Context, job string) string {
  SELECT id,resource,parent_id,0 FROM jobs WHERE id::text=$1
  UNION ALL SELECT j.id,j.resource,j.parent_id,c.depth+1 FROM jobs j JOIN chain c ON j.id=c.parent_id WHERE c.depth<8)
  SELECT COALESCE((SELECT a.workspace_id::text FROM chain c JOIN actions a ON c.resource='action:'||a.id ORDER BY c.depth LIMIT 1),
-  (SELECT f.workspace_id::text FROM chain c JOIN flows f ON c.resource='flow:'||f.id ORDER BY c.depth LIMIT 1),
+  (SELECT f.workspace_id::text FROM chain c JOIN flows f ON split_part(c.resource,'#',1)='flow:'||f.id ORDER BY c.depth LIMIT 1),
   (SELECT p.workspace_id::text FROM chain c JOIN apps p ON c.resource LIKE 'app:'||p.id||'%' ORDER BY c.depth LIMIT 1))`, job).Scan(&workspace) != nil || workspace == "" {
 		return workspaces.DefaultID
 	}

@@ -999,6 +999,10 @@ func (m *Module) end(w http.ResponseWriter, r *http.Request, abandon bool) {
 		writeErr(w, err)
 		return
 	}
+	if m.Ended != nil && !run.Test {
+		run.State = state
+		go m.Ended(context.WithoutCancel(ctx), run)
+	}
 	m.getRun(w, r)
 }
 

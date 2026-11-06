@@ -1,11 +1,14 @@
 package routes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"math"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,14 +18,35 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// maxBody is the largest request body a route accepts.
-const maxBody = 1 << 20
+// maxBody is the largest request body a route accepts; maxUploadBody the
+// largest multipart body (file uploads) a graph Flow's Webhook or Form
+// route accepts, whose files go to the Flow's binary data store.
+const (
+	maxBody       = 1 << 20
+	maxUploadBody = 32 << 20
+)
+
+// bodyLimit is the largest body a request to route may send.
+func bodyLimit(route Route, r *http.Request) int64 {
+	if route.NodeID != "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		return maxUploadBody
+	}
+	return maxBody
+}
+
+// tooLarge says how large a body route takes.
+func tooLarge(route Route) string {
+	if route.NodeID != "" {
+		return "Send a body of up to 1 MiB, or files of up to 32 MiB in all as multipart form data"
+	}
+	return "Send a body of up to 1 MiB"
+}
 
 // match finds the route for a method and path (below /r): run routes by
 // their segments, the one with the most fixed segments first, then static
 // routes by the longest prefix.
-func (m *Module) match(ctx context.Context, method, path string) (Route, map[string]string, string, bool) {
-	rows, err := m.DB.Query(ctx, `SELECT `+routeColumns+` FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.enabled AND (r.method=$1 OR r.method='ANY' OR (r.kind='static' AND $1='HEAD'))`, method)
+func (m *Module) match(ctx context.Context, surface, method, path string) (Route, map[string]string, string, bool) {
+	rows, err := m.DB.Query(ctx, `SELECT `+routeColumns+` FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.enabled AND r.surface=$2 AND (r.method=$1 OR r.method='ANY' OR (r.kind='static' AND $1='HEAD'))`, method, surface)
 	if err != nil {
 		return Route{}, nil, "", false
 	}
@@ -89,7 +113,10 @@ func (m *Module) match(ctx context.Context, method, path string) (Route, map[str
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	sandbox(w.Header(), rawPolicy)
-	route, params, rest, ok := m.match(r.Context(), r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
+	if strings.HasPrefix(r.URL.EscapedPath(), "/r/test/") && m.testEvent(w, r) {
+		return
+	}
+	route, params, rest, ok := m.match(r.Context(), "r", r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
 	if !ok {
 		platform.Error(w, 404, "No route answers "+r.Method+" "+r.URL.Path)
 		return
@@ -101,9 +128,9 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit(route, r)))
 	if err != nil {
-		platform.Error(w, 413, "Send a body of up to 1 MiB")
+		platform.Error(w, 413, tooLarge(route))
 		return
 	}
 	handle := func(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +140,11 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		m.run(w, r, route, params, body)
 	}
+	m.gate(w, r, route, body, handle)
+}
+
+// gate authenticates a request as its route asks, then handles it.
+func (m *Module) gate(w http.ResponseWriter, r *http.Request, route Route, body []byte, handle http.HandlerFunc) {
 	switch route.Auth {
 	case "token":
 		if !m.allowed(r.Context(), r, route.WorkspaceID, "route:"+route.ID) {
@@ -139,8 +171,10 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	handle(w, r)
 }
 
-// request is what a route passes on about its request.
-func request(r *http.Request, params map[string]string, body []byte) map[string]any {
+// request is what a route passes on about its request. With uploads (a
+// graph Flow's Webhook or Form), a multipart body becomes its fields and
+// files; otherwise it is passed on as text, as before files were taken.
+func request(r *http.Request, params map[string]string, body []byte, uploads bool) map[string]any {
 	query := map[string]any{}
 	for k, v := range r.URL.Query() {
 		if k == "token" {
@@ -179,6 +213,12 @@ func request(r *http.Request, params map[string]string, body []byte) map[string]
 			}
 			parsed = form
 		}
+	case uploads && strings.HasPrefix(ct, "multipart/form-data"):
+		form, files := multipartBody(ct, body)
+		if files == nil {
+			files = []UploadedFile{}
+		}
+		return map[string]any{"method": r.Method, "path": r.URL.Path, "params": p, "query": query, "headers": headers, "body": form, "files": files}
 	default:
 		parsed = string(body)
 	}
@@ -208,10 +248,13 @@ func arguments(req map[string]any) map[string]any {
 }
 
 // owner is who a route's runs run as: its owner, while an active
-// administrator.
+// administrator. A Webhook or Form node's route belongs to its Flow and
+// runs as whoever last saved the Flow, who needs run access to it; the
+// Flow checks that and raises the run (Flows.PrepareTrigger).
 func (m *Module) owner(ctx context.Context, route Route) (platform.User, error) {
 	var u platform.User
-	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.id=$1 AND u.role='admin' AND u.status='active'`, route.ID).
+	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM http_routes r JOIN users u ON u.id=r.owner_id
+ WHERE r.id=$1 AND (u.role='admin' OR r.node_id<>'') AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, route.ID).
 		Scan(&u.ID, &u.Username, &u.Role)
 	if err != nil {
 		return u, errors.New("The route's owner can no longer run it")
@@ -267,6 +310,10 @@ func (m *Module) wait(ctx context.Context, ref string, timeout time.Duration) (s
 
 // run runs a route's Action or Flow for a request.
 func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params map[string]string, body []byte) {
+	if route.NodeID != "" {
+		m.runTrigger(w, r, route, params, body)
+		return
+	}
 	kind, id := "action", route.ActionID
 	if route.FlowID != "" {
 		kind, id = "flow", route.FlowID
@@ -276,7 +323,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params
 		platform.Error(w, status, err.Error())
 		return
 	}
-	req := request(r, params, body)
+	req := request(r, params, body, false)
 	var args map[string]any
 	switch {
 	case route.PreprocessorID != "":
@@ -478,4 +525,59 @@ func tokenValue(r *http.Request) string {
 		return v
 	}
 	return r.URL.Query().Get("token")
+}
+
+// UploadedFile is a file sent in a multipart body: graph Flows' Webhook
+// and Form nodes keep it in the binary data store.
+type UploadedFile struct {
+	Field    string
+	FileName string
+	MimeType string
+	Data     []byte
+}
+
+// maxUploadFiles bounds the files one request sends.
+const maxUploadFiles = 20
+
+// tooManyFiles reports a request with more files than a run takes.
+func tooManyFiles(req map[string]any) bool {
+	files, _ := req["files"].([]UploadedFile)
+	return len(files) > maxUploadFiles
+}
+
+// multipartBody parses a multipart body into its fields (the first value
+// of each) and files, at most one more than a run takes so callers can
+// refuse too many.
+func multipartBody(ct string, body []byte) (map[string]any, []UploadedFile) {
+	form := map[string]any{}
+	_, params, err := mime.ParseMediaType(ct)
+	if err != nil || params["boundary"] == "" {
+		return form, nil
+	}
+	mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	var files []UploadedFile
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			return form, files
+		}
+		data, err := io.ReadAll(part)
+		part.Close()
+		if err != nil {
+			return form, files
+		}
+		name := part.FormName()
+		if name == "" {
+			continue
+		}
+		if part.FileName() == "" {
+			if _, ok := form[name]; !ok {
+				form[name] = string(data)
+			}
+			continue
+		}
+		if len(files) <= maxUploadFiles {
+			files = append(files, UploadedFile{Field: name, FileName: part.FileName(), MimeType: part.Header.Get("Content-Type"), Data: data})
+		}
+	}
 }

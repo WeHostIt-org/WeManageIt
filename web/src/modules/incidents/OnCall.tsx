@@ -18,14 +18,21 @@ function useUsers() {
 }
 
 const fmt = (s: string) =>
-  new Date(s).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(s).toLocaleString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 // OnCall lists schedules with who is on call now, a schedule's next two
 // weeks, overrides and the private calendar feed.
 export function OnCall({ role }: { role: Role }) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [selected, setSelected] = useState<string>(
-    new URLSearchParams(location.hash.split("?")[1] ?? "").get("schedule") ?? "",
+    new URLSearchParams(location.hash.split("?")[1] ?? "").get("schedule") ??
+      "",
   );
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [error, setError] = useState("");
@@ -53,7 +60,15 @@ export function OnCall({ role }: { role: Role }) {
   async function ics() {
     if (!current) return;
     try {
-      setFeed((await api<{ url: string }>(`/oncall/schedules/${current.id}/ics`, "POST", {})).url);
+      setFeed(
+        (
+          await api<{ url: string }>(
+            `/oncall/schedules/${current.id}/ics`,
+            "POST",
+            {},
+          )
+        ).url,
+      );
     } catch (e) {
       setError(message(e));
     }
@@ -64,7 +79,11 @@ export function OnCall({ role }: { role: Role }) {
         title="On-Call"
         meta={list ? `${list.length} schedules` : "Loading…"}
         actions={
-          <button type="button" className="primary" onClick={() => setCreating(true)}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setCreating(true)}
+          >
             <Plus size={16} aria-hidden="true" /> New Schedule
           </button>
         }
@@ -73,8 +92,8 @@ export function OnCall({ role }: { role: Role }) {
       {list && list.length === 0 ? (
         <Empty title="No Schedules">
           A schedule says who is on call when: one or more rotations, with
-          overrides for swaps and holidays. Escalation policies page whoever
-          it puts on call.
+          overrides for swaps and holidays. Escalation policies page whoever it
+          puts on call.
         </Empty>
       ) : (
         <div className="inc-split">
@@ -104,7 +123,9 @@ export function OnCall({ role }: { role: Role }) {
           {current && (
             <Panel
               title={current.name}
-              meta={current.timezone + (current.team ? " · " + current.team : "")}
+              meta={
+                current.timezone + (current.team ? " · " + current.team : "")
+              }
               action={
                 <div className="inc-actions">
                   <button type="button" onClick={() => setOverride(true)}>
@@ -182,9 +203,19 @@ export function OnCall({ role }: { role: Role }) {
   );
 }
 
-function NewSchedule({ users, onClose, onSaved }: { users: User[]; onClose: () => void; onSaved: (s: Schedule) => void }) {
+function NewSchedule({
+  users,
+  onClose,
+  onSaved,
+}: {
+  users: User[];
+  onClose: () => void;
+  onSaved: (s: Schedule) => void;
+}) {
   const [name, setName] = useState("");
-  const [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const [timezone, setTimezone] = useState(
+    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
   const [rotation, setRotation] = useState<"daily" | "weekly">("weekly");
   const [handoff, setHandoff] = useState(() => {
     const d = new Date();
@@ -200,7 +231,15 @@ function NewSchedule({ users, onClose, onSaved }: { users: User[]; onClose: () =
         await api<Schedule>("/oncall/schedules", "POST", {
           name,
           timezone,
-          layers: [{ name: "Primary", rotation, handoff: new Date(handoff).toISOString(), participants, restrictions: [] }],
+          layers: [
+            {
+              name: "Primary",
+              rotation,
+              handoff: new Date(handoff).toISOString(),
+              participants,
+              restrictions: [],
+            },
+          ],
         }),
       );
     } catch (err) {
@@ -212,19 +251,35 @@ function NewSchedule({ users, onClose, onSaved }: { users: User[]; onClose: () =
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Name">
-          <input required value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <Field label="Time zone" hint="An IANA zone such as Europe/London">
-          <input required value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+          <input
+            required
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+          />
         </Field>
         <Field label="Rotation">
-          <select value={rotation} onChange={(e) => setRotation(e.target.value as "daily" | "weekly")}>
+          <select
+            value={rotation}
+            onChange={(e) => setRotation(e.target.value as "daily" | "weekly")}
+          >
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
           </select>
         </Field>
         <Field label="First handoff">
-          <input type="datetime-local" required value={handoff} onChange={(e) => setHandoff(e.target.value)} />
+          <input
+            type="datetime-local"
+            required
+            value={handoff}
+            onChange={(e) => setHandoff(e.target.value)}
+          />
         </Field>
         <fieldset className="inc-people">
           <legend>People, in rotation order</legend>
@@ -234,7 +289,11 @@ function NewSchedule({ users, onClose, onSaved }: { users: User[]; onClose: () =
                 type="checkbox"
                 checked={participants.includes(u.id)}
                 onChange={(e) =>
-                  setParticipants((p) => (e.target.checked ? [...p, u.id] : p.filter((x) => x !== u.id)))
+                  setParticipants((p) =>
+                    e.target.checked
+                      ? [...p, u.id]
+                      : p.filter((x) => x !== u.id),
+                  )
                 }
               />{" "}
               {u.username}
@@ -245,7 +304,11 @@ function NewSchedule({ users, onClose, onSaved }: { users: User[]; onClose: () =
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={participants.length === 0}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={participants.length === 0}
+          >
             Create
           </button>
         </div>
@@ -290,7 +353,10 @@ function NewOverride({
     <Modal title={"Override " + schedule.name} onClose={onClose}>
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <Field label="Who" hint={admin ? undefined : "Leave empty to take the shift yourself"}>
+        <Field
+          label="Who"
+          hint={admin ? undefined : "Leave empty to take the shift yourself"}
+        >
           <select value={userId} onChange={(e) => setUserId(e.target.value)}>
             <option value="">Me</option>
             {users.map((u) => (
@@ -301,13 +367,27 @@ function NewOverride({
           </select>
         </Field>
         <Field label="From">
-          <input type="datetime-local" required value={starts} onChange={(e) => setStarts(e.target.value)} />
+          <input
+            type="datetime-local"
+            required
+            value={starts}
+            onChange={(e) => setStarts(e.target.value)}
+          />
         </Field>
         <Field label="Until">
-          <input type="datetime-local" required value={ends} onChange={(e) => setEnds(e.target.value)} />
+          <input
+            type="datetime-local"
+            required
+            value={ends}
+            onChange={(e) => setEnds(e.target.value)}
+          />
         </Field>
         <Field label="Reason">
-          <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          <input
+            value={reason}
+            maxLength={500}
+            onChange={(e) => setReason(e.target.value)}
+          />
         </Field>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -352,7 +432,11 @@ export function EscalationPolicies({ role }: { role: Role }) {
         title="Escalation Policies"
         meta={list ? `${list.length} policies` : "Loading…"}
         actions={
-          <button type="button" className="primary" onClick={() => setCreating(true)}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setCreating(true)}
+          >
             <Plus size={16} aria-hidden="true" /> New Policy
           </button>
         }
@@ -364,11 +448,16 @@ export function EscalationPolicies({ role }: { role: Role }) {
             {list?.length === 0 && <li>No policies yet</li>}
             {list?.map((p) => (
               <li key={p.id}>
-                <button type="button" className="row-link" onClick={() => show(p.id)}>
+                <button
+                  type="button"
+                  className="row-link"
+                  onClick={() => show(p.id)}
+                >
                   {p.name}
                 </button>
                 <small>
-                  {p.steps.length} steps{p.repeats ? `, repeats ${p.repeats}×` : ""}
+                  {p.steps.length} steps
+                  {p.repeats ? `, repeats ${p.repeats}×` : ""}
                 </small>
               </li>
             ))}
@@ -385,7 +474,14 @@ export function EscalationPolicies({ role }: { role: Role }) {
               {open.now?.map((s: OnCallStep) => (
                 <li key={s.position}>
                   <strong>Step {s.position}</strong>: pages{" "}
-                  {s.people.length ? s.people.map((p) => p.name + (p.schedule ? ` (${p.schedule})` : "")).join(", ") : "nobody right now"}
+                  {s.people.length
+                    ? s.people
+                        .map(
+                          (p) =>
+                            p.name + (p.schedule ? ` (${p.schedule})` : ""),
+                        )
+                        .join(", ")
+                    : "nobody right now"}
                   <small> · then waits {s.delayMinutes} min</small>
                 </li>
               ))}
@@ -394,7 +490,8 @@ export function EscalationPolicies({ role }: { role: Role }) {
               {open.fallback === "admins"
                 ? "If nobody acknowledges, administrators are alerted."
                 : "If nobody acknowledges, the incident stays triggered."}
-              {open.ackTimeoutMinutes > 0 && ` Acknowledgements lapse after ${open.ackTimeoutMinutes} minutes.`}
+              {open.ackTimeoutMinutes > 0 &&
+                ` Acknowledgements lapse after ${open.ackTimeoutMinutes} minutes.`}
             </p>
           </Panel>
         )}
@@ -414,7 +511,15 @@ export function EscalationPolicies({ role }: { role: Role }) {
   );
 }
 
-function NewPolicy({ schedules, onClose, onSaved }: { schedules: Schedule[]; onClose: () => void; onSaved: (p: Policy) => void }) {
+function NewPolicy({
+  schedules,
+  onClose,
+  onSaved,
+}: {
+  schedules: Schedule[];
+  onClose: () => void;
+  onSaved: (p: Policy) => void;
+}) {
   const [name, setName] = useState("");
   const [first, setFirst] = useState(schedules[0]?.id ?? "");
   const [second, setSecond] = useState("");
@@ -422,10 +527,23 @@ function NewPolicy({ schedules, onClose, onSaved }: { schedules: Schedule[]; onC
   const [error, setError] = useState("");
   async function save(e: FormEvent) {
     e.preventDefault();
-    const steps = [{ delayMinutes: delay, targets: [{ kind: "schedule", id: first }] }];
-    if (second) steps.push({ delayMinutes: delay, targets: [{ kind: "schedule", id: second }] });
+    const steps = [
+      { delayMinutes: delay, targets: [{ kind: "schedule", id: first }] },
+    ];
+    if (second)
+      steps.push({
+        delayMinutes: delay,
+        targets: [{ kind: "schedule", id: second }],
+      });
     try {
-      onSaved(await api<Policy>("/escalation-policies", "POST", { name, steps, repeats: 1, fallback: "admins" }));
+      onSaved(
+        await api<Policy>("/escalation-policies", "POST", {
+          name,
+          steps,
+          repeats: 1,
+          fallback: "admins",
+        }),
+      );
     } catch (err) {
       setError(message(err));
     }
@@ -435,10 +553,18 @@ function NewPolicy({ schedules, onClose, onSaved }: { schedules: Schedule[]; onC
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Name">
-          <input required value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <Field label="Step 1 pages">
-          <select required value={first} onChange={(e) => setFirst(e.target.value)}>
+          <select
+            required
+            value={first}
+            onChange={(e) => setFirst(e.target.value)}
+          >
             <option value="">Choose a schedule</option>
             {schedules.map((s) => (
               <option key={s.id} value={s.id}>
@@ -449,7 +575,9 @@ function NewPolicy({ schedules, onClose, onSaved }: { schedules: Schedule[]; onC
         </Field>
         <Field label="Then, if nobody acknowledges">
           <select value={second} onChange={(e) => setSecond(e.target.value)}>
-            <option value="">Repeat step 1 once, then alert administrators</option>
+            <option value="">
+              Repeat step 1 once, then alert administrators
+            </option>
             {schedules.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -458,7 +586,13 @@ function NewPolicy({ schedules, onClose, onSaved }: { schedules: Schedule[]; onC
           </select>
         </Field>
         <Field label="Minutes to wait for an acknowledgement">
-          <input type="number" min={1} max={1440} value={delay} onChange={(e) => setDelay(Number(e.target.value))} />
+          <input
+            type="number"
+            min={1}
+            max={1440}
+            value={delay}
+            onChange={(e) => setDelay(Number(e.target.value))}
+          />
         </Field>
         <div className="form-actions">
           <button type="button" onClick={onClose}>

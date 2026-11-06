@@ -6,23 +6,52 @@ import { useState } from "react";
 import { Plus, Telescope } from "lucide-react";
 import { api, message, type Environment, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
-import { Ago, Panel, ResourceHeader, Status, Tabs, type Tone } from "../../../components/workspace";
-import { loadSources, openExplore, type Datasource, type DatasourceKind, type Health } from "./api";
+import {
+  Ago,
+  Panel,
+  ResourceHeader,
+  Status,
+  Tabs,
+  type Tone,
+} from "../../../components/workspace";
+import {
+  loadSources,
+  openExplore,
+  type Datasource,
+  type DatasourceKind,
+  type Health,
+} from "./api";
 import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 import { newTarget } from "./QueryEditors";
 
-export function healthStatus(h: Health | undefined, builtin?: boolean): [Tone, string] {
+export function healthStatus(
+  h: Health | undefined,
+  builtin?: boolean,
+): [Tone, string] {
   if (builtin) return ["good", "Built in"];
-  if (!h || h.ok === null || h.ok === undefined) return ["unknown", "Not tested yet"];
+  if (!h || h.ok === null || h.ok === undefined)
+    return ["unknown", "Not tested yet"];
   if (h.ok) return ["good", "Working"];
   return ["bad", h.failures > 1 ? `Failing (${h.failures} checks)` : "Failing"];
 }
 
-export default function DataSources({ user, environments }: { user: User; environments: Environment[] }) {
+export default function DataSources({
+  user,
+  environments,
+}: {
+  user: User;
+  environments: Environment[];
+}) {
   const admin = user.role === "admin";
   // Health changes as the checks run; edits and tests come from anyone.
-  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources"] });
-  const kinds = useLoad(() => api<DatasourceKind[]>("/observe/datasource-kinds"), [], { keys: ["api:/plugins"] });
+  const sources = useLoad(loadSources, [], {
+    keys: ["api:/observe/datasources"],
+  });
+  const kinds = useLoad(
+    () => api<DatasourceKind[]>("/observe/datasource-kinds"),
+    [],
+    { keys: ["api:/plugins"] },
+  );
   const [editing, setEditing] = useState<Datasource | "new" | null>(null);
   const [error, setError] = useState("");
   const [tested, setTested] = useState<Record<string, string>>({});
@@ -30,18 +59,29 @@ export default function DataSources({ user, environments }: { user: User; enviro
     setTested((t) => ({ ...t, [d.uid]: "Testing…" }));
     api<Health>(`/observe/datasources/${d.uid}/test`, "POST")
       .then((h) => {
-        setTested((t) => ({ ...t, [d.uid]: h.ok ? "Test passed" : `Test failed: ${h.error}` }));
+        setTested((t) => ({
+          ...t,
+          [d.uid]: h.ok ? "Test passed" : `Test failed: ${h.error}`,
+        }));
         void sources.reload();
       })
-      .catch((e) => setTested((t) => ({ ...t, [d.uid]: `Test failed: ${message(e)}` })));
+      .catch((e) =>
+        setTested((t) => ({ ...t, [d.uid]: `Test failed: ${message(e)}` })),
+      );
   };
   const remove = (d: Datasource) => {
-    if (!confirm(`Delete the data source ${d.name}? Panels and rules that use it stop working.`)) return;
+    if (
+      !confirm(
+        `Delete the data source ${d.name}? Panels and rules that use it stop working.`,
+      )
+    )
+      return;
     api(`/observe/datasources/${d.uid}`, "DELETE")
       .then(() => sources.reload())
       .catch((e) => setError(message(e)));
   };
-  const kindName = (id: string) => kinds.data?.find((k) => k.id === id)?.name ?? id;
+  const kindName = (id: string) =>
+    kinds.data?.find((k) => k.id === id)?.name ?? id;
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
@@ -50,17 +90,30 @@ export default function DataSources({ user, environments }: { user: User; enviro
         meta="Where Explore, dashboards and rules read metrics, logs, traces and tables"
         actions={
           admin && (
-            <button type="button" className="primary" onClick={() => setEditing("new")}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setEditing("new")}
+            >
               <Plus size={16} aria-hidden="true" /> Add a Data Source
             </button>
           )
         }
       />
       <ErrorBox error={error || sources.error} />
-      {sources.data && sources.data.length === 0 && <Empty title="No Data Sources You May Query">An administrator can grant your groups access.</Empty>}
+      {sources.data && sources.data.length === 0 && (
+        <Empty title="No Data Sources You May Query">
+          An administrator can grant your groups access.
+        </Empty>
+      )}
       {sources.data && sources.data.length > 0 && (
         <Panel title="Sources" meta={String(sources.data.length)} flush>
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Data sources">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Data sources"
+          >
             <table className="ox-table">
               <thead>
                 <tr>
@@ -68,7 +121,9 @@ export default function DataSources({ user, environments }: { user: User; enviro
                   <th scope="col">Kind</th>
                   <th scope="col">Health</th>
                   <th scope="col">Default</th>
-                  <th scope="col"><span className="sr-only">Actions</span></th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -80,30 +135,65 @@ export default function DataSources({ user, environments }: { user: User; enviro
                         {d.name}
                         <span className="ox-detail">
                           {d.uid}
-                          {d.provisionedFrom ? ` · provisioned from ${d.provisionedFrom}` : ""}
+                          {d.provisionedFrom
+                            ? ` · provisioned from ${d.provisionedFrom}`
+                            : ""}
                           {d.url ? ` · ${d.url}` : ""}
                         </span>
                       </th>
                       <td>{d.builtin ? "WeManageIt" : kindName(d.kind)}</td>
                       <td>
                         <Status tone={tone}>{word}</Status>
-                        {d.health?.error && <span className="ox-detail">{d.health.error}</span>}
-                        {d.health?.at && <span className="ox-detail"><Ago at={d.health.at} prefix="Checked " /></span>}
-                        {tested[d.uid] && <span className="ox-detail" role="status">{tested[d.uid]}</span>}
+                        {d.health?.error && (
+                          <span className="ox-detail">{d.health.error}</span>
+                        )}
+                        {d.health?.at && (
+                          <span className="ox-detail">
+                            <Ago at={d.health.at} prefix="Checked " />
+                          </span>
+                        )}
+                        {tested[d.uid] && (
+                          <span className="ox-detail" role="status">
+                            {tested[d.uid]}
+                          </span>
+                        )}
                       </td>
-                      <td>{d.isDefault ? <Status tone="neutral">Default</Status> : ""}</td>
+                      <td>
+                        {d.isDefault ? (
+                          <Status tone="neutral">Default</Status>
+                        ) : (
+                          ""
+                        )}
+                      </td>
                       <td>
                         <div className="button-row">
-                          <button type="button" onClick={() => openExplore({ ds: d.uid, queries: [newTarget(d)] })}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openExplore({
+                                ds: d.uid,
+                                queries: [newTarget(d)],
+                              })
+                            }
+                          >
                             <Telescope size={16} aria-hidden="true" /> Explore
                           </button>
                           {!d.builtin && admin && (
-                            <button type="button" onClick={() => test(d)}>Test</button>
+                            <button type="button" onClick={() => test(d)}>
+                              Test
+                            </button>
                           )}
                           {!d.builtin && admin && d.canEdit && (
                             <>
-                              <button type="button" onClick={() => setEditing(d)}>Edit</button>
-                              <button type="button" onClick={() => remove(d)}>Delete</button>
+                              <button
+                                type="button"
+                                onClick={() => setEditing(d)}
+                              >
+                                Edit
+                              </button>
+                              <button type="button" onClick={() => remove(d)}>
+                                Delete
+                              </button>
                             </>
                           )}
                         </div>
@@ -119,7 +209,11 @@ export default function DataSources({ user, environments }: { user: User; enviro
       {editing && kinds.data && (
         <SourceForm
           source={editing === "new" ? null : editing}
-          latest={editing === "new" ? null : sources.data?.find((d) => d.uid === editing.uid)}
+          latest={
+            editing === "new"
+              ? null
+              : sources.data?.find((d) => d.uid === editing.uid)
+          }
           kinds={kinds.data.filter((k) => !k.builtin)}
           environments={environments}
           onClose={() => setEditing(null)}
@@ -156,20 +250,40 @@ function SourceForm({
   const [tab, setTab] = useState("connection");
   const [name, setName] = useState(source?.name ?? "");
   const [url, setUrl] = useState(source?.url ?? "");
-  const [settings, setSettings] = useState<Record<string, unknown>>(source?.settings ?? {});
+  const [settings, setSettings] = useState<Record<string, unknown>>(
+    source?.settings ?? {},
+  );
   // Secrets: undefined keeps, "" … a new value, null removes.
-  const [secrets, setSecrets] = useState<Record<string, string | null | undefined>>({});
-  const [allowPrivate, setAllowPrivate] = useState(source?.allowPrivate ?? false);
+  const [secrets, setSecrets] = useState<
+    Record<string, string | null | undefined>
+  >({});
+  const [allowPrivate, setAllowPrivate] = useState(
+    source?.allowPrivate ?? false,
+  );
   const [viaAgent, setViaAgent] = useState(source?.viaAgent ?? "");
   const [isDefault, setDefault] = useState(source?.isDefault ?? false);
   const [pluginId, setPluginId] = useState(source?.pluginId ?? "");
-  const [pluginConnection, setPluginConnection] = useState(source?.pluginConnection ?? "");
+  const [pluginConnection, setPluginConnection] = useState(
+    source?.pluginConnection ?? "",
+  );
   const [groups, setGroups] = useState<string[]>(source?.groups ?? []);
   const [users, setUsers] = useState<string[]>(source?.users ?? []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const live = useLiveForm(latest, {
-    values: { name, url, settings, secrets, allowPrivate, viaAgent, isDefault, pluginId, pluginConnection, groups, users },
+    values: {
+      name,
+      url,
+      settings,
+      secrets,
+      allowPrivate,
+      viaAgent,
+      isDefault,
+      pluginId,
+      pluginConnection,
+      groups,
+      users,
+    },
     init: (d: Datasource) => ({
       name: d.name,
       url: d.url ?? "",
@@ -198,10 +312,22 @@ function SourceForm({
     },
     version: (d) => d.version,
   });
-  const allGroups = useLoad(() => api<Group[]>("/iam/groups").catch(() => [] as Group[]));
-  const allUsers = useLoad(() => api<ListedUser[]>("/users").catch(() => [] as ListedUser[]));
-  const plugins = useLoad(() => api<{ id: string; manifest: { name: string } }[]>("/plugins").catch(() => []), []);
-  const [connections, setConnections] = useState<{ name: string }[] | string | null>(null);
+  const allGroups = useLoad(() =>
+    api<Group[]>("/iam/groups").catch(() => [] as Group[]),
+  );
+  const allUsers = useLoad(() =>
+    api<ListedUser[]>("/users").catch(() => [] as ListedUser[]),
+  );
+  const plugins = useLoad(
+    () =>
+      api<{ id: string; manifest: { name: string } }[]>("/plugins").catch(
+        () => [],
+      ),
+    [],
+  );
+  const [connections, setConnections] = useState<
+    { name: string }[] | string | null
+  >(null);
   const loadConnections = (id: string) => {
     setConnections(null);
     if (!id) return;
@@ -220,8 +346,28 @@ function SourceForm({
       else if (v) secretBody[f] = v;
       else secretBody[f] = "";
     }
-    const body = { name, kind: kind.id, url, settings, secrets: secretBody, allowPrivate, viaAgent, isDefault, workspaceId: source?.workspaceId ?? "", pluginId, pluginConnection, groups, users };
-    (source ? api(`/observe/datasources/${source.uid}`, "PUT", { ...body, version: live.base?.version ?? source.version }) : api("/observe/datasources", "POST", body))
+    const body = {
+      name,
+      kind: kind.id,
+      url,
+      settings,
+      secrets: secretBody,
+      allowPrivate,
+      viaAgent,
+      isDefault,
+      workspaceId: source?.workspaceId ?? "",
+      pluginId,
+      pluginConnection,
+      groups,
+      users,
+    };
+    (source
+      ? api(`/observe/datasources/${source.uid}`, "PUT", {
+          ...body,
+          version: live.base?.version ?? source.version,
+        })
+      : api("/observe/datasources", "POST", body)
+    )
       .then(onSaved)
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
@@ -249,7 +395,11 @@ function SourceForm({
       </Modal>
     );
   return (
-    <Modal title={source ? `Edit ${source.name}` : `Add ${kind.name}`} onClose={onClose} wide>
+    <Modal
+      title={source ? `Edit ${source.name}` : `Add ${kind.name}`}
+      onClose={onClose}
+      wide
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -262,29 +412,54 @@ function SourceForm({
           onChange={setTab}
           tabs={[
             { id: "connection", label: "Connection" },
-            { id: "access", label: "Access", badge: groups.length + users.length || undefined },
+            {
+              id: "access",
+              label: "Access",
+              badge: groups.length + users.length || undefined,
+            },
           ]}
         >
           {tab === "connection" && (
             <>
-              <Note>Changing credentials, private network access, the agent or a plugin connection asks you to confirm your sign-in.</Note>
+              <Note>
+                Changing credentials, private network access, the agent or a
+                plugin connection asks you to confirm your sign-in.
+              </Note>
               <div className="ox-grid">
                 <Field label="Name">
-                  <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    maxLength={120}
+                  />
                 </Field>
                 {(kind.urlRequired || url) && (
                   <Field label="Address (URL)">
-                    <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required={kind.urlRequired} placeholder="https://prometheus.example.com" />
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      required={kind.urlRequired}
+                      placeholder="https://prometheus.example.com"
+                    />
                   </Field>
                 )}
                 {(kind.settingFields ?? []).map((f) => (
-                  <SettingInput key={f.name} field={f} value={settings[f.name]} onChange={(v) => setSettings({ ...settings, [f.name]: v })} />
+                  <SettingInput
+                    key={f.name}
+                    field={f}
+                    value={settings[f.name]}
+                    onChange={(v) => setSettings({ ...settings, [f.name]: v })}
+                  />
                 ))}
               </div>
               {(kind.secretFields ?? []).length > 0 && (
                 <fieldset className="ox-secrets">
                   <legend>Credentials</legend>
-                  <p className="muted ox-small">Credentials are sealed when saved and never shown again.</p>
+                  <p className="muted ox-small">
+                    Credentials are sealed when saved and never shown again.
+                  </p>
                   {(kind.secretFields ?? []).map((f) => {
                     const stored = !!source?.secrets?.[f];
                     const v = secrets[f];
@@ -294,18 +469,48 @@ function SourceForm({
                           <>
                             <span className="ox-secret-name">{f}</span>
                             <Status tone="good">Stored</Status>
-                            <button type="button" onClick={() => setSecrets({ ...secrets, [f]: "" })}>Replace</button>
-                            <button type="button" onClick={() => setSecrets({ ...secrets, [f]: null })}>Remove</button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSecrets({ ...secrets, [f]: "" })
+                              }
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSecrets({ ...secrets, [f]: null })
+                              }
+                            >
+                              Remove
+                            </button>
                           </>
                         ) : v === null ? (
                           <>
                             <span className="ox-secret-name">{f}</span>
-                            <Status tone="warn">Will be removed when saved</Status>
-                            <button type="button" onClick={() => setSecrets({ ...secrets, [f]: undefined })}>Keep It</button>
+                            <Status tone="warn">
+                              Will be removed when saved
+                            </Status>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSecrets({ ...secrets, [f]: undefined })
+                              }
+                            >
+                              Keep It
+                            </button>
                           </>
                         ) : (
                           <Field label={f}>
-                            <input type="password" autoComplete="new-password" value={v ?? ""} onChange={(e) => setSecrets({ ...secrets, [f]: e.target.value })} />
+                            <input
+                              type="password"
+                              autoComplete="new-password"
+                              value={v ?? ""}
+                              onChange={(e) =>
+                                setSecrets({ ...secrets, [f]: e.target.value })
+                              }
+                            />
                           </Field>
                         )}
                       </div>
@@ -314,28 +519,52 @@ function SourceForm({
                 </fieldset>
               )}
               <label className="check">
-                <input type="checkbox" checked={allowPrivate} onChange={(e) => setAllowPrivate(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={allowPrivate}
+                  onChange={(e) => setAllowPrivate(e.target.checked)}
+                />
                 Allow private network addresses
               </label>
               <p className="muted ox-small">
-                WeManageIt refuses loopback, link-local and private addresses by default so a data source cannot be used to reach internal services. Allow it only for a source you run on your own network.
+                WeManageIt refuses loopback, link-local and private addresses by
+                default so a data source cannot be used to reach internal
+                services. Allow it only for a source you run on your own
+                network.
               </p>
-              <Field label="Connect through" hint="An agent on that Server makes the requests, for sources only it can reach. The agent must run with -plugin-relay.">
-                <select value={viaAgent} onChange={(e) => setViaAgent(e.target.value)}>
+              <Field
+                label="Connect through"
+                hint="An agent on that Server makes the requests, for sources only it can reach. The agent must run with -plugin-relay."
+              >
+                <select
+                  value={viaAgent}
+                  onChange={(e) => setViaAgent(e.target.value)}
+                >
                   <option value="">WeManageIt directly</option>
-                  {environments.filter((e) => e.kind !== "kubernetes").map((e) => (
-                    <option key={e.id} value={e.id}>The agent on {e.name}</option>
-                  ))}
+                  {environments
+                    .filter((e) => e.kind !== "kubernetes")
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        The agent on {e.name}
+                      </option>
+                    ))}
                 </select>
               </Field>
               <label className="check">
-                <input type="checkbox" checked={isDefault} onChange={(e) => setDefault(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={isDefault}
+                  onChange={(e) => setDefault(e.target.checked)}
+                />
                 Default data source for Explore and new panels
               </label>
               {kind.pluginCredentials && (
                 <fieldset className="ox-secrets">
                   <legend>Use a plugin connection</legend>
-                  <p className="muted ox-small">Instead of entering credentials, reuse a connection an installed plugin already holds. Every use is audited.</p>
+                  <p className="muted ox-small">
+                    Instead of entering credentials, reuse a connection an
+                    installed plugin already holds. Every use is audited.
+                  </p>
                   <div className="ox-grid">
                     <Field label="Plugin">
                       <select
@@ -348,39 +577,72 @@ function SourceForm({
                       >
                         <option value="">None</option>
                         {(plugins.data ?? []).map((p) => (
-                          <option key={p.id} value={p.id}>{p.manifest?.name ?? p.id}</option>
+                          <option key={p.id} value={p.id}>
+                            {p.manifest?.name ?? p.id}
+                          </option>
                         ))}
                       </select>
                     </Field>
                     {pluginId && (
                       <Field label="Connection">
                         {Array.isArray(connections) ? (
-                          <select value={pluginConnection} onChange={(e) => setPluginConnection(e.target.value)}>
+                          <select
+                            value={pluginConnection}
+                            onChange={(e) =>
+                              setPluginConnection(e.target.value)
+                            }
+                          >
                             <option value="">The plugin's connection</option>
                             {connections.map((c) => (
                               <option key={c.name}>{c.name}</option>
                             ))}
                           </select>
                         ) : (
-                          <input value={pluginConnection} onChange={(e) => setPluginConnection(e.target.value)} placeholder="Connection name" />
+                          <input
+                            value={pluginConnection}
+                            onChange={(e) =>
+                              setPluginConnection(e.target.value)
+                            }
+                            placeholder="Connection name"
+                          />
                         )}
                       </Field>
                     )}
                   </div>
-                  {typeof connections === "string" && <p className="ox-field-error" role="alert">{connections}</p>}
+                  {typeof connections === "string" && (
+                    <p className="ox-field-error" role="alert">
+                      {connections}
+                    </p>
+                  )}
                 </fieldset>
               )}
             </>
           )}
           {tab === "access" && (
             <>
-              <p className="muted">Administrators can always query. Choose the groups and people who may query this source; with none chosen, only administrators can.</p>
+              <p className="muted">
+                Administrators can always query. Choose the groups and people
+                who may query this source; with none chosen, only administrators
+                can.
+              </p>
               <fieldset className="ox-checks">
                 <legend>Groups</legend>
-                {allGroups.data?.length === 0 && <p className="muted">No groups are available to you.</p>}
+                {allGroups.data?.length === 0 && (
+                  <p className="muted">No groups are available to you.</p>
+                )}
                 {(allGroups.data ?? []).map((g) => (
                   <label className="check" key={g.id}>
-                    <input type="checkbox" checked={groups.includes(g.id)} onChange={(e) => setGroups(e.target.checked ? [...groups, g.id] : groups.filter((x) => x !== g.id))} />
+                    <input
+                      type="checkbox"
+                      checked={groups.includes(g.id)}
+                      onChange={(e) =>
+                        setGroups(
+                          e.target.checked
+                            ? [...groups, g.id]
+                            : groups.filter((x) => x !== g.id),
+                        )
+                      }
+                    />
                     {g.name}
                   </label>
                 ))}
@@ -389,7 +651,17 @@ function SourceForm({
                 <legend>People</legend>
                 {(allUsers.data ?? []).map((u) => (
                   <label className="check" key={u.id}>
-                    <input type="checkbox" checked={users.includes(u.id)} onChange={(e) => setUsers(e.target.checked ? [...users, u.id] : users.filter((x) => x !== u.id))} />
+                    <input
+                      type="checkbox"
+                      checked={users.includes(u.id)}
+                      onChange={(e) =>
+                        setUsers(
+                          e.target.checked
+                            ? [...users, u.id]
+                            : users.filter((x) => x !== u.id),
+                        )
+                      }
+                    />
                     {u.displayName || u.username}
                   </label>
                 ))}
@@ -408,18 +680,38 @@ function SourceForm({
               Choose Another Kind
             </button>
           )}
-          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
         </div>
       </form>
     </Modal>
   );
 }
 
-function SettingInput({ field, value, onChange }: { field: { name: string; label: string; type: string; options?: string[]; help?: string }; value: unknown; onChange: (v: unknown) => void }) {
+function SettingInput({
+  field,
+  value,
+  onChange,
+}: {
+  field: {
+    name: string;
+    label: string;
+    type: string;
+    options?: string[];
+    help?: string;
+  };
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
   if (field.type === "boolean")
     return (
       <label className="check">
-        <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={!!value}
+          onChange={(e) => onChange(e.target.checked)}
+        />
         {field.label}
         {field.help && <small className="muted"> {field.help}</small>}
       </label>
@@ -427,16 +719,28 @@ function SettingInput({ field, value, onChange }: { field: { name: string; label
   return (
     <Field label={field.label} hint={field.help}>
       {field.type === "select" ? (
-        <select value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+        <select
+          value={String(value ?? "")}
+          onChange={(e) => onChange(e.target.value)}
+        >
           <option value="">Default</option>
           {(field.options ?? []).map((o) => (
             <option key={o}>{o}</option>
           ))}
         </select>
       ) : field.type === "number" ? (
-        <input type="number" value={value === undefined || value === null ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} />
+        <input
+          type="number"
+          value={value === undefined || value === null ? "" : String(value)}
+          onChange={(e) =>
+            onChange(e.target.value === "" ? undefined : Number(e.target.value))
+          }
+        />
       ) : (
-        <input value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+        <input
+          value={String(value ?? "")}
+          onChange={(e) => onChange(e.target.value)}
+        />
       )}
     </Field>
   );

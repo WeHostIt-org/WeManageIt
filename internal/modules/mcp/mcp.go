@@ -77,7 +77,10 @@ type Tool struct {
 }
 
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	// An AI Agent's MCP Client with This WeManageIt calls in as the run's
+	// owner, who may not be an administrator. Every tool call is checked
+	// again as them (see api), so the tools reach only what they may.
+	if _, fromRun := platform.FlowRun(r.Context()); !fromRun && !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
@@ -196,7 +199,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
-	ctx := r.Context()
+	ctx := platform.WithoutFlowRun(r.Context())
 	if d, ok := platform.DelegationFrom(ctx); ok {
 		u := platform.CurrentUser(r)
 		u.Role = d.Role
@@ -293,11 +296,18 @@ func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 				Definition struct {
 					Schema map[string]any `json:"schema"`
 				}
+				// A graph Flow's inputs are its graph's.
+				Graph struct {
+					Schema map[string]any `json:"schema"`
+				}
 			}
 			_ = m.api(r, "GET", "/api/"+kind+"s/"+it.ID, nil, &detail)
 			schema := detail.Schema
 			if kind == "flow" {
 				schema = detail.Definition.Schema
+				if schema == nil {
+					schema = detail.Graph.Schema
+				}
 			}
 			if schema == nil || schema["type"] != "object" {
 				schema = map[string]any{"type": "object"}

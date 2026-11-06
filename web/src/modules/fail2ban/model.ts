@@ -1,12 +1,7 @@
 // Types and pure helpers of the Fail2ban views (internal/modules/fail2ban).
 
 export type Fail2banState =
-  | "unknown"
-  | "ok"
-  | "not_installed"
-  | "not_running"
-  | "unavailable"
-  | "error";
+  "unknown" | "ok" | "not_installed" | "not_running" | "unavailable" | "error";
 
 export type Jail = {
   name: string;
@@ -187,7 +182,9 @@ export function filterBans(
   return bans.filter(
     (b) =>
       (!jail || b.jail === jail) &&
-      (!q || b.address.toLowerCase().includes(q) || b.jail.toLowerCase().includes(q)),
+      (!q ||
+        b.address.toLowerCase().includes(q) ||
+        b.jail.toLowerCase().includes(q)),
   );
 }
 
@@ -195,7 +192,10 @@ export function filterBans(
 export function isAddress(text: string): boolean {
   const s = text.trim();
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
-  if (v4) return v4.slice(1).every((p) => Number(p) <= 255 && String(Number(p)) === p);
+  if (v4)
+    return v4
+      .slice(1)
+      .every((p) => Number(p) <= 255 && String(Number(p)) === p);
   if (!s.includes(":") || /[^0-9a-fA-F:.]/.test(s)) return false;
   const halves = s.split("::");
   if (halves.length > 2) return false;
@@ -218,13 +218,19 @@ export function hourlyBars(points: Point[]): {
   if (points.length <= 48)
     return {
       categories: points.map((p) =>
-        new Date(p.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        new Date(p.at).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
       ),
       values: points.map((p) => p.bans),
     };
   const days = new Map<string, number>();
   for (const p of points) {
-    const key = new Date(p.at).toLocaleDateString([], { weekday: "short", day: "numeric" });
+    const key = new Date(p.at).toLocaleDateString([], {
+      weekday: "short",
+      day: "numeric",
+    });
     days.set(key, (days.get(key) ?? 0) + p.bans);
   }
   return { categories: [...days.keys()], values: [...days.values()] };

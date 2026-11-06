@@ -444,9 +444,9 @@ export default function Registries({
                 <legend>Use for</legend>
                 <p className="muted">
                   Leave every environment and group unchecked to use these
-                  credentials everywhere. A registry limited to an
-                  environment takes priority there, then one limited to a
-                  group the environment belongs to.
+                  credentials everywhere. A registry limited to an environment
+                  takes priority there, then one limited to a group the
+                  environment belongs to.
                 </p>
                 {groups.map((g) => (
                   <label key={g.id} className="check">

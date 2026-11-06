@@ -29,8 +29,10 @@ export const WMIF_VERSION = 1;
 
 export const isWmif = (buf: Uint8Array) =>
   buf.byteLength >= 8 &&
-  new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(0, false) ===
-    WMIF_MAGIC;
+  new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(
+    0,
+    false,
+  ) === WMIF_MAGIC;
 
 // splitWmif returns one Arrow IPC stream per frame. It is pure, so the
 // container format is testable without Arrow.
@@ -41,7 +43,7 @@ export function splitWmif(input: ArrayBuffer | Uint8Array): Uint8Array[] {
     throw new Error(`Unsupported wmi-frames version ${buf[4]}`);
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const out: Uint8Array[] = [];
-  for (let p = 8; p < buf.byteLength; ) {
+  for (let p = 8; p < buf.byteLength;) {
     if (p + 8 > buf.byteLength) throw new Error("Truncated wmi-frames header");
     const n = dv.getUint32(p, true);
     p += 8;
@@ -106,7 +108,11 @@ function arrowFieldType(t: any): FieldType {
 
 // timeValues reads a timestamp column from its raw int64 chunks, so values
 // beyond ±2^53 (which vector.get rejects) still decode.
-function timeValues(vector: any, rows: number, unit: number): (number | null)[] {
+function timeValues(
+  vector: any,
+  rows: number,
+  unit: number,
+): (number | null)[] {
   const out: (number | null)[] = new Array(rows).fill(null);
   const scale = unitToMs[unit] ?? 1;
   let r = 0;
@@ -115,7 +121,8 @@ function timeValues(vector: any, rows: number, unit: number): (number | null)[] 
     for (let i = 0; i < data.length && r < rows; i++, r++) {
       if (!vector.isValid(r)) continue;
       const raw = vals[i];
-      out[r] = typeof raw === "bigint" ? Number(raw) * scale : Number(raw) * scale;
+      out[r] =
+        typeof raw === "bigint" ? Number(raw) * scale : Number(raw) * scale;
     }
   }
   return out;
@@ -148,9 +155,11 @@ export function decodeStream(bytes: Uint8Array): Frame {
           v = null;
         }
         if (v === null || v === undefined) values[r] = null;
-        else if (type === "other") values[r] = typeof v === "string" ? (parseJSON(v) ?? v) : v;
+        else if (type === "other")
+          values[r] = typeof v === "string" ? (parseJSON(v) ?? v) : v;
         else if (typeof v === "bigint") values[r] = Number(v);
-        else if (type === "time") values[r] = v instanceof Date ? v.getTime() : Number(v);
+        else if (type === "time")
+          values[r] = v instanceof Date ? v.getTime() : Number(v);
         else values[r] = v;
       }
     }
@@ -200,7 +209,12 @@ export function envelopeToResponse(frames: Frame[]): QueryResponse {
   const panels: NonNullable<QueryResponse["panels"]> = {};
   const slot = (env: any, refId: string): QueryResult => {
     let target: Record<string, QueryResult>;
-    if (env && env.panel !== undefined && env.panel !== null && env.panel !== "") {
+    if (
+      env &&
+      env.panel !== undefined &&
+      env.panel !== null &&
+      env.panel !== ""
+    ) {
       const id = String(env.panel);
       panels[id] ??= { results: {} };
       if (typeof env.from === "number") panels[id].from = env.from;
@@ -213,7 +227,9 @@ export function envelopeToResponse(frames: Frame[]): QueryResponse {
   for (const f of frames) {
     const custom = f.meta?.custom;
     const env =
-      custom && typeof custom === "object" && ("refId" in custom || "panel" in custom)
+      custom &&
+      typeof custom === "object" &&
+      ("refId" in custom || "panel" in custom)
         ? custom
         : null;
     const refId = String(env?.refId ?? f.refId ?? "A");
@@ -237,7 +253,9 @@ export function envelopeToResponse(frames: Frame[]): QueryResponse {
 
 // decodeResponse accepts a wmi-frames body, JSON text or a parsed JSON
 // response, and returns the JSON response shape.
-export function decodeResponse(body: ArrayBuffer | Uint8Array | string | any): QueryResponse {
+export function decodeResponse(
+  body: ArrayBuffer | Uint8Array | string | any,
+): QueryResponse {
   if (body instanceof ArrayBuffer || body instanceof Uint8Array) {
     const buf = body instanceof Uint8Array ? body : new Uint8Array(body);
     if (isWmif(buf)) return envelopeToResponse(decodeArrow(buf));
@@ -249,7 +267,9 @@ export function decodeResponse(body: ArrayBuffer | Uint8Array | string | any): Q
 
 // decodeFrames accepts a wmi-frames body or JSON frames (an array, or one
 // response) and returns frames.
-export function decodeFrames(body: ArrayBuffer | Uint8Array | string | any): Frame[] {
+export function decodeFrames(
+  body: ArrayBuffer | Uint8Array | string | any,
+): Frame[] {
   if (body instanceof ArrayBuffer || body instanceof Uint8Array) {
     const buf = body instanceof Uint8Array ? body : new Uint8Array(body);
     if (isWmif(buf)) return decodeArrow(buf);
@@ -265,7 +285,10 @@ export function decodeFrames(body: ArrayBuffer | Uint8Array | string | any): Fra
 
 function normalizeResult(r: any, refId: string): QueryResult {
   return {
-    frames: normalizeFrames(r?.frames).map((f) => ({ ...f, refId: f.refId ?? refId })),
+    frames: normalizeFrames(r?.frames).map((f) => ({
+      ...f,
+      refId: f.refId ?? refId,
+    })),
     error: typeof r?.error === "string" ? r.error : "",
     status: typeof r?.status === "number" ? r.status : 200,
   };
