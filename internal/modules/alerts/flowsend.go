@@ -38,7 +38,12 @@ type SendResult struct {
 // sendFlow raises, notifies or resolves a Flow's alert. Its keys live under
 // flow:, so a Flow can only resolve the alerts Flows raised.
 func (m *Module) sendFlow(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	// A Flow run's Send Alert node calls in as the run's owner, who may not
+	// be an administrator; the engine has already checked they may run the
+	// Flow. Their alerts stay under that Flow's own keys.
+	flow, fromRun := platform.FlowRun(r.Context())
+	scoped := fromRun && platform.CurrentUser(r).Role != "admin"
+	if !scoped && !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	var in SendInput
@@ -46,6 +51,9 @@ func (m *Module) sendFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Key = strings.TrimPrefix(strings.TrimSpace(in.Key), Flow+":")
+	if scoped && !strings.HasPrefix(in.Key, flow+":") {
+		in.Key = flow + ":" + in.Key
+	}
 	switch {
 	case in.Mode != "notify" && in.Mode != "raise" && in.Mode != "resolve":
 		platform.Error(w, 400, "Send is notify, raise or resolve")

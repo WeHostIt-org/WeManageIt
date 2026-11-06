@@ -389,3 +389,29 @@ func TestPluginNodeHostsAndInfra(t *testing.T) {
 		t.Fatalf("approval parameters: %+v", approvers)
 	}
 }
+
+// A webhook trigger that subscribes again removes its earlier
+// registration first, so a service that adds a webhook per subscribe
+// (GitLab, Jira) does not send each event twice.
+func TestSubscriptionCalls(t *testing.T) {
+	h := &pluginkit.WebhookTrigger{Subscribe: "subscribe", Unsubscribe: "unsubscribe"}
+	held := []byte(`{"id":42}`)
+	for _, c := range []struct {
+		state string
+		sub   []byte
+		h     *pluginkit.WebhookTrigger
+		want  []subscriptionCall
+	}{
+		{"subscribe", []byte("null"), h, []subscriptionCall{{"subscribe", true}}},
+		{"subscribe", nil, h, []subscriptionCall{{"subscribe", true}}},
+		{"subscribe", held, h, []subscriptionCall{{"unsubscribe", false}, {"subscribe", true}}},
+		{"subscribe", held, &pluginkit.WebhookTrigger{Subscribe: "subscribe"}, []subscriptionCall{{"subscribe", true}}},
+		{"unsubscribe", held, h, []subscriptionCall{{"unsubscribe", false}}},
+		{"unsubscribe", held, &pluginkit.WebhookTrigger{Subscribe: "subscribe"}, nil},
+		{"subscribe", held, nil, nil},
+	} {
+		if got := subscriptionCalls(c.state, c.sub, c.h); !slices.Equal(got, c.want) {
+			t.Errorf("%s with %s: %+v, want %+v", c.state, c.sub, got, c.want)
+		}
+	}
+}

@@ -234,7 +234,9 @@ func checkEvalConfig(c *EvalConfig, target string, g *Graph) []string {
 // changesThings says whether a node changes something outside the run,
 // so an evaluation skips it: WeManageIt nodes other than queries and
 // Stack status, Run Flow, HTTP requests other than GET, HEAD and OPTIONS,
-// and plugin operations that are not reads.
+// Send Email, Write File, Database operations other than Select (a query
+// may write), Object Storage operations other than reads, and plugin
+// operations that are not reads.
 func changesThings(n *Node) bool {
 	t := typeOf(n.Type)
 	if t == nil {
@@ -249,7 +251,15 @@ func changesThings(n *Node) bool {
 		return false
 	case n.Type == "wmi.stack":
 		return optionOr(n, "operation", "status") != "status"
-	case spec.Group == "wmi", n.Type == "core.subflow":
+	case spec.Group == "wmi", n.Type == "core.subflow", n.Type == "core.sendEmail", n.Type == "core.writeFile":
+		return true
+	case n.Type == "core.database":
+		return optionOr(n, "operation", "executeQuery") != "select"
+	case n.Type == "core.objectStorage":
+		switch optionOr(n, "operation", "listObjects") {
+		case "listObjects", "getObject", "presignUrl":
+			return false
+		}
 		return true
 	case n.Type == "core.http":
 		m := strings.ToUpper(optionOr(n, "method", "GET"))

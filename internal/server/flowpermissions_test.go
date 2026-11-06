@@ -330,6 +330,17 @@ func TestFlowPermissions(t *testing.T) {
 		t.Fatalf("flow after the route table: %+v", f)
 	}
 
+	// A Builder Flow's workspace item detail carries its graph, not an
+	// OpenFlow document the Inspector would draw as one.
+	var item struct {
+		Flow  json.RawMessage
+		Graph struct{ Nodes []struct{ ID, Type string } }
+	}
+	json.Unmarshal(call(people["vic"], "GET", "/api/workspaces/"+wsA+"/items/flow/"+flow, nil, 200), &item)
+	if len(item.Flow) != 0 || len(item.Graph.Nodes) != 2 || item.Graph.Nodes[1].Type != "core.noop" {
+		t.Errorf("Builder Flow item detail: flow %s, graph %+v", item.Flow, item.Graph)
+	}
+
 	// --- The list and access follow the caller ---
 	for who, want := range map[string]string{"wanda": "write", "dana": "write", "oscar": "run", "vic": "read"} {
 		var list []struct{ ID, Access string }
@@ -444,6 +455,38 @@ func TestFlowPermissions(t *testing.T) {
 		t.Fatalf("operator running a sub-Flow they may not run: %d %s", status, data)
 	}
 	call(people["wanda"], "POST", "/api/flows/"+parentID+"/run", map[string]any{"version": 1}, 202)
+
+	// A Developer's Send Alert node runs as them, though sending Flow alerts
+	// is otherwise for administrators; the key stays under their Flow.
+	alerting := graph([]any{simple("start", "trigger.manual", nil), simple("tell", "wmi.alert", map[string]any{"mode": "notify", "key": "dev", "title": "From Dana"})}, edge("start", "tell"))
+	alertFlow := id(call(people["dana"], "POST", "/api/flows", map[string]any{"workspaceId": wsA, "name": "Alerting", "kind": "graph", "graph": alerting}, 200))
+	job = id(call(people["dana"], "POST", "/api/flows/"+alertFlow+"/run", map[string]any{"version": 1}, 202))
+	if s := wait(job, "succeeded", "failed", "cancelled"); s != "succeeded" {
+		t.Fatalf("Developer's Send Alert run: %s %s", s, call(admin, "GET", "/api/flow-runs/"+job, nil, 200))
+	}
+	var sent int
+	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='alert.send' AND actor='dana' AND resource=$1`, "flow:"+alertFlow+":dev").Scan(&sent)
+	if sent != 1 {
+		t.Errorf("alert.send by dana under the Flow's key: %d", sent)
+	}
+	call(people["dana"], "POST", "/api/alerts/send", map[string]any{"mode": "notify", "key": "dev", "title": "Outside a run"}, 403)
+
+	// This WeManageIt's MCP server lets a run's owner in; each tool call is
+	// still checked as them. Outside a run they stay out.
+	mcpAs := func(ctx context.Context) int {
+		req := httptest.NewRequest("POST", "/api/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)).WithContext(ctx)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		app.Flows.WMI.API.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	dana := platform.WithUser(ctx, platform.User{ID: ids["dana"], Username: "dana", Role: "viewer"})
+	if code := mcpAs(platform.WithFlowRun(dana, alertFlow)); code != 200 {
+		t.Errorf("MCP from dana's run: %d", code)
+	}
+	if code := mcpAs(dana); code != 403 {
+		t.Errorf("MCP as dana outside a run: %d", code)
+	}
 
 	// A Developer's Webhook runs as them, raised only for the Flow.
 	hooked := graph([]any{simple("hook", "trigger.webhook", map[string]any{"method": "POST", "path": "/mr9-hook", "auth": "none"}), simple("done", "core.noop", nil)}, edge("hook", "done"))

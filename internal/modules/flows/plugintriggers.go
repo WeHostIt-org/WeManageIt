@@ -1,6 +1,7 @@
 package flows
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -526,19 +527,18 @@ func (m *Module) syncSubscriptions(ctx context.Context) {
 				"the plugin that adds this node is not installed")
 			continue
 		}
-		h := t.node.Trigger.Webhook
-		handler := h.Subscribe
-		if j.state == "unsubscribe" {
-			handler = h.Unsubscribe
-		}
+		calls := subscriptionCalls(j.state, j.sub, t.node.Trigger.Webhook)
 		done := map[string]string{"subscribe": "subscribed", "unsubscribe": "removed"}[j.state]
-		if handler == "" {
-			_, _ = m.DB.Exec(ctx, `UPDATE flow_plugin_hooks SET state=$3,error='',updated_at=now() WHERE flow_id=$1 AND node_id=$2`, j.flow, j.node, done)
-			continue
-		}
-		secret, err := m.Vault.Open(j.secret)
-		if err == nil {
-			err = m.callSubscription(ctx, j.flow, j.workspace, j.owner, &n, t, handler, secret, j.sub, j.state == "subscribe")
+		var err error
+		if len(calls) > 0 {
+			var secret string
+			secret, err = m.Vault.Open(j.secret)
+			for _, c := range calls {
+				if err != nil {
+					break
+				}
+				err = m.callSubscription(ctx, j.flow, j.workspace, j.owner, &n, t, c.handler, secret, j.sub, c.subscribe)
+			}
 		}
 		if err != nil {
 			msg := err.Error()
@@ -591,8 +591,44 @@ func (m *Module) callSubscription(ctx context.Context, flowID, workspace, ownerI
 	}
 	if subscribe {
 		_, err = m.DB.Exec(ctx, `UPDATE flow_plugin_hooks SET subscription=$3 WHERE flow_id=$1 AND node_id=$2`, flowID, n.ID, []byte(raw))
+	} else {
+		// The registration is gone: a retry must not remove it again.
+		_, err = m.DB.Exec(ctx, `UPDATE flow_plugin_hooks SET subscription=NULL WHERE flow_id=$1 AND node_id=$2`, flowID, n.ID)
 	}
 	return err
+}
+
+// subscriptionCall is one subscribe or unsubscribe handler to run.
+type subscriptionCall struct {
+	handler   string
+	subscribe bool
+}
+
+// subscriptionCalls are the handlers a queued hook job runs, in order. A
+// node that holds a subscription and subscribes again (saved with other
+// settings or a Credential, or its secret rotated) unsubscribes first:
+// services such as GitLab and Jira add a second webhook for the same
+// address otherwise, and each event would start two runs.
+func subscriptionCalls(state string, sub []byte, h *pluginkit.WebhookTrigger) []subscriptionCall {
+	if h == nil {
+		return nil
+	}
+	held := len(bytes.TrimSpace(sub)) > 0 && string(bytes.TrimSpace(sub)) != "null"
+	var calls []subscriptionCall
+	switch state {
+	case "unsubscribe":
+		if h.Unsubscribe != "" {
+			calls = append(calls, subscriptionCall{h.Unsubscribe, false})
+		}
+	case "subscribe":
+		if held && h.Unsubscribe != "" {
+			calls = append(calls, subscriptionCall{h.Unsubscribe, false})
+		}
+		if h.Subscribe != "" {
+			calls = append(calls, subscriptionCall{h.Subscribe, true})
+		}
+	}
+	return calls
 }
 
 // pluginHook starts a run from a call to a webhook trigger node's URL,

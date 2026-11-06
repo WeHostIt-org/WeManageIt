@@ -10464,7 +10464,7 @@ impl Client {
 
     /// Read a workspace item.
     ///
-    /// Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
+    /// Members and administrators: the definition (an Action's script and default arguments, an Outline Flow's OpenFlow document or a Builder Flow's graph, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
     ///
     /// `GET /api/workspaces/{id}/items/{kind}/{item}` · requires any role.
     pub async fn read_workspace_item(&self, id: &str, kind: &str, item: &str, query: &[(&str, &str)]) -> Result<Value> {

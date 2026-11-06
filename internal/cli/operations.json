@@ -14466,7 +14466,7 @@
     "Method": "GET",
     "Path": "/api/workspaces/{id}/items/{kind}/{item}",
     "Title": "Read a workspace item",
-    "Note": "Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.",
+    "Note": "Members and administrators: the definition (an Action's script and default arguments, an Outline Flow's OpenFlow document or a Builder Flow's graph, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.",
     "Access": "user",
     "Input": "",
     "Output": "WorkspaceItemDetail",

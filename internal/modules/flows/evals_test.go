@@ -52,6 +52,17 @@ func TestChangesThings(t *testing.T) {
 		{Node{Type: "wmi.action"}, true},
 		{Node{Type: "core.subflow"}, true},
 		{Node{Type: "core.set"}, false},
+		{Node{Type: "core.sendEmail"}, true},
+		{Node{Type: "core.writeFile"}, true},
+		{Node{Type: "core.readFile"}, false},
+		{Node{Type: "core.database"}, true},
+		{Node{Type: "core.database", Parameters: map[string]any{"operation": "executeQuery"}}, true},
+		{Node{Type: "core.database", Parameters: map[string]any{"operation": "select"}}, false},
+		{Node{Type: "core.database", Parameters: map[string]any{"operation": "insert"}}, true},
+		{Node{Type: "core.objectStorage"}, false},
+		{Node{Type: "core.objectStorage", Parameters: map[string]any{"operation": "getObject"}}, false},
+		{Node{Type: "core.objectStorage", Parameters: map[string]any{"operation": "putObject"}}, true},
+		{Node{Type: "core.objectStorage", Parameters: map[string]any{"operation": "deleteObject"}}, true},
 	} {
 		if got := changesThings(&c.n); got != c.want {
 			t.Errorf("%s %v: %v, want %v", c.n.Type, c.n.Parameters, got, c.want)

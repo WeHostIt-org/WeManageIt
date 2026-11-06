@@ -103,7 +103,7 @@ func (r *graphRun) api(ctx context.Context, u platform.User, method, path string
 	} else {
 		reader = bytes.NewReader(nil)
 	}
-	caused := withChain(wmiContext(ctx, u), append(slices.Clone(r.p.Chain), r.p.FlowID))
+	caused := withChain(platform.WithFlowRun(wmiContext(ctx, u), r.p.FlowID), append(slices.Clone(r.p.Chain), r.p.FlowID))
 	req, err := http.NewRequestWithContext(caused, method, "http://core"+path, reader)
 	if err != nil {
 		return err

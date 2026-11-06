@@ -57,8 +57,10 @@ type ItemDetail struct {
 	Script    string          `json:"script,omitempty"`
 	Arguments map[string]any  `json:"arguments,omitempty"`
 	Stages    json.RawMessage `json:"stages,omitempty"`
-	// Flow is a Flow's OpenFlow definition.
-	Flow     json.RawMessage `json:"flow,omitempty"`
+	// Flow is an Outline Flow's OpenFlow definition.
+	Flow json.RawMessage `json:"flow,omitempty"`
+	// Graph is a Builder Flow's graph: its nodes and connections.
+	Graph    json.RawMessage `json:"graph,omitempty"`
 	Webhook  bool            `json:"webhook,omitempty"`
 	Schedule *ScheduleDetail `json:"schedule,omitempty"`
 	Runs     []RunSummary    `json:"runs"`
@@ -222,10 +224,14 @@ func (m *Module) item(w http.ResponseWriter, r *http.Request) {
 			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='action:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 		}
 	case "flow":
-		var sealed, def string
-		if err = m.DB.QueryRow(ctx, `SELECT version,definition FROM flows WHERE id::text=$1`, id).Scan(&d.Version, &sealed); err == nil {
+		var sealed, def, kind string
+		if err = m.DB.QueryRow(ctx, `SELECT version,definition,kind FROM flows WHERE id::text=$1`, id).Scan(&d.Version, &sealed, &kind); err == nil {
 			if def, err = m.Vault.Open(sealed); err == nil {
-				d.Flow = json.RawMessage(def)
+				if kind == "graph" {
+					d.Graph = json.RawMessage(def)
+				} else {
+					d.Flow = json.RawMessage(def)
+				}
 				runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource=ANY(ARRAY(SELECT 'flow:'||f.id||CASE WHEN g=0 THEN '' ELSE '#'||g END FROM flows f, generate_series(0,f.slots-1) g WHERE f.id::text=$1)) ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 			}
 		}

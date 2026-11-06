@@ -112399,6 +112399,7 @@
               }
             ]
           },
+          "graph": {},
           "id": {
             "type": "string"
           },
@@ -347343,7 +347344,7 @@
     },
     "/api/workspaces/{id}/items/{kind}/{item}": {
       "get": {
-        "description": "Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.",
+        "description": "Members and administrators: the definition (an Action's script and default arguments, an Outline Flow's OpenFlow document or a Builder Flow's graph, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.",
         "operationId": "get_api_workspaces_id_items_kind_item_",
         "parameters": [
           {
