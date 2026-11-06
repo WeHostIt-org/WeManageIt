@@ -34,7 +34,8 @@ const catalog = await import(
 const settings = catalog.paletteSettings();
 
 // The Wiki's own choice of documents (src/modules/wiki/catalog.ts): every
-// docs/*.md but the maintainers' trackers, and the README as Introduction.
+// docs/*.md but the maintainers' trackers, docs/flow-nodes/*.md, and the
+// README as Introduction.
 const excluded = new Set([
   "FEATURE-CHECKLIST.md",
   "VERIFICATION.md",
@@ -46,11 +47,17 @@ const files = fs
   .filter((f) => f.endsWith(".md") && !excluded.has(f))
   .sort()
   .map((f) => ({ file: f, full: path.join(repo, "docs", f) }));
+for (const f of fs.readdirSync(path.join(repo, "docs", "flow-nodes")).sort())
+  if (f.endsWith(".md"))
+    files.push({
+      file: "flow-nodes/" + f,
+      full: path.join(repo, "docs", "flow-nodes", f),
+    });
 files.unshift({ file: "README.md", full: path.join(repo, "README.md") });
 const slugOf = (file) =>
   file === "README.md"
     ? "introduction"
-    : file.replace(/\.md$/i, "").toLowerCase();
+    : file.replace(/\.md$/i, "").replace(/\//g, "-").toLowerCase();
 
 // plain and slugger repeat the Wiki's (catalog.ts and markdown.tsx), so
 // anchors match the ids the Wiki renders.
