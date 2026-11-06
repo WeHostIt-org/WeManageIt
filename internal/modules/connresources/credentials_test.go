@@ -142,6 +142,7 @@ func TestApplyCredentials(t *testing.T) {
 		{"ai_anthropic", map[string]any{"apiKey": "sk-ant-1"}, func(r *http.Request) bool { return r.Header.Get("X-Api-Key") == "sk-ant-1" }},
 		{"ai_gemini", map[string]any{"apiKey": "g-1"}, func(r *http.Request) bool { return r.Header.Get("X-Goog-Api-Key") == "g-1" }},
 		{"ai_xai", map[string]any{"apiKey": "x-1"}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer x-1" }},
+		{"ai_voyage", map[string]any{"apiKey": "pa-1"}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer pa-1" }},
 		// A keyless Ollama adds no header of its own.
 		{"ai_ollama", map[string]any{}, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer from-the-node" }},
 	}

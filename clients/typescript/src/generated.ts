@@ -394,6 +394,9 @@ export type FlowRunInput = { input?: Record<string, unknown> | null; version: nu
 export type FlowSettings = { privateHosts?: string[] | null; };
 export type FlowTest = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; destination?: string; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; input?: Record<string, unknown> | null; kind?: string; name?: string; reuse?: string; workspaceId?: string; };
 export type FlowText = { text: string; };
+export type FlowVectorStoreArchive = { store: string; workspaceId: string; };
+export type FlowVectorStoreArchived = { chunks: number; id: string; name: string; };
+export type FlowVectorStores = { canArchive: boolean; pgvector: { available: boolean; halfVec: boolean; iterativeScan: boolean; reason: string; schema: string; version: string; }; stores: ({ chunks: number; createdAt: string; createdBy: string; description: string; dimensions: number; documents: number; id: string; indexed: boolean; model: string; name: string; provider: string; updatedAt: string; workspaceId: string; })[] | null; workspaceId: string; };
 export type FlowVersion = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; kind: string; note: string; savedAt: string; savedBy: string; version: number; };
 export type Fork = { changes: ({ conflict: boolean; diff: string; fork: string; kind: string; name: string; parent: string; })[] | null; createdAt: string; createdBy: string; forkId: string; parentId: string; parentName: string; };
 export type ForkCreated = { changes: Record<string, unknown>; id: string; };
@@ -7160,6 +7163,18 @@ export interface Operations {
    */
   clearAIConversation(id: string, body: FlowAIClear): Promise<FlowAICleared>;
   /**
+   * List a workspace's vector stores.
+   * workspaceId (required). The vector stores its Flows fill with Vector Store Insert and search with Vector Store Query: the embedding model and size each holds, its chunks and documents, and whether searches use a pgvector index. pgvector says whether the database has the extension, or why not. Chunk text is never listed. Members of the workspace only.
+   * `GET /api/flows/ai/vector-stores` · requires administrator.
+   */
+  listWorkspaceSVectorStores(query?: Query): Promise<FlowVectorStores>;
+  /**
+   * Archive a vector store.
+   * store is the store's name or ID. The store and its chunks are archived, never deleted, and its name is free for a new store. Developers of the workspace; audited as flow.ai.vector_store.archive.
+   * `POST /api/flows/ai/vector-stores/archive` · requires administrator.
+   */
+  archiveVectorStore(body: FlowVectorStoreArchive): Promise<FlowVectorStoreArchived>;
+  /**
    * Convert an OpenFlow definition to a graph.
    * Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.
    * `POST /api/flows/convert` · requires administrator.
@@ -10161,6 +10176,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
+  archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
@@ -10841,6 +10857,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
   listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
   listWorkspaceSSharedValues: ["GET","/api/workspaces/{id}/shared-values",["id"],false],
+  listWorkspaceSVectorStores: ["GET","/api/flows/ai/vector-stores",[],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
   listWorkspacesPluginIsEnabledFor: ["GET","/api/plugins/{id}/workspaces",["id"],false],
   listYourDashboards: ["GET","/api/dashboards",[],false],

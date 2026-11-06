@@ -64,6 +64,9 @@ type Module struct {
 	WMI    *WMI
 	events eventIndex
 	mem    aiMem
+	// vec is pgvector support; rag holds vector stores without a database.
+	vec vectorState
+	rag ragMem
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -148,13 +151,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema+schemaExecutions+schemaAI); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema+schemaExecutions+schemaAI+schemaRAG); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	m := &Module{DB: db, Vault: vault, Jobs: queue, Actions: steps}
+	m.Vectors(ctx)
 	queue.Handle("flow.run", m.execute)
 	return m, nil
 }

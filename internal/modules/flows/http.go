@@ -39,6 +39,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerGraph(mux)
 	m.registerExpressions(mux)
 	m.registerAI(mux)
+	m.registerRAG(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.

@@ -68,6 +68,8 @@ var flowRouteNeeds = map[string]string{
 	"PUT /api/flows/ai/limits":                        "wsadmin",
 	"GET /api/flows/ai/prices":                        "member",
 	"PUT /api/flows/ai/prices":                        "admin",
+	"GET /api/flows/ai/vector-stores":                 "workspace",
+	"POST /api/flows/ai/vector-stores/archive":        "developer",
 }
 
 // TestFlowPermissions covers Automation v2 MR 9: every Flow route against
@@ -222,8 +224,9 @@ func TestFlowPermissions(t *testing.T) {
 		"POST /api/flows/{id}/ai-sessions/clear":          {"node": "missing"},
 		"PUT /api/flows/ai/limits":                        {"workspaceId": wsA, "provider": "ai_anthropic", "scope": "workspace"},
 		"PUT /api/flows/ai/prices":                        {"model": "missing-model", "reset": true},
+		"POST /api/flows/ai/vector-stores/archive":        {"workspaceId": wsA, "store": "missing"},
 	}
-	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA}
+	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA, "GET /api/flows/ai/vector-stores": "?workspaceId=" + wsA}
 	allowed := map[string][]string{
 		"read":      {"root", "wanda", "dana", "oscar", "vic"},
 		"run":       {"root", "wanda", "dana", "oscar"},

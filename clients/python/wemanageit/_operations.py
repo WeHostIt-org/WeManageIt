@@ -9351,6 +9351,25 @@ class Operations:
         """
         return self.call("POST", self._path("/api/flows/{id}/ai-sessions/clear", {"id": id}), None, body)
 
+    def list_workspace_s_vector_stores(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a workspace's vector stores.
+
+        workspaceId (required). The vector stores its Flows fill with Vector Store Insert and search with Vector Store Query: the embedding model and size each holds, its chunks and documents, and whether searches use a pgvector index. pgvector says whether the database has the extension, or why not. Chunk text is never listed. Members of the workspace only.
+
+        ``GET /api/flows/ai/vector-stores`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/vector-stores", query, None)
+
+    def archive_vector_store(self, body: Any) -> Any:
+        """Archive a vector store.
+
+        store is the store's name or ID. The store and its chunks are archived, never deleted, and its name is free for a new store. Developers of the workspace; audited as flow.ai.vector_store.archive.
+
+        ``POST /api/flows/ai/vector-stores/archive`` · requires administrator.
+        Body schema: ``FlowVectorStoreArchive`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/ai/vector-stores/archive", None, body)
+
     def convert_open_flow_definition_to_graph(self, body: Any) -> Any:
         """Convert an OpenFlow definition to a graph.
 

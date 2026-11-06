@@ -32,7 +32,7 @@ func init() {
 var efforts = []string{"", "low", "medium", "high", "xhigh", "max"}
 
 // modelCredential is the AI nodes' Credential slot.
-var modelCredential = CredentialSlot{Name: "credential", Label: "Model Credential", Types: llm.ProviderNames(), Required: true}
+var modelCredential = CredentialSlot{Name: "credential", Label: "Model Credential", Types: llm.ChatProviderNames(), Required: true}
 
 // modelParams are the model settings both AI nodes take.
 func modelParams() []ParamSpec {
