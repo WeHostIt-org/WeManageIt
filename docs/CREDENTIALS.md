@@ -1,0 +1,129 @@
+# Credentials
+
+A **Credential** is how a Flow node reaches an API without seeing its secret: an API key, a header, a user name and password, a bearer token, or an OAuth2 sign-in. Credentials are part of Automation v2 (MR 7 of the plan in `docs/Automation v2 Architecture/`).
+
+A Credential is a [connection resource](AUTOMATION-RESOURCES.md) of a **credential type**. So it gets everything resources have: it is sealed with the workspace key, kept on rotation, filed in folders, shared through resource permissions, and moved to the trash when deleted. Its fields can refer to `$var:` Shared configuration values and `$secret:` [secret backends](AUTOMATION-RESOURCES.md#external-secret-backends). These include HashiCorp Vault KV version 2, which OpenBao also serves.
+
+Open **Automation → Connections → Credentials**. The list shows each Credential's type, allowed hosts, status, when it was last used and how many requests used it. It updates live.
+
+## Credential types
+
+| Type | Fields (secret in bold) | Added to requests as |
+|---|---|---|
+| API Key (`api_key`) | Send in (header or query), Name, **Key** | the `Name: Key` header, or the `Name=Key` query parameter |
+| Header Auth (`header_auth`) | **Headers**: one `Name: value` per line, up to 10 | each header, replacing any the node set |
+| Basic Auth (`basic_auth`) | User, **Password** | `Authorization: Basic …` |
+| Bearer Token (`bearer_token`) | **Token** | `Authorization: Bearer …` |
+| OAuth2 (`oauth2`) | Grant, Authorization URL, Token URL, Client ID, **Client secret**, Scopes, Audience, Extra authorization parameters, Send client credentials in (header or body), PKCE | `Authorization: Bearer <access token>` |
+
+Every type has **Allowed hosts**, which is required. It is a list of hosts separated by commas or spaces:
+
+- `api.example.com` matches that host on any port.
+- `*.example.com` matches its subdomains, but not `example.com` itself.
+- `host:8443` limits the entry to that port.
+
+Core adds a Credential only to requests whose host matches. A bare `*` and whole top-level domains such as `*.com` are refused.
+
+Header Auth cannot set `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Proxy-Authorization` or `Cookie`.
+
+## OAuth2
+
+### Authorization Code
+
+1. Register Core's **Redirect URL** with the provider. It is `<public URL>/oauth/callback`, shown in the Credential with a Copy button. The public URL is set under **Settings → Authentication**, and Connect needs it.
+2. A person with edit access chooses **Connect**. Core makes a single-use `state` (32 random bytes, valid for 10 minutes) and a PKCE verifier. It stores their hashes and the sealed verifier, bound to that person. It also sets a `SameSite=Lax` cookie bound to their browser. Core's session cookie is `Strict`, so it does not come back from the provider, and the cookie shows that the browser that returns is the one that started. The provider's consent page opens in a popup.
+3. The provider sends the browser to `GET /oauth/callback`. Core takes the state once, whatever happens next, and checks four things: it has not expired, the browser's cookie matches, the person is still active, and they may still edit the Credential. Then Core exchanges the code with the verifier, seals the tokens with the workspace key, and audits `credential.oauth.connect`.
+4. The callback page says whether it worked, tells the Credential's tab, and closes. The tab also updates live on its own. The page has a strict Content Security Policy, is never cached, and never shows the code, the state or a token. A provider's error is shown escaped.
+
+### Client Credentials
+
+Client Credentials needs no sign-in. Core exchanges the client's ID and secret for a token the first time the Credential is used, and keeps the token until shortly before it expires.
+
+### Refresh
+
+- Before each use, Core checks the token. If it expires within a minute, Core refreshes it. A provider's rotated refresh token is kept.
+- The refresh runs under a row lock taken after a shared lock on the workspace key. So replicas and concurrent nodes refresh once, and a key rotation waits for them.
+- If an API answers 401, Core gets one fresh token and tries the request once more. It does this only when the request body can be sent again.
+- If the provider answers `invalid_grant`, `invalid_client` or `unauthorized_client`, the Credential's status becomes **Reconnect Needed**. Nodes that use it fail with "needs reconnecting", and Core stops refreshing it until someone chooses **Reconnect**.
+- Changing the provider or client fields (grant, URLs, client ID or secret, scopes, audience) forgets the old tokens.
+
+**Disconnect** forgets the stored tokens. The Credential itself stays.
+
+## Egress
+
+Flow nodes store only a Credential's ID. The graph engine (MR 1) hands each outgoing request and the ID to `credentials.Service` (`internal/modules/credentials`). The server exposes it as `App.Credentials`.
+
+| Method | Does |
+|---|---|
+| `Do(ctx, use, req)` | Checks that the Credential is in the run's workspace and that the run's user may **use** it. Checks the request's host against Allowed hosts, adds the secret, and sends the request. |
+| `Describe(ctx, use)` | Returns the name, type, allowed hosts and status, never a secret. |
+| `Done(ctx, use, err)` | Writes the node run's audit entry. |
+
+`Do` refuses some requests:
+
+- requests with credentials in the URL;
+- plain `http`, unless an instance administrator acting as themselves saved the Credential;
+- private-network addresses, under the same rule;
+- metadata addresses, always.
+
+It follows a redirect only to the same scheme and host, so a secret never travels to another host. The secrets and any access token are hidden in the job's output. Errors are scrubbed of them before they are returned.
+
+Secrets never reach items, expressions or logs. A Code node (MR 5) gets a handle whose requests go through `Do`.
+
+## Who can do what
+
+| Workspace role | Can |
+|---|---|
+| Viewer | see Credentials and their non-secret fields and status (**read**) |
+| Operator | also pick them in nodes and run with them (**use**) |
+| Developer, admin | also create, edit, connect, disconnect and delete them (**edit**) |
+
+Resource permissions and folders change this per Credential, as for any resource. A run uses a Credential as the run's user, checked on every request.
+
+## Audit
+
+- `credential.use`: one entry per node run that used a Credential. It records the Flow, node, job, request count, failures and hosts. The outcome is `success` or `failure`. Each refused use is recorded at once as `denied`, with its reason.
+- `credential.oauth.start`, `credential.oauth.connect` (success or failure), `credential.oauth.refresh` (failures) and `credential.oauth.disconnect`.
+- `resource.save` and `resource.delete`, as for every resource.
+
+Audit entries name fields and hosts, never values. Each Credential also counts its uses and shows when and where it was last used.
+
+## API
+
+| Route | Does |
+|---|---|
+| `GET /api/credentials?workspaceId=&types=` | The workspace's Credentials the caller may read, with their status and use counts, and `redirectUrl`. |
+| `GET /api/credentials/{id}` | One Credential. |
+| `POST /api/credentials/{id}/oauth/start` | Starts an Authorization Code sign-in (edit access) and returns the provider's URL. |
+| `POST /api/credentials/{id}/oauth/disconnect` | Forgets an OAuth2 Credential's tokens (edit access). |
+| `GET /oauth/callback` | The provider's return. It needs no session; the state and the browser's cookie prove who started the sign-in. |
+
+Credentials are created, changed and deleted through `/api/connection-resources` with a credential `type`. Secret values and tokens are never returned.
+
+## Web
+
+- **Connections → Credentials**: the list, and an inspector for the selected Credential. OAuth2 Credentials have a **Connection** section (status, who connected, token expiry, granted scopes, Redirect URL, Connect or Reconnect, Disconnect). Every Credential has a **Usage** section.
+- `CredentialPicker` (`web/src/modules/connections/Credentials.tsx`) is for a node's Settings panel (MR 4). It lists the Credentials the person may use, filtered to the types the node accepts, shows their status, and holds only the ID.
+
+## Not included yet
+
+- OAuth1, mTLS client certificates and plugin-defined credential types (plugins already have [Core-held credentials](PLUGINS.md)).
+- A Credential's own `bao://` references. OpenBao is reached through the Vault secret backend.
+- Revoking tokens at the provider on Disconnect.
+
+## Verification
+
+- `internal/modules/connresources`: allowed-host parsing and matching, header rules, save-time checks, every type's injection, same-host redirects, token exchange (JSON and form answers, client authentication in the header or body), error scrubbing, and the OAuth2 config fingerprint.
+- `internal/server` `TestCredentials`, against a fake provider. It covers:
+  - Validation: https only for members, hosts required, no `*`, operators cannot create.
+  - Sign-in: the public URL is required; Connect is limited to editors; a callback from another browser is refused and burns the state; a replayed or forged state is refused; a provider error is escaped; PKCE is checked; the page's headers are set.
+  - Egress: allowed hosts, a refused cross-host redirect, viewers and other workspaces refused.
+  - Refresh: six concurrent uses refresh once; a 401 retries with a fresh token; tokens are sealed at rest and survive key rotation; revoked consent leads to Reconnect Needed without further refreshes.
+  - Disconnect, Client Credentials caching, and member Credentials kept off plain http and private networks.
+  - Audit: the use count; and no secret or token in any API response or audit entry.
+- `web/tests/credentials.mjs` (`npm run test:credentials`), in a browser against a fake provider. It covers:
+  - creating an OAuth2 Credential whose secret never reaches the page;
+  - the Redirect URL;
+  - connecting in a popup;
+  - live status, and disconnecting;
+  - the separate tab, and the phone layout.
