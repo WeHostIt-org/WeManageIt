@@ -21,7 +21,7 @@ Then:
 
 1. Start the Cores. The first to start becomes active; its log says "This Core is now the active Core". The others log that they wait as standbys.
 2. Put a load balancer or a Kubernetes Service in front of them.
-3. Check **Settings → Core Replicas**. It lists every Core with its role, version, start time and last heartbeat (every 5 seconds). A Core unseen for 20 seconds is shown as not responding. Its entry is removed after an hour, or when a Core starts again at its address.
+3. Check **Settings → Updates & Platform → Core Replicas**. It lists every Core with its role, version, start time and last heartbeat (every 5 seconds). A Core unseen for 20 seconds is shown as not responding. Its entry is removed after an hour, or when a Core starts again at its address.
 
 The first-run setup token is the same on every Core when `WMI_HA=on`, whichever Core prints it.
 
@@ -115,7 +115,8 @@ Standbys are ready, so rolling updates proceed. When the active pod is replaced,
 - One Core is active at a time. Standbys add availability, not throughput; add worker groups for more executions.
 - A takeover interrupts what the old Core was running. Executions in progress fail as interrupted, open terminals close, and agents reconnect.
 - All Cores should run the same version. **Core Replicas** warns when they differ. Upgrade them together, standbys first, so the last takeover lands on the new version.
-- The in-app upgrade (Settings → Versions) replaces only the Core it runs on. With several Cores, upgrade them through your orchestrator.
+- The in-app upgrade (Settings → Updates & Platform → Versions) replaces only the Core it runs on. With several Cores, upgrade them through your orchestrator.
+- Browsers keep the web app they loaded. After an upgrade, a page whose code moved with the new version shows **New Version Available** with **Reload Page**, instead of a blank screen.
 
 ## Verification
 

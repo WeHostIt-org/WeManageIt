@@ -17,7 +17,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
-| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors)) |
+| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
 | **Snapshots** | `#observe/snapshots` | Dashboard snapshots you made (every snapshot, for administrators), and **Open a snapshot link** ([Snapshots](#snapshots)) |
@@ -120,7 +120,7 @@ The agent already collects each Server's metrics, container metrics and logs. A 
 
 **The Alloy Gateway** is a [Core add-on](ADDONS.md). Install it from **Integrations → Marketplace → Core Add-Ons** on the server Core runs on, or on any server Core can reach.
 
-- **WeManageIt writes its configuration** when you install it: OTLP receivers on gRPC (4317) and HTTP (4318), a memory limiter and batching, forwarding to Core's OTLP/HTTP, and optionally syslog (RFC 5424 or RFC 3164, TCP and UDP). You can read it under **Collectors → View Configuration**. It holds no secrets.
+- **WeManageIt writes its configuration** when you install it: OTLP receivers on gRPC (4317) and HTTP (4318), a memory limiter and batching, forwarding to Core's OTLP/HTTP, and optionally syslog (RFC 5424 or RFC 3164, TCP and UDP on the **Syslog port**, 1514 by default). You can read it under **Collectors → View Configuration**. It holds no secrets.
 - **Each sender keeps its own token.** The gateway forwards every sender's `Authorization` header to Core, which checks the token again and labels the data with that token's server and workspace. A sender without a valid token is refused by Core.
 - **Its own token** is issued at install and is used only for the gateway's own data: syslog lines and its own metrics, labelled `collector="<name>"`. It shows on the Tokens tab as managed by WeManageIt, and it is revoked when you uninstall the gateway.
 - **OTLP over gRPC at Core's address.** Core accepts OTLP/gRPC calls on its own address (HTTPS, or HTTP/2 without TLS when `TLS=off`). It checks the token, then passes the call to a running gateway on the gateway's private address. With the default listen address, 127.0.0.1, that works when the gateway runs on Core's server; choose the server's private address otherwise. Without a running gateway, gRPC calls are refused as unavailable.

@@ -48,7 +48,11 @@ A [Runbook](RUNBOOKS.md#steps)'s Approval step waits here. It can be limited to 
 
 ## Change requests
 
-When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
+When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, numbered `CHG-<n>`, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
+
+## Teleport access requests
+
+With a [Teleport](TELEPORT.md#access-requests-in-approvals) cluster connected and **Access Requests** on, each pending Teleport access request waits here as a **Teleport access request**, until the request expires. Answering it approves or denies the request in Teleport.
 
 ## Who may respond
 

@@ -69,6 +69,8 @@ The calendar has **Month**, **Week**, **Day** and **Agenda** views, filtered by 
 - freeze occurrences, and the maintenance and allow windows of package updates, Proxmox updates, vulnerability remediation, GitOps automation and planned maintenance;
 - change requests and overrides.
 
+Change requests and overrides are numbered across the instance: a request is `CHG-<n>` in Approvals and an override `OVR-<n>` in its alert, and both show as `#<n>` on their tabs.
+
 Changes touching Servers or Stacks you cannot read are left out. The ledger outlives execution retention.
 
 ## API
@@ -77,6 +79,7 @@ Changes touching Servers or Stacks you cannot read are left out. The ledger outl
 | --- | --- |
 | `GET /api/changes/freezes` | Freeze windows (`archived=true` for archived ones), with `on`, `current` and `next` |
 | `GET /api/changes/freezes/active` | Freezes on now that reach what you may read |
+| `GET /api/changes/freezes/{id}` | One freeze window |
 | `POST /api/changes/freezes`, `PUT /api/changes/freezes/{id}` | Create and save (version required) |
 | `POST /api/changes/freezes/{id}/archive`, `/restore` | Archive and restore |
 | `POST /api/changes/check` | Preview a decision |
