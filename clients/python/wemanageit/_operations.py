@@ -9278,6 +9278,34 @@ class Operations:
         """
         return self.call("GET", self._path("/api/flow-runs/{job}/nodes/{path}", {"job": job, "path": path}), query, None)
 
+    def list_expression_helpers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List expression helpers.
+
+        What graph Flow expressions ({{ }} in node parameters) can use, for autocomplete: variables ($json, $input, $node and $(), $now, $today, $vars, $flow, $execution), functions, and DateTime and Duration methods, each with its signature, description and the text to insert.
+
+        ``GET /api/flows/expressions/helpers`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/expressions/helpers", query, None)
+
+    def read_node_s_expression_context(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a node's expression context.
+
+        Autocomplete data for node (required) of a graph Flow: the fields of $json (its first input) and of every earlier node's output as job (default: the latest run) had them, or the earlier nodes' pinned data, with the expression that reads each; the names of the Shared Values $vars holds (never secrets, never values); and the keys of $flow and $execution. Values are masked and clipped to 80 characters.
+
+        ``GET /api/flows/{id}/expressions/context`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/expressions/context", {"id": id}), query, None)
+
+    def preview_expression(self, id: str, body: Any) -> Any:
+        """Preview an expression.
+
+        Evaluates template for node with a run's data (job, default the latest) for input item itemIndex, with the limits runs have. graph previews an unsaved graph. The value comes back masked; error says why there is none.
+
+        ``POST /api/flows/{id}/expressions/evaluate`` · requires administrator.
+        Body schema: ``FlowExprEvaluate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/expressions/evaluate", {"id": id}), None, body)
+
     def list_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List schedules.
 

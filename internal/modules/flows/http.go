@@ -36,6 +36,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
 	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
 	m.registerGraph(mux)
+	m.registerExpressions(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.
