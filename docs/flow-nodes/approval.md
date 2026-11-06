@@ -1,6 +1,8 @@
-# Approval
+# Wait for Approval
 
-Approval pauses the run until someone approves, for up to 30 days, then passes its items on with the response. Use it before a change that needs a person's sign-off, such as granting access or deploying to production. Approvals are described in full in [Approvals](../APPROVALS.md).
+Wait for Approval pauses the run until someone approves, for up to 30 days, then passes its items on with the response. Use it before a change that needs a person's sign-off, such as granting access or deploying to production. Approvals are described in full in [Approvals](../APPROVALS.md).
+
+The node is in the Builder's WeManageIt group; its type is still `core.approval`, so Flows saved with the older Approval node are unchanged. The [infrastructure nodes](../FLOWS-WMI-NODES.md#approvals-on-every-run) ask for their own Approval on every run, so they need no Wait for Approval in front of them.
 
 ## Parameters
 
@@ -33,7 +35,7 @@ In converted OpenFlow Flows, `resume` reads the response's `payload`.
 
 ## Example
 
-A [Form](form.md) for access requests, then Approval with:
+A [Form](form.md) for access requests, then Wait for Approval with:
 
 - Title: `{{ $json.name }} wants {{ $json.system }}`
 - Form: `{"type": "object", "properties": {"days": {"type": "integer", "default": 7}}}`

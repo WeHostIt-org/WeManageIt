@@ -44,7 +44,7 @@ Values are always bound, never written into the SQL. Table, schema and column na
 
 | Operation | Items |
 |---|---|
-| Execute Query | Each row a query returns, one item per row. A statement that changes data and returns no rows gives `{"affectedRows": n}`. |
+| Execute Query | Each row a query returns, one item per row, across every result set. A statement that changes data gives `{"affectedRows": n}` instead, unless it has `RETURNING` or `OUTPUT`, when its rows become items. |
 | Select | Each row, one item per row. |
 | Insert, Update, Upsert | `{"affectedRows": n, "row": {…}}` for each item, with the values written. A batch insert gives one `{"affectedRows": n, "rows": n}` for each statement. |
 | Delete | `{"affectedRows": n}` for each item. |
@@ -59,17 +59,17 @@ How values are bound:
 
 **Upsert** inserts the row, or updates the row its match columns find:
 
-- PostgreSQL: `INSERT … ON CONFLICT (match columns) DO UPDATE`. The match columns need a unique index or constraint.
+- PostgreSQL: `INSERT … ON CONFLICT (match columns) DO UPDATE`, or `DO NOTHING` when the item has no columns besides the match columns. The match columns need a unique index or constraint.
 - MySQL and MariaDB: `INSERT … ON DUPLICATE KEY UPDATE`. It matches on the table's primary and unique keys, whatever **Match on** says.
 - SQL Server: `MERGE … WITH (HOLDLOCK)` on the match columns.
 
 ## Credentials, Permissions and Audit
 
-- Core opens the resource for the run as whoever the run acts as (see [Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)), who needs **use** access to it: workspace operators, developers and admins.
+- Core opens the resource for the run as whoever the run acts as (see [Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)), who needs **use** access to it: by default workspace operators, developers and admins, and anyone it or its folder is shared with to run.
 - It connects as the resource says: its TLS mode (`sslmode` on PostgreSQL, `tls` on MySQL and MariaDB, `encrypt` on SQL Server), and AWS IAM or Entra ID sign-in when the resource uses a cloud identity.
 - The resource's password, connection string and access tokens are hidden in the run's records and output, and never reach items or expressions.
 - Each node run's use of the resource is audited once, as `credential.use`.
-- A node run that may change data also writes `flow.node.database.<operation>`, with the table, the number of statements, the rows changed, and whether it succeeded. That is every operation but Select, and an Execute Query whose first word is not `SELECT`, `SHOW`, `EXPLAIN`, `DESCRIBE`, `VALUES` or `TABLE`, or that holds more than one statement.
+- A node run that may change data also writes `flow.node.database.<operation>`, with the table, the number of statements, the rows changed, whether it ran in one transaction, and whether it succeeded. That is every operation but Select, and an Execute Query whose first word (after any leading comments) is not `SELECT`, `SHOW`, `EXPLAIN`, `DESCRIBE`, `DESC`, `VALUES` or `TABLE`, or that holds more than one statement.
 
 ## Examples
 
@@ -85,7 +85,9 @@ How values are bound:
 - An item is at most 1 MiB, as for every node.
 - The whole node run times out after **Timeout**, at most 300 seconds.
 - A query with `{{ }}` in it is refused when the Flow is saved: values go in **Query parameters**.
-- Delete without a condition is refused when the Flow is saved.
+- Delete without a condition is refused when the Flow is saved, and so are Update and Upsert without **Match on**.
+- Update needs a value for each match column and at least one other column. A match column whose value is `null` matches with `IS NULL`.
+- Rows are returned as JSON fields; the node does not put files under `binary`. Binary columns come back as base64 text, which [Convert to File](convert-to-file.md) with **Format** `base64` can turn into a file.
 - A failing statement fails the node, naming the item when there are several. With **One transaction**, nothing the node run did is kept.
 
 ---

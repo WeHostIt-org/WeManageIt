@@ -17,11 +17,11 @@ Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md
 | Prompt (`prompt`) | Required. The message for the model. | `{{ $json.chatInput }}` |
 | Memory (`memory`) | `none`, or `conversation`: keep each session's turns for later runs. | `none` |
 | Session key (`sessionKey`) | With memory: which conversation the item belongs to. | `{{ $json.sessionId }}` |
-| Turns to remember (`memoryTurns`) | With memory: how many earlier exchanges go back to the model. | 10 |
-| Forget after idle days (`retainDays`) | With memory: a session idle this long starts afresh. Empty keeps it while the Flow exists. | empty |
+| Turns to remember (`memoryTurns`) | With memory: how many earlier exchanges go back to the model, 1 to 100. | 10 |
+| Forget after idle days (`retainDays`) | With memory: a session idle this long starts afresh; its turns are archived, not deleted. Empty keeps it while the Flow exists. | empty |
 | Tool rounds (`maxRounds`) | How many times the model may call tools for one item, 1 to 50. | 10 |
-| Time limit (seconds) (`timeLimit`) | How long one item may take, up to 1,800. | 300 |
-| Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model. | 64 |
+| Time limit (seconds) (`timeLimit`) | How long one item may take, 10 to 1,800. | 300 |
+| Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model, 1 to 1,024. | 64 |
 | Stream the reply (`stream`) | Send the reply as it is written to a Chat page, the widget, or a streaming Route. | on |
 
 ## Tools

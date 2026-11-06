@@ -51,7 +51,7 @@ A presigned URL lets whoever holds it download or upload that one object until i
 
 **An `s3` resource:**
 
-- Core opens it for the run as whoever the run acts as, who needs **use** access to it: workspace operators, developers and admins.
+- Core opens it for the run as whoever the run acts as (see [Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)), who needs **use** access to it: by default workspace operators, developers and admins, and anyone it or its folder is shared with to run.
 - Its secret access key is hidden in the run's records and output.
 - Each node run's use is audited once, as `credential.use`.
 
@@ -69,7 +69,7 @@ The resource's **Endpoint** is the store's address, and **Path-style addresses**
 
 **Audit:**
 
-- Node runs that change objects are audited as `flow.node.storage.<operation>`, with the bucket and the number of objects. That is Put, Copy and Delete, and presigned `PUT` URLs.
+- Node runs that change objects are audited as `flow.node.storage.<operation>`, with the resource or repository, the bucket, the number of objects, and whether it succeeded. That is Put, Copy and Delete, and presigned `PUT` URLs.
 - Every node run on a backup repository is audited, reads included.
 
 ## Examples
@@ -82,7 +82,8 @@ The resource's **Endpoint** is the store's address, and **Path-style addresses**
 
 ## Limits and Errors
 
-- Get Object reads at most 700 KiB, because an item is at most 1 MiB until Flows have binary data. Larger objects fail the node.
+- Get Object reads at most 700 KiB into the item's JSON, because an item is at most 1 MiB and base64 takes a third more. Larger objects fail the node.
+- The node reads and writes object contents as JSON text or base64; it does not take or give files under `binary`. To get a larger object as a file, make a presigned `GET` URL and download it with [HTTP Request](http-request.md) and **Response format** `binary`, which keeps the response as a file (a store on a private network needs its host allowed, see [Private Networks](http-request.md#private-networks)). To write an item's file, [Extract from File](extract-from-file.md) with **Format** `base64` gives its contents for **Content**, up to the item limit.
 - Text that is not UTF-8 fails the node: read it as base64.
 - Put Object writes at most 16 MiB.
 - List Objects gives at most 10,000 items.

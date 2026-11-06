@@ -21,7 +21,7 @@ Authentication works as for other HTTP Routes ([HTTP Routes](../HTTP-ROUTES.md#r
 - **signature:** choose **Create Secret** on the route's row on the **HTTP Routes** page, then sign each request with the `X-WMI-Timestamp`, `X-WMI-Delivery` and `X-WMI-Signature` headers.
 - **user:** the caller signs in or sends an API key. The run still runs as the route's owner (below).
 
-Runs started by the route run as the administrator who last saved the Flow.
+Runs started by the route act as whoever last saved the Flow, who needs run access to it ([Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)).
 
 ## Input and Output
 
@@ -63,7 +63,7 @@ The Builder can listen for one request, so you can build the rest of the Flow on
 2. Start listening: `POST /api/flows/{id}/nodes/{node}/listen`. The node listens for two minutes. `GET` on the same address reads the state: `listening`, `expiresAt`, `testUrl` and the `item` received.
 3. Send the request to `/r/test` followed by the node's path, such as `/r/test/orders/42`, with the same method and authentication as the live route.
 
-The first request is kept as the node's item and pinned in the Builder; it starts no run, and is answered with 200. A second request while that item is kept gets 409. Listening needs an administrator. A test request is at most 1 MiB, and its files are not kept: the pinned item has its fields only.
+The first request is kept as the node's item and pinned in the Builder; it starts no run, and is answered with 200. A second request while that item is kept gets 409. Listening needs write access to the Flow, and reading the state read access ([Permissions](../FLOWS.md#permissions)). A test request is at most 1 MiB, and its files are not kept: the pinned item has its fields only.
 
 ## Example
 
@@ -98,7 +98,7 @@ The node's item:
 - The route has the usual rate limit (120 requests a minute) and concurrency limit (10 at once), per Core replica; over a limit, Core answers 429 with `Retry-After`.
 - Saving fails when another route already answers the same method and path below `/r`, or another node of the Flow does. Paths match regardless of case and parameter names, and `ANY` clashes with every method on its path.
 - A disabled node's route is turned off.
-- When the administrator who saved the Flow can no longer run it, requests get 503.
+- When whoever last saved the Flow can no longer run it, requests get 503; saving the Flow again makes the saver its owner.
 - Every response is sandboxed, as for all `/r` routes.
 
 ---

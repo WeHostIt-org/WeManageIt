@@ -87,10 +87,10 @@ Without a Credential, a header that looks like a secret is hidden in the run's r
 Requests without a Credential leave through Core's egress guard. Each connection is checked against the address it actually dials, after name resolution, redirects included:
 
 - Cloud metadata addresses, such as `169.254.169.254`, are always refused.
-- Private, loopback, link-local and carrier-grade NAT addresses are refused, unless an instance administrator allowed the host in the Flow settings.
+- Private, loopback, link-local and carrier-grade NAT addresses are refused, unless an instance administrator allowed the host in the **Private Hosts** card of **Settings → Flows** (**Allowed private hosts**, one per line).
 - Only `http` and `https`; at most 5 redirects.
 
-Administrators read and save the Flow settings at `GET` and `PUT /api/flows/settings`:
+The card saves the Flow settings, which instance administrators can also read and save at `GET` and `PUT /api/flows/settings`:
 
 ```json
 {"privateHosts": ["grafana.internal", "10.0.0.12"]}

@@ -1,8 +1,8 @@
 # Flow Nodes
 
-These pages describe the core nodes of graph Flows: what each one does, its parameters, the items it takes and gives, and the limits it enforces. For graph Flows in general (items, scheduling, node settings, expressions), see [Flows: Graph Flows](../FLOWS.md#graph-flows).
+These pages describe the core and WeManageIt nodes of graph Flows: what each one does, its parameters, the items it takes and gives, and the limits it enforces. For graph Flows in general (items, scheduling, node settings, expressions), see [Flows: Graph Flows](../FLOWS.md#graph-flows).
 
-`GET /api/flows/node-types` lists every node type with its parameters. Each type's `docs` field names its page here.
+`GET /api/flows/node-types` lists every node type with its parameters. Each core type's `docs` field names its page here.
 
 | Node | Type | Group | Does | Page |
 |---|---|---|---|---|
@@ -11,6 +11,7 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Webhook | `trigger.webhook` | Trigger | Starts a run for each request to its URL below `/r`. | [webhook.md](webhook.md) |
 | Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
 | Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |
+| WeManageIt Event | `trigger.wmi` | Trigger | Starts a run when an incident, alert, Stack, Procedure, Runbook or approval event happens. | [wemanageit-event.md](wemanageit-event.md) |
 | No Operation | `core.noop` | Flow | Passes its items on unchanged. | [no-operation.md](no-operation.md) |
 | Merge | `core.merge` | Flow | Joins the items of 2 to 10 inputs. | [merge.md](merge.md) |
 | If | `core.if` | Flow | Sends each item to its true or false output. | [if.md](if.md) |
@@ -18,7 +19,6 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Loop Over Items | `core.loop` | Flow | Runs the nodes on its Loop output once per batch of items. | [loop-over-items.md](loop-over-items.md) |
 | Wait | `core.wait` | Flow | Waits for a time, until a date, or until its resume URL is called. | [wait.md](wait.md) |
 | Stop and Error | `core.stopAndError` | Flow | Fails the run on purpose, with a message or an error object. | [stop-and-error.md](stop-and-error.md) |
-| Approval | `core.approval` | Flow | Waits for someone to approve, then puts the response on each item. | [approval.md](approval.md) |
 | Run Flow | `core.subflow` | Flow | Runs another Flow of the workspace; its result becomes items. | [run-flow.md](run-flow.md) |
 | Respond to Webhook | `core.respond` | Flow | Answers the request that started the run, while the run carries on. | [respond-to-webhook.md](respond-to-webhook.md) |
 | Edit Fields | `core.set` | Data | Sets, keeps and removes fields on each item. | [edit-fields.md](edit-fields.md) |
@@ -42,6 +42,17 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Database | `core.database` | Core | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource: a query with bound parameters, or a select, insert, update, upsert or delete. | [database.md](database.md) |
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
 | Send Email | `core.sendEmail` | Core | Sends an email for each item through an SMTP server Connection Resource. | [send-email.md](send-email.md) |
+| Run Action | `wmi.action` | WeManageIt | Runs an Action with inputs; an Action that makes changes asks for an Approval on every run. | [run-action.md](run-action.md) |
+| Run Procedure | `wmi.procedure` | WeManageIt | Runs a Procedure and waits for it, after an Approval. | [run-procedure.md](run-procedure.md) |
+| Stack | `wmi.stack` | WeManageIt | Deploys, pulls, starts, stops or takes down a Stack after an Approval, or reads its status. | [stack.md](stack.md) |
+| Run Command on Server | `wmi.server.command` | WeManageIt | Runs a one-line command on agent-managed Servers, after an Approval. | [run-command-on-server.md](run-command-on-server.md) |
+| Incident | `wmi.incident` | WeManageIt | Creates, updates, moves along, reads or lists incidents. | [incident.md](incident.md) |
+| Send Alert | `wmi.alert` | WeManageIt | Sends an alert through the routing rules or to chosen Alerters, or resolves one it raised. | [send-alert.md](send-alert.md) |
+| Wait for Approval | `core.approval` | WeManageIt | Waits for someone to approve, then puts the response on each item. | [approval.md](approval.md) |
+| Start Runbook | `wmi.runbook` | WeManageIt | Starts a Runbook run for people to work through. | [start-runbook.md](start-runbook.md) |
+| Check Change Calendar | `wmi.change.check` | WeManageIt | Sends each item to **allowed** or **blocked**, by the change calendar's decision. | [check-change-calendar.md](check-change-calendar.md) |
+| Query Observe | `wmi.observe.query` | WeManageIt | Queries Observe's metrics (PromQL) or logs (LogQL). | [query-observe.md](query-observe.md) |
+| Search Inventory | `wmi.inventory` | WeManageIt | Searches Inventory's assets, reads their relationships, or assesses an operation's impact. | [search-inventory.md](search-inventory.md) |
 | AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply. | [ai-agent.md](ai-agent.md) |
 | Document Loader | `ai.documentLoader` | AI | Turns text, Markdown, HTML, JSON or CSV in each item into documents. | [document-loader.md](document-loader.md) |
 | Embeddings | `ai.embeddings` | AI | Turns each item's text into an embedding vector. | [embeddings.md](embeddings.md) |
@@ -51,7 +62,7 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Vector Store Insert | `ai.vectorInsert` | AI | Embeds chunks and keeps them in a workspace vector store. | [vector-store-insert.md](vector-store-insert.md) |
 | Vector Store Query | `ai.vectorQuery` | AI | Finds the chunks most like a query; an AI Agent's retriever as a tool. | [vector-store-query.md](vector-store-query.md) |
 
-Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps). Providers, keys and usage limits of the AI nodes are in [AI in Flows](../FLOWS-AI.md); vector stores and pgvector in [Retrieval in Flows](../FLOWS-RAG.md).
+How the WeManageIt nodes act, and the Approval the infrastructure nodes ask for on every run, are in [WeManageIt Nodes](../FLOWS-WMI-NODES.md). Plugin Step (`plugin.step`) is described in [Plugins](../PLUGINS.md#flow-steps). Providers, keys and usage limits of the AI nodes are in [AI in Flows](../FLOWS-AI.md); vector stores and pgvector are in [Retrieval in Flows](../FLOWS-RAG.md).
 
 ## Reading These Pages
 
