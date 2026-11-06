@@ -214,7 +214,9 @@ go-test:
 
 go-test-server:
   extends: .go-test
-  parallel: 6
+  # Shards are balanced by scripts/test-durations.txt: refresh it when tests
+  # are added, or new tests pile onto one shard and it runs past the timeout.
+  parallel: 8
   timeout: 40m
   script:
     - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
