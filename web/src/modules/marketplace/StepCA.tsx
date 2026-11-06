@@ -367,7 +367,7 @@ export function StepCAPanel() {
               {s.builtInActive && m.builtIn === 0 && m.servers > 0 && (
                 <p className="muted small">
                   Every Server has moved. Retire the built-in authority in
-                  Settings › HTTPS › Agent Certificates.
+                  Settings › Security › Agent Certificates.
                 </p>
               )}
             </div>

@@ -23,7 +23,8 @@
       {"feature": "Observe › Ingestion › Collectors: status, throughput and configuration", "state": "available"},
       {"feature": "OTLP over gRPC at Core's address", "state": "available"},
       {"feature": "Network syslog into Observe logs", "state": "available"},
-      {"feature": "Edge collectors on each server, span metrics and tail sampling, profiles", "state": "planned"}
+      {"feature": "Profiles of Core and of Profile Targets, stored by the Pyroscope add-on", "state": "available"},
+      {"feature": "Edge collectors on each server, span metrics and tail sampling", "state": "planned"}
     ]
   },
   "connect": [
