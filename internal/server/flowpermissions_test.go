@@ -36,6 +36,13 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flows/convert":                                              "developer",
 	"GET /api/flows/node-types":                                            "member",
 	"GET /api/flows/expressions/helpers":                                   "member",
+	"GET /api/flows/insights":                                              "admin",
+	"PUT /api/flows/{id}/insights":                                         "write",
+	"POST /api/flows/settings/binary/test":                                 "admin",
+	"GET /api/flows/{id}/collaborate":                                      "write",
+	"GET /api/flow-runs/{job}/files/{file}":                                "read",
+	"GET /api/flows/{id}/pinned-files/{file}":                              "read",
+	"POST /api/flows/{id}/pinned-files":                                    "write",
 	"GET /api/flows/settings":                                              "admin",
 	"PUT /api/flows/settings":                                              "admin",
 	"GET /api/flows/{id}":                                                  "read",
@@ -153,6 +160,10 @@ func TestFlowPermissions(t *testing.T) {
 		req, _ := http.NewRequestWithContext(rctx, method, srv.URL+path, reader)
 		req.Header.Set("X-WMI-Request", "1")
 		req.Header.Set("Content-Type", "application/json")
+		if strings.HasSuffix(path, "/collaborate") {
+			// The co-editing WebSocket refuses browser requests without an Origin.
+			req.Header.Set("Origin", srv.URL)
+		}
 		res, err := c.Do(req)
 		if err != nil {
 			t.Fatalf("%s %s: %v", method, path, err)
@@ -232,7 +243,7 @@ func TestFlowPermissions(t *testing.T) {
 
 	// --- Every Flow route against every role ---
 	templatePaths := strings.NewReplacer("{id}", template)
-	paths := strings.NewReplacer("{id}", flow, "{job}", run.ID, "{version}", "1", "{node}", "done", "{path}", "done", "{evaluation}", "00000000-0000-0000-0000-000000000000", "{caseId}", "00000000-0000-0000-0000-000000000000", "{run}", "00000000-0000-0000-0000-000000000000")
+	paths := strings.NewReplacer("{file}", "00000000-0000-0000-0000-000000000000", "{id}", flow, "{job}", run.ID, "{version}", "1", "{node}", "done", "{path}", "done", "{evaluation}", "00000000-0000-0000-0000-000000000000", "{caseId}", "00000000-0000-0000-0000-000000000000", "{run}", "00000000-0000-0000-0000-000000000000")
 	// Bodies that never change anything: stale versions, unknown nodes and
 	// definitions that do not check.
 	bodies := map[string]map[string]any{
