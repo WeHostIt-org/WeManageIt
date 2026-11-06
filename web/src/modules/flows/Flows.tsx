@@ -48,6 +48,7 @@ import {
   type NodeRun,
   type NodeSpec,
 } from "./builder/graph";
+import { Evaluations } from "./builder/Evaluations";
 import { FlowVersions } from "./builder/FlowVersions";
 import {
   ExecutionsDrawer,
@@ -316,7 +317,7 @@ export default function Flows({
     [baseline, setBaseline] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [tab, setTab] = useState<
-      "graph" | "inputs" | "settings" | "runs" | "versions"
+      "graph" | "inputs" | "settings" | "runs" | "evaluations" | "versions"
     >("graph"),
     // outlineView is the view of an Outline Flow's graph tab.
     [outlineView, setOutlineView] = useState<"builder" | "outline" | "json">(
@@ -353,6 +354,8 @@ export default function Flows({
     [actions, setActions] = useState<Named[]>([]),
     [pluginSteps, setPluginSteps] = useState<Contribution[]>([]),
     [notice, setNotice] = useState(""),
+    // builtNote collects accepted Build With AI summaries for the version note.
+    [builtNote, setBuiltNote] = useState<string[]>([]),
     [error, setError] = useState(""),
     // The Executions drawer and tab: whether the shown run follows new
     // runs, the run search and state filter, and a Copy to Editor asked
@@ -450,6 +453,7 @@ export default function Flows({
       ]),
   );
   function show(f: Flow) {
+    setBuiltNote([]);
     const kind: Kind = f.kind === "graph" ? "graph" : "openflow";
     const e: Editing = {
       id: f.id,
@@ -719,6 +723,9 @@ export default function Flows({
           : { definition: editing.def }),
         version: editing.version,
         workspaceId: workspace,
+        ...(builtNote.length && editing.kind === "graph"
+          ? { note: "Built with AI: " + builtNote.join(" ") }
+          : {}),
       };
       const f = await send<Flow>(
         editing.id ? "/flows/" + editing.id : "/flows",
@@ -1154,6 +1161,9 @@ export default function Flows({
                   ["inputs", "Inputs"],
                   ["settings", "Settings"],
                   ["runs", editing.kind === "graph" ? "Executions" : "Runs"],
+                  ...(editing.id && editing.kind === "graph"
+                    ? [["evaluations", "Evaluations"]]
+                    : []),
                   ...(editing.id ? [["versions", "Versions"]] : []),
                 ] as [typeof tab, string][]
               ).map(([id, label]) => (
@@ -1185,6 +1195,12 @@ export default function Flows({
                 run={canvasRun}
                 workspaceId={workspace ?? ""}
                 flowId={editing.id}
+                flowName={editing.name}
+                onBuilt={(summary) =>
+                  setBuiltNote((n) =>
+                    n.includes(summary) ? n : [...n, summary],
+                  )
+                }
                 onSave={() => save()}
                 onRunNode={canWrite ? runToNode : undefined}
                 readOnly={!canWrite}
@@ -1606,6 +1622,24 @@ export default function Flows({
                   </Field>
                 </div>
               )}
+              {tab === "evaluations" &&
+                editing.id &&
+                editing.kind === "graph" && (
+                  <Evaluations
+                    flowId={editing.id}
+                    version={editing.version}
+                    graph={editing.graph}
+                    specs={specMap}
+                    workspaceId={workspace ?? ""}
+                    canWrite={canWrite}
+                    canRun={canRun}
+                    onOpenRun={(job) => {
+                      setTab("graph");
+                      setDrawerOpen(true);
+                      void showRun(job);
+                    }}
+                  />
+                )}
               {tab === "versions" && editing.id && (
                 <FlowVersions
                   flowId={editing.id}

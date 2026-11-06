@@ -9378,6 +9378,149 @@ class Operations:
         """
         return self.call("PUT", "/api/flows/ai/prices", None, body)
 
+    def list_flow_s_evaluations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Flow's evaluations.
+
+        Its datasets of test cases with their checks, case counts and last run. Read access to the Flow.
+
+        ``GET /api/flows/{id}/evaluations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations", {"id": id}), query, None)
+
+    def create_evaluation(self, id: str, body: Any) -> Any:
+        """Create an evaluation.
+
+        A name, a target (flow, or the ID of an AI Agent or LLM Call node), checks (up to 20: equals, contains, regex, includes, number, duration, judge; each with a weight), a pass mark (0.8 by default), nodes allowed to run although they change things, and the judge's Credential and model. Write access; audited as flow.evaluation.create.
+
+        ``POST /api/flows/{id}/evaluations`` · requires administrator.
+        Body schema: ``FlowEvaluationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations", {"id": id}), None, body)
+
+    def read_evaluation(self, id: str, evaluation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an evaluation.
+
+        Read access to the Flow.
+
+        ``GET /api/flows/{id}/evaluations/{evaluation}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations/{evaluation}", {"id": id, "evaluation": evaluation}), query, None)
+
+    def save_evaluation(self, id: str, evaluation: str, body: Any) -> Any:
+        """Save an evaluation.
+
+        Write access; audited as flow.evaluation.update.
+
+        ``PUT /api/flows/{id}/evaluations/{evaluation}`` · requires administrator.
+        Body schema: ``FlowEvaluationInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flows/{id}/evaluations/{evaluation}", {"id": id, "evaluation": evaluation}), None, body)
+
+    def archive_evaluation(self, id: str, evaluation: str) -> Any:
+        """Archive an evaluation.
+
+        Hides it with its cases and runs; nothing is deleted. Write access; audited as flow.evaluation.archive.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/archive", {"id": id, "evaluation": evaluation}), None, None)
+
+    def list_evaluation_s_cases(self, id: str, evaluation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an evaluation's cases.
+
+        In order, with their input and expected output (kept encrypted). Read access.
+
+        ``GET /api/flows/{id}/evaluations/{evaluation}/cases`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations/{evaluation}/cases", {"id": id, "evaluation": evaluation}), query, None)
+
+    def add_case(self, id: str, evaluation: str, body: Any) -> Any:
+        """Add a case.
+
+        An input item, the expected output and notes; at most 256 KB a case and 500 cases. Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases`` · requires administrator.
+        Body schema: ``FlowEvalCaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases", {"id": id, "evaluation": evaluation}), None, body)
+
+    def import_cases(self, id: str, evaluation: str, body: Any) -> Any:
+        """Import cases.
+
+        Adds up to 500 cases at once (the Builder reads them from JSON or CSV). Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases/import`` · requires administrator.
+        Body schema: ``FlowEvalCasesImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/import", {"id": id, "evaluation": evaluation}), None, body)
+
+    def add_case_from_execution(self, id: str, evaluation: str, body: Any) -> Any:
+        """Add a case from an execution.
+
+        The execution's input becomes the case's input and its result the expected output. The execution must be of this Flow. Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases/from-run`` · requires administrator.
+        Body schema: ``FlowEvalCaseFromRun`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/from-run", {"id": id, "evaluation": evaluation}), None, body)
+
+    def save_case(self, id: str, evaluation: str, case_id: str, body: Any) -> Any:
+        """Save a case.
+
+        Write access.
+
+        ``PUT /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}`` · requires administrator.
+        Body schema: ``FlowEvalCaseInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}", {"id": id, "evaluation": evaluation, "caseId": case_id}), None, body)
+
+    def archive_case(self, id: str, evaluation: str, case_id: str) -> Any:
+        """Archive a case.
+
+        Nothing is deleted. Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive", {"id": id, "evaluation": evaluation, "caseId": case_id}), None, None)
+
+    def list_evaluation_s_runs(self, id: str, evaluation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an evaluation's runs.
+
+        Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
+
+        ``GET /api/flows/{id}/evaluations/{evaluation}/runs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations/{evaluation}/runs", {"id": id, "evaluation": evaluation}), query, None)
+
+    def run_evaluation(self, id: str, evaluation: str, body: Any) -> Any:
+        """Run an evaluation.
+
+        Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/runs`` · requires administrator.
+        Body schema: ``FlowEvalRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/runs", {"id": id, "evaluation": evaluation}), None, body)
+
+    def read_evaluation_run(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an evaluation run.
+
+        With each case's output, expected output, checks, score and execution. Read access.
+
+        ``GET /api/flows/{id}/evaluation-runs/{run}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluation-runs/{run}", {"id": id, "run": run}), query, None)
+
+    def cancel_evaluation_run(self, id: str, run: str) -> Any:
+        """Cancel an evaluation run.
+
+        Stops its executions; the cases done so far keep their results. Run access.
+
+        ``POST /api/flows/{id}/evaluation-runs/{run}/cancel`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluation-runs/{run}/cancel", {"id": id, "run": run}), None, None)
+
     def list_flow_s_a_i_conversations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a Flow's AI conversations.
 

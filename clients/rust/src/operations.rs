@@ -9778,6 +9778,156 @@ impl Client {
         self.call("PUT", "/api/flows/ai/prices", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List a Flow's evaluations.
+    ///
+    /// Its datasets of test cases with their checks, case counts and last run. Read access to the Flow.
+    ///
+    /// `GET /api/flows/{id}/evaluations` · requires administrator.
+    pub async fn list_flow_s_evaluations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/evaluations", &[("id", id)]), query, None).await
+    }
+
+    /// Create an evaluation.
+    ///
+    /// A name, a target (flow, or the ID of an AI Agent or LLM Call node), checks (up to 20: equals, contains, regex, includes, number, duration, judge; each with a weight), a pass mark (0.8 by default), nodes allowed to run although they change things, and the judge's Credential and model. Write access; audited as flow.evaluation.create.
+    ///
+    /// `POST /api/flows/{id}/evaluations` · requires administrator.
+    ///
+    /// Body schema: `FlowEvaluationInput` in the OpenAPI contract.
+    pub async fn create_evaluation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an evaluation.
+    ///
+    /// Read access to the Flow.
+    ///
+    /// `GET /api/flows/{id}/evaluations/{evaluation}` · requires administrator.
+    pub async fn read_evaluation(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/evaluations/{evaluation}", &[("id", id), ("evaluation", evaluation)]), query, None).await
+    }
+
+    /// Save an evaluation.
+    ///
+    /// Write access; audited as flow.evaluation.update.
+    ///
+    /// `PUT /api/flows/{id}/evaluations/{evaluation}` · requires administrator.
+    ///
+    /// Body schema: `FlowEvaluationInput` in the OpenAPI contract.
+    pub async fn save_evaluation<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/flows/{id}/evaluations/{evaluation}", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive an evaluation.
+    ///
+    /// Hides it with its cases and runs; nothing is deleted. Write access; audited as flow.evaluation.archive.
+    ///
+    /// `POST /api/flows/{id}/evaluations/{evaluation}/archive` · requires administrator.
+    pub async fn archive_evaluation(&self, id: &str, evaluation: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/archive", &[("id", id), ("evaluation", evaluation)]), &[], None).await
+    }
+
+    /// List an evaluation's cases.
+    ///
+    /// In order, with their input and expected output (kept encrypted). Read access.
+    ///
+    /// `GET /api/flows/{id}/evaluations/{evaluation}/cases` · requires administrator.
+    pub async fn list_evaluation_s_cases(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/evaluations/{evaluation}/cases", &[("id", id), ("evaluation", evaluation)]), query, None).await
+    }
+
+    /// Add a case.
+    ///
+    /// An input item, the expected output and notes; at most 256 KB a case and 500 cases. Write access.
+    ///
+    /// `POST /api/flows/{id}/evaluations/{evaluation}/cases` · requires administrator.
+    ///
+    /// Body schema: `FlowEvalCaseInput` in the OpenAPI contract.
+    pub async fn add_case<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/cases", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import cases.
+    ///
+    /// Adds up to 500 cases at once (the Builder reads them from JSON or CSV). Write access.
+    ///
+    /// `POST /api/flows/{id}/evaluations/{evaluation}/cases/import` · requires administrator.
+    ///
+    /// Body schema: `FlowEvalCasesImport` in the OpenAPI contract.
+    pub async fn import_cases<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/cases/import", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a case from an execution.
+    ///
+    /// The execution's input becomes the case's input and its result the expected output. The execution must be of this Flow. Write access.
+    ///
+    /// `POST /api/flows/{id}/evaluations/{evaluation}/cases/from-run` · requires administrator.
+    ///
+    /// Body schema: `FlowEvalCaseFromRun` in the OpenAPI contract.
+    pub async fn add_case_from_execution<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/cases/from-run", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save a case.
+    ///
+    /// Write access.
+    ///
+    /// `PUT /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}` · requires administrator.
+    ///
+    /// Body schema: `FlowEvalCaseInput` in the OpenAPI contract.
+    pub async fn save_case<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, case_id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}", &[("id", id), ("evaluation", evaluation), ("caseId", case_id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a case.
+    ///
+    /// Nothing is deleted. Write access.
+    ///
+    /// `POST /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive` · requires administrator.
+    pub async fn archive_case(&self, id: &str, evaluation: &str, case_id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive", &[("id", id), ("evaluation", evaluation), ("caseId", case_id)]), &[], None).await
+    }
+
+    /// List an evaluation's runs.
+    ///
+    /// Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
+    ///
+    /// `GET /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
+    pub async fn list_evaluation_s_runs(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/evaluations/{evaluation}/runs", &[("id", id), ("evaluation", evaluation)]), query, None).await
+    }
+
+    /// Run an evaluation.
+    ///
+    /// Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
+    ///
+    /// `POST /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
+    ///
+    /// Body schema: `FlowEvalRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_evaluation<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/runs", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an evaluation run.
+    ///
+    /// With each case's output, expected output, checks, score and execution. Read access.
+    ///
+    /// `GET /api/flows/{id}/evaluation-runs/{run}` · requires administrator.
+    pub async fn read_evaluation_run(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/evaluation-runs/{run}", &[("id", id), ("run", run)]), query, None).await
+    }
+
+    /// Cancel an evaluation run.
+    ///
+    /// Stops its executions; the cases done so far keep their results. Run access.
+    ///
+    /// `POST /api/flows/{id}/evaluation-runs/{run}/cancel` · requires administrator.
+    pub async fn cancel_evaluation_run(&self, id: &str, run: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/evaluation-runs/{run}/cancel", &[("id", id), ("run", run)]), &[], None).await
+    }
+
     /// List a Flow's AI conversations.
     ///
     /// The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.

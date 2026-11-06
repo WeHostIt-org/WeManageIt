@@ -165,6 +165,8 @@ type NodeData = {
   agent?: boolean;
   toolHandle?: boolean;
   asTool?: string;
+  // mark is what a Build With AI proposal does to the node.
+  mark?: "added" | "changed" | "removed";
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -190,7 +192,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         (node.settings.disabled ? " disabled" : "") +
         (failed ? " failed" : "") +
         (data.asTool ? " as-tool" : "") +
-        (!spec && node.type.startsWith("plugin:") ? " missing" : "")
+        (!spec && node.type.startsWith("plugin:") ? " missing" : "") +
+        (data.mark ? " ai-" + data.mark : "")
       }
       style={{ height: nodeHeight(inputs.length, outputs.length) }}
       title={node.settings.notes || spec?.description}
@@ -518,6 +521,8 @@ export type BuilderProps = {
   // runs it (Shift Enter).
   onOpenNode?: (id: string) => void;
   onRunNode?: (id: string) => void;
+  // marks show a Build With AI proposal: what it adds, changes and removes.
+  marks?: Record<string, "added" | "changed" | "removed">;
 };
 
 export default function Builder(props: BuilderProps) {
@@ -545,11 +550,45 @@ function Canvas({
   onSave,
   onOpenNode,
   onRunNode,
+  marks,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
   const wrapper = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  // A Build With AI proposal comes into view as it arrives, in the part
+  // of the canvas a floating side panel leaves free.
+  const proposing = !!marks;
+  useEffect(() => {
+    if (!proposing) return;
+    const t = setTimeout(() => {
+      const box = wrapper.current?.getBoundingClientRect();
+      const panel = wrapper.current
+        ?.closest(".bn-body")
+        ?.querySelector(":scope > .bn-panel")
+        ?.getBoundingClientRect();
+      const nodes = flow.getNodes();
+      if (!box || !nodes.length) return;
+      const cover =
+        panel && panel.left < box.right ? box.right - panel.left : 0;
+      const width = Math.max(box.width - cover, box.width / 3);
+      const b = flow.getNodesBounds(nodes);
+      const zoom = Math.min(
+        1.2,
+        width / (b.width * 1.3 || 1),
+        box.height / (b.height * 1.6 || 1),
+      );
+      void flow.setViewport(
+        {
+          x: (width - b.width * zoom) / 2 - b.x * zoom,
+          y: (box.height - b.height * zoom) / 2 - b.y * zoom,
+          zoom,
+        },
+        { duration: 250 },
+      );
+    }, 80);
+    return () => clearTimeout(t);
+  }, [proposing, marks]);
   const measured = useRef(new Map<string, { width: number; height: number }>());
   const [tick, setTick] = useState(0);
   const [toast, setToast] = useState("");
@@ -744,6 +783,7 @@ function Canvas({
             linked,
             asTool,
             toolHandle,
+            marks?.[n.id],
           ],
           () => {
             // A tool node runs only when its agent calls it.
@@ -766,6 +806,7 @@ function Canvas({
                 agent: n.type === AGENT,
                 toolHandle,
                 asTool,
+                mark: marks?.[n.id],
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -777,7 +818,7 @@ function Canvas({
     }
     return out;
     // size reads measured, which the tick refreshes.
-  }, [graph, specs, runs, sel, hidden, readOnly, size, tick]);
+  }, [graph, specs, runs, sel, hidden, readOnly, size, tick, marks]);
 
   const rfEdges = useMemo(() => {
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));

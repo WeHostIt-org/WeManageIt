@@ -13507,6 +13507,231 @@
     "Status": 200
   },
   {
+    "Name": "listFlowSEvaluations",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations",
+    "Title": "List a Flow's evaluations",
+    "Note": "Its datasets of test cases with their checks, case counts and last run. Read access to the Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvaluation[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createEvaluation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations",
+    "Title": "Create an evaluation",
+    "Note": "A name, a target (flow, or the ID of an AI Agent or LLM Call node), checks (up to 20: equals, contains, regex, includes, number, duration, judge; each with a weight), a pass mark (0.8 by default), nodes allowed to run although they change things, and the judge's Credential and model. Write access; audited as flow.evaluation.create.",
+    "Access": "admin",
+    "Input": "FlowEvaluationInput",
+    "Output": "FlowEvaluation",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readEvaluation",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}",
+    "Title": "Read an evaluation",
+    "Note": "Read access to the Flow.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvaluation",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveEvaluation",
+    "Method": "PUT",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}",
+    "Title": "Save an evaluation",
+    "Note": "Write access; audited as flow.evaluation.update.",
+    "Access": "admin",
+    "Input": "FlowEvaluationInput",
+    "Output": "FlowEvaluation",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveEvaluation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/archive",
+    "Title": "Archive an evaluation",
+    "Note": "Hides it with its cases and runs; nothing is deleted. Write access; audited as flow.evaluation.archive.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listEvaluationSCases",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases",
+    "Title": "List an evaluation's cases",
+    "Note": "In order, with their input and expected output (kept encrypted). Read access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvalCase[]",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addCase",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases",
+    "Title": "Add a case",
+    "Note": "An input item, the expected output and notes; at most 256 KB a case and 500 cases. Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCaseInput",
+    "Output": "FlowEvalCaseIDs",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "importCases",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/import",
+    "Title": "Import cases",
+    "Note": "Adds up to 500 cases at once (the Builder reads them from JSON or CSV). Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCasesImport",
+    "Output": "FlowEvalCaseIDs",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "addCaseFromExecution",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/from-run",
+    "Title": "Add a case from an execution",
+    "Note": "The execution's input becomes the case's input and its result the expected output. The execution must be of this Flow. Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCaseFromRun",
+    "Output": "FlowEvalCaseIDs",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "saveCase",
+    "Method": "PUT",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",
+    "Title": "Save a case",
+    "Note": "Write access.",
+    "Access": "admin",
+    "Input": "FlowEvalCaseInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "evaluation",
+      "caseId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCase",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",
+    "Title": "Archive a case",
+    "Note": "Nothing is deleted. Write access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "evaluation",
+      "caseId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listEvaluationSRuns",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
+    "Title": "List an evaluation's runs",
+    "Note": "Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvalRun[]",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runEvaluation",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
+    "Title": "Run an evaluation",
+    "Note": "Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.",
+    "Access": "admin",
+    "Input": "FlowEvalRunInput",
+    "Output": "FlowEvalRun",
+    "Params": [
+      "id",
+      "evaluation"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readEvaluationRun",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/evaluation-runs/{run}",
+    "Title": "Read an evaluation run",
+    "Note": "With each case's output, expected output, checks, score and execution. Read access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowEvalRun",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelEvaluationRun",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/evaluation-runs/{run}/cancel",
+    "Title": "Cancel an evaluation run",
+    "Note": "Stops its executions; the cases done so far keep their results. Run access.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listFlowSAIConversations",
     "Method": "GET",
     "Path": "/api/flows/{id}/ai-sessions",

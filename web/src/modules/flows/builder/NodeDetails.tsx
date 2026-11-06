@@ -35,6 +35,7 @@ import {
 } from "./graph";
 import { NodeIcon } from "./icons";
 import { AISections } from "./AINodeDetails";
+import { FixWithAI } from "./AIBuild";
 import {
   ConnectionPicker,
   HookInfo,
@@ -102,6 +103,7 @@ export default function NodeDetails({
   onClose,
   onRun,
   onOpenRun,
+  flowName,
   readOnly = false,
 }: {
   graph: Graph;
@@ -123,6 +125,7 @@ export default function NodeDetails({
   onClose: () => void;
   onRun?: (mode: "node" | "to") => void;
   onOpenRun?: () => void;
+  flowName?: string;
   // readOnly shows the node without its editing controls, for people
   // who may read or run the Flow but not change it.
   readOnly?: boolean;
@@ -234,6 +237,20 @@ export default function NodeDetails({
       )}
     </div>
   );
+  // A node that failed can ask a model for a fix.
+  const fixer = !readOnly && record?.state === "failed" && (
+    <FixWithAI
+      graph={graph}
+      node={node}
+      specs={specs}
+      workspaceId={workspaceId}
+      flowId={flowId}
+      flowName={flowName}
+      error={record.error ?? ""}
+      job={job}
+      onApply={(n) => onChange(n, "ai-fix")}
+    />
+  );
   const head = (
     <>
       <header className="bn-panel-head">
@@ -285,6 +302,7 @@ export default function NodeDetails({
           )}
         </p>
       )}
+      {fixer}
     </>
   );
   if (expanded)

@@ -39,6 +39,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerGraph(mux)
 	m.registerExpressions(mux)
 	m.registerAI(mux)
+	m.registerEvals(mux)
+	m.registerBuild(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.
@@ -50,6 +52,8 @@ type Input struct {
 	Definition  OpenFlow `json:"definition"`
 	Graph       *Graph   `json:"graph,omitempty"`
 	Version     int      `json:"version"`
+	// Note is kept with the version saved, such as "Built with AI: …".
+	Note string `json:"note,omitempty"`
 }
 
 // CheckInput checks a definition without saving it.
@@ -310,7 +314,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
-		err = keepVersion(r.Context(), tx, id, "")
+		err = keepVersion(r.Context(), tx, id, clipNote(in.Note))
 	}
 	if err == nil {
 		synced := Flow{ID: id, WorkspaceID: workspace, Name: in.Name, Kind: saved.Kind, Graph: saved.Graph}
@@ -754,4 +758,13 @@ func (m *Module) mayEdit(w http.ResponseWriter, r *http.Request, workspace *stri
 // badDefinition answers 400 with everything wrong, for the editor.
 func badDefinition(w http.ResponseWriter, err error) {
 	platform.JSON(w, 400, map[string]any{"error": err.Error(), "problems": problems(err)})
+}
+
+// clipNote is a version note at most 200 characters long.
+func clipNote(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 200 {
+		return string(r[:199]) + "…"
+	}
+	return s
 }

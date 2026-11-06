@@ -368,6 +368,7 @@ export type FlowAIPrice = { builtIn: boolean; cacheRead: number; cacheWrite: num
 export type FlowAIPriceInput = { cacheRead?: number; cacheWrite?: number; input?: number; model: string; output?: number; reset?: boolean; };
 export type FlowAISession = { lastAt: string; nodeId: string; sessionId: string; turns: number; };
 export type FlowAIUsage = { canSetInstance: boolean; canSetWorkspace: boolean; flows: ({ calls: number; costUsd: number; flowId: string; name: string; tokens: number; })[] | null; models: ({ cacheReadTokens: number; cacheWriteTokens: number; calls: number; costUsd: number; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; })[] | null; month: string; providers: ({ effective: { monthlyTokens: number | null; monthlyUsd: number | null; provider: string; }; instance: { monthlyTokens: number | null; monthlyUsd: number | null; provider: string; }; provider: string; spentUsd: number; title: string; tokens: number; workspace: { monthlyTokens: number | null; monthlyUsd: number | null; provider: string; }; })[] | null; workspaceId: string; };
+export type FlowBuildInput = { credential: string; effort?: string; error?: string; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; history?: ({ role?: string; text?: string; })[] | null; items?: (Record<string, unknown> | null)[] | null; mode?: string; model?: string; name?: string; node?: string; prompt: string; workspaceId?: string; };
 export type FlowCall = { input?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
 export type FlowCallResult = { early: boolean; jobId: string; result: unknown; state: string; };
 export type FlowChatSettings = { enabled: boolean; hasToken: boolean; path: string; public: boolean; };
@@ -375,12 +376,21 @@ export type FlowChatToken = { token: string; };
 export type FlowCheck = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; kind?: string; workspaceId?: string; };
 export type FlowConvert = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; save?: boolean; version?: number; };
 export type FlowConverted = { flow: { access: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; description: string; folderId: string | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; id: string; kind: string; lastRun: { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; } | null; name: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; } | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; }; problems: string[] | null; warnings: string[] | null; };
+export type FlowEvalCase = { expected: unknown; id: string; input: Record<string, unknown> | null; name: string; notes: string; position: number; updatedAt: string; updatedBy: string; };
+export type FlowEvalCaseFromRun = { jobId: string; name?: string; };
+export type FlowEvalCaseIDs = { ids: string[]; };
+export type FlowEvalCaseInput = { expected?: unknown; input?: Record<string, unknown> | null; name?: string; notes?: string; };
+export type FlowEvalCasesImport = { cases: ({ expected?: unknown; input?: Record<string, unknown> | null; name?: string; notes?: string; })[] | null; };
+export type FlowEvalRun = { costUsd: number | null; done: number; error: string; evaluationId: string; finishedAt: string | null; flowId: string; id: string; passed: number; results: ({ caseId: string; caseName: string; checks: ({ detail: string; field: string; kind: string; score: number; })[] | null; durationMs: number; error: string; expected: unknown; jobId: string; output: unknown; passed: boolean; score: number; state: string; })[] | null; score: number | null; startedAt: string; startedBy: string; state: string; target: string; total: number; version: number; };
+export type FlowEvalRunInput = { version?: number; };
+export type FlowEvaluation = { allowed: string[] | null; cases: number; checks: ({ field: string; kind: string; value: unknown; weight: number; })[] | null; description: string; flowId: string; id: string; judge: { credential: string; model: string; } | null; lastRun: { costUsd: number | null; done: number; error: string; evaluationId: string; finishedAt: string | null; flowId: string; id: string; passed: number; results: ({ caseId: string; caseName: string; checks: ({ detail: string; field: string; kind: string; score: number; })[] | null; durationMs: number; error: string; expected: unknown; jobId: string; output: unknown; passed: boolean; score: number; state: string; })[] | null; score: number | null; startedAt: string; startedBy: string; state: string; target: string; total: number; version: number; } | null; name: string; passMark: number; target: string; updatedAt: string; updatedBy: string; workspaceId: string; };
+export type FlowEvaluationInput = { allowed?: string[] | null; checks?: ({ field?: string; kind?: string; value?: unknown; weight?: number; })[] | null; description?: string; judge?: { credential?: string; model?: string; } | null; name: string; passMark?: number; target?: string; };
 export type FlowExprContext = { execution: string[] | null; flow: string[] | null; job: string; json: ({ example: string; expression: string; path: string; type: string; })[] | null; node: string; nodes: ({ fields: ({ example: string; expression: string; path: string; type: string; })[] | null; id: string; items: number; name: string; pinned: boolean; ran: boolean; type: string; })[] | null; vars: string[] | null; };
 export type FlowExprEvaluate = { graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; itemIndex?: number; job?: string; node?: string; template?: string; };
 export type FlowExprHelper = { description: string; insert: string; kind: string; name: string; of: string; returns: string; signature: string; };
 export type FlowExprResult = { error: string; items: number; job: string; value: unknown; };
 export type FlowGraph = { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; };
-export type FlowInput = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; description?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; kind?: string; name: string; version?: number; workspaceId?: string; };
+export type FlowInput = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; description?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; kind?: string; name: string; note?: string; version?: number; workspaceId?: string; };
 export type FlowLanguage = { language: string; runtime: string; };
 export type FlowNodeHook = { error: string; secret: string; state: string; url: string; };
 export type FlowNodeItems = { handle: string; handles: string[] | null; items: ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null; offset: number; path: string; side: string; total: number; };
@@ -7183,6 +7193,96 @@ export interface Operations {
    */
   priceAIModel(body: FlowAIPriceInput): Promise<OK>;
   /**
+   * List a Flow's evaluations.
+   * Its datasets of test cases with their checks, case counts and last run. Read access to the Flow.
+   * `GET /api/flows/{id}/evaluations` · requires administrator.
+   */
+  listFlowSEvaluations(id: string, query?: Query): Promise<FlowEvaluation[]>;
+  /**
+   * Create an evaluation.
+   * A name, a target (flow, or the ID of an AI Agent or LLM Call node), checks (up to 20: equals, contains, regex, includes, number, duration, judge; each with a weight), a pass mark (0.8 by default), nodes allowed to run although they change things, and the judge's Credential and model. Write access; audited as flow.evaluation.create.
+   * `POST /api/flows/{id}/evaluations` · requires administrator.
+   */
+  createEvaluation(id: string, body: FlowEvaluationInput): Promise<FlowEvaluation>;
+  /**
+   * Read an evaluation.
+   * Read access to the Flow.
+   * `GET /api/flows/{id}/evaluations/{evaluation}` · requires administrator.
+   */
+  readEvaluation(id: string, evaluation: string, query?: Query): Promise<FlowEvaluation>;
+  /**
+   * Save an evaluation.
+   * Write access; audited as flow.evaluation.update.
+   * `PUT /api/flows/{id}/evaluations/{evaluation}` · requires administrator.
+   */
+  saveEvaluation(id: string, evaluation: string, body: FlowEvaluationInput): Promise<FlowEvaluation>;
+  /**
+   * Archive an evaluation.
+   * Hides it with its cases and runs; nothing is deleted. Write access; audited as flow.evaluation.archive.
+   * `POST /api/flows/{id}/evaluations/{evaluation}/archive` · requires administrator.
+   */
+  archiveEvaluation(id: string, evaluation: string): Promise<OK>;
+  /**
+   * List an evaluation's cases.
+   * In order, with their input and expected output (kept encrypted). Read access.
+   * `GET /api/flows/{id}/evaluations/{evaluation}/cases` · requires administrator.
+   */
+  listEvaluationSCases(id: string, evaluation: string, query?: Query): Promise<FlowEvalCase[]>;
+  /**
+   * Add a case.
+   * An input item, the expected output and notes; at most 256 KB a case and 500 cases. Write access.
+   * `POST /api/flows/{id}/evaluations/{evaluation}/cases` · requires administrator.
+   */
+  addCase(id: string, evaluation: string, body: FlowEvalCaseInput): Promise<FlowEvalCaseIDs>;
+  /**
+   * Import cases.
+   * Adds up to 500 cases at once (the Builder reads them from JSON or CSV). Write access.
+   * `POST /api/flows/{id}/evaluations/{evaluation}/cases/import` · requires administrator.
+   */
+  importCases(id: string, evaluation: string, body: FlowEvalCasesImport): Promise<FlowEvalCaseIDs>;
+  /**
+   * Add a case from an execution.
+   * The execution's input becomes the case's input and its result the expected output. The execution must be of this Flow. Write access.
+   * `POST /api/flows/{id}/evaluations/{evaluation}/cases/from-run` · requires administrator.
+   */
+  addCaseFromExecution(id: string, evaluation: string, body: FlowEvalCaseFromRun): Promise<FlowEvalCaseIDs>;
+  /**
+   * Save a case.
+   * Write access.
+   * `PUT /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}` · requires administrator.
+   */
+  saveCase(id: string, evaluation: string, caseId: string, body: FlowEvalCaseInput): Promise<OK>;
+  /**
+   * Archive a case.
+   * Nothing is deleted. Write access.
+   * `POST /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive` · requires administrator.
+   */
+  archiveCase(id: string, evaluation: string, caseId: string): Promise<OK>;
+  /**
+   * List an evaluation's runs.
+   * Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
+   * `GET /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
+   */
+  listEvaluationSRuns(id: string, evaluation: string, query?: Query): Promise<FlowEvalRun[]>;
+  /**
+   * Run an evaluation.
+   * Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
+   * `POST /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
+   */
+  runEvaluation(id: string, evaluation: string, body: FlowEvalRunInput): Promise<Job>;
+  /**
+   * Read an evaluation run.
+   * With each case's output, expected output, checks, score and execution. Read access.
+   * `GET /api/flows/{id}/evaluation-runs/{run}` · requires administrator.
+   */
+  readEvaluationRun(id: string, run: string, query?: Query): Promise<FlowEvalRun>;
+  /**
+   * Cancel an evaluation run.
+   * Stops its executions; the cases done so far keep their results. Run access.
+   * `POST /api/flows/{id}/evaluation-runs/{run}/cancel` · requires administrator.
+   */
+  cancelEvaluationRun(id: string, run: string): Promise<OK>;
+  /**
    * List a Flow's AI conversations.
    * The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.
    * `GET /api/flows/{id}/ai-sessions` · requires administrator.
@@ -10153,6 +10253,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],true],
+  addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
@@ -10192,7 +10294,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
+  archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
   archiveCostBudget: ["POST","/api/costs/budgets/{id}/archive",["id"],false],
+  archiveEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/archive",["id","evaluation"],false],
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
@@ -10221,6 +10325,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelChangeRequest: ["POST","/api/changes/requests/{id}/cancel",["id"],false],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
+  cancelEvaluationRun: ["POST","/api/flows/{id}/evaluation-runs/{run}/cancel",["id","run"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
   cancelFlowRunSAutomaticRetry: ["POST","/api/flow-runs/{job}/cancel-retry",["job"],false],
@@ -10346,6 +10451,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createEnvironment: ["POST","/api/environments",[],true],
   createEnvironmentGroup: ["POST","/api/fleets/groups",[],true],
   createEscalationPolicy: ["POST","/api/escalation-policies",[],true],
+  createEvaluation: ["POST","/api/flows/{id}/evaluations",["id"],true],
   createEventTrigger: ["POST","/api/triggers",[],true],
   createFleetDeployment: ["POST","/api/fleets/deployments",[],true],
   createFlow: ["POST","/api/flows",[],true],
@@ -10574,6 +10680,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
+  importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importGrafanaDashboard: ["POST","/api/dashboard-import/grafana",[],true],
@@ -10690,6 +10797,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listEnvironmentGroups: ["GET","/api/fleets/groups",[],false],
   listEnvironments: ["GET","/api/environments",[],false],
   listEscalationPolicies: ["GET","/api/escalation-policies",[],false],
+  listEvaluationSCases: ["GET","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],false],
+  listEvaluationSRuns: ["GET","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],false],
   listEventTriggers: ["GET","/api/triggers",[],false],
   listEverySession: ["GET","/api/authentication/sessions",[],false],
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
@@ -10703,6 +10812,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listFleetDeployments: ["GET","/api/fleets/deployments",[],false],
   listFlowRuns: ["GET","/api/flows/{id}/runs",["id"],false],
   listFlowSAIConversations: ["GET","/api/flows/{id}/ai-sessions",["id"],false],
+  listFlowSEvaluations: ["GET","/api/flows/{id}/evaluations",["id"],false],
   listFlowSVersions: ["GET","/api/flows/{id}/versions",["id"],false],
   listFlowStepLanguages: ["GET","/api/flows/languages",[],false],
   listFlows: ["GET","/api/flows",[],false],
@@ -11055,6 +11165,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEncryptionStatus: ["GET","/api/security/encryption",[],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEscalationPolicy: ["GET","/api/escalation-policies/{id}",["id"],false],
+  readEvaluation: ["GET","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],false],
+  readEvaluationRun: ["GET","/api/flows/{id}/evaluation-runs/{run}",["id","run"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readEveryStackSState: ["GET","/api/stacks/status",[],false],
   readEveryWorkspaceSSettings: ["GET","/api/instance/workspaces",[],false],
@@ -11385,6 +11497,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
   runEdgeJob: ["POST","/api/fleets/edge-jobs/{id}/run",["id"],false],
+  runEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],true],
   runFlow: ["POST","/api/flows/{id}/run",["id"],true],
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
@@ -11401,8 +11514,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
+  saveCase: ["PUT","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",["id","evaluation","caseId"],true],
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
+  saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
   saveFlowSettings: ["PUT","/api/flows/settings",[],true],
