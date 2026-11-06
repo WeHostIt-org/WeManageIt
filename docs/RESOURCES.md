@@ -18,7 +18,7 @@ Each resource can carry three kinds of details:
 - **Description** (up to 500 characters): Procedures and Actions keep the description you edit with them.
 - **Quick links** (up to 10 `http` or `https` addresses with titles): runbooks, dashboards or tickets. They open in a new tab with `noopener noreferrer`.
 
-Details show in Inventory and beside environments, Compose stacks, Git repositories, Procedures, image builds, Builders, checkouts and automation workspace items. Administrators edit them from those pages; other roles cannot edit. Inventory and these pages read and write the same details, which are removed when their resource is deleted.
+Details show in Inventory and beside environments, Compose stacks, Git repositories, Procedures, image builds, Build runners, checkouts and automation workspace items. Administrators edit them from those pages; other roles cannot edit. Inventory and these pages read and write the same details, which are removed when their resource is deleted.
 
 ## Search
 
