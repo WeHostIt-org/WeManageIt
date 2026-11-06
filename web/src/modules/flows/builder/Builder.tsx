@@ -51,11 +51,14 @@ import { Modal } from "../../../components/ui";
 import {
   addNode,
   addNote,
+  AGENT,
+  canBeTool,
   connect,
   connectProblem,
   copyItems,
   groupNodes,
   handleLabel,
+  isToolEdge,
   MAIN,
   moveNodes,
   NOTE_COLORS,
@@ -63,6 +66,10 @@ import {
   pasteClip,
   ports,
   removeItems,
+  TOOL_HANDLE,
+  toolName,
+  TOOLS_HANDLE,
+  toolsOf,
   ungroup,
   updateGroup,
   updateNode,
@@ -153,6 +160,11 @@ type NodeData = {
   run?: RunState;
   // pinned is how many pinned items stand in for the node in test runs.
   pinned?: number;
+  // agent shows the AI Agent's Tools handle; toolHandle the handle an
+  // agent's Tools connect to; asTool the tool name a tool node goes by.
+  agent?: boolean;
+  toolHandle?: boolean;
+  asTool?: string;
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -176,11 +188,33 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         "bn-node" +
         (selected ? " selected" : "") +
         (node.settings.disabled ? " disabled" : "") +
-        (failed ? " failed" : "")
+        (failed ? " failed" : "") +
+        (data.asTool ? " as-tool" : "")
       }
       style={{ height: nodeHeight(inputs.length, outputs.length) }}
       title={node.settings.notes || spec?.description}
     >
+      {data.toolHandle && (
+        <Handle
+          id={TOOL_HANDLE}
+          type="target"
+          position={Position.Top}
+          className="bn-tool-handle"
+          title="Connect an AI Agent's Tools here"
+        />
+      )}
+      {data.agent && (
+        <>
+          <Handle
+            id={TOOLS_HANDLE}
+            type="source"
+            position={Position.Bottom}
+            className="bn-tools-handle"
+            title="Tools: connect nodes the agent may call"
+          />
+          <span className="bn-handle-label tools">Tools</span>
+        </>
+      )}
       {inputs.map((p, i) => (
         <Fragment key={p}>
           <Handle
@@ -203,7 +237,13 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
       <span className="bn-node-text">
         <strong>{node.name}</strong>
         <small>
-          {spec?.title ?? node.type}
+          {data.asTool ? (
+            <>
+              Tool · <span className="mono">{data.asTool}</span>
+            </>
+          ) : (
+            (spec?.title ?? node.type)
+          )}
           {node.settings.disabled ? " · disabled" : ""}
         </small>
       </span>
@@ -580,6 +620,9 @@ function Canvas({
   const rfNodes = useMemo(() => {
     const out: Node[] = [];
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+    const tools = toolsOf(graph);
+    const wired = new Set(graph.edges.flatMap((e) => [e.source, e.target]));
+    const hasAgent = graph.nodes.some((n) => n.type === AGENT);
     for (const x of graph.groups ?? []) {
       const members = x.modules
         .map((m) => byId.get(m))
@@ -677,6 +720,12 @@ function Canvas({
         .filter((e) => e.source === n.id && !hidden.has(e.target))
         .map((e) => e.sourceHandle)
         .join(",");
+      const asTool = tools.has(n.id) ? toolName(n) : undefined;
+      // While the Flow has an agent, a node with no connections can
+      // take its Tools.
+      const toolHandle =
+        asTool !== undefined ||
+        (!readOnly && hasAgent && canBeTool(n, spec) && !wired.has(n.id));
       out.push(
         memo(
           n.id,
@@ -689,9 +738,15 @@ function Canvas({
             m?.width,
             m?.height,
             linked,
+            asTool,
+            toolHandle,
           ],
           () => {
-            const p = ports(n, spec);
+            // A tool node runs only when its agent calls it.
+            const p =
+              asTool !== undefined
+                ? { inputs: [], outputs: [] }
+                : ports(n, spec);
             return {
               id: n.id,
               type: "wmi",
@@ -704,6 +759,9 @@ function Canvas({
                 linked,
                 run,
                 pinned,
+                agent: n.type === AGENT,
+                toolHandle,
+                asTool,
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -725,6 +783,21 @@ function Canvas({
       const from = byId.get(e.source),
         to = byId.get(e.target);
       if (!from || !to) continue;
+      if (isToolEdge(graph, e)) {
+        if (hidden.has(e.source) || hidden.has(e.target)) continue;
+        out.push({
+          id: e.id,
+          type: "wmi",
+          source: e.source,
+          target: e.target,
+          sourceHandle: TOOLS_HANDLE,
+          targetHandle: TOOL_HANDLE,
+          selected: sel.edges.has(e.id),
+          data: { label: "", active: false },
+          className: "tool",
+        });
+        continue;
+      }
       const fp = ports(from, specs[from.type]),
         tp = ports(to, specs[to.type]);
       const sh = e.sourceHandle || fp.outputs[0] || MAIN,

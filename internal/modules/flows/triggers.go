@@ -297,7 +297,7 @@ func (m *Module) triggerNode(ctx context.Context, flowID, nodeID string) (Flow, 
 	}
 	for i := range f.Graph.Nodes {
 		n := &f.Graph.Nodes[i]
-		if n.ID == nodeID && !n.Settings.Disabled && (n.Type == "trigger.webhook" || n.Type == "trigger.form") {
+		if n.ID == nodeID && !n.Settings.Disabled && (n.Type == "trigger.webhook" || n.Type == "trigger.form" || n.Type == chatType) {
 			return f, n, nil
 		}
 	}
@@ -316,6 +316,9 @@ func (m *Module) TriggerItem(ctx context.Context, flowID, nodeID string, req map
 }
 
 func triggerItem(n *Node, req map[string]any) (map[string]any, error) {
+	if n.Type == chatType {
+		return chatItem(req)
+	}
 	if n.Type == "trigger.webhook" {
 		// Credentials callers send stay out of items.
 		if h, ok := req["headers"].(map[string]any); ok {
@@ -449,6 +452,9 @@ func managedRoutes(g *Graph) []routes.ManagedRoute {
 				mr.Reply = map[string]any{"status": 200, "message": msg}
 			}
 			out = append(out, mr)
+		case chatType:
+			out = append(out, routes.ManagedRoute{NodeID: n.ID, Name: n.Name, Surface: "chat", Method: "POST", Path: paramString(n, "path"),
+				Auth: optionOr(n, "auth", "user"), Mode: "sync", TimeoutSeconds: 300, Enabled: !n.Settings.Disabled})
 		}
 	}
 	return out
@@ -465,7 +471,7 @@ var routeParam = regexp.MustCompile(`:[a-z0-9_]+`)
 func (m *Module) syncRoutes(ctx context.Context, tx pgx.Tx, f Flow, owner string) error {
 	if m.Routes == nil {
 		if want := managedRoutes(f.Graph); len(want) > 0 {
-			return errors.New("Webhook and Form nodes need HTTP Routes, which are unavailable")
+			return errors.New("Webhook, Form and Chat nodes need HTTP Routes, which are unavailable")
 		}
 		return nil
 	}

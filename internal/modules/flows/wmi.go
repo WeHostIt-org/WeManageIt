@@ -274,8 +274,13 @@ func (r *graphRun) gate(ctx context.Context, c *NodeCall, u platform.User, what 
 	if r.p.Test {
 		desc += "\n\nThis is a test run from the Builder."
 	}
+	key := c.Path + "#gate"
+	if r.toolCall != "" {
+		// Each tool call of an AI Agent is approved on its own.
+		key += ":" + r.toolCall
+	}
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
-		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: c.Path + "#gate", SourceID: r.p.FlowID, SourceName: r.p.Name,
+		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: key, SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: what, Description: desc, RequireAuth: true, DisallowSelf: notStarter,
 		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u,
 	})
@@ -334,7 +339,7 @@ var errMayHaveRun = errors.New("this ran before the run was interrupted and may 
 func (r *graphRun) op(ctx context.Context, c *NodeCall, idx int, start func() (job string, result any, err error), follow func(job string) (any, error)) (any, error) {
 	var ref, state string
 	var stored []byte
-	err := r.m.DB.QueryRow(ctx, `SELECT ref,state,result FROM flow_node_ops WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, c.Path, idx).Scan(&ref, &state, &stored)
+	err := r.m.DB.QueryRow(ctx, `SELECT ref,state,result FROM flow_node_ops WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, r.opPath(c), idx).Scan(&ref, &state, &stored)
 	switch {
 	case err == nil && state == "done":
 		var v any
@@ -345,7 +350,7 @@ func (r *graphRun) op(ctx context.Context, c *NodeCall, idx int, start func() (j
 	case err == nil:
 		return nil, errMayHaveRun
 	}
-	if _, err := r.m.DB.Exec(ctx, `INSERT INTO flow_node_ops(run_id,path,idx,state) VALUES($1,$2,$3,'started') ON CONFLICT DO NOTHING`, r.id, c.Path, idx); err != nil {
+	if _, err := r.m.DB.Exec(ctx, `INSERT INTO flow_node_ops(run_id,path,idx,state) VALUES($1,$2,$3,'started') ON CONFLICT DO NOTHING`, r.id, r.opPath(c), idx); err != nil {
 		return nil, err
 	}
 	job, result, err := start()
@@ -356,11 +361,20 @@ func (r *graphRun) op(ctx context.Context, c *NodeCall, idx int, start func() (j
 	if job == "" {
 		return r.settle(ctx, c, idx)(result, nil)
 	}
-	_, _ = r.m.DB.Exec(ctx, `UPDATE flow_node_ops SET ref=$4,updated_at=now() WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, c.Path, idx, job)
+	_, _ = r.m.DB.Exec(ctx, `UPDATE flow_node_ops SET ref=$4,updated_at=now() WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, r.opPath(c), idx, job)
 	if follow == nil {
 		return r.settle(ctx, c, idx)(result, nil)
 	}
 	return r.settle(ctx, c, idx)(follow(job))
+}
+
+// opPath keys a node's operations: each tool call of an AI Agent's is
+// its own.
+func (r *graphRun) opPath(c *NodeCall) string {
+	if r.toolCall != "" {
+		return c.Path + ":" + r.toolCall
+	}
+	return c.Path
 }
 
 func (r *graphRun) settle(ctx context.Context, c *NodeCall, idx int) func(any, error) (any, error) {
@@ -372,13 +386,13 @@ func (r *graphRun) settle(ctx context.Context, c *NodeCall, idx int) func(any, e
 			return nil, err
 		}
 		b, _ := json.Marshal(v)
-		_, _ = r.m.DB.Exec(ctx, `UPDATE flow_node_ops SET state='done',result=$4,updated_at=now() WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, c.Path, idx, b)
+		_, _ = r.m.DB.Exec(ctx, `UPDATE flow_node_ops SET state='done',result=$4,updated_at=now() WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, r.opPath(c), idx, b)
 		return v, nil
 	}
 }
 
 func (r *graphRun) forget(ctx context.Context, c *NodeCall, idx int) {
-	_, _ = r.m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM flow_node_ops WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, c.Path, idx)
+	_, _ = r.m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM flow_node_ops WHERE run_id=$1 AND path=$2 AND idx=$3`, r.id, r.opPath(c), idx)
 }
 
 // followJob waits for a job Core queued and returns its outcome; a job

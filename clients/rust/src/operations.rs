@@ -9673,6 +9673,84 @@ impl Client {
         self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), &[], None).await
     }
 
+    /// Read a Chat node's chat.
+    ///
+    /// Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/chat` · requires administrator.
+    pub async fn read_chat_node_s_chat(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/chat", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Make a public chat's token.
+    ///
+    /// A new pub_ token for the hosted page (?token=) and the widget (data-token), shown once and kept as a digest; the old one stops working. Write access to the Flow; audited as flow.chat.token.rotate.
+    ///
+    /// `POST /api/flows/{id}/nodes/{node}/chat-token` · requires administrator.
+    pub async fn make_public_chat_s_token(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/chat-token", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Read a workspace's AI usage.
+    ///
+    /// workspaceId (required) and month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost of Flows' AI nodes by provider and model, and each provider's spend against the instance's and the workspace's monthly limits; calls stop at the lower. Members of the workspace only.
+    ///
+    /// `GET /api/flows/ai/usage` · requires administrator.
+    pub async fn read_workspace_s_a_i_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/ai/usage", query, None).await
+    }
+
+    /// Set a workspace's AI limit.
+    ///
+    /// A monthly spending cap (monthlyUsd) and token budget (monthlyTokens) for one provider; null removes one. scope instance is for instance administrators; scope workspace for the workspace's Admins, and only the lower of the two applies. Alerters hear at 80% and 100%. Audited as ai.limits.update.
+    ///
+    /// `PUT /api/flows/ai/limits` · requires administrator.
+    ///
+    /// Body schema: `FlowAILimitInput` in the OpenAPI contract.
+    pub async fn set_workspace_s_a_i_limit<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/ai/limits", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List AI model prices.
+    ///
+    /// Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.
+    ///
+    /// `GET /api/flows/ai/prices` · requires administrator.
+    pub async fn list_a_i_model_prices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/ai/prices", query, None).await
+    }
+
+    /// Price an AI model.
+    ///
+    /// Instance administrators only. reset goes back to the built-in price (or none), keeping the custom price archived. Audited as ai.prices.update.
+    ///
+    /// `PUT /api/flows/ai/prices` · requires administrator.
+    ///
+    /// Body schema: `FlowAIPriceInput` in the OpenAPI contract.
+    pub async fn price_a_i_model<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/flows/ai/prices", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Flow's AI conversations.
+    ///
+    /// The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.
+    ///
+    /// `GET /api/flows/{id}/ai-sessions` · requires administrator.
+    pub async fn list_flow_s_a_i_conversations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/ai-sessions", &[("id", id)]), query, None).await
+    }
+
+    /// Clear an AI conversation.
+    ///
+    /// An AI Agent node's conversation (sessionId), or all of its conversations, start afresh. The turns are archived, not deleted. Run access to the Flow; audited as flow.ai.memory.clear.
+    ///
+    /// `POST /api/flows/{id}/ai-sessions/clear` · requires administrator.
+    ///
+    /// Body schema: `FlowAIClear` in the OpenAPI contract.
+    pub async fn clear_a_i_conversation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/ai-sessions/clear", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Convert an OpenFlow definition to a graph.
     ///
     /// Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.

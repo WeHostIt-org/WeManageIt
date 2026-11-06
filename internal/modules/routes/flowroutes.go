@@ -33,6 +33,8 @@ type FlowTriggers interface {
 	Response(ctx context.Context, job string) (*Response, bool)
 	// Form describes a Form node's form for its page.
 	Form(ctx context.Context, flowID, nodeID string) (map[string]any, error)
+	// Chat describes a Chat node's chat for its page and widget.
+	Chat(ctx context.Context, flowID, nodeID string) (map[string]any, error)
 }
 
 // Response is an HTTP response a Flow run sends its caller.
@@ -47,7 +49,7 @@ type ManagedRoute struct {
 	NodeID string
 	// Name is the node's name, shown with the Flow's.
 	Name string
-	// Surface is r or form.
+	// Surface is r, form or chat.
 	Surface string
 	Method  string
 	Path    string
@@ -94,7 +96,7 @@ func (m *Module) SyncManaged(ctx context.Context, tx pgx.Tx, flowID, workspaceID
 		err = tx.QueryRow(ctx, `SELECT name FROM http_routes WHERE surface=$1 AND regexp_replace(lower(path),':[a-z0-9_]+',':','g')=regexp_replace(lower($2),':[a-z0-9_]+',':','g') AND (method=$3 OR method='ANY' OR $3='ANY')
  AND NOT (flow_id::text=$4 AND node_id=$5) LIMIT 1`, mr.Surface, path, mr.Method, flowID, mr.NodeID).Scan(&clash)
 		if err == nil {
-			return &ErrPathTaken{Node: mr.Name, Method: mr.Method, Path: map[string]string{"r": "/r", "form": "/form"}[mr.Surface] + path, Route: clash}
+			return &ErrPathTaken{Node: mr.Name, Method: mr.Method, Path: map[string]string{"r": "/r", "form": "/form", "chat": "/chat"}[mr.Surface] + path, Route: clash}
 		}
 		name := flowName + ": " + mr.Name
 		if utf8.RuneCountInString(name) > 80 {

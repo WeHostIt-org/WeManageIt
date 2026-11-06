@@ -34,6 +34,8 @@ type Info struct {
 	AllowedHosts []string `json:"allowedHosts"`
 	// Status is ready, connected, not_connected or reconnect.
 	Status string `json:"status"`
+	// BaseURL is a model provider Credential's address, when it names one.
+	BaseURL string `json:"baseUrl,omitempty"`
 }
 
 // Service adds Credentials to outgoing requests.

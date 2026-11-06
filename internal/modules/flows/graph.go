@@ -73,6 +73,8 @@ type NodeSettings struct {
 	Tag      string `json:"tag,omitempty"`
 	Priority int    `json:"priority,omitempty"`
 	Notes    string `json:"notes,omitempty"`
+	// Tool is how an AI Agent sees the node when it is one of its tools.
+	Tool *ToolSettings `json:"tool,omitempty"`
 }
 
 // GraphRetry repeats a failed node: Attempts more times, waiting Seconds
@@ -294,6 +296,10 @@ func checkGraph(g *Graph) error {
 			c.problem("Node %s is connected to itself", src.Name)
 			continue
 		}
+		if isToolEdge(byID, e) {
+			checkToolEdge(g, byID, e, c.problem)
+			continue
+		}
 		_, out := ports(src)
 		in, _ := ports(dst)
 		if handleIndex(out, e.SourceHandle) < 0 {
@@ -307,6 +313,11 @@ func checkGraph(g *Graph) error {
 			c.problem("%s and %s are connected twice the same way", src.Name, dst.Name)
 		}
 		seen[key] = true
+	}
+	for i := range g.Nodes {
+		if n := &g.Nodes[i]; n.Type == agentType {
+			checkAgentTools(g, n, c.problem)
+		}
 	}
 	if cycle := findCycle(g); len(cycle) > 0 {
 		names := make([]string, len(cycle))
@@ -388,7 +399,7 @@ func findCycle(g *Graph) []string {
 		byID[g.Nodes[i].ID] = &g.Nodes[i]
 	}
 	next := map[string][]string{}
-	for _, e := range g.Edges {
+	for _, e := range g.flowEdges() {
 		if !isBackEdge(byID, e) {
 			next[e.Source] = append(next[e.Source], e.Target)
 		}
@@ -432,7 +443,7 @@ func findCycle(g *Graph) []string {
 // downstream are the nodes reachable from id, id included.
 func downstream(g *Graph, id string) map[string]bool {
 	next := map[string][]string{}
-	for _, e := range g.Edges {
+	for _, e := range g.flowEdges() {
 		next[e.Source] = append(next[e.Source], e.Target)
 	}
 	out := map[string]bool{}
@@ -453,7 +464,7 @@ func downstream(g *Graph, id string) map[string]bool {
 // upstream are the nodes id depends on, id included.
 func upstream(g *Graph, id string) map[string]bool {
 	prev := map[string][]string{}
-	for _, e := range g.Edges {
+	for _, e := range g.flowEdges() {
 		prev[e.Target] = append(prev[e.Target], e.Source)
 	}
 	out := map[string]bool{}

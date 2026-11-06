@@ -23,7 +23,8 @@ import (
 // (anyone in a workspace), developer (develops in the workspace the body
 // names) or admin (instance administrators). TestFlowPermissions fails
 // when an operation is missing here, so a new Flow route must say who may
-// call it. The resume hooks (/hooks/flow-runs/{job}/resume) are not in
+// call it. Workspace (a member of the workspace the request names) and
+// wsadmin (its Owners and Admins) are for the AI usage routes. The resume hooks (/hooks/flow-runs/{job}/resume) are not in
 // the catalog: they take the wait's own token, never a session.
 var flowRouteNeeds = map[string]string{
 	"GET /api/flows":                                  "member",
@@ -59,6 +60,14 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flow-runs/{job}/cancel":                "run",
 	"POST /api/flow-runs/{job}/restart":               "run",
 	"POST /api/flow-runs/{job}/cancel-retry":          "run",
+	"GET /api/flows/{id}/nodes/{node}/chat":           "read",
+	"POST /api/flows/{id}/nodes/{node}/chat-token":    "write",
+	"GET /api/flows/{id}/ai-sessions":                 "read",
+	"POST /api/flows/{id}/ai-sessions/clear":          "write",
+	"GET /api/flows/ai/usage":                         "workspace",
+	"PUT /api/flows/ai/limits":                        "wsadmin",
+	"GET /api/flows/ai/prices":                        "member",
+	"PUT /api/flows/ai/prices":                        "admin",
 }
 
 // TestFlowPermissions covers Automation v2 MR 9: every Flow route against
@@ -210,8 +219,11 @@ func TestFlowPermissions(t *testing.T) {
 		"POST /api/flows/{id}/versions/{version}/restore": {"version": 99},
 		"POST /api/flows/{id}/expressions/evaluate":       {"node": "missing", "template": "{{ 1 }}"},
 		"POST /api/flow-runs/{job}/restart":               {"from": "missing"},
+		"POST /api/flows/{id}/ai-sessions/clear":          {"node": "missing"},
+		"PUT /api/flows/ai/limits":                        {"workspaceId": wsA, "provider": "ai_anthropic", "scope": "workspace"},
+		"PUT /api/flows/ai/prices":                        {"model": "missing-model", "reset": true},
 	}
-	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done"}
+	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA}
 	allowed := map[string][]string{
 		"read":      {"root", "wanda", "dana", "oscar", "vic"},
 		"run":       {"root", "wanda", "dana", "oscar"},
@@ -219,6 +231,8 @@ func TestFlowPermissions(t *testing.T) {
 		"developer": {"root", "wanda", "dana"},
 		"member":    {"root", "wanda", "dana", "oscar", "vic", "eve"},
 		"admin":     {"root"},
+		"workspace": {"root", "wanda", "dana", "oscar", "vic"},
+		"wsadmin":   {"root", "wanda"},
 	}
 	seen := 0
 	for _, op := range apimodule.AuthOperations() {

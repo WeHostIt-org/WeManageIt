@@ -9276,6 +9276,81 @@ class Operations:
         """
         return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/listen", {"id": id, "node": node}), None, None)
 
+    def read_chat_node_s_chat(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Chat node's chat.
+
+        Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.
+
+        ``GET /api/flows/{id}/nodes/{node}/chat`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/chat", {"id": id, "node": node}), query, None)
+
+    def make_public_chat_s_token(self, id: str, node: str) -> Any:
+        """Make a public chat's token.
+
+        A new pub_ token for the hosted page (?token=) and the widget (data-token), shown once and kept as a digest; the old one stops working. Write access to the Flow; audited as flow.chat.token.rotate.
+
+        ``POST /api/flows/{id}/nodes/{node}/chat-token`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/chat-token", {"id": id, "node": node}), None, None)
+
+    def read_workspace_s_a_i_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a workspace's AI usage.
+
+        workspaceId (required) and month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost of Flows' AI nodes by provider and model, and each provider's spend against the instance's and the workspace's monthly limits; calls stop at the lower. Members of the workspace only.
+
+        ``GET /api/flows/ai/usage`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/usage", query, None)
+
+    def set_workspace_s_a_i_limit(self, body: Any) -> Any:
+        """Set a workspace's AI limit.
+
+        A monthly spending cap (monthlyUsd) and token budget (monthlyTokens) for one provider; null removes one. scope instance is for instance administrators; scope workspace for the workspace's Admins, and only the lower of the two applies. Alerters hear at 80% and 100%. Audited as ai.limits.update.
+
+        ``PUT /api/flows/ai/limits`` · requires administrator.
+        Body schema: ``FlowAILimitInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/flows/ai/limits", None, body)
+
+    def list_a_i_model_prices(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI model prices.
+
+        Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.
+
+        ``GET /api/flows/ai/prices`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/prices", query, None)
+
+    def price_a_i_model(self, body: Any) -> Any:
+        """Price an AI model.
+
+        Instance administrators only. reset goes back to the built-in price (or none), keeping the custom price archived. Audited as ai.prices.update.
+
+        ``PUT /api/flows/ai/prices`` · requires administrator.
+        Body schema: ``FlowAIPriceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/flows/ai/prices", None, body)
+
+    def list_flow_s_a_i_conversations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Flow's AI conversations.
+
+        The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.
+
+        ``GET /api/flows/{id}/ai-sessions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/ai-sessions", {"id": id}), query, None)
+
+    def clear_a_i_conversation(self, id: str, body: Any) -> Any:
+        """Clear an AI conversation.
+
+        An AI Agent node's conversation (sessionId), or all of its conversations, start afresh. The turns are archived, not deleted. Run access to the Flow; audited as flow.ai.memory.clear.
+
+        ``POST /api/flows/{id}/ai-sessions/clear`` · requires administrator.
+        Body schema: ``FlowAIClear`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/ai-sessions/clear", {"id": id}), None, body)
+
     def convert_open_flow_definition_to_graph(self, body: Any) -> Any:
         """Convert an OpenFlow definition to a graph.
 

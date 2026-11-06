@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
@@ -57,9 +58,12 @@ type Module struct {
 	// the egress client in tests.
 	testSettings *Settings
 	testClient   *http.Client
+	// Alert raises alerts, for AI usage limits; nil sends none.
+	Alert func(ctx context.Context, e alerts.Event) error
 	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
 	WMI    *WMI
 	events eventIndex
+	mem    aiMem
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -144,7 +148,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema+schemaExecutions); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema+schemaExecutions+schemaAI); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

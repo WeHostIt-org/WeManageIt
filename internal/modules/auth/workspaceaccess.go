@@ -109,9 +109,11 @@ var developerTools = map[string]bool{
 }
 
 // memberTools are catalogs any workspace member may read: the Builder
-// shows them to read-only members too.
+// shows them to read-only members too. The AI usage routes are here as
+// well; their handlers check the caller's role in the workspace named.
 var memberTools = map[string]bool{
 	"GET /api/flows/node-types": true, "GET /api/flows/expressions/helpers": true, "GET /api/flows/languages": true,
+	"GET /api/flows/ai/usage": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
 }
 
 // workspaceAccess opens workspace operations to members. It reports
