@@ -20,12 +20,14 @@ export function FlowVersions({
   dirty,
   onRestored,
   onError,
+  canRestore = true,
 }: {
   flowId: string;
   version: number;
   dirty: boolean;
   onRestored: (f: { version: number }) => void;
   onError: (e: string) => void;
+  canRestore?: boolean;
 }) {
   const [list, setList] = useState<Version[] | null>(null);
   const [confirm, setConfirm] = useState<Version | null>(null);
@@ -68,7 +70,7 @@ export function FlowVersions({
                 <td>{v.savedBy}</td>
                 <td>{v.note}</td>
                 <td>
-                  {v.version !== version && (
+                  {canRestore && v.version !== version && (
                     <button
                       type="button"
                       className="link-button"

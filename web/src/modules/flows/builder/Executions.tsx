@@ -609,6 +609,7 @@ export function ExecutionsPanel({
   onQ,
   filter,
   onFilter,
+  canRun = true,
 }: {
   flowId?: string;
   list: ReturnType<typeof useRuns>;
@@ -637,6 +638,8 @@ export function ExecutionsPanel({
   onQ: (q: string) => void;
   filter: Filter;
   onFilter: (f: Filter) => void;
+  // canRun shows Retry and Cancel, for people who may run the Flow.
+  canRun?: boolean;
 }) {
   const now = useNow(
     list.runs.some((r) => activeState(r.state)) || activeState(run?.state),
@@ -684,6 +687,7 @@ export function ExecutionsPanel({
               onCancel={onCancel}
               onError={onError}
               onReload={list.reload}
+              canRun={canRun}
             />
             {prompts}
             {canvas}
@@ -726,6 +730,7 @@ function RunHeader({
   onCancel,
   onError,
   onReload,
+  canRun,
 }: {
   run: RunDetail;
   runs: RunInfo[];
@@ -737,6 +742,7 @@ function RunHeader({
   onCancel: (job: string) => void;
   onError: (e: string) => void;
   onReload: () => void;
+  canRun: boolean;
 }) {
   const failedAt = run.nodes
     ?.find((n) => n.state === "failed")
@@ -782,7 +788,7 @@ function RunHeader({
             Copy to Editor
           </button>
         )}
-        {finished && !run.test && (
+        {canRun && finished && !run.test && (
           <button
             type="button"
             className="fx-btn"
@@ -795,7 +801,7 @@ function RunHeader({
         <a className="fx-btn" href={"#Executions?run=" + run.jobId}>
           Open in Executions
         </a>
-        {activeState(run.state) && (
+        {canRun && activeState(run.state) && (
           <button
             type="button"
             className="fx-btn danger"
@@ -805,7 +811,7 @@ function RunHeader({
           </button>
         )}
       </div>
-      {retrying && (
+      {canRun && retrying && (
         <div className="fx-retry-row">
           <label>
             <span className="small">Run again from</span>{" "}
@@ -850,17 +856,19 @@ function RunHeader({
       {run.retryState === "pending" && run.retryAt && (
         <div className="fx-note">
           Retry {(run.attempt ?? 0) + 1} starts at {clock(run.retryAt)}.{" "}
-          <button
-            type="button"
-            className="fx-btn danger"
-            onClick={() =>
-              void api(`/flow-runs/${run.jobId}/cancel-retry`, "POST")
-                .then(onReload)
-                .catch((e) => onError(message(e)))
-            }
-          >
-            Cancel Retry
-          </button>
+          {canRun && (
+            <button
+              type="button"
+              className="fx-btn danger"
+              onClick={() =>
+                void api(`/flow-runs/${run.jobId}/cancel-retry`, "POST")
+                  .then(onReload)
+                  .catch((e) => onError(message(e)))
+              }
+            >
+              Cancel Retry
+            </button>
+          )}
         </div>
       )}
       {run.retryJob && run.retryState && run.retryState !== "pending" && (

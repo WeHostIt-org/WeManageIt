@@ -27,13 +27,25 @@ import {
   type VarsPayload,
 } from "./obsapi";
 import { autoInterval, durationMs } from "./time";
-import { interpolate, interpolateTarget, repeatValues, scopeOf, type Scope } from "./variables";
+import {
+  interpolate,
+  interpolateTarget,
+  repeatValues,
+  scopeOf,
+  type Scope,
+} from "./variables";
 
 // Panel is the Grafana-shaped config of an obs.* widget.
 export type PanelConfig = {
   datasource?: { uid?: string; type?: string } | string | null;
   targets?: Target[];
-  transformations?: { id: string; options?: unknown; disabled?: boolean; filter?: unknown; topic?: string }[];
+  transformations?: {
+    id: string;
+    options?: unknown;
+    disabled?: boolean;
+    filter?: unknown;
+    topic?: string;
+  }[];
   fieldConfig?: { defaults?: Record<string, unknown>; overrides?: unknown[] };
   options?: Record<string, unknown>;
   interval?: string;
@@ -52,7 +64,13 @@ export type PanelConfig = {
   [key: string]: unknown;
 };
 
-export type RowConfig = { title?: string; collapsed?: boolean; repeat?: string; repeatDirection?: "h" | "v"; panels?: string[] };
+export type RowConfig = {
+  title?: string;
+  collapsed?: boolean;
+  repeat?: string;
+  repeatDirection?: "h" | "v";
+  panels?: string[];
+};
 
 // Widget types and the panel registry's ids differ for a few types.
 const toRegistry: Record<string, string> = {
@@ -60,14 +78,26 @@ const toRegistry: Record<string, string> = {
   "obs.statetimeline": "state-timeline",
   "obs.statushistory": "status-history",
 };
-export const registryId = (type: string) => toRegistry[type] ?? type.replace(/^obs\./, "");
+export const registryId = (type: string) =>
+  toRegistry[type] ?? type.replace(/^obs\./, "");
 export const widgetType = (id: string) =>
-  Object.entries(toRegistry).find(([, r]) => r === id)?.[0] ?? "obs." + id.toLowerCase();
+  Object.entries(toRegistry).find(([, r]) => r === id)?.[0] ??
+  "obs." + id.toLowerCase();
 
-export const isPanel = (type: string) => type.startsWith("obs.") && type !== "obs.row";
+export const isPanel = (type: string) =>
+  type.startsWith("obs.") && type !== "obs.row";
 // Panel types that run no queries.
-const noQuery = new Set(["obs.text", "obs.news", "obs.dashlist", "obs.alertlist", "obs.annolist", "obs.placeholder", "obs.row"]);
-export const runsQueries = (type: string) => type.startsWith("obs.") && !noQuery.has(type);
+const noQuery = new Set([
+  "obs.text",
+  "obs.news",
+  "obs.dashlist",
+  "obs.alertlist",
+  "obs.annolist",
+  "obs.placeholder",
+  "obs.row",
+]);
+export const runsQueries = (type: string) =>
+  type.startsWith("obs.") && !noQuery.has(type);
 
 export const configOf = (w: Widget) => (w.config ?? {}) as PanelConfig;
 
@@ -81,8 +111,16 @@ export function libraryUID(c: PanelConfig): string {
 
 // useLibrary loads the library panels the widgets use.
 export function useLibrary(widgets: Widget[]) {
-  const [panels, setPanels] = useState<Record<string, LibraryPanel | { error: string }>>({});
-  const uids = useMemo(() => [...new Set(widgets.map((w) => libraryUID(configOf(w))).filter(Boolean))].sort().join(","), [widgets]);
+  const [panels, setPanels] = useState<
+    Record<string, LibraryPanel | { error: string }>
+  >({});
+  const uids = useMemo(
+    () =>
+      [...new Set(widgets.map((w) => libraryUID(configOf(w))).filter(Boolean))]
+        .sort()
+        .join(","),
+    [widgets],
+  );
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!uids) return;
@@ -90,7 +128,14 @@ export function useLibrary(widgets: Widget[]) {
     for (const uid of uids.split(","))
       loadLibraryPanel(uid)
         .then((p) => alive && setPanels((x) => ({ ...x, [uid]: p })))
-        .catch((e) => alive && setPanels((x) => ({ ...x, [uid]: { error: (e as Error).message } })));
+        .catch(
+          (e) =>
+            alive &&
+            setPanels((x) => ({
+              ...x,
+              [uid]: { error: (e as Error).message },
+            })),
+        );
     return () => {
       alive = false;
     };
@@ -100,19 +145,34 @@ export function useLibrary(widgets: Widget[]) {
 
 // resolve merges a library panel's model into the widget that shows it:
 // the model is the panel; the widget keeps its id and place.
-export function resolve(w: Widget, library: Record<string, LibraryPanel | { error: string }>): { widget: Widget; library?: LibraryPanel; error?: string } {
+export function resolve(
+  w: Widget,
+  library: Record<string, LibraryPanel | { error: string }>,
+): { widget: Widget; library?: LibraryPanel; error?: string } {
   const uid = libraryUID(configOf(w));
   if (!uid) return { widget: w };
   const p = library[uid];
   if (!p) return { widget: w };
-  if ("error" in p) return { widget: w, error: `The library panel ${uid} could not be loaded: ${p.error}` };
+  if ("error" in p)
+    return {
+      widget: w,
+      error: `The library panel ${uid} could not be loaded: ${p.error}`,
+    };
   const model = { ...(p.model ?? {}) } as Record<string, unknown>;
   const title = typeof model.title === "string" ? model.title : p.name;
   delete model.title;
   delete model.gridPos;
   delete model.id;
   delete model.type;
-  return { widget: { ...w, type: p.type, title: title || w.title, config: { ...model, library: uid } }, library: p };
+  return {
+    widget: {
+      ...w,
+      type: p.type,
+      title: title || w.title,
+      config: { ...model, library: uid },
+    },
+    library: p,
+  };
 }
 
 // ---- Rows, repeats and the view layout ----
@@ -132,7 +192,9 @@ export type Instance = {
 export function rowOf(widgets: Widget[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const w of widgets)
-    if (w.type === "obs.row") for (const k of ((w.config ?? {}) as RowConfig).panels ?? []) out[k] = w.id;
+    if (w.type === "obs.row")
+      for (const k of ((w.config ?? {}) as RowConfig).panels ?? [])
+        out[k] = w.id;
   return out;
 }
 
@@ -149,7 +211,8 @@ export function viewLayout(
   const byId = new Map(widgets.map((w) => [w.id, w]));
   const rows = rowOf(widgets);
   const instances: Record<string, Instance> = {};
-  for (const w of widgets) instances[w.id] = { id: w.id, widget: w, row: rows[w.id] };
+  for (const w of widgets)
+    instances[w.id] = { id: w.id, widget: w, row: rows[w.id] };
   let l: Layout = layout.map((it) => ({ ...it }));
   let changed = false;
   if (opts.editing) return { layout: l, instances };
@@ -172,19 +235,36 @@ export function viewLayout(
     const block = [rowItem, ...l.filter((it) => kids.includes(it.i))];
     const top = rowItem.y;
     const height = Math.max(...block.map((it) => it.y + it.h)) - top;
-    instances[w.id] = { ...instances[w.id], repeat: { [rc.repeat]: values[0] } };
-    for (const k of kids) instances[k] = { ...instances[k], repeat: { ...(instances[k].repeat ?? {}), [rc.repeat]: values[0] } };
+    instances[w.id] = {
+      ...instances[w.id],
+      repeat: { [rc.repeat]: values[0] },
+    };
+    for (const k of kids)
+      instances[k] = {
+        ...instances[k],
+        repeat: { ...(instances[k].repeat ?? {}), [rc.repeat]: values[0] },
+      };
     if (values.length === 1) continue;
     changed = true;
     const extra = (values.length - 1) * height;
-    l = l.map((it) => (!block.includes(it) && it.y >= top + height ? { ...it, y: it.y + extra } : it));
+    l = l.map((it) =>
+      !block.includes(it) && it.y >= top + height
+        ? { ...it, y: it.y + extra }
+        : it,
+    );
     for (let n = 1; n < values.length; n++) {
       const scope = { [rc.repeat]: values[n] };
       for (const it of block) {
         const id = `${it.i}__${n}`;
         l.push({ ...it, i: id, y: it.y + n * height, locked: true });
         const base = instances[it.i];
-        instances[id] = { id, widget: base.widget, repeat: { ...(base.repeat ?? {}), ...scope }, row: it.i === w.id ? undefined : `${w.id}__${n}`, copyOf: it.i };
+        instances[id] = {
+          id,
+          widget: base.widget,
+          repeat: { ...(base.repeat ?? {}), ...scope },
+          row: it.i === w.id ? undefined : `${w.id}__${n}`,
+          copyOf: it.i,
+        };
       }
     }
   }
@@ -196,30 +276,51 @@ export function viewLayout(
     const values = repeatValues(vars, c.repeat);
     if (!c.repeat || values.length < 1) continue;
     // Every instance of this widget (rows may have copied it).
-    const originals = l.filter((it) => it.i === w.id || instances[it.i]?.copyOf === w.id);
+    const originals = l.filter(
+      (it) => it.i === w.id || instances[it.i]?.copyOf === w.id,
+    );
     for (const orig of originals) {
       const inst = instances[orig.i];
-      instances[orig.i] = { ...inst, repeat: { ...(inst.repeat ?? {}), [c.repeat]: values[0] } };
+      instances[orig.i] = {
+        ...inst,
+        repeat: { ...(inst.repeat ?? {}), [c.repeat]: values[0] },
+      };
       if (values.length === 1) continue;
       changed = true;
       const n = values.length;
       let extra: number;
       const place: { x: number; y: number; w: number }[] = [];
       if (c.repeatDirection === "v") {
-        for (let k = 0; k < n; k++) place.push({ x: orig.x, y: orig.y + k * orig.h, w: orig.w });
+        for (let k = 0; k < n; k++)
+          place.push({ x: orig.x, y: orig.y + k * orig.h, w: orig.w });
         extra = (n - 1) * orig.h;
       } else {
         const perRow = Math.max(1, Math.min(n, c.maxPerRow ?? 4));
         const width = Math.max(1, Math.floor(cols / perRow));
-        for (let k = 0; k < n; k++) place.push({ x: (k % perRow) * width, y: orig.y + Math.floor(k / perRow) * orig.h, w: width });
+        for (let k = 0; k < n; k++)
+          place.push({
+            x: (k % perRow) * width,
+            y: orig.y + Math.floor(k / perRow) * orig.h,
+            w: width,
+          });
         extra = (Math.ceil(n / perRow) - 1) * orig.h;
       }
-      l = l.map((it) => (it.i !== orig.i && it.y >= orig.y + orig.h ? { ...it, y: it.y + extra } : it));
+      l = l.map((it) =>
+        it.i !== orig.i && it.y >= orig.y + orig.h
+          ? { ...it, y: it.y + extra }
+          : it,
+      );
       l = l.map((it) => (it.i === orig.i ? { ...it, ...place[0] } : it));
       for (let k = 1; k < n; k++) {
         const id = `${orig.i}~${k}`;
         l.push({ ...orig, ...place[k], i: id, locked: true });
-        instances[id] = { id, widget: inst.widget, repeat: { ...(inst.repeat ?? {}), [c.repeat]: values[k] }, row: inst.row, copyOf: w.id };
+        instances[id] = {
+          id,
+          widget: inst.widget,
+          repeat: { ...(inst.repeat ?? {}), [c.repeat]: values[k] },
+          row: inst.row,
+          copyOf: w.id,
+        };
       }
     }
   }
@@ -242,7 +343,13 @@ export function viewLayout(
 
 // ---- Queries ----
 
-export type PanelData = { frames: Frame[]; error: string; status: number; from: number; to: number };
+export type PanelData = {
+  frames: Frame[];
+  error: string;
+  status: number;
+  from: number;
+  to: number;
+};
 
 export type QueryInput = {
   dashboard: string;
@@ -254,7 +361,14 @@ export type QueryInput = {
 };
 
 // panelQuery builds one panel's entry in the batch.
-export function panelQuery(id: string, w: Widget, width: number, range: { from: number; to: number }, scope: Scope, defaultDs: string): PanelQuery | null {
+export function panelQuery(
+  id: string,
+  w: Widget,
+  width: number,
+  range: { from: number; to: number },
+  scope: Scope,
+  defaultDs: string,
+): PanelQuery | null {
   const c = configOf(w);
   const panelDs = dsUID(c.datasource);
   const mixed = panelDs === "-- Mixed --";
@@ -262,15 +376,32 @@ export function panelQuery(id: string, w: Widget, width: number, range: { from: 
     .filter((t) => !t.hide)
     .map((t) => {
       const own = dsUID(t.datasource);
-      const uid = own && (mixed || !panelDs || own === panelDs) ? own : panelDs && !mixed ? panelDs : own || defaultDs;
-      const ds = typeof t.datasource === "object" && t.datasource && dsUID(t.datasource) === uid ? t.datasource : { uid };
+      const uid =
+        own && (mixed || !panelDs || own === panelDs)
+          ? own
+          : panelDs && !mixed
+            ? panelDs
+            : own || defaultDs;
+      const ds =
+        typeof t.datasource === "object" &&
+        t.datasource &&
+        dsUID(t.datasource) === uid
+          ? t.datasource
+          : { uid };
       return interpolateTarget({ ...t, datasource: ds }, scope);
     });
   if (!targets.length) return null;
-  const maxDataPoints = c.maxDataPoints && c.maxDataPoints > 0 ? c.maxDataPoints : Math.max(100, Math.round(width / 50) * 50);
+  const maxDataPoints =
+    c.maxDataPoints && c.maxDataPoints > 0
+      ? c.maxDataPoints
+      : Math.max(100, Math.round(width / 50) * 50);
   const iv = interpolate(c.interval ?? "", scope).replace(/^>/, "");
   const minMs = durationMs(iv);
-  const intervalMs = autoInterval(range.to - range.from, maxDataPoints, Number.isFinite(minMs) ? minMs : 0);
+  const intervalMs = autoInterval(
+    range.to - range.from,
+    maxDataPoints,
+    Number.isFinite(minMs) ? minMs : 0,
+  );
   const q: PanelQuery = { id, queries: targets, maxDataPoints, intervalMs };
   if (c.timeFrom) q.timeFrom = interpolate(String(c.timeFrom), scope);
   if (c.timeShift) q.timeShift = interpolate(String(c.timeShift), scope);
@@ -279,12 +410,23 @@ export function panelQuery(id: string, w: Widget, width: number, range: { from: 
 
 // useObsData runs every panel's queries in one batched request per
 // dashboard view, again on each refresh tick.
-export function useObsData(panels: PanelQuery[], input: QueryInput, tick: number, enabled: boolean) {
+export function useObsData(
+  panels: PanelQuery[],
+  input: QueryInput,
+  tick: number,
+  enabled: boolean,
+) {
   const [data, setData] = useState<Record<string, PanelData>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [at, setAt] = useState(0);
-  const key = JSON.stringify([panels, input.vars, input.adhoc, input.timezone, input.dashboard]);
+  const key = JSON.stringify([
+    panels,
+    input.vars,
+    input.adhoc,
+    input.timezone,
+    input.dashboard,
+  ]);
   const rangeKey = `${input.range.from}-${input.range.to}`;
   const abort = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -299,7 +441,8 @@ export function useObsData(panels: PanelQuery[], input: QueryInput, tick: number
       setLoading(true);
       // The query API takes up to 200 panels per request.
       const batches: PanelQuery[][] = [];
-      for (let i = 0; i < panels.length; i += 200) batches.push(panels.slice(i, i + 200));
+      for (let i = 0; i < panels.length; i += 200)
+        batches.push(panels.slice(i, i + 200));
       const bodyOf = (b: PanelQuery[]): QueryBody => ({
         from: String(input.range.from),
         to: String(input.range.to),
@@ -313,11 +456,18 @@ export function useObsData(panels: PanelQuery[], input: QueryInput, tick: number
         .then((rs) => {
           if (ctl.signal.aborted) return;
           const out: Record<string, PanelData> = {};
-          const all = Object.assign({}, ...rs.map((r) => r.panels ?? {})) as NonNullable<(typeof rs)[number]["panels"]>;
+          const all = Object.assign(
+            {},
+            ...rs.map((r) => r.panels ?? {}),
+          ) as NonNullable<(typeof rs)[number]["panels"]>;
           for (const p of panels) {
             const res = all[p.id];
             const f = framesOfResults(res?.results);
-            out[p.id] = { ...f, from: res?.from ?? input.range.from, to: res?.to ?? input.range.to };
+            out[p.id] = {
+              ...f,
+              from: res?.from ?? input.range.from,
+              to: res?.to ?? input.range.to,
+            };
           }
           setData(out);
           setError("");
@@ -341,7 +491,8 @@ export function useObsData(panels: PanelQuery[], input: QueryInput, tick: number
 
 // ---- Annotations ----
 
-const annotationColour = (c?: string) => c && /^[a-z-]+$/.test(c) ? c : "blue";
+const annotationColour = (c?: string) =>
+  c && /^[a-z-]+$/.test(c) ? c : "blue";
 
 // eventsQuery reports whether an annotation query reads the events source
 // (deploys, jobs, alerts) rather than native annotations.
@@ -356,12 +507,29 @@ export const DEPLOYS = "Deploys";
 // the dashboard already reads deploys. It follows the dashboard's Server,
 // Stack and container variables (by their usual names) when one value is
 // chosen, so a Stack dashboard marks that Stack's deploys.
-export function withDeploys(queries: AnnotationQuery[], vars: Record<string, { values: string[]; all?: boolean }>): AnnotationQuery[] {
-  if (queries.some((q) => q.name === DEPLOYS || (q.target as { type?: unknown } | undefined)?.type === "deploys")) return queries;
+export function withDeploys(
+  queries: AnnotationQuery[],
+  vars: Record<string, { values: string[]; all?: boolean }>,
+): AnnotationQuery[] {
+  if (
+    queries.some(
+      (q) =>
+        q.name === DEPLOYS ||
+        (q.target as { type?: unknown } | undefined)?.type === "deploys",
+    )
+  )
+    return queries;
   const one = (...names: string[]) => {
     for (const n of names) {
       const v = vars[n];
-      if (v && !v.all && v.values.length === 1 && v.values[0] && !v.values[0].startsWith("$")) return v.values[0];
+      if (
+        v &&
+        !v.all &&
+        v.values.length === 1 &&
+        v.values[0] &&
+        !v.values[0].startsWith("$")
+      )
+        return v.values[0];
     }
     return undefined;
   };
@@ -375,17 +543,34 @@ export function withDeploys(queries: AnnotationQuery[], vars: Record<string, { v
       enable: true,
       iconColor: "purple",
       datasource: { uid: "wmi-annotations" },
-      target: { type: "deploys", ...(environment ? { environment } : {}), ...(stack ? { stack } : {}), ...(container ? { container } : {}) },
+      target: {
+        type: "deploys",
+        ...(environment ? { environment } : {}),
+        ...(stack ? { stack } : {}),
+        ...(container ? { container } : {}),
+      },
     },
   ];
 }
 
 // useAnnotations runs the dashboard's enabled annotation queries.
-export function useAnnotations(queries: AnnotationQuery[], enabled: Record<string, boolean>, input: QueryInput, tick: number) {
+export function useAnnotations(
+  queries: AnnotationQuery[],
+  enabled: Record<string, boolean>,
+  input: QueryInput,
+  tick: number,
+) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const on = queries.filter((q) => enabled[q.name] ?? q.enable !== false);
-  const key = JSON.stringify([on, input.vars, input.dashboard, input.range.from, input.range.to, tick]);
+  const key = JSON.stringify([
+    on,
+    input.vars,
+    input.dashboard,
+    input.range.from,
+    input.range.to,
+    tick,
+  ]);
   useEffect(() => {
     if (!on.length) {
       setAnnotations([]);
@@ -397,24 +582,55 @@ export function useAnnotations(queries: AnnotationQuery[], enabled: Record<strin
       on.map(async (q, i): Promise<Annotation[]> => {
         const uid = dsUID(q.datasource);
         try {
-          if (q.builtIn || !uid || (uid === "wmi-annotations" && !eventsQuery(q)) || uid === "-- Grafana --" || uid === "grafana") {
-            const p = new URLSearchParams({ from: String(input.range.from), to: String(input.range.to) });
+          if (
+            q.builtIn ||
+            !uid ||
+            (uid === "wmi-annotations" && !eventsQuery(q)) ||
+            uid === "-- Grafana --" ||
+            uid === "grafana"
+          ) {
+            const p = new URLSearchParams({
+              from: String(input.range.from),
+              to: String(input.range.to),
+            });
             if (!q.tags?.length) p.set("dashboard", input.dashboard);
             else p.set("tags", q.tags.join(","));
             const list = await api<unknown>("/observe/annotations?" + p);
-            const items = (Array.isArray(list) ? list : ((list as { annotations?: unknown[] })?.annotations ?? [])) as {
+            const items = (
+              Array.isArray(list)
+                ? list
+                : ((list as { annotations?: unknown[] })?.annotations ?? [])
+            ) as {
               id: number;
               time: number;
               timeEnd?: number | null;
               text: string;
               tags?: string[];
             }[];
-            return items.map((a) => ({ id: a.id, time: a.time, timeEnd: a.timeEnd ?? undefined, text: a.text, tags: a.tags, color: annotationColour(q.iconColor), source: q.name }));
+            return items.map((a) => ({
+              id: a.id,
+              time: a.time,
+              timeEnd: a.timeEnd ?? undefined,
+              text: a.text,
+              tags: a.tags,
+              color: annotationColour(q.iconColor),
+              source: q.name,
+            }));
           }
-          const target = { ...(q.target ?? {}), refId: "Anno" + i, datasource: { uid } } as Target;
+          const target = {
+            ...(q.target ?? {}),
+            refId: "Anno" + i,
+            datasource: { uid },
+          } as Target;
           if (q.expr && !target.expr) target.expr = q.expr;
           if (q.query && !target.query) target.query = q.query;
-          const r = await postQuery({ from: String(input.range.from), to: String(input.range.to), queries: [target], vars: input.vars, dashboard: input.dashboard });
+          const r = await postQuery({
+            from: String(input.range.from),
+            to: String(input.range.to),
+            queries: [target],
+            vars: input.vars,
+            dashboard: input.dashboard,
+          });
           const res = r.results?.[target.refId];
           if (res?.error) throw new Error(res.error);
           return framesToAnnotations(res?.frames ?? [], q);
@@ -439,7 +655,10 @@ export function useAnnotations(queries: AnnotationQuery[], enabled: Record<strin
 
 // framesToAnnotations reads events from frames: a time field with text,
 // title and tags fields, or (for series) the points where a value is set.
-function framesToAnnotations(frames: Frame[], q: AnnotationQuery): Annotation[] {
+function framesToAnnotations(
+  frames: Frame[],
+  q: AnnotationQuery,
+): Annotation[] {
   const out: Annotation[] = [];
   for (const f of frames) {
     const time = f.fields.find((x) => x.type === "time");
@@ -449,8 +668,13 @@ function framesToAnnotations(frames: Frame[], q: AnnotationQuery): Annotation[] 
     const text = by(/^(text|body|message|line|description)$/i);
     const title = by(/^(title|name)$/i);
     const tags = by(/^tags$/i);
-    const value = text || title ? undefined : f.fields.find((x) => x.type === "number");
-    const labelText = value?.labels ? Object.entries(value.labels).map(([k, v]) => `${k}=${v}`).join(", ") : "";
+    const value =
+      text || title ? undefined : f.fields.find((x) => x.type === "number");
+    const labelText = value?.labels
+      ? Object.entries(value.labels)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(", ")
+      : "";
     for (let i = 0; i < time.values.length && out.length < 2000; i++) {
       if (value && !value.values[i]) continue;
       out.push({
@@ -458,7 +682,11 @@ function framesToAnnotations(frames: Frame[], q: AnnotationQuery): Annotation[] 
         timeEnd: end ? Number(end.values[i]) || undefined : undefined,
         text: String(text?.values[i] ?? labelText ?? ""),
         title: title ? String(title.values[i] ?? "") : q.name,
-        tags: Array.isArray(tags?.values[i]) ? (tags!.values[i] as string[]) : typeof tags?.values[i] === "string" ? String(tags!.values[i]).split(",") : undefined,
+        tags: Array.isArray(tags?.values[i])
+          ? (tags!.values[i] as string[])
+          : typeof tags?.values[i] === "string"
+            ? String(tags!.values[i]).split(",")
+            : undefined,
         color: annotationColour(q.iconColor),
         source: q.name,
       });
@@ -469,19 +697,41 @@ function framesToAnnotations(frames: Frame[], q: AnnotationQuery): Annotation[] 
 
 // ---- List panels: the page passes their items ----
 
-type RuleRow = { uid: string; title: string; paused?: boolean; group?: { name?: string }; state?: Record<string, number>; health?: string; labels?: Record<string, string> };
+type RuleRow = {
+  uid: string;
+  title: string;
+  paused?: boolean;
+  group?: { name?: string };
+  state?: Record<string, number>;
+  health?: string;
+  labels?: Record<string, string>;
+};
 
 // useListItems reads what alert, dashboard and annotation list panels
 // show; each is read once per refresh when such a panel is on view.
-export function useListItems(types: string[], range: { from: number; to: number }, tick: number) {
+export function useListItems(
+  types: string[],
+  range: { from: number; to: number },
+  tick: number,
+) {
   const [items, setItems] = useState<Record<string, unknown[]>>({});
   const want = [...new Set(types)].sort().join(",");
   useEffect(() => {
     let alive = true;
-    const set = (k: string, v: unknown[]) => alive && setItems((x) => ({ ...x, [k]: v }));
+    const set = (k: string, v: unknown[]) =>
+      alive && setItems((x) => ({ ...x, [k]: v }));
     if (want.includes("obs.dashlist"))
       loadDashboards()
-        .then((l) => set("obs.dashlist", l.map((d) => ({ title: d.name, url: dashboardHash(d.slug), tags: d.tags }))))
+        .then((l) =>
+          set(
+            "obs.dashlist",
+            l.map((d) => ({
+              title: d.name,
+              url: dashboardHash(d.slug),
+              tags: d.tags,
+            })),
+          ),
+        )
         .catch(() => set("obs.dashlist", []));
     if (want.includes("obs.alertlist"))
       api<RuleRow[]>("/observe/rules")
@@ -492,8 +742,24 @@ export function useListItems(types: string[], range: { from: number; to: number 
               .filter((r) => (r as { kind?: string }).kind !== "record")
               .map((r) => {
                 const s = r.state ?? {};
-                const state = r.paused ? "paused" : s.firing ? "firing" : s.pending ? "pending" : s.error ? "error" : s.nodata ? "nodata" : "normal";
-                return { name: r.title, state, folder: r.group?.name, labels: r.labels, url: "#observe/rules/" + encodeURIComponent(r.uid) };
+                const state = r.paused
+                  ? "paused"
+                  : s.firing
+                    ? "firing"
+                    : s.pending
+                      ? "pending"
+                      : s.error
+                        ? "error"
+                        : s.nodata
+                          ? "nodata"
+                          : "normal";
+                return {
+                  name: r.title,
+                  state,
+                  folder: r.group?.name,
+                  labels: r.labels,
+                  url: "#observe/rules/" + encodeURIComponent(r.uid),
+                };
               }),
           ),
         )
@@ -501,8 +767,27 @@ export function useListItems(types: string[], range: { from: number; to: number 
     if (want.includes("obs.annolist"))
       api<unknown>(`/observe/annotations?from=${range.from}&to=${range.to}`)
         .then((l) => {
-          const list = (Array.isArray(l) ? l : ((l as { annotations?: unknown[] })?.annotations ?? [])) as { time: number; timeEnd?: number; text: string; tags?: string[]; createdBy?: string }[];
-          set("obs.annolist", list.map((a) => ({ time: a.time, timeEnd: a.timeEnd ?? undefined, text: a.text, tags: a.tags, user: a.createdBy })));
+          const list = (
+            Array.isArray(l)
+              ? l
+              : ((l as { annotations?: unknown[] })?.annotations ?? [])
+          ) as {
+            time: number;
+            timeEnd?: number;
+            text: string;
+            tags?: string[];
+            createdBy?: string;
+          }[];
+          set(
+            "obs.annolist",
+            list.map((a) => ({
+              time: a.time,
+              timeEnd: a.timeEnd ?? undefined,
+              text: a.text,
+              tags: a.tags,
+              user: a.createdBy,
+            })),
+          );
         })
         .catch(() => set("obs.annolist", []));
     return () => {
@@ -514,7 +799,11 @@ export function useListItems(types: string[], range: { from: number; to: number 
 
 // panelOptions gives PanelView a widget's options, with the text panel's
 // variables filled in (escaped), list items, and placeholders' originals.
-export function panelOptions(w: Widget, scope: Scope, items: Record<string, unknown[]>): Record<string, unknown> {
+export function panelOptions(
+  w: Widget,
+  scope: Scope,
+  items: Record<string, unknown[]>,
+): Record<string, unknown> {
   const c = configOf(w);
   const o = { ...(c.options ?? {}) } as Record<string, unknown>;
   if (w.type === "obs.text" && typeof o.content === "string") {
@@ -522,14 +811,27 @@ export function panelOptions(w: Widget, scope: Scope, items: Record<string, unkn
     o.content = interpolate(o.content, scope, { escape: mode !== "code" });
   }
   if (w.type === "obs.placeholder") {
-    const p = (w.config ?? {}) as { grafanaType?: string; original?: unknown; reason?: string };
-    return { reason: p.reason, original: p.original, originalType: p.grafanaType };
+    const p = (w.config ?? {}) as {
+      grafanaType?: string;
+      original?: unknown;
+      reason?: string;
+    };
+    return {
+      reason: p.reason,
+      original: p.original,
+      originalType: p.grafanaType,
+    };
   }
   if (items[w.type]) o.items = items[w.type];
   return o;
 }
 
 // itemOf finds a grid item.
-export const itemOf = (l: Layout, id: string): Item | undefined => l.find((it) => it.i === id);
+export const itemOf = (l: Layout, id: string): Item | undefined =>
+  l.find((it) => it.i === id);
 
-export const panelScope = (vars: Variable[], inst: Instance | undefined, extra: Parameters<typeof scopeOf>[1]) => scopeOf(vars, { ...extra, repeat: inst?.repeat });
+export const panelScope = (
+  vars: Variable[],
+  inst: Instance | undefined,
+  extra: Parameters<typeof scopeOf>[1],
+) => scopeOf(vars, { ...extra, repeat: inst?.repeat });

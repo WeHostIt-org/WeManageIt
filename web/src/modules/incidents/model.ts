@@ -2,11 +2,7 @@
 import type { Tone } from "../../components/workspace";
 
 export type IncidentState =
-  | "triggered"
-  | "acknowledged"
-  | "investigating"
-  | "mitigated"
-  | "resolved";
+  "triggered" | "acknowledged" | "investigating" | "mitigated" | "resolved";
 
 export const states: IncidentState[] = [
   "triggered",
@@ -127,7 +123,12 @@ export type TimelineItem = {
   event?: IncidentEvent;
 };
 
-export type Person = { id: string; name: string; schedule?: string; until?: string };
+export type Person = {
+  id: string;
+  name: string;
+  schedule?: string;
+  until?: string;
+};
 
 export type Shift = {
   layer: string;
@@ -180,7 +181,11 @@ export type Schedule = {
 
 export type Target = { kind: "user" | "schedule" | "group"; id: string };
 
-export type Step = { position?: number; delayMinutes: number; targets: Target[] };
+export type Step = {
+  position?: number;
+  delayMinutes: number;
+  targets: Target[];
+};
 
 export type OnCallStep = {
   position: number;

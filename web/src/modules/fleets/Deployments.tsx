@@ -22,7 +22,8 @@ const blank = (): Partial<Deployment> => ({
   groupIds: [],
   environmentIds: [],
   source: "inline",
-  compose: "services:\n  app:\n    image: nginx:1.29\n    environment:\n      SITE: ${WMI_ENVIRONMENT}\n",
+  compose:
+    "services:\n  app:\n    image: nginx:1.29\n    environment:\n      SITE: ${WMI_ENVIRONMENT}\n",
   repositoryId: "",
   file: "compose.yaml",
   configDir: "",
@@ -93,7 +94,9 @@ export default function Deployments({
       );
       setNotice(
         `Queued ${started.jobs.length} deployment${started.jobs.length === 1 ? "" : "s"}` +
-          (started.skipped.length ? `; skipped ${started.skipped.length}.` : "."),
+          (started.skipped.length
+            ? `; skipped ${started.skipped.length}.`
+            : "."),
       );
       setPlan(null);
       onChanged();
@@ -103,8 +106,10 @@ export default function Deployments({
       setBusy(false);
     }
   }
-  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? "unknown group";
-  const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "unknown";
+  const groupName = (id: string) =>
+    groups.find((g) => g.id === id)?.name ?? "unknown group";
+  const envName = (id: string) =>
+    environments.find((e) => e.id === id)?.name ?? "unknown";
   return (
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="fleet-deployments-title">
@@ -122,12 +127,16 @@ export default function Deployments({
             <strong>No fleet deployments</strong>
             <p>
               Put one Compose definition on every environment of a group, with
-              per-group and per-device variables, from an inline definition or
-              a Git repository.
+              per-group and per-device variables, from an inline definition or a
+              Git repository.
             </p>
           </div>
         ) : (
-          <div className="table-scroll" tabIndex={0} aria-label="Fleet deployments">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            aria-label="Fleet deployments"
+          >
             <table>
               <thead>
                 <tr>
@@ -139,17 +148,27 @@ export default function Deployments({
               </thead>
               <tbody>
                 {deployments.map((x) => {
-                  const failed = x.targets.filter((t) => t.state === "failed").length;
+                  const failed = x.targets.filter(
+                    (t) => t.state === "failed",
+                  ).length;
                   return (
                     <tr key={x.id}>
                       <th scope="row">
-                        <button className="row-link" onClick={() => setSelected(x.id)}>
+                        <button
+                          className="row-link"
+                          onClick={() => setSelected(x.id)}
+                        >
                           {x.name}
                         </button>
-                        <span className="row-detail">Compose project {x.project}</span>
+                        <span className="row-detail">
+                          Compose project {x.project}
+                        </span>
                       </th>
                       <td>
-                        {[...x.groupIds.map(groupName), ...x.environmentIds.map(envName)].join(", ")}
+                        {[
+                          ...x.groupIds.map(groupName),
+                          ...x.environmentIds.map(envName),
+                        ].join(", ")}
                       </td>
                       <td>
                         {x.source === "git" ? (
@@ -164,7 +183,11 @@ export default function Deployments({
                       </td>
                       <td>
                         {x.targets.length} deployed
-                        {failed > 0 && <span className="row-detail">{failed} failed last time</span>}
+                        {failed > 0 && (
+                          <span className="row-detail">
+                            {failed} failed last time
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -179,13 +202,15 @@ export default function Deployments({
           <header>
             <h2 id="fleet-deployment-detail">{d.name}</h2>
             <div className="rpanel-aside">
-              {admin && (
-                <button onClick={() => setDraft(d)}>Edit</button>
-              )}
+              {admin && <button onClick={() => setDraft(d)}>Edit</button>}
               <button onClick={() => void review()} disabled={busy}>
                 Review Changes
               </button>
-              <button className="primary" disabled={busy || !plan} onClick={() => void deploy()}>
+              <button
+                className="primary"
+                disabled={busy || !plan}
+                onClick={() => void deploy()}
+              >
                 <Rocket size={16} aria-hidden />
                 Deploy Changes
               </button>
@@ -202,7 +227,9 @@ export default function Deployments({
             <>
               <p className="panel-note">
                 {Object.entries(plan.summary)
-                  .map(([k, n]) => `${n} ${actionLabels[k]?.toLowerCase() ?? k}`)
+                  .map(
+                    ([k, n]) => `${n} ${actionLabels[k]?.toLowerCase() ?? k}`,
+                  )
                   .join(" · ")}
                 {plan.commit && ` · commit ${plan.commit.slice(0, 10)}`}. Review
                 each environment, then deploy. Unchanged environments are
@@ -222,12 +249,23 @@ export default function Deployments({
                       <tr key={t.environmentId}>
                         <th scope="row">{t.environment}</th>
                         <td>
-                          <span className={"status-text " + (t.action === "blocked" ? "bad" : t.action === "unchanged" ? "neutral" : "warn")}>
+                          <span
+                            className={
+                              "status-text " +
+                              (t.action === "blocked"
+                                ? "bad"
+                                : t.action === "unchanged"
+                                  ? "neutral"
+                                  : "warn")
+                            }
+                          >
                             {actionLabels[t.action]}
                           </span>
                         </td>
                         <td>
-                          {t.problem && <span className="row-detail">{t.problem}</span>}
+                          {t.problem && (
+                            <span className="row-detail">{t.problem}</span>
+                          )}
                           {t.findings.map((f, i) => (
                             <span key={i} className="row-detail">
                               {f.resource}: {f.message}
@@ -263,7 +301,9 @@ export default function Deployments({
                     .pop(),
                 )}
                 {d.commit && ` from commit ${d.commit.slice(0, 10)}`}
-                {d.autoReconcile && d.reconciledAt && ` · reconciled ${when(d.reconciledAt)}`}
+                {d.autoReconcile &&
+                  d.reconciledAt &&
+                  ` · reconciled ${when(d.reconciledAt)}`}
               </p>
               {d.targets.length > 0 && (
                 <div className="table-scroll" tabIndex={0} aria-label="Targets">
@@ -281,7 +321,10 @@ export default function Deployments({
                           <th scope="row">{t.environment}</th>
                           <td>
                             {t.jobId && admin ? (
-                              <button className="row-link" onClick={() => setJob(t.jobId!)}>
+                              <button
+                                className="row-link"
+                                onClick={() => setJob(t.jobId!)}
+                              >
                                 <ExecutionState state={t.state} />
                               </button>
                             ) : (
@@ -290,7 +333,11 @@ export default function Deployments({
                           </td>
                           <td>
                             {when(t.deployedAt)}
-                            {t.deployedBy && <span className="row-detail">by {t.deployedBy}</span>}
+                            {t.deployedBy && (
+                              <span className="row-detail">
+                                by {t.deployedBy}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -348,8 +395,15 @@ function DeploymentEditor({
     setBusy(true);
     setError("");
     try {
-      const { id, targets: _t, updatedAt: _u, updatedBy: _b, commit: _c, reconciledAt: _r, ...body } =
-        draft as Deployment;
+      const {
+        id,
+        targets: _t,
+        updatedAt: _u,
+        updatedBy: _b,
+        commit: _c,
+        reconciledAt: _r,
+        ...body
+      } = draft as Deployment;
       const saved = await api<Deployment>(
         id ? "/fleets/deployments/" + id : "/fleets/deployments",
         id ? "PUT" : "POST",
@@ -371,7 +425,11 @@ function DeploymentEditor({
     }
   }
   return (
-    <Modal title={draft.id ? "Edit Fleet Deployment" : "New Fleet Deployment"} onClose={onClose} wide>
+    <Modal
+      title={draft.id ? "Edit Fleet Deployment" : "New Fleet Deployment"}
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -383,7 +441,10 @@ function DeploymentEditor({
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </Field>
-          <Field label="Compose project" hint="The Stack name on every environment.">
+          <Field
+            label="Compose project"
+            hint="The Stack name on every environment."
+          >
             <input
               value={draft.project}
               required
@@ -396,7 +457,9 @@ function DeploymentEditor({
           <input
             value={draft.description}
             maxLength={500}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            onChange={(e) =>
+              setDraft({ ...draft, description: e.target.value })
+            }
           />
         </Field>
         <TargetPicker
@@ -405,7 +468,9 @@ function DeploymentEditor({
           groupIds={draft.groupIds ?? []}
           environmentIds={draft.environmentIds ?? []}
           only={(e) => e.kind !== "kubernetes"}
-          onChange={(groupIds, environmentIds) => setDraft({ ...draft, groupIds, environmentIds })}
+          onChange={(groupIds, environmentIds) =>
+            setDraft({ ...draft, groupIds, environmentIds })
+          }
         />
         <fieldset className="terminal-choice">
           <legend>Definition</legend>
@@ -433,7 +498,9 @@ function DeploymentEditor({
                 <select
                   value={draft.repositoryId}
                   required
-                  onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })}
+                  onChange={(e) =>
+                    setDraft({ ...draft, repositoryId: e.target.value })
+                  }
                 >
                   <option value="">Choose…</option>
                   {repos.map((r) => (
@@ -458,14 +525,18 @@ function DeploymentEditor({
               <input
                 value={draft.configDir}
                 placeholder="fleet"
-                onChange={(e) => setDraft({ ...draft, configDir: e.target.value })}
+                onChange={(e) =>
+                  setDraft({ ...draft, configDir: e.target.value })
+                }
               />
             </Field>
             <label className="check">
               <input
                 type="checkbox"
                 checked={draft.autoReconcile}
-                onChange={(e) => setDraft({ ...draft, autoReconcile: e.target.checked })}
+                onChange={(e) =>
+                  setDraft({ ...draft, autoReconcile: e.target.checked })
+                }
               />
               Reconcile automatically: deploy when the branch moves or an
               environment drifts (checked every 5 minutes)
@@ -495,7 +566,11 @@ function DeploymentEditor({
         <div className="form-actions">
           {draft.id &&
             (confirm ? (
-              <button type="button" className="danger" onClick={() => void remove()}>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void remove()}
+              >
                 Forget {draft.name}
               </button>
             ) : (

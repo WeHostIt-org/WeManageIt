@@ -8,12 +8,35 @@ import { CheckCircle2, CircleHelp, FileUp, PencilLine } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Field } from "../../components/ui";
 import { ResourceHeader } from "../../components/workspace";
-import { dashboardHash, loadFolders, type Dashboard, type Folder } from "./model";
+import {
+  dashboardHash,
+  loadFolders,
+  type Dashboard,
+  type Folder,
+} from "./model";
 import { loadDatasources, type Datasource } from "./obsapi";
 import { folderPath } from "./DashboardSettings";
 
-type Input = { name: string; label?: string; description?: string; type: "datasource" | "constant"; pluginId?: string; pluginName?: string; kind?: string; value?: string; declared?: boolean };
-type PanelReport = { panelId: number; widgetId: string; title: string; grafanaType: string; widgetType: string; outcome: "as-is" | "changed" | "placeholder"; notes?: string[] };
+type Input = {
+  name: string;
+  label?: string;
+  description?: string;
+  type: "datasource" | "constant";
+  pluginId?: string;
+  pluginName?: string;
+  kind?: string;
+  value?: string;
+  declared?: boolean;
+};
+type PanelReport = {
+  panelId: number;
+  widgetId: string;
+  title: string;
+  grafanaType: string;
+  widgetType: string;
+  outcome: "as-is" | "changed" | "placeholder";
+  notes?: string[];
+};
 type Plan = {
   uid: string;
   title: string;
@@ -21,7 +44,16 @@ type Plan = {
   inputs: Input[] | null;
   missing?: string[] | null;
   warnings?: string[] | null;
-  result?: { report: { panels: PanelReport[] | null; asIs: number; changed: number; placeholders: number; warnings?: string[] | null }; draftRules?: unknown[] | null };
+  result?: {
+    report: {
+      panels: PanelReport[] | null;
+      asIs: number;
+      changed: number;
+      placeholders: number;
+      warnings?: string[] | null;
+    };
+    draftRules?: unknown[] | null;
+  };
 };
 type Result = { plan: Plan; problems?: string[]; dashboard?: Dashboard };
 
@@ -35,7 +67,10 @@ const outcomes = {
 function gnetId(s: string): { id: number; revision: number } | null {
   const t = s.trim();
   if (/^\d+$/.test(t)) return { id: Number(t), revision: 0 };
-  const m = /grafana\.com\/(?:grafana\/)?dashboards\/(\d+)(?:[^?#]*?revisions?\/(\d+))?/.exec(t);
+  const m =
+    /grafana\.com\/(?:grafana\/)?dashboards\/(\d+)(?:[^?#]*?revisions?\/(\d+))?/.exec(
+      t,
+    );
   return m ? { id: Number(m[1]), revision: m[2] ? Number(m[2]) : 0 } : null;
 }
 
@@ -44,7 +79,10 @@ export default function Import() {
   const [text, setText] = useState("");
   const [gnet, setGnet] = useState("");
   const [json, setJson] = useState<unknown>(null);
-  const [fromGnet, setFromGnet] = useState<{ id: number; revision: number } | null>(null);
+  const [fromGnet, setFromGnet] = useState<{
+    id: number;
+    revision: number;
+  } | null>(null);
   const [sources, setSources] = useState<Datasource[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -55,20 +93,39 @@ export default function Import() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
-    loadDatasources().then(setSources).catch(() => setSources([]));
+    loadDatasources()
+      .then(setSources)
+      .catch(() => setSources([]));
     loadFolders()
-      .then((f) => setFolders(f.filter((x) => x.access === "edit" || x.access === "admin")))
+      .then((f) =>
+        setFolders(
+          f.filter((x) => x.access === "edit" || x.access === "admin"),
+        ),
+      )
       .catch(() => setFolders([]));
   }, []);
 
-  const body = (dryRun: boolean) => ({ ...(fromGnet ? { gnetId: fromGnet.id, revision: fromGnet.revision } : { dashboard: json }), inputs, constants, folderId: folderId || undefined, keepColours, dryRun });
+  const body = (dryRun: boolean) => ({
+    ...(fromGnet
+      ? { gnetId: fromGnet.id, revision: fromGnet.revision }
+      : { dashboard: json }),
+    inputs,
+    constants,
+    folderId: folderId || undefined,
+    keepColours,
+    dryRun,
+  });
 
   // dryRun asks the server for the plan with the current choices.
   const dryRun = async (first = false) => {
     setBusy("Checking…");
     setError("");
     try {
-      const r = await api<Result>("/dashboard-import/grafana", "POST", body(true));
+      const r = await api<Result>(
+        "/dashboard-import/grafana",
+        "POST",
+        body(true),
+      );
       setPlan(r);
       if (first) {
         // Pick a local source of the same kind for every input.
@@ -76,7 +133,14 @@ export default function Import() {
         const consts: Record<string, string> = {};
         for (const i of r.plan.inputs ?? []) {
           if (i.type === "datasource") {
-            const match = sources.find((s) => i.kind && s.kind === i.kind && s.isDefault) ?? sources.find((s) => i.kind && s.kind === i.kind) ?? (i.pluginId === "prometheus" ? sources.find((s) => s.uid === "wmi-metrics") : i.pluginId === "loki" ? sources.find((s) => s.uid === "wmi-logs") : undefined);
+            const match =
+              sources.find((s) => i.kind && s.kind === i.kind && s.isDefault) ??
+              sources.find((s) => i.kind && s.kind === i.kind) ??
+              (i.pluginId === "prometheus"
+                ? sources.find((s) => s.uid === "wmi-metrics")
+                : i.pluginId === "loki"
+                  ? sources.find((s) => s.uid === "wmi-logs")
+                  : undefined);
             if (match) mapped[i.name] = match.uid;
           } else consts[i.name] = i.value ?? "";
         }
@@ -84,7 +148,11 @@ export default function Import() {
         setConstants(consts);
         setStep("map");
         if (Object.keys(mapped).length) {
-          const again = await api<Result>("/dashboard-import/grafana", "POST", { ...body(true), inputs: mapped, constants: consts });
+          const again = await api<Result>("/dashboard-import/grafana", "POST", {
+            ...body(true),
+            inputs: mapped,
+            constants: consts,
+          });
           setPlan(again);
         }
       }
@@ -100,18 +168,26 @@ export default function Import() {
     const id = gnetId(gnet);
     if (gnet.trim()) {
       if (!id) {
-        setError("Enter a grafana.com dashboard number, such as 1860, or its address.");
+        setError(
+          "Enter a grafana.com dashboard number, such as 1860, or its address.",
+        );
         return;
       }
       setBusy("Fetching from grafana.com…");
       try {
         // The read checks that fetching is turned on and the dashboard exists.
-        const r = await api<{ dashboard: unknown; title: string }>(`/observe/grafana-com/${id.id}${id.revision ? "?revision=" + id.revision : ""}`);
+        const r = await api<{ dashboard: unknown; title: string }>(
+          `/observe/grafana-com/${id.id}${id.revision ? "?revision=" + id.revision : ""}`,
+        );
         setJson(r.dashboard);
         setFromGnet(id);
       } catch (e) {
         const m = message(e);
-        setError(/turned off|disabled|not allowed|allowlist/i.test(m) ? `Fetching from grafana.com is turned off on this WeManageIt (${m}). Download the JSON from grafana.com and paste it here instead.` : m);
+        setError(
+          /turned off|disabled|not allowed|allowlist/i.test(m)
+            ? `Fetching from grafana.com is turned off on this WeManageIt (${m}). Download the JSON from grafana.com and paste it here instead.`
+            : m,
+        );
         setBusy("");
         return;
       }
@@ -138,7 +214,11 @@ export default function Import() {
     setBusy("Importing…");
     setError("");
     try {
-      const r = await api<Result>("/dashboard-import/grafana", "POST", body(false));
+      const r = await api<Result>(
+        "/dashboard-import/grafana",
+        "POST",
+        body(false),
+      );
       if (r.dashboard) {
         setStep("done");
         location.hash = dashboardHash(r.dashboard.slug || r.dashboard.id);
@@ -154,10 +234,18 @@ export default function Import() {
   const missing = (plan?.plan.missing ?? []).filter((m) => !inputs[m]);
   return (
     <div className="workspace-page dg-import">
-      <ResourceHeader title="Import a Grafana Dashboard" meta="Grafana JSON (schema 16 and later) or a grafana.com dashboard" actions={<a href="#Manage dashboards">Back to dashboards</a>} />
+      <ResourceHeader
+        title="Import a Grafana Dashboard"
+        meta="Grafana JSON (schema 16 and later) or a grafana.com dashboard"
+        actions={<a href="#Manage dashboards">Back to dashboards</a>}
+      />
       <ol className="dg-steps" aria-label="Steps">
-        <li aria-current={step === "source" ? "step" : undefined}>1. The dashboard</li>
-        <li aria-current={step === "map" ? "step" : undefined}>2. Data sources and the conversion report</li>
+        <li aria-current={step === "source" ? "step" : undefined}>
+          1. The dashboard
+        </li>
+        <li aria-current={step === "map" ? "step" : undefined}>
+          2. Data sources and the conversion report
+        </li>
         <li aria-current={step === "done" ? "step" : undefined}>3. Import</li>
       </ol>
       {error && (
@@ -192,14 +280,32 @@ export default function Import() {
             />
           </Field>
           <Field label="Or paste the dashboard JSON">
-            <textarea rows={12} spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder='{"title": "…", "panels": […]}' />
+            <textarea
+              rows={12}
+              spellCheck={false}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder='{"title": "…", "panels": […]}'
+            />
           </Field>
-          <Field label="Or a grafana.com dashboard ID or address" hint="Core fetches it when fetching from grafana.com is turned on">
-            <input value={gnet} placeholder="1860 or https://grafana.com/grafana/dashboards/1860" onChange={(e) => setGnet(e.target.value)} />
+          <Field
+            label="Or a grafana.com dashboard ID or address"
+            hint="Core fetches it when fetching from grafana.com is turned on"
+          >
+            <input
+              value={gnet}
+              placeholder="1860 or https://grafana.com/grafana/dashboards/1860"
+              onChange={(e) => setGnet(e.target.value)}
+            />
           </Field>
           <div className="form-actions">
-            <button type="submit" className="primary" disabled={!!busy || (!text.trim() && !gnet.trim())}>
-              <FileUp size={16} aria-hidden="true" /> {busy || "Read the Dashboard"}
+            <button
+              type="submit"
+              className="primary"
+              disabled={!!busy || (!text.trim() && !gnet.trim())}
+            >
+              <FileUp size={16} aria-hidden="true" />{" "}
+              {busy || "Read the Dashboard"}
             </button>
           </div>
         </form>
@@ -217,8 +323,21 @@ export default function Import() {
               <legend>Inputs</legend>
               {(plan.plan.inputs ?? []).map((i) =>
                 i.type === "datasource" ? (
-                  <Field key={i.name} label={`${i.label || i.name} (${i.pluginName || i.pluginId || "data source"})`} hint={i.description || (i.kind ? `Data sources of kind ${i.kind}` : undefined)}>
-                    <select value={inputs[i.name] ?? ""} onChange={(e) => setInputs({ ...inputs, [i.name]: e.target.value })} aria-invalid={!inputs[i.name] || undefined}>
+                  <Field
+                    key={i.name}
+                    label={`${i.label || i.name} (${i.pluginName || i.pluginId || "data source"})`}
+                    hint={
+                      i.description ||
+                      (i.kind ? `Data sources of kind ${i.kind}` : undefined)
+                    }
+                  >
+                    <select
+                      value={inputs[i.name] ?? ""}
+                      onChange={(e) =>
+                        setInputs({ ...inputs, [i.name]: e.target.value })
+                      }
+                      aria-invalid={!inputs[i.name] || undefined}
+                    >
                       <option value="">Choose a data source…</option>
                       {sources
                         .filter((s) => !i.kind || s.kind === i.kind)
@@ -239,8 +358,17 @@ export default function Import() {
                     </select>
                   </Field>
                 ) : (
-                  <Field key={i.name} label={i.label || i.name} hint={i.description}>
-                    <input value={constants[i.name] ?? ""} onChange={(e) => setConstants({ ...constants, [i.name]: e.target.value })} />
+                  <Field
+                    key={i.name}
+                    label={i.label || i.name}
+                    hint={i.description}
+                  >
+                    <input
+                      value={constants[i.name] ?? ""}
+                      onChange={(e) =>
+                        setConstants({ ...constants, [i.name]: e.target.value })
+                      }
+                    />
                   </Field>
                 ),
               )}
@@ -248,7 +376,10 @@ export default function Import() {
           )}
           <div className="dg-form-grid">
             <Field label="Folder">
-              <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
+              <select
+                value={folderId}
+                onChange={(e) => setFolderId(e.target.value)}
+              >
                 <option value="">No folder (only you)</option>
                 {folders.map((f) => (
                   <option key={f.id} value={f.id}>
@@ -258,12 +389,24 @@ export default function Import() {
               </select>
             </Field>
             <label className="check">
-              <input type="checkbox" checked={keepColours} onChange={(e) => setKeepColours(e.target.checked)} /> Keep original colours
-              <small className="row-detail">Otherwise colours are mapped to the nearest contrast-checked palette colour, with a note in the report.</small>
+              <input
+                type="checkbox"
+                checked={keepColours}
+                onChange={(e) => setKeepColours(e.target.checked)}
+              />{" "}
+              Keep original colours
+              <small className="row-detail">
+                Otherwise colours are mapped to the nearest contrast-checked
+                palette colour, with a note in the report.
+              </small>
             </label>
           </div>
           <div className="form-actions">
-            <button type="button" onClick={() => void dryRun()} disabled={!!busy}>
+            <button
+              type="button"
+              onClick={() => void dryRun()}
+              disabled={!!busy}
+            >
               Check Again with These Choices
             </button>
           </div>
@@ -271,11 +414,18 @@ export default function Import() {
             <section aria-label="Conversion report" className="dg-report">
               <h3>Conversion Report</h3>
               <p>
-                {report.asIs} panels as they are, {report.changed} changed, {report.placeholders} shown as placeholders.
+                {report.asIs} panels as they are, {report.changed} changed,{" "}
+                {report.placeholders} shown as placeholders.
               </p>
-              {[...(plan.plan.warnings ?? []), ...(report.warnings ?? [])].length > 0 && (
+              {[...(plan.plan.warnings ?? []), ...(report.warnings ?? [])]
+                .length > 0 && (
                 <ul className="dg-warnings">
-                  {[...new Set([...(plan.plan.warnings ?? []), ...(report.warnings ?? [])])].map((w) => (
+                  {[
+                    ...new Set([
+                      ...(plan.plan.warnings ?? []),
+                      ...(report.warnings ?? []),
+                    ]),
+                  ].map((w) => (
                     <li key={w}>{w}</li>
                   ))}
                 </ul>
@@ -304,14 +454,29 @@ export default function Import() {
                               <o.Icon size={15} aria-hidden="true" /> {o.word}
                             </span>
                           </td>
-                          <td>{p.notes?.length ? <ul>{p.notes.map((n) => <li key={n}>{n}</li>)}</ul> : "—"}</td>
+                          <td>
+                            {p.notes?.length ? (
+                              <ul>
+                                {p.notes.map((n) => (
+                                  <li key={n}>{n}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
-              {(plan.plan.result?.draftRules ?? []).length > 0 && <p className="dg-note">{plan.plan.result!.draftRules!.length} legacy panel alerts become draft alert rules, paused until you review them.</p>}
+              {(plan.plan.result?.draftRules ?? []).length > 0 && (
+                <p className="dg-note">
+                  {plan.plan.result!.draftRules!.length} legacy panel alerts
+                  become draft alert rules, paused until you review them.
+                </p>
+              )}
             </section>
           )}
           {(plan.problems ?? []).length > 0 && (
@@ -324,12 +489,21 @@ export default function Import() {
               </ul>
             </div>
           )}
-          {missing.length > 0 && <p className="dg-note">Choose a data source for {missing.join(", ")} to import.</p>}
+          {missing.length > 0 && (
+            <p className="dg-note">
+              Choose a data source for {missing.join(", ")} to import.
+            </p>
+          )}
           <div className="form-actions">
             <button type="button" onClick={() => setStep("source")}>
               Back
             </button>
-            <button type="button" className="primary" disabled={!!busy || missing.length > 0} onClick={() => void doImport()}>
+            <button
+              type="button"
+              className="primary"
+              disabled={!!busy || missing.length > 0}
+              onClick={() => void doImport()}
+            >
               {busy || "Import the Dashboard"}
             </button>
           </div>

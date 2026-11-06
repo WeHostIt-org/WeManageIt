@@ -9106,7 +9106,7 @@ class Operations:
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
 
-        workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
+        workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.
 
         ``GET /api/flows`` · requires administrator.
         """

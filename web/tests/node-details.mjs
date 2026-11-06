@@ -112,7 +112,7 @@ const graph = {
     }),
     n("restart", "Restart", "core.noop", 840, -100),
     n("keep", "Keep", "core.noop", 840, 100),
-    n("pause", "Pause", "core.wait", 1120, -100, { seconds: 1 }),
+    n("pause", "Pause", "core.wait", 1120, -100, { amount: 1 }),
   ],
   edges: [
     { id: "e1", source: "start", target: "split" },
@@ -223,11 +223,13 @@ try {
   // fx turns a fixed number into an expression; Undo turns it back.
   await pick("pause");
   await tab("Settings").click();
-  const seconds = param(panel(), "Seconds");
-  await seconds.getByRole("button", { name: /Use an expression/ }).click();
-  await expect(seconds.locator("textarea")).toHaveValue("{{ 1 }}");
+  const amount = panel()
+    .locator(".nd-param")
+    .filter({ has: page.locator("#nd-p-pause-amount") });
+  await amount.getByRole("button", { name: /Use an expression/ }).click();
+  await expect(amount.locator("textarea")).toHaveValue("{{ 1 }}");
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(seconds.locator("input[type=number]")).toHaveValue("1");
+  await expect(amount.locator("input[type=number]")).toHaveValue("1");
 
   // Pin List Stacks' output, edit it, and unpin it.
   await pick("split");

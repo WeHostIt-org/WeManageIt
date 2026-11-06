@@ -10,7 +10,11 @@ import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, Panel, Status, type Tone } from "../../../components/workspace";
 import { CopyButton, Note, useLoad } from "./common";
 
-type Flow = { accepted: number | null; refused: number | null; failed: number | null };
+type Flow = {
+  accepted: number | null;
+  refused: number | null;
+  failed: number | null;
+};
 type Collector = {
   id: string;
   name: string;
@@ -32,9 +36,25 @@ type Collector = {
 };
 type Collectors = { core: string; grpc: boolean; collectors: Collector[] };
 
-const statusTone: Record<string, Tone> = { running: "good", installing: "neutral", pending: "neutral", unhealthy: "bad", installed: "warn" };
-const statusWords: Record<string, string> = { running: "Running", installing: "Installing", pending: "Awaiting approval", unhealthy: "Unhealthy", installed: "Not running" };
-const signals: [string, string][] = [["metrics", "Metrics"], ["logs", "Logs"], ["traces", "Traces"]];
+const statusTone: Record<string, Tone> = {
+  running: "good",
+  installing: "neutral",
+  pending: "neutral",
+  unhealthy: "bad",
+  installed: "warn",
+};
+const statusWords: Record<string, string> = {
+  running: "Running",
+  installing: "Installing",
+  pending: "Awaiting approval",
+  unhealthy: "Unhealthy",
+  installed: "Not running",
+};
+const signals: [string, string][] = [
+  ["metrics", "Metrics"],
+  ["logs", "Logs"],
+  ["traces", "Traces"],
+];
 
 // limitBytes reads a Compose memory limit such as 512m or 1g.
 function limitBytes(limit?: string) {
@@ -55,7 +75,10 @@ export function CollectorsTab() {
   const list = useLoad(() => api<Collectors>("/observe/collectors"));
   const [config, setConfig] = useState<Collector | null>(null);
   // Installs and removals change the list; throughput changes all the time.
-  useLive(["api:/addons*", "api:/observe/collectors*", "api:/observe/ingest-tokens*"], list.reload);
+  useLive(
+    ["api:/addons*", "api:/observe/collectors*", "api:/observe/ingest-tokens*"],
+    list.reload,
+  );
   useEffect(() => {
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void list.reload();
@@ -67,8 +90,11 @@ export function CollectorsTab() {
     <>
       <ErrorBox error={list.error} />
       <p className="muted">
-        The Alloy Gateway is a Core add-on that receives OpenTelemetry over gRPC and HTTP, and syslog, and forwards it to Core. WeManageIt writes its configuration and
-        issues its token. Each application's data keeps its own ingest token, so it stays scoped to that token's Server and workspace.
+        The Alloy Gateway is a Core add-on that receives OpenTelemetry over gRPC
+        and HTTP, and syslog, and forwards it to Core. WeManageIt writes its
+        configuration and issues its token. Each application's data keeps its
+        own ingest token, so it stays scoped to that token's Server and
+        workspace.
       </p>
       {data && (
         <Note>
@@ -78,25 +104,44 @@ export function CollectorsTab() {
         </Note>
       )}
       {data && data.collectors.length === 0 && (
-        <Empty title="No Collectors">Install the Alloy Gateway from Integrations › Marketplace › Core Add-Ons. It then appears here with its state and throughput.</Empty>
+        <Empty title="No Collectors">
+          Install the Alloy Gateway from Integrations › Marketplace › Core
+          Add-Ons. It then appears here with its state and throughput.
+        </Empty>
       )}
       {data?.collectors.map((c) => (
         <CollectorPanel key={c.id} c={c} onConfig={() => setConfig(c)} />
       ))}
       <OwnCollector />
-      {config && <ConfigDialog collector={config} onClose={() => setConfig(null)} />}
+      {config && (
+        <ConfigDialog collector={config} onClose={() => setConfig(null)} />
+      )}
     </>
   );
 }
 
-function CollectorPanel({ c, onConfig }: { c: Collector; onConfig: () => void }) {
+function CollectorPanel({
+  c,
+  onConfig,
+}: {
+  c: Collector;
+  onConfig: () => void;
+}) {
   const limit = limitBytes(c.memoryLimit);
   const matches = c.reportedHash ? c.reportedHash === c.configHash : null;
   return (
     <Panel
       title={c.name}
-      meta={<Status tone={statusTone[c.status] ?? "unknown"}>{statusWords[c.status] ?? c.status}</Status>}
-      action={<button type="button" onClick={onConfig}>View Configuration</button>}
+      meta={
+        <Status tone={statusTone[c.status] ?? "unknown"}>
+          {statusWords[c.status] ?? c.status}
+        </Status>
+      }
+      action={
+        <button type="button" onClick={onConfig}>
+          View Configuration
+        </button>
+      }
     >
       <dl className="facts">
         <dt>Server</dt>
@@ -114,7 +159,9 @@ function CollectorPanel({ c, onConfig }: { c: Collector; onConfig: () => void })
           {c.configLoaded === false ? (
             <Status tone="bad">The last configuration failed to load</Status>
           ) : matches === false ? (
-            <Status tone="warn">Runs a different configuration from the one WeManageIt wrote</Status>
+            <Status tone="warn">
+              Runs a different configuration from the one WeManageIt wrote
+            </Status>
           ) : matches ? (
             <Status tone="good">Runs the configuration WeManageIt wrote</Status>
           ) : (
@@ -123,38 +170,62 @@ function CollectorPanel({ c, onConfig }: { c: Collector; onConfig: () => void })
         </dd>
         <dt>Memory</dt>
         <dd>
-          {c.memoryBytes == null ? "Not reported yet" : limit ? `${mib(c.memoryBytes)} of ${mib(limit)} (${Math.round((c.memoryBytes / limit) * 100)} %)` : mib(c.memoryBytes)}
+          {c.memoryBytes == null
+            ? "Not reported yet"
+            : limit
+              ? `${mib(c.memoryBytes)} of ${mib(limit)} (${Math.round((c.memoryBytes / limit) * 100)} %)`
+              : mib(c.memoryBytes)}
         </dd>
         <dt>Last sent</dt>
         <dd>{c.lastSeen ? <Ago at={c.lastSeen} /> : "Not yet"}</dd>
         {c.grpcUrl && (
           <>
             <dt>OTLP/gRPC</dt>
-            <dd><code>{c.grpcUrl.replace(/^http:\/\//, "")}</code></dd>
+            <dd>
+              <code>{c.grpcUrl.replace(/^http:\/\//, "")}</code>
+            </dd>
           </>
         )}
         {c.httpUrl && (
           <>
             <dt>OTLP/HTTP</dt>
-            <dd><code>{c.httpUrl}</code></dd>
+            <dd>
+              <code>{c.httpUrl}</code>
+            </dd>
           </>
         )}
         {c.settings.SYSLOG && c.settings.SYSLOG !== "off" && (
           <>
             <dt>Syslog</dt>
-            <dd>{c.settings.SYSLOG.toUpperCase()} on port {c.settings.SYSLOG_PORT}, TCP and UDP</dd>
+            <dd>
+              {c.settings.SYSLOG.toUpperCase()} on port {c.settings.SYSLOG_PORT}
+              , TCP and UDP
+            </dd>
           </>
         )}
       </dl>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label={`${c.name} throughput`}>
+      <div
+        className="table-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label={`${c.name} throughput`}
+      >
         <table className="ox-table">
-          <caption className="sr-only">Throughput over the last five minutes</caption>
+          <caption className="sr-only">
+            Throughput over the last five minutes
+          </caption>
           <thead>
             <tr>
               <th scope="col">Signal</th>
-              <th scope="col" className="num">Received</th>
-              <th scope="col" className="num">Refused</th>
-              <th scope="col" className="num">Failed to send</th>
+              <th scope="col" className="num">
+                Received
+              </th>
+              <th scope="col" className="num">
+                Refused
+              </th>
+              <th scope="col" className="num">
+                Failed to send
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -165,7 +236,13 @@ function CollectorPanel({ c, onConfig }: { c: Collector; onConfig: () => void })
                   <th scope="row">{label}</th>
                   <td className="num">{rate(f?.accepted)}</td>
                   <td className="num">{rate(f?.refused)}</td>
-                  <td className="num">{f?.failed ? <Status tone="bad">{rate(f.failed)}</Status> : rate(f?.failed)}</td>
+                  <td className="num">
+                    {f?.failed ? (
+                      <Status tone="bad">{rate(f.failed)}</Status>
+                    ) : (
+                      rate(f?.failed)
+                    )}
+                  </td>
                 </tr>
               );
             })}
@@ -176,14 +253,27 @@ function CollectorPanel({ c, onConfig }: { c: Collector; onConfig: () => void })
   );
 }
 
-function ConfigDialog({ collector, onClose }: { collector: Collector; onClose: () => void }) {
-  const cfg = useLoad(() => api<{ config: string; hash: string }>(`/observe/collectors/${collector.id}/config`), [collector.id]);
+function ConfigDialog({
+  collector,
+  onClose,
+}: {
+  collector: Collector;
+  onClose: () => void;
+}) {
+  const cfg = useLoad(
+    () =>
+      api<{ config: string; hash: string }>(
+        `/observe/collectors/${collector.id}/config`,
+      ),
+    [collector.id],
+  );
   return (
     <Modal title={`${collector.name} Configuration`} onClose={onClose} wide>
       <ErrorBox error={cfg.error} />
       <p className="muted">
-        WeManageIt wrote this Alloy configuration when the gateway was installed. It holds no secrets: the token and Core's certificate authority come from the
-        container's environment.
+        WeManageIt wrote this Alloy configuration when the gateway was
+        installed. It holds no secrets: the token and Core's certificate
+        authority come from the container's environment.
       </p>
       {cfg.data && (
         <>
@@ -191,7 +281,9 @@ function ConfigDialog({ collector, onClose }: { collector: Collector; onClose: (
             <CopyButton text={cfg.data.config} label="Copy the configuration" />
           </div>
           <pre className="ox-pre">{cfg.data.config}</pre>
-          <p className="muted ox-hash">SHA-256 <code>{cfg.data.hash}</code></p>
+          <p className="muted ox-hash">
+            SHA-256 <code>{cfg.data.hash}</code>
+          </p>
         </>
       )}
     </Modal>
@@ -212,7 +304,11 @@ export function OwnCollector() {
       setError("Choose at least one signal.");
       return;
     }
-    api<{ config: string; ca: boolean }>("/observe/collectors/render", "POST", { format, signals: chosen, syslog })
+    api<{ config: string; ca: boolean }>("/observe/collectors/render", "POST", {
+      format,
+      signals: chosen,
+      syslog,
+    })
       .then((r) => {
         if (!live) return;
         setOut(r);
@@ -223,22 +319,43 @@ export function OwnCollector() {
       live = false;
     };
   }, [format, chosen, syslog]);
-  const toggle = (s: string) => setChosen(chosen.includes(s) ? chosen.filter((x) => x !== s) : [...chosen, s]);
+  const toggle = (s: string) =>
+    setChosen(
+      chosen.includes(s) ? chosen.filter((x) => x !== s) : [...chosen, s],
+    );
   return (
-    <Panel title="Your Own Collector" action={out && <CopyButton text={out.config} label="Copy the configuration" />}>
+    <Panel
+      title="Your Own Collector"
+      action={
+        out && <CopyButton text={out.config} label="Copy the configuration" />
+      }
+    >
       <p className="muted">
-        Configuration for a collector you run yourself. Create an ingest token on the Tokens tab and set it as WMI_INGEST_TOKEN in the collector's environment.
-        {out?.ca && " Core's certificate is not publicly trusted, so the configuration also trusts Core's own authority."}
+        Configuration for a collector you run yourself. Create an ingest token
+        on the Tokens tab and set it as WMI_INGEST_TOKEN in the collector's
+        environment.
+        {out?.ca &&
+          " Core's certificate is not publicly trusted, so the configuration also trusts Core's own authority."}
       </p>
       <div className="ox-grid ox-collector-options">
         <fieldset className="ox-checks">
           <legend>Collector</legend>
           <label className="check">
-            <input type="radio" name="collector-format" checked={format === "alloy"} onChange={() => setFormat("alloy")} />
+            <input
+              type="radio"
+              name="collector-format"
+              checked={format === "alloy"}
+              onChange={() => setFormat("alloy")}
+            />
             Grafana Alloy
           </label>
           <label className="check">
-            <input type="radio" name="collector-format" checked={format === "otelcol"} onChange={() => setFormat("otelcol")} />
+            <input
+              type="radio"
+              name="collector-format"
+              checked={format === "otelcol"}
+              onChange={() => setFormat("otelcol")}
+            />
             OpenTelemetry Collector
           </label>
         </fieldset>
@@ -246,7 +363,11 @@ export function OwnCollector() {
           <legend>Signals</legend>
           {signals.map(([id, label]) => (
             <label className="check" key={id}>
-              <input type="checkbox" checked={chosen.includes(id)} onChange={() => toggle(id)} />
+              <input
+                type="checkbox"
+                checked={chosen.includes(id)}
+                onChange={() => toggle(id)}
+              />
               {label}
             </label>
           ))}

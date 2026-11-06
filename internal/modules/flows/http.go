@@ -161,6 +161,10 @@ WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("work
 		}
 		out = append(out, f)
 	}
+	rows.Close()
+	for i := range out {
+		out[i].Access = m.callerAccess(r.Context(), out[i].ID)
+	}
 	platform.JSON(w, 200, out)
 }
 
@@ -173,6 +177,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Flow not found")
 		return
 	}
+	f.Access = m.callerAccess(r.Context(), f.ID)
 	platform.JSON(w, 200, f)
 }
 
@@ -476,6 +481,9 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		p.RestartOf, p.From = in.Reuse, p.Destination
 	}
 	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), label)
+	if err == nil {
+		platform.Audit(m.DB, r, "flow.test", orName(in.FlowID, j.ID), "success")
+	}
 	jobs.Accepted(w, j, err)
 }
 

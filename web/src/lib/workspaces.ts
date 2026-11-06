@@ -199,7 +199,7 @@ export const adminPages: Page[] = [
   "GitOps automation",
   "Procedures",
   "Actions",
-  "Flows",
+  // Flows open to workspace members, read-only below write access.
   "Apps",
   "Dependencies",
   "Terminals",

@@ -2,7 +2,15 @@
 // transformations and field config (in the worker), handles loading,
 // errors, "Not available to you" (403), no data and frame notices, and
 // picks the panel type's lazy component from the registry.
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Component,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AlertTriangle, Info, Lock, XCircle } from "lucide-react";
 import "../observe-panels.css";
 import type { FieldConfigSource } from "../lib/fieldConfig";
@@ -50,13 +58,21 @@ export type PanelViewProps = {
   sync?: boolean;
 };
 
-class Boundary extends Component<{ children: ReactNode; title: string; resetKey: unknown }, { error: Error | null; key: unknown }> {
+class Boundary extends Component<
+  { children: ReactNode; title: string; resetKey: unknown },
+  { error: Error | null; key: unknown }
+> {
   state = { error: null as Error | null, key: undefined as unknown };
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
-  static getDerivedStateFromProps(props: { resetKey: unknown }, state: { error: Error | null; key: unknown }) {
-    return props.resetKey !== state.key ? { error: null, key: props.resetKey } : null;
+  static getDerivedStateFromProps(
+    props: { resetKey: unknown },
+    state: { error: Error | null; key: unknown },
+  ) {
+    return props.resetKey !== state.key
+      ? { error: null, key: props.resetKey }
+      : null;
   }
   render() {
     if (this.state.error)
@@ -69,10 +85,32 @@ class Boundary extends Component<{ children: ReactNode; title: string; resetKey:
   }
 }
 
-function PanelMessage({ tone, title, children, busy }: { tone: "bad" | "warn" | "neutral" | "lock"; title: string; children: ReactNode; busy?: boolean }) {
-  const Icon = tone === "bad" ? XCircle : tone === "warn" ? AlertTriangle : tone === "lock" ? Lock : Info;
+function PanelMessage({
+  tone,
+  title,
+  children,
+  busy,
+}: {
+  tone: "bad" | "warn" | "neutral" | "lock";
+  title: string;
+  children: ReactNode;
+  busy?: boolean;
+}) {
+  const Icon =
+    tone === "bad"
+      ? XCircle
+      : tone === "warn"
+        ? AlertTriangle
+        : tone === "lock"
+          ? Lock
+          : Info;
   return (
-    <div className={"obs-panel-message tone-" + tone} role={tone === "bad" ? "alert" : "status"} aria-busy={busy || undefined} aria-label={title}>
+    <div
+      className={"obs-panel-message tone-" + tone}
+      role={tone === "bad" ? "alert" : "status"}
+      aria-busy={busy || undefined}
+      aria-label={title}
+    >
       <Icon size={18} aria-hidden="true" />
       <span>{children}</span>
     </div>
@@ -84,16 +122,31 @@ function PanelMessage({ tone, title, children, busy }: { tone: "bad" | "warn" | 
 export function mergeOptions(defaults: any, saved: any) {
   const out: any = { ...(defaults ?? {}) };
   for (const [k, v] of Object.entries(saved ?? {})) {
-    out[k] = v && typeof v === "object" && !Array.isArray(v) && out[k] && typeof out[k] === "object" && !Array.isArray(out[k]) ? { ...out[k], ...v } : v;
+    out[k] =
+      v &&
+      typeof v === "object" &&
+      !Array.isArray(v) &&
+      out[k] &&
+      typeof out[k] === "object" &&
+      !Array.isArray(out[k])
+        ? { ...out[k], ...v }
+        : v;
   }
   return out;
 }
 
-export function mergeFieldConfig(defaults: FieldConfigSource, saved: FieldConfigSource | undefined): FieldConfigSource {
+export function mergeFieldConfig(
+  defaults: FieldConfigSource,
+  saved: FieldConfigSource | undefined,
+): FieldConfigSource {
   const d = defaults.defaults ?? {},
     s = saved?.defaults ?? {};
   return {
-    defaults: { ...d, ...s, custom: { ...(d.custom ?? {}), ...(s.custom ?? {}) } },
+    defaults: {
+      ...d,
+      ...s,
+      custom: { ...(d.custom ?? {}), ...(s.custom ?? {}) },
+    },
     overrides: saved?.overrides ?? [],
   };
 }
@@ -105,7 +158,12 @@ function useSize(width?: number, height?: number) {
     if (width !== undefined && height !== undefined) return;
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setSize({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
+    const ro = new ResizeObserver(([e]) =>
+      setSize({
+        w: Math.round(e.contentRect.width),
+        h: Math.round(e.contentRect.height),
+      }),
+    );
     ro.observe(el);
     return () => ro.disconnect();
   }, [width, height]);
@@ -117,14 +175,25 @@ export default function PanelView(props: PanelViewProps) {
   const info = panelTypes[id] ?? panelTypes.placeholder;
   const unknown = !panelTypes[id];
   const options = useMemo(
-    () => (unknown ? { reason: `The "${props.type}" panel type is not supported yet.`, original: props.options, ...(props.options?.reason ? { reason: props.options.reason } : {}) } : mergeOptions(info.defaults.options, props.options)),
+    () =>
+      unknown
+        ? {
+            reason: `The "${props.type}" panel type is not supported yet.`,
+            original: props.options,
+            ...(props.options?.reason ? { reason: props.options.reason } : {}),
+          }
+        : mergeOptions(info.defaults.options, props.options),
     [info, unknown, props.options, props.type],
   );
-  const fieldConfig = useMemo(() => mergeFieldConfig(info.defaults.fieldConfig, props.fieldConfig), [info, props.fieldConfig]);
+  const fieldConfig = useMemo(
+    () => mergeFieldConfig(info.defaults.fieldConfig, props.fieldConfig),
+    [info, props.fieldConfig],
+  );
   const [result, setResult] = useState<PanelJobResult | null>(null);
   const [working, setWorking] = useState(false);
   const seq = useRef(0);
-  const { frames, body, transformations, vars, timeZone, debug, sync, onData } = props;
+  const { frames, body, transformations, vars, timeZone, debug, sync, onData } =
+    props;
   useEffect(() => {
     if (frames === undefined && body === undefined) {
       setResult(null);
@@ -132,7 +201,17 @@ export default function PanelView(props: PanelViewProps) {
     }
     const n = ++seq.current;
     setWorking(true);
-    processPanelData({ frames, body, transformations, fieldConfig, ctx: { timeZone, vars }, debug }, { sync }).then((r) => {
+    processPanelData(
+      {
+        frames,
+        body,
+        transformations,
+        fieldConfig,
+        ctx: { timeZone, vars },
+        debug,
+      },
+      { sync },
+    ).then((r) => {
       if (n !== seq.current) return;
       setResult(r);
       setWorking(false);
@@ -152,7 +231,8 @@ export default function PanelView(props: PanelViewProps) {
         seen.add(n.text);
         out.push(n);
       }
-    for (const t of result?.notices ?? []) out.push({ severity: "warning", text: t });
+    for (const t of result?.notices ?? [])
+      out.push({ severity: "warning", text: t });
     return out;
   }, [result, frames]);
   const shownNotices = notices.slice(0, 2);
@@ -164,7 +244,8 @@ export default function PanelView(props: PanelViewProps) {
   if (props.status === 403)
     content = (
       <PanelMessage tone="lock" title={title}>
-        Not available to you. You do not have access to this data source or to the data this panel queries.
+        Not available to you. You do not have access to this data source or to
+        the data this panel queries.
       </PanelMessage>
     );
   else if (props.error || result?.error)
@@ -227,17 +308,43 @@ export default function PanelView(props: PanelViewProps) {
   return (
     <div
       ref={ref}
-      className={"obs-panel-view" + (props.loading || working ? " refreshing" : "")}
-      style={props.width !== undefined || props.height !== undefined ? { width: props.width, height: props.height } : undefined}
+      className={
+        "obs-panel-view" + (props.loading || working ? " refreshing" : "")
+      }
+      style={
+        props.width !== undefined || props.height !== undefined
+          ? { width: props.width, height: props.height }
+          : undefined
+      }
       data-panel-type={id}
     >
       {shownNotices.length > 0 && (
         <ul className="obs-notices" aria-label="Notices">
           {shownNotices.map((n, i) => {
-            const Icon = n.severity === "error" ? XCircle : n.severity === "warning" ? AlertTriangle : Info;
-            const word = n.severity === "error" ? "Error" : n.severity === "warning" ? "Warning" : "Note";
+            const Icon =
+              n.severity === "error"
+                ? XCircle
+                : n.severity === "warning"
+                  ? AlertTriangle
+                  : Info;
+            const word =
+              n.severity === "error"
+                ? "Error"
+                : n.severity === "warning"
+                  ? "Warning"
+                  : "Note";
             return (
-              <li key={i} className={"tone-" + (n.severity === "error" ? "bad" : n.severity === "warning" ? "warn" : "neutral")}>
+              <li
+                key={i}
+                className={
+                  "tone-" +
+                  (n.severity === "error"
+                    ? "bad"
+                    : n.severity === "warning"
+                      ? "warn"
+                      : "neutral")
+                }
+              >
                 <Icon size={14} aria-hidden="true" />
                 <span className="sr-only">{word}: </span>
                 {n.text}
@@ -251,7 +358,12 @@ export default function PanelView(props: PanelViewProps) {
                 <ul>
                   {notices.slice(2).map((n, i) => (
                     <li key={i}>
-                      {n.severity === "error" ? "Error" : n.severity === "warning" ? "Warning" : "Note"}: {n.text}
+                      {n.severity === "error"
+                        ? "Error"
+                        : n.severity === "warning"
+                          ? "Warning"
+                          : "Note"}
+                      : {n.text}
                     </li>
                   ))}
                 </ul>

@@ -60,14 +60,24 @@ export default function Fleets({
       /* The tab is a convenience. */
     }
   }
-  const covered = new Set((groups ?? []).flatMap((g) => g.members.map((m) => m.id)));
-  const drifted = policies.reduce((n, p) => n + (p.report?.drift.length ?? 0), 0);
-  const findings = policies.reduce((n, p) => n + (p.report?.findings.length ?? 0), 0);
+  const covered = new Set(
+    (groups ?? []).flatMap((g) => g.members.map((m) => m.id)),
+  );
+  const drifted = policies.reduce(
+    (n, p) => n + (p.report?.drift.length ?? 0),
+    0,
+  );
+  const findings = policies.reduce(
+    (n, p) => n + (p.report?.findings.length ?? 0),
+    0,
+  );
   const tabs: [Tab, string, number][] = [
     ["groups", "Groups", groups?.length ?? 0],
     ["deployments", "Deployments", deployments.length],
     ["edge", "Edge Jobs", jobs.length],
-    ...(admin ? ([["policies", "Policies", policies.length]] as [Tab, string, number][]) : []),
+    ...(admin
+      ? ([["policies", "Policies", policies.length]] as [Tab, string, number][])
+      : []),
   ];
   const current = tabs.some(([t]) => t === tab) ? tab : "groups";
   return (
@@ -106,7 +116,8 @@ export default function Fleets({
           <dd>
             <strong>{deployments.length}</strong>
             <span>
-              {deployments.reduce((n, d) => n + d.targets.length, 0)} targets deployed
+              {deployments.reduce((n, d) => n + d.targets.length, 0)} targets
+              deployed
             </span>
           </dd>
         </div>
@@ -114,7 +125,9 @@ export default function Fleets({
           <dt>Edge jobs</dt>
           <dd>
             <strong>{jobs.length}</strong>
-            <span>{jobs.filter((j) => j.schedule && j.enabled).length} scheduled</span>
+            <span>
+              {jobs.filter((j) => j.schedule && j.enabled).length} scheduled
+            </span>
           </dd>
         </div>
         {admin && (
@@ -130,33 +143,58 @@ export default function Fleets({
         )}
       </dl>
       <TabStrip active={current}>
-      <div className="tab-list" role="tablist" aria-label="Fleet sections">
-        {tabs.map(([t, label, count]) => (
-          <button
-            key={t}
-            role="tab"
-            id={"fleet-tab-" + t}
-            aria-selected={current === t}
-            aria-controls={"fleet-panel-" + t}
-            onClick={() => choose(t)}
-          >
-            {label}
-            <span className="tab-badge">{count}</span>
-          </button>
-        ))}
-      </div>
+        <div className="tab-list" role="tablist" aria-label="Fleet sections">
+          {tabs.map(([t, label, count]) => (
+            <button
+              key={t}
+              role="tab"
+              id={"fleet-tab-" + t}
+              aria-selected={current === t}
+              aria-controls={"fleet-panel-" + t}
+              onClick={() => choose(t)}
+            >
+              {label}
+              <span className="tab-badge">{count}</span>
+            </button>
+          ))}
+        </div>
       </TabStrip>
-      <div role="tabpanel" id={"fleet-panel-" + current} aria-labelledby={"fleet-tab-" + current}>
+      <div
+        role="tabpanel"
+        id={"fleet-panel-" + current}
+        aria-labelledby={"fleet-tab-" + current}
+      >
         {groups === null ? (
           <p className="muted">Loading…</p>
         ) : current === "groups" ? (
-          <Groups groups={groups} environments={environments} admin={admin} onChanged={() => void load()} />
+          <Groups
+            groups={groups}
+            environments={environments}
+            admin={admin}
+            onChanged={() => void load()}
+          />
         ) : current === "deployments" ? (
-          <Deployments deployments={deployments} groups={groups} environments={environments} admin={admin} onChanged={() => void load()} />
+          <Deployments
+            deployments={deployments}
+            groups={groups}
+            environments={environments}
+            admin={admin}
+            onChanged={() => void load()}
+          />
         ) : current === "edge" ? (
-          <EdgeJobs jobs={jobs} groups={groups} environments={environments} admin={admin} onChanged={() => void load()} />
+          <EdgeJobs
+            jobs={jobs}
+            groups={groups}
+            environments={environments}
+            admin={admin}
+            onChanged={() => void load()}
+          />
         ) : (
-          <Policies policies={policies} groups={groups} onChanged={() => void load()} />
+          <Policies
+            policies={policies}
+            groups={groups}
+            onChanged={() => void load()}
+          />
         )}
       </div>
     </section>

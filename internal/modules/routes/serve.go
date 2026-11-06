@@ -216,10 +216,13 @@ func arguments(req map[string]any) map[string]any {
 }
 
 // owner is who a route's runs run as: its owner, while an active
-// administrator.
+// administrator. A Webhook or Form node's route belongs to its Flow and
+// runs as whoever last saved the Flow, who needs run access to it; the
+// Flow checks that and raises the run (Flows.PrepareTrigger).
 func (m *Module) owner(ctx context.Context, route Route) (platform.User, error) {
 	var u platform.User
-	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.id=$1 AND u.role='admin' AND u.status='active'`, route.ID).
+	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM http_routes r JOIN users u ON u.id=r.owner_id
+ WHERE r.id=$1 AND (u.role='admin' OR r.node_id<>'') AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, route.ID).
 		Scan(&u.ID, &u.Username, &u.Role)
 	if err != nil {
 		return u, errors.New("The route's owner can no longer run it")

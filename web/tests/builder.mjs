@@ -122,7 +122,9 @@ try {
   await node("start").click();
   await openPalette();
   await palette().getByLabel("Search nodes").fill("if");
-  await expect(palette().getByRole("listitem")).toHaveCount(1);
+  // Descriptions match too (Date & Time works out 'differences'), so If
+  // leads and Enter adds it.
+  await expect(palette().getByRole("listitem").first()).toContainText("If");
   await palette().getByLabel("Search nodes").press("Enter");
   await expect(node("if")).toBeVisible();
   await expect(edges()).toHaveCount(1);
@@ -228,7 +230,12 @@ try {
   const panel = page.getByRole("complementary", { name: /^Node / });
   await expect(panel).toBeVisible();
   await panel.getByLabel("Name").fill("Is Unhealthy?");
-  await panel.getByLabel("Condition").fill("{{ $json.health == 'bad' }}");
+  await panel
+    .getByRole("combobox", { name: /^Test with/ })
+    .selectOption("expression");
+  await panel
+    .getByLabel("Condition", { exact: true })
+    .fill("{{ $json.health == 'bad' }}");
   await expect(node("if")).toContainText("Is Unhealthy?");
   await shot("panel");
 

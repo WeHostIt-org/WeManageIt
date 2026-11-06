@@ -91,6 +91,7 @@ export default function NodeDetails({
   onClose,
   onRun,
   onOpenRun,
+  readOnly = false,
 }: {
   graph: Graph;
   node: GraphNode;
@@ -111,6 +112,9 @@ export default function NodeDetails({
   onClose: () => void;
   onRun?: (mode: "node" | "to") => void;
   onOpenRun?: () => void;
+  // readOnly shows the node without its editing controls, for people
+  // who may read or run the Flow but not change it.
+  readOnly?: boolean;
 }) {
   const job = run ? run.currentJob || run.jobId : "";
   const recordOf = (id: string) =>
@@ -148,19 +152,21 @@ export default function NodeDetails({
     />
   );
   const settings = (
-    <SettingsPane
-      key={"set" + node.id}
-      graph={graph}
-      node={node}
-      spec={spec}
-      actions={actions}
-      flows={flows}
-      workspaceId={workspaceId}
-      flowId={flowId}
-      job={job}
-      onChange={onChange}
-      onDelete={onDelete}
-    />
+    <fieldset className="nd-readonly" disabled={readOnly}>
+      <SettingsPane
+        key={"set" + node.id}
+        graph={graph}
+        node={node}
+        spec={spec}
+        actions={actions}
+        flows={flows}
+        workspaceId={workspaceId}
+        flowId={flowId}
+        job={job}
+        onChange={onChange}
+        onDelete={onDelete}
+      />
+    </fieldset>
   );
   const output = (
     <OutputPane
@@ -171,7 +177,7 @@ export default function NodeDetails({
       job={job}
       record={record}
       pinned={pinned}
-      onGraph={onGraph}
+      onGraph={readOnly ? () => {} : onGraph}
     />
   );
   const runButton = onRun && (

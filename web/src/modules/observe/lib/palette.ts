@@ -44,15 +44,51 @@ export const paletteVar = (name: string) =>
 
 // Grafana's named colour table (classic palette, shades, common CSS names).
 const grafanaNamed: Record<string, string> = {
-  green: "#73BF69", "dark-green": "#37872D", "semi-dark-green": "#56A64B", "light-green": "#96D98D", "super-light-green": "#C8F2C2",
-  yellow: "#FADE2A", "dark-yellow": "#E0B400", "semi-dark-yellow": "#F2CC0C", "light-yellow": "#FFEE52", "super-light-yellow": "#FFF899",
-  red: "#F2495C", "dark-red": "#C4162A", "semi-dark-red": "#E02F44", "light-red": "#FF7383", "super-light-red": "#FFA6B0",
-  blue: "#5794F2", "dark-blue": "#1F60C4", "semi-dark-blue": "#3274D9", "light-blue": "#8AB8FF", "super-light-blue": "#C0D8FF",
-  orange: "#FF9830", "dark-orange": "#FA6400", "semi-dark-orange": "#FF780A", "light-orange": "#FFB357", "super-light-orange": "#FFCB7D",
-  purple: "#B877D9", "dark-purple": "#8F3BB8", "semi-dark-purple": "#A352CC", "light-purple": "#CA95E5", "super-light-purple": "#DEB6F2",
-  white: "#FFFFFF", black: "#000000", gray: "#808080", grey: "#808080", darkgray: "#A9A9A9",
-  teal: "#008080", cyan: "#00FFFF", magenta: "#FF00FF", pink: "#FFC0CB", brown: "#A52A2A",
-  lime: "#00FF00", navy: "#000080", gold: "#FFD700", violet: "#EE82EE", indigo: "#4B0082",
+  green: "#73BF69",
+  "dark-green": "#37872D",
+  "semi-dark-green": "#56A64B",
+  "light-green": "#96D98D",
+  "super-light-green": "#C8F2C2",
+  yellow: "#FADE2A",
+  "dark-yellow": "#E0B400",
+  "semi-dark-yellow": "#F2CC0C",
+  "light-yellow": "#FFEE52",
+  "super-light-yellow": "#FFF899",
+  red: "#F2495C",
+  "dark-red": "#C4162A",
+  "semi-dark-red": "#E02F44",
+  "light-red": "#FF7383",
+  "super-light-red": "#FFA6B0",
+  blue: "#5794F2",
+  "dark-blue": "#1F60C4",
+  "semi-dark-blue": "#3274D9",
+  "light-blue": "#8AB8FF",
+  "super-light-blue": "#C0D8FF",
+  orange: "#FF9830",
+  "dark-orange": "#FA6400",
+  "semi-dark-orange": "#FF780A",
+  "light-orange": "#FFB357",
+  "super-light-orange": "#FFCB7D",
+  purple: "#B877D9",
+  "dark-purple": "#8F3BB8",
+  "semi-dark-purple": "#A352CC",
+  "light-purple": "#CA95E5",
+  "super-light-purple": "#DEB6F2",
+  white: "#FFFFFF",
+  black: "#000000",
+  gray: "#808080",
+  grey: "#808080",
+  darkgray: "#A9A9A9",
+  teal: "#008080",
+  cyan: "#00FFFF",
+  magenta: "#FF00FF",
+  pink: "#FFC0CB",
+  brown: "#A52A2A",
+  lime: "#00FF00",
+  navy: "#000080",
+  gold: "#FFD700",
+  violet: "#EE82EE",
+  indigo: "#4B0082",
 };
 
 type RGB = [number, number, number];
@@ -65,7 +101,8 @@ export function parseColour(input: string): RGB | null {
   if (s.startsWith("#")) {
     let h = s.slice(1);
     if (h.length === 3 || h.length === 4) h = [...h].map((c) => c + c).join("");
-    if ((h.length !== 6 && h.length !== 8) || !/^[0-9a-f]+$/.test(h)) return null;
+    if ((h.length !== 6 && h.length !== 8) || !/^[0-9a-f]+$/.test(h))
+      return null;
     if (h.length === 8 && h.slice(6) === "00") return null;
     return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
   }
@@ -98,7 +135,8 @@ function toLab([r, g, b]: RGB): [number, number, number] {
   const x = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047;
   const y = 0.2126 * R + 0.7152 * G + 0.0722 * B;
   const z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
-  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+  const f = (t: number) =>
+    t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116;
   const fx = f(x),
     fy = f(y),
     fz = f(z);
@@ -117,7 +155,9 @@ export function nearestPaletteColour(c: string): string | null {
   let best: string = paletteNames[0],
     bestD = Infinity;
   paletteLab.forEach((p, i) => {
-    const d = Math.sqrt(0.25 * (l - p[0]) ** 2 + (a - p[1]) ** 2 + (b - p[2]) ** 2);
+    const d = Math.sqrt(
+      0.25 * (l - p[0]) ** 2 + (a - p[1]) ** 2 + (b - p[2]) ** 2,
+    );
     if (d < bestD) {
       best = paletteNames[i];
       bestD = d;
@@ -144,9 +184,15 @@ export function cssColour(
 
 // The categorical colour for the nth series.
 export const seriesColour = (i: number) =>
-  paletteVar(paletteNames[((i % paletteNames.length) + paletteNames.length) % paletteNames.length]);
+  paletteVar(
+    paletteNames[
+      ((i % paletteNames.length) + paletteNames.length) % paletteNames.length
+    ],
+  );
 export const seriesName = (i: number): PaletteName =>
-  paletteNames[((i % paletteNames.length) + paletteNames.length) % paletteNames.length];
+  paletteNames[
+    ((i % paletteNames.length) + paletteNames.length) % paletteNames.length
+  ];
 
 // Dash patterns pair with colours so series never differ by hue alone.
 export const seriesDash = (i: number): number[] =>
@@ -246,7 +292,11 @@ const themeKey = () =>
 // drawing. The cache resets when the theme changes.
 export function resolveColour(css: string): string {
   const m = /^var\((--[\w-]+)\)$/.exec(css.trim());
-  if (!m || typeof document === "undefined" || typeof getComputedStyle === "undefined")
+  if (
+    !m ||
+    typeof document === "undefined" ||
+    typeof getComputedStyle === "undefined"
+  )
     return css;
   const key = themeKey();
   if (key !== resolvedFor) {
@@ -255,7 +305,9 @@ export function resolveColour(css: string): string {
   }
   const hit = resolved.get(m[1]);
   if (hit) return hit;
-  const v = getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || "#808080";
+  const v =
+    getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() ||
+    "#808080";
   // A nested var() (--foreground pointing at another token) resolves too.
   const out = v.startsWith("var(") ? resolveColour(v) : v;
   resolved.set(m[1], out);
@@ -279,7 +331,10 @@ export function rampColour(id: string, t: number): string {
 
 // onThemeChange calls back when data-theme or data-contrast changes.
 export function onThemeChange(cb: () => void): () => void {
-  if (typeof MutationObserver === "undefined" || typeof document === "undefined")
+  if (
+    typeof MutationObserver === "undefined" ||
+    typeof document === "undefined"
+  )
     return () => {};
   const mo = new MutationObserver(cb);
   mo.observe(document.documentElement, {

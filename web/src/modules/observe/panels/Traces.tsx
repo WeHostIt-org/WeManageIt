@@ -5,7 +5,11 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Flame, Route, XCircle } from "lucide-react";
 import type { Frame } from "../lib/frames";
 import { seriesColour } from "../lib/palette";
-import { dateTimeIso, toMilliSeconds, formattedValueToString } from "../lib/units";
+import {
+  dateTimeIso,
+  toMilliSeconds,
+  formattedValueToString,
+} from "../lib/units";
 import { PanelFigure } from "./common";
 import type { PanelProps } from "./types";
 import { useProfilesStatus } from "../profiles/api";
@@ -14,13 +18,18 @@ import { profilesHash, type Pair } from "../profiles/state";
 // spanProfilesHash opens Profiles for a span: its service, its Server when
 // the resource names one, its time ±30 s, narrowed to the span itself when
 // the application's SDK labels profiles with span IDs.
-export function spanProfilesHash(s: Pick<Span, "service" | "spanId" | "start" | "duration" | "resource">) {
+export function spanProfilesHash(
+  s: Pick<Span, "service" | "spanId" | "start" | "duration" | "resource">,
+) {
   const env = s.resource.find((r) => r.key === "wmi_environment")?.value;
   const filters: Pair[] = env ? [["wmi_environment", String(env)]] : [];
   return profilesHash({
     service: s.service === "unknown" ? "" : s.service,
     filters,
-    range: { from: String(Math.floor(s.start - 30_000)), to: String(Math.ceil(s.start + s.duration + 30_000)) },
+    range: {
+      from: String(Math.floor(s.start - 30_000)),
+      to: String(Math.ceil(s.start + s.duration + 30_000)),
+    },
     spans: [s.spanId],
   });
 }
@@ -53,8 +62,12 @@ const kvs = (v: any): KV[] => {
       return [];
     }
   }
-  if (Array.isArray(v)) return v.filter((x) => x && typeof x === "object" && "key" in x).map((x) => ({ key: String(x.key), value: x.value }));
-  if (typeof v === "object") return Object.entries(v).map(([key, value]) => ({ key, value }));
+  if (Array.isArray(v))
+    return v
+      .filter((x) => x && typeof x === "object" && "key" in x)
+      .map((x) => ({ key: String(x.key), value: x.value }));
+  if (typeof v === "object")
+    return Object.entries(v).map(([key, value]) => ({ key, value }));
   return [];
 };
 
@@ -66,10 +79,17 @@ const statusOf = (code: any): Span["status"] => {
 };
 
 // spansFromFrames reads a trace frame into a tree (exported for tests).
-export function spansFromFrames(frames: Frame[]): { roots: Span[]; spans: Span[] } {
-  const frame = frames.find((f) => f.meta?.type === "trace" || f.fields.some((x) => x.name === "spanID"));
+export function spansFromFrames(frames: Frame[]): {
+  roots: Span[];
+  spans: Span[];
+} {
+  const frame = frames.find(
+    (f) =>
+      f.meta?.type === "trace" || f.fields.some((x) => x.name === "spanID"),
+  );
   if (!frame) return { roots: [], spans: [] };
-  const col = (n: string) => frame.fields.find((f) => f.name === n)?.values ?? [];
+  const col = (n: string) =>
+    frame.fields.find((f) => f.name === n)?.values ?? [];
   const n = col("spanID").length;
   const spans: Span[] = [];
   for (let i = 0; i < n; i++) {
@@ -77,17 +97,27 @@ export function spansFromFrames(frames: Frame[]): { roots: Span[]; spans: Span[]
     spans.push({
       traceId: String(col("traceID")[i] ?? ""),
       spanId: String(col("spanID")[i]),
-      parentId: col("parentSpanID")[i] ? String(col("parentSpanID")[i]) : undefined,
+      parentId: col("parentSpanID")[i]
+        ? String(col("parentSpanID")[i])
+        : undefined,
       operation: String(col("operationName")[i] ?? ""),
       service: String(col("serviceName")[i] ?? "unknown"),
       start: Number(col("startTime")[i] ?? 0),
       duration: Number(col("duration")[i] ?? 0),
       status: statusOf(col("statusCode")[i]),
-      statusMessage: col("statusMessage")[i] ? String(col("statusMessage")[i]) : undefined,
+      statusMessage: col("statusMessage")[i]
+        ? String(col("statusMessage")[i])
+        : undefined,
       kind: col("kind")[i] ? String(col("kind")[i]) : undefined,
       tags: kvs(col("tags")[i]),
       resource: kvs(col("serviceTags")[i]),
-      events: Array.isArray(events) ? events.map((e) => ({ timestamp: Number(e?.timestamp ?? 0), name: e?.name, fields: kvs(e?.fields) })) : [],
+      events: Array.isArray(events)
+        ? events.map((e) => ({
+            timestamp: Number(e?.timestamp ?? 0),
+            name: e?.name,
+            fields: kvs(e?.fields),
+          }))
+        : [],
       children: [],
       depth: 0,
     });
@@ -120,7 +150,9 @@ export function criticalPath(roots: Span[]): Set<string> {
   const walk = (s: Span, until: number) => {
     on.add(s.spanId);
     let cursor = Math.min(until, s.start + s.duration);
-    const kids = [...s.children].sort((a, b) => b.start + b.duration - (a.start + a.duration));
+    const kids = [...s.children].sort(
+      (a, b) => b.start + b.duration - (a.start + a.duration),
+    );
     for (const c of kids) {
       const end = c.start + c.duration;
       if (c.start >= cursor) continue;
@@ -130,15 +162,19 @@ export function criticalPath(roots: Span[]): Set<string> {
       if (cursor <= s.start) break;
     }
   };
-  const top = [...roots].sort((a, b) => b.start + b.duration - (a.start + a.duration))[0];
+  const top = [...roots].sort(
+    (a, b) => b.start + b.duration - (a.start + a.duration),
+  )[0];
   if (top) walk(top, top.start + top.duration);
   return on;
 }
 
-const ms = (v: number) => formattedValueToString(toMilliSeconds(v, v < 10 ? 2 : v < 100 ? 1 : 0));
+const ms = (v: number) =>
+  formattedValueToString(toMilliSeconds(v, v < 10 ? 2 : v < 100 ? 1 : 0));
 
 function KVTable({ rows, label }: { rows: KV[]; label: string }) {
-  if (!rows.length) return <p className="obs-note">No {label.toLowerCase()}.</p>;
+  if (!rows.length)
+    return <p className="obs-note">No {label.toLowerCase()}.</p>;
   return (
     <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
       <table>
@@ -148,7 +184,11 @@ function KVTable({ rows, label }: { rows: KV[]; label: string }) {
             <tr key={i}>
               <th scope="row">{r.key}</th>
               <td>
-                <code>{typeof r.value === "string" ? r.value : JSON.stringify(r.value)}</code>
+                <code>
+                  {typeof r.value === "string"
+                    ? r.value
+                    : JSON.stringify(r.value)}
+                </code>
               </td>
             </tr>
           ))}
@@ -168,14 +208,21 @@ export default function TracesPanel(props: PanelProps) {
   const [errorsOnly, setErrorsOnly] = useState(false);
   const profiles = useProfilesStatus().status?.store.installed ?? false;
   const t0 = spans.length ? Math.min(...spans.map((s) => s.start)) : 0;
-  const t1 = spans.length ? Math.max(...spans.map((s) => s.start + s.duration)) : 1;
+  const t1 = spans.length
+    ? Math.max(...spans.map((s) => s.start + s.duration))
+    : 1;
   const total = Math.max(1e-6, t1 - t0);
   const services = [...new Set(spans.map((s) => s.service))];
   const errors = spans.filter((s) => s.status === "error");
   const match = (s: Span) => {
     if (!q) return true;
     const ql = q.toLowerCase();
-    return s.operation.toLowerCase().includes(ql) || s.service.toLowerCase().includes(ql) || s.spanId.includes(ql) || s.tags.some((t) => `${t.key}=${t.value}`.toLowerCase().includes(ql));
+    return (
+      s.operation.toLowerCase().includes(ql) ||
+      s.service.toLowerCase().includes(ql) ||
+      s.spanId.includes(ql) ||
+      s.tags.some((t) => `${t.key}=${t.value}`.toLowerCase().includes(ql))
+    );
   };
   const flat: Span[] = [];
   const walk = (s: Span) => {
@@ -183,7 +230,9 @@ export default function TracesPanel(props: PanelProps) {
     if (!collapsed.has(s.spanId)) s.children.forEach(walk);
   };
   roots.forEach(walk);
-  const shown = flat.filter((s) => (!errorsOnly || s.status === "error") && (!q || match(s) || !q));
+  const shown = flat.filter(
+    (s) => (!errorsOnly || s.status === "error") && (!q || match(s) || !q),
+  );
   const matches = q ? spans.filter(match).length : 0;
   const sel = spans.find((s) => s.spanId === selected);
   const summary = spans.length
@@ -197,7 +246,13 @@ export default function TracesPanel(props: PanelProps) {
       return n;
     });
   return (
-    <PanelFigure title={title} summary={summary} frames={frames} timeZone={timeZone} className="obs-traces">
+    <PanelFigure
+      title={title}
+      summary={summary}
+      frames={frames}
+      timeZone={timeZone}
+      className="obs-traces"
+    >
       {spans.length ? (
         <>
           <div className="obs-trace-head">
@@ -218,13 +273,32 @@ export default function TracesPanel(props: PanelProps) {
             </span>
           </div>
           <div className="obs-trace-tools">
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find in trace" aria-label="Find in trace" />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Find in trace"
+              aria-label="Find in trace"
+            />
             {q && <span className="obs-note">{matches} matching spans</span>}
             <label>
-              <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> Errors only
+              <input
+                type="checkbox"
+                checked={errorsOnly}
+                onChange={(e) => setErrorsOnly(e.target.checked)}
+              />{" "}
+              Errors only
             </label>
           </div>
-          <ol className="obs-waterfall" style={{ maxHeight: sel ? Math.max(120, height * 0.55) : Math.max(120, height - 90) }} aria-label="Spans">
+          <ol
+            className="obs-waterfall"
+            style={{
+              maxHeight: sel
+                ? Math.max(120, height * 0.55)
+                : Math.max(120, height - 90),
+            }}
+            aria-label="Spans"
+          >
             {shown.map((s) => {
               const left = ((s.start - t0) / total) * 100;
               const width = Math.max(0.3, (s.duration / total) * 100);
@@ -232,11 +306,34 @@ export default function TracesPanel(props: PanelProps) {
               const hit = q && match(s);
               const colour = seriesColour(services.indexOf(s.service));
               return (
-                <li key={s.spanId} className={"obs-span" + (selected === s.spanId ? " selected" : "") + (hit ? " hit" : "") + (q && !hit ? " dim" : "")}>
-                  <div className="obs-span-label" style={{ paddingLeft: s.depth * 14 }}>
+                <li
+                  key={s.spanId}
+                  className={
+                    "obs-span" +
+                    (selected === s.spanId ? " selected" : "") +
+                    (hit ? " hit" : "") +
+                    (q && !hit ? " dim" : "")
+                  }
+                >
+                  <div
+                    className="obs-span-label"
+                    style={{ paddingLeft: s.depth * 14 }}
+                  >
                     {s.children.length ? (
-                      <button type="button" className="obs-icon-button" aria-expanded={!collapsed.has(s.spanId)} aria-label={collapsed.has(s.spanId) ? "Expand" : "Collapse"} onClick={() => toggle(s.spanId)}>
-                        {collapsed.has(s.spanId) ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                      <button
+                        type="button"
+                        className="obs-icon-button"
+                        aria-expanded={!collapsed.has(s.spanId)}
+                        aria-label={
+                          collapsed.has(s.spanId) ? "Expand" : "Collapse"
+                        }
+                        onClick={() => toggle(s.spanId)}
+                      >
+                        {collapsed.has(s.spanId) ? (
+                          <ChevronRight size={14} aria-hidden="true" />
+                        ) : (
+                          <ChevronDown size={14} aria-hidden="true" />
+                        )}
                       </button>
                     ) : (
                       <span className="obs-icon-spacer" />
@@ -250,14 +347,41 @@ export default function TracesPanel(props: PanelProps) {
                       }}
                       aria-pressed={selected === s.spanId}
                     >
-                      {s.status === "error" && <XCircle size={13} aria-label="Error" className="tone-bad" />}
-                      <span className="obs-span-service">{s.service}</span> {s.operation}
-                      {onCp && <span className="sr-only"> (on the critical path)</span>}
+                      {s.status === "error" && (
+                        <XCircle
+                          size={13}
+                          aria-label="Error"
+                          className="tone-bad"
+                        />
+                      )}
+                      <span className="obs-span-service">{s.service}</span>{" "}
+                      {s.operation}
+                      {onCp && (
+                        <span className="sr-only"> (on the critical path)</span>
+                      )}
                     </button>
                   </div>
                   <div className="obs-span-track" aria-hidden="true">
-                    <span className={"obs-span-bar" + (onCp ? " critical" : "") + (s.status === "error" ? " error" : "")} style={{ left: `${left}%`, width: `${width}%`, background: colour }} />
-                    <span className="obs-span-dur" style={left + width > 80 ? { right: `${100 - left + 0.5}%` } : { left: `${left + width + 0.5}%` }}>
+                    <span
+                      className={
+                        "obs-span-bar" +
+                        (onCp ? " critical" : "") +
+                        (s.status === "error" ? " error" : "")
+                      }
+                      style={{
+                        left: `${left}%`,
+                        width: `${width}%`,
+                        background: colour,
+                      }}
+                    />
+                    <span
+                      className="obs-span-dur"
+                      style={
+                        left + width > 80
+                          ? { right: `${100 - left + 0.5}%` }
+                          : { left: `${left + width + 0.5}%` }
+                      }
+                    >
                       {ms(s.duration)}
                     </span>
                   </div>
@@ -266,7 +390,10 @@ export default function TracesPanel(props: PanelProps) {
             })}
           </ol>
           {sel && (
-            <section className="obs-span-detail" aria-label={`Span ${sel.operation}`}>
+            <section
+              className="obs-span-detail"
+              aria-label={`Span ${sel.operation}`}
+            >
               <h3>
                 {sel.service}: {sel.operation}
               </h3>
@@ -274,8 +401,21 @@ export default function TracesPanel(props: PanelProps) {
                 <div>
                   <dt>Status</dt>
                   <dd>
-                    <span className={"status-text " + (sel.status === "error" ? "bad" : sel.status === "ok" ? "good" : "neutral")}>
-                      {sel.status === "error" ? "Error" : sel.status === "ok" ? "OK" : "Unset"}
+                    <span
+                      className={
+                        "status-text " +
+                        (sel.status === "error"
+                          ? "bad"
+                          : sel.status === "ok"
+                            ? "good"
+                            : "neutral")
+                      }
+                    >
+                      {sel.status === "error"
+                        ? "Error"
+                        : sel.status === "ok"
+                          ? "OK"
+                          : "Unset"}
                       {sel.statusMessage ? `: ${sel.statusMessage}` : ""}
                     </span>
                   </dd>
@@ -312,7 +452,14 @@ export default function TracesPanel(props: PanelProps) {
                 <ol className="obs-span-events">
                   {sel.events.map((e, i) => (
                     <li key={i}>
-                      <strong>{ms(e.timestamp - sel.start)}</strong> {e.name ?? ""} {e.fields.map((f) => `${f.key}=${typeof f.value === "string" ? f.value : JSON.stringify(f.value)}`).join(" ")}
+                      <strong>{ms(e.timestamp - sel.start)}</strong>{" "}
+                      {e.name ?? ""}{" "}
+                      {e.fields
+                        .map(
+                          (f) =>
+                            `${f.key}=${typeof f.value === "string" ? f.value : JSON.stringify(f.value)}`,
+                        )
+                        .join(" ")}
                     </li>
                   ))}
                 </ol>
@@ -321,16 +468,29 @@ export default function TracesPanel(props: PanelProps) {
               )}
               <h4>Resource</h4>
               <KVTable rows={sel.resource} label="Resource" />
-              {((onRelated && sel.resource.some((r) => r.key === "wmi_environment")) || profiles) && (
+              {((onRelated &&
+                sel.resource.some((r) => r.key === "wmi_environment")) ||
+                profiles) && (
                 <div className="obs-log-actions">
-                  {onRelated && sel.resource.some((r) => r.key === "wmi_environment") && (
-                    <button type="button" onClick={() => onRelated(Object.fromEntries(sel.resource.map((r) => [r.key, String(r.value)])))}>
-                      Related
-                    </button>
-                  )}
+                  {onRelated &&
+                    sel.resource.some((r) => r.key === "wmi_environment") && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRelated(
+                            Object.fromEntries(
+                              sel.resource.map((r) => [r.key, String(r.value)]),
+                            ),
+                          )
+                        }
+                      >
+                        Related
+                      </button>
+                    )}
                   {profiles && (
                     <a className="button" href={spanProfilesHash(sel)}>
-                      <Flame size={14} aria-hidden="true" /> Profiles for This Span
+                      <Flame size={14} aria-hidden="true" /> Profiles for This
+                      Span
                     </a>
                   )}
                 </div>

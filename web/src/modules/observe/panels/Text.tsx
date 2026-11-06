@@ -22,17 +22,35 @@ export default function TextPanel(props: PanelProps) {
   const { options = {}, title, height } = props;
   const mode: string = options.mode ?? "markdown";
   const content: string = String(options.content ?? "");
-  const html = useMemo(() => (mode === "html" ? sanitizeHtml(content) : mode === "markdown" ? renderMarkdown(content) : ""), [mode, content]);
+  const html = useMemo(
+    () =>
+      mode === "html"
+        ? sanitizeHtml(content)
+        : mode === "markdown"
+          ? renderMarkdown(content)
+          : "",
+    [mode, content],
+  );
   const text = mode === "code" ? content : plain(html);
   const summary = `${title}: ${text.length > 300 ? text.slice(0, 297) + "…" : text || "no text"}`;
   return (
-    <PanelFigure title={title} summary={summary} frames={[]} hideData={false} className="obs-text">
+    <PanelFigure
+      title={title}
+      summary={summary}
+      frames={[]}
+      hideData={false}
+      className="obs-text"
+    >
       {mode === "code" ? (
         <pre className="obs-text-code" style={{ maxHeight: height }}>
           <code>{content}</code>
         </pre>
       ) : (
-        <div className="obs-text-body reading" style={{ maxHeight: height }} dangerouslySetInnerHTML={{ __html: html }} />
+        <div
+          className="obs-text-body reading"
+          style={{ maxHeight: height }}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
       )}
     </PanelFigure>
   );

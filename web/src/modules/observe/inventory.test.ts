@@ -26,7 +26,10 @@ test("queries are scoped to the object", () => {
     `{ resource.wmi_environment = "${E}" && resource.container.name = "shop-web-1" }`,
   );
   const host = metricQueries({ environment: E });
-  assert.match(String(host.cpu.expr), /node_cpu_seconds_total\{mode="idle", wmi_environment="6f1c/);
+  assert.match(
+    String(host.cpu.expr),
+    /node_cpu_seconds_total\{mode="idle", wmi_environment="6f1c/,
+  );
   const stack = metricQueries({ environment: E, stack: "shop" });
   assert.match(
     String(stack.memory.expr),
@@ -46,24 +49,42 @@ test("Explore links carry the scoped query", () => {
   assert.match(h, /^#observe\/explore\?/);
   const p = new URLSearchParams(h.slice(h.indexOf("?") + 1));
   assert.equal(p.get("ds"), "wmi-logs");
-  assert.equal(JSON.parse(p.get("queries")!)[0].expr, `{wmi_environment="${E}", compose_project="shop"}`);
+  assert.equal(
+    JSON.parse(p.get("queries")!)[0].expr,
+    `{wmi_environment="${E}", compose_project="shop"}`,
+  );
   assert.equal(p.get("from"), "now-1h");
 });
 
 test("labels lead back to the object", () => {
   assert.equal(refFromLabels({ container: "x" }), null);
   assert.deepEqual(
-    refFromLabels({ wmi_environment: E, container: "shop-web-1", compose_project: "shop", source: "container" }),
+    refFromLabels({
+      wmi_environment: E,
+      container: "shop-web-1",
+      compose_project: "shop",
+      source: "container",
+    }),
     { environment: E, stack: "shop", container: "shop-web-1" },
   );
   // cAdvisor series: name is the container only beside container labels.
   assert.deepEqual(
-    refFromLabels({ wmi_environment: E, name: "shop-web-1", container_label_com_docker_compose_project: "shop" }),
+    refFromLabels({
+      wmi_environment: E,
+      name: "shop-web-1",
+      container_label_com_docker_compose_project: "shop",
+    }),
     { environment: E, stack: "shop", container: "shop-web-1" },
   );
-  assert.deepEqual(refFromLabels({ wmi_environment: E, name: "eth0" }), { environment: E });
+  assert.deepEqual(refFromLabels({ wmi_environment: E, name: "eth0" }), {
+    environment: E,
+  });
   assert.deepEqual(
-    refFromLabels({ wmi_environment: E, "service.namespace": "shop", "container.name": "c1" }),
+    refFromLabels({
+      wmi_environment: E,
+      "service.namespace": "shop",
+      "container.name": "c1",
+    }),
     { environment: E, stack: "shop", container: "c1" },
   );
 });
@@ -74,7 +95,11 @@ test("events frames become deploy annotations, newest first", () => {
       fields: [
         { name: "time", type: "time", values: [1000, 3000] },
         { name: "timeEnd", type: "time", values: [2000, null] },
-        { name: "title", type: "string", values: ["shop · web-1", "redis · web-1"] },
+        {
+          name: "title",
+          type: "string",
+          values: ["shop · web-1", "redis · web-1"],
+        },
         { name: "text", type: "string", values: ["succeeded", "running"] },
         { name: "tags", type: "string", values: ["deploys", "deploys"] },
       ],

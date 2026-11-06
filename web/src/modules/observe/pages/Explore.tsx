@@ -20,7 +20,12 @@ import {
 import { api, message, type User } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
-import { ResourceHeader, Status, Tabs, Ago } from "../../../components/workspace";
+import {
+  ResourceHeader,
+  Status,
+  Tabs,
+  Ago,
+} from "../../../components/workspace";
 import {
   loadDashboard,
   loadDashboards,
@@ -66,18 +71,35 @@ function stateFromHash(): Partial<ExploreState> {
   };
   return {
     ds: p.get("ds") ?? undefined,
-    queries: parse<Target[]>(p.get("queries")) ?? (p.get("q") ? [{ refId: "A", datasource: { uid: p.get("ds") ?? "" }, expr: p.get("q") }] : undefined),
+    queries:
+      parse<Target[]>(p.get("queries")) ??
+      (p.get("q")
+        ? [
+            {
+              refId: "A",
+              datasource: { uid: p.get("ds") ?? "" },
+              expr: p.get("q"),
+            },
+          ]
+        : undefined),
     range: { from: p.get("from") ?? "now-1h", to: p.get("to") ?? "now" },
     split: parse<Pane>(p.get("split")) ?? null,
   };
 }
 
 export default function Explore({ user }: { user: User }) {
-  const sources = useLoad(loadSources, [], { keys: ["api:/observe/datasources", "api:/observe/storage"] });
+  const sources = useLoad(loadSources, [], {
+    keys: ["api:/observe/datasources", "api:/observe/storage"],
+  });
   const initial = useMemo(stateFromHash, []);
-  const [range, setRange] = useState<Range>(initial.range ?? { from: "now-1h", to: "now" });
+  const [range, setRange] = useState<Range>(
+    initial.range ?? { from: "now-1h", to: "now" },
+  );
   const [panes, setPanes] = useState<Pane[]>(() => {
-    const first: Pane = { ds: initial.ds ?? "", queries: initial.queries ?? [] };
+    const first: Pane = {
+      ds: initial.ds ?? "",
+      queries: initial.queries ?? [],
+    };
     return initial.split ? [first, initial.split] : [first];
   });
   const [runAll, setRunAll] = useState(0);
@@ -88,11 +110,21 @@ export default function Explore({ user }: { user: User }) {
     if (!list?.length) return;
     setPanes((ps) =>
       ps.map((p) => {
-        const ds = list.find((s) => s.uid === p.ds) ?? list.find((s) => s.isDefault) ?? list.find((s) => s.uid === "wmi-metrics") ?? list[0];
+        const ds =
+          list.find((s) => s.uid === p.ds) ??
+          list.find((s) => s.isDefault) ??
+          list.find((s) => s.uid === "wmi-metrics") ??
+          list[0];
         return {
           ds: ds.uid,
           queries: p.queries.length
-            ? p.queries.map((q) => ({ ...q, datasource: { ...(q.datasource ?? {}), uid: q.datasource?.uid || ds.uid } }))
+            ? p.queries.map((q) => ({
+                ...q,
+                datasource: {
+                  ...(q.datasource ?? {}),
+                  uid: q.datasource?.uid || ds.uid,
+                },
+              }))
             : [newTarget(ds)],
         };
       }),
@@ -103,7 +135,12 @@ export default function Explore({ user }: { user: User }) {
   // The address keeps the state, so a link reopens the same view.
   useEffect(() => {
     if (!panes[0]?.ds) return;
-    const hash = exploreHash({ ds: panes[0].ds, queries: panes[0].queries, range, split: panes[1] ?? null });
+    const hash = exploreHash({
+      ds: panes[0].ds,
+      queries: panes[0].queries,
+      range,
+      split: panes[1] ?? null,
+    });
     if (location.hash !== hash) history_replace(hash);
   }, [panes, range]);
   // A link followed while Explore is open replaces its state.
@@ -111,11 +148,19 @@ export default function Explore({ user }: { user: User }) {
     const follow = () => {
       if (!location.hash.startsWith("#observe/explore")) return;
       const s = stateFromHash();
-      const current = exploreHash({ ds: panes[0]?.ds, queries: panes[0]?.queries, range, split: panes[1] ?? null });
+      const current = exploreHash({
+        ds: panes[0]?.ds,
+        queries: panes[0]?.queries,
+        range,
+        split: panes[1] ?? null,
+      });
       if (location.hash === current) return;
       if (s.range) setRange(s.range);
       if (s.ds || s.queries)
-        setPanes([{ ds: s.ds ?? panes[0]?.ds ?? "", queries: s.queries ?? [] }, ...(s.split ? [s.split] : [])]);
+        setPanes([
+          { ds: s.ds ?? panes[0]?.ds ?? "", queries: s.queries ?? [] },
+          ...(s.split ? [s.split] : []),
+        ]);
       setRunAll((n) => n + 1);
     };
     window.addEventListener("hashchange", follow);
@@ -130,12 +175,29 @@ export default function Explore({ user }: { user: User }) {
         meta="Query metrics, logs, traces and profiles. Shift+Enter runs the queries."
         actions={
           <>
-            <TimePicker value={range} onChange={(r) => { setRange(r); setRunAll((n) => n + 1); }} onRefresh={() => setRunAll((n) => n + 1)} />
+            <TimePicker
+              value={range}
+              onChange={(r) => {
+                setRange(r);
+                setRunAll((n) => n + 1);
+              }}
+              onRefresh={() => setRunAll((n) => n + 1)}
+            />
             <button
               type="button"
               aria-pressed={panes.length > 1}
               onClick={() =>
-                setPanes((ps) => (ps.length > 1 ? [ps[0]] : [ps[0], { ds: ps[0].ds, queries: ps[0].queries.map((q) => ({ ...q })) }]))
+                setPanes((ps) =>
+                  ps.length > 1
+                    ? [ps[0]]
+                    : [
+                        ps[0],
+                        {
+                          ds: ps[0].ds,
+                          queries: ps[0].queries.map((q) => ({ ...q })),
+                        },
+                      ],
+                )
               }
             >
               <Columns2 size={16} aria-hidden="true" />
@@ -148,9 +210,14 @@ export default function Explore({ user }: { user: User }) {
         }
       />
       <ErrorBox error={sources.error} />
-      {!sources.data && !sources.error && <p role="status">Loading data sources…</p>}
+      {!sources.data && !sources.error && (
+        <p role="status">Loading data sources…</p>
+      )}
       {sources.data && list.length === 0 && (
-        <Empty title="No Data Sources You May Query">An administrator adds data sources, or grants your groups access to them.</Empty>
+        <Empty title="No Data Sources You May Query">
+          An administrator adds data sources, or grants your groups access to
+          them.
+        </Empty>
       )}
       {list.length > 0 && (
         <div className={panes.length > 1 ? "ox-split" : undefined}>
@@ -164,12 +231,18 @@ export default function Explore({ user }: { user: User }) {
               range={range}
               runAll={runAll}
               user={user}
-              onChange={(n) => setPanes((ps) => ps.map((x, j) => (j === i ? n : x)))}
+              onChange={(n) =>
+                setPanes((ps) => ps.map((x, j) => (j === i ? n : x)))
+              }
               onRange={(r) => {
                 setRange(r);
                 setRunAll((n) => n + 1);
               }}
-              onClose={panes.length > 1 ? () => setPanes((ps) => ps.filter((_, j) => j !== i)) : undefined}
+              onClose={
+                panes.length > 1
+                  ? () => setPanes((ps) => ps.filter((_, j) => j !== i))
+                  : undefined
+              }
               openHistory={() => setHistory(i)}
             />
           ))}
@@ -180,7 +253,9 @@ export default function Explore({ user }: { user: User }) {
           sources={list}
           onClose={() => setHistory(null)}
           onUse={(ds, queries) => {
-            setPanes((ps) => ps.map((x, j) => (j === history ? { ds, queries } : x)));
+            setPanes((ps) =>
+              ps.map((x, j) => (j === history ? { ds, queries } : x)),
+            );
             setHistory(null);
             setRunAll((n) => n + 1);
           }}
@@ -198,10 +273,25 @@ type Kind = "metrics" | "logs" | "traces" | "table" | "profiles";
 
 function resultKind(ds: Datasource | undefined, frames: Frame[]): Kind {
   if (isProfilesSource(ds) || frames.some(isFlameFrame)) return "profiles";
-  if (frames.some((f) => f.meta?.type === "logs" || f.meta?.preferredVisualisationType === "logs")) return "logs";
-  if (frames.some((f) => f.meta?.type === "trace" || (fieldOf(f, "traceID") && fieldOf(f, "rootService")))) return "traces";
+  if (
+    frames.some(
+      (f) =>
+        f.meta?.type === "logs" ||
+        f.meta?.preferredVisualisationType === "logs",
+    )
+  )
+    return "logs";
+  if (
+    frames.some(
+      (f) =>
+        f.meta?.type === "trace" ||
+        (fieldOf(f, "traceID") && fieldOf(f, "rootService")),
+    )
+  )
+    return "traces";
   if (ds?.queryLanguage === "traceql") return "traces";
-  if (frames.some((f) => f.fields.some((x) => x.type === "time"))) return "metrics";
+  if (frames.some((f) => f.fields.some((x) => x.type === "time")))
+    return "metrics";
   if (frames.length) return "table";
   return ds?.queryLanguage === "logql" ? "logs" : "metrics";
 }
@@ -248,7 +338,11 @@ function ExplorePane({
   const [view, setView] = useState<"graph" | "table">("graph");
   const [inspect, setInspect] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [trace, setTrace] = useState<{ id: string; frames: Frame[]; error: string } | null>(null);
+  const [trace, setTrace] = useState<{
+    id: string;
+    frames: Frame[];
+    error: string;
+  } | null>(null);
   const [tail, setTail] = useState(false);
   const [live, setLive] = useState<Frame | null>(null);
   const [more, setMore] = useState(false);
@@ -264,7 +358,14 @@ function ExplorePane({
     setBusy(true);
     setError("");
     setTrace(null);
-    const body = { from: range.from, to: range.to, queries: queries.map((q) => ({ ...q, datasource: { uid: ds.uid, type: ds.kind } })) };
+    const body = {
+      from: range.from,
+      to: range.to,
+      queries: queries.map((q) => ({
+        ...q,
+        datasource: { uid: ds.uid, type: ds.kind },
+      })),
+    };
     sent.current = { body };
     const started = performance.now();
     try {
@@ -272,12 +373,29 @@ function ExplorePane({
       setRes(r);
       setTook(performance.now() - started);
       setRanAt(Date.now());
-      void api("/observe/history", "POST", { datasource: ds.uid, queries }).catch(() => {});
+      void api("/observe/history", "POST", {
+        datasource: ds.uid,
+        queries,
+      }).catch(() => {});
       // Logs get a volume histogram over the same selector.
       if (resultKind(ds, framesOf(r)) === "logs") {
         const expr = String(queries[0].expr ?? "");
         if (expr)
-          void runQuery({ from: range.from, to: range.to, queries: [{ refId: "volume", datasource: { uid: ds.uid }, expr: volumeQuery(expr, range), legendFormat: "{{level}}" }] }, ctl.signal)
+          void runQuery(
+            {
+              from: range.from,
+              to: range.to,
+              queries: [
+                {
+                  refId: "volume",
+                  datasource: { uid: ds.uid },
+                  expr: volumeQuery(expr, range),
+                  legendFormat: "{{level}}",
+                },
+              ],
+            },
+            ctl.signal,
+          )
             .then(setVolume)
             .catch(() => setVolume(null));
       } else setVolume(null);
@@ -297,7 +415,10 @@ function ExplorePane({
   useEffect(() => {
     if (!tail || !ds) return;
     const expr = String(pane.queries[0]?.expr ?? "");
-    const es = new EventSource(`/api/observe/tail?query=${encodeURIComponent(expr)}`, { withCredentials: true });
+    const es = new EventSource(
+      `/api/observe/tail?query=${encodeURIComponent(expr)}`,
+      { withCredentials: true },
+    );
     const frame: Frame = {
       meta: { type: "logs" },
       fields: [
@@ -312,20 +433,36 @@ function ExplorePane({
     es.addEventListener("line", (ev) => {
       try {
         const l = JSON.parse((ev as MessageEvent).data);
-        const labels = Object.fromEntries((l.labels ?? []).map((x: { name: string; value: string }) => [x.name, x.value]));
-        const add = [Math.round(Number(l.t) / 1e6), l.body ?? "", l.severity ?? "", labels, l.traceId ?? ""];
+        const labels = Object.fromEntries(
+          (l.labels ?? []).map((x: { name: string; value: string }) => [
+            x.name,
+            x.value,
+          ]),
+        );
+        const add = [
+          Math.round(Number(l.t) / 1e6),
+          l.body ?? "",
+          l.severity ?? "",
+          labels,
+          l.traceId ?? "",
+        ];
         frame.fields.forEach((f, i) => {
           f.values.unshift(add[i]);
           if (f.values.length > 1000) f.values.pop();
         });
-        setLive({ ...frame, fields: frame.fields.map((f) => ({ ...f, values: [...f.values] })) });
+        setLive({
+          ...frame,
+          fields: frame.fields.map((f) => ({ ...f, values: [...f.values] })),
+        });
       } catch {
         /* A line that cannot be read is skipped. */
       }
     });
     es.addEventListener("end", () => setTail(false));
     es.onerror = () => {
-      setError("Live tail stopped: the stream closed or the query is not a log query.");
+      setError(
+        "Live tail stopped: the stream closed or the query is not a log query.",
+      );
       setTail(false);
     };
     return () => es.close();
@@ -334,25 +471,53 @@ function ExplorePane({
   const loadMore = async () => {
     if (!ds || !res) return;
     const logs = frames.find((f) => f.meta?.type === "logs");
-    const ts = logs ? (fieldOf(logs, "timestamp") ?? logs.fields.find((f) => f.type === "time")) : undefined;
+    const ts = logs
+      ? (fieldOf(logs, "timestamp") ??
+        logs.fields.find((f) => f.type === "time"))
+      : undefined;
     if (!logs || !ts?.values.length) return;
     const oldest = Math.min(...ts.values.filter((v) => typeof v === "number"));
     const cursor = logs.meta?.custom?.cursor;
     setMore(true);
     try {
-      const queries = pane.queries.filter((q) => !q.hide).slice(0, 1).map((q) => ({ ...q, ...(cursor ? { cursor } : {}), datasource: { uid: ds.uid } }));
-      const r = await runQuery({ from: range.from, to: String(oldest - 1), queries });
+      const queries = pane.queries
+        .filter((q) => !q.hide)
+        .slice(0, 1)
+        .map((q) => ({
+          ...q,
+          ...(cursor ? { cursor } : {}),
+          datasource: { uid: ds.uid },
+        }));
+      const r = await runQuery({
+        from: range.from,
+        to: String(oldest - 1),
+        queries,
+      });
       const next = framesOf(r).find((f) => f.meta?.type === "logs");
       if (next && rowsOf(next)) {
         const merged: Frame = {
           ...logs,
           meta: { ...logs.meta, custom: next.meta?.custom },
-          fields: logs.fields.map((f) => ({ ...f, values: [...f.values, ...(fieldOf(next, f.name)?.values ?? [])] })),
+          fields: logs.fields.map((f) => ({
+            ...f,
+            values: [...f.values, ...(fieldOf(next, f.name)?.values ?? [])],
+          })),
         };
         const refId = logs.refId ?? "A";
         setRes((old) => {
           if (!old?.results?.[refId]) return old;
-          return { ...old, results: { ...old.results, [refId]: { ...old.results[refId], frames: old.results[refId].frames.map((f) => (f === logs ? merged : f)) } } };
+          return {
+            ...old,
+            results: {
+              ...old.results,
+              [refId]: {
+                ...old.results[refId],
+                frames: old.results[refId].frames.map((f) =>
+                  f === logs ? merged : f,
+                ),
+              },
+            },
+          };
         });
       } else setError("There are no older lines in this time range.");
     } catch (e) {
@@ -372,14 +537,20 @@ function ExplorePane({
   };
   // Objects the results' labels name: offered under Related, and their
   // deploys marked on the charts.
-  const objects = useMemo(() => objectsIn(kind === "logs" && tail && live ? [live] : frames), [res, live, kind, tail]);
+  const objects = useMemo(
+    () => objectsIn(kind === "logs" && tail && live ? [live] : frames),
+    [res, live, kind, tail],
+  );
   const deploys = useDeploys(objects.slice(0, 5), range);
   const [related, setRelated] = useState<Record<string, string> | null>(null);
   const errors = errorsOf(res);
   const notices = frames.flatMap((f) => f.meta?.notices ?? []);
   const title = split ? `Pane ${index + 1}` : "Results";
   return (
-    <section className="rpanel ox-pane" aria-label={split ? `Explore pane ${index + 1}` : "Explore"}>
+    <section
+      className="rpanel ox-pane"
+      aria-label={split ? `Explore pane ${index + 1}` : "Explore"}
+    >
       <header>
         <h2>{split ? `Pane ${index + 1}` : "Queries"}</h2>
         <div className="rpanel-aside">
@@ -405,7 +576,12 @@ function ExplorePane({
             </select>
           </label>
           {onClose && (
-            <button type="button" className="icon-button" aria-label={`Close pane ${index + 1}`} onClick={onClose}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Close pane ${index + 1}`}
+              onClick={onClose}
+            >
               <X size={18} />
             </button>
           )}
@@ -421,7 +597,12 @@ function ExplorePane({
           />
         )}
         <div className="button-row ox-run">
-          <button type="button" className={index === 0 ? "primary" : undefined} onClick={() => void run()} disabled={busy || !ds}>
+          <button
+            type="button"
+            className={index === 0 ? "primary" : undefined}
+            onClick={() => void run()}
+            disabled={busy || !ds}
+          >
             <Play size={16} aria-hidden="true" />
             {busy ? "Running…" : "Run Queries"}
           </button>
@@ -459,30 +640,67 @@ function ExplorePane({
         ))}
         {notices.map((n, i) => (
           <p className="ox-note" key={i}>
-            <Status tone={n.severity === "error" ? "bad" : n.severity === "warning" ? "warn" : "neutral"}>{n.text}</Status>
+            <Status
+              tone={
+                n.severity === "error"
+                  ? "bad"
+                  : n.severity === "warning"
+                    ? "warn"
+                    : "neutral"
+              }
+            >
+              {n.text}
+            </Status>
           </p>
         ))}
-        {res && !frames.length && !errors.length && <p className="muted">No data in this time range.</p>}
+        {res && !frames.length && !errors.length && (
+          <p className="muted">No data in this time range.</p>
+        )}
         {res && frames.length > 0 && kind === "metrics" && (
           <div className="ox-results">
-            <div className="button-row" role="group" aria-label="Show results as">
-              <button type="button" aria-pressed={view === "graph"} onClick={() => setView("graph")}>
+            <div
+              className="button-row"
+              role="group"
+              aria-label="Show results as"
+            >
+              <button
+                type="button"
+                aria-pressed={view === "graph"}
+                onClick={() => setView("graph")}
+              >
                 Graph
               </button>
-              <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>
+              <button
+                type="button"
+                aria-pressed={view === "table"}
+                onClick={() => setView("table")}
+              >
                 Table
               </button>
             </div>
             {view === "graph" ? (
-              <Viz type="timeseries" title={title} frames={frames} range={range} height={320} onRange={onRange} annotations={deploys.annotations} />
+              <Viz
+                type="timeseries"
+                title={title}
+                frames={frames}
+                range={range}
+                height={320}
+                onRange={onRange}
+                annotations={deploys.annotations}
+              />
             ) : (
               frames.map((f, i) => <FrameTable key={i} frame={f} />)
             )}
           </div>
         )}
-        {res && objects.length > 0 && <RelatedStrip objects={objects} onOpen={setRelated} />}
-        {res && frames.length > 0 && kind === "table" && frames.map((f, i) => <FrameTable key={i} frame={f} />)}
-        {(kind === "logs" && (res || live)) && (
+        {res && objects.length > 0 && (
+          <RelatedStrip objects={objects} onOpen={setRelated} />
+        )}
+        {res &&
+          frames.length > 0 &&
+          kind === "table" &&
+          frames.map((f, i) => <FrameTable key={i} frame={f} />)}
+        {kind === "logs" && (res || live) && (
           <div className="ox-results">
             {volume && framesOf(volume).length > 0 && (
               <Viz
@@ -493,17 +711,38 @@ function ExplorePane({
                 height={140}
                 onRange={onRange}
                 annotations={deploys.annotations}
-                fieldConfig={{ defaults: { custom: { drawStyle: "bars", stacking: { mode: "normal" }, fillOpacity: 80 } }, overrides: [] }}
+                fieldConfig={{
+                  defaults: {
+                    custom: {
+                      drawStyle: "bars",
+                      stacking: { mode: "normal" },
+                      fillOpacity: 80,
+                    },
+                  },
+                  overrides: [],
+                }}
               />
             )}
             <div className="button-row">
-              <button type="button" aria-pressed={tail} onClick={() => setTail(!tail)}>
-                {tail ? <Pause size={16} aria-hidden="true" /> : <Radio size={16} aria-hidden="true" />}
+              <button
+                type="button"
+                aria-pressed={tail}
+                onClick={() => setTail(!tail)}
+              >
+                {tail ? (
+                  <Pause size={16} aria-hidden="true" />
+                ) : (
+                  <Radio size={16} aria-hidden="true" />
+                )}
                 {tail ? "Stop Live Tail" : "Live Tail"}
               </button>
               {tail && <Status tone="good">Streaming new lines</Status>}
               {!tail && res && (
-                <button type="button" onClick={() => void loadMore()} disabled={more}>
+                <button
+                  type="button"
+                  onClick={() => void loadMore()}
+                  disabled={more}
+                >
                   {more ? "Loading older lines…" : "Load Older Lines"}
                 </button>
               )}
@@ -511,10 +750,22 @@ function ExplorePane({
             <Viz
               type="logs"
               title={tail ? "Live Lines" : "Log Lines"}
-              frames={tail && live ? [live] : frames.filter((f) => f.meta?.type === "logs" || !f.fields.some((x) => x.type === "number"))}
+              frames={
+                tail && live
+                  ? [live]
+                  : frames.filter(
+                      (f) =>
+                        f.meta?.type === "logs" ||
+                        !f.fields.some((x) => x.type === "number"),
+                    )
+              }
               range={range}
               height={480}
-              options={{ showTime: true, wrapLogMessage: true, sortOrder: "Descending" }}
+              options={{
+                showTime: true,
+                wrapLogMessage: true,
+                sortOrder: "Descending",
+              }}
               onOpenTrace={(id) => void openTrace(id)}
               onRelated={setRelated}
             />
@@ -523,15 +774,31 @@ function ExplorePane({
         {res && kind === "traces" && (
           <div className="ox-results">
             {frames.some((f) => f.meta?.type === "trace") ? (
-              <Viz type="traces" title="Trace" frames={frames.filter((f) => f.meta?.type === "trace")} range={range} height={520} onRelated={setRelated} />
+              <Viz
+                type="traces"
+                title="Trace"
+                frames={frames.filter((f) => f.meta?.type === "trace")}
+                range={range}
+                height={520}
+                onRelated={setRelated}
+              />
             ) : (
-              frames.map((f, i) => <TraceSearch key={i} frame={f} onOpen={(id) => void openTrace(id)} />)
+              frames.map((f, i) => (
+                <TraceSearch
+                  key={i}
+                  frame={f}
+                  onOpen={(id) => void openTrace(id)}
+                />
+              ))
             )}
           </div>
         )}
         {res && kind === "profiles" && frames.length > 0 && (
           <div className="ox-results">
-            {frames.some((f) => !isFlameFrame(f) && f.fields.some((x) => x.type === "time")) && (
+            {frames.some(
+              (f) =>
+                !isFlameFrame(f) && f.fields.some((x) => x.type === "time"),
+            ) && (
               <Viz
                 type="timeseries"
                 title={`${title}: Profile Timeline`}
@@ -540,10 +807,24 @@ function ExplorePane({
                 height={150}
                 onRange={onRange}
                 annotations={deploys.annotations}
-                fieldConfig={{ defaults: { unit: profileUnit(frames), custom: { fillOpacity: 18 } }, overrides: [] }}
+                fieldConfig={{
+                  defaults: {
+                    unit: profileUnit(frames),
+                    custom: { fillOpacity: 18 },
+                  },
+                  overrides: [],
+                }}
               />
             )}
-            {frames.some(isFlameFrame) && <Viz type="flamegraph" title={`${title}: Flame Graph`} frames={frames.filter(isFlameFrame)} range={range} height={620} />}
+            {frames.some(isFlameFrame) && (
+              <Viz
+                type="flamegraph"
+                title={`${title}: Flame Graph`}
+                frames={frames.filter(isFlameFrame)}
+                range={range}
+                height={620}
+              />
+            )}
           </div>
         )}
         {trace && (
@@ -555,20 +836,52 @@ function ExplorePane({
               </button>
             </header>
             <ErrorBox error={trace.error} />
-            {!trace.error && !trace.frames.length && <p role="status">Loading the trace…</p>}
-            {trace.frames.length > 0 && <Viz type="traces" title={`Trace ${trace.id}`} frames={trace.frames} range={range} height={520} onRelated={setRelated} />}
+            {!trace.error && !trace.frames.length && (
+              <p role="status">Loading the trace…</p>
+            )}
+            {trace.frames.length > 0 && (
+              <Viz
+                type="traces"
+                title={`Trace ${trace.id}`}
+                frames={trace.frames}
+                range={range}
+                height={520}
+                onRelated={setRelated}
+              />
+            )}
           </section>
         )}
       </div>
       {inspect && res && (
-        <Inspector response={res} request={sent.current?.body} took={took} onClose={() => setInspect(false)} />
+        <Inspector
+          response={res}
+          request={sent.current?.body}
+          took={took}
+          onClose={() => setInspect(false)}
+        />
       )}
-      {related && <RelatedDialog labels={related} range={range} onClose={() => setRelated(null)} />}
+      {related && (
+        <RelatedDialog
+          labels={related}
+          range={range}
+          onClose={() => setRelated(null)}
+        />
+      )}
       {adding && ds && (
         <AddToDashboard
           ds={ds}
           queries={pane.queries}
-          type={kind === "profiles" ? "obs.flamegraph" : kind === "logs" ? "obs.logs" : kind === "table" ? "obs.table" : kind === "traces" ? "obs.table" : "obs.timeseries"}
+          type={
+            kind === "profiles"
+              ? "obs.flamegraph"
+              : kind === "logs"
+                ? "obs.logs"
+                : kind === "table"
+                  ? "obs.table"
+                  : kind === "traces"
+                    ? "obs.table"
+                    : "obs.timeseries"
+          }
           user={user}
           onClose={() => setAdding(false)}
         />
@@ -584,13 +897,24 @@ function profileUnit(frames: Frame[]) {
 }
 
 // TraceSearch lists found traces with a button to open each.
-export function TraceSearch({ frame, onOpen }: { frame: Frame; onOpen: (id: string) => void }) {
+export function TraceSearch({
+  frame,
+  onOpen,
+}: {
+  frame: Frame;
+  onOpen: (id: string) => void;
+}) {
   const n = rowsOf(frame);
   const col = (name: string) => fieldOf(frame, name)?.values ?? [];
   const ids = col("traceID");
   if (!ids.length) return <FrameTable frame={frame} />;
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="Traces found">
+    <div
+      className="table-scroll"
+      tabIndex={0}
+      role="region"
+      aria-label="Traces found"
+    >
       <table className="ox-table">
         <caption className="ox-caption">
           {n} {n === 1 ? "trace" : "traces"} found
@@ -601,8 +925,12 @@ export function TraceSearch({ frame, onOpen }: { frame: Frame; onOpen: (id: stri
             <th scope="col">Started</th>
             <th scope="col">Root service</th>
             <th scope="col">Root span</th>
-            <th scope="col" className="num">Duration</th>
-            <th scope="col" className="num">Spans</th>
+            <th scope="col" className="num">
+              Duration
+            </th>
+            <th scope="col" className="num">
+              Spans
+            </th>
             <th scope="col">Errors</th>
           </tr>
         </thead>
@@ -612,16 +940,32 @@ export function TraceSearch({ frame, onOpen }: { frame: Frame; onOpen: (id: stri
             return (
               <tr key={String(id) + i}>
                 <th scope="row">
-                  <button type="button" className="text-button" onClick={() => onOpen(String(id))}>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => onOpen(String(id))}
+                  >
                     {String(id).slice(0, 16)}
                   </button>
                 </th>
-                <td>{col("start")[i] ? new Date(Number(col("start")[i])).toLocaleString() : "Unknown"}</td>
+                <td>
+                  {col("start")[i]
+                    ? new Date(Number(col("start")[i])).toLocaleString()
+                    : "Unknown"}
+                </td>
                 <td>{String(col("rootService")[i] ?? "")}</td>
                 <td>{String(col("rootName")[i] ?? "")}</td>
-                <td className="num">{durationText(Number(col("durationMs")[i]))}</td>
+                <td className="num">
+                  {durationText(Number(col("durationMs")[i]))}
+                </td>
                 <td className="num">{String(col("spans")[i] ?? "")}</td>
-                <td>{errs > 0 ? <Status tone="bad">{errs} failed</Status> : <Status tone="good">None</Status>}</td>
+                <td>
+                  {errs > 0 ? (
+                    <Status tone="bad">{errs} failed</Status>
+                  ) : (
+                    <Status tone="good">None</Status>
+                  )}
+                </td>
               </tr>
             );
           })}
@@ -669,15 +1013,28 @@ export function Inspector({
                 <div className="ox-options">
                   <label>
                     Frame
-                    <select value={pick} onChange={(e) => setPick(Number(e.target.value))}>
+                    <select
+                      value={pick}
+                      onChange={(e) => setPick(Number(e.target.value))}
+                    >
                       {frames.map((f, i) => (
                         <option key={i} value={i}>
-                          {f.name || `${f.refId ?? ""} ${i + 1}`} ({rowsOf(f)} rows)
+                          {f.name || `${f.refId ?? ""} ${i + 1}`} ({rowsOf(f)}{" "}
+                          rows)
                         </option>
                       ))}
                     </select>
                   </label>
-                  <button type="button" onClick={() => frame && download(`${frame.name || frame.refId || "data"}.csv`, toCSV(frame))}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      frame &&
+                      download(
+                        `${frame.name || frame.refId || "data"}.csv`,
+                        toCSV(frame),
+                      )
+                    }
+                  >
                     Download CSV
                   </button>
                 </div>
@@ -724,15 +1081,22 @@ export function Inspector({
                 .filter((f) => f.meta?.executedQueryString)
                 .map((f, i) => (
                   <li key={i}>
-                    <strong>{f.refId}</strong> <code>{f.meta!.executedQueryString}</code>
+                    <strong>{f.refId}</strong>{" "}
+                    <code>{f.meta!.executedQueryString}</code>
                   </li>
                 ))}
             </ul>
             <h3>Request</h3>
-            <pre className="ox-pre">{JSON.stringify(request ?? {}, null, 2)}</pre>
+            <pre className="ox-pre">
+              {JSON.stringify(request ?? {}, null, 2)}
+            </pre>
           </div>
         )}
-        {tab === "json" && <pre className="ox-pre">{JSON.stringify(response, null, 2).slice(0, 400_000)}</pre>}
+        {tab === "json" && (
+          <pre className="ox-pre">
+            {JSON.stringify(response, null, 2).slice(0, 400_000)}
+          </pre>
+        )}
       </Tabs>
     </Modal>
   );
@@ -754,7 +1118,10 @@ export function AddToDashboard({
 }) {
   const [list, setList] = useState<DashboardSummary[] | null>(null);
   const [chosen, setChosen] = useState("");
-  const [title, setTitle] = useState(String(queries[0]?.expr ?? queries[0]?.query ?? "New panel").slice(0, 80) || "New panel");
+  const [title, setTitle] = useState(
+    String(queries[0]?.expr ?? queries[0]?.query ?? "New panel").slice(0, 80) ||
+      "New panel",
+  );
   const [panelType, setPanelType] = useState(type);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -763,7 +1130,9 @@ export function AddToDashboard({
     loadDashboards()
       .then((l) => {
         setList(l);
-        setChosen((c) => (c && l.some((d) => d.id === c) ? c : l[0]?.id ?? ""));
+        setChosen((c) =>
+          c && l.some((d) => d.id === c) ? c : (l[0]?.id ?? ""),
+        );
       })
       .catch((e) => setError(message(e)));
   useEffect(() => {
@@ -775,8 +1144,12 @@ export function AddToDashboard({
     setError("");
     try {
       const d = await loadDashboard(chosen);
-      if (!d.canEdit) throw new Error(`You may view ${d.name} but not change it.`);
-      const id = newID(panelType.replace("obs.", "panel-"), d.widgets.map((w) => w.id));
+      if (!d.canEdit)
+        throw new Error(`You may view ${d.name} but not change it.`);
+      const id = newID(
+        panelType.replace("obs.", "panel-"),
+        d.widgets.map((w) => w.id),
+      );
       const size = panelType === "obs.logs" ? { w: 12, h: 10 } : { w: 6, h: 8 };
       const lg = d.layouts.lg ?? [];
       const bottom = lg.reduce((m, it) => Math.max(m, it.y + it.h), 0);
@@ -786,7 +1159,10 @@ export function AddToDashboard({
         title,
         config: {
           datasource: { uid: ds.uid, type: ds.kind },
-          targets: queries.map((q) => ({ ...q, datasource: { uid: ds.uid, type: ds.kind } })),
+          targets: queries.map((q) => ({
+            ...q,
+            datasource: { uid: ds.uid, type: ds.kind },
+          })),
           fieldConfig: { defaults: {}, overrides: [] },
           options: {},
         },
@@ -796,7 +1172,10 @@ export function AddToDashboard({
         description: d.description,
         look: d.look,
         widgets: [...d.widgets, widget],
-        layouts: { ...d.layouts, lg: [...lg, { i: id, x: 0, y: bottom, ...size }] },
+        layouts: {
+          ...d.layouts,
+          lg: [...lg, { i: id, x: 0, y: bottom, ...size }],
+        },
         locked: d.locked,
         compact: d.compact,
         version: d.version,
@@ -817,7 +1196,15 @@ export function AddToDashboard({
             <Status tone="good">{done}</Status>
           </p>
           <div className="button-row">
-            <button type="button" className="primary" onClick={() => { const d = list?.find((x) => x.id === chosen); location.hash = "#dashboard/" + (d?.slug ?? chosen); onClose(); }}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                const d = list?.find((x) => x.id === chosen);
+                location.hash = "#dashboard/" + (d?.slug ?? chosen);
+                onClose();
+              }}
+            >
               Open the Dashboard
             </button>
             <button type="button" onClick={onClose}>
@@ -828,7 +1215,10 @@ export function AddToDashboard({
       ) : !list ? (
         <p role="status">Loading dashboards…</p>
       ) : list.length === 0 ? (
-        <p>You have no dashboards yet. Create one under Dashboard → Manage Dashboards first.</p>
+        <p>
+          You have no dashboards yet. Create one under Dashboard → Manage
+          Dashboards first.
+        </p>
       ) : (
         <form
           onSubmit={(e) => {
@@ -846,10 +1236,18 @@ export function AddToDashboard({
             </select>
           </Field>
           <Field label="Panel title">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              maxLength={120}
+            />
           </Field>
           <Field label="Panel type">
-            <select value={panelType} onChange={(e) => setPanelType(e.target.value)}>
+            <select
+              value={panelType}
+              onChange={(e) => setPanelType(e.target.value)}
+            >
               <option value="obs.timeseries">Time series</option>
               <option value="obs.table">Table</option>
               <option value="obs.logs">Logs</option>
@@ -857,9 +1255,17 @@ export function AddToDashboard({
               <option value="obs.traces">Traces</option>
             </select>
           </Field>
-          <p className="muted">The panel is added at the bottom of the dashboard's wide-screen layout with {queries.length} {queries.length === 1 ? "query" : "queries"} on {ds.name}.</p>
+          <p className="muted">
+            The panel is added at the bottom of the dashboard's wide-screen
+            layout with {queries.length}{" "}
+            {queries.length === 1 ? "query" : "queries"} on {ds.name}.
+          </p>
           <div className="button-row">
-            <button type="submit" className="primary" disabled={busy || !chosen}>
+            <button
+              type="submit"
+              className="primary"
+              disabled={busy || !chosen}
+            >
               {busy ? "Adding…" : "Add the Panel"}
             </button>
             <button type="button" onClick={onClose}>
@@ -872,61 +1278,122 @@ export function AddToDashboard({
   );
 }
 
-type HistoryEntry = { id: number; datasource: string; queries: Target[]; starred: boolean; comment: string; at: string };
+type HistoryEntry = {
+  id: number;
+  datasource: string;
+  queries: Target[];
+  starred: boolean;
+  comment: string;
+  at: string;
+};
 
-function HistoryDrawer({ sources, onClose, onUse }: { sources: Datasource[]; onClose: () => void; onUse: (ds: string, q: Target[]) => void }) {
+function HistoryDrawer({
+  sources,
+  onClose,
+  onUse,
+}: {
+  sources: Datasource[];
+  onClose: () => void;
+  onUse: (ds: string, q: Target[]) => void;
+}) {
   const [q, setQ] = useState("");
   const [starred, setStarred] = useState(false);
-  const h = useLoad(() => api<HistoryEntry[]>("/observe/history" + (q ? "?q=" + encodeURIComponent(q) : "")), [q], { keys: ["api:/observe/history"] });
+  const h = useLoad(
+    () =>
+      api<HistoryEntry[]>(
+        "/observe/history" + (q ? "?q=" + encodeURIComponent(q) : ""),
+      ),
+    [q],
+    { keys: ["api:/observe/history"] },
+  );
   const update = (e: HistoryEntry, patch: Partial<HistoryEntry>) =>
-    api(`/observe/history/${e.id}`, "PUT", { starred: patch.starred ?? e.starred, comment: patch.comment ?? e.comment })
+    api(`/observe/history/${e.id}`, "PUT", {
+      starred: patch.starred ?? e.starred,
+      comment: patch.comment ?? e.comment,
+    })
       .then(() => h.reload())
       .catch((err) => h.setError(message(err)));
-  const text = (t: Target) => String(t.expr ?? t.query ?? t.rawSql ?? JSON.stringify(t));
+  const text = (t: Target) =>
+    String(t.expr ?? t.query ?? t.rawSql ?? JSON.stringify(t));
   const list = (h.data ?? []).filter((e) => !starred || e.starred);
   return (
     <Modal title="Query History" onClose={onClose} wide>
       <div className="ox-options">
         <label>
           Search
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </label>
         <label className="check">
-          <input type="checkbox" checked={starred} onChange={(e) => setStarred(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={starred}
+            onChange={(e) => setStarred(e.target.checked)}
+          />
           Starred only
         </label>
       </div>
       <ErrorBox error={h.error} />
       {h.loading && !h.data && <p role="status">Loading history…</p>}
-      {h.data && list.length === 0 && <p className="muted">No queries yet. Queries you run are kept here, visible only to you.</p>}
+      {h.data && list.length === 0 && (
+        <p className="muted">
+          No queries yet. Queries you run are kept here, visible only to you.
+        </p>
+      )}
       <ul className="ox-history">
         {list.map((e) => (
           <li key={e.id}>
             <div>
-              <strong>{sources.find((s) => s.uid === e.datasource)?.name ?? e.datasource}</strong>{" "}
+              <strong>
+                {sources.find((s) => s.uid === e.datasource)?.name ??
+                  e.datasource}
+              </strong>{" "}
               <span className="muted">
                 <Ago at={e.at} />
               </span>
               {(e.queries ?? []).map((t) => (
-                <code key={t.refId}>{t.refId}: {text(t)}</code>
+                <code key={t.refId}>
+                  {t.refId}: {text(t)}
+                </code>
               ))}
               <label>
                 Comment
-                <input defaultValue={e.comment} onBlur={(ev) => ev.target.value !== e.comment && void update(e, { comment: ev.target.value })} />
+                <input
+                  defaultValue={e.comment}
+                  onBlur={(ev) =>
+                    ev.target.value !== e.comment &&
+                    void update(e, { comment: ev.target.value })
+                  }
+                />
               </label>
             </div>
             <div className="button-row">
-              <button type="button" aria-pressed={e.starred} onClick={() => void update(e, { starred: !e.starred })}>
-                <Star size={16} aria-hidden="true" /> {e.starred ? "Starred" : "Star"}
+              <button
+                type="button"
+                aria-pressed={e.starred}
+                onClick={() => void update(e, { starred: !e.starred })}
+              >
+                <Star size={16} aria-hidden="true" />{" "}
+                {e.starred ? "Starred" : "Star"}
               </button>
-              <button type="button" onClick={() => onUse(e.datasource, e.queries ?? [])}>
+              <button
+                type="button"
+                onClick={() => onUse(e.datasource, e.queries ?? [])}
+              >
                 Run Again
               </button>
               <button
                 type="button"
                 className="icon-button"
                 aria-label="Delete this entry"
-                onClick={() => void api(`/observe/history/${e.id}`, "DELETE").then(() => h.reload()).catch((err) => h.setError(message(err)))}
+                onClick={() =>
+                  void api(`/observe/history/${e.id}`, "DELETE")
+                    .then(() => h.reload())
+                    .catch((err) => h.setError(message(err)))
+                }
               >
                 <Trash2 size={16} />
               </button>

@@ -164,7 +164,10 @@ export async function loadDeploys(
     {
       from: range.from,
       to: range.to,
-      queries: refs.map((x, i) => ({ ...deployQuery(x), refId: "Deploys" + i })),
+      queries: refs.map((x, i) => ({
+        ...deployQuery(x),
+        refId: "Deploys" + i,
+      })),
     },
     signal,
   );
@@ -217,7 +220,11 @@ export function refFromLabels(
     (s("container_label_com_docker_compose_project") !== undefined || s("image")
       ? s("name")
       : undefined);
-  return { environment, ...(stack ? { stack } : {}), ...(container ? { container } : {}) };
+  return {
+    environment,
+    ...(stack ? { stack } : {}),
+    ...(container ? { container } : {}),
+  };
 }
 
 export const refKey = (r: ObjectRef) =>

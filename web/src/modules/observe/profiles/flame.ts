@@ -44,7 +44,8 @@ export type Layout = {
 
 // weight is what a box's width stands for: the baseline and comparison
 // together for a diff, so both sides' stacks have room.
-const weight = (n: FlameNode, diff: boolean) => n.total + (diff ? (n.totalRight ?? 0) : 0);
+const weight = (n: FlameNode, diff: boolean) =>
+  n.total + (diff ? (n.totalRight ?? 0) : 0);
 
 // layout places the nodes: each child starts where its previous sibling
 // ended, the first at its parent's start (what is left over is self).
@@ -66,34 +67,60 @@ export function layout(data: FlameData): Layout {
     const w = weight(n, diff) * scale;
     if (parent) parent.next += w;
     else rootNext += w;
-    const box: Box = { ...n, level, index: i, parent: parent ? parent.index : -1, x, w, children: [] };
+    const box: Box = {
+      ...n,
+      level,
+      index: i,
+      parent: parent ? parent.index : -1,
+      x,
+      w,
+      children: [],
+    };
     boxes.push(box);
     if (parent) boxes[parent.index].children.push(i);
     (byLevel[level] ??= []).push(i);
     stack.push({ index: i, next: x });
   });
-  const total = data.total || boxes.filter((b) => b.level === 0).reduce((s, b) => s + b.total, 0);
-  const totalRight = data.totalRight ?? boxes.filter((b) => b.level === 0).reduce((s, b) => s + (b.totalRight ?? 0), 0);
-  return { boxes, byLevel, levels: byLevel.length, diff, total, totalRight, unit: data.unit };
+  const total =
+    data.total ||
+    boxes.filter((b) => b.level === 0).reduce((s, b) => s + b.total, 0);
+  const totalRight =
+    data.totalRight ??
+    boxes
+      .filter((b) => b.level === 0)
+      .reduce((s, b) => s + (b.totalRight ?? 0), 0);
+  return {
+    boxes,
+    byLevel,
+    levels: byLevel.length,
+    diff,
+    total,
+    totalRight,
+    unit: data.unit,
+  };
 }
 
 // ancestors lists a box's ancestors, the root first.
 export function ancestors(l: Layout, index: number): number[] {
   const out: number[] = [];
-  for (let p = l.boxes[index]?.parent ?? -1; p >= 0; p = l.boxes[p].parent) out.unshift(p);
+  for (let p = l.boxes[index]?.parent ?? -1; p >= 0; p = l.boxes[p].parent)
+    out.unshift(p);
   return out;
 }
 
 // pathOf is the labels from the root to a box; zoom is kept as a path so
 // it survives new data with the same stack.
-export const pathOf = (l: Layout, index: number) => [...ancestors(l, index), index].map((i) => l.boxes[i].label);
+export const pathOf = (l: Layout, index: number) =>
+  [...ancestors(l, index), index].map((i) => l.boxes[i].label);
 
 // findPath finds the box a path names, or -1.
 export function findPath(l: Layout, path: string[]): number {
   if (!path.length) return -1;
-  let found = (l.byLevel[0] ?? []).find((i) => l.boxes[i].label === path[0]) ?? -1;
+  let found =
+    (l.byLevel[0] ?? []).find((i) => l.boxes[i].label === path[0]) ?? -1;
   for (let d = 1; d < path.length && found >= 0; d++)
-    found = l.boxes[found].children.find((c) => l.boxes[c].label === path[d]) ?? -1;
+    found =
+      l.boxes[found].children.find((c) => l.boxes[c].label === path[d]) ?? -1;
   return found;
 }
 
@@ -109,7 +136,11 @@ export function viewOf(l: Layout, focus: number): View {
 
 // placeIn says where a box is drawn in a view, as fractions of the
 // width, or null when it is outside it.
-export function placeIn(l: Layout, v: View, index: number): { x: number; w: number } | null {
+export function placeIn(
+  l: Layout,
+  v: View,
+  index: number,
+): { x: number; w: number } | null {
   const b = l.boxes[index];
   if (v.focus >= 0 && b.level < v.level) {
     // Above the focus only its ancestors show, across the whole width.
@@ -149,7 +180,11 @@ export function boxAt(l: Layout, v: View, level: number, fx: number): number {
 
 // matching lists the boxes whose label contains q (any case), with the
 // value they cover counted once where matches nest.
-export function matching(l: Layout, q: string, exact = false): { hits: Set<number>; total: number } {
+export function matching(
+  l: Layout,
+  q: string,
+  exact = false,
+): { hits: Set<number>; total: number } {
   const hits = new Set<number>();
   const needle = q.trim().toLowerCase();
   if (!needle) return { hits, total: 0 };
@@ -178,7 +213,17 @@ export function topFunctions(l: Layout): TopRow[] {
   const walk = (i: number, open: Map<string, number>) => {
     const b = l.boxes[i];
     let r = rows.get(b.label);
-    if (!r) rows.set(b.label, (r = { label: b.label, self: 0, total: 0, selfRight: 0, totalRight: 0 }));
+    if (!r)
+      rows.set(
+        b.label,
+        (r = {
+          label: b.label,
+          self: 0,
+          total: 0,
+          selfRight: 0,
+          totalRight: 0,
+        }),
+      );
     r.self += b.self;
     r.selfRight += b.selfRight ?? 0;
     const outer = !open.get(b.label);
@@ -193,7 +238,8 @@ export function topFunctions(l: Layout): TopRow[] {
   // Stacks are hundreds deep at most, so recursing is fine. The root
   // ("total") is not a function: start below it.
   for (const r of l.byLevel[0] ?? []) {
-    if (l.boxes[r].label === "total") l.boxes[r].children.forEach((c) => walk(c, new Map()));
+    if (l.boxes[r].label === "total")
+      l.boxes[r].children.forEach((c) => walk(c, new Map()));
     else walk(r, new Map());
   }
   return [...rows.values()];
@@ -222,11 +268,16 @@ export function hash(s: string): number {
   return h >>> 0;
 }
 
-export const colourIndex = (label: string, buckets: number) => hash(packageOf(label)) % buckets;
+export const colourIndex = (label: string, buckets: number) =>
+  hash(packageOf(label)) % buckets;
 
 // shareChange is how much a box's share of all samples grew from the
 // baseline to the comparison (−1..1): positive means more time in it.
-export function shareChange(b: FlameNode, total: number, totalRight: number): number {
+export function shareChange(
+  b: FlameNode,
+  total: number,
+  totalRight: number,
+): number {
   const left = total > 0 ? b.total / total : 0;
   const right = totalRight > 0 ? (b.totalRight ?? 0) / totalRight : 0;
   return right - left;
@@ -236,15 +287,23 @@ export function shareChange(b: FlameNode, total: number, totalRight: number): nu
 // Changes under a tenth of a percentage point read as unchanged; the rest
 // scale against the largest change (square root, so small ones still
 // show).
-export function diffTone(change: number, maxChange: number): { sign: -1 | 0 | 1; strength: number } {
-  if (!Number.isFinite(change) || Math.abs(change) < 0.001) return { sign: 0, strength: 0 };
+export function diffTone(
+  change: number,
+  maxChange: number,
+): { sign: -1 | 0 | 1; strength: number } {
+  if (!Number.isFinite(change) || Math.abs(change) < 0.001)
+    return { sign: 0, strength: 0 };
   const m = Math.max(Math.abs(maxChange), Math.abs(change), 1e-9);
-  return { sign: change > 0 ? 1 : -1, strength: Math.min(1, Math.sqrt(Math.abs(change) / m)) };
+  return {
+    sign: change > 0 ? 1 : -1,
+    strength: Math.min(1, Math.sqrt(Math.abs(change) / m)),
+  };
 }
 
 export function maxShareChange(l: Layout): number {
   let m = 0;
-  for (const b of l.boxes) m = Math.max(m, Math.abs(shareChange(b, l.total, l.totalRight)));
+  for (const b of l.boxes)
+    m = Math.max(m, Math.abs(shareChange(b, l.total, l.totalRight)));
   return m;
 }
 
@@ -262,10 +321,17 @@ export function unitId(unit: string): string {
   }
 }
 
-export const formatProfileValue = (v: number, unit: string) => formatValue(v, unitId(unit), unitId(unit) === "short" && v < 1000 ? 0 : undefined);
+export const formatProfileValue = (v: number, unit: string) =>
+  formatValue(
+    v,
+    unitId(unit),
+    unitId(unit) === "short" && v < 1000 ? 0 : undefined,
+  );
 
 export const shareText = (part: number, whole: number) =>
-  whole > 0 ? `${((part / whole) * 100).toFixed(part / whole < 0.001 ? 3 : 2)}%` : "0%";
+  whole > 0
+    ? `${((part / whole) * 100).toFixed(part / whole < 0.001 ? 3 : 2)}%`
+    : "0%";
 
 // fromFrame reads a flame graph data frame (fields level, value, self,
 // label; Grafana's diff frames add valueRight and selfRight, where value
@@ -285,9 +351,17 @@ export function fromFrame(frame: Frame): FlameData | null {
   const nodes: FlameNode[] = [];
   for (let i = 0; i < n; i++) {
     const raw = label.values[i];
-    const name = names && typeof raw === "number" ? (names[raw] ?? String(raw)) : String(raw ?? "");
+    const name =
+      names && typeof raw === "number"
+        ? (names[raw] ?? String(raw))
+        : String(raw ?? "");
     const total = Number(value.values[i] ?? 0);
-    const node: FlameNode = { level: Number(level.values[i] ?? 0), label: name, total, self: Number(self?.values[i] ?? 0) };
+    const node: FlameNode = {
+      level: Number(level.values[i] ?? 0),
+      label: name,
+      total,
+      self: Number(self?.values[i] ?? 0),
+    };
     if (valueRight) {
       const tr = Number(valueRight.values[i] ?? 0);
       node.totalRight = tr;
@@ -297,10 +371,17 @@ export function fromFrame(frame: Frame): FlameData | null {
     }
     nodes.push(node);
   }
-  const unit = String(frame.meta?.custom?.unit ?? value.config?.unit ?? "short");
+  const unit = String(
+    frame.meta?.custom?.unit ?? value.config?.unit ?? "short",
+  );
   const roots = nodes.filter((x) => x.level === 0);
-  const data: FlameData = { nodes, total: roots.reduce((s, x) => s + x.total, 0), unit };
-  if (valueRight) data.totalRight = roots.reduce((s, x) => s + (x.totalRight ?? 0), 0);
+  const data: FlameData = {
+    nodes,
+    total: roots.reduce((s, x) => s + x.total, 0),
+    unit,
+  };
+  if (valueRight)
+    data.totalRight = roots.reduce((s, x) => s + (x.totalRight ?? 0), 0);
   return data;
 }
 
@@ -309,5 +390,8 @@ export const isFlameFrame = (f: Frame) =>
   f.name === "flamegraph" ||
   f.meta?.preferredVisualisationType === "flamegraph" ||
   f.meta?.custom?.preferredVisual === "flamegraph" ||
-  (f.meta as { preferredVisual?: string } | undefined)?.preferredVisual === "flamegraph" ||
-  (f.fields.some((x) => x.name === "level") && f.fields.some((x) => x.name === "label") && f.fields.some((x) => x.name === "self"));
+  (f.meta as { preferredVisual?: string } | undefined)?.preferredVisual ===
+    "flamegraph" ||
+  (f.fields.some((x) => x.name === "level") &&
+    f.fields.some((x) => x.name === "label") &&
+    f.fields.some((x) => x.name === "self"));
