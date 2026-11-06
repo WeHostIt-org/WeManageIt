@@ -10,6 +10,11 @@ import {
 import { api } from "../../lib/api";
 import { Brand } from "../../components/ui";
 import { settingsHash } from "../../lib/settings-catalog";
+import {
+  MaintenanceSteps,
+  readMaintenance,
+  type Maintenance,
+} from "../../components/DatabaseMaintenance";
 
 // An in-app upgrade of Core or an agent, as /api/versions/upgrades/{id}
 // reports it.
@@ -66,6 +71,8 @@ export function UpgradeProgress({ id }: { id: string }) {
     [started] = useState(() => Date.now()),
     [now, setNow] = useState(() => Date.now()),
     [error, setError] = useState(""),
+    // The new Core updates its database before it starts (pgmaint).
+    [database, setDatabase] = useState<Maintenance | null>(null),
     // Core answered with the new version, ready: success even if the
     // upgrade record has not been finished yet.
     newRunning = useRef(false),
@@ -91,6 +98,7 @@ export function UpgradeProgress({ id }: { id: string }) {
         target.current = u.to;
       }
       setReady(r);
+      setDatabase(r?.status === "migrating" ? await readMaintenance() : null);
       setUnreachable(!u && !r);
       setNow(Date.now());
       if (
@@ -162,7 +170,9 @@ export function UpgradeProgress({ id }: { id: string }) {
   if (!row) current = -1;
 
   const elapsed = Math.max(0, Math.round((now - started) / 1000)),
-    slow = now - started > SLOW && !finished;
+    migrating = ready?.status === "migrating" && !!database?.active,
+    // A database update reports its own progress, however long it takes.
+    slow = now - started > SLOW && !finished && !migrating;
 
   let headline = `Upgrading WeManageIt to ${to}`,
     lede =
@@ -179,6 +189,8 @@ export function UpgradeProgress({ id }: { id: string }) {
   } else if (row?.stage === "restart" && unreachable) {
     lede =
       "Core is restarting. This page reconnects by itself as soon as the new version answers.";
+  } else if (migrating) {
+    lede = `Core ${ready?.version} is updating its database before it starts. Your Servers and their workloads keep running.`;
   } else if (row?.stage === "restart" && ready && ready.status !== "ready") {
     lede = `Core ${ready.version} is starting and finishing its checks.`;
   }
@@ -255,6 +267,12 @@ export function UpgradeProgress({ id }: { id: string }) {
             );
           })}
         </ol>
+        {migrating && database?.steps && (
+          <section aria-label="Database update">
+            <h2 className="small">Updating the Database</h2>
+            <MaintenanceSteps steps={database.steps} />
+          </section>
+        )}
         {!finished && (
           <p className="upgrade-elapsed muted small">
             {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}{" "}

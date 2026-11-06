@@ -383,6 +383,8 @@ export class ChangeRefused extends Error {
 }
 /** The app shows a dialog for every refused change, wherever it started. */
 export const changeRefusedEvent = "wmi-change-refused";
+/** Core answers 503 with X-WMI-Maintenance while it updates its database. */
+export const maintenanceEvent = "wmi-maintenance";
 export async function api<T = unknown>(
   path: string,
   method = "GET",
@@ -410,6 +412,12 @@ export async function api<T = unknown>(
     }`,
   }));
   if (!response.ok) {
+    // Core restarted into a database update; the app shows its progress.
+    if (
+      response.status === 503 &&
+      response.headers.get("X-WMI-Maintenance") === "1"
+    )
+      window.dispatchEvent(new Event(maintenanceEvent));
     if (response.status === 401 && !path.startsWith("/auth") && path !== "/me")
       window.dispatchEvent(new Event("session-expired"));
     // Sensitive operations, and sessions below their role's assurance,

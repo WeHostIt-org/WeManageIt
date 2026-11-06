@@ -244,6 +244,8 @@ Three unauthenticated endpoints report Core's health:
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
 
+While Core updates its database before it starts ([Database updates](UPGRADES.md#database-updates-before-core-starts)), `/readyz` answers **200** with `"status":"migrating"`, so Docker and Kubernetes keep Core in service and visitors reach the progress page; it answers 503 only if the update fails. `GET /api/maintenance` (public) reports the steps and their progress; every other API answers 503 with `X-WMI-Maintenance: 1` until Core starts.
+
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 
 ```yaml

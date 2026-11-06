@@ -1,6 +1,6 @@
 # Design: Moving Core's PostgreSQL to pgvector, Automatically
 
-Status: proposal for Kyle (2026-11-05). Nothing is built yet. The page mock is [mock.html](mock.html).
+Status: approved by Kyle and built (2026-11-05), in `internal/pgmaint`. The page mock is [mock.html](mock.html); the built screen keeps its steps and wording on the existing Upgrade Progress card. User documentation: [UPGRADES.md](../../UPGRADES.md#database-updates-before-core-starts).
 
 Kyle's decision: use `pgvector/pgvector`, migrate in place, with no user input, and show progress in the web UI.
 
@@ -66,8 +66,7 @@ Once the new container is healthy, the old one is removed, as `selfupgrade` remo
 
 ## Files
 
-- `internal/platform/collation.go`: fingerprint, affected indexes, rebuild with progress, and the stored row.
-- `internal/pgswitch/` (new): finding the Compose `db`, pull, swap and rollback (on top of `containers.SwapImage` and the selfupgrade health wait).
+- `internal/pgmaint/`: the collation guard, finding the Compose `db`, pull, swap and rollback (on top of `selfupgrade.Replace`), and the run with its progress.
 - `internal/server/maintenance.go`: the maintenance HTTP handler (the web app's files, `/api/maintenance`, `/readyz`, 503 for the rest), and the hand-off to the full app.
 - `cmd/server/main.go`: run maintenance between `OpenDatabase` and `NewWithOptions`, serving on the same listeners.
 - `web/src/components/DatabaseMaintenance.tsx` (after approval), and a step in `UpgradeProgress.tsx`.

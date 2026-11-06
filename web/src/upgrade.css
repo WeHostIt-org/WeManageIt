@@ -284,3 +284,51 @@
 .versions-agents-table td small.mono {
   font-size: 0.8125rem;
 }
+
+/* Database update (pgmaint): the running step's progress. */
+.upgrade-steps li[data-state="skipped"] .upgrade-step-icon {
+  border-style: dashed;
+}
+.maintenance-bar {
+  display: block;
+  height: 6px;
+  margin-top: 0.5rem;
+  border-radius: 3px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.maintenance-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--cyan);
+  transition: width 0.4s;
+}
+.maintenance-bar > span[data-indeterminate] {
+  opacity: 0.35;
+}
+.maintenance-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Versions: the database container runs another image than compose.yaml names. */
+.database-image-notice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  border-left: 4px solid var(--status-warn);
+}
+.database-image-notice > svg {
+  color: var(--status-warn);
+  margin-top: 0.125rem;
+}
+.database-image-notice p {
+  margin: 0.25rem 0 0.625rem;
+}

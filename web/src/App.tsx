@@ -103,7 +103,13 @@ import {
   type Resource,
   type ResourceKind,
   type Stack,
+  maintenanceEvent,
 } from "./lib/api";
+import {
+  DatabaseMaintenance,
+  readMaintenance,
+  type Maintenance,
+} from "./components/DatabaseMaintenance";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import {
   areaTitle,
@@ -312,13 +318,21 @@ import {
 // status on failure so a signed-out answer is told apart from an outage.
 async function bootRead<T>(
   path: string,
-): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
+): Promise<
+  { ok: true; data: T } | { ok: false; status: number; maintenance: boolean }
+> {
   const res = await fetch("/api" + path, {
     credentials: "same-origin",
     headers: { "X-WMI-Request": "1" },
     signal: AbortSignal.timeout(10000),
   });
-  if (!res.ok) return { ok: false, status: res.status };
+  if (!res.ok)
+    return {
+      ok: false,
+      status: res.status,
+      // Core is updating its database before it starts (pgmaint).
+      maintenance: res.headers.get("X-WMI-Maintenance") === "1",
+    };
   return { ok: true, data: (await res.json()) as T };
 }
 
@@ -336,6 +350,8 @@ export default function App() {
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
+    // maintenance is set while Core updates its database before starting.
+    [maintenance, setMaintenance] = useState<Maintenance | null>(null),
     // reconnecting is set while WeManageIt does not answer at start-up.
     [reconnecting, setReconnecting] = useState<{
       attempt: number;
@@ -512,6 +528,10 @@ export default function App() {
         const status = await bootRead<{ setupRequired: boolean }>(
           "/auth/status",
         );
+        if (!status.ok && status.maintenance) {
+          setMaintenance((await readMaintenance()) ?? { active: true });
+          return;
+        }
         if (!status.ok) throw new Error(`WeManageIt answered ${status.status}`);
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
@@ -551,7 +571,14 @@ export default function App() {
       history.replaceState(null, "", location.pathname + location.search);
     };
     window.addEventListener("session-expired", expired);
-    return () => window.removeEventListener("session-expired", expired);
+    // Core restarted into a database update while this page was open.
+    const maintaining = () =>
+      void readMaintenance().then((m) => m?.active && setMaintenance(m));
+    window.addEventListener(maintenanceEvent, maintaining);
+    return () => {
+      window.removeEventListener("session-expired", expired);
+      window.removeEventListener(maintenanceEvent, maintaining);
+    };
   }, []);
   async function refresh() {
     setRefreshing(true);
@@ -1204,6 +1231,7 @@ export default function App() {
   // A Core upgrade fills the window until the new version answers.
   const upgrading = upgradeFromLocation();
   if (upgrading) return <UpgradeProgress id={upgrading} />;
+  if (maintenance) return <DatabaseMaintenance initial={maintenance} />;
   if (!ready)
     return (
       <div className="boot">

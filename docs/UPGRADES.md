@@ -80,6 +80,23 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 - **Database migrations run forward only**, when the new Core starts. To go back, restore the database snapshot taken before the upgrade and start the previous version (see [Database backup and restore](BACKUPS.md)).
 - One Core is active at a time (its job dispatcher holds a lock; with [high availability](HIGH-AVAILABILITY.md), standbys wait), so upgrading Core is a short interruption, usually under a minute. Agents keep their workloads running and reconnect on their own; scheduled work waits and runs when Core is back.
 
+## Database updates before Core starts
+
+Before it starts, Core checks its PostgreSQL and, when needed, updates it while it serves only a progress page. The web app shows **Updating the Database** in place of sign-in (or of the workspace, if it was open), with each step, a progress bar and an estimate, and opens WeManageIt when it is done; an in-app upgrade's page shows the same steps. Nothing on it can be changed, and it names no table, index or value. `/readyz` answers 200 `migrating` meanwhile ([Health probes](API.md#health-probes)), so the in-app upgrade does not roll Core back, and every other API answers 503 until Core starts. Your Servers and their workloads keep running.
+
+**Moving to PostgreSQL with pgvector (Docker Compose).** When PostgreSQL has no pgvector, Core runs from Compose with the Docker socket, and its database container runs the official `postgres:18` image, Core:
+
+1. downloads `pgvector/pgvector:0.8.6-pg18-bookworm` (`WMI_POSTGRES_IMAGE` names another, such as a mirror) while the database keeps running;
+2. backs up the database to `/data/backups`, like **Back Up Now**, unless an in-app upgrade took a snapshot in the last hour;
+3. recreates the `db` container on the new image with everything else unchanged (volumes, secrets, command, labels), as an in-app upgrade replaces Core, and waits until it is healthy. Both images run PostgreSQL 18, so the data directory opens as it is; the new image's entrypoint hands it to its `postgres` user;
+4. rebuilds the text indexes (below) and creates the `vector` extension in `wmi_ext`.
+
+If the download or backup fails, nothing has changed. If the new container does not become healthy within 3 minutes, Core puts the previous one back. Either way Core starts without pgvector (vector stores search exactly), Settings → Versions says why, and Core tries again with the next version, not on every restart. `WMI_POSTGRES_SWITCH=off` turns the move off; it never happens with `WMI_HA=on`.
+
+Core cannot edit `compose.yaml` on the host, so afterwards Settings → Versions asks you to change the `db` service's `image:` line. Until you do, `docker compose pull` followed by `docker compose up -d` can put the old image back; Core then notices within 10 seconds, restarts, rebuilds the text indexes again and moves the database to pgvector again, so data stays correct but the rebuild runs twice.
+
+**Rebuilding text indexes (every installation).** Alpine's C library (musl) orders text by code point; Debian's (glibc) orders it by language rules. An index on text built under one is out of order under the other, and PostgreSQL does not notice: unique checks and lookups can quietly go wrong. Core records which ordering its indexes were built under (`core_collation`), and when PostgreSQL's ordering differs, as after moving between those images (by Core, a changed stack file or StatefulSet, or a restore onto another server), it rebuilds the indexes of its schema that depend on it, one at a time, before anything writes, then records the new ordering (`ALTER DATABASE … REFRESH COLLATION VERSION`). Indexes on IDs, numbers and times are left alone, so large telemetry tables cost only their few text indexes. A rebuild needs free disk about the size of the index being rebuilt. If one cannot be rebuilt (two values that differed before now count as equal in a unique index), Core puts the previous image back when it moved it, rebuilds what it had rebuilt, and starts as before; its log names the index.
+
 ## Upgrading Core by hand
 
 1. **Read the release notes** for the new version, from the link on Settings → Versions.
@@ -93,6 +110,7 @@ If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` 
 
 ### Upgrade notes
 
+- **Next release: PostgreSQL with pgvector.** Core's bundled PostgreSQL moves from `postgres:18-alpine` to `pgvector/pgvector:0.8.6-pg18-bookworm`, for Flows' vector stores. With Docker Compose, Core does it by itself when the new version first starts, with a progress page and a snapshot first; see [Database updates before Core starts](#database-updates-before-core-starts). Afterwards, change the `db` service's `image:` line in your `compose.yaml` (Settings → Versions reminds you). For Swarm and Kubernetes, apply the new stack file or StatefulSet; Core rebuilds its text indexes on its next start. Nothing changes for a PostgreSQL you run yourself; install pgvector there if you want indexed vector search ([FLOWS-RAG.md](FLOWS-RAG.md#pgvector)).
 - **Next release: a bigger PostgreSQL lock table for database restores.** A restore (`wmi admin database restore`) replaces every table in one transaction and holds about 18,000 locks, more than PostgreSQL's default lock table, so on a default PostgreSQL it fails with *out of shared memory* and changes nothing. The bundled PostgreSQL in `compose.yaml`, the Swarm stack and the Kubernetes manifests now starts with `max_locks_per_transaction=256`. An upgrade replaces only Core, so existing installations keep their old PostgreSQL definition: add `"-c", "max_locks_per_transaction=256"` to the `db` service's `command` in Compose or Swarm (`args` on the Kubernetes StatefulSet) and restart PostgreSQL (`docker compose up -d db`), which briefly stops Core's database. On a PostgreSQL you run yourself, set it in `postgresql.conf` and restart. See [Backups](BACKUPS.md#restoring).
 - **1.21.4: release feed token.** While the project is private, the release check fails with *404 Project Not Found* until you enter an **Access token** on Settings → Versions (see [Private projects](#upgrades-and-telemetry) above). In-app upgrades need the check to work.
 - **1.20.0: Observe, Incidents, Search, Compliance and the inventory.**

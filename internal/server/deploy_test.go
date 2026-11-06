@@ -157,8 +157,8 @@ func TestDeploymentManifests(t *testing.T) {
 	if get(byKind["Service/wemanageit"], "spec", "ports", 0, "targetPort") != port || get(byKind["Ingress/wemanageit"], "spec", "rules", 0, "http", "paths", 0, "backend", "service", "name") != "wemanageit" {
 		t.Error("Kubernetes: the Service and Ingress reach the Deployment's port")
 	}
-	if get(byKind["StatefulSet/postgres"], "spec", "template", "spec", "containers", 0, "image") != "postgres:18-alpine" || byKind["NetworkPolicy/postgres"] == nil {
-		t.Error("Kubernetes: PostgreSQL 18 behind a network policy")
+	if get(byKind["StatefulSet/postgres"], "spec", "template", "spec", "containers", 0, "image") != "pgvector/pgvector:0.8.6-pg18-bookworm" || byKind["NetworkPolicy/postgres"] == nil {
+		t.Error("Kubernetes: PostgreSQL 18 with pgvector behind a network policy")
 	}
 	// Every PostgreSQL we ship has the lock table a database restore needs.
 	for where, command := range map[string]any{

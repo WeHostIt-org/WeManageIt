@@ -1785,28 +1785,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		platform.JSON(w, 200, map[string]string{"status": "ok"})
 	})
-	files := http.FileServer(http.Dir(webDir))
-	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" && r.Method != "HEAD" {
-			platform.Error(w, 405, "Method not allowed")
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			platform.Error(w, 404, "Route not found")
-			return
-		}
-		clean := filepath.Clean("/" + r.URL.Path)
-		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil {
-			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
-			return
-		}
-		// The service worker and manifest are checked for updates each time.
-		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
-		files.ServeHTTP(w, r)
+	public.HandleFunc("GET /api/maintenance", func(w http.ResponseWriter, r *http.Request) {
+		platform.JSON(w, 200, map[string]bool{"active": false})
 	})
+	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {
 		mux := public
@@ -1863,6 +1845,33 @@ func (a *App) StartLeader(ctx context.Context) error {
 // does not use.
 const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
 	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
+
+// webFiles serves the web app from webDir: index.html for any path that
+// is not a file, so the app's own routes load it.
+func webFiles(webDir string) http.HandlerFunc {
+	files := http.FileServer(http.Dir(webDir))
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			platform.Error(w, 405, "Method not allowed")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			platform.Error(w, 404, "Route not found")
+			return
+		}
+		clean := filepath.Clean("/" + r.URL.Path)
+		p := filepath.Join(webDir, clean)
+		if _, err := os.Stat(p); err != nil {
+			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
+			return
+		}
+		// The service worker and manifest are checked for updates each time.
+		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	}
+}
 
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
