@@ -1,6 +1,6 @@
 # Upgrades and telemetry
 
-**Settings → Versions** shows the version Core runs, the newest release, and the version and platform each agent reported (older than Core, current, or newer). Agents report their version with every request to Core.
+**Settings → Updates & Platform → Versions** shows the version Core runs, the newest release, and the version and platform each agent reported (older than Core, current, or newer). Agents report their version with every request to Core.
 
 The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the project's by default. **Check Now** asks it once; **Check for a new release daily** asks it once a day (on by default; turning it off is kept across upgrades). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
 
@@ -18,7 +18,7 @@ The newest release comes from a **release feed**: an https latest-release API in
 
 ## In-app upgrades
 
-When Core or an agent runs the `:latest` image (or an untagged one, which means the same), it can be upgraded from Settings → Versions instead of pulling a new Compose stack. Agents that run as the `wemanageit-agent` system service upgrade from there too ([native agents](#native-agents)). Administrators see **Update available** in the header when a newer release is known; it opens Settings → Versions, and can be dismissed for that release. Images pinned to a version (`:1.4.0`, `:1`) or a digest, Kubernetes agents and other native installs keep the manual steps below, and the page says why.
+When Core or an agent runs the `:latest` image (or an untagged one, which means the same), it can be upgraded from Settings → Updates & Platform → Versions instead of pulling a new Compose stack. Agents that run as the `wemanageit-agent` system service upgrade from there too ([native agents](#native-agents)). Administrators see **Update available** in the header when a newer release is known; it opens Settings → Updates & Platform → Versions, and can be dismissed for that release. Images pinned to a version (`:1.4.0`, `:1`) or a digest, Kubernetes agents and other native installs keep the manual steps below, and the page says why.
 
 **Upgrade Now** (beside the newer release) asks to confirm, then **Upgrade Core**:
 
@@ -34,7 +34,7 @@ Core needs `/var/run/docker.sock` mounted, as `compose.yaml` does. Only one upgr
 
 ### Native agents
 
-An agent that runs as the `wemanageit-agent` systemd service (installed with `--method systemd`) shows **Upgrade** on Settings → Versions like a container agent, and takes part in **Upgrade N agents**, one server at a time. Core:
+An agent that runs as the `wemanageit-agent` systemd service (installed with `--method systemd`) shows **Upgrade** on Settings → Updates & Platform → Versions like a container agent, and takes part in **Upgrade N Agents**, one server at a time. Core:
 
 1. Checks that the signed release for its version names an agent binary for the server's platform, and that the binary Core serves (`AGENT_DIR`) is that one.
 2. Sends it to the agent as a signed task, with the release's signed manifest.
@@ -54,7 +54,7 @@ curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --upgrad
 
 ## Anonymous telemetry
 
-**Settings → Anonymous Telemetry** is **off** unless an administrator turns it on. When on, Core sends one report a week to the collector (an https address; the project's by default, or your own) as JSON, at most 4 KB. **Show What Is Sent** displays the exact report first, and **Send Now** sends one. The whole report:
+**Settings → Observability → Anonymous Telemetry** is **off** unless an administrator turns it on. When on, Core sends one report a week to the collector (an https address; the project's by default, or your own) as JSON, at most 4 KB. **Show What Is Sent** displays the exact report first, and **Send Now** sends one. The whole report:
 
 ```json
 {
@@ -99,20 +99,20 @@ Core cannot edit `compose.yaml` on the host, so afterwards Settings → Versions
 
 ## Upgrading Core by hand
 
-1. **Read the release notes** for the new version, from the link on Settings → Versions.
+1. **Read the release notes** for the new version, from the link on Settings → Updates & Platform → Versions.
 2. **Check it is healthy now:** `GET /readyz` answers 200 (see [Health probes](API.md#health-probes)), and nothing important is running in **Automation → Executions**. **Pause Queue** there to let running work finish first.
 3. **Back up the database** and keep the copy off Core: `wmi backups create` then `wmi backups download latest --out pre-upgrade.sql.gz` (or **Backup & Recovery → Backups → Core Database → Back Up Now** and download it). Keep `master.key` too.
 4. **Upgrade:** with Docker Compose, keep `:latest` or set the `app` service's `image:` line to the new version (`compose.yaml` does not read `WEMANAGEIT_IMAGE`; the Swarm stack does), and run `docker compose pull app && docker compose up -d app`. For a native install, replace the binary and the web directory and restart the service.
 5. **Wait until ready:** poll `/readyz` until it answers 200 (`docker compose ps` shows the container healthy, since the image's health check uses it). If it stays 503, its checks say what is wrong.
-6. **Verify:** sign in, Settings → Versions shows the new version, **Infrastructure → Servers** are online, and **Resume Queue** if you paused it.
+6. **Verify:** sign in, Settings → Updates & Platform → Versions shows the new version, **Infrastructure → Servers** are online, and **Resume Queue** if you paused it.
 
 If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` with the previous image (`docker compose run --rm --entrypoint wmi app admin database restore pre-upgrade.sql.gz --yes`), and start the previous version.
 
 ### Upgrade notes
 
-- **Next release: PostgreSQL with pgvector.** Core's bundled PostgreSQL moves from `postgres:18-alpine` to `pgvector/pgvector:0.8.6-pg18-bookworm`, for Flows' vector stores. With Docker Compose, Core does it by itself when the new version first starts, with a progress page and a snapshot first; see [Database updates before Core starts](#database-updates-before-core-starts). Afterwards, change the `db` service's `image:` line in your `compose.yaml` (Settings → Versions reminds you). For Swarm and Kubernetes, apply the new stack file or StatefulSet; Core rebuilds its text indexes on its next start. Nothing changes for a PostgreSQL you run yourself; install pgvector there if you want indexed vector search ([FLOWS-RAG.md](FLOWS-RAG.md#pgvector)).
-- **Next release: a bigger PostgreSQL lock table for database restores.** A restore (`wmi admin database restore`) replaces every table in one transaction and holds about 18,000 locks, more than PostgreSQL's default lock table, so on a default PostgreSQL it fails with *out of shared memory* and changes nothing. The bundled PostgreSQL in `compose.yaml`, the Swarm stack and the Kubernetes manifests now starts with `max_locks_per_transaction=256`. An upgrade replaces only Core, so existing installations keep their old PostgreSQL definition: add `"-c", "max_locks_per_transaction=256"` to the `db` service's `command` in Compose or Swarm (`args` on the Kubernetes StatefulSet) and restart PostgreSQL (`docker compose up -d db`), which briefly stops Core's database. On a PostgreSQL you run yourself, set it in `postgresql.conf` and restart. See [Backups](BACKUPS.md#restoring).
-- **1.21.4: release feed token.** While the project is private, the release check fails with *404 Project Not Found* until you enter an **Access token** on Settings → Versions (see [Private projects](#upgrades-and-telemetry) above). In-app upgrades need the check to work.
+- **Next release: PostgreSQL with pgvector.** Core's bundled PostgreSQL moves from `postgres:18-alpine` to `pgvector/pgvector:0.8.6-pg18-bookworm`, for Flows' vector stores. With Docker Compose, Core does it by itself when the new version first starts, with a progress page and a snapshot first; see [Database updates before Core starts](#database-updates-before-core-starts). Afterwards, change the `db` service's `image:` line in your `compose.yaml` (Settings → Updates & Platform → Versions reminds you). For Swarm and Kubernetes, apply the new stack file or StatefulSet; Core rebuilds its text indexes on its next start. Nothing changes for a PostgreSQL you run yourself; install pgvector there if you want indexed vector search ([FLOWS-RAG.md](FLOWS-RAG.md#pgvector)).
+- **1.22.0: a bigger PostgreSQL lock table for database restores.** A restore (`wmi admin database restore`) replaces every table in one transaction and holds about 18,000 locks, more than PostgreSQL's default lock table, so on a default PostgreSQL it fails with *out of shared memory* and changes nothing. The bundled PostgreSQL in `compose.yaml`, the Swarm stack and the Kubernetes manifests now starts with `max_locks_per_transaction=256`. An upgrade replaces only Core, so existing installations keep their old PostgreSQL definition: add `"-c", "max_locks_per_transaction=256"` to the `db` service's `command` in Compose or Swarm (`args` on the Kubernetes StatefulSet) and restart PostgreSQL (`docker compose up -d db`), which briefly stops Core's database. On a PostgreSQL you run yourself, set it in `postgresql.conf` and restart. See [Backups](BACKUPS.md#restoring).
+- **1.21.4: release feed token.** While the project is private, the release check fails with *404 Project Not Found* until you enter an **Access token** on Settings → Updates & Platform → Versions (see [Private projects](#upgrades-and-telemetry) above). In-app upgrades need the check to work.
 - **1.20.0: Observe, Incidents, Search, Compliance and the inventory.**
   - Core creates the schema `<schema>_telemetry` (`public_telemetry` by default) for Observe's metrics, logs and traces, and `pg_trgm` in `wmi_ext` when it may. The database role needs `CREATE` on the database, as the owner has; Core does not start without it. Without `pg_trgm`, Search has no typo tolerance and **Settings → Search** says so. Telemetry is not part of Core database snapshots ([BACKUPS.md](BACKUPS.md#snapshots)).
   - Upgraded agents send host and container metrics, and warnings and errors from the journal and container logs, to Core by default. Change the default under **Observe → Telemetry Storage**, or per server under **Observe → Ingestion → Agents**. Core also stores its own metrics and a sample of its own traces there.
@@ -128,13 +128,13 @@ If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` 
 
 Upgrade agents one server at a time, so only one server is ever between versions:
 
-1. On Settings → Versions, pick a server whose agent is **older than Core**. Avoid one with backups or deployments running (Executions).
+1. On Settings → Updates & Platform → Versions, pick a server whose agent is **older than Core**. Avoid one with backups or deployments running (Executions).
 2. Upgrade it: for the container agent, `docker compose -f compose.agent.yaml pull && docker compose -f compose.agent.yaml up -d`; for the systemd service, `install.sh --upgrade` (above); for another native agent, replace the binary (or the [platform archive](AGENT-SETUP.md#platforms), which brings matching restic and rclone) and restart the service. The identity file is kept, so it reconnects as the same server.
-3. **Check it** within a minute: the server is online in **Servers**, and Settings → Versions shows it current. Run something small on it, such as a backup policy's **Back up now** (on **Backups → Policies**), before the next server.
+3. **Check it** within a minute: the server is online in **Servers**, and Settings → Updates & Platform → Versions shows it current. Run something small on it, such as a backup policy's **Back up now** (on **Backups → Policies**), before the next server.
 4. Repeat for the next server.
 
 An agent that does not reconnect keeps its old identity; check its log, and restart the previous binary if needed. Its workloads were never stopped.
 
 ## Verification
 
-`internal/modules/versions` tests version ordering, including development builds, and `TestNativeUpgrade` a native rollout: the signed binary sent, success on reconnect, a reported rollback, and nothing sent for a binary the release does not name. `internal/agent` `TestNativeUpgradeTask` refuses unsigned, foreign, older and mismatched releases and starts the helper for a genuine one, and `TestNativeHelper` swaps the binary and rolls back in temporary directories; `internal/modules/agents` `TestInstallUpgrade` covers `install.sh --upgrade`. `internal/server` `TestVersions` shows Core's and an older agent's versions, rejects a non-https feed, and checks a GitLab-format feed without sending anything else; it also refuses in-app upgrades where Core cannot replace itself or Core is behind the newest release, and `TestVersionChecksDefaultOn` keeps an administrator's choice to turn checks off. `internal/selfupgrade` tests which images upgrade in place and finding the container from `/proc/self/mountinfo` (Docker and Podman); `internal/modules/containers` `TestUpgradeConfigFollowsNewImage` keeps a Compose container's configuration while the new image's defaults apply. The browser checks cover Settings → Versions. Upgrading real installations, including database migrations between released versions, is part of release acceptance (`RELEASE-LIVE`).
+`internal/modules/versions` tests version ordering, including development builds, and `TestNativeUpgrade` a native rollout: the signed binary sent, success on reconnect, a reported rollback, and nothing sent for a binary the release does not name. `internal/agent` `TestNativeUpgradeTask` refuses unsigned, foreign, older and mismatched releases and starts the helper for a genuine one, and `TestNativeHelper` swaps the binary and rolls back in temporary directories; `internal/modules/agents` `TestInstallUpgrade` covers `install.sh --upgrade`. `internal/server` `TestVersions` shows Core's and an older agent's versions, rejects a non-https feed, and checks a GitLab-format feed without sending anything else; it also refuses in-app upgrades where Core cannot replace itself or Core is behind the newest release, and `TestVersionChecksDefaultOn` keeps an administrator's choice to turn checks off. `internal/selfupgrade` tests which images upgrade in place and finding the container from `/proc/self/mountinfo` (Docker and Podman); `internal/modules/containers` `TestUpgradeConfigFollowsNewImage` keeps a Compose container's configuration while the new image's defaults apply. The browser checks cover Settings → Updates & Platform → Versions. Upgrading real installations, including database migrations between released versions, is part of release acceptance (`RELEASE-LIVE`).

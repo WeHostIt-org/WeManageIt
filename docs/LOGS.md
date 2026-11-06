@@ -30,7 +30,7 @@ When the line count is reached, the viewer says older lines exist.
 
 ## Who can see what
 
-**Settings → Workspace** decides:
+**Settings → People & Access → Container Access** decides:
 
 | Setting | Choices | Default |
 |---|---|---|

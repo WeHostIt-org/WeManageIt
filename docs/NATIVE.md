@@ -35,7 +35,7 @@ Start from `core.env.example`. At the least, set:
 - `LISTEN_ADDR` (default `127.0.0.1:8080`; the example uses `0.0.0.0:9387`)
 - `TLS_HOSTNAMES` or `TLS_ACME_DOMAINS` (see [TLS](TLS.md))
 
-Keep the file readable only by Core's account and administrators, because it holds the database password. The variables are described in [TLS and environment](TLS.md).
+Keep the file readable only by Core's account and administrators, because it holds the database password. The variables are described in [TLS and environment](TLS.md#other-core-variables).
 
 Run **one Core per database**. A second Core against the same database does not run executions: its dispatcher waits for the first one's lock. To run several Cores for availability, see [High availability](HIGH-AVAILABILITY.md) (`WMI_HA=on`). The first-run setup token is printed in Core's log.
 

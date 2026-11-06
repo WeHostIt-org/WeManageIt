@@ -8,7 +8,7 @@ Independently of `/metrics`, Core writes the same series every 15 seconds into i
 
 ## Turning it on
 
-Under **Settings → Prometheus Metrics**, an administrator:
+Under **Settings → Observability → Prometheus Metrics**, an administrator:
 
 1. **Issues a scrape token** (**Issue Scrape Token**). The `wmm_…` token is shown once. Only its SHA-256 digest is stored. Issuing another (**Replace Scrape Token**) replaces the first; **Revoke Token** removes it.
 2. Optionally **allows scrapes from this machine without the token**, for a scraper on Core's own host. Only connections from `127.0.0.1` or `::1` count, and only when they carry no `X-Forwarded-For`, `Forwarded` or `X-Real-IP` header. A reverse proxy on the same host forwards requests from anywhere, so its requests never count as local. When Core serves HTTPS, its loopback listener (`LOCAL_ADDR`, 127.0.0.1:8081 by default) answers `/metrics` over plain HTTP too.
@@ -33,7 +33,7 @@ scrape_configs:
       - targets: ["manage.example.org"]
 ```
 
-When Core uses a certificate from its local authority, add `tls_config: { ca_file: … }` with the authority from **Settings → HTTPS Certificate**.
+When Core uses a certificate from its local authority, add `tls_config: { ca_file: … }` with the authority from **Settings → Security → HTTPS Certificate**.
 
 ## What is exposed
 
