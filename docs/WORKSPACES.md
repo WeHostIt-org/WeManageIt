@@ -22,7 +22,7 @@ Every installation has a **Default** workspace. Actions, Flows, [Apps](APPS.md),
 
 Workspace roles reach the item operations themselves (`/api/actions/{id}`, `/api/flows/{id}/run` …): the server raises such a request to the role the operation needs, for that one item, and records why (see [Permissions](PERMISSIONS.md#what-a-permission-allows)). Runs queued this way carry that delegation; Jobs checks it again when they start, and the Action's API credentials act with the person's own access, not an administrator's. Steps of a Flow or Procedure inherit the delegation of the run that started them. Schedules run as the administrator who saved them, so changing them stays with administrators.
 
-Flows follow these roles everywhere, their runs included (`/api/flow-runs/{job}/…` take the access of the run's Flow): Viewers read a Flow and its Executions, Operators also run, cancel and retry its runs, and Developers and workspace admins edit it. Everyone in a workspace sees **Flows** in the sidebar, with the Builder read-only below write access. A Flow's runs act with their owner's rights: who started them, or for its Webhook, Form and WeManageIt Event triggers whoever last saved it. See [Flows: Permissions](FLOWS.md#permissions).
+Flows follow these roles everywhere, their runs included (`/api/flow-runs/{job}/…` take the access of the run's Flow): Viewers read a Flow and its Executions, Operators also run, cancel and retry its runs, and Developers and workspace admins edit, test and co-edit it. Everyone in a workspace sees **Flows** in the sidebar, with the Builder read-only below write access. **Settings → Flows** (the binary data store and private hosts) stays with instance administrators. A Flow's runs act with their owner's rights: who started them, or for its Webhook, Form and WeManageIt Event triggers whoever last saved it. See [Flows: Permissions](FLOWS.md#permissions).
 
 An Action's script is readable by every member who may read it, so keep secrets in Shared configuration rather than in scripts. Administrators are never members: they have every workspace. Workspaces a person cannot see answer 404, so their names do not leak.
 
@@ -50,8 +50,8 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 
 Selecting an item shows its details:
 
-- its definition: an Action's script and default arguments, a Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing
-- its last 20 runs, with their output and results; a Flow run also shows each step's state on the graph, and members can open its steps' executions
+- its definition: an Action's script and default arguments, an Outline Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing (open a Builder Flow in **Flows** to see its canvas)
+- its last 20 runs, with their output and results; an Outline Flow run also shows each step's state on the graph, and members can open its steps' executions
 - for workspace admins and people who may edit it, its folder
 - for developers, **Open in** the item's page (for example **Open in Flows**)
 - for administrators, also **Edit Tags**, **Move** and **Delete**

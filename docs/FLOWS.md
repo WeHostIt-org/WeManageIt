@@ -1,14 +1,19 @@
 # Flows
 
-A **Flow** is a workflow of steps: inline scripts in any [Action runtime](ACTIONS.md#runtimes), saved Actions and other Flows, arranged in order, in loops and in branches. Each run is one execution that you can watch step by step. Flows live in [automation workspaces](WORKSPACES.md) next to Actions, Procedures and Schedules. Schedules and Git webhooks can start them.
+A **Flow** is a workflow: inline scripts in any [Action runtime](ACTIONS.md#runtimes), saved Actions, other Flows, WeManageIt operations and integrations, with branches, loops, retries and failure handling. Each run is one execution that you can watch node by node or step by step. Flows live in [automation workspaces](WORKSPACES.md) next to Actions, Procedures and Schedules. Schedules, their own trigger nodes and Git webhooks can start them.
 
 New to Flows? [Getting Started with Flows and the Builder](FLOWS-BUILDER.md) walks through building, testing and running one.
 
-Flows are stored in the [OpenFlow](https://www.windmill.dev/docs/openflow) format, so definitions can be exported and imported as JSON or YAML. This is not Windmill compatibility: WeManageIt runs the subset described here.
+There are two kinds of Flow:
 
-## Building a flow
+- A **Builder Flow** (`kind: graph`) is nodes joined by connections on a canvas, passing items along. **New Flow** makes one. See [Graph Flows](#graph-flows) and [The Flow Builder](#the-flow-builder).
+- An **Outline Flow** (`kind: openflow`) is steps in a list, with loops and branches, stored in the [OpenFlow](https://www.windmill.dev/docs/openflow) format, so its definition can be exported and imported as JSON or YAML. This is not Windmill compatibility: WeManageIt runs the subset described here. **New Flow ▾ → Outline Flow** makes one, and an Outline Flow can be [converted to a Builder Flow](#converting-openflow-flows).
 
-Open **Automation → Flows** and choose **New Flow**. The graph runs top-down, from **Inputs** to **Result**.
+The sections up to [OpenFlow](#openflow) describe Outline Flows; [Graph Flows](#graph-flows) and the sections after it describe Builder Flows.
+
+## Building an Outline Flow
+
+Open **Automation → Flows** and choose **New Flow ▾ → Outline Flow**. The graph runs top-down, from **Inputs** to **Result**.
 
 - **Adding steps:** the **+** between steps adds one. Inside loops and branches, each lane has its own **+**.
 - **Editing a step:** selecting a step opens it on the right.
@@ -26,13 +31,13 @@ Open **Automation → Flows** and choose **New Flow**. The graph runs top-down, 
 | Branch to one | Runs the first branch whose condition is true, or the default branch. |
 | Branch to all | Runs every branch, in order or in parallel; the result lists their results. |
 | Pass through | Returns the previous result. |
-| Plugin step | Runs a step an installed plugin adds (plugin API 4), such as **Create an order**, for one of its connections. Its inputs are checked against the fields the plugin declares, and its result against the outputs it declares. It runs in the coordinator as the administrator who started the run, and is recorded in Activity as `plugin.call`. See [Plugins: Flow steps](PLUGINS.md#flow-steps). |
+| Plugin step | Runs a step an installed plugin adds (plugin API 4), such as **Create an order**, for one of its connections. Its inputs are checked against the fields the plugin declares, and its result against the outputs it declares. It runs in the coordinator for the run's [owner](#who-a-run-acts-as), who must be an active instance administrator, and is recorded in Activity as `plugin.call`. See [Plugins: Flow steps](PLUGINS.md#flow-steps). |
 
 A script step's `main` function takes its inputs and returns its result, as in an Action. Scripts use the same [dependencies](ACTIONS.md#dependencies), shared modules and run token as Actions.
 
-## Inputs and results
+## Inputs and Results
 
-The **Inputs** tab defines the flow's inputs with the same editor as Actions. Runs fill them through a generated form, Schedules and webhooks use their defaults, and callers send them as JSON.
+The **Inputs** tab defines the Flow's inputs (for a Builder Flow too, whose Start node outputs them as one item) with the same editor as Actions. Runs fill them through a generated form, Schedules and webhooks use their defaults, and callers send them as JSON.
 
 Each input of a step is a value, or a JavaScript **expression** over:
 
@@ -48,7 +53,7 @@ Expressions run in Core with goja, a JavaScript engine for Go, with no network, 
 
 The run's result is the last step's result. A loop's result lists its iterations' results.
 
-## Step options
+## Step Options
 
 Under **Options** on each step:
 
@@ -73,9 +78,9 @@ Under **Options** on each step:
 ## Running
 
 - **Test** runs the editor's version without saving it, with mocks.
-- **Run** runs the saved version. The flow must be saved first.
+- **Run** runs the saved version. The Flow must be saved first.
 
-Both open the run in **Runs**: the graph shows each step's state, and loop steps show how many times they ran. Selecting a step shows its result, errors, attempts and its executions.
+Both ask for the Flow's inputs, if it has any. For an Outline Flow, they open the run in the **Runs** tab: the graph shows each step's state, and loop steps show how many times they ran. Selecting a step shows its result, errors, attempts and its executions. A Builder Flow's test or run stays on the canvas and shows in the [Executions](#executions) drawer instead.
 
 - **Executions:** each run is a `flow.run` execution in Jobs & Executions, whose output narrates the steps. Script and Action steps are child executions, which can run on any server. Expressions, branches, loops, waits and subflows run in the coordinator.
 - **Limits:** Flow coordinators have their own slots outside the worker limit: 32 by default, set with `flowSlots` in the execution settings. Procedures have up to four. A saved OpenFlow Flow runs one run at a time, as Actions do; a graph Flow runs up to its concurrency limit ([Graph Flows](#graph-flows)). Test runs count against neither.
@@ -103,45 +108,62 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 
 The **Flow Builder** is the canvas view of a Builder Flow. It is not the same thing as [Build runners](BUILDERS.md), which run image builds. A Builder Flow's **Flow** tab has three views of the same document:
 
-- **Builder:** the canvas. The node panel on the left lists the node types by group (Triggers, WeManageIt, Flow, Data, Files, Plugins) and has a search box. Drag a node onto the canvas, or click it (or press Enter in the search) to add it after the selected node, connected. Dragging a connection onto empty canvas opens the panel to add and connect a node there.
-- **Outline:** the nodes in run order, with branches indented under the output they hang from. It suits phones and reviews; on a phone a Flow opens here.
-- **JSON:** the graph document. **Apply** checks its shape before replacing the Flow; saving checks it fully.
+- **Builder:** the canvas. The node panel on the left lists the node types by group (Triggers, WeManageIt, Flow, Data, Core (HTTP Request, Database, Object Storage and Send Email), Files, AI and Plugins) and has a search box (**/** or **N** focuses it). Drag a node onto the canvas, or click it (or press Enter in the search) to add it after the selected node, connected. Dragging a connection onto empty canvas opens the panel to add and connect a node there. When the editor is narrow, the panel floats over the canvas and **Add Node** opens it.
+- **Outline:** the nodes in run order, with branches indented under the output they hang from, and **Add Node** and **Delete**. It suits phones and reviews; on a phone a Flow opens here.
+- **JSON:** the graph document. **Apply** checks its shape before replacing the Flow (saving checks it fully), **Discard Edits** goes back, and **Copy** copies it.
+
+Beside the view switch, the toolbar has **Undo** and **Redo** and **Build With AI** ([AI in Flows](FLOWS-AI.md)), which are hidden below write access, the node count, and who else is editing ([Editing Together](#editing-together)). Below the views, **Export JSON** downloads the saved graph, **Save as Template** adds it to the workspace's template library, and **Test**, **Save** and **Run** are next to **Delete**.
 
 On the canvas:
 
 - **Connections** go from an output on a node's right to an input on another's left. If has True and False outputs, Switch one per rule plus Fallback, Merge one input per joined branch, and a node set to send errors to an output has an extra Error output. Connections into a trigger, from a node to itself, or that would make a loop are refused with the reason.
 - **Groups** (**Group**, Ctrl+G) put a named frame around nodes. Dragging the frame moves them, double-clicking the name renames it, and the arrow collapses the group to one card. **Ungroup** is Ctrl+Shift+G.
 - **Notes** (**Note**) are sticky notes in five colours. Double-click one to edit it, and drag its corner to resize it. Notes never run.
-- **Tidy Up** lays the Flow out left to right with ELK, keeping groups together.
+- **Tidy Up** (Shift+Alt+T) lays the Flow out left to right with ELK, keeping groups together.
 - **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
-- **Undo and redo** keep 100 steps while the Flow is open; one drag is one step.
-- After a test or run, each node shows its state and how many items it output, and each connection its item count.
-- Selecting one node opens its details on the right (see [Node details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node.
+- **Undo and redo** keep 100 steps while the Flow is open; one drag is one step. While others edit with you, they undo only your own changes.
+- **Selecting:** click, Shift-drag an area, or Ctrl+A for everything. Arrow keys move the selection, **D** disables or enables the selected nodes, and Delete removes them. Ctrl+D duplicates and Ctrl+X cuts.
+- **Zoom:** the controls in the corner zoom out, to 100% and in, and **Fit** shows the whole Flow (1, 0, + and − on the keyboard). The overview map in the corner pans and zooms too.
+- After a test or run, each node shows its state and how many items it output, and each connection its item count. A pinned node has a pin badge.
+- Selecting one node opens its details on the right (see [Node Details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node. Ctrl+S saves.
 
-#### Node details
+#### Node Details
 
 A node's details have three tabs, or three columns when expanded (**Expand**, Enter on the canvas; Esc goes back):
 
 - **Input:** the items that reached the node in the run shown on the canvas, from its first input or any earlier node (**From**). A node with no run data opens on Settings instead.
-- **Settings:** the node's name, a credential picker for each slot its type declares, its parameters, and **Node Settings** (how it runs, on error, retries, Disabled, notes, Delete Node). Text and expression parameters preview their value for item 1 of the run as you type. **fx** turns a number, switch or choice into an expression.
+- **Settings:** the node's name, a credential picker for each slot its type declares, its parameters, and **Node Settings**: **Run** (once for all items or once for each item, for node types that can do both), **On error** (stop the Flow, continue with the input items, or send the items to an Error output), **Retries** (0 to 10 here; the JSON allows up to 20), **Disabled**, **Notes** and **Delete Node**. Once the Flow has been saved, text and expression parameters preview their value for item 1 of the run as you type ("Item 1 → …", or the error). **fx** turns a number, switch or choice into an expression.
 - **Output:** the items it sent out, per output (**True (1)**, **False (2)**), with its state, item counts and time in the header.
 
-Items show as a **Schema** of fields (merged across the first 20 items, with a stepper through them), a **Table** (nested objects flattened, up to 12 columns), **JSON**, or, when they have files, **Files** (see [Binary Data](#binary-data)), 50 at a time with **Load More** up to 500. Drag an Input field onto a parameter to map it: into text and expressions it goes in at the cursor as `{{ $json.field }}` (or `{{ $("Node").item.json.field }}` for an earlier node); a number, switch or choice becomes that whole expression. Hovering a tab while dragging switches to it. With the keyboard, Enter on a field copies its expression.
+Items show as a **Schema** of fields (merged across the first 20 items, with a stepper through them), a **Table** (nested objects flattened, up to 12 columns), **JSON**, or, when they have files, **Files** (see [Binary Data](#binary-data)). The first 50 items show; **Load More** adds 150 at a time, up to 500. Drag an Input field onto a parameter to map it: into text and expressions it goes in at the cursor as `{{ $json.field }}` (or `{{ $("Node").item.json.field }}` for an earlier node); a number, switch or choice becomes that whole expression. Hovering a tab while dragging switches to it. With the keyboard, Enter on a field copies its expression.
 
-**Pin Data** keeps the node's output (its first output, up to 10,000 items) in the Flow's `pinData`, so test runs use it instead of running the node. **Edit** changes pinned items as JSON (a list of items; plain objects become each item's `json`), and **Unpin** removes them. Pinning is a change to the Flow, so it can be undone and needs saving; production runs ignore pinned data.
+**Pin Data**, on the Output of a node that has run, keeps the node's output (its first output, up to 10,000 items; pinned items always leave by that output) in the Flow's `pinData`, so test runs use it instead of running the node. **Edit** changes pinned items as JSON (a list of items; plain objects become each item's `json`), and **Unpin** removes them. Pinning is a change to the Flow, so it can be undone and needs saving; production runs ignore pinned data.
 
-The run button has two modes:
+The run button in the header has two modes (the arrow beside it chooses):
 
-- **Run This Node** reuses the run shown on the canvas for the nodes before this one and runs only this node. With no run yet, it runs to here.
+- **Run This Node** (Shift+Enter) reuses the run shown on the canvas for the nodes before this one and runs only this node. With no run yet, it runs to here.
 - **Run to Here** runs from the trigger through the nodes this one depends on, and this node, asking for the Flow's inputs first if it has any.
 
-Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) and show on the canvas. Credential pickers appear only for node types that declare credential slots.
+Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) of the editor's version, and show on the canvas; they need write access. Credential pickers appear only for node types that declare credential slots. A node that failed also offers **Fix With AI** ([AI in Flows](FLOWS-AI.md)).
 
 Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
 
-An Outline Flow's **Builder** view previews how it would convert. **Convert to Builder** saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. The **Versions** tab lists every saved version of either kind. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
+An Outline Flow's **Flow** tab has the same three views: **Builder** previews how it would convert, with any problems that stop it and the changes converting makes, **Outline** is the step editor described [above](#building-an-outline-flow), and **JSON** shows its OpenFlow document read-only. **Convert to Builder** (on a saved Flow without unsaved changes) saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
 
-#### Editing together
+#### Flow Settings and Versions
+
+A Builder Flow's **Settings** tab has:
+
+- **Automatic Runs:** who the Flow's own triggers act as ([Who a Run Acts As](#who-a-run-acts-as)), once it is saved.
+- **Runs at once** (`settings.concurrency`, 1 to 100, empty is 10) and **Nodes at once** (`settings.parallelism`, 1 to 16, empty is 4); see [How a Graph Flow Runs](#how-a-graph-flow-runs).
+- **When a Run Fails:** **Retry failed runs**, **Wait before the first retry**, **Retry from** and **Error Flow** ([Executions](#executions)).
+- **Time saved per run**, for [Flow Insights](FLOW-INSIGHTS.md).
+
+The Flow's time zone (`settings.timezone`, see [Expressions](#expressions)) has no field yet: set it in the **JSON** view.
+
+The **Versions** tab, once the Flow is saved, lists every saved version of either kind, with who saved it. **Compare** opens a version against the current one ([Reviewing Changes](#reviewing-changes)), and **Restore** saves that version again as the newest one; restoring needs write access.
+
+#### Editing Together
 
 Everyone who opens the same saved Builder Flow edits it together. The toolbar shows who else is there ("Editing together", one initial each in their colour), and the canvas shows their pointers, the nodes they have selected, and "Ava is editing" under the node field they are typing in. People who can edit the Flow join: workspace Developers and administrators. Operators and Viewers keep the read-only view, which reloads when a version is saved.
 
@@ -152,9 +174,11 @@ Everyone who opens the same saved Builder Flow edits it together. The toolbar sh
 
 Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collaborate`), the one Actions use. Core relays Yjs updates and presence without reading them; saved versions still go through `PUT /api/flows/{id}` and its version check.
 
-#### Reviewing changes
+#### Reviewing Changes
 
-**Review Changes**, next to Save while a Builder Flow has unsaved changes, draws the draft against the saved version. **Versions → Compare** draws a saved version against the current one; the pickers choose any two. Both use one read-only canvas: added nodes and connections are green, removed ones red and dashed where they were, changed nodes amber, and nodes that only moved get a dashed outline. Nodes match by ID, so a renamed node counts as changed. The list beside the canvas has every change; choosing a node shows its field-by-field diff (parameters, credentials by name, settings, name, type version), with long values as a line diff. Flow settings, inputs, notes, groups and pinned data are listed under **Flow Changes**. **Previous Change** and **Next Change** (or **[** and **]**) step through the list. Compare also offers **Restore Version N**. Versions of an Outline Flow are compared as JSON.
+**Review Changes**, next to Save while a Builder Flow has unsaved changes, draws the draft against the saved version. **Versions → Compare** draws a saved version against the current one; the pickers choose any two. Both use one read-only canvas: added nodes and connections are green, removed ones red and dashed where they were, changed nodes amber, and nodes that only moved get a dashed outline. Nodes match by ID, so a renamed node counts as changed. The list beside the canvas has every change; choosing a node shows its field-by-field diff (parameters, credentials by name, settings, name, type version), with long values as a line diff. Flow settings, inputs, notes, groups and pinned data are listed under **Flow Changes**. **Previous Change** and **Next Change** (or **[** and **]**) step through the list. Compare also offers **Restore Version N** (with write access). **Compare** is for Builder Flows; an Outline version in a Builder Flow's history (from before it was converted) is compared as JSON.
+
+### How a Graph Flow Runs
 
 **Items.** Nodes pass items along their connections. An item is `{json, binary, pairedItem}`: a JSON object, references to files in the [binary data store](#binary-data), and the input items it came from. What a script or Action returns becomes items: an object is one item, a list of objects one item each, and anything else one item `{result: value}`. A node outputs at most 10,000 items on each output, an item is at most 1 MiB, and a run's items are at most 64 MiB in all; the bytes of their files do not count towards these sizes, only the references.
 
@@ -163,11 +187,14 @@ Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collabora
 **Node settings.** Each node can:
 
 - run once for all its items, or once per item (`mode: perItem`), up to `itemParallelism` items at a time
-- retry (`retry: {attempts, seconds, multiplier}`) and time out (`timeout`, in seconds)
+- retry (`retry: {attempts, seconds, multiplier}`: up to 20 more tries, waiting up to an hour, the wait multiplied by up to 10 after each) and time out (`timeout`, in seconds, at most 24 hours)
 - on error, stop the run (the default), continue with its input items, or send the failure to its `error` output (`onError: stop | continue | errorOutput`)
 - be skipped by a condition (`skipIf`), or be disabled and pass its items on
 - output an empty item when it outputs nothing (`alwaysOutputData`), or run for its first item only (`executeOnce`)
-- choose a worker tag and priority for its child executions
+- choose a worker tag and priority (−100 to 100) for its child executions
+- keep notes (`notes`)
+
+**Size.** A graph has at most 500 nodes and 2,000 connections, and its document is at most 4 MiB. Node names are 1 to 80 characters and unique in the Flow (expressions find nodes by name); node IDs are lower-case letters, digits and underscores, starting with a letter.
 
 **Expressions.** Parameters take `{{ }}` expressions in JavaScript, such as `{{ $json.customer.email }}` or `Due {{ $now.plus({days: 7}).toFormat("d MMMM") }}`. See [Expressions](#expressions) below.
 
@@ -215,17 +242,21 @@ Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resol
 
 ### Executions
 
-The Builder's **Executions** drawer sits under the canvas, collapsed to a bar naming the latest run until it is opened (the E key toggles it). A Builder Flow's **Executions** tab shows the same view across the page. **Latest** follows each new run as it starts; picking a run stops following.
+The Builder's **Executions** drawer sits under the canvas, collapsed to a bar naming the latest run until it is opened (the E key toggles it). A Builder Flow's **Executions** tab shows the same view across the page, with the run drawn on a read-only canvas, and lists the Schedules that run the Flow. **Latest** follows each new run as it starts; picking a run stops following.
+
+Each run is listed as **#N** and how it started (**Test**, **Run**, **Called**, **Restart**, **Retry**, **Error Flow** or **Trigger**), with its state and time. The number is the run's execution number, from one sequence for the whole instance, so one Flow's run numbers have gaps. The run's header names who it ran as, when it started and the version it ran, and has **Copy to Editor**, **Retry**, **Open in Executions** and, while it is going, **Cancel**.
 
 - **Timeline.** One row per node in the order it ran, on a shared time axis, with its state, time and item counts. Bars grow while the run is live. Sub-Flow nodes fold out to their own nodes. A retried or restarted run marks the results it kept from the earlier run as **kept**, with no bar. Clicking a row selects the node on the canvas and shows its items, input or output, on each handle; double-clicking opens node details.
-- **Search.** The search box looks through the saved, masked outputs and errors of the Flow's runs in the last 30 days (**Search Older Runs** goes further), from 3 characters. `field:value` matches a field of the items exactly, such as `host:staff01`. Each run found shows where it matched. The state filter lists failed, running or waiting runs. `GET /api/flows/{id}/runs` takes `q`, `older`, `state` and `before` (a run number, for the next 50); one search runs at a time per user.
-- **Copy to Editor** pins a past run's items in the editor, on the trigger only (the default), on every node that succeeded, or on chosen nodes, so the next test starts from the same data. Nodes missing from the editor's version and nodes with several outputs are left out. It can be undone, and nothing is saved until the Flow is.
-- **Retry** runs a finished run again from a chosen node; earlier nodes keep its results. **Open in Executions** opens the run on the Executions page, whose **Nodes** tab shows the same timeline and links back with **Open in Builder** (`#Flows?flow=<id>&run=<job>`).
+- **Search.** The search box looks through the saved, masked outputs and errors of the Flow's runs in the last 30 days (**Search Older Runs** goes further), from 3 characters. `field:value` matches a field of the items exactly, such as `host:staff01`. Each run found shows where it matched. The state filter (**All**, **Failed**, **Running**, **Waiting**) narrows the list, and **Load More** shows the next 50. `GET /api/flows/{id}/runs` takes `q` (3 to 200 characters), `older`, `state` and `before` (a run number, for the next 50). One search runs at a time per user (another gets 429), and a search that takes more than 15 seconds stops with 504: search for something more specific.
+- **Copy to Editor** pins a past run's items in the editor, on the trigger only (the default), on every node that succeeded, or on chosen nodes, so the next test starts from the same data. It copies the items' JSON, not their files. Nodes missing from the editor's version, nodes with several outputs and nodes that gave more than 10,000 items are left out. It can be undone, and nothing is saved until the Flow is. It needs write access.
+- **Retry** runs a finished run (not a test) again from a node chosen under **Run again from**, with **Retry From Here**; earlier nodes keep its results. It needs run access. **Open in Executions** opens the run on the Executions page, whose **Nodes** tab shows the same timeline and links back with **Open in Builder** (`#Flows?flow=<id>&run=<job>`).
+
+**Insights.** The Flows list sums up production runs, failures, run time and time saved, and each Flow can set its **Time saved per run** in Settings; see [Flow Insights](FLOW-INSIGHTS.md).
 
 **When a run fails.** In Settings:
 
-- **Retry failed runs** (`settings.retry`: `attempts` 1 to 5, `minutes` 1, 5, 15 or 60, `from` `node` or `start`) retries a failed run automatically, from the failed node by default. The wait doubles after each retry, up to 6 hours. Test runs, and runs that failed at an Approval, are not retried. The failed run shows when its retry starts, with **Cancel Retry** (`POST /api/flow-runs/{job}/cancel-retry`). Retries list under the run they retry.
-- **Error Flow** (`settings.errorFlow`) is another Flow of the workspace, started once when a run fails for good: after its last retry, or straight away without retries. It runs as the failed run's owner, who must still be able to run it (see [Who a Run Acts As](#who-a-run-acts-as)), with `{execution: {id, number, url, state, error, node, nodeName, attempt, startedAt, finishedAt, retryOf}, flow: {id, name, version}}` as its input; the error is masked. An Error Flow's own failures don't start another.
+- **Retry failed runs** (`settings.retry`: `attempts` 1 to 5, `minutes` 1, 5, 15 or 60, `from` `node` or `start`) retries a failed run automatically, from the failed node by default. The wait doubles after each retry, up to 6 hours. Test runs, cancelled runs and runs that failed at an Approval (rejected or expired) are not retried. The failed run shows when its retry starts, with **Cancel Retry** (`POST /api/flow-runs/{job}/cancel-retry`). Retries list under the run they retry.
+- **Error Flow** (`settings.errorFlow`) is another Flow of the workspace, started once when a run fails for good: after its last retry, or straight away without retries. It runs as the failed run's owner, who must still be able to run it (see [Who a Run Acts As](#who-a-run-acts-as)), with `{execution: {id, number, url, state, error, node, nodeName, attempt, startedAt, finishedAt, retryOf}, flow: {id, name, version}}` as its input; the error is masked. An Error Flow's own failures don't start another. The failed run links to the Error Flow's run (**Open Its Run**), and that run back (**Open the Failed Run**).
 
 ### Binary Data
 
@@ -305,7 +336,7 @@ Pinned data can carry files. Pinning a node's output keeps its items' file refer
 
 #### Security
 
-- `GET /api/flow-runs/{job}/files/{file}` serves a file a run's items carry, and `GET /api/flows/{id}/pinned-files/{file}` one in a Flow's pinned data. Each serves only files that run or Flow refers to; any other ID gets 404. Like every Flow route, they are for instance administrators.
+- `GET /api/flow-runs/{job}/files/{file}` serves a file a run's items carry, and `GET /api/flows/{id}/pinned-files/{file}` one in a Flow's pinned data. Each serves only files that run or Flow refers to; any other ID gets 404. They follow the Flow's [permissions](#permissions): anyone who can read the Flow can download its runs' and pinned files (a test run of an unsaved definition, the person who started it), and uploading a pinned file needs write access. Testing a store, like the rest of **Settings → Flows**, is for instance administrators.
 - A file is a download by default: `Content-Disposition: attachment`, sent as `application/octet-stream`, with the stored type in `X-WMI-Content-Type`.
 - `?inline=1` shows a preview, for the types that have one. Images, audio and video keep their type, and PDF is `application/pdf`. Text, including SVG and HTML, is always `text/plain; charset=utf-8`, so it never renders. Other types are still downloads.
 - Every file is sent with `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that sandboxes it (for PDF, one that lets nothing but the PDF itself load), so a file never runs with WeManageIt's origin.
@@ -374,7 +405,7 @@ Converted Flows also see OpenFlow's variables: `flow_input`, `results`, `previou
 
 The expressions of one run may use a minute between them; after that, the run's expressions fail. An expression is at most 10,000 characters. OpenFlow expressions have the same limits, apart from the run's minute.
 
-**Autocomplete.** The editor uses three routes:
+**Preview and autocomplete.** In node details, an expression parameter previews its value for the first item of the run shown on the canvas, through the evaluate route below. The editor has no autocomplete yet; three routes serve it for tools and later editors:
 
 - `GET /api/flows/expressions/helpers` lists every helper, function and method, with its signature, a description and the text to insert.
 - `GET /api/flows/{id}/expressions/context?node=<id>&job=<run>` lists what one node's expressions can read: the fields of `$json` (its first input), and of each earlier node's output, as a run had them (by default the latest run, else the earlier nodes' pinned data). Each field has its path, type, an example clipped to 80 characters, and the expression that reads it, such as `$("Fetch").item.json.customer.email`. It also lists the names of the Shared Values in `$vars` (never their values, and never secrets) and the keys of `$flow` and `$execution`.
@@ -390,7 +421,8 @@ Converting is one way and on demand: nothing converts by itself, and an OpenFlow
 - Steps become nodes in a chain and keep their IDs, so `results.<id>`, `previous_result`, `flow_input` and `resume` keep working in their expressions.
 - A for loop becomes a Split Out, the loop's steps run once per item, and an Aggregate takes the loop's ID; `flow_input.iter` becomes `$iter`.
 - A conditional branch becomes a Switch whose outputs join in a Merge with the branch step's ID. Parallel branches fan out and join the same way.
-- Approvals become Approval nodes, sleeps become Wait nodes, and the failure handler becomes an On Failure trigger.
+- Approvals become Wait for Approval nodes, sleeps become Wait nodes, and the failure handler becomes an On Failure trigger.
+- Plugin steps become Plugin Step nodes.
 
 These stop a Flow converting, and it stays OpenFlow:
 
@@ -399,16 +431,15 @@ These stop a Flow converting, and it stays OpenFlow:
 - early return
 - loops inside loops
 - skip conditions on loops and branches
-- more than 9 branches
+- a conditional branch with more than 9 branches (plus its default), or parallel branches with more than 10, since a Merge joins at most 10 inputs
 
-Caching, deleting results after use and resume links are not carried over; the conversion lists them as warnings.
+Caching (`cache_ttl`), deleting results after use (`delete_after_use`) and resume links (`resume_urls`) are not carried over, and a loop's or branch's retries, timeout and continue on error apply to each of its steps instead; the conversion lists these as warnings.
 
 Known differences:
 
 - Inside a converted loop, a branch step's result reads the whole loop's results.
 - OpenFlow subflow steps cannot run graph Flows; a graph's Run Flow node runs either kind.
 - Exporting as OpenFlow (`/openflow`) is for OpenFlow Flows only; `GET /api/flows/{id}/graph` exports a graph.
-- The workspace item detail shows a graph Flow's raw graph.
 
 ## Permissions
 
@@ -417,12 +448,12 @@ Flows follow the [workspace roles](WORKSPACES.md#who-can-do-what), raised or low
 | | Viewers (read) | Operators (run) | Developers and workspace admins (write) |
 |---|---|---|---|
 | See the Flow in **Flows**, open it in the Builder, Outline and JSON, export it, list and read its versions | Read-only | Read-only | Yes |
-| Executions: list and search runs, open one, its node items (masked), the live stream and the expression context | Yes | Yes | Yes |
+| Executions: list and search runs, open one, its node items (masked), its files and pinned files, the live stream and the expression context | Yes | Yes | Yes |
 | Run and call it, cancel a run, retry from a node, cancel an automatic retry | No | Yes | Yes |
-| Create, save, delete (to the trash), restore a version, convert, pin data, test (with **Run This Node** and **Run to Here**), listen for a Webhook test event, preview expressions | No | No | Yes |
+| Create, save, delete (to the trash), restore a version, convert, pin data and upload pinned files, **Copy to Editor**, test (with **Run This Node** and **Run to Here**), listen for a Webhook test event, preview expressions, edit together ([Editing Together](#editing-together)) | No | No | Yes |
 
 - **Catalogs:** the node types, expression helpers and step languages are open to anyone in a workspace.
-- **Flow Settings** (the private hosts HTTP Request nodes may call) stay with instance administrators.
+- **Settings → Flows** (the instance's Binary Data store and limits, and the private hosts HTTP Request nodes may call; `/api/flows/settings`) stays with instance administrators.
 - **Test runs:** a test of a saved Flow belongs to that Flow. A test of an unsaved definition can be read and cancelled by the person who started it.
 - **In the app:** **Flows** shows in the sidebar for everyone in a workspace, listing the Flows they may read, each with its access (**Edit**, **Run** or **View**). Below write access the Builder is read-only: the chip under the name says **Read Only · You can run this Flow** (or **view**), and the node panel, dragging, connecting, pinning, **Save** and **Test** are hidden. Node details still show their Input and Output. **New Flow** shows only to people who can create in the chosen workspace.
 - **Operators** may cancel and retry any run of a Flow they can run, not only their own, as with Actions.
@@ -473,6 +504,9 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
 | `GET /api/flows/{id}/runs`, `GET /api/flow-runs/{job}` | Runs, and one run with its steps, its state (`waiting` while it waits for an approval) and `currentJob`. |
 | `POST /api/flow-runs/{job}/cancel` | Cancels a run, waiting or running. |
+| `POST /api/flow-runs/{job}/restart` | Runs a finished run again from a step or node (`{from, latest}`), keeping the earlier results. |
+| `POST /api/flow-runs/{job}/cancel-retry` | Cancels a failed run's waiting automatic retry. |
+| `GET /api/flows/{id}/collaborate` | The co-editing WebSocket ([Editing Together](#editing-together)); write access. |
 | `GET /api/flow-runs/{job}/events` | Server-sent events of the run's output and steps ([HTTP routes](HTTP-ROUTES.md#streaming)). |
 | `POST /api/flows/check` | Lists a definition's problems. |
 | `GET /api/flows/{id}/openflow?format=yaml`, `POST /api/flows/openflow` | Export and import. |
@@ -506,22 +540,25 @@ The importer reads workflows exported from n8n and builds a Builder Flow: nodes,
 | Webhook | Webhook (token auth; the URL changes) |
 | Form Trigger | Form |
 | If, Filter, Switch, Merge | If, Filter, Switch, Merge |
-| Set (Edit Fields) | Set |
+| Set (Edit Fields) | Edit Fields |
 | Code, Function, Function Item | Code (Python runs as `python3`) |
 | HTTP Request | HTTP Request (choose a Credential) |
 | Wait, No Operation, Respond to Webhook | Wait, No Operation, Respond to Webhook |
-| Split in Batches (Loop Over Items) | Loop |
+| Split in Batches (Loop Over Items) | Loop Over Items (outputs reordered to match; the edge back goes to its `back` input) |
 | Split Out, Aggregate, Sort, Limit, Remove Duplicates, Summarize | The node of the same name |
 | Date & Time, Crypto, Stop and Error | The node of the same name |
 | Execute Workflow | Run Flow (choose the Flow) |
 
-Every other node, including AI and community nodes and app integrations, is kept as a disabled **No Operation** placeholder that keeps its name, position and connections, and the report marks it **Not converted** with the reason. Plugins can add conversions with `flows.RegisterN8nImport`.
+Every other node, including AI and community nodes and app integrations, is kept as a disabled **No Operation** placeholder that keeps its name, position and connections, and the report marks it **Not converted** with the reason. The file may be up to 2 MB. Core's own integrations can add conversions in Go with `flows.RegisterN8nImport`; plugins can't add conversions yet.
 
-## Not included
+## Not Included
 
 - Durable workflows written as code: write them as [workflow Actions](ACTIONS.md#durable-workflows) instead.
 - Running a Flow as a step of a Procedure.
-- Editing a flow together live, as Actions allow.
+- Expression autocomplete in the Builder; the [routes](#expressions) exist, the editor does not use them yet.
+- A field for the Flow's time zone; set `settings.timezone` in the JSON view.
+- Merging two people's typing in the same field: the later change wins ([Editing Together](#editing-together)).
+- Owner-scoped Schedules and HTTP routes: they keep their administrator owners ([Who a Run Acts As](#who-a-run-acts-as)).
 
 ## Verification
 
@@ -561,3 +598,6 @@ Every other node, including AI and community nodes and app integrations, is kept
   - saving, a test run and a run with step states and results
   - YAML import and subflow expansion
   - the workspace inspector, Schedules and the phone layout
+- `internal/server` `TestFlowCoediting` covers the co-editing room: who may join, and the saved and deleted announcements.
+- `web/src/modules/flows/builder` unit tests cover graph edits, undo and the clipboard (`graph.test.ts`), item schemas and field expressions (`items.test.ts`), merging edits from two and three browsers (`coedit.test.ts`) and version diffs (`diff.test.ts`).
+- Browser tests (`npm run test:builder`, `test:node-details`, `test:executions-v2` and `test:coediting`) build a Flow on the canvas, map fields, pin data, run one node and run to a node, follow runs in the Executions drawer, search them, copy a run to the editor, wait for and cancel an automatic retry with the Error Flow starting instead, open the Run Inspector's Nodes tab, and edit one Flow from two browsers.
