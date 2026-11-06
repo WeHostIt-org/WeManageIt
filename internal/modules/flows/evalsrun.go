@@ -46,7 +46,9 @@ func (m *Module) runEvaluation(ctx context.Context, u platform.User, runID strin
 		go func(i int, c EvalCase) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res := m.runCase(ctx, u, runID, f, e, g, c, judge, stop)
+			// Cases run at once and checking a graph tidies its nodes in
+			// place, so each case gets its own copy.
+			res := m.runCase(ctx, u, runID, f, e, cloneGraph(g), c, judge, stop)
 			m.saveResult(context.WithoutCancel(ctx), runID, i, c, res)
 			m.publishEvals(ctx, f.ID)
 		}(i, c)
