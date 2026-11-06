@@ -147,7 +147,16 @@ export type NodeSpec = {
   plugin?: { id: string; name: string; version: string; installed: boolean };
   subgroup?: string;
   operations?: OperationSpec[];
+  // docs is the node's reference page below docs/ (flow-nodes/if.md).
+  docs?: string;
 };
+
+// docsSlug is the Wiki page of a node's reference (flow-nodes/if.md is
+// flow-nodes-if), or "" for a node without one.
+export const docsSlug = (spec?: Pick<NodeSpec, "docs">) =>
+  spec?.docs && /^flow-nodes\/[\w-]+\.md$/.test(spec.docs)
+    ? spec.docs.replace(/\.md$/, "").replace("/", "-").toLowerCase()
+    : "";
 
 // NodeRun is one node's record in a graph run.
 export type NodeRun = {

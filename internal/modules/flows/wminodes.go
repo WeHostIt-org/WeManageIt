@@ -147,7 +147,7 @@ func (r *graphRun) servers(ctx context.Context, u platform.User) ([]serverRef, e
 type procedureNode struct{}
 
 func (procedureNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.procedure", Version: 1, Title: "Run Procedure", Group: "wmi", Mode: "once",
+	return NodeSpec{Type: "wmi.procedure", Version: 1, Title: "Run Procedure", Group: "wmi", Mode: "once", Docs: "flow-nodes/run-procedure.md",
 		Description: "Runs a Procedure and waits for it to finish; asks for an Approval on every run.",
 		Parameters: withGate(
 			ParamSpec{Name: "procedure", Label: "Procedure", Type: "procedure", Required: true},
@@ -248,7 +248,7 @@ var stackOperations = []string{"deploy", "pull", "start", "stop", "down", "statu
 type stackNode struct{}
 
 func (stackNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.stack", Version: 1, Title: "Stack", Group: "wmi", Mode: "once",
+	return NodeSpec{Type: "wmi.stack", Version: 1, Title: "Stack", Group: "wmi", Mode: "once", Docs: "flow-nodes/stack.md",
 		Description: "Deploys, pulls, starts, stops or takes down a Stack, or reads its status. Changes ask for an Approval on every run.",
 		Parameters: withGate(
 			ParamSpec{Name: "operation", Label: "Operation", Type: "options", Options: stackOperations, Required: true, Default: "status"},
@@ -402,7 +402,7 @@ func nonEmpty(s ...string) []string {
 type commandNode struct{}
 
 func (commandNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.server.command", Version: 1, Title: "Run Command on Server", Group: "wmi", Mode: "once",
+	return NodeSpec{Type: "wmi.server.command", Version: 1, Title: "Run Command on Server", Group: "wmi", Mode: "once", Docs: "flow-nodes/run-command-on-server.md",
 		Description: "Runs a one-line command on agent-managed Servers, through a terminal session; asks for an Approval on every run. One item per Server.",
 		Parameters: withGate(
 			ParamSpec{Name: "servers", Label: "Servers", Type: "servers", Required: true},
@@ -549,7 +549,7 @@ var incidentOperations = []string{"create", "update", "acknowledge", "investigat
 type incidentNode struct{}
 
 func (incidentNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.incident", Version: 1, Title: "Incident", Group: "wmi", Mode: "perItem", PerItem: true,
+	return NodeSpec{Type: "wmi.incident", Version: 1, Title: "Incident", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/incident.md",
 		Description: "Creates, updates, moves along, reads or lists incidents.",
 		Parameters: []ParamSpec{
 			{Name: "operation", Label: "Operation", Type: "options", Options: incidentOperations, Required: true, Default: "create"},
@@ -671,7 +671,7 @@ func (incidentNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 type alertNode struct{}
 
 func (alertNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.alert", Version: 1, Title: "Send Alert", Group: "wmi", Mode: "perItem", PerItem: true,
+	return NodeSpec{Type: "wmi.alert", Version: 1, Title: "Send Alert", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/send-alert.md",
 		Description: "Sends an alert through the alert routing rules or straight to chosen Alerters, of any kind; resolves one it raised.",
 		Parameters: []ParamSpec{
 			{Name: "mode", Label: "Send", Type: "options", Options: []string{"notify", "raise", "resolve"}, Default: "notify",
@@ -731,7 +731,7 @@ func (alertNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 type runbookNode struct{}
 
 func (runbookNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.runbook", Version: 1, Title: "Start Runbook", Group: "wmi", Mode: "perItem", PerItem: true,
+	return NodeSpec{Type: "wmi.runbook", Version: 1, Title: "Start Runbook", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/start-runbook.md",
 		Description: "Starts a Runbook run for people to work through, on a Server or Stack and optionally for an incident. Its steps keep their own Approvals and gates.",
 		Parameters: []ParamSpec{
 			{Name: "runbook", Label: "Runbook", Type: "runbook", Required: true},
@@ -806,7 +806,7 @@ type changeCheckNode struct{}
 var changeKinds = []string{"compose.deploy", "compose.pull", "procedure.run", "action.run", "server.command"}
 
 func (changeCheckNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.change.check", Version: 1, Title: "Check Change Calendar", Group: "wmi", Mode: "perItem", PerItem: true,
+	return NodeSpec{Type: "wmi.change.check", Version: 1, Title: "Check Change Calendar", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/check-change-calendar.md",
 		Description: "Says whether the change calendar lets a change run now: items go out on allowed or blocked, with the decision.",
 		Parameters: []ParamSpec{
 			{Name: "kind", Label: "Change", Type: "options", Options: changeKinds, Default: "compose.deploy"},
@@ -854,7 +854,7 @@ func (changeCheckNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 type observeNode struct{}
 
 func (observeNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.observe.query", Version: 1, Title: "Query Observe", Group: "wmi", Mode: "perItem", PerItem: true,
+	return NodeSpec{Type: "wmi.observe.query", Version: 1, Title: "Query Observe", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/query-observe.md",
 		Description: "Queries Observe's metrics (PromQL) or logs (LogQL): one item per series or log line.",
 		Parameters: []ParamSpec{
 			{Name: "source", Label: "Source", Type: "options", Options: []string{"metrics", "logs"}, Default: "metrics"},
@@ -988,7 +988,7 @@ var inventoryOperations = []string{"search", "get", "relationships", "impact"}
 type inventoryNode struct{}
 
 func (inventoryNode) Spec() NodeSpec {
-	return NodeSpec{Type: "wmi.inventory", Version: 1, Title: "Search Inventory", Group: "wmi", Mode: "perItem", PerItem: true,
+	return NodeSpec{Type: "wmi.inventory", Version: 1, Title: "Search Inventory", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/search-inventory.md",
 		Description: "Searches Inventory's assets, reads one with its relationships, or says what an operation on assets would affect.",
 		Parameters: []ParamSpec{
 			{Name: "operation", Label: "Operation", Type: "options", Options: inventoryOperations, Default: "search"},

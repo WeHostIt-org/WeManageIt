@@ -23,8 +23,10 @@ import {
   X,
 } from "lucide-react";
 import { api, message } from "../../../lib/api";
+import { wikiHash } from "../../../lib/wiki";
 import { CredentialPicker } from "../../connections/Credentials";
 import {
+  docsSlug,
   handleLabel,
   shownParams as paramsShown,
   withTestMode,
@@ -1287,7 +1289,17 @@ function SettingsPane({
   );
   return (
     <div className="nd-settings">
-      {spec?.description && <p className="muted small">{spec.description}</p>}
+      {(spec?.description || docsSlug(spec)) && (
+        <p className="muted small">
+          {spec?.description}
+          {docsSlug(spec) && (
+            <>
+              {spec?.description && " "}
+              <a href={wikiHash(docsSlug(spec))}>Node reference</a>
+            </>
+          )}
+        </p>
+      )}
       {!spec && (
         <p className="error small">
           This Flow uses the node type <code>{node.type}</code>, which this
