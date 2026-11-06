@@ -172,6 +172,8 @@ type NodeData = {
   // peers are the people co-editing the Flow who selected this node.
   peers?: { name: string; color: string }[];
   diff?: Status;
+  // mark is what a Build With AI proposal does to the node.
+  mark?: "added" | "changed" | "removed";
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -201,7 +203,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         (data.asTool ? " as-tool" : "") +
         (!spec && node.type.startsWith("plugin:") ? " missing" : "") +
         (peers?.length ? " peer" : "") +
-        (diff ? " diff-" + diff : "")
+        (diff ? " diff-" + diff : "") +
+        (data.mark ? " ai-" + data.mark : "")
       }
       style={
         {
@@ -552,6 +555,8 @@ export type BuilderProps = {
   diff?: GraphDiff["status"];
   // focus centres the canvas on a node (at changes with each request).
   focus?: { id: string; at: number };
+  // marks show a Build With AI proposal: what it adds, changes and removes.
+  marks?: Record<string, "added" | "changed" | "removed">;
 };
 
 export default function Builder(props: BuilderProps) {
@@ -583,11 +588,45 @@ function Canvas({
   onPointer,
   diff,
   focus,
+  marks,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
   const wrapper = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  // A Build With AI proposal comes into view as it arrives, in the part
+  // of the canvas a floating side panel leaves free.
+  const proposing = !!marks;
+  useEffect(() => {
+    if (!proposing) return;
+    const t = setTimeout(() => {
+      const box = wrapper.current?.getBoundingClientRect();
+      const panel = wrapper.current
+        ?.closest(".bn-body")
+        ?.querySelector(":scope > .bn-panel")
+        ?.getBoundingClientRect();
+      const nodes = flow.getNodes();
+      if (!box || !nodes.length) return;
+      const cover =
+        panel && panel.left < box.right ? box.right - panel.left : 0;
+      const width = Math.max(box.width - cover, box.width / 3);
+      const b = flow.getNodesBounds(nodes);
+      const zoom = Math.min(
+        1.2,
+        width / (b.width * 1.3 || 1),
+        box.height / (b.height * 1.6 || 1),
+      );
+      void flow.setViewport(
+        {
+          x: (width - b.width * zoom) / 2 - b.x * zoom,
+          y: (box.height - b.height * zoom) / 2 - b.y * zoom,
+          zoom,
+        },
+        { duration: 250 },
+      );
+    }, 80);
+    return () => clearTimeout(t);
+  }, [proposing, marks]);
   const measured = useRef(new Map<string, { width: number; height: number }>());
   const [tick, setTick] = useState(0);
   const [toast, setToast] = useState("");
@@ -808,6 +847,7 @@ function Canvas({
             toolHandle,
             peerKey(n.id),
             diff?.nodes[n.id],
+            marks?.[n.id],
           ],
           () => {
             // A tool node runs only when its agent calls it.
@@ -832,6 +872,7 @@ function Canvas({
                 asTool,
                 peers: peerSel.get(n.id),
                 diff: diff?.nodes[n.id],
+                mark: marks?.[n.id],
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -843,7 +884,19 @@ function Canvas({
     }
     return out;
     // size reads measured, which the tick refreshes.
-  }, [graph, specs, runs, sel, hidden, readOnly, size, tick, peerSel, diff]);
+  }, [
+    graph,
+    specs,
+    runs,
+    sel,
+    hidden,
+    readOnly,
+    size,
+    tick,
+    peerSel,
+    diff,
+    marks,
+  ]);
 
   const rfEdges = useMemo(() => {
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));

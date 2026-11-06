@@ -2142,3 +2142,334 @@ fieldset.nd-readonly {
 .nd-file audio {
   width: 100%;
 }
+
+/* ---- Build With AI (AIBuild.tsx): the side panel, the proposal's marks
+   on the canvas and Fix With AI in node details ---- */
+.bn-ai-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bn-ai-button.active {
+  background: var(--selected);
+  color: var(--cyan);
+}
+.bn-node.ai-added {
+  border-color: var(--status-good);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-good) 30%, transparent);
+}
+.bn-node.ai-changed {
+  border-color: var(--status-warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warn) 30%, transparent);
+}
+.bn-node.ai-removed {
+  border-color: var(--status-bad);
+  border-style: dashed;
+  opacity: 0.6;
+}
+.bn-node.ai-removed strong {
+  text-decoration: line-through;
+}
+.ab-body {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 12px;
+  padding: 12px;
+  overflow: auto;
+  min-height: 0;
+  align-content: start;
+}
+.ab-body .seg {
+  justify-self: start;
+}
+.ab-body textarea {
+  width: 100%;
+  resize: vertical;
+}
+.ab-plan {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--panel-raised);
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}
+.ab-plan p {
+  margin: 0;
+}
+.ab-proposal {
+  display: grid;
+  gap: 8px;
+}
+.ab-proposal h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.ab-proposal p {
+  margin: 0;
+}
+.ab-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ab-changes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+.ab-changes .ab-removed strong {
+  text-decoration: line-through;
+}
+.ab-problems {
+  border-left: 3px solid var(--status-warn);
+  padding: 4px 10px;
+  font-size: 0.875rem;
+}
+.ab-problems ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.ab-fix-start {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.ab-fix-start button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ab-fix {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel-raised);
+}
+.ab-fix header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ab-fix header strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ab-diff {
+  display: grid;
+  gap: 8px;
+}
+.ab-diff p {
+  margin: 0;
+}
+.ab-diff dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.ab-diff dt {
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.ab-diff dd {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+.ab-diff del,
+.ab-diff ins {
+  display: block;
+  padding: 3px 6px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-decoration: none;
+}
+.ab-diff del {
+  background: color-mix(in srgb, var(--status-bad) 14%, transparent);
+}
+.ab-diff ins {
+  background: color-mix(in srgb, var(--status-good) 14%, transparent);
+}
+
+/* ---- Evaluations tab (Evaluations.tsx) ---- */
+.ev-tab {
+  display: grid;
+  gap: 12px;
+}
+.ev-tab h3,
+.ev-tab h4 {
+  margin: 0;
+}
+.ev-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ev-list {
+  display: grid;
+  gap: 6px;
+}
+.ev-list-row {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.ev-list-row.selected {
+  background: var(--selected);
+  border-color: var(--cyan);
+}
+.ev-empty {
+  padding: 24px;
+  border: 1px dashed var(--edge);
+  border-radius: 10px;
+}
+.ev-view {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.ev-view section {
+  display: grid;
+  gap: 8px;
+}
+.ev-head,
+.ev-results-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ev-head p {
+  margin: 4px 0 0;
+}
+.ev-head > .form-actions {
+  flex-wrap: wrap;
+}
+.ev-head button {
+  white-space: nowrap;
+}
+.ev-run {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.ev-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.ev-progress progress {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--cyan);
+}
+.ev-versions ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.ev-versions button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px;
+  min-width: 52px;
+  border: 1px solid transparent;
+  background: none;
+  border-radius: 6px;
+}
+.ev-versions button.selected {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.ev-bar {
+  display: flex;
+  align-items: flex-end;
+  width: 22px;
+  height: 64px;
+  background: var(--panel-raised);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.ev-bar span {
+  width: 100%;
+  background: var(--cyan);
+}
+.ev-row {
+  cursor: pointer;
+}
+.ev-row.selected td {
+  background: var(--selected);
+}
+.ev-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+}
+.ev-checks .ev-miss {
+  color: var(--status-bad);
+}
+.ev-up {
+  color: var(--status-good);
+}
+.ev-down {
+  color: var(--status-bad);
+}
+.field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ev-editor {
+  display: grid;
+  gap: 12px;
+}
+.ev-checks-edit {
+  display: grid;
+  gap: 10px;
+}
+.ev-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.ev-check-row .ev-wide {
+  flex: 1;
+  min-width: 200px;
+}
+.ev-check-row .ev-weight {
+  width: 72px;
+}
+.ev-hint {
+  flex-basis: 100%;
+}
+@media (max-width: 760px) {
+  .ev-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -56,6 +56,9 @@ type plan struct {
 	// depends on run, and it.
 	Destination string          `json:"destination,omitempty"`
 	Again       map[string]bool `json:"again,omitempty"`
+	// Evaluation marks a test run of an Evaluation's case: nodes that
+	// change things are skipped (docs/FLOW-EVALUATIONS.md).
+	Evaluation *EvalPlan `json:"evaluation,omitempty"`
 	// Source is how the run started (RunInfo.Source); RetryOf and Attempt
 	// mark an automatic retry, ErrorOf an Error Flow's run.
 	Source  string `json:"source,omitempty"`

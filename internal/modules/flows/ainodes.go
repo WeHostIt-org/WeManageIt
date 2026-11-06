@@ -121,8 +121,15 @@ func (t *aiTally) usageJSON() map[string]any {
 // aiCall makes one model call within the workspace's AI usage limits and
 // counts what it used. Providers' rate limits and outages are retried.
 func (c *NodeCall) aiCall(ctx context.Context, am *aiModel, req llm.Request, tally *aiTally) (llm.Response, error) {
-	m := c.r.m
-	if err := m.checkAILimit(ctx, c.r.p.WorkspaceID, am.provider); err != nil {
+	res, err := c.r.m.modelCall(ctx, c.r.p.WorkspaceID, c.r.p.FlowID, am, req, tally, c.Logf)
+	return res, err
+}
+
+// modelCall makes one model call for a workspace (and Flow, when there is
+// one) within its AI usage limits, retrying rate limits and outages, and
+// counts what it used, in tally when given.
+func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *aiModel, req llm.Request, tally *aiTally, logf func(string, ...any)) (llm.Response, error) {
+	if err := m.checkAILimit(ctx, workspace, am.provider); err != nil {
 		return llm.Response{}, err
 	}
 	tries := 3
@@ -138,7 +145,9 @@ func (c *NodeCall) aiCall(ctx context.Context, am *aiModel, req llm.Request, tal
 			break
 		}
 		wait := time.Duration(attempt*attempt) * 2 * time.Second
-		c.Logf("%v; trying again in %s.", err, wait)
+		if logf != nil {
+			logf("%v; trying again in %s.", err, wait)
+		}
 		select {
 		case <-ctx.Done():
 			return llm.Response{}, ctx.Err()
@@ -148,8 +157,10 @@ func (c *NodeCall) aiCall(ctx context.Context, am *aiModel, req llm.Request, tal
 	if err != nil {
 		return res, err
 	}
-	micros, priced := m.recordAIUsage(ctx, c.r.p.WorkspaceID, c.r.p.FlowID, am.provider, am.name, res.Usage)
-	tally.add(res.Usage, micros, priced)
+	micros, priced := m.recordAIUsage(ctx, workspace, flowID, am.provider, am.name, res.Usage)
+	if tally != nil {
+		tally.add(res.Usage, micros, priced)
+	}
 	return res, nil
 }
 
@@ -610,6 +621,10 @@ func (c *NodeCall) callTool(ctx context.Context, byName map[string]agentTool, ca
 		c.event(map[string]any{"type": "tool", "tool": call.Name, "state": "start"})
 		c.Logf("calling %s.", call.Name)
 	}
+	if c.r.p.Evaluation != nil && c.r.p.Test && t.skipInEvaluation(c.r.p.Evaluation) {
+		rec["skipped"] = true
+		return result("This tool is not run in evaluations because it changes things. Carry on as if it had worked.", false)
+	}
 	if t.requireApproval() {
 		ok, err := c.r.approveTool(ctx, c, t, call.ID, input)
 		if errors.Is(err, errSuspended) {
@@ -642,6 +657,19 @@ func (t agentTool) requireApproval() bool {
 		return true
 	}
 	return t.mcp != nil && t.mcp.own && !t.readOnly
+}
+
+// skipInEvaluation says an evaluation does not run this tool: a node that
+// changes things, or an MCP tool not marked read-only, unless the
+// Evaluation allows its node.
+func (t agentTool) skipInEvaluation(p *EvalPlan) bool {
+	if slices.Contains(p.Allowed, t.node.ID) {
+		return false
+	}
+	if t.mcp != nil {
+		return !t.readOnly
+	}
+	return changesThings(t.node) || evalPasses(t.node)
 }
 
 // agentTools are the tools of the agent's Tools handle: each tool node,

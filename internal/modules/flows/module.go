@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -97,6 +98,8 @@ type Module struct {
 	Deleted     func(id, by string)
 	testBackend blobBackend
 	testIndex   binaryIndex
+	// evalCancels stop the Evaluation runs this Core minds, by run ID.
+	evalCancels sync.Map
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -184,7 +187,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary+schemaEvals); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

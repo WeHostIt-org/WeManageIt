@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"wemanageit/internal/modules/workspaces"
@@ -29,6 +30,10 @@ func isWorkspaceKind(kind string) bool {
 	return false
 }
 
+// evalRun is starting or cancelling a Flow's evaluation run, which
+// needs run rather than write.
+var evalRun = regexp.MustCompile(`^(evaluations/[^/]+/runs|evaluation-runs/[^/]+/cancel)$`)
+
 // classifyItem finds the workspace item an operation acts on. Schedules
 // run as their saved owner, so only reading them is opened.
 func classifyItem(r *http.Request, t, p []string) (resourceTarget, bool) {
@@ -45,7 +50,7 @@ func classifyItem(r *http.Request, t, p []string) (resourceTarget, bool) {
 		target.Level = "read"
 	case kind == "schedule":
 		return resourceTarget{}, false
-	case r.Method == http.MethodPost && (rest == "run" || rest == "call"):
+	case r.Method == http.MethodPost && (rest == "run" || rest == "call" || kind == "flow" && evalRun.MatchString(rest)):
 		target.Level = "execute"
 	}
 	return target, true
@@ -104,7 +109,7 @@ var createsInWorkspace = map[string]bool{"/api/actions": true, "/api/flows": tru
 // developerTools are editing helpers any workspace developer may call.
 var developerTools = map[string]bool{
 	"POST /api/actions/infer": true, "GET /api/actions/runtime": true, "GET /api/actions/languages": true,
-	"POST /api/flows/check": true, "POST /api/flows/test": true, "POST /api/flows/openflow": true, "POST /api/flows/convert": true,
+	"POST /api/flows/check": true, "POST /api/flows/node-options": true, "POST /api/flows/ai/build": true, "POST /api/flows/test": true, "POST /api/flows/openflow": true, "POST /api/flows/convert": true,
 	"POST /api/flows/import/n8n": true,
 	"POST /api/apps/types":       true, "GET /api/apps/templates": true,
 }

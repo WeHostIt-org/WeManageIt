@@ -713,6 +713,10 @@ func (r *graphRun) runNode(ctx context.Context, n *Node, inputs [][]Item, arrive
 		r.logf("%s: pinned data.", n.Name)
 		return nil
 	}
+	if why := r.p.Evaluation.skip(n); why != "" && r.p.Test {
+		r.logf("%s: %s.", n.Name, why)
+		return passThrough("skipped", why)
+	}
 	hasItems := false
 	for _, items := range inputs {
 		hasItems = hasItems || len(items) > 0

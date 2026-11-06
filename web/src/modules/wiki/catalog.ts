@@ -188,6 +188,7 @@ const specs: SectionSpec[] = [
         pages: ["Data tables"],
       },
       { file: "FLOWS-AI.md", label: "AI in Flows", pages: ["AI usage"] },
+      { file: "FLOW-EVALUATIONS.md", label: "Flow evaluations" },
       {
         file: "AUTOMATION-PIPELINES.md",
         label: "Pipelines",

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Copy, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Copy, Plus, Redo2, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { Modal } from "../../../components/ui";
+import { BuildPanel, previewOf, type Proposal } from "./AIBuild";
 import Builder, { noSelection, type RunState, type Selection } from "./Builder";
 import {
   addNode,
   connect,
   emptyHistory,
+  moveNodes,
   outline,
   parseGraph,
   ports,
@@ -26,6 +28,7 @@ import NodeDetails, {
   type DetailsTab,
   type ShownRun,
 } from "./NodeDetails";
+import { tidy } from "./tidy";
 import type { CollabStatus } from "../../../lib/collab";
 import type { FlowRoom, PeerView } from "./coedit";
 
@@ -66,7 +69,9 @@ export default function GraphEditor({
   run,
   workspaceId,
   flowId,
+  flowName,
   onSave,
+  onBuilt,
   onRunNode,
   onOpenRun,
   drawer,
@@ -83,7 +88,11 @@ export default function GraphEditor({
   run?: ShownRun;
   workspaceId: string;
   flowId?: string;
+  flowName?: string;
   onSave: () => void;
+  // onBuilt hears the summary of each Build With AI proposal accepted,
+  // for the version note.
+  onBuilt?: (summary: string) => void;
   // onRunNode runs one node (mode node) or the Flow up to it (mode to).
   onRunNode?: (id: string, mode: "node" | "to") => void;
   onOpenRun?: () => void;
@@ -102,6 +111,8 @@ export default function GraphEditor({
   // The details tab you last chose, kept from node to node.
   const [detailsTab, setDetailsTab] = useState<DetailsTab | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
   const specs = useMemo(
     () => Object.fromEntries(specList.map((s) => [s.type, s])),
     [specList],
@@ -177,6 +188,30 @@ export default function GraphEditor({
   useEffect(() => {
     if (!current) setExpanded(false);
   }, [current?.id]);
+  const preview = useMemo(
+    () => (proposal ? previewOf(graph, proposal) : null),
+    [graph, proposal],
+  );
+  // Accepting is one change to undo. A new Flow is tidied; a changed one
+  // keeps its drawing, with new nodes placed after what feeds them.
+  async function accept(p: Proposal, created: boolean) {
+    let g = p.graph;
+    if (created || !graphRef.current.nodes.length) {
+      try {
+        g = moveNodes(g, await tidy(g, () => ({ width: 240, height: 80 })));
+      } catch {
+        // The placement the server gave stands.
+      }
+    }
+    change(g, "ai-build");
+    setProposal(null);
+    onBuilt?.(p.summary);
+  }
+  function closeBuild() {
+    setBuilding(false);
+    setProposal(null);
+  }
+
   const open = (id: string) => {
     setSelection({ ...noSelection, nodes: [id] });
     setExpanded(true);
@@ -227,6 +262,18 @@ export default function GraphEditor({
             >
               <Redo2 size={17} />
             </button>
+            <button
+              type="button"
+              className={"bn-ai-button" + (building ? " active" : "")}
+              aria-pressed={building}
+              onClick={() => {
+                if (building) return closeBuild();
+                setBuilding(true);
+                setSelection(noSelection);
+              }}
+            >
+              <Sparkles size={15} /> Build With AI
+            </button>
           </>
         )}
         <span className="muted small bn-count">
@@ -247,7 +294,7 @@ export default function GraphEditor({
         })}
       >
         <div
-          className={"bn-body" + (current ? " with-panel" : "")}
+          className={"bn-body" + (current || building ? " with-panel" : "")}
           onFocus={(e) => {
             const id = (e.target as HTMLElement).id;
             if (room && id.startsWith("nd-")) room.setPresence({ field: id });
@@ -256,19 +303,23 @@ export default function GraphEditor({
         >
           {view === "builder" && (
             <Builder
-              graph={graph}
+              graph={preview?.graph ?? graph}
+              marks={preview?.marks}
               specs={specs}
               specList={specList}
               onChange={change}
               selection={selection}
-              onSelection={setSelection}
+              onSelection={(s) => {
+                setSelection(s);
+                if (s.nodes.length && !proposal) setBuilding(false);
+              }}
               runs={runs}
               onUndo={() => step(undo)}
               onRedo={() => step(redo)}
               onSave={onSave}
               onOpenNode={open}
               onRunNode={onRunNode ? (id) => onRunNode(id, "node") : undefined}
-              readOnly={readOnly}
+              readOnly={readOnly || !!proposal}
               peers={collab?.peers}
               onPointer={onPointer}
             />
@@ -294,7 +345,23 @@ export default function GraphEditor({
               readOnly={readOnly}
             />
           )}
-          {current && view !== "json" && (
+          {building && !readOnly && (
+            <BuildPanel
+              graph={graph}
+              specs={specs}
+              workspaceId={workspaceId}
+              flowId={flowId}
+              flowName={flowName}
+              proposal={proposal}
+              onProposal={(p) => {
+                setProposal(p);
+                if (p) setView("builder");
+              }}
+              onAccept={(p, created) => void accept(p, created)}
+              onClose={closeBuild}
+            />
+          )}
+          {current && !building && view !== "json" && (
             <FieldPeers.Provider value={fieldPeers}>
               <NodeDetails
                 graph={graph}
@@ -324,6 +391,7 @@ export default function GraphEditor({
                   setSelection(noSelection);
                 }}
                 onClose={() => setSelection(noSelection)}
+                flowName={flowName}
                 onRun={
                   onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
                 }
