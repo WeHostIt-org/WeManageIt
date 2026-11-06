@@ -9224,7 +9224,7 @@ class Operations:
     def list_flow_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flow runs.
 
-        Latest 50 runs and test runs.
+        Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).
 
         ``GET /api/flows/{id}/runs`` · requires administrator.
         """
@@ -10088,6 +10088,15 @@ class Operations:
         ``DELETE /api/jobs/{id}/links`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/jobs/{id}/links", {"id": id}), None, None)
+
+    def cancel_flow_run_s_automatic_retry(self, job: str) -> Any:
+        """Cancel a Flow run's automatic retry.
+
+        Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.
+
+        ``POST /api/flow-runs/{job}/cancel-retry`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flow-runs/{job}/cancel-retry", {"job": job}), None, None)
 
     def restart_flow_run_from_step(self, job: str, body: Any) -> Any:
         """Restart a Flow run from a step.

@@ -192,6 +192,20 @@ Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resol
 
 **Versions.** Every save of either kind keeps a version. `GET /api/flows/{id}/versions` lists them, and restoring one saves it as a new version.
 
+### Executions
+
+The Builder's **Executions** drawer sits under the canvas, collapsed to a bar naming the latest run until it is opened (the E key toggles it). A Builder Flow's **Executions** tab shows the same view across the page. **Latest** follows each new run as it starts; picking a run stops following.
+
+- **Timeline.** One row per node in the order it ran, on a shared time axis, with its state, time and item counts. Bars grow while the run is live. Sub-Flow nodes fold out to their own nodes. A retried or restarted run marks the results it kept from the earlier run as **kept**, with no bar. Clicking a row selects the node on the canvas and shows its items, input or output, on each handle; double-clicking opens node details.
+- **Search.** The search box looks through the saved, masked outputs and errors of the Flow's runs in the last 30 days (**Search Older Runs** goes further), from 3 characters. `field:value` matches a field of the items exactly, such as `host:staff01`. Each run found shows where it matched. The state filter lists failed, running or waiting runs. `GET /api/flows/{id}/runs` takes `q`, `older`, `state` and `before` (a run number, for the next 50); one search runs at a time per user.
+- **Copy to Editor** pins a past run's items in the editor, on the trigger only (the default), on every node that succeeded, or on chosen nodes, so the next test starts from the same data. Nodes missing from the editor's version and nodes with several outputs are left out. It can be undone, and nothing is saved until the Flow is.
+- **Retry** runs a finished run again from a chosen node; earlier nodes keep its results. **Open in Executions** opens the run on the Executions page, whose **Nodes** tab shows the same timeline and links back with **Open in Builder** (`#Flows?flow=<id>&run=<job>`).
+
+**When a run fails.** In Settings:
+
+- **Retry failed runs** (`settings.retry`: `attempts` 1 to 5, `minutes` 1, 5, 15 or 60, `from` `node` or `start`) retries a failed run automatically, from the failed node by default. The wait doubles after each retry, up to 6 hours. Test runs, and runs that failed at an Approval, are not retried. The failed run shows when its retry starts, with **Cancel Retry** (`POST /api/flow-runs/{job}/cancel-retry`). Retries list under the run they retry.
+- **Error Flow** (`settings.errorFlow`) is another Flow of the workspace, started once when a run fails for good: after its last retry, or straight away without retries. It runs as the failed run's actor, who must still be an active admin, with `{execution: {id, number, url, state, error, node, nodeName, attempt, startedAt, finishedAt, retryOf}, flow: {id, name, version}}` as its input; the error is masked. An Error Flow's own failures don't start another.
+
 ### Graph Node Reference
 
 Each core node has a page of its own in [Flow Nodes](flow-nodes/README.md): its parameters, the items it takes and gives, examples, and the limits it enforces. The index lists every node with its type and group. Each node type's `docs` field in `GET /api/flows/node-types` names its page.

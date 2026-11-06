@@ -100,10 +100,23 @@ type GraphSettings struct {
 	Concurrency int `json:"concurrency,omitempty"`
 	// Parallelism is how many nodes of one run run at once; 0 is 4.
 	Parallelism int `json:"parallelism,omitempty"`
-	// ErrorFlow names a Flow to run when a run fails (MR 8).
+	// ErrorFlow is the ID of a Flow to run once a run has failed for good.
 	ErrorFlow string `json:"errorFlow,omitempty"`
 	Timezone  string `json:"timezone,omitempty"`
+	// Retry queues failed runs again.
+	Retry *RunRetry `json:"retry,omitempty"`
 }
+
+// RunRetry retries a failed run up to Attempts times, waiting Minutes
+// before the first and doubling after each, from the failed node or, with
+// From "start", from the start.
+type RunRetry struct {
+	Attempts int    `json:"attempts"`
+	Minutes  int    `json:"minutes"`
+	From     string `json:"from,omitempty"`
+}
+
+var retryMinutes = []int{1, 5, 15, 60}
 
 const (
 	maxNodes             = 500
@@ -185,6 +198,9 @@ func checkGraph(g *Graph) error {
 	}
 	if s := g.Settings; s.Parallelism < 0 || s.Parallelism > maxGraphParallelism {
 		c.problem("Run 1 to %d nodes at once", maxGraphParallelism)
+	}
+	if rt := g.Settings.Retry; rt != nil && (rt.Attempts < 1 || rt.Attempts > 5 || !slices.Contains(retryMinutes, rt.Minutes) || (rt.From != "" && rt.From != "node" && rt.From != "start")) {
+		c.problem("Retry failed runs 1 to 5 times, waiting 1, 5, 15 or 60 minutes, from the failed node or the start")
 	}
 	if tz := g.Settings.Timezone; tz != "" && exprZone(tz) == nil {
 		c.problem("Unknown time zone %q; use an IANA name such as Europe/London, UTC, or an offset such as UTC+2", tz)

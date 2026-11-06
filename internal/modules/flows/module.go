@@ -82,14 +82,36 @@ type Flow struct {
 
 // RunInfo summarizes a run.
 type RunInfo struct {
-	JobID      string     `json:"jobId"`
-	State      string     `json:"state"`
-	Actor      string     `json:"actor"`
-	Test       bool       `json:"test"`
-	Version    int        `json:"version"`
-	Skipped    bool       `json:"skipped"`
-	CreatedAt  time.Time  `json:"createdAt"`
+	JobID     string    `json:"jobId"`
+	State     string    `json:"state"`
+	Actor     string    `json:"actor"`
+	Test      bool      `json:"test"`
+	Version   int       `json:"version"`
+	Skipped   bool      `json:"skipped"`
+	CreatedAt time.Time `json:"createdAt"`
+	// StartedAt is when its first execution started; a delayed retry is
+	// created well before it starts.
+	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt"`
+	// Number is the run's execution number.
+	Number int64 `json:"number"`
+	// Source is how the run started: test, run, call, restart, retry,
+	// errorFlow, or empty for a Schedule, webhook or other trigger.
+	Source string `json:"source,omitempty"`
+	// RetryOf is the run an automatic retry retries, the first of them;
+	// Attempt is which retry it is.
+	RetryOf string `json:"retryOf,omitempty"`
+	Attempt int    `json:"attempt,omitempty"`
+	// RetryJob is the execution queued to retry this failed run, at RetryAt.
+	RetryJob   string     `json:"retryJob,omitempty"`
+	RetryAt    *time.Time `json:"retryAt,omitempty"`
+	RetryState string     `json:"retryState,omitempty"`
+	// ErrorFlowJob is the Error Flow run this failed run started; ErrorOf,
+	// on an Error Flow's run, the run it was for.
+	ErrorFlowJob string `json:"errorFlowJob,omitempty"`
+	ErrorOf      string `json:"errorOf,omitempty"`
+	// Match says where a search matched the run.
+	Match *RunMatch `json:"match,omitempty"`
 }
 
 const schema = `
@@ -120,7 +142,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema+schemaExecutions); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -369,8 +391,14 @@ func (m *Module) begin(ctx context.Context, job string, p plan) {
 	if p.Kind == KindGraph {
 		kind, def = KindGraph, p.Graph
 	}
-	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition,kind) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
-		job, p.FlowID, p.Version, p.Test, m.seal(def), kind)
+	source := p.Source
+	if p.Test {
+		source = "test"
+	} else if source == "" && p.RestartOf != "" {
+		source = "restart"
+	}
+	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition,kind,source,retry_of,attempt,error_of) VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')::uuid,$9,NULLIF($10,'')::uuid) ON CONFLICT DO NOTHING`,
+		job, p.FlowID, p.Version, p.Test, m.seal(def), kind, source, p.RetryOf, p.Attempt, p.ErrorOf)
 }
 
 func trimName(s string) string { return strings.TrimSpace(s) }
@@ -390,5 +418,6 @@ func (m *Module) PrepareCall(ctx context.Context, workspaceID, ref string, input
 	if err != nil {
 		return jobs.Prepared{}, fmt.Errorf("Flow %s: %w", f.Name, err)
 	}
+	p.Source = "call"
 	return jobs.Prepare("flow.run", "flow-step:"+platform.ID(), "Flow: "+f.Name, p)
 }

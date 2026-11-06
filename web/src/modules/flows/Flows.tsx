@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -48,6 +48,13 @@ import {
   type NodeSpec,
 } from "./builder/graph";
 import { FlowVersions } from "./builder/FlowVersions";
+import {
+  ExecutionsDrawer,
+  ExecutionsPanel,
+  activeState,
+  useRuns,
+  type RunInfo as ExecutionInfo,
+} from "./builder/Executions";
 import { ConvertPreview, OpenFlowJson } from "./builder/OpenFlowViews";
 import {
   allIds,
@@ -65,16 +72,7 @@ import {
   type StepType,
 } from "./model";
 
-type RunInfo = {
-  jobId: string;
-  state: string;
-  actor: string;
-  test: boolean;
-  version: number;
-  skipped: boolean;
-  createdAt: string;
-  finishedAt: string | null;
-};
+type RunInfo = ExecutionInfo;
 type Summary = {
   id: string;
   workspaceId: string;
@@ -345,7 +343,17 @@ export default function Flows({
     [actions, setActions] = useState<Named[]>([]),
     [pluginSteps, setPluginSteps] = useState<Contribution[]>([]),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // The Executions drawer and tab: whether the shown run follows new
+    // runs, the run search and state filter, and a Copy to Editor asked
+    // for from the tab.
+    [follow, setFollow] = useState(true),
+    [runQuery, setRunQuery] = useState(""),
+    [runFilter, setRunFilter] = useState<"" | "failed" | "running" | "waiting">(
+      "",
+    ),
+    [copyRequested, setCopyRequested] = useState(false),
+    [drawerOpen, setDrawerOpen] = useState<boolean | undefined>(undefined);
   const query = workspace ? "?workspace=" + workspace : "";
   async function load() {
     try {
@@ -408,8 +416,14 @@ export default function Flows({
   useEffect(() => {
     if (tab === "runs" && editing?.id) void loadRuns(editing.id);
   }, [tab, editing?.id, run?.jobId, run?.state]);
+  // job@flow:* is any Flow run starting or ending, for the list's badges.
   useLive(
-    ["api:/flows", "api:/flow-runs", ...(job ? [`job:${job}`] : [])],
+    [
+      "api:/flows",
+      "api:/flow-runs",
+      "job@flow:*",
+      ...(job ? [`job:${job}`] : []),
+    ],
     () =>
       Promise.all([
         load(),
@@ -757,8 +771,15 @@ export default function Flows({
         await showRun(j.id);
         return;
       }
-      setTab("runs");
       setRunNode("");
+      if (editing.kind === "graph") {
+        // A Builder Flow's runs show in the drawer under the canvas.
+        setFollow(true);
+        setDrawerOpen(true);
+        await showRun(j.id);
+        return;
+      }
+      setTab("runs");
       await showRun(j.id);
       if (editing.id) await loadRuns(editing.id);
     });
@@ -847,6 +868,121 @@ export default function Flows({
       ? run
       : undefined;
   const canvasRuns = canvasRun ? runNodes : undefined;
+  const graphFlow = editing?.kind === "graph" ? editing.id : undefined;
+  const runList = useRuns(graphFlow, runQuery, runFilter);
+  // Latest shows each new run of the Flow as it starts.
+  const newest = runList.runs[0];
+  useEffect(() => {
+    if (!follow || !newest || runFilter || runQuery.trim().length >= 3) return;
+    if (newest.jobId === run?.jobId) return;
+    if (
+      run &&
+      run.flowId === graphFlow &&
+      Date.parse(run.createdAt) > Date.parse(newest.createdAt)
+    )
+      return;
+    void showRun(newest.jobId);
+  }, [follow, newest?.jobId, graphFlow, !run]);
+  // The shown run refreshes when the list says it changed: its retry was
+  // cancelled or started, or its Error Flow started.
+  const listed = runList.runs.find((r) => r.jobId === run?.jobId);
+  const listedKey = listed
+    ? [listed.state, listed.retryState, listed.errorFlowJob].join("|")
+    : "";
+  useEffect(() => {
+    if (!run || !listed) return;
+    if (listedKey !== [run.state, run.retryState, run.errorFlowJob].join("|"))
+      void showRun(run.jobId);
+  }, [listedKey]);
+  // #Flows?flow=<id>&run=<job> (Open in Builder on the Executions page)
+  // opens the Flow with that run in the drawer.
+  const pendingRun = useRef("");
+  const openGraph = useRef<string | undefined>(undefined);
+  openGraph.current = graphFlow;
+  useEffect(() => {
+    function fromHash() {
+      const [page, query] = location.hash.slice(1).split("?");
+      if (decodeURIComponent(page) !== "Flows" || !query) return;
+      const p = new URLSearchParams(query);
+      const flow = p.get("flow");
+      if (!flow) return;
+      history.replaceState(null, "", "#Flows");
+      const job = p.get("run") ?? "";
+      // The Flow already open keeps its edits and shows the run.
+      if (job && openGraph.current === flow) {
+        setFollow(false);
+        setTab("graph");
+        setDrawerOpen(true);
+        void showRun(job);
+        return;
+      }
+      pendingRun.current = job;
+      void open(flow);
+    }
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
+  useEffect(() => {
+    setRunQuery("");
+    setRunFilter("");
+    // A run linked to waits for its Flow to open.
+    if (!graphFlow) return;
+    const job = pendingRun.current;
+    pendingRun.current = "";
+    setFollow(!job);
+    if (job) {
+      setTab("graph");
+      setDrawerOpen(true);
+      void showRun(job);
+    }
+  }, [graphFlow]);
+  const runCounts = {
+    running: runList.runs.filter(
+      (r) => r.state === "running" || r.state === "pending",
+    ).length,
+    waiting: runList.runs.filter((r) => r.state === "waiting").length,
+  };
+  const specMap = useMemo(
+    () => Object.fromEntries(nodeSpecs.map((s) => [s.type, s])),
+    [nodeSpecs],
+  );
+  const cancelRun = (job: string) =>
+    void api<Run>(`/flow-runs/${job}/cancel`, "POST")
+      .then(setRun)
+      .catch((e) => setError(message(e)));
+  const prompts = run
+    ? waitingFor.map((id) => (
+        <Prompt key={id} id={id} onDone={() => void showRun(run.jobId)} />
+      ))
+    : null;
+  const panelProps = {
+    flowId: editing?.id,
+    list: runList,
+    run,
+    follow,
+    onFollow: () => {
+      setFollow(true);
+      if (newest) void showRun(newest.jobId);
+    },
+    onSelectRun: (id: string) => {
+      setFollow(false);
+      void showRun(id);
+    },
+    graph: editing?.graph ?? blankGraph(),
+    specs: specMap,
+    onRestarted: (id: string) => {
+      setFollow(true);
+      void showRun(id);
+    },
+    onCancel: cancelRun,
+    onError: setError,
+    prompts,
+    q: runQuery,
+    onQ: setRunQuery,
+    filter: runFilter,
+    onFilter: setRunFilter,
+  };
   return (
     <>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
@@ -975,7 +1111,7 @@ export default function Flows({
                   ["graph", "Flow"],
                   ["inputs", "Inputs"],
                   ["settings", "Settings"],
-                  ["runs", "Runs"],
+                  ["runs", editing.kind === "graph" ? "Executions" : "Runs"],
                   ...(editing.id ? [["versions", "Versions"]] : []),
                 ] as [typeof tab, string][]
               ).map(([id, label]) => (
@@ -1014,6 +1150,34 @@ export default function Flows({
                     ? () => setJob(canvasRun.currentJob || canvasRun.jobId)
                     : undefined
                 }
+                drawer={(ctx) => (
+                  <ExecutionsDrawer
+                    latest={newest}
+                    counts={runCounts}
+                    open={drawerOpen}
+                    onOpen={setDrawerOpen}
+                  >
+                    <ExecutionsPanel
+                      {...panelProps}
+                      graph={ctx.graph}
+                      selectedNode={ctx.selected}
+                      onSelectNode={ctx.select}
+                      onOpenNode={ctx.open}
+                      copyRequested={copyRequested}
+                      onCopyHandled={() => setCopyRequested(false)}
+                      onCopy={(pins, note) => {
+                        const pinData = { ...(ctx.graph.pinData ?? {}) };
+                        for (const [id, items] of Object.entries(pins))
+                          pinData[id] = items;
+                        ctx.change({ ...ctx.graph, pinData }, "copy-run");
+                        setNotice(
+                          note ||
+                            `Pinned items on ${Object.keys(pins).length} ${Object.keys(pins).length === 1 ? "node" : "nodes"}. Save the Flow to keep them.`,
+                        );
+                      }}
+                    />
+                  </ExecutionsDrawer>
+                )}
               />
             )}
             {tab === "graph" && editing.kind !== "graph" && (
@@ -1257,6 +1421,125 @@ export default function Flows({
                     }
                   />
                 </Field>
+                <h3 className="flow-settings-heading">When a Run Fails</h3>
+                <Field
+                  label="Retry failed runs"
+                  hint="Each retry starts again from the node that failed and keeps the earlier nodes' results. Tests, cancelled runs and rejected Approvals are not retried."
+                >
+                  <select
+                    value={editing.graph.settings.retry?.attempts ?? 0}
+                    onChange={(e) => {
+                      const attempts = Number(e.target.value);
+                      const prev = editing.graph.settings.retry;
+                      setGraph({
+                        ...editing.graph,
+                        settings: {
+                          ...editing.graph.settings,
+                          retry: attempts
+                            ? {
+                                attempts,
+                                minutes: prev?.minutes ?? 5,
+                                from: prev?.from ?? "node",
+                              }
+                            : undefined,
+                        },
+                      });
+                    }}
+                  >
+                    <option value={0}>Off</option>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        Up to {n} {n === 1 ? "time" : "times"}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="Wait before the first retry"
+                  hint="Each later retry waits twice as long, up to 6 hours."
+                >
+                  <select
+                    disabled={!editing.graph.settings.retry}
+                    value={editing.graph.settings.retry?.minutes ?? 5}
+                    onChange={(e) =>
+                      editing.graph.settings.retry &&
+                      setGraph({
+                        ...editing.graph,
+                        settings: {
+                          ...editing.graph.settings,
+                          retry: {
+                            ...editing.graph.settings.retry,
+                            minutes: Number(e.target.value),
+                          },
+                        },
+                      })
+                    }
+                  >
+                    {[1, 5, 15, 60].map((m) => (
+                      <option key={m} value={m}>
+                        {m === 60
+                          ? "1 hour"
+                          : `${m} ${m === 1 ? "minute" : "minutes"}`}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Retry from">
+                  <select
+                    disabled={!editing.graph.settings.retry}
+                    value={editing.graph.settings.retry?.from ?? "node"}
+                    onChange={(e) =>
+                      editing.graph.settings.retry &&
+                      setGraph({
+                        ...editing.graph,
+                        settings: {
+                          ...editing.graph.settings,
+                          retry: {
+                            ...editing.graph.settings.retry,
+                            from: e.target.value as "node" | "start",
+                          },
+                        },
+                      })
+                    }
+                  >
+                    <option value="node">The node that failed</option>
+                    <option value="start">
+                      The start, with the same inputs
+                    </option>
+                  </select>
+                </Field>
+                <Field
+                  label="Error Flow"
+                  hint="Runs once a run has failed for good (after its retries), with one item describing the failure: execution (id, number, url, error, node, attempt) and flow (id, name, version). Leave empty for none."
+                >
+                  <select
+                    value={editing.graph.settings.errorFlow ?? ""}
+                    onChange={(e) =>
+                      setGraph({
+                        ...editing.graph,
+                        settings: {
+                          ...editing.graph.settings,
+                          errorFlow: e.target.value || undefined,
+                        },
+                      })
+                    }
+                  >
+                    <option value="">None</option>
+                    {editing.graph.settings.errorFlow &&
+                      !flowNames.some(
+                        (f) => f.id === editing.graph.settings.errorFlow,
+                      ) && (
+                        <option value={editing.graph.settings.errorFlow}>
+                          A Flow that no longer exists
+                        </option>
+                      )}
+                    {flowNames.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
             )}
             {tab === "versions" && editing.id && (
@@ -1332,7 +1615,35 @@ export default function Flows({
                 target={"flow:" + editing.id}
               />
             )}
-            {tab === "runs" && (
+            {tab === "runs" && editing.kind === "graph" && (
+              <section className="fx-tab" aria-label="Executions">
+                <ExecutionsPanel
+                  {...panelProps}
+                  onCopyElsewhere={() => {
+                    setTab("graph");
+                    setDrawerOpen(true);
+                    setCopyRequested(true);
+                  }}
+                  canvas={
+                    run?.kind === "graph" && run.graph ? (
+                      <div className="fx-run-canvas bn-run-view">
+                        <Builder
+                          graph={normalizeGraph(run.graph)}
+                          specs={specMap}
+                          specList={nodeSpecs}
+                          onChange={() => {}}
+                          selection={noSelection}
+                          onSelection={() => {}}
+                          runs={runNodes}
+                          readOnly
+                        />
+                      </div>
+                    ) : null
+                  }
+                />
+              </section>
+            )}
+            {tab === "runs" && editing.kind !== "graph" && (
               <section aria-label="Runs">
                 {editing.id && (
                   <div className="table-wrap">
