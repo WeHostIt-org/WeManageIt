@@ -1229,9 +1229,10 @@ function SettingsPane({
   const [more, setMore] = useState(false);
   useEffect(() => setName(node.name), [node.id, node.name]);
   const problem = renameProblem(graph, node.id, name);
-  const params = node.parameters ?? {};
+  // An older If node reads as the expression mode the engine runs it in.
+  const params = withTestMode(node.type, node.parameters ?? {});
   const setParam = (p: string, v: unknown) => {
-    const next = { ...withTestMode(node.type, params) };
+    const next = { ...params };
     if (v === undefined || v === "") delete next[p];
     else next[p] = v;
     onChange({ ...node, parameters: next }, "param:" + node.id + ":" + p);
