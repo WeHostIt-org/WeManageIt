@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wemanageit.dev/schemas/plugin.schema.json",
+  "title": "WeManageIt plugin manifest (plugin.json)",
+  "description": "Editors check plugin.json against this while you type. wmi plugin check applies every rule, including the ones a schema cannot express (egress hosts, expressions, handler modes).",
+  "type": "object",
+  "required": ["id", "name", "version", "publisher", "summary", "category", "license", "api"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$", "description": "Reverse domain name, such as dev.example.tickets." },
+    "name": { "type": "string", "maxLength": 60 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
+    "publisher": { "type": "string" },
+    "summary": { "type": "string", "maxLength": 200 },
+    "description": { "type": "string" },
+    "category": { "type": "string" },
+    "license": { "type": "string" },
+    "homepage": { "type": "string", "format": "uri" },
+    "api": { "type": "integer", "minimum": 1, "maximum": 7, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7." },
+    "icon": { "$ref": "#/$defs/icon" },
+    "connection": { "type": "object" },
+    "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, *.domain or {field}, optionally with via and pin." },
+    "permissions": { "type": "object" },
+    "page": { "type": "object" },
+    "handlers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["file", "export", "mode"],
+        "properties": {
+          "file": { "type": "string" },
+          "export": { "type": "string" },
+          "mode": { "enum": ["read", "write", "node", "view", "source", "provision", "import"] },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "host": { "type": "array", "items": { "type": "string" } },
+    "schedules": { "type": "array" },
+    "startup": {},
+    "install": {},
+    "hooks": {},
+    "contributes": { "type": "object" },
+    "events": { "type": "array" },
+    "sources": { "type": "array" },
+    "credentials": { "type": "array", "items": { "$ref": "#/$defs/credentialType" } },
+    "nodes": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/node" } }
+  },
+  "$defs": {
+    "icon": {
+      "type": "string",
+      "description": "An .svg file in the plugin (at most 64 KiB, no scripts or external references), or lucide:<name>.",
+      "pattern": "^(lucide:[a-z0-9-]+|[A-Za-z0-9_./-]+\\.svg)$"
+    },
+    "id": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+    "auth": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "host": { "type": "string" },
+        "type": { "enum": ["bearer", "header", "basic", "query", "oauth2-client-credentials"] },
+        "token": { "type": "string" },
+        "name": { "type": "string" },
+        "value": { "type": "string" },
+        "username": { "type": "string" },
+        "password": { "type": "string" },
+        "tokenUrl": {},
+        "clientId": { "type": "string" },
+        "clientSecret": { "type": "string" },
+        "scopes": {},
+        "style": { "type": "string" }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": ["id", "label", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "type": { "type": "string" },
+        "required": { "type": "boolean" },
+        "hint": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "default": {},
+        "options": { "type": "array" }
+      }
+    },
+    "credentialType": {
+      "type": "object",
+      "required": ["id", "title", "fields", "hosts"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "description": "Title Case, such as Example API Key." },
+        "description": { "type": "string" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hosts the credential is sent to; each must be in egress." },
+        "auth": { "type": "array", "items": { "$ref": "#/$defs/auth" } },
+        "oauth2": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "grant": { "enum": ["authorization_code", "client_credentials"] },
+            "authUrl": { "type": "string" },
+            "tokenUrl": { "type": "string" },
+            "scopes": { "type": "array", "items": { "type": "string" } },
+            "authParams": { "type": "string", "description": "Extra query parameters for the authorization address, as a query string." },
+            "clientAuth": { "enum": ["header", "body"] },
+            "pkce": { "type": "boolean" }
+          }
+        },
+        "test": { "$ref": "#/$defs/request" }
+      }
+    },
+    "send": {
+      "type": "object",
+      "required": ["in"],
+      "additionalProperties": false,
+      "properties": {
+        "in": { "enum": ["query", "body", "header", "path"] },
+        "name": { "type": "string" },
+        "type": { "enum": ["string", "number", "boolean", "json"] }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A declarative request. Strings may hold {{ }} expressions over $parameter, $json, $item and $credential (fields that are not secret).",
+      "properties": {
+        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] },
+        "baseUrl": { "type": "string" },
+        "url": { "type": "string" },
+        "query": { "type": "object" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "body": {},
+        "bodyType": { "enum": ["json", "form", "text"] }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "string", "description": "A path such as body.tickets, or an expression." },
+        "map": {},
+        "errors": {
+          "type": "object",
+          "required": ["when"],
+          "additionalProperties": false,
+          "properties": { "when": { "type": "string" }, "message": { "type": "string" } }
+        },
+        "pagination": {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "enum": ["offset", "page", "cursor", "nextUrl", "linkHeader"] },
+            "send": { "$ref": "#/$defs/send" },
+            "cursor": { "type": "string" },
+            "next": { "type": "string" },
+            "start": { "type": "integer" },
+            "step": { "type": "integer" },
+            "while": { "type": "string" },
+            "max": { "type": "integer", "minimum": 1, "maximum": 1000 }
+          }
+        }
+      }
+    },
+    "option": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": { "value": { "type": "string" }, "label": { "type": "string" }, "description": { "type": "string" } }
+        }
+      ]
+    },
+    "parameter": {
+      "type": "object",
+      "required": ["name", "label", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+        "label": { "type": "string", "description": "Sentence case." },
+        "type": { "enum": ["string", "number", "boolean", "options", "multiOptions", "json", "code", "list", "keyValues", "dateTime", "color"] },
+        "description": { "type": "string" },
+        "required": { "type": "boolean" },
+        "default": {},
+        "placeholder": { "type": "string" },
+        "options": { "type": "array", "items": { "$ref": "#/$defs/option" } },
+        "optionsFrom": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "handler": { "type": "string" },
+            "request": { "$ref": "#/$defs/request" },
+            "items": { "type": "string" },
+            "value": { "type": "string" },
+            "label": { "type": "string" },
+            "description": { "type": "string" }
+          }
+        },
+        "search": { "type": "boolean" },
+        "dependsOn": { "type": "array", "items": { "type": "string" } },
+        "showWhen": { "type": "object", "additionalProperties": { "type": "array" } },
+        "advanced": { "type": "boolean" },
+        "send": { "$ref": "#/$defs/send" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/parameter" } }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": ["id", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "resource": { "type": "string" },
+        "title": { "type": "string", "description": "Title Case, such as Create Ticket." },
+        "description": { "type": "string" },
+        "action": { "enum": ["read", "write", "infra"], "description": "infra asks for an Approval on every run." },
+        "parameters": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/parameter" } },
+        "request": { "$ref": "#/$defs/request" },
+        "response": { "$ref": "#/$defs/response" },
+        "handler": { "type": "string", "description": "A handler with mode node, instead of request." },
+        "mode": { "enum": ["perItem", "once"] },
+        "batch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "size": { "type": "integer", "minimum": 1 }, "interval": { "type": "string" } }
+        },
+        "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" } } }] },
+        "workspaceRole": { "enum": ["operator", "admin"] }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "description": "Title Case." },
+        "description": { "type": "string" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "group": { "type": "string" },
+        "credentials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "types"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "label": { "type": "string" },
+              "types": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The plugin's credential types, built-in types (api_key, bearer_token, basic_auth, header_auth, oauth2) or connection." },
+              "required": { "type": "boolean" }
+            }
+          }
+        },
+        "request": { "$ref": "#/$defs/request" },
+        "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } },
+        "operations": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/operation" } },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "poll": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "every": { "type": "string", "description": "Such as 5m; at least 1m." },
+                "handler": { "type": "string" },
+                "request": { "$ref": "#/$defs/request" },
+                "response": { "$ref": "#/$defs/response" },
+                "dedupe": { "type": "string" },
+                "since": { "type": "string" }
+              }
+            },
+            "webhook": {
+              "type": "object",
+              "required": ["verify"],
+              "additionalProperties": false,
+              "properties": {
+                "verify": { "enum": ["hmac-sha256", "timestamped-hmac-sha256", "token", "query"] },
+                "header": { "type": "string" },
+                "prefix": { "type": "string" },
+                "encoding": { "enum": ["hex", "base64"] },
+                "format": { "type": "string" },
+                "handler": { "type": "string" },
+                "subscribe": { "type": "string" },
+                "unsubscribe": { "type": "string" }
+              }
+            },
+            "event": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

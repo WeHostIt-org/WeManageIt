@@ -2767,6 +2767,24 @@ impl Client {
         self.call("GET", &crate::path("/api/plugins/{id}/events", &[("id", id)]), query, None).await
     }
 
+    /// Read a plugin icon.
+    ///
+    /// Plugin API 7: an .svg icon from the plugin's bundle, checked safe to draw (shapes only, no scripts or outside references) and served as an image with a sandboxing Content-Security-Policy.
+    ///
+    /// `GET /api/plugins/{id}/icons/{path}` · requires any role.
+    pub async fn read_plugin_icon(&self, id: &str, path: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/plugins/{id}/icons/{path}", &[("id", id), ("path", path)]), query, None).await
+    }
+
+    /// List a plugin's connections for nodes.
+    ///
+    /// Plugin API 7: the plugin's connections a Flow in workspaceId may use as a node credential: id, name and the connection's own workspace (empty for an instance connection). Values are never returned.
+    ///
+    /// `GET /api/plugins/{id}/node-connections` · requires any role.
+    pub async fn list_plugin_s_connections_for_nodes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/plugins/{id}/node-connections", &[("id", id)]), query, None).await
+    }
+
     /// Draw a plugin's Identity & Access tab.
     ///
     /// Runs the tab's view handler for the chosen connection; the result holds blocks.
@@ -9633,6 +9651,35 @@ impl Client {
     /// `GET /api/flows/node-types` · requires administrator.
     pub async fn list_graph_node_types(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/flows/node-types", query, None).await
+    }
+
+    /// Load a plugin node parameter's choices.
+    ///
+    /// Plugin API 7: the choices of an options parameter with optionsFrom, for the node type and parameter given, from the plugin's handler or declarative request with the node's parameters and credentials (search and cursor page them; up to 1000 a page). Needs edit access to the Flow, or to the workspace for a new Flow. Secrets are never returned.
+    ///
+    /// `POST /api/flows/node-options` · requires administrator.
+    ///
+    /// Body schema: `FlowNodeOptionsInput` in the OpenAPI contract.
+    pub async fn load_plugin_node_parameter_s_choices<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/node-options", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a webhook trigger node's address.
+    ///
+    /// Plugin API 7: the public address a saved webhook trigger node receives on, and its subscription state (subscribe, subscribed, unsubscribe) and last error. The secret is never returned.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/hook` · requires administrator.
+    pub async fn read_webhook_trigger_node_s_address(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/hook", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Make a webhook trigger node's secret.
+    ///
+    /// Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.
+    ///
+    /// `POST /api/flows/{id}/nodes/{node}/hook/secret` · requires administrator.
+    pub async fn make_webhook_trigger_node_s_secret(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/hook/secret", &[("id", id), ("node", node)]), &[], None).await
     }
 
     /// Read Flow settings.

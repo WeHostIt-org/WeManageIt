@@ -386,7 +386,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	value, print, err := m.prepare(ctx, u, in, keep)
 	if err == nil && IsCredentialType(in.Type) {
-		err = checkCredential(in.Type, value, in.Value, u.Role == "admin" && !workspaces.Delegated(ctx))
+		err = checkCredential(credentialKind(in.Type), value, in.Value, u.Role == "admin" && !workspaces.Delegated(ctx))
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -426,7 +426,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && (IsCredentialType(in.Type) || IsCredentialType(previous.Type)) {
 		err = noteSaved(ctx, tx, id, u.Role == "admin" && !workspaces.Delegated(ctx),
-			previous.Type != in.Type || in.Type == "oauth2" && oauthChanged(keep, value, in.Value))
+			previous.Type != in.Type || credentialKind(in.Type) == "oauth2" && oauthChanged(keep, value, in.Value))
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the resource")
@@ -544,7 +544,7 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 	if m.Jobs != nil {
 		m.Jobs.Mask(ctx, job, masks...)
 	}
-	return out, s.Type, nil
+	return pluginValues(s.Type, out), s.Type, nil
 }
 
 // reference follows $var: and $res: references; secret reports whether

@@ -415,7 +415,9 @@ export function CredentialsTab({
           extra={
             current && (
               <>
-                {current.type === "oauth2" && (
+                {(current.type === "oauth2" ||
+                  credentialTypes.find((t) => t.name === current.type)?.kind ===
+                    "oauth2") && (
                   <Connection
                     credential={current}
                     redirectUrl={list?.redirectUrl ?? ""}

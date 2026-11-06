@@ -79,7 +79,7 @@ func (c *NodeCall) Credential(ctx context.Context, slot string) (credentials.Inf
 	if err != nil {
 		return info, err
 	}
-	for _, cs := range nodeTypes[c.Node.Type].Spec().Credentials {
+	for _, cs := range specOf(c.Node.Type).Credentials {
 		if cs.Name == slot && len(cs.Types) > 0 && !slices.Contains(cs.Types, info.Type) {
 			return info, fmt.Errorf("the Credential %s is a %s; %s takes %v", info.Name, info.Type, slot, cs.Types)
 		}

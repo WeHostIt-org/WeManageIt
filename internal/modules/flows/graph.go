@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/pluginkit"
 )
 
 // Flow kinds: OpenFlow, a nested sequence of steps, and graph, nodes
@@ -155,7 +156,7 @@ func (s GraphSettings) parallelism() int {
 // ports are a node's input and output handles, the error handle included
 // when the node sends failures there.
 func ports(n *Node) (in, out []string) {
-	t, ok := nodeTypes[n.Type]
+	t, ok := nodeType(n.Type)
 	if !ok {
 		return nil, nil
 	}
@@ -230,7 +231,12 @@ func checkGraph(g *Graph) error {
 			c.problem("Two nodes are called %s", n.Name)
 		}
 		names[strings.ToLower(n.Name)] = true
-		t, ok := nodeTypes[n.Type]
+		t, ok := nodeType(n.Type)
+		if !ok && strings.HasPrefix(n.Type, "plugin:") && n.Type != "plugin.step" {
+			plugin, _, _ := pluginkit.ParseNodeType(n.Type)
+			c.problem("%s: the plugin %s that adds this node is not installed", where, plugin)
+			continue
+		}
 		if !ok {
 			c.problem("%s: unknown node type %q", where, n.Type)
 			continue

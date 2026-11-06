@@ -203,6 +203,9 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 		}
 		relay[r.Host] = agent
 	}
+	if err := m.credentialRelay(ctx, inv, relay); err != nil {
+		return g, err
+	}
 	ops, err := m.operations(mf.Operations())
 	if err != nil {
 		return g, err
@@ -246,8 +249,8 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if user.ID != "" {
 		holder = user.ID
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login,credential) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login, credentialOf(inv)); err != nil {
 		return g, errors.New("Could not issue the plugin's credentials")
 	}
 	byName := map[string]map[string]string{}
@@ -359,9 +362,9 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw []byte
-	var plugin, conn string
+	var plugin, conn, credential string
 	var login bool
-	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login); err != nil {
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,credential FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login, &credential); err != nil {
 		platform.Error(w, 401, "Plugin credentials expired with their call")
 		return
 	}
@@ -396,10 +399,30 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 			header.Add(kv[0], kv[1])
 		}
 	}
-	e, err := m.egressContext(r.Context(), plugin, conn, login)
+	var res *http.Response
+	if agent == credentialPrefix {
+		// A node handler's Credential, which Credentials v2 adds (nodes.go).
+		res, err = m.credentialRequest(r.Context(), credential, in.Method, target.String(), header, body)
+	} else {
+		res, err = m.relayed(r.Context(), w, plugin, conn, login, agent, in, target, header, body)
+		if res == nil && err == nil {
+			return
+		}
+	}
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	m.writeRelayed(w, res)
+}
+
+// relayed makes a handler's request through Core or an agent; a nil
+// response and error means it already answered.
+func (m *Module) relayed(ctx context.Context, w http.ResponseWriter, plugin, conn string, login bool, agent string, in RelayInput, target *url.URL, header http.Header, body []byte) (*http.Response, error) {
+	e, err := m.egressContext(ctx, plugin, conn, login)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
-		return
+		return nil, nil
 	}
 	var res *http.Response
 	pin, pinned := strings.CutPrefix(agent, pinPrefix)
@@ -410,26 +433,27 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	case pinned || agent == corePrefix:
 		// Core makes the request itself (credentials.go): pinned, or with
 		// a credential it holds, through the guard.
-		res, err = m.coreRequest(r.Context(), e, pin, in.Method, target.String(), header, body)
+		res, err = m.coreRequest(ctx, e, pin, in.Method, target.String(), header, body)
 	case m.Agents == nil:
 		platform.Error(w, 503, "Agents are not available")
-		return
+		return nil, nil
 	default:
 		// The agent's server makes it; Core adds any credential it holds.
-		req, rerr := http.NewRequestWithContext(r.Context(), in.Method, target.String(), nil)
+		req, rerr := http.NewRequestWithContext(ctx, in.Method, target.String(), nil)
 		if rerr != nil {
 			platform.Error(w, 400, "Relay an http or https address")
-			return
+			return nil, nil
 		}
 		req.Header = header
-		if _, err = m.authorizeRequest(r.Context(), e, req, false); err == nil {
-			res, err = m.Agents.Relay(r.Context(), agent, in.Method, req.URL.String(), req.Header, body)
+		if _, err = m.authorizeRequest(ctx, e, req, false); err == nil {
+			res, err = m.Agents.Relay(ctx, agent, in.Method, req.URL.String(), req.Header, body)
 		}
 	}
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
-	}
+	return res, err
+}
+
+// writeRelayed answers the relay with a response.
+func (m *Module) writeRelayed(w http.ResponseWriter, res *http.Response) {
 	defer res.Body.Close()
 	got, err := io.ReadAll(io.LimitReader(res.Body, 8<<20+1))
 	if err != nil {

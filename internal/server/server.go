@@ -1318,6 +1318,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// A webhook trigger node's new secret is shown once, after step-up.
+	flowModule.StepUp = a.Recent
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	approvalModule.Separated = a.Separated
@@ -1455,9 +1457,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		raw, _ := json.Marshal(e)
 		payload := map[string]any{}
 		_ = json.Unmarshal(raw, &payload)
-		return triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+		n, err := triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+		return n + flowModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload), err
 	}
-	flowModule.Plugins = pluginModule
+	// Plugin API 7: plugin nodes, with workspace Credentials.
+	pluginModule.Credentials = connModule
+	flowModule.UsePlugins(pluginModule)
+	pluginModule.NodesChanged = flowModule.PluginsChanged
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
