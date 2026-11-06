@@ -697,7 +697,7 @@ func (m *Module) jobWorkspace(ctx context.Context, job string) string {
  SELECT id,resource,parent_id,0 FROM jobs WHERE id::text=$1
  UNION ALL SELECT j.id,j.resource,j.parent_id,c.depth+1 FROM jobs j JOIN chain c ON j.id=c.parent_id WHERE c.depth<8)
  SELECT COALESCE((SELECT a.workspace_id::text FROM chain c JOIN actions a ON c.resource='action:'||a.id ORDER BY c.depth LIMIT 1),
-  (SELECT f.workspace_id::text FROM chain c JOIN flows f ON c.resource='flow:'||f.id ORDER BY c.depth LIMIT 1),
+  (SELECT f.workspace_id::text FROM chain c JOIN flows f ON split_part(c.resource,'#',1)='flow:'||f.id ORDER BY c.depth LIMIT 1),
   (SELECT p.workspace_id::text FROM chain c JOIN apps p ON c.resource LIKE 'app:'||p.id||'%' ORDER BY c.depth LIMIT 1))`, job).Scan(&workspace) != nil || workspace == "" {
 		return workspaces.DefaultID
 	}

@@ -293,11 +293,18 @@ func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 				Definition struct {
 					Schema map[string]any `json:"schema"`
 				}
+				// A graph Flow's inputs are its graph's.
+				Graph struct {
+					Schema map[string]any `json:"schema"`
+				}
 			}
 			_ = m.api(r, "GET", "/api/"+kind+"s/"+it.ID, nil, &detail)
 			schema := detail.Schema
 			if kind == "flow" {
 				schema = detail.Definition.Schema
+				if schema == nil {
+					schema = detail.Graph.Schema
+				}
 			}
 			if schema == nil || schema["type"] != "object" {
 				schema = map[string]any{"type": "object"}
