@@ -2,7 +2,7 @@
 
 This folder holds the research, architecture and build plan for Automation v2 (`README.md`) and a low-fidelity Builder mock (`builder-mock.html`). Kyle's decisions are in section 9.
 
-Written 2026-11-02. Status: **approved by Kyle on 2026-11-02** (Flows v2 on React Flow, with the build plan and MRs in section 5). **Not started:** building waits until Kyle schedules it.
+Written 2026-11-02. Status: **approved by Kyle on 2026-11-02** (Flows v2 on React Flow, with the build plan and MRs in section 5). **Built:** MRs 1–10 and 12–18 are merged on `claude/av2-integration`. MR 11 (pgvector RAG nodes) is built on its own branches and not merged yet. [As built](#as-built) maps each MR to its user documentation.
 
 Sources:
 - n8n's public docs (docs.n8n.io, current "build / administer / deploy / connect" layout) and n8n.io/pricing, read on 2026-11-02.
@@ -511,3 +511,28 @@ PagerDuty, Opsgenie, ntfy and the other Alerter kinds are already covered by the
 - **A1. Cursor:** confirm what you mean by Cursor support: driving Cursor's agents from a Flow (an integration node), or using models through Cursor (no public model API for that).
 - **A2. Builder naming:** if "Builder" (the canvas) and "Builders" (image builds) still confuse people in the UI after MR 3, rename the image-build area, for example to "Build Runners".
 - **A3. AI usage limits:** whether workspaces get per-provider spending caps and token budgets. Recommended, in MR 10.
+
+## As built
+
+What each MR built is in its user documentation. Each page lists what is not included yet.
+
+| MR | Built | User docs |
+|---|---|---|
+| 1 | Graph engine and executor, OpenFlow conversion | [Flows › How a Graph Flow Runs](../FLOWS.md#how-a-graph-flow-runs) |
+| 2 | Expressions v2 | [Flows › Expressions](../FLOWS.md#expressions) |
+| 3 | Builder canvas | [Flows › The Flow Builder](../FLOWS.md#the-flow-builder), [Getting Started with Flows](../FLOWS-BUILDER.md) |
+| 4 | Node details | [Flows › Node Details](../FLOWS.md#node-details) |
+| 5 | Core nodes | [Flow node reference](../flow-nodes/README.md) |
+| 6 | WeManageIt nodes | [WeManageIt Nodes](../FLOWS-WMI-NODES.md) |
+| 7 | Credentials v2 and OAuth2 | [Credentials](../CREDENTIALS.md) |
+| 8 | Executions v2 | [Flows › Executions](../FLOWS.md#executions) |
+| 9 | Flow permissions | [Flows › Permissions](../FLOWS.md#permissions) |
+| 10 | AI Agent, LLM Call, MCP Client, Chat, AI Usage | [AI in Flows](../FLOWS-AI.md) |
+| 11 | pgvector RAG nodes | Not merged yet |
+| 12 | Plugin API 7 nodes and SDK | [Plugins › Flow Builder Nodes (API 7)](../PLUGINS.md#flow-builder-nodes-api-7), [CLI](../CLI.md) |
+| 13 | Integration plugins; Database, Object Storage and Send Email nodes | [Flow node reference](../flow-nodes/README.md), the plugins' READMEs in wemanageit-plugins |
+| 14 | Templates and n8n import | [Getting Started with Flows](../FLOWS-BUILDER.md), [Flows › Import From n8n](../FLOWS.md#import-from-n8n) |
+| 15 | Co-editing and version diff | [Flows › Editing Together](../FLOWS.md#editing-together) |
+| 16 | Flow insights and the Flow Insights dashboard | [Flow Insights](../FLOW-INSIGHTS.md), [Metrics](../METRICS.md) |
+| 17 | Binary data and file nodes | [Flows › Binary Data](../FLOWS.md#binary-data) |
+| 18 | Build With AI, Fix With AI, Evaluations | [AI in Flows](../FLOWS-AI.md), [Flow Evaluations](../FLOW-EVALUATIONS.md) |
