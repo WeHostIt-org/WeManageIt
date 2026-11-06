@@ -230,7 +230,7 @@ type lastSwitch struct {
 }
 
 func readSwitch(ctx context.Context, db *pgxpool.Pool) (*lastSwitch, error) {
-	if _, err := db.Exec(ctx, switchSchema); err != nil {
+	if err := ensure(ctx, db, switchSchema); err != nil {
 		return nil, err
 	}
 	var s lastSwitch

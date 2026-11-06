@@ -94,7 +94,7 @@ func ReadCollation(ctx context.Context, q interface {
 // stored is the fingerprint the indexes were last built under, or "" when
 // none was recorded.
 func stored(ctx context.Context, db *pgxpool.Pool) (string, error) {
-	if _, err := db.Exec(ctx, collationSchema); err != nil {
+	if err := ensure(ctx, db, collationSchema); err != nil {
 		return "", err
 	}
 	var f string
@@ -277,6 +277,18 @@ func buildFraction(phase string, blocksDone, blocksTotal, tuplesDone, tuplesTota
 		return 0.5 * ratio(blocksDone, blocksTotal)
 	}
 	return 0
+}
+
+// ensure runs ddl (CREATE … IF NOT EXISTS), once more if it fails: Cores
+// starting together can race to create the same table, and the loser
+// sees a duplicate in the catalog.
+func ensure(ctx context.Context, db *pgxpool.Pool, ddl string) error {
+	if _, err := db.Exec(ctx, ddl); err == nil {
+		return nil
+	}
+	time.Sleep(200 * time.Millisecond)
+	_, err := db.Exec(ctx, ddl)
+	return err
 }
 
 func orNone(s string) string {
