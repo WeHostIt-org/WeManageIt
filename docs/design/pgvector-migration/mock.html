@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updating the Database</title>
+<style>
+  @font-face { font-family: "Press Start 2P"; src: url("../../../web/public/fonts/press-start-2p/PressStart2P-Regular.ttf") format("truetype"); font-display: swap; }
+  /* Graphite tokens, as in web/src/graphite.css */
+  :root {
+    --canvas: #f3f5f7; --panel: #ffffff; --panel-raised: #edf1f4; --edge: #cbd2d9;
+    --foreground: #172027; --secondary: #53606c; --cyan: #00788c; --pink: #b00089;
+    --selected: #e0f4f7; --action: #00cbea;
+  }
+  :root[data-theme="dark"] {
+    --canvas: #0f1215; --panel: #171b1f; --panel-raised: #20262c; --edge: #30373f;
+    --foreground: #f3f5f7; --secondary: #aab4bf; --cyan: #00cbea; --pink: #f331c5; --selected: #12303a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--foreground); font-family: "Segoe UI", sans-serif; font-size: 15px; }
+  .chrome { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--edge); background: var(--panel); font-size: 13px; }
+  .chrome strong { margin-right: 8px; }
+  .chrome button { border: 1px solid var(--edge); background: var(--panel-raised); color: var(--foreground); padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+  .chrome button[aria-pressed="true"] { background: var(--selected); border-color: var(--cyan); }
+  .chrome .spacer { flex: 1; }
+  .note { max-width: 46rem; margin: 16px auto 0; padding: 0 16px; color: var(--secondary); font-size: 13px; }
+
+  .boot { min-height: calc(100vh - 120px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 25px; padding: 32px 16px; }
+  .brand { font-family: "Press Start 2P", ui-monospace, monospace; font-size: min(1.125rem, 8vw); line-height: 1.6; }
+  .brand .m { color: var(--cyan); } .brand .i { color: var(--pink); }
+  .card { width: 100%; max-width: 34rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 24px; }
+  h1 { font-size: 1.25rem; margin: 0 0 6px; }
+  .lede { margin: 0 0 20px; color: var(--secondary); line-height: 1.5; }
+  ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  ol.steps li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; }
+  .icon { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; margin-top: 1px; }
+  .done .icon { background: var(--cyan); color: var(--panel); }
+  .now .icon { border: 2px solid var(--cyan); border-right-color: transparent; animation: spin 1s linear infinite; }
+  .wait .icon { border: 2px solid var(--edge); }
+  .skip .icon { border: 2px dashed var(--edge); }
+  .fail .icon { background: var(--pink); color: var(--panel); }
+  .label { font-weight: 600; }
+  .wait .label, .skip .label { color: var(--secondary); font-weight: 400; }
+  .detail { color: var(--secondary); font-size: 13px; margin-top: 2px; line-height: 1.45; }
+  .bar { height: 6px; border-radius: 3px; background: var(--panel-raised); margin-top: 8px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--cyan); border-radius: 3px; transition: width .4s; }
+  .meta { display: flex; justify-content: space-between; color: var(--secondary); font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .foot { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--edge); color: var(--secondary); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .banner { border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 14px; line-height: 1.45; }
+  .banner.ok { background: var(--selected); border: 1px solid var(--cyan); }
+  .banner.warn { background: var(--panel-raised); border: 1px solid var(--pink); }
+  code { font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px; background: var(--panel-raised); padding: 1px 5px; border-radius: 4px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Settings → Versions notice */
+  .settings { max-width: 46rem; margin: 0 auto; padding: 32px 16px; }
+  .settings h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  .notice { display: grid; grid-template-columns: 22px 1fr; gap: 10px; background: var(--panel); border: 1px solid var(--edge); border-left: 4px solid var(--pink); border-radius: 8px; padding: 14px 16px; }
+  .notice .actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .notice button { border: 1px solid var(--edge); background: var(--panel-raised); color: var(--foreground); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  .notice button.primary { background: var(--action); border-color: var(--action); color: #0f1215; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="chrome">
+  <strong>Mock</strong>
+  <button data-view="running" aria-pressed="true">Running</button>
+  <button data-view="finished">Finished</button>
+  <button data-view="failed">Kept the Previous Database</button>
+  <button data-view="notice">Settings Notice</button>
+  <span class="spacer"></span>
+  <button id="theme">Dark Theme</button>
+</div>
+<p class="note">Shown in place of sign-in or the workspace while Core updates its database. It replaces the existing boot screen, in the same place, and updates itself every 2 seconds. No buttons: nobody is signed in while the database is busy, and nothing needs a decision.</p>
+
+<!-- Running -->
+<section class="boot" data-panel="running">
+  <div class="brand">We<span class="m">Manage</span><span class="i">It</span></div>
+  <div class="card" role="status" aria-live="polite">
+    <h1>Updating the Database</h1>
+    <p class="lede">WeManageIt 1.42 adds pgvector to its PostgreSQL. This runs once, by itself. Your Servers and their workloads keep running; WeManageIt opens here when it is done.</p>
+    <ol class="steps">
+      <li class="done"><span class="icon">✓</span><div><div class="label">Check the Database</div><div class="detail">PostgreSQL 18.6 on Alpine; 214 text indexes, 3.8 GB, to rebuild.</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Download PostgreSQL With pgvector</div><div class="detail">pgvector/pgvector:0.8.6-pg18-bookworm, 152 MB.</div></div></li>
+      <li class="skip"><span class="icon"></span><div><div class="label">Back Up the Database</div><div class="detail">Skipped: the upgrade took a snapshot 4 minutes ago.</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Restart the Database</div><div class="detail">Running the new image; took 9 seconds.</div></div></li>
+      <li class="now"><span class="icon"></span><div><div class="label">Rebuild Text Indexes</div><div class="detail">Text is ordered differently on the new image, so indexes on text are rebuilt before anything is written.</div>
+        <div class="bar"><div id="fill" style="width:38%"></div></div>
+        <div class="meta"><span id="count">81 of 214 indexes · 1.4 of 3.8 GB</span><span id="left">About 5 minutes left</span></div></div></li>
+      <li class="wait"><span class="icon"></span><div><div class="label">Turn On pgvector</div></div></li>
+      <li class="wait"><span class="icon"></span><div><div class="label">Start WeManageIt</div></div></li>
+    </ol>
+    <div class="foot"><span>Started 14:02 · 6 minutes so far</span><span>Details are in Core's log.</span></div>
+  </div>
+</section>
+
+<!-- Finished -->
+<section class="boot" data-panel="finished" hidden>
+  <div class="brand">We<span class="m">Manage</span><span class="i">It</span></div>
+  <div class="card" role="status" aria-live="polite">
+    <h1>Database Updated</h1>
+    <div class="banner ok">PostgreSQL now has pgvector, and vector stores use indexed search. Opening WeManageIt…</div>
+    <ol class="steps">
+      <li class="done"><span class="icon">✓</span><div><div class="label">Check the Database</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Download PostgreSQL With pgvector</div></div></li>
+      <li class="skip"><span class="icon"></span><div><div class="label">Back Up the Database</div><div class="detail">Skipped: the upgrade took a snapshot 4 minutes ago.</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Restart the Database</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Rebuild Text Indexes</div><div class="detail">214 indexes, 3.8 GB, in 8 minutes.</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Turn On pgvector</div><div class="detail">pgvector 0.8.6.</div></div></li>
+      <li class="now"><span class="icon"></span><div><div class="label">Start WeManageIt</div></div></li>
+    </ol>
+    <div class="foot"><span>Took 11 minutes</span></div>
+  </div>
+</section>
+
+<!-- Failed: kept the previous database -->
+<section class="boot" data-panel="failed" hidden>
+  <div class="brand">We<span class="m">Manage</span><span class="i">It</span></div>
+  <div class="card" role="status" aria-live="polite">
+    <h1>Kept the Previous Database</h1>
+    <div class="banner warn">The new PostgreSQL did not become healthy within 3 minutes, so the previous one was put back. Nothing was lost. WeManageIt is starting without pgvector; vector stores still work, with exact search. Settings → Versions says why, and it is tried again with the next version.</div>
+    <ol class="steps">
+      <li class="done"><span class="icon">✓</span><div><div class="label">Check the Database</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Download PostgreSQL With pgvector</div></div></li>
+      <li class="done"><span class="icon">✓</span><div><div class="label">Back Up the Database</div></div></li>
+      <li class="fail"><span class="icon">!</span><div><div class="label">Restart the Database</div><div class="detail">The new container exited with code 1. The previous container was restored.</div></div></li>
+      <li class="now"><span class="icon"></span><div><div class="label">Start WeManageIt</div></div></li>
+    </ol>
+    <div class="foot"><span>Details are in Core's log.</span></div>
+  </div>
+</section>
+
+<!-- Settings → Versions notice -->
+<section class="settings" data-panel="notice" hidden>
+  <h2>Versions</h2>
+  <div class="notice" role="note">
+    <span class="icon" style="background:var(--pink);color:var(--panel)">!</span>
+    <div>
+      <div class="label">Update compose.yaml's Database Image</div>
+      <div class="detail" style="font-size:14px">WeManageIt moved its database to <code>pgvector/pgvector:0.8.6-pg18-bookworm</code>, but your compose.yaml still names <code>postgres:18-alpine</code>. Change the <code>db</code> service's <code>image:</code> line, or the next <code>docker compose pull</code> brings the old image back and the database is updated again.</div>
+      <div class="actions"><button class="primary">Copy Image Line</button><button>Open Upgrade Notes</button></div>
+    </div>
+  </div>
+  <p class="note" style="padding:0;margin-top:12px">Shown to administrators only, until Core sees the db container created from a compose.yaml that names the pgvector image (its <code>com.docker.compose.config-hash</code> changes).</p>
+</section>
+
+<script>
+  const buttons = document.querySelectorAll("[data-view]");
+  buttons.forEach(b => b.addEventListener("click", () => {
+    buttons.forEach(x => x.setAttribute("aria-pressed", x === b));
+    document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== b.dataset.view);
+  }));
+  const theme = document.getElementById("theme");
+  theme.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    theme.textContent = dark ? "Light Theme" : "Dark Theme";
+  });
+  // Live-update feel for the mock: progress moves every 2 seconds.
+  let done = 81, gb = 1.4;
+  setInterval(() => {
+    if (done >= 214) return;
+    done = Math.min(214, done + 3); gb = Math.min(3.8, gb + 0.05);
+    document.getElementById("fill").style.width = Math.round(gb / 3.8 * 100) + "%";
+    document.getElementById("count").textContent = `${done} of 214 indexes · ${gb.toFixed(1)} of 3.8 GB`;
+    const mins = Math.max(1, Math.round((3.8 - gb) / 0.05 * 2 / 60));
+    document.getElementById("left").textContent = `About ${mins} minute${mins > 1 ? "s" : ""} left`;
+  }, 2000);
+</script>
+</body>
+</html>
