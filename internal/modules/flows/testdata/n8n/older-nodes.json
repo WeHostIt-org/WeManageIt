@@ -1,0 +1,41 @@
+{
+  "name": "Older node versions",
+  "nodes": [
+    { "name": "Go", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {} },
+    {
+      "name": "Check size",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [200, 0],
+      "parameters": {
+        "conditions": { "number": [ { "value1": "={{ $json.size }}", "operation": "larger", "value2": 10 } ], "string": [ { "value1": "={{ $json.kind }}", "operation": "notEqual", "value2": "temp" } ] },
+        "combineOperation": "any"
+      }
+    },
+    {
+      "name": "Mark",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [400, -100],
+      "parameters": { "keepOnlySet": true, "values": { "string": [ { "name": "label", "value": "big" } ], "number": [ { "name": "rank", "value": 1 } ] } }
+    },
+    { "name": "Double", "type": "n8n-nodes-base.function", "typeVersion": 1, "position": [400, 100], "parameters": { "functionCode": "return items.map(i => ({ json: { size: i.json.size * 2 } }));" } },
+    { "name": "Stamp", "type": "n8n-nodes-base.functionItem", "typeVersion": 1, "position": [600, 100], "parameters": { "functionCode": "item.stamped = $workflow.name;\nreturn item;" } },
+    { "name": "Pair up", "type": "n8n-nodes-base.merge", "typeVersion": 2, "position": [800, 0], "parameters": { "mode": "mergeByKey", "propertyName1": "id", "propertyName2": "ref" } },
+    {
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [1000, 0],
+      "parameters": { "dataType": "string", "value1": "={{ $json.label }}", "rules": { "rules": [ { "operation": "equal", "value2": "big", "output": 0 }, { "operation": "contains", "value2": "small", "output": 1 } ] }, "fallbackOutput": 3 }
+    }
+  ],
+  "connections": {
+    "Go": { "main": [ [ { "node": "Check size", "type": "main", "index": 0 } ] ] },
+    "Check size": { "main": [ [ { "node": "Mark", "type": "main", "index": 0 } ], [ { "node": "Double", "type": "main", "index": 0 } ] ] },
+    "Double": { "main": [ [ { "node": "Stamp", "type": "main", "index": 0 } ] ] },
+    "Mark": { "main": [ [ { "node": "Pair up", "type": "main", "index": 0 } ] ] },
+    "Stamp": { "main": [ [ { "node": "Pair up", "type": "main", "index": 1 } ] ] },
+    "Pair up": { "main": [ [ { "node": "Route", "type": "main", "index": 0 } ] ] }
+  }
+}

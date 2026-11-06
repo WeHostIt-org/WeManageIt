@@ -27,6 +27,14 @@ The Flows list shows your access to each Flow (**Edit**, **Run** or **View**). W
 
 A new Flow starts with a **Start** node, the trigger for running it by hand, from a Schedule or through the API.
 
+## Start From a Template or an Import
+
+**New Flow ▾ → From a Template…** opens the template gallery. **Built-in** has templates for common jobs, such as approving and then running an Action, or opening an incident when a Flow fails. **Workspace Library** has the templates saved in this workspace. Choose a template to preview its nodes, what you will set and the permissions its WeManageIt nodes run with, then choose **Use Template**. It opens as a new, unsaved Flow; save it to keep it.
+
+To add a template to the library, open a Builder Flow and choose **Save as Template**, or choose a built-in and **Copy to Library**. Developers and workspace admins save, edit, archive and restore the library's templates; every member can use them. A template keeps the nodes and their settings but never Credentials, pinned data, the Error Flow or password fields.
+
+**New Flow ▾ → Import…** imports an OpenFlow document, or, on the **n8n JSON** tab, workflows exported from n8n. Paste the exported JSON or choose the file, then choose **Check**. The report lists each node, what it becomes and any notes. Nodes with no equivalent stay on the canvas as disabled placeholders with their connections, so you can replace them. Credentials are never imported: the report names the slots to fill. See [Flows: Import From n8n](FLOWS.md#import-from-n8n) for what each node becomes.
+
 ## Add and Connect Nodes
 
 The **Flow** tab has three views of the same Flow: **Builder** (the canvas), **Outline** (the nodes in run order, handy on a phone) and **JSON**.

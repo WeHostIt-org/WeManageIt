@@ -1,0 +1,59 @@
+{
+  "name": "Check hosts in batches",
+  "nodes": [
+    { "name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {} },
+    {
+      "name": "List hosts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 0],
+      "parameters": { "jsCode": "return ['db1', 'db2', 'web1'].map(host => ({ json: { host } }));" }
+    },
+    { "name": "In batches", "type": "n8n-nodes-base.splitInBatches", "typeVersion": 3, "position": [400, 0], "parameters": { "batchSize": 2, "options": {} } },
+    {
+      "name": "Ping",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 120],
+      "parameters": { "mode": "runOnceForEachItem", "jsCode": "return { json: { ...$json, ok: $json.host !== 'web1' } };" }
+    },
+    { "name": "Pause", "type": "n8n-nodes-base.wait", "typeVersion": 1.1, "position": [800, 120], "parameters": { "amount": 5, "unit": "seconds" } },
+    {
+      "name": "Collect",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [600, -120],
+      "parameters": { "aggregate": "aggregateAllItemData", "destinationFieldName": "hosts" }
+    },
+    {
+      "name": "Only failures",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [800, -120],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [ { "leftValue": "={{ $json.ok }}", "rightValue": "", "operator": { "type": "boolean", "operation": "false", "singleValue": true } } ]
+        }
+      }
+    },
+    { "name": "First five", "type": "n8n-nodes-base.limit", "typeVersion": 1, "position": [1000, -120], "parameters": { "maxItems": 5, "keep": "lastItems" } },
+    {
+      "name": "By host",
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [1200, -120],
+      "parameters": { "sortFieldsUi": { "sortField": [ { "fieldName": "host", "order": "descending" } ] } }
+    }
+  ],
+  "connections": {
+    "Start": { "main": [ [ { "node": "List hosts", "type": "main", "index": 0 } ] ] },
+    "List hosts": { "main": [ [ { "node": "In batches", "type": "main", "index": 0 } ] ] },
+    "In batches": { "main": [ [ { "node": "Collect", "type": "main", "index": 0 } ], [ { "node": "Ping", "type": "main", "index": 0 } ] ] },
+    "Ping": { "main": [ [ { "node": "Pause", "type": "main", "index": 0 } ] ] },
+    "Pause": { "main": [ [ { "node": "In batches", "type": "main", "index": 0 } ] ] },
+    "Collect": { "main": [ [ { "node": "Only failures", "type": "main", "index": 0 } ] ] },
+    "Only failures": { "main": [ [ { "node": "First five", "type": "main", "index": 0 } ] ] },
+    "First five": { "main": [ [ { "node": "By host", "type": "main", "index": 0 } ] ] }
+  }
+}

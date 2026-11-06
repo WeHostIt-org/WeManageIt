@@ -68,6 +68,13 @@ var flowRouteNeeds = map[string]string{
 	"PUT /api/flows/ai/limits":                        "wsadmin",
 	"GET /api/flows/ai/prices":                        "member",
 	"PUT /api/flows/ai/prices":                        "admin",
+	"POST /api/flows/import/n8n":                      "developer",
+	"GET /api/flow-templates":                         "viewer",
+	"POST /api/flow-templates":                        "developer",
+	"GET /api/flow-templates/{id}":                    "viewer",
+	"PUT /api/flow-templates/{id}":                    "developer",
+	"POST /api/flow-templates/{id}/archive":           "developer",
+	"POST /api/flow-templates/{id}/restore":           "developer",
 }
 
 // TestFlowPermissions covers Automation v2 MR 9: every Flow route against
@@ -200,7 +207,10 @@ func TestFlowPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	template := id(call(people["dana"], "POST", "/api/flow-templates", map[string]any{"workspaceId": wsA, "name": "Patch Report", "graph": plain}, 201))
+
 	// --- Every Flow route against every role ---
+	templatePaths := strings.NewReplacer("{id}", template)
 	paths := strings.NewReplacer("{id}", flow, "{job}", run.ID, "{version}", "1", "{node}", "done", "{path}", "done")
 	// Bodies that never change anything: stale versions, unknown nodes and
 	// definitions that do not check.
@@ -222,21 +232,25 @@ func TestFlowPermissions(t *testing.T) {
 		"POST /api/flows/{id}/ai-sessions/clear":          {"node": "missing"},
 		"PUT /api/flows/ai/limits":                        {"workspaceId": wsA, "provider": "ai_anthropic", "scope": "workspace"},
 		"PUT /api/flows/ai/prices":                        {"model": "missing-model", "reset": true},
+		"POST /api/flows/import/n8n":                      {"workspaceId": wsA, "text": "{"},
+		"POST /api/flow-templates":                        {"workspaceId": wsA},
+		"PUT /api/flow-templates/{id}":                    {"name": ""},
 	}
-	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA}
+	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA, "GET /api/flow-templates": "?workspaceId=" + wsA}
 	allowed := map[string][]string{
 		"read":      {"root", "wanda", "dana", "oscar", "vic"},
 		"run":       {"root", "wanda", "dana", "oscar"},
 		"write":     {"root", "wanda", "dana"},
 		"developer": {"root", "wanda", "dana"},
 		"member":    {"root", "wanda", "dana", "oscar", "vic", "eve"},
+		"viewer":    {"root", "wanda", "dana", "oscar", "vic"},
 		"admin":     {"root"},
 		"workspace": {"root", "wanda", "dana", "oscar", "vic"},
 		"wsadmin":   {"root", "wanda"},
 	}
 	seen := 0
 	for _, op := range apimodule.AuthOperations() {
-		if !strings.HasPrefix(op.Path, "/api/flows") && !strings.HasPrefix(op.Path, "/api/flow-runs") && !strings.HasPrefix(op.Path, "/hooks/flow") {
+		if !strings.HasPrefix(op.Path, "/api/flows") && !strings.HasPrefix(op.Path, "/api/flow-runs") && !strings.HasPrefix(op.Path, "/api/flow-templates") && !strings.HasPrefix(op.Path, "/hooks/flow") {
 			continue
 		}
 		key := op.Method + " " + op.Path
@@ -247,6 +261,9 @@ func TestFlowPermissions(t *testing.T) {
 		}
 		seen++
 		path := paths.Replace(op.Path) + query[key]
+		if strings.HasPrefix(op.Path, "/api/flow-templates/") {
+			path = templatePaths.Replace(op.Path)
+		}
 		for _, who := range []string{"root", "wanda", "dana", "oscar", "vic", "eve", "nina"} {
 			var body any
 			if b, ok := bodies[key]; ok {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   ChevronDown,
   Copy,
   Download,
@@ -57,6 +58,13 @@ import {
   type RunInfo as ExecutionInfo,
 } from "./builder/Executions";
 import { ConvertPreview, OpenFlowJson } from "./builder/OpenFlowViews";
+import {
+  ImportDialog,
+  SaveTemplateDialog,
+  TemplateGallery,
+  type FlowTemplate,
+  type N8nImport,
+} from "./Templates";
 import {
   allIds,
   blankFlow,
@@ -331,9 +339,16 @@ export default function Flows({
       null,
     ),
     [target, setTarget] = useState(""),
-    [dialog, setDialog] = useState<"test" | "run" | "import" | "delete" | null>(
-      null,
-    ),
+    [dialog, setDialog] = useState<
+      | "test"
+      | "run"
+      | "import"
+      | "delete"
+      | "templates"
+      | "importNew"
+      | "saveTemplate"
+      | null
+    >(null),
     [values, setValues] = useState<Values>({}),
     [importText, setImportText] = useState(""),
     [problems, setProblems] = useState<string[]>([]),
@@ -805,12 +820,12 @@ export default function Flows({
       if (editing.id) await loadRuns(editing.id);
     });
   }
-  async function importFlow() {
+  async function importFlow(text = importText) {
     await act(async () => {
       const r = await api<{ definition: OpenFlow; problems: string[] }>(
         "/flows/openflow",
         "POST",
-        { text: importText },
+        { text },
       );
       const d = normalize(r.definition);
       setEditing((e) => ({
@@ -873,6 +888,36 @@ export default function Flows({
     setTab("graph");
     setOutlineView("outline");
     setTheirs(0);
+  }
+  // startFrom opens a new, unsaved Builder Flow with a graph: from a
+  // template or an import.
+  function startFrom(name: string, description: string, graph: Graph) {
+    startNew("graph");
+    setDialog(null);
+    setEditing((e) =>
+      e ? { ...e, name, description, graph: normalizeGraph(graph) } : e,
+    );
+  }
+  function applyTemplate(t: FlowTemplate) {
+    startFrom(t.name, t.description, t.graph);
+    setNotice(
+      "Opened the template as a new Flow." +
+        (t.fill?.length
+          ? " Set " + t.fill.join("; ") + ", then save."
+          : " Save to keep it."),
+    );
+  }
+  function openImported(r: N8nImport) {
+    startFrom(r.name || "Imported Flow", "", r.graph);
+    const unconverted = r.nodes.filter((n) => n.result === "unconverted");
+    setProblems([
+      ...unconverted.map(
+        (n) =>
+          `${n.name} was not converted (${n.from}); replace or remove its placeholder.`,
+      ),
+      ...r.problems,
+    ]);
+    setNotice("Imported. Save to keep it.");
   }
   const setGraph = (graph: Graph) =>
     setEditing((e) => (e ? { ...e, graph } : e));
@@ -1043,6 +1088,29 @@ export default function Flows({
                   <button role="menuitem" onClick={() => startNew("openflow")}>
                     <strong>Outline Flow</strong>
                     <small>Steps in a list, with branches and loops.</small>
+                  </button>
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setNewMenu(false);
+                      setDialog("templates");
+                    }}
+                  >
+                    <strong>From a Template…</strong>
+                    <small>Start from a built-in or workspace template.</small>
+                  </button>
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setNewMenu(false);
+                      setImportText("");
+                      setDialog("importNew");
+                    }}
+                  >
+                    <strong>Import…</strong>
+                    <small>
+                      An OpenFlow document, or a workflow exported from n8n.
+                    </small>
                   </button>
                 </div>
               )}
@@ -1977,6 +2045,16 @@ export default function Flows({
                   <Download size={16} /> Export JSON
                 </button>
               )}
+              {canCreate &&
+                editing.kind === "graph" &&
+                editing.graph.nodes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDialog("saveTemplate")}
+                  >
+                    <BookmarkPlus size={16} /> Save as Template
+                  </button>
+                )}
               {editing.id && editing.kind !== "graph" && (
                 <>
                   {(["yaml", "json"] as const).map((format) => (
@@ -2067,6 +2145,41 @@ export default function Flows({
             </div>
           </form>
         </Modal>
+      )}
+      {dialog === "templates" && (
+        <TemplateGallery
+          workspace={workspace}
+          specs={specMap}
+          specList={nodeSpecs}
+          canSave={canCreate}
+          onUse={applyTemplate}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "importNew" && (
+        <ImportDialog
+          workspace={workspace}
+          onOpenFlow={(text) => {
+            startNew("openflow");
+            setDialog(null);
+            void importFlow(text);
+          }}
+          onOpenGraph={openImported}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "saveTemplate" && editing?.kind === "graph" && (
+        <SaveTemplateDialog
+          workspace={workspace}
+          graph={editing.graph}
+          name={editing.name}
+          description={editing.description}
+          onClose={() => setDialog(null)}
+          onSaved={(t) => {
+            setDialog(null);
+            setNotice(`Saved ${t.name} to the workspace's template library.`);
+          }}
+        />
       )}
       {dialog === "import" && (
         <Modal

@@ -55,6 +55,7 @@
     "test:action-authoring": "node tests/action-authoring.mjs",
     "test:action-dependencies": "node tests/action-dependencies.mjs",
     "test:flows": "node tests/flows.mjs",
+    "test:flow-templates": "node tests/flow-templates.mjs",
     "test:builder": "node tests/builder.mjs",
     "test:node-details": "node tests/node-details.mjs",
     "test:executions-v2": "node tests/executions-v2.mjs",

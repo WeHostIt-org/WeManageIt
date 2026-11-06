@@ -99,21 +99,31 @@ func (m *Module) itemLevel(ctx context.Context, userID, kind, id string) int {
 
 // createsInWorkspace are operations that add an item to the workspace
 // their body names (workspaceId, the default workspace when absent).
-var createsInWorkspace = map[string]bool{"/api/actions": true, "/api/flows": true, "/api/apps": true, "/api/procedures": true}
+var createsInWorkspace = map[string]bool{"/api/actions": true, "/api/flows": true, "/api/apps": true, "/api/procedures": true, "/api/flow-templates": true}
 
 // developerTools are editing helpers any workspace developer may call.
 var developerTools = map[string]bool{
 	"POST /api/actions/infer": true, "GET /api/actions/runtime": true, "GET /api/actions/languages": true,
 	"POST /api/flows/check": true, "POST /api/flows/test": true, "POST /api/flows/openflow": true, "POST /api/flows/convert": true,
-	"POST /api/apps/types": true, "GET /api/apps/templates": true,
+	"POST /api/flows/import/n8n": true,
+	"POST /api/apps/types":       true, "GET /api/apps/templates": true,
 }
 
 // memberTools are catalogs any workspace member may read: the Builder
 // shows them to read-only members too. The AI usage routes are here as
-// well; their handlers check the caller's role in the workspace named.
+// well; their handlers check the caller's role in the workspace named. The
+// Flow template handlers check membership of the template's workspace
+// themselves.
 var memberTools = map[string]bool{
 	"GET /api/flows/node-types": true, "GET /api/flows/expressions/helpers": true, "GET /api/flows/languages": true,
 	"GET /api/flows/ai/usage": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
+	"GET /api/flow-templates": true, "GET /api/flow-templates/{id}": true,
+}
+
+// templateChanges change a workspace's Flow template: its developers and
+// admins may.
+var templateChanges = map[string]bool{
+	"PUT /api/flow-templates/{id}": true, "POST /api/flow-templates/{id}/archive": true, "POST /api/flow-templates/{id}/restore": true,
 }
 
 // workspaceAccess opens workspace operations to members. It reports
@@ -148,6 +158,17 @@ func (m *Module) workspaceAccess(w http.ResponseWriter, r *http.Request, next ht
 			return false
 		}
 		m.serveAs(w, r, next, u, need, "workspace:*:member", nil)
+		return true
+	case templateChanges[key]:
+		p := pathSegments(r.URL.EscapedPath())
+		if len(p) < 3 || !hasTable(ctx, m.DB, "flow_templates") {
+			return false
+		}
+		var workspace string
+		if m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM flow_templates WHERE id::text=$1`, p[2]).Scan(&workspace) != nil || !m.workspaceGrant(ctx, u.ID, workspace, "developer") {
+			return false
+		}
+		m.serveAs(w, r, next, u, need, "workspace:"+workspace+":developer", nil)
 		return true
 	case strings.HasPrefix(op.Path, "/api/flow-runs/{job}"):
 		// Only reading and cancelling: a test run is never restarted.
