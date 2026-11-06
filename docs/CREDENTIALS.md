@@ -15,7 +15,7 @@ Open **Automation → Connections → Credentials**. The list shows each Credent
 | Basic Auth (`basic_auth`) | User, **Password** | `Authorization: Basic …` |
 | Bearer Token (`bearer_token`) | **Token** | `Authorization: Bearer …` |
 | OAuth2 (`oauth2`) | Grant, Authorization URL, Token URL, Client ID, **Client secret**, Scopes, Audience, Extra authorization parameters, Send client credentials in (header or body), PKCE | `Authorization: Bearer <access token>` |
-| AI providers: Anthropic (`ai_anthropic`), OpenAI (`ai_openai`), xAI Grok (`ai_xai`), DeepSeek (`ai_deepseek`), Mistral (`ai_mistral`), Google Gemini (`ai_gemini`), Ollama (`ai_ollama`), OpenAI-compatible (`ai_openai_compatible`) | **API key** (optional for Ollama and OpenAI-compatible), Base URL (required for OpenAI-compatible) | `X-Api-Key` (Anthropic), `X-Goog-Api-Key` (Gemini), else `Authorization: Bearer …` when a key is set |
+| AI providers: Anthropic (`ai_anthropic`), OpenAI (`ai_openai`), xAI Grok (`ai_xai`), DeepSeek (`ai_deepseek`), Mistral (`ai_mistral`), Google Gemini (`ai_gemini`), Ollama (`ai_ollama`), Voyage AI (`ai_voyage`, embeddings only), OpenAI-compatible (`ai_openai_compatible`) | **API key** (optional for Ollama and OpenAI-compatible), Base URL (required for OpenAI-compatible) | `X-Api-Key` (Anthropic), `X-Goog-Api-Key` (Gemini), else `Authorization: Bearer …` when a key is set |
 
 Every type has **Allowed hosts**, which is required; the AI provider types fill in their provider's host. The AI nodes use them: see [AI in Flows](FLOWS-AI.md#providers). It is a list of hosts separated by commas or spaces:
 

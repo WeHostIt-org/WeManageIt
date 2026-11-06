@@ -116,12 +116,13 @@ var developerTools = map[string]bool{
 
 // memberTools are catalogs any workspace member may read: the Builder
 // shows them to read-only members too. The AI usage routes are here as
-// well; their handlers check the caller's role in the workspace named. The
-// Flow template handlers check membership of the template's workspace
-// themselves.
+// well, with the vector store routes; their handlers check the caller's
+// role in the workspace named. The Flow template handlers check membership
+// of the template's workspace themselves.
 var memberTools = map[string]bool{
 	"GET /api/flows/node-types": true, "GET /api/flows/expressions/helpers": true, "GET /api/flows/languages": true,
 	"GET /api/flows/ai/usage": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
+	"GET /api/flows/ai/vector-stores": true, "POST /api/flows/ai/vector-stores/archive": true,
 	"GET /api/flow-templates": true, "GET /api/flow-templates/{id}": true,
 }
 

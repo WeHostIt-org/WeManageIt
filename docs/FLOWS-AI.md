@@ -1,6 +1,6 @@
 # AI in Flows
 
-Graph Flows can use language models: the [AI Agent](flow-nodes/ai-agent.md) node runs a model with tools and memory, [LLM Call](flow-nodes/llm-call.md) asks a model once per item, [MCP Client](flow-nodes/mcp-client.md) gives an agent an MCP server's tools, and the [Chat](flow-nodes/chat-trigger.md) trigger serves a chat page and an embeddable widget. You bring your own provider key; Core counts every call against the workspace's monthly limits.
+Graph Flows can use language models: the [AI Agent](flow-nodes/ai-agent.md) node runs a model with tools and memory, [LLM Call](flow-nodes/llm-call.md) asks a model once per item, [MCP Client](flow-nodes/mcp-client.md) gives an agent an MCP server's tools, and the [Chat](flow-nodes/chat-trigger.md) trigger serves a chat page and an embeddable widget. The RAG nodes search your own documents in workspace vector stores, as an agent's retriever too: see [Retrieval in Flows](FLOWS-RAG.md). You bring your own provider key; Core counts every call against the workspace's monthly limits.
 
 ## Providers
 
@@ -15,6 +15,7 @@ Each provider is a Credential type (see [Credentials](CREDENTIALS.md#credential-
 | Mistral | `ai_mistral` | `https://api.mistral.ai/v1` | `Authorization: Bearer` |
 | Google Gemini | `ai_gemini` | `https://generativelanguage.googleapis.com/v1beta` | `X-Goog-Api-Key` |
 | Ollama | `ai_ollama` | `http://localhost:11434/v1` | none, or `Authorization: Bearer` |
+| Voyage AI (embeddings only) | `ai_voyage` | `https://api.voyageai.com/v1` | `Authorization: Bearer` |
 | OpenAI-compatible | `ai_openai_compatible` | required: the endpoint, such as OpenRouter, Groq, Together, LM Studio or vLLM | `Authorization: Bearer`, when a key is set |
 
 Every type has an API key (optional for Ollama and OpenAI-compatible endpoints), an optional base URL, and Allowed hosts, which default to the provider's host. Ollama and other endpoints on private networks need an instance administrator to save the Credential, as for any Credential that reaches a private address.

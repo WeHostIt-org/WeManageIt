@@ -97,7 +97,7 @@ func aiCredentialTypes() []Type {
 			required = []string{"allowedHosts"}
 		case "ai_openai_compatible":
 			key.Description = "Sent as Authorization: Bearer; leave empty when the endpoint takes none."
-			base.Description = "The endpoint's address before /chat/completions, such as https://gateway.example.com/v1."
+			base.Description = "The endpoint's address before /chat/completions and /embeddings, such as https://gateway.example.com/v1."
 			required = []string{"baseUrl", "allowedHosts"}
 		}
 		hosts := allowedHostsField()
@@ -267,7 +267,7 @@ func checkCredential(kind string, v map[string]any, given map[string]any, admin 
 		if s, ok := literal("name"); ok && (s == "" || strings.ContainsAny(s, " \t\r\n:")) {
 			return errors.New("name: give a header or parameter name")
 		}
-	case "ai_anthropic", "ai_openai", "ai_xai", "ai_deepseek", "ai_mistral", "ai_gemini", "ai_ollama", "ai_openai_compatible":
+	case "ai_anthropic", "ai_openai", "ai_xai", "ai_deepseek", "ai_mistral", "ai_gemini", "ai_ollama", "ai_voyage", "ai_openai_compatible":
 		if s, ok := literal("baseUrl"); ok && s != "" {
 			if err := checkEndpoint("baseUrl", s, admin); err != nil {
 				return err

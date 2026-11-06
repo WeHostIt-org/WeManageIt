@@ -43,10 +43,15 @@ These pages describe the core nodes of graph Flows: what each one does, its para
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
 | Send Email | `core.sendEmail` | Core | Sends an email for each item through an SMTP server Connection Resource. | [send-email.md](send-email.md) |
 | AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply. | [ai-agent.md](ai-agent.md) |
+| Document Loader | `ai.documentLoader` | AI | Turns text, Markdown, HTML, JSON or CSV in each item into documents. | [document-loader.md](document-loader.md) |
+| Embeddings | `ai.embeddings` | AI | Turns each item's text into an embedding vector. | [embeddings.md](embeddings.md) |
 | LLM Call | `ai.llm` | AI | Asks a model once for each item, for text or JSON of a schema. | [llm-call.md](llm-call.md) |
 | MCP Client | `ai.mcp` | AI | Gives an AI Agent the tools of an MCP server, or of This WeManageIt. | [mcp-client.md](mcp-client.md) |
+| Text Splitter | `ai.textSplitter` | AI | Cuts documents into overlapping chunks small enough to embed. | [text-splitter.md](text-splitter.md) |
+| Vector Store Insert | `ai.vectorInsert` | AI | Embeds chunks and keeps them in a workspace vector store. | [vector-store-insert.md](vector-store-insert.md) |
+| Vector Store Query | `ai.vectorQuery` | AI | Finds the chunks most like a query; an AI Agent's retriever as a tool. | [vector-store-query.md](vector-store-query.md) |
 
-Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps). Providers, keys and usage limits of the AI nodes are in [AI in Flows](../FLOWS-AI.md).
+Run Action (`wmi.action`) and Plugin Step (`plugin.step`) are described in [Flows](../FLOWS.md#graph-flows) and [Plugins](../PLUGINS.md#flow-steps). Providers, keys and usage limits of the AI nodes are in [AI in Flows](../FLOWS-AI.md); vector stores and pgvector in [Retrieval in Flows](../FLOWS-RAG.md).
 
 ## Reading These Pages
 

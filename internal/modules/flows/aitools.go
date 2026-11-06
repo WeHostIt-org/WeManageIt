@@ -166,6 +166,20 @@ func toolNameOf(n *Node) string {
 	return name
 }
 
+// toolDefaulter is a node type with tool settings of its own, used where
+// a node's say nothing, such as Vector Store Query's query input.
+type toolDefaulter interface {
+	defaultTool(n *Node) ToolSettings
+}
+
+// defaultTool is a node type's own tool settings, if it has any.
+func defaultTool(n *Node) (ToolSettings, bool) {
+	if d, ok := nodeTypes[n.Type].(toolDefaulter); ok {
+		return d.defaultTool(n), true
+	}
+	return ToolSettings{}, false
+}
+
 // toolDescription is what the model reads about a tool node.
 func toolDescription(n *Node) string {
 	if n.Settings.Tool != nil && strings.TrimSpace(n.Settings.Tool.Description) != "" {
@@ -173,6 +187,9 @@ func toolDescription(n *Node) string {
 	}
 	if s := strings.TrimSpace(n.Settings.Notes); s != "" {
 		return s
+	}
+	if d, ok := defaultTool(n); ok && d.Description != "" {
+		return d.Description
 	}
 	if t := nodeTypes[n.Type]; t != nil {
 		return n.Name + ": " + t.Spec().Description
@@ -184,19 +201,24 @@ func toolDescription(n *Node) string {
 func toolSchema(n *Node) map[string]any {
 	props := map[string]any{}
 	required := []string{}
+	var inputs []ToolInput
 	if n.Settings.Tool != nil {
-		for _, in := range n.Settings.Tool.Inputs {
-			p := map[string]any{"type": in.Type}
-			if in.Description != "" {
-				p["description"] = in.Description
-			}
-			if in.Type == "array" {
-				p["items"] = map[string]any{}
-			}
-			props[in.Name] = p
-			if in.Required {
-				required = append(required, in.Name)
-			}
+		inputs = n.Settings.Tool.Inputs
+	}
+	if d, ok := defaultTool(n); ok && len(inputs) == 0 {
+		inputs = d.Inputs
+	}
+	for _, in := range inputs {
+		p := map[string]any{"type": in.Type}
+		if in.Description != "" {
+			p["description"] = in.Description
+		}
+		if in.Type == "array" {
+			p["items"] = map[string]any{}
+		}
+		props[in.Name] = p
+		if in.Required {
+			required = append(required, in.Name)
 		}
 	}
 	return map[string]any{"type": "object", "properties": props, "required": required}

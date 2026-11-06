@@ -201,7 +201,7 @@ func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[s
 		req.Header.Set("X-Api-Key", fmt.Sprint(v["apiKey"]))
 	case "ai_gemini":
 		req.Header.Set("X-Goog-Api-Key", fmt.Sprint(v["apiKey"]))
-	case "ai_openai", "ai_xai", "ai_deepseek", "ai_mistral", "ai_ollama", "ai_openai_compatible":
+	case "ai_openai", "ai_xai", "ai_deepseek", "ai_mistral", "ai_ollama", "ai_voyage", "ai_openai_compatible":
 		if key := text(v, "apiKey"); key != "" {
 			req.Header.Set("Authorization", "Bearer "+key)
 		}

@@ -173,7 +173,9 @@ release-tool:
   dependencies: []
   image: golang:1.26
   services:
-    - name: postgres:18-alpine
+    # PostgreSQL 18 with pgvector, so vector stores' indexed searches are
+    # tested (TestRAG); without it they search exactly.
+    - name: pgvector/pgvector:0.8.6-pg18-bookworm
       alias: postgres
       # A database restore replaces every table in one transaction, which
       # needs about 18,000 locks: more than the default lock table holds.

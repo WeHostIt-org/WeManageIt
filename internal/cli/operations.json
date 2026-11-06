@@ -13798,6 +13798,30 @@
     "Status": 200
   },
   {
+    "Name": "listWorkspaceSVectorStores",
+    "Method": "GET",
+    "Path": "/api/flows/ai/vector-stores",
+    "Title": "List a workspace's vector stores",
+    "Note": "workspaceId (required). The vector stores its Flows fill with Vector Store Insert and search with Vector Store Query: the embedding model and size each holds, its chunks and documents, and whether searches use a pgvector index. pgvector says whether the database has the extension, or why not. Chunk text is never listed. Members of the workspace only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowVectorStores",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "archiveVectorStore",
+    "Method": "POST",
+    "Path": "/api/flows/ai/vector-stores/archive",
+    "Title": "Archive a vector store",
+    "Note": "store is the store's name or ID. The store and its chunks are archived, never deleted, and its name is free for a new store. Developers of the workspace; audited as flow.ai.vector_store.archive.",
+    "Access": "admin",
+    "Input": "FlowVectorStoreArchive",
+    "Output": "FlowVectorStoreArchived",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "convertOpenFlowDefinitionToGraph",
     "Method": "POST",
     "Path": "/api/flows/convert",

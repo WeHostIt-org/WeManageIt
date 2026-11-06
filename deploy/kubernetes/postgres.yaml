@@ -31,7 +31,11 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgres
-          image: postgres:18-alpine
+          # PostgreSQL 18 with pgvector (docs/FLOWS-RAG.md). It runs as uid 70,
+          # which owns data created by postgres:18-alpine, so moving from that
+          # image changes no file; Core rebuilds its text indexes on its next
+          # start (docs/UPGRADES.md).
+          image: pgvector/pgvector:0.8.6-pg18-bookworm
           # A database restore replaces every table in one transaction, which
           # needs a bigger lock table than the default (docs/BACKUPS.md).
           args: ["postgres", "-c", "max_locks_per_transaction=256"]

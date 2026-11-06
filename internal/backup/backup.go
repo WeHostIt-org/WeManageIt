@@ -83,19 +83,22 @@ var derived = map[string]bool{
 	"search_docs": true, "search_outbox": true, "search_state": true, "search_recent": true, "search_blind": true,
 }
 
-// rebuiltIndex reports an index Core creates again on start: the
-// _wmi_trgm indexes name pg_trgm's schema, which the database a snapshot
-// is restored into may not have.
-func rebuiltIndex(name string) bool { return strings.HasSuffix(name, "_wmi_trgm") }
+// rebuiltIndex reports an index Core creates again: the _wmi_trgm indexes
+// name pg_trgm's schema and the _wmi_vec indexes (a vector store's, built
+// on its next use) pgvector's, which the database a snapshot is restored
+// into may not have.
+func rebuiltIndex(name string) bool {
+	return strings.HasSuffix(name, "_wmi_trgm") || strings.HasSuffix(name, "_wmi_vec")
+}
 
 // skipped lists the derived tables and rebuilt indexes, for the queries
 // below.
-func skipped() (tables, suffix string) {
+func skipped() (tables string, suffixes []string) {
 	names := make([]string, 0, len(derived))
 	for n := range derived {
 		names = append(names, literal(n))
 	}
-	return "(" + strings.Join(names, ",") + ")", "%\\_wmi\\_trgm"
+	return "(" + strings.Join(names, ",") + ")", []string{"%\\_wmi\\_trgm", "%\\_wmi\\_vec"}
 }
 
 // unsupported reports objects in the schema that a snapshot would not carry.
@@ -183,7 +186,7 @@ func sequences(ctx context.Context, tx pgx.Tx) ([]sequence, error) {
 // definitions returns constraints (primary, unique, check and exclusion
 // before foreign keys) and the indexes that do not back a constraint.
 func definitions(ctx context.Context, tx pgx.Tx) ([]string, error) {
-	tables, suffix := skipped()
+	tables, suffixes := skipped()
 	rows, err := tx.Query(ctx, `SELECT stmt FROM (
  SELECT CASE WHEN co.contype='f' THEN 2 ELSE 1 END AS phase,c.relname AS rel,co.conname AS name,
   'ALTER TABLE ONLY '||quote_ident(c.relname)||' ADD CONSTRAINT '||quote_ident(co.conname)||' '||pg_get_constraintdef(co.oid)||';' AS stmt
@@ -196,7 +199,7 @@ func definitions(ctx context.Context, tx pgx.Tx) ([]string, error) {
   FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_class c ON c.oid=x.indrelid
   WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r'
   AND NOT EXISTS(SELECT 1 FROM pg_constraint co WHERE co.conindid=x.indexrelid AND co.contype IN ('p','u','x'))
-  AND i.relname NOT LIKE '`+suffix+`'
+  AND i.relname NOT LIKE '`+suffixes[0]+`' AND i.relname NOT LIKE '`+suffixes[1]+`'
 ) d WHERE rel NOT IN `+tables+` ORDER BY phase,rel,name`)
 	if err != nil {
 		return nil, err

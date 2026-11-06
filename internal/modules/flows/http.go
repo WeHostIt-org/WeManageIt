@@ -45,6 +45,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerBinary(mux)
 	m.registerEvals(mux)
 	m.registerBuild(mux)
+	m.registerRAG(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.

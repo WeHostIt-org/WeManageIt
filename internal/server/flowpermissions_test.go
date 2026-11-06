@@ -94,6 +94,8 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flows/{id}/evaluations/{evaluation}/runs":                   "run",
 	"GET /api/flows/{id}/evaluation-runs/{run}":                            "read",
 	"POST /api/flows/{id}/evaluation-runs/{run}/cancel":                    "run",
+	"GET /api/flows/ai/vector-stores":                                      "workspace",
+	"POST /api/flows/ai/vector-stores/archive":                             "developer",
 }
 
 // TestFlowPermissions covers Automation v2 MR 9: every Flow route against
@@ -256,8 +258,9 @@ func TestFlowPermissions(t *testing.T) {
 		"POST /api/flows/import/n8n":                      {"workspaceId": wsA, "text": "{"},
 		"POST /api/flow-templates":                        {"workspaceId": wsA},
 		"PUT /api/flow-templates/{id}":                    {"name": ""},
+		"POST /api/flows/ai/vector-stores/archive":        {"workspaceId": wsA, "store": "missing"},
 	}
-	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA, "GET /api/flow-templates": "?workspaceId=" + wsA}
+	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA, "GET /api/flow-templates": "?workspaceId=" + wsA, "GET /api/flows/ai/vector-stores": "?workspaceId=" + wsA}
 	allowed := map[string][]string{
 		"read":      {"root", "wanda", "dana", "oscar", "vic"},
 		"run":       {"root", "wanda", "dana", "oscar"},

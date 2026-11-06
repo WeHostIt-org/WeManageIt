@@ -313,7 +313,7 @@ Pinned data can carry files. Pinning a node's output keeps its items' file refer
 
 ### Graph Node Reference
 
-Each core node has a page of its own in [Flow Nodes](flow-nodes/README.md): its parameters, the items it takes and gives, examples, and the limits it enforces. The AI nodes (AI Agent, LLM Call, MCP Client and the Chat trigger), their providers and usage limits are described in [AI in Flows](FLOWS-AI.md). The index lists every node with its type and group. Each node type's `docs` field in `GET /api/flows/node-types` names its page.
+Each core node has a page of its own in [Flow Nodes](flow-nodes/README.md): its parameters, the items it takes and gives, examples, and the limits it enforces. The AI nodes (AI Agent, LLM Call, MCP Client and the Chat trigger), their providers and usage limits are described in [AI in Flows](FLOWS-AI.md), and the RAG nodes and vector stores in [Retrieval in Flows](FLOWS-RAG.md). The index lists every node with its type and group. Each node type's `docs` field in `GET /api/flows/node-types` names its page.
 
 ### Expressions
 
