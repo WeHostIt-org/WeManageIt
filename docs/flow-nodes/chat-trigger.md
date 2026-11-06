@@ -13,7 +13,7 @@ The node owns an [HTTP Route](../HTTP-ROUTES.md#routes-owned-by-flows) on the `/
 | Welcome message (`welcome`) | Markdown shown first, up to 2,000 characters. | `Hello. What can I help you with?` |
 | Placeholder (`placeholder`) | The message box's hint, up to 100 characters. | `Type a message` |
 | Who may chat (`auth`) | `user`: signed-in users, who chat as themselves and need run access to the Flow. `none`: anyone with the link and the chat's public token, who chat as the Flow's owner. | `user` |
-| Allowed origins (`allowedOrigins`) | With `none`: the sites that may embed the widget, such as `https://status.example.com`, separated by commas; at most 20. | none |
+| Allowed origins (`allowedOrigins`) | With `none`: the sites that may embed the widget, such as `https://status.example.com`, separated by commas; at most 20. Empty allows only Core's own chat page. | none |
 
 ## Input and Output
 
@@ -27,7 +27,9 @@ The node owns an [HTTP Route](../HTTP-ROUTES.md#routes-owned-by-flows) on the `/
 
 ## Public Token
 
-A public chat needs a token before anyone can use it. **Make Token** in Node Details shows a `pub_…` token once; Core keeps only its digest. **Rotate Token** makes a new one, and the old one stops working at once. Rotating is audited as `flow.chat.token.rotate`.
+Once the Flow is saved, the node's **Chat** section in Node Details shows the chat's address with **Copy Address**, and, for a public chat, the token and an embed snippet with **Copy Snippet**.
+
+A public chat needs a token before anyone can use it. **Make Token** in Node Details shows a `pub_…` token once; Core keeps only its digest. **Rotate Token** makes a new one, and the old one stops working at once. Only people who can edit the Flow make or rotate tokens. Rotating is audited as `flow.chat.token.rotate`.
 
 The hosted page takes the token in its link, `/chat/<path>?token=pub_…`, and moves it out of the address bar. The widget takes it as `data-token`.
 

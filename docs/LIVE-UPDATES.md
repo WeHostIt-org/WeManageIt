@@ -4,7 +4,7 @@ Open pages and dialogs update themselves when what they show changes, so nobody 
 
 ## What publishes a change
 
-Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>`. Every Core that shares the database listens, so a change reaches every browser, whichever Core, worker or agent made it.
+Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>`. Every Core that shares the database listens, so a change reaches every browser, whichever Core, worker or agent made it. With the [Valkey add-on](ADDONS.md#valkey-shared-state-for-core-replicas) in use, events for API writes go through Valkey instead; background writes still use `NOTIFY`.
 
 | Source | Event |
 |---|---|
@@ -64,12 +64,15 @@ With [high availability](HIGH-AVAILABILITY.md), standbys forward the stream to t
 
 When a view holds unsaved input, `dirty` returns true. A change then does not overwrite the input; `LiveNotice` says the view was updated elsewhere and offers **Reload**.
 
+When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**. Errors are logged to the browser console only.
+
 ## What follows changes
 
 - **Vulnerabilities:** the counts; the Remediation plan list; the open plan, which is fetched again when it opens and when it changes (dry run, run, review, approval, edit), with its runs; a finding and its fixes. The plan's override and substitutions, and a finding's workflow fields, keep unsaved input and offer Reload.
 - **Execution Progress:** reads the execution again whenever its state changes, as well as polling its output while it runs.
 - **Pages that start an execution** follow it and their own API area while the execution runs and after it ends.
 
-- **Observe:** every page. Lists follow their area; an open rule follows its instances and history; an SLO's row follows its report; the Targets dialog follows its scrape job; Storage follows a store switch and a copy's progress; Explore and the browsers follow data sources and store switches. Edit dialogs (rules, silences, SLOs, data sources, correlations, agent collection, scrape jobs, retention, store) take a change made elsewhere while unedited, and while edited keep the input and offer **Reload**; they say so when their record is deleted. Records with a version (all but silences and the store) save with the version they started from, so a change made meanwhile is refused, not overwritten. In code, `useLoad(load, deps, { keys, dirty })` and `useLiveForm` in `web/src/modules/observe/pages/common.tsx`. Ingestion's write counters are read again every 15 seconds, since every write changes them.
+- **Observe:** every page. Lists follow their area; an open rule follows its instances and history; an SLO's row follows its report; the Targets dialog follows its scrape job; Storage follows a store switch and a copy's progress; Explore and the browsers follow data sources and store switches. Edit dialogs (rules, silences, SLOs, data sources, correlations, agent collection, scrape jobs, retention, store) take a change made elsewhere while unedited, and while edited keep the input and offer **Reload**; they say so when their record is deleted. Records with a version (all but silences and the store) save with the version they started from, so a change made meanwhile is refused, not overwritten. In code, `useLoad(load, deps, { keys, dirty })` and `useLiveForm` in `web/src/modules/observe/pages/common.tsx`. Ingestion's write counters are read again every 15 seconds, since every write changes them. **Collectors** follows add-on installs and token use.
+- **Other areas:** many other pages and dialogs follow their own API area the same way, among them the Core add-on pages (OpenBao, step-ca, Valkey), **Cost**, the **Change Calendar** and its freeze dialog, **Runbooks** and their panels on incidents, Servers and Stacks, and an open incident. Those with unsaved input keep it and offer **Reload**.
 
-Other dialogs move to live updates module by module.
+Pages not yet listed move to live updates module by module.

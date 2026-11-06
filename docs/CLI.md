@@ -142,6 +142,20 @@ wmi plugin install wemanageit.mailcow --yes         # from the Marketplace
 wmi plugin uninstall wemanageit.mailcow --yes
 ```
 
+### Flow Builder Node Plugins (API 7)
+
+```sh
+wmi plugin init my-nodes --template node            # a declarative node, with an icon
+wmi plugin init my-nodes --template node-handler    # a node run by a handler
+wmi plugin init my-nodes --template trigger         # a trigger node
+wmi plugin node my-nodes list_records --input run.json          # prints the request it would send
+wmi plugin node my-nodes list_records list --input run.json --send
+```
+
+`--template` is `page` (the default, the plugin above), `node`, `node-handler` or `trigger`; `--id` and `--name` fill in the plugin's ID and name. Every template also writes `plugin.schema.json` and `handlers/wmi-plugin.d.ts`, the handler types, for your editor.
+
+`wmi plugin node <dir> <node> [operation]` builds the request a declarative operation, or a poll trigger's request, would send, as Core builds it, and prints it with secrets redacted. The `--input` file is JSON with `parameters`, `items`, `credential` (the credential's values; they are only used to send) and, when the node's slot takes several types, `type`. `--send` sends the request and prints the items it gives; only the first page is requested. It needs no sign-in. See [Plugins: Flow Builder nodes](PLUGINS.md#flow-builder-nodes-api-7).
+
 ## Migrating from Komodo or Portainer
 
 For a full import with a reviewed plan, use **Integrations → Import** in the app ([Import](IMPORT.md)).

@@ -59,7 +59,7 @@ Permissions can expire. Several permissions on the same resource add up: the hig
 
 ### What a permission allows
 
-When an operation acts on one resource (its path names the resource, or for terminals, the terminal's server), the person's level there is compared with what the operation needs: read for reads, execute for runs, write for everything else. Host file contents, container definitions, host updates and Compose sources need write. When it is enough, the request runs with the role the operation needs (for logs and inspections, the role chosen in Settings): a viewer with execute on one stack can deploy that stack, and nothing else. The request is marked as raised:
+When an operation acts on one resource (its path names the resource, or for terminals, the terminal's server), the person's level there is compared with what the operation needs: read for reads, execute for runs, write for everything else. Host file contents, container definitions, host updates and Compose sources need write. When it is enough, the request runs with the role the operation needs (for logs and inspections, the role chosen in Settings → People & Access → Container Access): a viewer with execute on one stack can deploy that stack, and nothing else. The request is marked as raised:
 
 - the audit trail records the permission that allowed it and the person's own role;
 - a raised request never reveals masked environment values;
@@ -96,7 +96,7 @@ Rights grant features rather than resources:
 | Security analysis | Vulnerability and [compliance](COMPLIANCE.md) findings, SBOMs, scans, triage, exceptions, waiver requests, drift and reports; not approving or running remediation, or changing policies |
 | Compliance approval | Approving changes compliance policies hold, waivers and host baselines |
 | Compliance remediation | Running approved compliance remediation plans |
-| Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests |
+| Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material |
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
 | Worker management | Worker groups, tokens and events, and service log settings |
@@ -106,10 +106,12 @@ Rights grant features rather than resources:
 | Read instance settings | General, HTTPS, encryption status, telemetry, terminal, job, audit and permission settings, read-only |
 | Create servers | Adding servers, enrollment keys, clusters and Docker Swarms |
 | Create builds | Adding image builds |
+| Change management | Creating, changing, disabling, archiving and restoring freeze windows on the [Change Calendar](CHANGE-CALENDAR.md); not overriding them |
+| Freeze override | Opening and revoking emergency overrides of freeze windows, with a reason; every override is audited and sent to Alerters |
 | View costs | The [Cost](COST.md) page and the Cost tabs of the Servers and Stacks its holder can read, and budgets on them; not account-level or unattached costs, manual costs or settings |
 | Manage costs | Every cost, including account-level and unattached costs; manual costs, budgets, assigning costs to Servers, currency rates and Cost settings |
 
-Seven rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans), compliance approval, compliance remediation and the authentication policy (the security policy, authentication settings and the permission mode). With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
+Eight rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans), compliance approval, compliance remediation, freeze override and the authentication policy (the security policy, authentication settings and the permission mode). With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
 
 ## Role templates
 

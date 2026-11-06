@@ -44,6 +44,7 @@ and outputs:
 ## Limits and Errors
 
 - The Flow must be in the same workspace.
+- The run's owner needs run access to the Flow it runs ([Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)); without it, the run is refused, and a trigger-started run is audited as `flow.run.blocked`.
 - A graph Flow run this way needs a Start node.
 - A failure in the Flow fails the node.
 

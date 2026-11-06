@@ -25,6 +25,10 @@ Facts are an allowlist per kind: never environment values, connection secrets, c
 
 Relationships are **discovered** (each shows its evidence), contributed by **plugins**, **suggested** (from address-like environment variables such as `DATABASE_HOST: db`; confirm or reject them on the asset page), **imported** from Backstage, or added by hand with a reason. Suggestions from shared container networks can be turned on too; they are off by default because they are noisy. Domains are resolved in DNS to find the servers they point to; nothing connects to the answers, and **Sources and Settings** turns it off.
 
+### The Relationships panel
+
+Server, Stack and container pages have a **Relationships** panel with what the inventory relates them to, in two groups with counts: **Relies on** (what this one runs on, is part of, depends on, stores on…) and **Used by** (the reverse). Each row shows the relationship, the asset's kind and name (a link to its inventory page) and its health. Each group shows up to 8; the rest are counted, with **Open in Inventory** to see them all. **Show on Service Map** opens the map focused on the asset. The panel updates live after each collection. It is hidden while the asset has not been collected yet or you may not read it, and says **No relationships yet** when nothing is linked.
+
 ## The same machine seen several times
 
 An agent's server, its Proxmox guest and its cloud instance merge into one asset when trusted identifiers agree (SMBIOS UUID, machine-id, MACs, serials, cloud instance IDs). Servers that are not approved, or whose agent is revoked, never take part. Two assets of the same kind that claim one identity (a cloned VM) are a **conflict**: nothing merges and an alert is raised. **Inventory → Matches** lists weaker matches and conflicts; **Split Off** on an asset separates a source for good.

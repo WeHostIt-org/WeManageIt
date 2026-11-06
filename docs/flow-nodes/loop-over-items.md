@@ -21,7 +21,7 @@ Each pass of a body node is its own record in the run (run index 0, 1, 2…), so
 
 **Pairing.** When a pass returns as many items as its batch had, each returned item pairs with the batch item in the same place. Otherwise every returned item pairs with every item of its batch. Done's items pair with the loop's input items.
 
-Loops can be nested: an inner loop's Done can connect to the outer loop's Back. A run that waits in a loop, for a [Wait](wait.md) or an [Approval](approval.md), carries on with the same pass when it resumes.
+Loops can be nested: an inner loop's Done can connect to the outer loop's Back. A run that waits in a loop, for a [Wait](wait.md) or a [Wait for Approval](approval.md), carries on with the same pass when it resumes.
 
 ## Example
 

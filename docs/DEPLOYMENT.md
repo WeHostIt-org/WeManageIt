@@ -13,7 +13,7 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 ## Rules for every platform
 
 - **Run one Core.** Its execution dispatcher holds a database lock, so a second Core against the same database waits instead of running work twice. Update by stopping the old Core before starting the new one: Swarm `order: stop-first`, Kubernetes `strategy: Recreate`, ECS `MinimumHealthyPercent: 0`. Workers ([Workers](WORKERS.md)) scale independently. To run several Cores for availability (one active, the others standbys), see [High availability](HIGH-AVAILABILITY.md).
-- **The database role creates schemas.** Besides its own schema, Core keeps Observe's telemetry in `<schema>_telemetry` (`public_telemetry` by default) and creates PostgreSQL's `pg_trgm` extension in `wmi_ext` when it may, for Search and log search. The role needs `CREATE` on the database (owning it, as in every example here, is enough); without it Core does not start. Without `pg_trgm`, Search matches names without typo tolerance and says so.
+- **The database role creates schemas.** Besides its own schema, Core keeps Observe's telemetry in `<schema>_telemetry` (`public_telemetry` by default) and creates PostgreSQL's `pg_trgm` extension in `wmi_ext` when it may, for Search and log search. The role needs `CREATE` on the database (owning it, as in every example here, is enough); without it Core does not start. Without `pg_trgm`, Search matches names without typo tolerance and says so. It creates pgvector's `vector` there the same way, when the server has it ([PostgreSQL](#postgresql)).
 - **Keep `/data`.** It holds the vault's master key. Without it, every stored secret is unreadable. Back it up with the database ([Database backup and restore](BACKUPS.md)).
 - **HTTPS end to end.** Core serves HTTPS itself (`TLS=on`, the default), including behind a load balancer or ingress, so the last hop is encrypted too. Use `TLS=off` only when the proxy cannot reach Core over HTTPS, and then set `SECURE_COOKIES=true`. See [TLS](TLS.md).
 - **Probes:** `/readyz` for readiness and startup (database, dispatcher and schedules), `/livez` for liveness. See [Health probes](API.md#health-probes).
@@ -40,7 +40,7 @@ kubectl -n wemanageit create secret generic wemanageit-database \
 kubectl -n wemanageit apply -k deploy/kubernetes
 ```
 
-`wemanageit.yaml` defines the data PVC, the Core Deployment, a Service and an ingress-nginx Ingress. The Deployment is a single recreated replica with the wmi user, a read-only root, no capabilities and HTTPS probes. The Ingress reaches Core over HTTPS; edit its host and TLS secret. `postgres.yaml` is a single PostgreSQL 18 StatefulSet, with a NetworkPolicy that lets only Core in. Leave it out of `kustomization.yaml` when `DATABASE_URL` points at a managed database or an operator-managed cluster.
+`wemanageit.yaml` defines the data PVC, the Core Deployment, a Service and an ingress-nginx Ingress. The Deployment is a single recreated replica with the wmi user, a read-only root, no capabilities and HTTPS probes. The Ingress reaches Core over HTTPS; edit its host and TLS secret. `postgres.yaml` is a single PostgreSQL 18 StatefulSet (with pgvector; see [PostgreSQL](#postgresql)), with a NetworkPolicy that lets only Core in. Leave it out of `kustomization.yaml` when `DATABASE_URL` points at a managed database or an operator-managed cluster.
 
 To manage the cluster Core runs in, add it under **Kubernetes** with the [in-cluster agent](KUBERNETES.md).
 
@@ -60,9 +60,26 @@ The stack creates:
 - security groups that let only the load balancer reach Core and only Core reach EFS
 - a CloudWatch log group, where the first-run setup token appears
 
-PostgreSQL is yours: RDS or Aurora PostgreSQL 18, with `DATABASE_URL` in Secrets Manager. Use `sslmode=verify-full&sslrootcert=system` for a verified TLS connection.
+PostgreSQL is yours: RDS or Aurora PostgreSQL 18 (add pgvector for indexed vector search; see [PostgreSQL](#postgresql)), with `DATABASE_URL` in Secrets Manager. Use `sslmode=verify-full&sslrootcert=system` for a verified TLS connection.
 
 Fargate has no Docker socket. This Core manages servers through agents, remote Docker engines, Kubernetes clusters and cloud environments, not the machine it runs on. To pull the image from a private registry, give `RepositoryCredentialsArn`.
+
+## PostgreSQL
+
+Core needs PostgreSQL 18. The PostgreSQL bundled in `compose.yaml`, the Swarm stack and the Kubernetes manifests is `pgvector/pgvector:0.8.6-pg18-bookworm`: PostgreSQL 18 with the [pgvector](https://github.com/pgvector/pgvector) extension, which gives Flows' vector stores indexed search ([Retrieval in Flows](FLOWS-RAG.md#pgvector)). pgvector is optional: without it, vector stores search exactly, up to 200,000 chunks a store, and everything else works the same.
+
+Before it starts, Core checks its database ([Database updates before Core starts](UPGRADES.md#database-updates-before-core-starts)). On every installation it rebuilds its text indexes when PostgreSQL orders text differently than when they were built, such as after moving from an Alpine image to a Debian one. Only a Compose install with the Docker socket mounted has its database container moved to the pgvector image by Core. Everywhere else, Core leaves the database server as it is:
+
+| Where | To get pgvector |
+|---|---|
+| Docker Compose with the socket (the default `compose.yaml`) | Nothing: Core moves a `postgres:18` container to the pgvector image itself. Afterwards change the `db` service's `image:` line, as Settings → Updates & Platform → Versions asks. |
+| Docker Compose without the socket | Change the `db` service's `image:` line to `pgvector/pgvector:0.8.6-pg18-bookworm` and run `docker compose up -d db`. Core notices the new ordering, restarts and rebuilds its text indexes. |
+| Docker Swarm | Deploy the current [`deploy/swarm/stack.yaml`](../deploy/swarm/stack.yaml) (`docker stack deploy -c deploy/swarm/stack.yaml wemanageit`). Core rebuilds its text indexes on its next start. |
+| Kubernetes manifests | Apply the current [`deploy/kubernetes`](../deploy/kubernetes) (`kubectl -n wemanageit apply -k deploy/kubernetes`). `postgres.yaml` runs the new image as uid 70, which owns the data `postgres:18-alpine` wrote, so no file changes; Core rebuilds its text indexes on its next start. |
+| A PostgreSQL you run yourself: native installs, RDS or Aurora, Cloud SQL, Azure, CloudNativePG or Crunchy | Install pgvector on the database server: the `postgresql-18-pgvector` package on Debian and Ubuntu, or the service's own option (RDS, Aurora and Cloud SQL offer `vector`; Azure needs `vector` in `azure.extensions`; with an operator, use an image that has it). Core creates the extension in `wmi_ext` on its next start when its role may; otherwise run `CREATE SCHEMA IF NOT EXISTS wmi_ext; CREATE EXTENSION vector WITH SCHEMA wmi_ext;` as a superuser. |
+| [High availability](HIGH-AVAILABILITY.md) (`WMI_HA=on`) | As for a PostgreSQL you run yourself: Core never moves a database that several Cores share. |
+
+Core logs what it found at start: `Flows: created pgvector …`, or `Flows: pgvector is not available (…)` with the reason. `GET /api/flows/ai/vector-stores` reports the same ([Vector Stores](FLOWS-RAG.md#vector-stores)). Embeddings are stored the same way with or without pgvector, so adding it later needs no migration.
 
 ## Verification
 

@@ -2,14 +2,27 @@
 
 Administrators manage stacks from **Infrastructure → Compose Stacks**. All deployment and lifecycle actions use the persistent Jobs queue, including service-only actions. Procedures and schedules capture the same advanced stack settings when they submit work.
 
+## The Compose Stacks list
+
+The list shows every saved Stack with its Server, state (**Running**, **Partly Running**, **Stopped** or **Unknown**) and latest deploy, and updates live.
+
+- **Search** matches the Stack's name (also its Compose project name), its Server, its Git repository, branch, run directory and file paths, its host file paths, and its services by name or image. A Stack found by a service lists the matching services under its name.
+- **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted from Git**, **Image Updates Available**, **Webhook On**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
+- **Sort** by **Name**, **Server**, **Status** (what needs attention first: partly running, stopped, unknown, then running), **Last Deployed** (newest first) or **Services** (most first); ties fall back to the name. **Group by Server** groups the list by Server.
+- The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
+- A Git Stack whose running configuration differs from its repository says **Running config differs from Git**; see [Git Stacks](COMPLIANCE.md#git-stacks) in Compliance.
+
 ## A Stack's page
 
 Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server, health, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
 
 - **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
+- **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff** and **Redeploy from Git** ([Git Stack drift](COMPLIANCE.md#git-stacks)).
 - **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
+- **Software**: the packages in the images the Stack runs, from their SBOMs, with CycloneDX and SPDX exports ([Software inventory](VULNERABILITIES.md#software-inventory)).
 - **Logs**: all services' logs together, read live from the engine; **Open in Explore** opens the Stack's stored logs.
 - **Observe**: the Stack in [Observe](OBSERVABILITY.md#inventory-and-observe): its containers' CPU and memory with the Stack's deploys marked, its stored logs, **Recent Deploys** and traces, each with **Open in Explore**.
+- **Cost**: the Stack's share of its Server's cost ([Cost](COST.md)).
 
 ## Definitions and host files
 

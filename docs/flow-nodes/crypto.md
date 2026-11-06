@@ -43,7 +43,7 @@ To give each customer a stable fingerprint, hash `{{ $json.email.trim().toLowerC
 
 - **Length** is 1 to 1024.
 - `hmac` needs a key.
-- Binary data cannot be hashed yet: the node reads text only.
+- The node hashes and signs text only, not an item's files under `binary`. A file's text can be read first with [Extract from File](extract-from-file.md) (**Format** `text`), which suits text files only.
 - A [Webhook](webhook.md) item holds a JSON body parsed, not the bytes that were sent. Writing it back as **Value** gives JSON with its fields sorted, which may not match what the sender signed. To accept signed requests, prefer the Webhook node's `signature` authentication.
 
 ---

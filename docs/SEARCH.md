@@ -45,7 +45,7 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 | `(a OR b) c` | Grouping |
 | `port:[80 TO 443]`, `port:80..443` | Ranges |
 | `expires:<14d`, `at:>-24h`, `at:2026-10-20..2026-10-22` | Comparisons and time ranges (s, m, h, d, w; now; dates; RFC 3339) |
-| `is:recent`, `is:plugin`, `has:description`, `has:tag` | Flags (modules add more, such as `is:drifted` and `has:finding` on servers, stacks and containers) |
+| `is:recent`, `is:plugin`, `has:description`, `has:tag` | Flags (modules add more, such as `is:drifted` and `has:finding` on servers, stacks and containers, and `has:sbom` on servers and stacks with an indexed SBOM) |
 | `type:asset` | [Inventory](INVENTORY.md) assets |
 | `in:logs /timeout after \d+s/` | Regular expressions (RE2), in logs |
 
@@ -54,7 +54,7 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 
 ## Logs, executions and history
 
-`in:` searches large text instead of resources. You can search several sources at once (`in:audit in:alerts`), and results come newest first. The time range is the last 24 hours unless you give `at:`, from or to.
+`in:` searches large text instead of resources. You can search several sources at once (`in:audit in:alerts`), and results come newest first. The time range is the last 24 hours unless you give `at:`, from or to; `in:software` shows what runs now, so `at:` does not apply to it.
 
 | Source | What | Who |
 |---|---|---|
@@ -66,6 +66,7 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 | `in:incidents` | Status Page Incidents and their updates | Whoever can read every page and monitor an incident names |
 | `in:oncall` | [Incidents](INCIDENTS.md) (the Incidents area), with `state:` and `severity:` | Whoever can see the incident, as on the Incidents list |
 | `in:findings` | [Compliance](COMPLIANCE.md) findings, with `severity:`, `state:` and `check:` | As the Compliance page |
+| `in:software` | The [software inventory](VULNERABILITIES.md#software-inventory): packages from the stored SBOMs, where they run now, with `name:`, `version:` (`3.0`, `3.0.*`, `>=3.0.0`), `ecosystem:`, `license:`, `purl:` and `server:`. Other words match the package name, source package or purl. Results open the Server's Software tab | Whoever may read the software inventory, for the Servers they can read |
 
 **Searches are time-boxed to 3 seconds.** When the time runs out, you get the newest matches and **Search older** continues.
 
@@ -87,11 +88,11 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 
 **Settings → Search** shows:
 
-- the index: documents per type, queued changes and their lag, and when it was last rebuilt and reconciled;
+- the index: its state (**Ready**, **Rebuilding**, **Degraded** or **Error**), documents per type, queued changes and their lag, and when it was last rebuilt and reconciled. **Degraded** means some types could not be indexed: they are listed with their error, and search still finds everything else;
 - the indexes search adds to the audit, alert and service log tables;
 - a warning when PostgreSQL's `pg_trgm` extension is not available.
 
-**Rebuild index** reloads everything (at most once an hour). Search keeps answering from the current index while it runs.
+**Rebuild the Index** reloads everything (at most once an hour). Search keeps answering from the current index while it runs.
 
 **Record search text in the audit trail** is on by default. Searches are recorded with what looks like a password, token or key masked. Turn it off to record only that a search happened.
 

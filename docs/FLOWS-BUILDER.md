@@ -12,9 +12,9 @@ Flows live in an [automation workspace](WORKSPACES.md). Each workspace has its o
 
 Your role in the workspace decides what the Flows page lets you do:
 
-- **Viewers** open Flows read-only and follow their Executions.
-- **Operators** also run them, cancel runs and retry runs from a node.
-- **Developers and workspace admins** also create, edit, test, delete and restore them.
+- **Viewers** open Flows read-only, follow their Executions and download their runs' files.
+- **Operators** also run them, cancel runs, retry runs from a node and cancel automatic retries.
+- **Developers and workspace admins** also create, edit, test, pin data, delete and restore them, and edit them together with others.
 
 The Flows list shows your access to each Flow (**Edit**, **Run** or **View**). When you can't edit a Flow, a chip under its name says **Read Only · You can run this Flow** (or **view**), and the editing controls are hidden. Folder and item permissions can raise or lower your access to one Flow; see [Flows: Permissions](FLOWS.md#permissions).
 
@@ -23,7 +23,7 @@ The Flows list shows your access to each Flow (**Edit**, **Run** or **View**). W
 1. Open **Automation → Flows** and choose the workspace at the top of the sidebar.
 2. Choose **New Flow**. It makes a Builder Flow; **New Flow ▾ → Outline Flow** makes a Flow of steps in a list instead.
 3. Give it a name and, if you like, a description.
-4. Choose **Create**. Every later save keeps a version, listed on the **Versions** tab.
+4. Choose **Create** at the bottom of the editor. The Flow is saved as version 1, and every later save (**Save**, or Ctrl+S on the canvas) keeps a version, listed on the **Versions** tab.
 
 A new Flow starts with a **Start** node, the trigger for running it by hand, from a Schedule or through the API.
 
@@ -31,9 +31,9 @@ A new Flow starts with a **Start** node, the trigger for running it by hand, fro
 
 **New Flow ▾ → From a Template…** opens the template gallery. **Built-in** has templates for common jobs, such as approving and then running an Action, or opening an incident when a Flow fails. **Workspace Library** has the templates saved in this workspace. Choose a template to preview its nodes, what you will set and the permissions its WeManageIt nodes run with, then choose **Use Template**. It opens as a new, unsaved Flow; save it to keep it.
 
-To add a template to the library, open a Builder Flow and choose **Save as Template**, or choose a built-in and **Copy to Library**. Developers and workspace admins save, edit, archive and restore the library's templates; every member can use them. A template keeps the nodes and their settings but never Credentials, pinned data, the Error Flow or password fields.
+To add a template to the library, open a Builder Flow and choose **Save as Template** at the bottom of the Builder, or choose a built-in and **Copy to Library**. A library template's **Edit Template Details** changes its name, description and category, and **Archive** hides it (tick **Show archived** to find it again and **Restore** it). Developers and workspace admins save, edit, archive and restore the library's templates; every member can browse them, and anyone who can create Flows can use them. A template keeps the nodes and their settings but never Credentials, pinned data, the Error Flow or password fields.
 
-**New Flow ▾ → Import…** imports an OpenFlow document, or, on the **n8n JSON** tab, workflows exported from n8n. Paste the exported JSON or choose the file, then choose **Check**. The report lists each node, what it becomes and any notes. Nodes with no equivalent stay on the canvas as disabled placeholders with their connections, so you can replace them. Credentials are never imported: the report names the slots to fill. See [Flows: Import From n8n](FLOWS.md#import-from-n8n) for what each node becomes.
+**New Flow ▾ → Import…** imports an OpenFlow document (JSON or YAML) as a new Outline Flow, or, on the **n8n JSON** tab, a workflow exported from n8n (up to 2 MB). Paste the exported JSON or choose the file, then choose **Check**. The report lists each node, what it becomes and any notes; **Open in Builder** opens the result as a new, unsaved Flow, and **Back** returns to the text. Nothing is saved or run until you save. Nodes with no equivalent stay on the canvas as disabled placeholders with their connections, so you can replace them. Credentials are never imported: the report names the slots to fill. See [Flows: Import From n8n](FLOWS.md#import-from-n8n) for what each node becomes.
 
 ## Add and Connect Nodes
 
@@ -41,11 +41,12 @@ The **Flow** tab has three views of the same Flow: **Builder** (the canvas), **O
 
 On the canvas:
 
-- **Add a node** from the node panel on the left: drag it onto the canvas, or click it to add it after the selected node, already connected. The search box finds a node by name.
+- **Add a node** from the node panel on the left: drag it onto the canvas, or click it to add it after the selected node, already connected. The search box (/ or N) finds a node by name. On a narrow screen the panel is hidden until you choose **Add Node**.
 - **Connect two nodes** by dragging from an output on the right of one node to an input on the left of another. Dropping a connection on empty canvas opens the node panel to add a node there.
-- **Select** a node to open its details on the right. Enter or a double-click opens them expanded.
-- **Tidy Up** lays the Flow out from left to right. **Group** (Ctrl+G) frames nodes together, and **Note** adds a sticky note.
+- **Select** a node to open its details on the right. Enter or a double-click opens them expanded. Shift-drag selects an area.
+- **Tidy Up** lays the Flow out from left to right. **Group** (Ctrl+G) frames nodes together, and **Note** adds a sticky note. **Fit** and the zoom buttons in the corner frame the Flow.
 - **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) keep the last 100 changes while the Flow is open.
+- **Build With AI** in the toolbar drafts nodes from a description; see [AI in Flows](FLOWS-AI.md).
 
 The Builder refuses a connection that would make a loop, connect a node to itself, or lead into a trigger, and says why.
 
@@ -54,32 +55,33 @@ The Builder refuses a connection that would make a loop, connect a node to itsel
 A node's details have three tabs:
 
 - **Input:** the items that reached the node in the run shown on the canvas.
-- **Settings:** the node's parameters, the Credentials it uses and **Node Settings**: whether it runs once or per item, what happens on an error, retries, and whether it is disabled.
+- **Settings:** the node's name, parameters, the Credentials it uses and **Node Settings**: whether it runs once or per item, what happens on an error, retries, whether it is disabled, and notes.
 - **Output:** the items it sent out, on each of its outputs.
 
-Items show as a **Schema** of their fields, a **Table** or **JSON**.
+**Expand** (or Enter on the canvas) shows the three side by side; Esc goes back. Items show as a **Schema** of their fields, a **Table** or **JSON**, and as **Files** when they carry files, with previews and **Download** ([Flows: Binary Data](FLOWS.md#binary-data)).
 
 ## Use Data From Earlier Nodes
 
 Any text parameter can hold an expression between `{{` and `}}`. `{{ $json.host }}` reads the `host` field of the current item, and `{{ $("Fetch Servers").item.json.name }}` reads a field of the matching item of an earlier node.
 
-The quickest way to write one is to drag a field from the **Input** tab onto a parameter. While you type, the parameter shows its value for the first item of the last run, so you can check it before running again. The full list of what expressions can use is in [Flows: Expressions](FLOWS.md#expressions).
+The quickest way to write one is to drag a field from the **Input** tab onto a parameter. A number, switch or choice parameter becomes an expression this way, or with its **fx** button. Once the Flow is saved, the parameter shows its value for the first item of the run on the canvas while you type, so you can check it before running again. The full list of what expressions can use is in [Flows: Expressions](FLOWS.md#expressions).
 
 ## Test Your Flow
 
-- **Test** runs the editor's version without saving it. The canvas shows each node's state and item counts as it runs.
-- **Run This Node** (Shift+Enter, or in node details) runs one node, reusing the last run's results for the nodes before it. **Run to Here** runs the Flow from its trigger up to that node.
-- **Pin Data** on a node's Output keeps its items, so later tests use them instead of running the node again. This helps with nodes that are slow or that change something. Pinned data is saved with the Flow but ignored by real runs.
+- **Test** runs the editor's version without saving it, asking for the Flow's inputs if it has any. The canvas shows each node's state and item counts as it runs, and the run opens in the **Executions** drawer.
+- **Run This Node** (Shift+Enter, or the button in node details) runs one node, reusing the results of the run on the canvas for the nodes before it. **Run to Here**, under the arrow beside it, runs the Flow from its trigger up to that node.
+- **Pin Data** on a node's Output keeps its items, so later tests use them instead of running the node again. This helps with nodes that are slow or that change something. **Edit** changes the pinned items and **Unpin** removes them. Pinned data is saved with the Flow but ignored by real runs.
 
 Testing needs edit access, because a test runs what is in the editor.
 
 ## Run It and Follow Its Runs
 
 - **Run** runs the saved version. Save first; **Run** asks for the Flow's inputs, if it has any.
-- The **Executions** drawer under the canvas (E opens and closes it) lists the runs, newest first, and follows each new one while **Latest** is on. Each run shows a timeline of its nodes; click a row to see that node's items.
-- **Retry** runs a finished run again from a node you choose, and earlier nodes keep their results. **Cancel** stops a run that is still going.
-- The search box looks through the saved outputs and errors of the Flow's runs.
-- **Copy to Editor** pins a past run's items in the editor, so you can test with the same data.
+- The **Executions** drawer under the canvas (E opens and closes it) lists the runs, newest first, as **#N** with how each started, and follows each new one while **Latest** is on. Each run shows a timeline of its nodes; click a row to see that node's items, or double-click it to open the node. The **Executions** tab shows the same across the page.
+- **Retry** runs a finished run (not a test) again from a node you choose, and earlier nodes keep their results. **Cancel** stops a run that is still going.
+- The search box looks through the saved outputs and errors of the Flow's runs in the last 30 days, such as `staff01` or `host:staff01`, and **All**, **Failed**, **Running** and **Waiting** filter the list.
+- **Copy to Editor** pins a past run's items in the editor (on the trigger only, every node that succeeded, or nodes you choose), so you can test with the same data.
+- **Open in Executions** opens the run on the Executions page, whose **Nodes** tab has the same timeline and **Open in Builder** to come back.
 
 A run shows **waiting** while it waits for an Approval or a Wait node. It carries on by itself once the Approval is answered or the wait is over.
 
@@ -106,14 +108,36 @@ Nodes that call other systems, such as **HTTP Request**, take a **Credential** f
 
 A run acts with the rights of its owner, never more: the person who ran, tested or retried it, or, for the Flow's own triggers, whoever last saved the Flow. The owner needs run access when the run starts and again whenever it continues, for example after an Approval. Nodes that change WeManageIt itself (Procedures, Stacks, Servers, incidents and the like) can do only what the owner could do in the app. See [Flows: Who a Run Acts As](FLOWS.md#who-a-run-acts-as).
 
+## Edit Together and Review Changes
+
+When others open the same saved Flow, you edit it together: the toolbar says **Editing together** and shows their initials, and the canvas shows their pointers, the nodes they have selected, and "Ava is editing" under the field they are typing in. Edits to different nodes and fields are all kept; for the same field, the later change wins. **Undo** takes back only your own changes. Anyone can save the shared draft, and everyone sees who saved which version. Only people who can edit the Flow join; the others keep the read-only view. See [Flows: Editing Together](FLOWS.md#editing-together).
+
+- **Review Changes**, next to **Save** while you have unsaved changes, shows what your draft changes on a read-only canvas: added nodes are green, removed ones red, changed ones amber. Choose a node in the list to see its fields before and after; **[** and **]** step through the changes.
+- On the **Versions** tab, **Compare** shows an earlier version against the current one, and **Restore** brings an earlier version back as a new version.
+
+## Flow Settings
+
+The Flow's **Settings** tab has **Runs at once** (how many runs may be active together; empty is 10) and **Nodes at once** (how many nodes of one run run together; empty is 4), the **When a Run Fails** options above, **Automatic Runs**, and **Time saved per run** for [Flow Insights](FLOW-INSIGHTS.md). See [Flows: Flow Settings and Versions](FLOWS.md#flow-settings-and-versions).
+
 ## Keyboard Shortcuts
+
+Press **?** on the canvas for the full list. Shortcuts work while the canvas has focus, never while you type in a field; on a Mac, ⌘ replaces Ctrl.
 
 | Key | Does |
 |---|---|
+| / or N | Searches the node panel |
 | Enter | Opens the selected node's details, expanded |
 | Shift+Enter | Runs the selected node |
-| Esc | Closes expanded node details |
+| Esc | Closes expanded node details, or clears the selection |
 | E | Opens or closes the Executions drawer |
+| D | Disables or enables the selected nodes |
+| Delete or Backspace | Deletes the selection |
+| Ctrl+A | Selects everything |
+| Arrow keys | Move the selection (with Shift, in bigger steps) |
 | Ctrl+G, Ctrl+Shift+G | Groups and ungroups the selected nodes |
-| Ctrl+Z, Ctrl+Shift+Z | Undo and redo |
-| Ctrl+C, Ctrl+V | Copy and paste nodes, between Flows too |
+| Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y) | Undo and redo |
+| Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D | Copy, cut, paste and duplicate nodes; paste works between Flows too |
+| Shift+Alt+T | Tidy Up |
+| 1, 0, + and − | Fit the Flow, zoom to 100%, zoom in and out |
+| Ctrl+S | Saves the Flow |
+| [ and ] | Previous and next change, in Review Changes and Compare |

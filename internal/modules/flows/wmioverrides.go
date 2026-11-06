@@ -30,6 +30,7 @@ type gatedAction struct{ actionNode }
 
 func (g gatedAction) Spec() NodeSpec {
 	s := g.actionNode.Spec()
+	s.Docs = "flow-nodes/run-action.md"
 	s.Description = "Runs an Action of the workspace with inputs; what it returns becomes items. An Action that makes changes asks for an Approval on every run."
 	s.Parameters = append(slices.Clone(s.Parameters), gateSpec...)
 	return s

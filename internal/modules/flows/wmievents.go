@@ -63,7 +63,7 @@ func chainOf(ctx context.Context) []string {
 type eventTrigger struct{}
 
 func (eventTrigger) Spec() NodeSpec {
-	return NodeSpec{Type: "trigger.wmi", Version: 1, Title: "WeManageIt Event", Group: "trigger", Trigger: true, Mode: "once",
+	return NodeSpec{Type: "trigger.wmi", Version: 1, Title: "WeManageIt Event", Group: "trigger", Trigger: true, Mode: "once", Docs: "flow-nodes/wemanageit-event.md",
 		Description: "Starts the Flow when something happens in WeManageIt, with the event as one item. Runs act as whoever last saved the Flow.",
 		Parameters: []ParamSpec{
 			{Name: "events", Label: "Events", Type: "multiOptions", Options: EventTypes, Required: true},

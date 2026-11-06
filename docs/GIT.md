@@ -4,17 +4,23 @@ Implemented on 2026-09-29. The module supports multiple repositories, accounts a
 
 ## Accounts and repositories
 
-In **Integrations → Git Repositories**, use **Accounts** and **Add Account** to add a named account with its HTTPS server address, optional group path, username and read-access token. A custom PEM CA certificate is optional for self-hosted servers. Certificate verification remains enabled. An account's address is immutable; add a new account for another address. Tokens/CA material are encrypted at rest and never returned by list/edit APIs. Omit token/CA on update to retain them; explicit empty values clear them. Account removal is blocked while repositories reference it.
+In **Integrations → Git Repositories**, use **Accounts** and **Add Account** to add a named account with its HTTPS server address, optional group path, username and read-access token. A custom PEM CA certificate is optional for self-hosted servers. Certificate verification remains enabled. An account's address is immutable; add a new account for another address. Tokens/CA material are encrypted at rest and never returned by list/edit APIs. Omit token/CA on update to retain them; explicit empty values clear them. Account removal is blocked while repositories reference it (see [What uses a repository](#what-uses-a-repository-or-account)).
 
 Add each repository with its direct HTTPS clone URL, provider, selected account (or public access), short branch name, and optional full 40-character commit SHA. A pin overrides the branch. Credentials cannot be embedded in URLs; HTTP, SSH, file transports and redirects are rejected. The repository URL must remain inside its account's exact host/port and optional path scope. Use the username/token convention required by your provider. No provider account is created or changed by this module.
 
 **Sync** queues a fetch, resolves the exact commit and optionally reads a selected Compose file. The latest commit and encrypted file snapshot are saved. **Snapshot** shows the saved revision and file to administrators. Saving repository settings increments their version and clears the previous snapshot. Jobs reject obsolete/deleted configurations before fetching and recheck after fetch; a deployment already underway may still finish after an edit or deletion.
 
+### What uses a repository or account
+
+Each repository card has a **Used By** section listing what references it, grouped by kind with a link to each: Stacks (with their Server), Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites. An account's users are its repositories. Items you may not open are counted ("2 items you can't view") but not named.
+
+Deleting a repository or account first checks what uses it. While anything does, the delete dialog lists those items and **Delete** stays off: point them at another repository (or move the repositories to another account) or remove them first. The API refuses such a delete with 409, a message such as "42 Stacks and 6 Checkouts" and the same list (`usages`).
+
 The worker uses temporary bare Git repositories, an isolated Git environment, verified HTTPS and disabled redirects. It does not check out files or run repository hooks, filters, submodules or LFS helpers. Credentials are supplied through the child process environment, not URL arguments or persisted Git config. Remote Git output is suppressed so credentials cannot be echoed into progress/errors. Temp repositories are removed on normal completion/cancellation; abrupt process termination may leave temporary files for operator cleanup. Repository objects are temporary plaintext disk data; PostgreSQL credentials, job payloads and saved Compose snapshots are encrypted. Git objects fetched from configured servers should be trusted; there is no repository transfer/disk quota yet.
 
 ## Git Stacks
 
-For several Compose files, a run directory, an environment and env files, deploy steps, image updates, polling and per-Stack webhooks, deploy from a **Git Stack**: a Compose Stack whose source is a repository saved here. See [Git Stacks](STACKS.md#git-stacks). A repository a Git Stack deploys from cannot be deleted. **Convert to Git Stack** turns a repository deployment (below) into one; after that the repository keeps only its source settings and webhook, and pushes to `/hooks/git/{id}` deploy its Git Stacks that have webhooks on. A Git Stack's **Info** tab shows the commit deployed and the branch's latest, how far behind it is, and its Compose and env files at both, fetched by Core; see [Info](STACKS.md#info).
+For several Compose files, a run directory, an environment and env files, deploy steps, image updates, polling and per-Stack webhooks, deploy from a **Git Stack**: a Compose Stack whose source is a repository saved here. See [Git Stacks](STACKS.md#git-stacks). A repository a Git Stack deploys from cannot be deleted. **Convert to Git Stack** turns a repository deployment (below) into one; after that the repository keeps only its source settings and webhook, and pushes to `/hooks/git/{id}` deploy its Git Stacks that have webhooks on. A Git Stack's **Info** tab shows the commit deployed and the branch's latest, how far behind it is, and its Compose and env files at both, fetched by Core, and its config drift; see [A Stack's page](STACKS.md#a-stacks-page) and [Git Stacks in Compliance](COMPLIANCE.md#git-stacks).
 
 ## Deploying Compose from Git
 
@@ -65,9 +71,11 @@ All paths below start with `/api/git` and require the normal authenticated sessi
 | Route | Purpose |
 |---|---|
 | GET, POST /accounts | List metadata or add account |
-| PUT, DELETE /accounts/{id} | Edit/rotate credentials or remove unused account |
+| PUT, DELETE /accounts/{id} | Edit/rotate credentials or remove unused account (409 with `usages` while repositories use it) |
+| GET /accounts/{id}/usages | The repositories that use the account |
 | GET, POST /repositories | List repositories or create configuration |
-| PUT, DELETE /repositories/{id} | Version-checked edit or forget configuration |
+| PUT, DELETE /repositories/{id} | Version-checked edit or forget configuration (409 with `usages` while anything uses it) |
+| GET /repositories/{id}/usages | What uses the repository: `items` (`kind`, `id`, `name`, `detail`, `route`) and `hidden` |
 | GET /repositories/{id}/snapshot | Decrypted saved Compose snapshot and commit |
 | POST /repositories/{id}/sync | Queue fetch and snapshot; 202 Job + Location |
 | POST /repositories/{id}/deploy | Queue fetch and Compose deployment; 202 Job + Location |

@@ -224,7 +224,7 @@ The client certificate, key and CA are stored encrypted and never shown again. L
 
 The proxy refuses everything but reads of containers. Core does not rely on that. Its transport for these hosts sends only `GET` requests to `/_ping`, `/version`, `/info`, `/containers/json` and `/containers/{id or name}/json`, with or without a `/v1.xx` API version prefix. Anything else is refused inside Core before it is sent, whatever the proxy would allow: other methods, other paths, encoded slashes, query strings other than `all=1` on the container list, request bodies and other hosts. Requests have hard time limits, redirects are never followed, and the environment's HTTP proxy settings are ignored.
 
-Container details include environment variables, which often hold secrets. This is why plain `tcp://` to a public address is flagged. It also counts as a plain path on **Settings → Encryption**, and plain TCP on a private network counts as a warning there.
+Container details include environment variables, which often hold secrets. This is why plain `tcp://` to a public address is flagged. It also counts as a plain path on **Settings → Security → Encryption**, and plain TCP on a private network counts as a warning there.
 
 ### Test connection
 

@@ -1,6 +1,6 @@
 # AI Agent
 
-AI Agent gives each item to a model with tools. The model may call the tools, read their results and call more, until it answers or reaches a limit. Its tools are the nodes connected to its **Tools** handle, at the bottom of the node: HTTP Request, Code, the data nodes, Run Flow, Run Action, the WeManageIt nodes and [MCP Client](mcp-client.md) nodes. It can remember conversations and stream its reply to a [Chat](chat-trigger.md) node's page or widget.
+AI Agent gives each item to a model with tools. The model may call the tools, read their results and call more, until it answers or reaches a limit. Its tools are the nodes connected to its **Tools** handle, at the bottom of the node: HTTP Request, Code, the data nodes, Run Flow, Run Action, the WeManageIt nodes, [MCP Client](mcp-client.md) nodes and [Vector Store Query](vector-store-query.md), the agent's retriever ([Retrieval in Flows](../FLOWS-RAG.md)). It can remember conversations and stream its reply to a [Chat](chat-trigger.md) node's page or widget.
 
 Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md).
 
@@ -17,11 +17,11 @@ Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md
 | Prompt (`prompt`) | Required. The message for the model. | `{{ $json.chatInput }}` |
 | Memory (`memory`) | `none`, or `conversation`: keep each session's turns for later runs. | `none` |
 | Session key (`sessionKey`) | With memory: which conversation the item belongs to. | `{{ $json.sessionId }}` |
-| Turns to remember (`memoryTurns`) | With memory: how many earlier exchanges go back to the model. | 10 |
-| Forget after idle days (`retainDays`) | With memory: a session idle this long starts afresh. Empty keeps it while the Flow exists. | empty |
+| Turns to remember (`memoryTurns`) | With memory: how many earlier exchanges go back to the model, 1 to 100. | 10 |
+| Forget after idle days (`retainDays`) | With memory: a session idle this long starts afresh; its turns are archived, not deleted. Empty keeps it while the Flow exists. | empty |
 | Tool rounds (`maxRounds`) | How many times the model may call tools for one item, 1 to 50. | 10 |
-| Time limit (seconds) (`timeLimit`) | How long one item may take, up to 1,800. | 300 |
-| Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model. | 64 |
+| Time limit (seconds) (`timeLimit`) | How long one item may take, 10 to 1,800. | 300 |
+| Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model, 1 to 1,024. | 64 |
 | Stream the reply (`stream`) | Send the reply as it is written to a Chat page, the widget, or a streaming Route. | on |
 
 ## Tools
@@ -33,8 +33,8 @@ A tool node has these settings in Node Details:
 | Setting | Does |
 |---|---|
 | Tool name | The name the model calls it by: letters, digits, `_` and `-`. Empty is the node's name in snake case, such as `restart_stack`. |
-| Tool description | What the tool does, for the model. Empty is the node type's description. |
-| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. |
+| Tool description | What the tool does, for the model. Empty is the node's **Notes**, or else the node type's description (Vector Store Query has a description of its own). |
+| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. Empty means none, except for Vector Store Query, which takes a required `query`. |
 | Require approval | Ask a person before each call. |
 
 A tool call runs the node once with the agent's item as its input, and its first output becomes the tool's result. Each call is recorded as a node run of its own, at the path `<agent>[<item>]><tool>`, so Executions shows every call with its input and output. A failed call goes back to the model as an error, and the model may try something else.

@@ -14,7 +14,7 @@ MCP Client gives an [AI Agent](ai-agent.md) the tools of a Model Context Protoco
 ## Servers
 
 - **A server's address:** Core speaks MCP over Streamable HTTP (protocol `2025-06-18`), and reads JSON and event-stream answers. Requests go through Core's egress: with a Credential, its Allowed hosts apply; without one, private and metadata addresses are refused as for HTTP Request. Servers run as local processes (stdio) are not supported.
-- **This WeManageIt:** the agent calls Core's `/api/mcp` in-process as the run's owner, with no API key. The same permission checks and audit apply as for any API call. Tools that make changes ask for an approval before each call.
+- **This WeManageIt:** the agent calls Core's `/api/mcp` in-process as the run's owner, with no API key. Core's MCP endpoint takes administrators only ([MCP](../MCP.md#notes)), but lets a Flow run's own calls through, so the owner need not be an administrator. Every tool call is still checked and audited as the owner, so the agent reaches only what they may. Tools not marked read-only ask for an Approval before each call.
 
 ## Tools
 

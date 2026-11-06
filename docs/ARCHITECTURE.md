@@ -24,7 +24,7 @@ The original milestones are built; what remains of each is tracked in the featur
 4. **Swarm and Kubernetes:** Swarm services, tasks, configs, secrets and stacks; Kubernetes clusters by token, kubeconfig, managed provider or in-cluster agent ([Kubernetes](KUBERNETES.md)).
 5. **Fleet and governance:** Edge groups and asynchronous agents, change windows, catalog policies, fleet reconciliation, audit export, disaster recovery, migration tooling and documented deployment alternatives ([Deploying Core](DEPLOYMENT.md)).
 
-Later work added the Dashboard, Web views, Websites, Status, Incidents and Observe areas, Inventory with the service map and hardware, compliance and drift, search, Core add-ons and plugin API 6 (sections below).
+Later work added the Dashboard, Web views, Websites, Status, Incidents and Observe areas, Inventory with the service map and hardware, compliance and drift, search, Core add-ons and plugin API 6, and in 1.22 Cost, the Change Calendar, Runbooks, Teleport, step-ca, OpenBao, Valkey, Fail2ban, the software inventory and day-to-day Proxmox VE operations (sections below).
 
 Every requirement and its status is tracked in [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md). Advanced features must have working implementations and tests before being described as supported. Provider-specific offerings such as paid support contracts are not software parity criteria.
 
@@ -336,4 +336,41 @@ SAML providers (`saml.go`) are `auth_providers` rows of kind `saml` whose sealed
 
 ## Observability
 
-`internal/modules/observability` is the Observe area's backend over `internal/telemetry`: `pgstore` keeps WeManageIt's own metrics, logs and traces in a separate Postgres schema (`<schema>_telemetry`), so Core's database snapshots stay small and telemetry has its own retention; Core add-ons (VictoriaMetrics, VictoriaLogs, VictoriaTraces) can take over storage. `query` runs PromQL and LogQL (`promql`, `logql`) over the store, and `sources` reads external data sources (Prometheus, Loki, Tempo, Jaeger, Elasticsearch, InfluxDB, CloudWatch, Zabbix, SQL databases and JSON APIs). Ingestion accepts agent check-ins, OpenTelemetry, Prometheus scrapes and remote write, with bearer tokens per signal and body limits before and after decompression. Rule groups are evaluated on the active Core with Grafana's instance states; transitions into and out of firing call `alerts.Raise` and `alerts.Resolve`, so Alerters and incidents see them like any other alert. Silences, SLOs, correlations, annotations, snapshots and Grafana dashboard import are in the same module. Core's own traces and service logs can also go to an OpenTelemetry collector (`internal/modules/opentelemetry`, `internal/tracing`). See [OBSERVABILITY.md](OBSERVABILITY.md).
+`internal/modules/observability` is the Observe area's backend over `internal/telemetry`: `pgstore` keeps WeManageIt's own metrics, logs and traces in a separate Postgres schema (`<schema>_telemetry`), so Core's database snapshots stay small and telemetry has its own retention; Core add-ons (VictoriaMetrics, VictoriaLogs, VictoriaTraces) can take over storage. `query` runs PromQL and LogQL (`promql`, `logql`) over the store, and `sources` reads external data sources (Prometheus, Loki, Tempo, Jaeger, Elasticsearch, InfluxDB, CloudWatch, Zabbix, SQL databases and JSON APIs). Ingestion accepts agent check-ins, OpenTelemetry, Prometheus scrapes and remote write, with bearer tokens per signal and body limits before and after decompression. Rule groups are evaluated on the active Core with Grafana's instance states; transitions into and out of firing call `alerts.Raise` and `alerts.Resolve`, so Alerters and incidents see them like any other alert. Silences, SLOs, correlations, annotations, snapshots and Grafana dashboard import are in the same module. Core's own traces and service logs can also go to an OpenTelemetry collector (`internal/modules/opentelemetry`, `internal/tracing`). Continuous profiles are read from the Pyroscope add-on, fed by the Alloy Profiler add-on (`profiles.go`). See [OBSERVABILITY.md](OBSERVABILITY.md).
+
+## Cost
+
+`internal/modules/costs` is the Cost view: what Servers, Stacks, environments, tags and providers cost, with month to date, forecast and trend, budgets that raise alerts through Alerters, and each Server's cost split over its Stacks and containers by CPU, memory or evenly. Costs come from plugins that declare `contributes.costs`, read every few hours, and from manual costs. See [COST.md](COST.md).
+
+## Change Calendar
+
+`internal/modules/changes` keeps freeze windows, emergency overrides, change requests and a durable ledger of changes, made and refused. Every execution passes one gate, whatever started it, and a freeze window blocks it, holds it for an [Approval](APPROVALS.md) or lets it through with a warning. See [CHANGE-CALENDAR.md](CHANGE-CALENDAR.md).
+
+## Runbooks
+
+`internal/modules/runbooks` holds step-by-step procedures a person works through: instructions, checks, inputs, approvals and steps that run existing Actions, Procedures and Flows. A run is a record people advance, not a coordinating execution; only Run steps queue executions, through each item's own run path and as the person who runs the step. See [RUNBOOKS.md](RUNBOOKS.md).
+
+## Teleport
+
+`internal/modules/teleport` connects existing Teleport clusters as an opt-in access path: nodes are matched to Servers, Server terminals can run through Teleport's proxy as the signed-in user, access requests become Approvals, and Teleport's audit log reaches Audit and Observe. `internal/teleport` is the client, built on Teleport's Apache-2.0 Go API module only. Nothing runs until an administrator connects a cluster. See [TELEPORT.md](TELEPORT.md) and [design/teleport.md](design/teleport.md).
+
+## Core add-ons used by Core
+
+`internal/modules/addons` installs add-ons as Compose definitions pinned by digest, through the template deployment path, and several are used by Core itself ([ADDONS.md](ADDONS.md)):
+
+- **step-ca** (`internal/modules/stepca`, client `internal/stepca`): Core acts as a registration authority with its own provisioners, issues agent certificates through the authority, keeps Servers' SSH host certificates and signs the short-lived user certificates of Terminals' SSH Login. The authority's keys never leave step-ca.
+- **OpenBao** (`internal/secretref`): `bao://<mount>/<path>#<key>` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources are read from OpenBao (or HashiCorp Vault) KV version 2 instead of being stored in WeManageIt.
+- **Valkey** (`valkey.go`): when turned on, every Core shares sign-in rate limits, live-update events and execution wake-ups through it; without it, Core keeps that state in process and in Postgres.
+- **Apprise API** and **ntfy**: Alerter kinds and on-call contact methods.
+
+## Fail2ban
+
+`internal/modules/fail2ban` shows each agent-managed Server's Fail2ban jails and banned addresses, keeps their history, bans and unbans addresses as audited executions (behind Approvals when the policy asks), and raises alerts on ban spikes. The agent runs fixed `fail2ban-client` commands on the host or in a Fail2ban container; Core asks every 5 minutes. See [FAIL2BAN.md](FAIL2BAN.md).
+
+## Software inventory
+
+`internal/modules/software` indexes the packages of every SBOM the vulnerabilities module keeps (images once per image ID, and each Server's operating system packages), so they can be listed per Server and Stack, searched across the fleet and exported as CycloneDX or SPDX. Where software runs follows the latest scans. See [VULNERABILITIES.md](VULNERABILITIES.md#software-inventory).
+
+## Proxmox VE
+
+`internal/modules/proxmox` reaches Proxmox VE clusters with scoped API tokens: it polls health, nodes, Guests and storage in the background, starts, stops, migrates, snapshots, backs up, restores and updates Guests as executions, and raises alerts for nodes, quorum and storage. See [PROXMOX.md](PROXMOX.md).

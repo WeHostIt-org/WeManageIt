@@ -11,6 +11,8 @@ import { titleCase, type Page } from "../../lib/workspaces";
 // - AUTOMATION-DESIGN-PLAN.md: a design contract that is partly proposed;
 //   shown as documentation it would describe features that do not exist.
 // - SECURITY-SCAN.md: the maintainers' SAST triage notes.
+// docs/flow-nodes/*.md, the reference page of each Flow node, are read too
+// and listed under Flow Nodes; their slugs keep the folder (flow-nodes-if).
 // docs/design (design references and prototypes), docs/examples (sample
 // files, shown as file references) and docs/openapi.json (the API page is
 // its reader) are not Markdown pages and are not read.
@@ -25,6 +27,11 @@ const sources = {
     ],
     { query: "?raw", import: "default", eager: true },
   ),
+  ...import.meta.glob<string>("../../../../docs/flow-nodes/*.md", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
   ...import.meta.glob<string>("../../../../README.md", {
     query: "?raw",
     import: "default",
@@ -58,6 +65,7 @@ const specs: SectionSpec[] = [
       { file: "DEPLOYMENT.md", label: "Deploying Core" },
       { file: "NATIVE.md", label: "Native installation" },
       { file: "UPGRADES.md", label: "Upgrades" },
+      { file: "LIVE-UPDATES.md", label: "Live Updates" },
       { file: "RELEASES.md", label: "Releases and images" },
       {
         file: "HIGH-AVAILABILITY.md",
@@ -86,6 +94,7 @@ const specs: SectionSpec[] = [
       },
       { file: "SEARCH.md", label: "Search everything", pages: ["Search"] },
       { file: "ALERTS.md", label: "Alerts", pages: ["Alerts"] },
+      { file: "COST.md", label: "Cost", pages: ["Cost"] },
       { file: "NOTIFICATION-RECIPES.md", label: "Notification recipes" },
       { file: "AUDIT.md", label: "Audit trail", pages: ["Activity"] },
       { file: "TRACING.md", label: "Tracing and OpenTelemetry" },
@@ -160,6 +169,8 @@ const specs: SectionSpec[] = [
       { file: "SCRIPT-ISOLATION.md", label: "Script isolation" },
       { file: "FLOWS.md", label: "Flows", pages: ["Flows"] },
       { file: "FLOWS-BUILDER.md", label: "Getting started with Flows" },
+      { file: "FLOWS-WMI-NODES.md", label: "WeManageIt Nodes" },
+      { file: "CREDENTIALS.md", label: "Credentials" },
       { file: "PROCEDURES.md", label: "Procedures", pages: ["Procedures"] },
       { file: "RUNBOOKS.md", label: "Runbooks", pages: ["Runbooks"] },
       { file: "SCHEDULES.md", label: "Schedules", pages: ["Schedules"] },
@@ -189,6 +200,9 @@ const specs: SectionSpec[] = [
       },
       { file: "FLOWS-AI.md", label: "AI in Flows", pages: ["AI usage"] },
       { file: "FLOW-EVALUATIONS.md", label: "Flow evaluations" },
+      { file: "FLOW-INSIGHTS.md", label: "Flow Insights" },
+      { file: "FLOWS-RAG.md", label: "Retrieval in Flows" },
+      { file: "flow-nodes/README.md", label: "Flow Node Reference" },
       {
         file: "AUTOMATION-PIPELINES.md",
         label: "Pipelines",
@@ -240,6 +254,8 @@ const specs: SectionSpec[] = [
       },
       { file: "PERMISSIONS.md", label: "Permissions and groups" },
       { file: "TLS.md", label: "TLS and environment security" },
+      { file: "TELEPORT.md", label: "Teleport" },
+      { file: "FAIL2BAN.md", label: "Fail2ban", pages: ["Fail2ban"] },
       {
         file: "VULNERABILITIES.md",
         label: "Vulnerabilities",
@@ -400,7 +416,9 @@ export type Doc = {
 };
 export type Section = { title: string; docs: Doc[] };
 
-const fileOf = (key: string) => key.split("/").pop()!;
+// fileOf is a source's path below docs/ (flow-nodes/if.md), or README.md.
+const fileOf = (key: string) =>
+  key.match(/\/docs\/(.+)$/)?.[1] ?? key.split("/").pop()!;
 
 // plain strips inline Markdown, for summaries, search and heading anchors.
 export function plain(text: string) {
@@ -440,7 +458,9 @@ function summaryOf(markdown: string) {
 const slugOf = (file: string) =>
   file === "README.md"
     ? "introduction"
-    : file.replace(/\.md$/i, "").toLowerCase();
+    : file.replace(/\.md$/i, "").replace(/\//g, "-").toLowerCase();
+
+const nodePage = (file: string) => file.startsWith("flow-nodes/");
 
 function build(): { sections: Section[]; docs: Doc[] } {
   const byFile = new Map<string, string>();
@@ -472,8 +492,15 @@ function build(): { sections: Section[]; docs: Doc[] } {
         return make(e, titleCase(s.title));
       }),
   }));
+  const titleOf = (file: string) =>
+    plain(byFile.get(file)!.match(/^# (.+)$/m)?.[1] ?? file);
+  const nodes = [...byFile.keys()]
+    .filter((f) => nodePage(f) && !listed.has(f))
+    .map((file) => make({ file, label: titleOf(file) }, "Flow Nodes"))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (nodes.length) sections.push({ title: "Flow Nodes", docs: nodes });
   const more = [...byFile.keys()]
-    .filter((f) => !listed.has(f))
+    .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
     .map((file) => {
       const heading = byFile.get(file)!.match(/^# (.+)$/m)?.[1];
@@ -515,7 +542,7 @@ export function resolveLink(href: string, from: Doc): Target {
   const full = parts.join("/");
   if (full === "docs/openapi.json") return { kind: "app", hash: "#API" };
   const file = full === "README.md" ? "README.md" : full.replace(/^docs\//, "");
-  const doc = !file.includes("/") ? docByFile.get(file) : undefined;
+  const doc = docByFile.get(file);
   if (doc) return { kind: "wiki", slug: doc.slug, anchor };
   return { kind: "file", path: full };
 }

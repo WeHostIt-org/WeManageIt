@@ -4,6 +4,7 @@ import {
   blankGraph,
   connect,
   copyItems,
+  docsSlug,
   emptyHistory,
   groupNodes,
   nodeId,
@@ -489,4 +490,18 @@ test("If nodes saved before conditions show their expression", () => {
     mode: "expression",
   });
   assert.deepEqual(withTestMode("core.if", {}), {});
+});
+
+test("a node's reference page is its Wiki slug", () => {
+  assert.equal(docsSlug({ docs: "flow-nodes/if.md" }), "flow-nodes-if");
+  assert.equal(
+    docsSlug({ docs: "flow-nodes/run-command-on-server.md" }),
+    "flow-nodes-run-command-on-server",
+  );
+  assert.equal(docsSlug({ docs: "" }), "");
+  assert.equal(docsSlug({}), "");
+  assert.equal(docsSlug(undefined), "");
+  // Only the node reference folder: other paths are not Wiki pages.
+  assert.equal(docsSlug({ docs: "../secrets.md" }), "");
+  assert.equal(docsSlug({ docs: "flow-nodes/a/b.md" }), "");
 });

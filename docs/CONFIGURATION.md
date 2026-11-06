@@ -36,7 +36,7 @@ spec:
 
 | Section | Fields | Same as |
 |---|---|---|
-| `general` | `instanceName`, `refreshSeconds`, `allowContainerRemoval`, `logsRole`, `inspectRole`, `maskEnvironment` | Settings → Workspace |
+| `general` | `instanceName`, `refreshSeconds`, `allowContainerRemoval`, `logsRole`, `inspectRole`, `maskEnvironment` | Settings → General → Workspace (name and refresh) and Settings → People & Access → Container Access (the rest) |
 | `executions` | `concurrency`, `timeoutMinutes`, `paused`, `coreTags`, `retentionDays`, `problemRetentionDays` | Automation → Executions → Queue Settings ([Jobs](JOBS.md)) |
 | `serviceLogs` | `retentionDays` | Overview → Service Logs |
 | `monitoring` | `intervalSeconds`, `retentionDays` | Infrastructure → Monitoring → Collection and Retention |
@@ -64,7 +64,7 @@ In CI, run `wmi instance plan` on merge requests and `wmi instance apply --yes` 
 
 ## In the UI and the API
 
-**Settings → Configuration as Code** downloads the current document (**Download Configuration**). You can also paste one, **Plan** it, and **Apply** it.
+**Settings → General → Configuration as Code** downloads the current document (**Download Configuration**). You can also paste one, **Plan** it, and **Apply** it.
 
 The API is:
 

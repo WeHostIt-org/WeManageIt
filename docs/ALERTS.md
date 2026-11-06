@@ -15,6 +15,10 @@
 | Backup run | critical when a [backup policy](BACKUP-POLICIES.md)'s run fails; warning when it is only partly saved | The run finishes (after its reconnection attempts) | The policy's next run succeeds. Each successful run is also an info event |
 | Repository maintenance | critical when an integrity check finds a repository damaged; warning when maintenance fails | The check or maintenance finishes | An integrity check passes. Finished checks, measurements and catalog syncs are info events |
 | A plugin's alerts | Types an installed [plugin](PLUGINS.md) declares, such as the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md#health-events-and-audit)'s **Pangolin sites and targets**, at the level the plugin raises | The plugin raises it, or (plugin API 4) reports an event of a type that declares an alert, such as **Invoice overdue** | The plugin resolves it, or reports the event cleared |
+| Proxmox cluster, node or storage problem | critical when a [Proxmox VE](PROXMOX.md#alerts) cluster is unreachable or without quorum, or a node is down; warning when a storage is 85 % full (critical at 95 %) or an HA resource is in error | Proxmox polling finds it | It clears |
+| Fail2ban ban spike or stopped | warning for a ban spike (critical at four times the threshold) or Fail2ban no longer answering; critical when a protected address is banned | A Server's [Fail2ban](FAIL2BAN.md#alerts) poll | It clears |
+| OpenBao sealed or unreachable | critical | The [OpenBao add-on](ADDONS.md#sealed-and-unsealed) stays sealed or unreachable for 5 minutes | It is unsealed and answers again |
+| Change freeze started or overridden | info when a [freeze window](CHANGE-CALENDAR.md#freeze-windows) starts; warning for an [emergency override](CHANGE-CALENDAR.md#emergency-overrides) | The freeze starts, or someone opens an override | The freeze ends; the override ends or is revoked |
 | Swarm degraded or down | warning when a [Docker Swarm](SWARM.md#health) is degraded (a manager server, node or manager node unreachable, a service below its desired tasks, a paused update); critical when it is down (no manager answers, no leader, quorum lost) | The Swarm check, every minute and whenever its page is opened | The Swarm is healthy again |
 | Uptime monitor down | critical | An [uptime monitor](STATUS.md#notifications) goes down (after its retries) | It is up again. Reminders while it stays down are info events |
 | Certificate or domain expiring | warning; critical at the shortest warning day or once expired | A monitored certificate or domain registration crosses its first warning day (later days are reminders) | It is renewed |
@@ -60,6 +64,7 @@ Core checks itself and its workers every 30 seconds. A failing check raises a **
 | | warning | Some of its workers stopped responding in the last hour; their running executions failed as interrupted. |
 | Executions tagged *tag* | critical | Executions have waited five minutes for a tag that no worker group has and Core does not run. |
 | Executions interrupted | warning, one-time | A restart of Core or the loss of a worker interrupted executions since the last check. They are not retried. |
+| step-ca | warning; critical for agent certificates | With the [step-ca add-on](ADDONS.md#alerts): step-ca has not answered for 5 minutes (warning), a Server's agent certificate expires within 3 days (critical), or SSH host certificates expire within 3 days (warning). |
 
 To be told only about these, give an Alerter the type **Core or worker failure** and the minimum level **critical**.
 

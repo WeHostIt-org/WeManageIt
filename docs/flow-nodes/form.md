@@ -49,7 +49,7 @@ with the file under `binary.attachment`. Only the first file of each file field 
 - **redirect:** 200 with `{"redirect": "https://...", ...}`; the page goes to the address.
 - **respondNode:** the submission waits up to 60 seconds for a Respond to Webhook node, or for the run's result. The page shows the `message` of a JSON response, or goes to its `redirect` when that is an `https` address; otherwise it shows the default message. A run still going after 60 seconds is answered with 202.
 
-Runs started by the form run as the administrator who last saved the Flow, also when only signed-in users may submit.
+Runs started by the form act as whoever last saved the Flow, who needs run access to it ([Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)), also when only signed-in users may submit. When that person can no longer run the Flow, submissions get 503 until someone saves the Flow again.
 
 ## Example
 
@@ -73,7 +73,7 @@ A submission of `{"name": "Ada", "system": "VPN", "reason": "On call", "extra": 
 {"name": "Ada", "system": "VPN", "reason": "On call", "submittedAt": "2026-11-04T09:15:00Z"}
 ```
 
-An [Approval](approval.md) node after it can ask the system's owner, with the title `{{ $json.name }} wants {{ $json.system }}`.
+A [Wait for Approval](approval.md) node after it can ask the system's owner, with the title `{{ $json.name }} wants {{ $json.system }}`.
 
 ## Limits and Errors
 
