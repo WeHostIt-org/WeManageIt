@@ -103,7 +103,7 @@ A Flow's `kind` is `openflow` (steps in a list, as above) or `graph`: nodes join
 
 The **Flow Builder** is the canvas view of a Builder Flow. It is not the same thing as [Build runners](BUILDERS.md), which run image builds. A Builder Flow's **Flow** tab has three views of the same document:
 
-- **Builder:** the canvas. The node panel on the left lists the node types by group (Triggers, WeManageIt, Flow, Data, Plugins) and has a search box. Drag a node onto the canvas, or click it (or press Enter in the search) to add it after the selected node, connected. Dragging a connection onto empty canvas opens the panel to add and connect a node there.
+- **Builder:** the canvas. The node panel on the left lists the node types by group (Triggers, WeManageIt, Flow, Data, Files, Plugins) and has a search box. Drag a node onto the canvas, or click it (or press Enter in the search) to add it after the selected node, connected. Dragging a connection onto empty canvas opens the panel to add and connect a node there.
 - **Outline:** the nodes in run order, with branches indented under the output they hang from. It suits phones and reviews; on a phone a Flow opens here.
 - **JSON:** the graph document. **Apply** checks its shape before replacing the Flow; saving checks it fully.
 
@@ -126,7 +126,7 @@ A node's details have three tabs, or three columns when expanded (**Expand**, En
 - **Settings:** the node's name, a credential picker for each slot its type declares, its parameters, and **Node Settings** (how it runs, on error, retries, Disabled, notes, Delete Node). Text and expression parameters preview their value for item 1 of the run as you type. **fx** turns a number, switch or choice into an expression.
 - **Output:** the items it sent out, per output (**True (1)**, **False (2)**), with its state, item counts and time in the header.
 
-Items show as a **Schema** of fields (merged across the first 20 items, with a stepper through them), a **Table** (nested objects flattened, up to 12 columns) or **JSON**, 50 at a time with **Load More** up to 500. Drag an Input field onto a parameter to map it: into text and expressions it goes in at the cursor as `{{ $json.field }}` (or `{{ $("Node").item.json.field }}` for an earlier node); a number, switch or choice becomes that whole expression. Hovering a tab while dragging switches to it. With the keyboard, Enter on a field copies its expression.
+Items show as a **Schema** of fields (merged across the first 20 items, with a stepper through them), a **Table** (nested objects flattened, up to 12 columns), **JSON**, or, when they have files, **Files** (see [Binary Data](#binary-data)), 50 at a time with **Load More** up to 500. Drag an Input field onto a parameter to map it: into text and expressions it goes in at the cursor as `{{ $json.field }}` (or `{{ $("Node").item.json.field }}` for an earlier node); a number, switch or choice becomes that whole expression. Hovering a tab while dragging switches to it. With the keyboard, Enter on a field copies its expression.
 
 **Pin Data** keeps the node's output (its first output, up to 10,000 items) in the Flow's `pinData`, so test runs use it instead of running the node. **Edit** changes pinned items as JSON (a list of items; plain objects become each item's `json`), and **Unpin** removes them. Pinning is a change to the Flow, so it can be undone and needs saving; production runs ignore pinned data.
 
@@ -156,7 +156,7 @@ Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collabora
 
 **Review Changes**, next to Save while a Builder Flow has unsaved changes, draws the draft against the saved version. **Versions → Compare** draws a saved version against the current one; the pickers choose any two. Both use one read-only canvas: added nodes and connections are green, removed ones red and dashed where they were, changed nodes amber, and nodes that only moved get a dashed outline. Nodes match by ID, so a renamed node counts as changed. The list beside the canvas has every change; choosing a node shows its field-by-field diff (parameters, credentials by name, settings, name, type version), with long values as a line diff. Flow settings, inputs, notes, groups and pinned data are listed under **Flow Changes**. **Previous Change** and **Next Change** (or **[** and **]**) step through the list. Compare also offers **Restore Version N**. Versions of an Outline Flow are compared as JSON.
 
-**Items.** Nodes pass items along their connections. An item is `{json, binary, pairedItem}`: a JSON object, references to binary files, and the input items it came from. What a script or Action returns becomes items: an object is one item, a list of objects one item each, and anything else one item `{result: value}`. A node outputs at most 10,000 items on each output, an item is at most 1 MiB, and a run's items are at most 64 MiB in all.
+**Items.** Nodes pass items along their connections. An item is `{json, binary, pairedItem}`: a JSON object, references to files in the [binary data store](#binary-data), and the input items it came from. What a script or Action returns becomes items: an object is one item, a list of objects one item each, and anything else one item `{result: value}`. A node outputs at most 10,000 items on each output, an item is at most 1 MiB, and a run's items are at most 64 MiB in all; the bytes of their files do not count towards these sizes, only the references.
 
 **Scheduling.** A node runs once every connection into it has finished. Nodes that are ready run at once, up to `settings.parallelism` (default 4, at most 16). A node no items reach is skipped, and so are the nodes after it. A Merge in first-to-arrive mode runs as soon as one input has items. The run's result is the output of the node that finished last among those with no connections out.
 
@@ -226,6 +226,90 @@ The Builder's **Executions** drawer sits under the canvas, collapsed to a bar na
 
 - **Retry failed runs** (`settings.retry`: `attempts` 1 to 5, `minutes` 1, 5, 15 or 60, `from` `node` or `start`) retries a failed run automatically, from the failed node by default. The wait doubles after each retry, up to 6 hours. Test runs, and runs that failed at an Approval, are not retried. The failed run shows when its retry starts, with **Cancel Retry** (`POST /api/flow-runs/{job}/cancel-retry`). Retries list under the run they retry.
 - **Error Flow** (`settings.errorFlow`) is another Flow of the workspace, started once when a run fails for good: after its last retry, or straight away without retries. It runs as the failed run's owner, who must still be able to run it (see [Who a Run Acts As](#who-a-run-acts-as)), with `{execution: {id, number, url, state, error, node, nodeName, attempt, startedAt, finishedAt, retryOf}, flow: {id, name, version}}` as its input; the error is masked. An Error Flow's own failures don't start another.
+
+### Binary Data
+
+Items carry files by reference. An item's `binary` maps names to files:
+
+```json
+{"json": {"customer": "acme"}, "binary": {"data": {"id": "7c0e…", "mimeType": "application/pdf", "fileName": "invoice.pdf", "size": 48213}}}
+```
+
+The bytes are in the instance's binary data store; only the reference travels with the item. Nodes that take a file name it with **Binary property**, `data` unless set, and `{{ $binary.data.fileName }}` reads a reference in expressions.
+
+| Files come from | Files go to |
+|---|---|
+| [Read File](flow-nodes/read-file.md), [Convert to File](flow-nodes/convert-to-file.md), [Compress](flow-nodes/compress.md), [Decompress](flow-nodes/decompress.md) | [Write File](flow-nodes/write-file.md), [Extract from File](flow-nodes/extract-from-file.md), Compress, Decompress |
+| [HTTP Request](flow-nodes/http-request.md#files) responses kept as files | HTTP Request `binary` and `multipart` bodies |
+| [Webhook](flow-nodes/webhook.md#files) and [Form](flow-nodes/form.md#file-fields) uploads | [Respond to Webhook](flow-nodes/respond-to-webhook.md) with `binary` |
+| [Code](flow-nodes/code.md#files)'s `$files.write`, and pinned files | Code's `$binary` readers |
+
+#### The Store
+
+- **Encrypted:** each file's bytes are encrypted with AES-256-GCM in 64 KiB chunks, with keys derived from Core's vault. A stored file that was changed, cut short or reordered does not open: *the stored file is damaged*.
+- **Stored once:** bytes are stored under a keyed hash (HMAC-SHA256) of their content, so the same content is stored once however many files use it, and a stored name says nothing about the content without the key. Each file has its own random ID, name, type and workspace.
+- **Where:** on Core's disk, in `DATA_DIR/flow-binary` (the default), or in an S3 [Backup Repository](BACKUP-POLICIES.md), under a prefix (`wmi-flow-binary` unless set) below the repository's own prefix.
+- **Changing the store** applies to bytes stored from then on. Files already stored stay where they are and are read from there, and bytes already stored are reused wherever they are, so keep the old store until its files are swept.
+
+#### Settings → Flows
+
+Instance administrators set where files go, and how large they may be, in the **Binary Data** card of **Settings → Flows**:
+
+- **Store:** **Core's Disk**, or **S3 Backup Repository** with a **Backup Repository** of kind S3 and a **Prefix**. The repository's bucket and access keys are used.
+- **Largest file (MiB)** and **Files one run may write (MiB)**: the limits below.
+- **Files**, **Stored** and **Store now**: how many files the store holds, how many bytes, and where new files go.
+- **Test Store** writes a small file to the store as set, reads it back and removes it, so you can check a store before you **Save**.
+
+The **Private Hosts** card on the same page lists the hosts on private networks that [HTTP Request](flow-nodes/http-request.md#private-networks) may call.
+
+The same settings are `GET` and `PUT /api/flows/settings`:
+
+```json
+{"privateHosts": [], "binary": {"store": "s3", "repository": "<repository ID>", "prefix": "wmi-flow-binary", "maxFileMiB": 256, "maxRunMiB": 1024}}
+```
+
+`store` is `local` or `s3`; saving `s3` checks that Core can reach the repository. `GET` also gives `binaryUsage` (`files`, `bytes`) and `s3Repositories` (`id`, `name`, `provider`, `bucket`), which are read-only. `POST /api/flows/settings/binary/test` with the `binary` object tests a store and answers `{"ok", "message"}`.
+
+#### Limits
+
+| Limit | Value |
+|---|---|
+| One file | 256 MiB by default; 1 to 512 MiB. |
+| The files one run writes, in all | 1 GiB (1,024 MiB) by default; 16 to 8,192 MiB. Bytes already in the store count too. |
+| A file a node reads into memory (Extract from File, Code's `$binary`) | 64 MiB. |
+| A file Respond to Webhook sends | 10 MiB. |
+| An archive Decompress unpacks | 10,000 entries, expanding to at most 200 times its size. |
+| Uploads to a Webhook or Form | 32 MiB per request, and 20 files. |
+
+Over a limit, the node fails with the limit and where to change it: *the file is over the 256 MiB limit for one file (an instance admin sets it under Settings → Flows → Binary Data)*.
+
+#### Retention
+
+- A run refers to the files its nodes' items carry. When [execution retention](JOBS.md#retention) removes the run, its references go with it.
+- A Flow refers to the files in its pinned data, while the Flow exists or is in the trash.
+- Once an hour, a sweep removes files that nothing refers to and that are over 24 hours old, then the stored bytes no file uses that are over 24 hours old. The 24 hours keep the files of runs that are still writing them. Each sweep that removes something is audited as `flow.binary.sweep`.
+
+#### Files in Node Details
+
+When a node's items have files, the **Schema** view shows each item's files under its fields and the **Table** view in a **Files** column; both open the **Files** view. It lists every file with its item, its name under `binary` and its size, and previews the one chosen:
+
+- PNG, JPEG, GIF and WebP images, PDF, audio and video, as they are;
+- text, JSON, XML, YAML, NDJSON, JavaScript, SQL and SVG, as text: the first 256 KiB, with CSV and TSV as a table of up to 100 rows, and JSON indented;
+- other types by their name, type and size only.
+
+**Download** saves the file.
+
+#### Pinned Files
+
+Pinned data can carry files. Pinning a node's output keeps its items' file references, and saving the Flow keeps the files while the Flow does. To pin a file of your own, upload it with `POST /api/flows/{id}/pinned-files`, as `multipart/form-data` in the field `file`. The answer is its reference, `{id, mimeType, fileName, size}`, to put under an item's `binary` with **Edit**. A file over the limit for one file gets 413.
+
+#### Security
+
+- `GET /api/flow-runs/{job}/files/{file}` serves a file a run's items carry, and `GET /api/flows/{id}/pinned-files/{file}` one in a Flow's pinned data. Each serves only files that run or Flow refers to; any other ID gets 404. Like every Flow route, they are for instance administrators.
+- A file is a download by default: `Content-Disposition: attachment`, sent as `application/octet-stream`, with the stored type in `X-WMI-Content-Type`.
+- `?inline=1` shows a preview, for the types that have one. Images, audio and video keep their type, and PDF is `application/pdf`. Text, including SVG and HTML, is always `text/plain; charset=utf-8`, so it never renders. Other types are still downloads.
+- Every file is sent with `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that sandboxes it (for PDF, one that lets nothing but the PDF itself load), so a file never runs with WeManageIt's origin.
+- Nodes read only files of the run's own workspace. A reference copied into pinned data or an item from another workspace gives nothing: the Flow does not keep that file, and a node that reads it fails with *the file "x" is not in the binary data store*.
 
 ### Graph Node Reference
 
@@ -398,6 +482,9 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 | `GET /api/flows/{id}/graph` | Exports a graph Flow. |
 | `GET /api/flows/{id}/versions`, `GET /api/flows/{id}/versions/{version}`, `POST /api/flows/{id}/versions/{version}/restore` | Saved versions, and restoring one. |
 | `GET /api/flow-runs/{job}/nodes/{path}` | A graph node's input or output items, a page at a time. |
+| `GET /api/flow-runs/{job}/files/{file}`, `GET /api/flows/{id}/pinned-files/{file}` | Downloads a file a run's items or a Flow's pinned data carry; `?inline=1` previews it ([Binary Data](#security)). |
+| `POST /api/flows/{id}/pinned-files` | Uploads a file for pinned data, in the multipart field `file`, and gives its reference. |
+| `GET/PUT /api/flows/settings`, `POST /api/flows/settings/binary/test` | The instance's Flow settings: private hosts and binary data; testing a binary data store. |
 | `GET /api/flows/expressions/helpers` | What expressions can use, for autocomplete. |
 | `GET /api/flows/{id}/expressions/context` | What one node's expressions can read, with a run's fields. |
 | `POST /api/flows/{id}/expressions/evaluate` | Previews an expression for a node with a run's data. |

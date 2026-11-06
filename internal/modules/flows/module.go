@@ -72,6 +72,13 @@ type Module struct {
 	// Routes serves graph Flows' Webhook and Form nodes; nil makes them
 	// unavailable.
 	Routes RouteSync
+	// BinaryDir is where the local binary data store keeps files, and
+	// where files are staged; S3 reaches S3 Backup Repositories for it.
+	BinaryDir string
+	S3        S3Targets
+	// Storage reads and writes workspace Storage for Read and Write File;
+	// nil makes them unavailable.
+	Storage WorkspaceFiles
 
 	// testSettings and testClient stand in for the saved Flow settings and
 	// the egress client in tests.
@@ -86,8 +93,10 @@ type Module struct {
 	// Saved and Deleted tell people co-editing a Flow about a new version
 	// (saved, restored or converted) and about a move to the trash; nil
 	// skips that.
-	Saved   func(id string, version int, by string)
-	Deleted func(id, by string)
+	Saved       func(id string, version int, by string)
+	Deleted     func(id, by string)
+	testBackend blobBackend
+	testIndex   binaryIndex
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -175,7 +184,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

@@ -166,7 +166,7 @@ func (m *Module) chatMessage(w http.ResponseWriter, r *http.Request) {
 		defer release()
 	}
 	m.gate(w, r, route, body, func(w http.ResponseWriter, r *http.Request) {
-		req := request(r, params, body)
+		req := request(r, params, body, false)
 		var who platform.User
 		if route.Auth == "user" {
 			who = platform.CurrentUser(r)

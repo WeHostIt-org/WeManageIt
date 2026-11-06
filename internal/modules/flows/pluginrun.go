@@ -559,7 +559,7 @@ func (r *graphRun) pluginSend(ctx context.Context, c *NodeCall, t apiNode, use *
 			}
 			return httpResponse{}, fmt.Errorf("%s %s: %w", req.Method, req.URL.Redacted(), unwrapURLError(err))
 		}
-		out, err := readResponse(resp, "auto")
+		out, err := readResponse(resp, "auto", nil)
 		resp.Body.Close()
 		cancel()
 		if err != nil {

@@ -12,13 +12,15 @@ HTTP Request calls an HTTP API, REST or GraphQL, and turns the response into ite
 | Credential (slot `credential`) | With `credential`: the Credential to use. | none |
 | Query parameters (`query`) | Name and value rows added to the URL's query. | none |
 | Headers (`headers`) | Name and value rows. | none |
-| Body (`bodyType`) | For `POST`, `PUT`, `PATCH` and `DELETE`: `none`, `json`, `form`, `multipart`, `raw`, or `binary` (not available yet). | `none` |
+| Body (`bodyType`) | For `POST`, `PUT`, `PATCH` and `DELETE`: `none`, `json`, `form`, `multipart`, `raw`, or `binary` (one of the item's files as the body). | `none` |
 | JSON (`json`) | With `json`: JSON text, or an expression giving a value, such as `{{ $json }}`. | none |
 | Fields (`bodyFields`) | With `form` and `multipart`: name and value rows. | none |
 | Body (`raw`) | With `raw`: the body text. | none |
 | Content type (`contentType`) | With `raw`: the body's content type. | `text/plain` |
-| Binary property (`binaryProperty`) | With `binary`: the item's file to send. | `data` |
-| Response format (`responseFormat`) | `auto`, `json`, `text`, or `binary` (not available yet). | `auto` |
+| Binary property (`binaryProperty`) | With `binary` and `multipart`: the item's file to send, by its name under `binary`. | `data` |
+| File field (`fileField`) | With `multipart`: the form field the file goes in, such as `file`. Empty sends no file. | none |
+| Response format (`responseFormat`) | `auto`, `json`, `text`, or `binary` (keep the response as a file). | `auto` |
+| File property (`responseProperty`) | With `auto` and `binary`: the name a response kept as a file gets under `binary`. | `data` |
 | Include status and headers (`fullResponse`) | Each item is `{statusCode, headers, body}`. | off |
 | Never fail on a status code (`neverError`) | Output 4xx and 5xx responses instead of failing. | off |
 | Split into items (`split`) | A field of the response that holds a list, such as `data.items`; each entry becomes an item. | none |
@@ -59,7 +61,20 @@ With **Split into items**, the list at that field is used instead of the whole b
 
 Every item pairs with the input item whose request gave it.
 
-**Response format** `auto` reads JSON when the content type says JSON or the body starts with `{` or `[`, and text otherwise. Response headers are by lower-case name; `Set-Cookie` is left out.
+**Response format** `auto` keeps a file (below) when the content type is a file's, reads JSON when the content type says JSON or the body starts with `{` or `[`, and text otherwise. Response headers are by lower-case name; `Set-Cookie` is left out.
+
+### Files
+
+The node can send one of the item's files and keep a response as a file, in the [binary data store](../FLOWS.md#binary-data).
+
+- **Body `binary`:** the file named by **Binary property** is the whole body, with the file's type as `Content-Type` and its size as `Content-Length`.
+- **Body `multipart`:** **Fields** as form fields, then the file as the form field **File field**, with its file name and type. With **File field** empty, only **Fields** are sent.
+- **Response format `binary`:** a response with a status below 400 is kept as a file.
+- **Response format `auto`:** a response is kept as a file when its content type is `image/…`, `audio/…`, `video/…`, `application/octet-stream`, `application/pdf`, `application/x-tar`, or names ZIP, gzip or an Office document (such as an XLSX spreadsheet).
+
+A response kept as a file is one item, `{"fileName", "mimeType", "size"}` (with **Include status and headers**, `{statusCode, headers}`), with the file under **File property**. The file's name comes from the response's `Content-Disposition`, else the last part of the URL's path, else `response`. Its type is the response's content type; for `application/octet-stream`, it comes from the name or the first bytes. **Split into items** does not apply to a file.
+
+Files stream through Core in both directions, and are not held in memory. Responses with a status of 400 or more are always read as text, so an error's message shows.
 
 ### Credentials
 
@@ -109,11 +124,13 @@ A 4xx or 5xx response fails the node with the status and the start of the body: 
 
 ## Limits and Errors
 
-- A response is at most 10 MiB.
+- A response read as JSON or text is at most 10 MiB; a larger one fails the node: *the response is larger than 10 MiB; set Response format to binary to keep it as a file*.
+- A response kept as a file is at most the limit for one file, 256 MiB unless an instance administrator changed it, and counts against the run's limit ([Binary Data](../FLOWS.md#binary-data)).
+- Responses kept as files are not paged: with **Pagination** on, a response kept as a file fails the node, *responses kept as files are not paged; turn off pagination*.
+- A `binary` or `multipart` body (with **File field**) needs the item to have the file; otherwise the node fails and names the item's files.
 - At most 100 pages per item, and 10,000 items in all.
 - Each request times out after **Timeout**, at most 300 seconds.
 - Batches are at most 1,000 requests.
-- Binary bodies and binary responses (images, audio, video, PDF, zip and `application/octet-stream`) are not available yet: Flows have no binary data store. A binary response fails the node.
 - The `Host` header comes from the URL and cannot be set.
 - With **Send it in** `body`, the page number is added to **Fields**, so it reaches the server only with a `form` or `multipart` body.
 

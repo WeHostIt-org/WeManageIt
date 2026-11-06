@@ -192,6 +192,7 @@ export const groupLabels: Record<string, string> = {
   wmi: "WeManageIt",
   flow: "Flow",
   data: "Data",
+  files: "Files",
   ai: "AI",
   plugin: "Plugins",
 };

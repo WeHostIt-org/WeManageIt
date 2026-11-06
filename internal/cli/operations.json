@@ -13405,10 +13405,22 @@
     "Method": "GET",
     "Path": "/api/flows/settings",
     "Title": "Read Flow settings",
-    "Note": "privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.",
+    "Note": "privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused. binary: where items' files are kept (store local, or s3 with an S3 Backup Repository and a prefix, default wmi-flow-binary) and the largest file (maxFileMiB, 1 to 512, default 256) and total a run may write (maxRunMiB, 16 to 8192, default 1024). binaryUsage (files and stored bytes) and s3Repositories are read-only.",
     "Access": "admin",
     "Input": "",
     "Output": "FlowSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testBinaryDataStore",
+    "Method": "POST",
+    "Path": "/api/flows/settings/binary/test",
+    "Title": "Test a binary data store",
+    "Note": "Writes, reads back and removes a small encrypted file in the store given, before it is saved. ok false with a message when that fails; 400 when the settings are not valid.",
+    "Access": "admin",
+    "Input": "FlowBinarySettings",
+    "Output": "FlowBinaryTest",
     "Params": [],
     "Status": 200
   },
@@ -13417,7 +13429,7 @@
     "Method": "PUT",
     "Path": "/api/flows/settings",
     "Title": "Save Flow settings",
-    "Note": "Up to 50 private hosts, as host names or addresses without ports or paths.",
+    "Note": "Up to 50 private hosts, as host names or addresses without ports or paths. The binary settings replace the saved ones; an S3 store must name a Backup Repository of kind S3 that Core can connect to. Files already kept stay in the store they were written to. Audited.",
     "Access": "admin",
     "Input": "FlowSettings",
     "Output": "FlowSettings",
@@ -13655,6 +13667,50 @@
     "Output": "FlowRun",
     "Params": [
       "job"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFlowRunSFile",
+    "Method": "GET",
+    "Path": "/api/flow-runs/{job}/files/{file}",
+    "Title": "Download a Flow run's file",
+    "Note": "A file in the run's items (an item's binary). An attachment of type application/octet-stream unless inline=1: then images, PDF, audio and video as their type, text-like files (SVG and HTML included) as text/plain, all sandboxed with nosniff. 404 when the run holds no such file.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "job",
+      "file"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadPinnedFile",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/pinned-files/{file}",
+    "Title": "Download a pinned file",
+    "Note": "A file in the Flow's pinned data, served like a run's files (inline=1 for previews).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "id",
+      "file"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadPinnedFile",
+    "Method": "POST",
+    "Path": "/api/flows/{id}/pinned-files",
+    "Title": "Upload a pinned file",
+    "Note": "Multipart form data with the file in the field file, up to the largest file setting. Returns the reference to put in a pinned item's binary; the Flow keeps it while it exists. 413 when the file is too large. Audited.",
+    "Access": "admin",
+    "Input": "FlowFileUpload",
+    "Output": "FlowBinaryRef",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },

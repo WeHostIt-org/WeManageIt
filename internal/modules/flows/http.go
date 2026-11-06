@@ -42,6 +42,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerExpressions(mux)
 	m.registerAI(mux)
 	m.registerTemplates(mux)
+	m.registerBinary(mux)
 }
 
 // Input saves a flow: an OpenFlow definition, or with kind graph a graph.
@@ -341,6 +342,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		action = "flow.update"
 	}
 	platform.Audit(m.DB, r, action, id, "success")
+	if in.Kind == KindGraph && in.Graph != nil {
+		// Files in pinned data stay while the Flow does.
+		for _, items := range in.Graph.PinData {
+			m.referBinary(r.Context(), workspace, "", id, binaryIDs([][]Item{items}))
+		}
+	}
 	f, err := m.load(r.Context(), "", id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the flow")

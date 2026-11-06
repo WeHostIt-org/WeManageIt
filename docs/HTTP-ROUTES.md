@@ -12,7 +12,7 @@ A route answers a method and path below `/r` on Core's address: `POST /r/orders/
   - *sync*: waits up to the route's timeout (1–300 seconds) and answers with the result as JSON, or 202 when it takes longer; 500 with `error` when the run fails. With **The result sets the response**, a result of `{status, headers, body}` becomes the HTTP response (a string body is sent as text). Only `Content-Type`, `Content-Disposition`, `Content-Language`, `Cache-Control`, `Expires`, `Location`, `ETag`, `Last-Modified`, `Vary`, `Retry-After` and custom `X-` headers are kept, and every response stays sandboxed (below);
   - *stream*: server-sent events, as below.
 - **Arguments:**
-  - by default the query, the path parameters and a JSON object body are merged, in that order; a body that is not an object is passed as `body`;
+  - by default the query, the path parameters and an object body are merged, in that order: a JSON object, or a form's fields (`application/x-www-form-urlencoded`, the first value of each). A body that is not an object is passed as `body`;
   - **the whole request, as one argument** passes `{method, path, params, query, headers, body}` (without `Authorization`, cookies and signatures) under a name of your choice;
   - **a preprocessor Action** receives that request as `request` and returns the arguments.
 
@@ -24,7 +24,7 @@ A route answers a method and path below `/r` on Core's address: `POST /r/orders/
   - *signed-in user or API key*.
 - *No authentication* with a sync or stream response lets anyone run the target and read its result; the editor warns about it.
 - Each route has a rate limit (requests a minute, 120 by default) and a concurrency limit (requests at once, 10 by default), per Core replica; 0 is no limit. Over a limit, Core answers 429 with `Retry-After`.
-- Bodies are limited to 1 MiB. Each request starts its own run, so requests can overlap.
+- Bodies are limited to 1 MiB (413 above it), apart from file uploads to Flows' Webhook and Form nodes (below). Each request starts its own run, so requests can overlap.
 - Every `/r` and `/hooks` response is sandboxed: `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups; …; form-action 'none'` (no `allow-same-origin`), `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN`. Pages run in an opaque origin, so they cannot read Core's cookies, call `/api` as the visitor, or register service workers.
 
 The page shows a `curl` example for each route.
@@ -41,6 +41,7 @@ A graph Flow's [Webhook](flow-nodes/webhook.md), [Form](flow-nodes/form.md) and 
 - **Read-only on the Routes page:** **HTTP Routes** lists them as *Flow: node*, marked as managed by the Flow, without **Edit** or **Delete**; the API refuses changes with 409. Change them in the node. A signed route's secret is still created and rotated on the Routes page, and webhook tokens with `route:<id>` still apply.
 - **Surfaces:** a Webhook node's route is below `/r`, like any route. A Form node's route is below `/form`: the page is `/form/<path>`, its definition is `GET /hooks/forms/<path>`, and submissions are `POST /form/<path>`. A Chat node's route is below `/chat`: the page is `/chat/<path>`, its description is `GET /hooks/chat/<path>`, and messages are `POST /chat/<path>/messages`, answered as a stream of the reply. A public chat's token is kept on its route and survives saves.
 - **Test events:** while the Builder listens on a Webhook node (`POST /api/flows/{id}/nodes/{node}/listen`, for two minutes), the first request to `/r/test/<path>` is kept as the node's test item and starts no run.
+- **File uploads:** a request sent as `multipart/form-data` may be up to 32 MiB, with up to 20 files; over either, Core answers 413 and starts no run. The files go to the Flow's [binary data store](FLOWS.md#binary-data) and become the run's first item's files, named by form field (a Webhook keeps every file, a second in the same field as `<field>_2`; a Form keeps the first file of each file field). The form's other fields are the body, as an object of their first values. Routes to Actions and other Flows get a `multipart/form-data` body as text, as before. Other requests, and test events, are limited to 1 MiB.
 - **Removed with the Flow:** deleting the Flow removes its routes. A Flow restored from the trash serves them again once it is saved, as new routes with new IDs, so tokens scoped to the old routes and their secrets no longer apply.
 
 Requests run the Flow from the node, as the administrator who last saved the Flow; a signed-in chat runs as the person chatting. A route answers at once, with the run's result, or with what a [Respond to Webhook](flow-nodes/respond-to-webhook.md) node sends while the run carries on.

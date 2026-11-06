@@ -56,7 +56,7 @@ func TestHTTPRequestEgress(t *testing.T) {
 	if p := checkProblems("core.http", map[string]any{"url": "file:///etc/passwd"}); !strings.Contains(p, "http or https") {
 		t.Fatalf("file URL: %q", p)
 	}
-	if _, err := buildRequest(context.Background(), map[string]any{"url": "ftp://example.com/x"}, "ftp://example.com/x"); err != errScheme {
+	if _, err := buildRequest(context.Background(), map[string]any{"url": "ftp://example.com/x"}, "ftp://example.com/x", nil); err != errScheme {
 		t.Fatalf("ftp: %v", err)
 	}
 }
@@ -136,7 +136,7 @@ func TestHTTPRequestNode(t *testing.T) {
 	if err != nil || out[0][0].JSON["statusCode"] != 404 {
 		t.Fatalf("neverError: %v %v", out, err)
 	}
-	// Binary responses wait for the binary data store.
+	// Without the binary data store, file responses fail.
 	if _, _, err := runHTTP(t, allow, map[string]any{"url": srv.URL + "/image"}); err == nil || !strings.Contains(err.Error(), "binary") {
 		t.Fatalf("image: %v", err)
 	}

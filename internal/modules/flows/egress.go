@@ -28,6 +28,12 @@ type Settings struct {
 	// PrivateHosts are host names and addresses on private networks that
 	// HTTP Request nodes may call without a Credential.
 	PrivateHosts []string `json:"privateHosts"`
+	// Binary is where items' files are kept, and how much.
+	Binary BinarySettings `json:"binary"`
+	// BinaryUsage and S3Repositories are read-only: what the binary data
+	// store holds, and the S3 Backup Repositories it can use.
+	BinaryUsage    *BinaryUsage   `json:"binaryUsage,omitempty"`
+	S3Repositories []S3Repository `json:"s3Repositories,omitempty"`
 }
 
 const maxPrivateHosts = 50
@@ -52,7 +58,22 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	platform.JSON(w, http.StatusOK, m.settings(r.Context()))
+	platform.JSON(w, http.StatusOK, m.withBinaryInfo(r.Context(), m.settings(r.Context())))
+}
+
+// withBinaryInfo adds what the binary data store holds and can use.
+func (m *Module) withBinaryInfo(ctx context.Context, s Settings) Settings {
+	u := m.binaryUsage(ctx)
+	s.BinaryUsage, s.S3Repositories = &u, []S3Repository{}
+	if m.S3 != nil {
+		if repos, err := m.S3.BinaryS3Repositories(ctx); err == nil {
+			s.S3Repositories = repos
+		}
+	}
+	if s.Binary.Store == "" {
+		s.Binary.Store = "local"
+	}
+	return s
 }
 
 func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
@@ -79,13 +100,28 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	in.PrivateHosts = hosts
+	if err := in.Binary.check(); err != nil {
+		platform.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if in.Binary.Store == "s3" {
+		if m.S3 == nil {
+			platform.Error(w, http.StatusBadRequest, "S3 Backup Repositories are not available")
+			return
+		}
+		if _, _, err := m.S3.BinaryS3Client(r.Context(), in.Binary.Repository); err != nil {
+			platform.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	in.BinaryUsage, in.S3Repositories = nil, nil
 	raw, _ := json.Marshal(in)
 	if _, err := m.DB.Exec(r.Context(), `INSERT INTO settings(key,value) VALUES('flows',$1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, raw); err != nil {
 		platform.Error(w, http.StatusInternalServerError, "Could not save the Flow settings")
 		return
 	}
 	platform.Audit(m.DB, r, "flow.settings.update", "flows", "success")
-	platform.JSON(w, http.StatusOK, in)
+	platform.JSON(w, http.StatusOK, m.withBinaryInfo(r.Context(), in))
 }
 
 // errScheme refuses URLs other than http and https.

@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Maximize2,
   Minimize2,
+  Paperclip,
   Pin,
   Play,
   Trash2,
@@ -49,6 +50,7 @@ import {
   checkPinned,
   columns,
   fieldExpression,
+  filesOf,
   fixedToExpression,
   insertAt,
   isExpression,
@@ -59,6 +61,7 @@ import {
   type FieldNode,
   type Item,
 } from "./items";
+import FilesView from "./FilesView";
 
 type Named = { id: string; name: string };
 
@@ -69,7 +72,7 @@ export const FieldPeers = createContext<
 >({});
 
 export type DetailsTab = "input" | "settings" | "output";
-type View = "schema" | "table" | "json";
+type View = "schema" | "table" | "json" | "files";
 
 // ShownRun is the run the Builder is showing, whose items the details
 // show.
@@ -168,6 +171,7 @@ export default function NodeDetails({
       node={node}
       sources={sources}
       job={job}
+      flowId={flowId}
       recordOf={recordOf}
       onRunTo={onRun ? () => run1("to") : undefined}
     />
@@ -198,6 +202,7 @@ export default function NodeDetails({
       node={node}
       spec={spec}
       job={job}
+      flowId={flowId}
       record={record}
       pinned={pinned}
       onGraph={readOnly ? () => {} : onGraph}
@@ -572,6 +577,7 @@ function InputPane({
   node,
   sources,
   job,
+  flowId,
   recordOf,
   onRunTo,
 }: {
@@ -579,6 +585,7 @@ function InputPane({
   node: GraphNode;
   sources: Source[];
   job: string;
+  flowId?: string;
   recordOf: (id: string) => NodeRun | undefined;
   onRunTo?: () => void;
 }) {
@@ -633,6 +640,7 @@ function InputPane({
         handle={source.handle}
         version={recordKey(rec)}
         fallback={rec ? undefined : pinnedItems}
+        flowId={flowId}
         source={source.main ? undefined : source.name}
         draggable
         empty={
@@ -669,6 +677,7 @@ export function ItemsView({
   initialView = "schema",
   version,
   fallback,
+  flowId,
   source,
   draggable = false,
   empty,
@@ -684,6 +693,8 @@ export function ItemsView({
   version: string;
   // fallback items show when the run has none (pinned data).
   fallback?: Item[];
+  // flowId serves the fallback items' files (pinned files).
+  flowId?: string;
   source?: string;
   draggable?: boolean;
   empty: ReactNode;
@@ -696,19 +707,23 @@ export function ItemsView({
   const page = useItems(job, path, handle, version, limit, side);
   const items = job ? page.items : (fallback ?? []);
   const total = job ? page.total : items.length;
+  const files = useMemo(() => filesOf(items), [items]);
   useEffect(() => {
     if (index >= Math.max(1, items.length)) setIndex(0);
   }, [items.length]);
+  useEffect(() => {
+    if (view === "files" && !files.length) setView("schema");
+  }, [files.length]);
+  const views: [View, string][] = [
+    ["schema", "Schema"],
+    ["table", "Table"],
+    ["json", "JSON"],
+  ];
+  if (files.length) views.push(["files", `Files · ${files.length}`]);
   const bar = (
     <div className="nd-bar">
       <div className="seg" role="group" aria-label="Item view">
-        {(
-          [
-            ["schema", "Schema"],
-            ["table", "Table"],
-            ["json", "JSON"],
-          ] as [View, string][]
-        ).map(([id, label]) => (
+        {views.map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -771,10 +786,22 @@ export function ItemsView({
             source={source}
             draggable={draggable}
           />
+          <FileChips
+            files={files.filter((f) => f.item === index)}
+            onOpen={() => setView("files")}
+          />
         </>
       )}
       {view === "table" && (
-        <ItemTable items={items} source={source} draggable={draggable} />
+        <ItemTable
+          items={items}
+          source={source}
+          draggable={draggable}
+          onFiles={files.length ? () => setView("files") : undefined}
+        />
+      )}
+      {view === "files" && (
+        <FilesView files={files} at={job ? { job } : { flowId }} />
       )}
       {view === "json" && (
         <pre className="nd-json" tabIndex={0} aria-label="Items as JSON">
@@ -850,14 +877,44 @@ function SchemaTree({
   );
 }
 
+// FileChips are an item's files, under its fields; one opens the Files view.
+function FileChips({
+  files,
+  onOpen,
+}: {
+  files: ReturnType<typeof filesOf>;
+  onOpen: () => void;
+}) {
+  if (!files.length) return null;
+  return (
+    <div className="nd-chips" aria-label="The item's files">
+      <span className="muted small">Files</span>
+      {files.map((f) => (
+        <button
+          key={f.name}
+          type="button"
+          className="nd-chip"
+          title={`binary.${f.name}: ${f.ref.mimeType}`}
+          onClick={onOpen}
+        >
+          <Paperclip size={12} aria-hidden="true" />
+          {f.name} · {f.ref.fileName || "file"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ItemTable({
   items,
   source,
   draggable,
+  onFiles,
 }: {
   items: Item[];
   source?: string;
   draggable: boolean;
+  onFiles?: () => void;
 }) {
   const { shown, more } = columns(items);
   return (
@@ -883,6 +940,7 @@ function ItemTable({
               </th>
             ))}
             {more > 0 && <th className="muted">+ {more} more</th>}
+            {onFiles && <th>Files</th>}
           </tr>
         </thead>
         <tbody>
@@ -893,6 +951,21 @@ function ItemTable({
                 <td key={c.path}>{cell(valueAt(it.json, c.access))}</td>
               ))}
               {more > 0 && <td />}
+              {onFiles && (
+                <td>
+                  {Object.keys(it.binary ?? {}).map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="nd-chip"
+                      onClick={onFiles}
+                    >
+                      <Paperclip size={12} aria-hidden="true" />
+                      {name}
+                    </button>
+                  ))}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -910,6 +983,7 @@ function OutputPane({
   node,
   spec,
   job,
+  flowId,
   record,
   pinned,
   onGraph,
@@ -918,6 +992,7 @@ function OutputPane({
   node: GraphNode;
   spec?: NodeSpec;
   job: string;
+  flowId?: string;
   record?: NodeRun;
   pinned?: Item[];
   onGraph: (g: Graph, key?: string) => void;
@@ -1084,6 +1159,7 @@ function OutputPane({
         handle={h}
         version={recordKey(record)}
         fallback={pinned}
+        flowId={flowId}
         actions={pinButton}
         empty={
           <div className="nd-empty">

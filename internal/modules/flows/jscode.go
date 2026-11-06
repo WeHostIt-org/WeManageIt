@@ -64,15 +64,15 @@ var __nodesAt = function (i) {
 	return o;
 };
 `)
-	b.WriteString(secretsHelper + "\n" + ifEmptyHelper + "\n")
-	fn := "(function ($json, $itemIndex, item, items, __nodes) {\n" + nodeHelper + "\n" + code + "\n})"
+	b.WriteString(secretsHelper + "\n" + ifEmptyHelper + "\n" + binaryHelper + "\n")
+	fn := "(function ($json, $itemIndex, item, items, __nodes, $binary) {\n" + nodeHelper + "\n" + code + "\n})"
 	if each {
 		b.WriteString("var __fn = " + fn + ", __res = [];\n")
-		b.WriteString("for (var __i = 0; __i < __all.length; __i++) { $input.item = __all[__i]; __res.push(__fn(__all[__i].json, __i, __all[__i], __all, __nodesAt(__i))); }\n")
+		b.WriteString("for (var __i = 0; __i < __all.length; __i++) { $input.item = __all[__i]; __res.push(__fn(__all[__i].json, __i, __all[__i], __all, __nodesAt(__i), __binaryFor(__i))); }\n")
 		b.WriteString("return JSON.stringify(__res);\n")
 	} else {
 		b.WriteString("$input.item = __all[0];\n")
-		b.WriteString("var __r = " + fn + "(__all.length ? __all[0].json : {}, 0, __all[0], __all, __nodesAt(0));\n")
+		b.WriteString("var __r = " + fn + "(__all.length ? __all[0].json : {}, 0, __all[0], __all, __nodesAt(0), __binaryFor(0));\n")
 		b.WriteString("return __r === undefined ? null : JSON.stringify(__r);\n")
 	}
 	b.WriteString("})()")
@@ -164,7 +164,8 @@ func (c *NodeCall) runJS(ctx context.Context) ([][]Item, error) {
 
 	var logs []string
 	var logMu sync.Mutex
-	raw, err := runScript(ctx, codeHarness(code, each), vars, s.Zone, timeout, func(line string) {
+	files := c.scriptFiles(ctx, items)
+	raw, err := runScript(ctx, codeHarness(code, each), vars, s.Zone, timeout, files.natives(), func(line string) {
 		logMu.Lock()
 		defer logMu.Unlock()
 		if len(logs) < maxConsoleLines {
@@ -191,6 +192,9 @@ func (c *NodeCall) runJS(ctx context.Context) ([][]Item, error) {
 	}
 	if !each {
 		out, err := codeItems(v, -1)
+		if err == nil {
+			err = files.check(out)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -200,6 +204,9 @@ func (c *NodeCall) runJS(ctx context.Context) ([][]Item, error) {
 	out := []Item{}
 	for i, r := range results {
 		got, err := codeItems(r, i)
+		if err == nil {
+			err = files.check(got)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("item %d: %w", i, err)
 		}
@@ -236,7 +243,10 @@ func codeItems(v any, from int) ([]Item, error) {
 				it.PairedItem = pairsOf(p)
 			}
 			if b, ok := obj["binary"].(map[string]any); ok && len(b) > 0 {
-				return nil, errors.New("scripts cannot make binary data yet")
+				raw, _ := json.Marshal(b)
+				if json.Unmarshal(raw, &it.Binary) != nil {
+					return nil, fmt.Errorf("entry %d's binary is not files by name", k)
+				}
 			}
 		}
 		if from >= 0 && it.PairedItem == nil {
@@ -270,7 +280,7 @@ func pairsOf(v any) []Pair {
 // runScript runs src, a program whose value is JSON text, with vars as
 // globals and console.log reporting through log. It is interrupted at the
 // timeout, when ctx ends, or when Core's heap grows by codeMaxHeap.
-func runScript(ctx context.Context, src string, vars map[string]any, zone string, timeout time.Duration, log func(string)) (string, error) {
+func runScript(ctx context.Context, src string, vars map[string]any, zone string, timeout time.Duration, natives map[string]any, log func(string)) (string, error) {
 	if exprStuck.Load() >= exprMaxStuck {
 		return "", errors.New("not run: too many earlier scripts and expressions are still running")
 	}
@@ -297,7 +307,7 @@ func runScript(ctx context.Context, src string, vars map[string]any, zone string
 				done <- exprOut{err: fmt.Errorf("failed: %v", p)}
 			}
 		}()
-		done <- setupScript(vm, limit, prog, vars, zone, log)
+		done <- setupScript(vm, limit, prog, vars, zone, natives, log)
 	}()
 	out, reason := watchScript(ctx, vm, done, timeout)
 	if reason != "" {
@@ -345,7 +355,7 @@ func scriptLine(ex *goja.Exception) string {
 // harnessLines is how many lines codeHarness puts before the script.
 var harnessLines = strings.Count(codeHarness("\x00", false)[:strings.Index(codeHarness("\x00", false), "\x00")], "\n")
 
-func setupScript(vm *goja.Runtime, limit, prog *goja.Program, vars map[string]any, zone string, log func(string)) exprOut {
+func setupScript(vm *goja.Runtime, limit, prog *goja.Program, vars map[string]any, zone string, natives map[string]any, log func(string)) exprOut {
 	lv, err := vm.RunProgram(limit)
 	if err != nil {
 		return exprOut{err: err}
@@ -383,6 +393,9 @@ func setupScript(vm *goja.Runtime, limit, prog *goja.Program, vars map[string]an
 		_ = console.Set(name, print)
 	}
 	_ = vm.Set("console", console)
+	for name, f := range natives {
+		_ = vm.Set(name, f)
+	}
 	b, err := json.Marshal(vars)
 	if err != nil {
 		return exprOut{err: fmt.Errorf("the script's data is not JSON: %w", err)}

@@ -368,6 +368,9 @@ export type FlowAIPrice = { builtIn: boolean; cacheRead: number; cacheWrite: num
 export type FlowAIPriceInput = { cacheRead?: number; cacheWrite?: number; input?: number; model: string; output?: number; reset?: boolean; };
 export type FlowAISession = { lastAt: string; nodeId: string; sessionId: string; turns: number; };
 export type FlowAIUsage = { canSetInstance: boolean; canSetWorkspace: boolean; flows: ({ calls: number; costUsd: number; flowId: string; name: string; tokens: number; })[] | null; models: ({ cacheReadTokens: number; cacheWriteTokens: number; calls: number; costUsd: number; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; })[] | null; month: string; providers: ({ effective: { monthlyTokens: number | null; monthlyUsd: number | null; provider: string; }; instance: { monthlyTokens: number | null; monthlyUsd: number | null; provider: string; }; provider: string; spentUsd: number; title: string; tokens: number; workspace: { monthlyTokens: number | null; monthlyUsd: number | null; provider: string; }; })[] | null; workspaceId: string; };
+export type FlowBinaryRef = { fileName: string; id: string; mimeType: string; size: number; };
+export type FlowBinarySettings = { maxFileMiB?: number; maxRunMiB?: number; prefix?: string; repository?: string; store?: string; };
+export type FlowBinaryTest = { message: string; ok: boolean; };
 export type FlowCall = { input?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
 export type FlowCallResult = { early: boolean; jobId: string; result: unknown; state: string; };
 export type FlowChatSettings = { enabled: boolean; hasToken: boolean; path: string; public: boolean; };
@@ -379,6 +382,8 @@ export type FlowExprContext = { execution: string[] | null; flow: string[] | nul
 export type FlowExprEvaluate = { graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; itemIndex?: number; job?: string; node?: string; template?: string; };
 export type FlowExprHelper = { description: string; insert: string; kind: string; name: string; of: string; returns: string; signature: string; };
 export type FlowExprResult = { error: string; items: number; job: string; value: unknown; };
+export type FlowFile = string;
+export type FlowFileUpload = { file: string; };
 export type FlowGraph = { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; };
 export type FlowInput = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; description?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; kind?: string; name: string; version?: number; workspaceId?: string; };
 export type FlowInsights = { current: { averageSeconds: number; cancelled: number; failed: number; runs: number; savedSeconds: number; succeeded: number; }; flows: ({ averageSeconds: number; cancelled: number; failed: number; flowId: string; runs: number; savedSeconds: number; succeeded: number; })[] | null; period: string; previous: { averageSeconds: number; cancelled: number; failed: number; runs: number; savedSeconds: number; succeeded: number; }; savedSet: boolean; since: string; };
@@ -398,7 +403,7 @@ export type FlowRun = { actor: string; attempt: number; createdAt: string; curre
 export type FlowRunInfo = { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; };
 export type FlowRunInput = { input?: Record<string, unknown> | null; version: number; };
 export type FlowSavedTime = { savedMinutes?: number | null; };
-export type FlowSettings = { privateHosts?: string[] | null; };
+export type FlowSettings = { binary?: { maxFileMiB?: number; maxRunMiB?: number; prefix?: string; repository?: string; store?: string; }; binaryUsage?: { bytes?: number; files?: number; } | null; privateHosts?: string[] | null; s3Repositories?: ({ bucket?: string; id?: string; name?: string; provider?: string; })[] | null; };
 export type FlowTemplate = { archivedAt: string | null; builtIn: boolean; category: string; createdAt: string | null; createdBy: string; description: string; fill: string[] | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; }; id: string; name: string; needs: ({ installed: boolean; kind: string; label: string; })[] | null; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
 export type FlowTemplateInput = { category?: string; description?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; name: string; version?: number; workspaceId?: string; };
 export type FlowTest = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; destination?: string; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; input?: Record<string, unknown> | null; kind?: string; name?: string; reuse?: string; workspaceId?: string; };
@@ -7142,13 +7147,19 @@ export interface Operations {
   makeWebhookTriggerNodeSSecret(id: string, node: string): Promise<FlowNodeHook>;
   /**
    * Read Flow settings.
-   * privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.
+   * privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused. binary: where items' files are kept (store local, or s3 with an S3 Backup Repository and a prefix, default wmi-flow-binary) and the largest file (maxFileMiB, 1 to 512, default 256) and total a run may write (maxRunMiB, 16 to 8192, default 1024). binaryUsage (files and stored bytes) and s3Repositories are read-only.
    * `GET /api/flows/settings` · requires administrator.
    */
   readFlowSettings(query?: Query): Promise<FlowSettings>;
   /**
+   * Test a binary data store.
+   * Writes, reads back and removes a small encrypted file in the store given, before it is saved. ok false with a message when that fails; 400 when the settings are not valid.
+   * `POST /api/flows/settings/binary/test` · requires administrator.
+   */
+  testBinaryDataStore(body: FlowBinarySettings): Promise<FlowBinaryTest>;
+  /**
    * Save Flow settings.
-   * Up to 50 private hosts, as host names or addresses without ports or paths.
+   * Up to 50 private hosts, as host names or addresses without ports or paths. The binary settings replace the saved ones; an S3 store must name a Backup Repository of kind S3 that Core can connect to. Files already kept stay in the store they were written to. Audited.
    * `PUT /api/flows/settings` · requires administrator.
    */
   saveFlowSettings(body: FlowSettings): Promise<FlowSettings>;
@@ -7254,6 +7265,24 @@ export interface Operations {
    * `GET /api/flow-runs/{job}` · requires administrator.
    */
   readFlowRun(job: string, query?: Query): Promise<FlowRun>;
+  /**
+   * Download a Flow run's file.
+   * A file in the run's items (an item's binary). An attachment of type application/octet-stream unless inline=1: then images, PDF, audio and video as their type, text-like files (SVG and HTML included) as text/plain, all sandboxed with nosniff. 404 when the run holds no such file.
+   * `GET /api/flow-runs/{job}/files/{file}` · requires administrator.
+   */
+  downloadFlowRunSFile(job: string, file: string, query?: Query): Promise<FlowFile>;
+  /**
+   * Download a pinned file.
+   * A file in the Flow's pinned data, served like a run's files (inline=1 for previews).
+   * `GET /api/flows/{id}/pinned-files/{file}` · requires administrator.
+   */
+  downloadPinnedFile(id: string, file: string, query?: Query): Promise<FlowFile>;
+  /**
+   * Upload a pinned file.
+   * Multipart form data with the file in the field file, up to the largest file setting. Returns the reference to put in a pinned item's binary; the Flow keeps it while it exists. 413 when the file is too large. Audited.
+   * `POST /api/flows/{id}/pinned-files` · requires administrator.
+   */
+  uploadPinnedFile(id: string, body: FlowFileUpload): Promise<FlowBinaryRef>;
   /**
    * Read a graph node's items.
    * A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked.
@@ -10588,9 +10617,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dismissUptimeVantageRequest: ["DELETE","/api/uptime/vantage/requests/{id}",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
+  downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
+  downloadPinnedFile: ["GET","/api/flows/{id}/pinned-files/{file}",["id","file"],false],
   downloadRestoreTestEvidence: ["GET","/api/backup-restore-tests/{id}/evidence",["id"],false],
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
   downloadScanSRawToolReport: ["GET","/api/compliance/scans/{id}/raw",["id"],false],
@@ -11572,6 +11603,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   takeProxmoxSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots",["id","vmid"],true],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testBaoReference: ["POST","/api/secret-references/test",[],true],
+  testBinaryDataStore: ["POST","/api/flows/settings/binary/test",[],true],
   testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDataSource: ["POST","/api/observe/datasources/{uid}/test",["uid"],false],
@@ -11696,6 +11728,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
+  uploadPinnedFile: ["POST","/api/flows/{id}/pinned-files",["id"],true],
   uploadPluginBundle: ["POST","/api/plugins/uploads",[],true],
   uploadStatusPageFile: ["POST","/api/uptime/pages/{id}/assets",["id"],true],
   useConfigMapOrSecretInWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",["id","ns","kind","name"],true],

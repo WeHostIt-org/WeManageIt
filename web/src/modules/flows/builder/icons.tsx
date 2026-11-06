@@ -4,6 +4,12 @@ import {
   Cloud,
   Code,
   Database,
+  FileArchive,
+  FileDown,
+  FileInput,
+  FileOutput,
+  FileUp,
+  Files,
   GitBranch,
   Globe,
   Hourglass,
@@ -13,6 +19,7 @@ import {
   Mail,
   Merge,
   MessageSquare,
+  PackageOpen,
   Play,
   Puzzle,
   Server,
@@ -40,6 +47,12 @@ const byType: Record<string, LucideIcon> = {
   "core.approval": UserCheck,
   "core.code": Code,
   "core.subflow": Workflow,
+  "core.readFile": FileInput,
+  "core.writeFile": FileOutput,
+  "core.convertToFile": FileDown,
+  "core.extractFromFile": FileUp,
+  "core.compress": FileArchive,
+  "core.decompress": PackageOpen,
   "wmi.action": Zap,
   "plugin.step": Puzzle,
 };
@@ -47,6 +60,7 @@ const byGroup: Record<string, LucideIcon> = {
   trigger: Play,
   wmi: Zap,
   plugin: Puzzle,
+  files: Files,
 };
 // byName are the Lucide icons a node may name (plugin nodes' lucide:<name>);
 // others fall back to the group's.

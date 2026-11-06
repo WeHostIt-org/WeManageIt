@@ -9704,16 +9704,27 @@ impl Client {
 
     /// Read Flow settings.
     ///
-    /// privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused.
+    /// privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused. binary: where items' files are kept (store local, or s3 with an S3 Backup Repository and a prefix, default wmi-flow-binary) and the largest file (maxFileMiB, 1 to 512, default 256) and total a run may write (maxRunMiB, 16 to 8192, default 1024). binaryUsage (files and stored bytes) and s3Repositories are read-only.
     ///
     /// `GET /api/flows/settings` · requires administrator.
     pub async fn read_flow_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/flows/settings", query, None).await
     }
 
+    /// Test a binary data store.
+    ///
+    /// Writes, reads back and removes a small encrypted file in the store given, before it is saved. ok false with a message when that fails; 400 when the settings are not valid.
+    ///
+    /// `POST /api/flows/settings/binary/test` · requires administrator.
+    ///
+    /// Body schema: `FlowBinarySettings` in the OpenAPI contract.
+    pub async fn test_binary_data_store<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/settings/binary/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Save Flow settings.
     ///
-    /// Up to 50 private hosts, as host names or addresses without ports or paths.
+    /// Up to 50 private hosts, as host names or addresses without ports or paths. The binary settings replace the saved ones; an S3 store must name a Backup Repository of kind S3 that Core can connect to. Files already kept stay in the store they were written to. Audited.
     ///
     /// `PUT /api/flows/settings` · requires administrator.
     ///
@@ -9885,6 +9896,35 @@ impl Client {
     /// `GET /api/flow-runs/{job}` · requires administrator.
     pub async fn read_flow_run(&self, job: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flow-runs/{job}", &[("job", job)]), query, None).await
+    }
+
+    /// Download a Flow run's file.
+    ///
+    /// A file in the run's items (an item's binary). An attachment of type application/octet-stream unless inline=1: then images, PDF, audio and video as their type, text-like files (SVG and HTML included) as text/plain, all sandboxed with nosniff. 404 when the run holds no such file.
+    ///
+    /// `GET /api/flow-runs/{job}/files/{file}` · requires administrator.
+    pub async fn download_flow_run_s_file(&self, job: &str, file: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flow-runs/{job}/files/{file}", &[("job", job), ("file", file)]), query, None).await
+    }
+
+    /// Download a pinned file.
+    ///
+    /// A file in the Flow's pinned data, served like a run's files (inline=1 for previews).
+    ///
+    /// `GET /api/flows/{id}/pinned-files/{file}` · requires administrator.
+    pub async fn download_pinned_file(&self, id: &str, file: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/pinned-files/{file}", &[("id", id), ("file", file)]), query, None).await
+    }
+
+    /// Upload a pinned file.
+    ///
+    /// Multipart form data with the file in the field file, up to the largest file setting. Returns the reference to put in a pinned item's binary; the Flow keeps it while it exists. 413 when the file is too large. Audited.
+    ///
+    /// `POST /api/flows/{id}/pinned-files` · requires administrator.
+    ///
+    /// Body schema: `FlowFileUpload` in the OpenAPI contract.
+    pub async fn upload_pinned_file<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/pinned-files", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a graph node's items.

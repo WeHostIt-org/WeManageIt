@@ -42,7 +42,7 @@ func TestTriggerNodes(t *testing.T) {
 			{"path": "/f", "title": "T", "form": form, "afterSubmit": "redirect", "redirect": "http://x"}: "https",
 		},
 		"core.respond": {
-			{"respondWith": "binary"}:   "binary",
+			{"respondWith": "binary", "disposition": "x"}: "disposition",
 			{"status": 700.0}:           "100 to 599",
 			{"respondWith": "redirect"}: "address",
 		},
