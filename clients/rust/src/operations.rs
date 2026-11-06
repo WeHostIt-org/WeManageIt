@@ -13022,6 +13022,17 @@ impl Client {
         self.call("POST", &crate::path("/api/alerts/{id}/resolve", &[("id", id)]), &[], None).await
     }
 
+    /// Send a Flow alert.
+    ///
+    /// For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.
+    ///
+    /// `POST /api/alerts/send` · requires administrator.
+    ///
+    /// Body schema: `AlertSend` in the OpenAPI contract.
+    pub async fn send_flow_alert<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/alerts/send", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List incidents.
     ///
     /// state open (default), resolved or all; severity 1–4; asset; team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.

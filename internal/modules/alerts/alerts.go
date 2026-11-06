@@ -383,6 +383,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/notifications/read", m.readAll)
 	mux.HandleFunc("GET /api/notifications/settings", m.getInboxSettings)
 	mux.HandleFunc("PUT /api/notifications/settings", m.saveInboxSettings)
+	mux.HandleFunc("POST /api/alerts/send", m.sendFlow)
 	mux.HandleFunc("POST /api/alerts/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/alerters", m.listAlerters)
 	mux.HandleFunc("GET /api/alerters/kinds", m.kinds)

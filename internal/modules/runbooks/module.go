@@ -125,6 +125,9 @@ type Module struct {
 	// Compile checks a pass-when expression; Truthy evaluates one.
 	Compile func(expr string) error
 	Truthy  func(expr string, vars map[string]any) (bool, error)
+	// Ended is told when a run finishes or is abandoned, for WeManageIt
+	// Event triggers.
+	Ended func(ctx context.Context, run Run)
 	// Interval is how often running steps are checked.
 	Interval time.Duration
 }

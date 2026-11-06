@@ -57,6 +57,9 @@ type Module struct {
 	// the egress client in tests.
 	testSettings *Settings
 	testClient   *http.Client
+	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
+	WMI    *WMI
+	events eventIndex
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -117,7 +120,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+wmiSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
