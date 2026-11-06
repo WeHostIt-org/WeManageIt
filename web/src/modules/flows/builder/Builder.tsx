@@ -243,10 +243,10 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
               Tool · <span className="mono">{data.asTool}</span>
             </>
           ) : (
-            spec?.title ??
+            (spec?.title ??
             (node.type.startsWith("plugin:")
               ? "Plugin not installed"
-              : node.type)
+              : node.type))
           )}
           {node.settings.disabled ? " · disabled" : ""}
         </small>

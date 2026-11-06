@@ -63,16 +63,16 @@ func (f *fakePlugins) VerifyNodeHook(pluginkit.WebhookTrigger, string, *http.Req
 	return true
 }
 
-// fakeCreds sends a Credential's requests to a test server, adding the
+// pluginCreds sends a Credential's requests to a test server, adding the
 // key as the plugin's credential type says.
-type fakeCreds struct {
+type pluginCreds struct {
 	target *url.URL
 	typ    string
 	mu     sync.Mutex
 	seen   []string
 }
 
-func (f *fakeCreds) Do(ctx context.Context, _ credentials.Use, req *http.Request) (*http.Response, error) {
+func (f *pluginCreds) Do(ctx context.Context, _ credentials.Use, req *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	b := []byte{}
 	if req.Body != nil {
@@ -86,10 +86,10 @@ func (f *fakeCreds) Do(ctx context.Context, _ credentials.Use, req *http.Request
 	out.Header.Set("X-API-Key", "k3y-value")
 	return http.DefaultClient.Do(out)
 }
-func (f *fakeCreds) Describe(context.Context, credentials.Use) (credentials.Info, error) {
+func (f *pluginCreds) Describe(context.Context, credentials.Use) (credentials.Info, error) {
 	return credentials.Info{ID: "cred", Name: "Example", Type: f.typ, Fields: map[string]any{"region": "eu"}}, nil
 }
-func (f *fakeCreds) Done(context.Context, credentials.Use, error) {}
+func (f *pluginCreds) Done(context.Context, credentials.Use, error) {}
 
 // usePlugins installs the example plugins as node types.
 func usePlugins(t *testing.T) *fakePlugins {
@@ -115,7 +115,7 @@ func usePlugins(t *testing.T) *fakePlugins {
 }
 
 // runPlugin runs a plugin node with a Credential sent to srv.
-func runPlugin(t *testing.T, f *fakePlugins, srv *httptest.Server, typ string, params map[string]any, creds map[string]string, in ...Item) ([][]Item, *fakeCreds, error) {
+func runPlugin(t *testing.T, f *fakePlugins, srv *httptest.Server, typ string, params map[string]any, creds map[string]string, in ...Item) ([][]Item, *pluginCreds, error) {
 	t.Helper()
 	n := Node{ID: "node", Name: "Node", Type: typ, Parameters: params, Credentials: creds}
 	g := &Graph{Nodes: []Node{n}}
@@ -125,7 +125,7 @@ func runPlugin(t *testing.T, f *fakePlugins, srv *httptest.Server, typ string, p
 	if srv != nil {
 		target, _ = url.Parse(srv.URL)
 	}
-	fc := &fakeCreds{target: target, typ: "plugin:dev.example.tickets:apiKey"}
+	fc := &pluginCreds{target: target, typ: "plugin:dev.example.tickets:apiKey"}
 	r.m.Plugins, r.m.Credentials = f, fc
 	if len(in) == 0 {
 		in = []Item{{JSON: map[string]any{}}}
@@ -327,7 +327,7 @@ func TestPluginPoll(t *testing.T) {
 	r := testGraphRun(t, g)
 	r.actor = platform.User{ID: "u1"}
 	target, _ := url.Parse(srv.URL)
-	r.m.Plugins, r.m.Credentials = f, &fakeCreds{target: target, typ: "plugin:dev.example.tickets:apiKey"}
+	r.m.Plugins, r.m.Credentials = f, &pluginCreds{target: target, typ: "plugin:dev.example.tickets:apiKey"}
 	c := &NodeCall{r: r, Node: &g.Nodes[0], Path: "node", creds: &nodeCreds{}}
 	t2, _ := pluginTriggerKind(&n)
 	items, state, err := r.poll(context.Background(), c, t2, map[string]any{}, true)
