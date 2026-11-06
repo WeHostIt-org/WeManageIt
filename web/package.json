@@ -59,6 +59,7 @@
     "test:builder": "node tests/builder.mjs",
     "test:node-details": "node tests/node-details.mjs",
     "test:executions-v2": "node tests/executions-v2.mjs",
+    "test:flow-insights": "node tests/flow-insights.mjs",
     "test:workflows": "node tests/workflows.mjs",
     "test:approvals": "node tests/approvals.mjs",
     "test:http-routes": "node tests/http-routes.mjs",

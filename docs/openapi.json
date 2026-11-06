@@ -25296,6 +25296,8 @@
           "name": {
             "type": "string"
           },
+          "time": {},
+          "variables": {},
           "widgets": {
             "anyOf": [
               {
@@ -32137,6 +32139,16 @@
           "name": {
             "type": "string"
           },
+          "savedMinutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "updatedAt": {
             "format": "date-time",
             "type": "string"
@@ -33712,6 +33724,16 @@
                   "name": {
                     "type": "string"
                   },
+                  "savedMinutes": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "updatedAt": {
                     "format": "date-time",
                     "type": "string"
@@ -35223,6 +35245,107 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "FlowInsights": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "additionalProperties": false,
+            "properties": {
+              "averageSeconds": {
+                "type": "number"
+              },
+              "cancelled": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "runs": {
+                "type": "integer"
+              },
+              "savedSeconds": {
+                "type": "number"
+              },
+              "succeeded": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "flows": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "averageSeconds": {
+                      "type": "number"
+                    },
+                    "cancelled": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "flowId": {
+                      "type": "string"
+                    },
+                    "runs": {
+                      "type": "integer"
+                    },
+                    "savedSeconds": {
+                      "type": "number"
+                    },
+                    "succeeded": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "type": "string"
+          },
+          "previous": {
+            "additionalProperties": false,
+            "properties": {
+              "averageSeconds": {
+                "type": "number"
+              },
+              "cancelled": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "runs": {
+                "type": "integer"
+              },
+              "savedSeconds": {
+                "type": "number"
+              },
+              "succeeded": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "savedSet": {
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "FlowLanguage": {
@@ -37039,6 +37162,22 @@
         "required": [
           "version"
         ],
+        "type": "object"
+      },
+      "FlowSavedTime": {
+        "additionalProperties": false,
+        "properties": {
+          "savedMinutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "FlowSettings": {
@@ -201735,6 +201874,128 @@
         "x-access": "admin"
       }
     },
+    "/api/flows/insights": {
+      "get": {
+        "description": "Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.",
+        "operationId": "get_api_flows_insights",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowInsights"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Summarize Flow insights",
+        "tags": [
+          "flows"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/flows/languages": {
       "get": {
         "description": "OpenFlow languages and the Action runtimes they run on.",
@@ -204252,6 +204513,158 @@
           }
         ],
         "summary": "Export a graph Flow",
+        "tags": [
+          "flows"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/flows/{id}/insights": {
+      "put": {
+        "description": "savedMinutes is the time each successful production run saves, 0 to 10080 minutes in tenths of a minute; null clears it. It is not part of a version, and counts for runs that end from now on.",
+        "operationId": "put_api_flows_id_insights",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowSavedTime"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowSavedTime"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set a Flow's time saved",
         "tags": [
           "flows"
         ],

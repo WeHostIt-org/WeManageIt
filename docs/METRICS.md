@@ -57,6 +57,9 @@ Label values are route patterns, kinds, tags, group and policy names, and server
 | `wmi_backup_policy_enabled` | gauge | `policy` | Whether each policy is enabled. |
 | `wmi_backup_last_run_timestamp_seconds`, `wmi_backup_last_run_succeeded` | gauge | `policy` | When the last run ended, and whether it succeeded. |
 | `wmi_backup_last_success_timestamp_seconds` | gauge | `policy` | When the policy last succeeded. Alert on its age. |
+| `wmi_flow_runs_total` | counter | `workspace`, `flow`, `flow_id`, `kind`, `state` | Production Flow runs that ended: succeeded, failed or cancelled. Each retry attempt is a run; tests are not counted. |
+| `wmi_flow_run_duration_seconds` | histogram | `workspace`, `flow`, `flow_id`, `kind` | Running time of those runs. Time waiting for an Approval is left out. |
+| `wmi_flow_time_saved_seconds_total` | counter | `workspace`, `flow`, `flow_id`, `kind` | Time saved by successful runs, from each Flow's time saved per run. |
 | `wmi_db_pool_connections` | gauge | `state` | Pooled database connections: acquired, idle or constructing. |
 | `wmi_db_pool_max_connections` | gauge | | The pool's limit (`DATABASE_MAX_CONNS` or `pool_max_conns`). |
 | `wmi_db_pool_acquires_total`, `wmi_db_pool_empty_acquires_total`, `wmi_db_pool_canceled_acquires_total`, `wmi_db_pool_acquire_seconds_total` | counter | | Connections taken; taken when none was idle; waits abandoned because their request ended; time spent waiting. A rising abandoned count means a starved pool. |
@@ -64,7 +67,7 @@ Label values are route patterns, kinds, tags, group and policy names, and server
 | `wmi_metrics_scrapes_total` | counter | `result` | Scrapes answered (`ok`) and refused (`denied`). |
 | `go_*`, `process_*` | | | The Go runtime (goroutines, memory, garbage collection) and, on Linux, the process's CPU time, resident memory and file descriptors, under the names the official client library uses. |
 
-Counters are per Core process and start from zero when Core restarts. Gauges read from the database (executions, agents, workers, backups) are read on each scrape. Each read has a 3-second limit, and the whole scrape has 10 seconds. A source whose tables do not exist yet is left out rather than reported as zero.
+Counters are per Core process and start from zero when Core restarts, except the `wmi_flow_*` ones: they are lifetime totals read from the database, so they survive restarts and every replica reports the same values (aggregate them with `max without(instance)`, not `sum`). `flow_id` keeps a Flow's series when it is renamed; at most 5,000 Flows are exported. Gauges read from the database (executions, agents, workers, backups) are read on each scrape. Each read has a 3-second limit, and the whole scrape has 10 seconds. A source whose tables do not exist yet is left out rather than reported as zero.
 
 ### Example alerts
 
@@ -76,6 +79,8 @@ Counters are per Core process and start from zero when Core restarts. Gauges rea
   for: 10m
 - alert: WeManageItQueueWaiting
   expr: wmi_execution_oldest_pending_seconds > 600
+- alert: WeManageItFlowFailing
+  expr: increase(max without(instance) (wmi_flow_runs_total{state="failed"})[1h:]) > 3
 - alert: WeManageItPoolStarved
   expr: increase(wmi_db_pool_canceled_acquires_total[5m]) > 0
 ```

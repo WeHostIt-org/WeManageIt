@@ -54,6 +54,12 @@ import {
 } from "./builder/graph";
 import { FlowVersions } from "./builder/FlowVersions";
 import {
+  InsightLine,
+  InsightsStrip,
+  SavedTimeField,
+  useFlowInsights,
+} from "./FlowInsights";
+import {
   ExecutionsDrawer,
   ExecutionsPanel,
   activeState,
@@ -97,6 +103,8 @@ type Summary = {
   lastRun?: RunInfo;
   // access is what the caller may do with the Flow.
   access?: Access;
+  // The time each successful production run saves, in minutes.
+  savedMinutes?: number | null;
 };
 // A Flow is an Outline Flow (OpenFlow, kind openflow) or a Builder Flow
 // (a graph).
@@ -403,6 +411,7 @@ export default function Flows({
   const roomRef = useRef<FlowRoom | null>(null);
   const editingRef = useRef<Editing | null>(null);
   const query = workspace ? "?workspace=" + workspace : "";
+  const insights = useFlowInsights(workspace);
   async function load() {
     try {
       // The runtimes are for editing; Viewers and Operators may not read
@@ -1247,6 +1256,13 @@ export default function Flows({
           </ul>
         </div>
       )}
+      {list.length > 0 && (
+        <InsightsStrip
+          period={insights.period}
+          setPeriod={insights.setPeriod}
+          data={insights.data}
+        />
+      )}
       <div className="actions-layout flows-layout">
         <aside className="actions-list" aria-label="Flows">
           {list.length === 0 ? (
@@ -1265,6 +1281,11 @@ export default function Flows({
                 <span className="muted">
                   {f.description || "No description"}
                 </span>
+                <InsightLine
+                  insight={insights.byFlow.get(f.id)}
+                  savedMinutes={f.savedMinutes}
+                  period={insights.period}
+                />
                 {f.lastRun && (
                   <Badge tone={tone(f.lastRun.state)}>{f.lastRun.state}</Badge>
                 )}
@@ -1837,6 +1858,14 @@ export default function Flows({
                     </select>
                   </Field>
                 </div>
+              )}
+              {tab === "settings" && (
+                <SavedTimeField
+                  flowId={editing.id}
+                  savedMinutes={
+                    list.find((f) => f.id === editing.id)?.savedMinutes
+                  }
+                />
               )}
               {tab === "versions" && editing.id && (
                 <FlowVersions

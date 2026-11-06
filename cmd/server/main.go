@@ -332,6 +332,8 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	run(app.Flows.RunResumes)
 	// Plugin poll triggers, and webhook triggers' subscriptions.
 	run(app.Flows.RunPolls)
+	// Ended Flow runs count into the Flow insights rollup.
+	run(app.Flows.RunInsights)
 	run(app.Monitoring.Run)
 	run(app.Uptime.Run)
 	run(func(ctx context.Context) { app.Automation.Run(ctx, 30*time.Second) })

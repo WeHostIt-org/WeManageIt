@@ -13187,6 +13187,18 @@
     "Status": 200
   },
   {
+    "Name": "summarizeFlowInsights",
+    "Method": "GET",
+    "Path": "/api/flows/insights",
+    "Title": "Summarize Flow insights",
+    "Note": "Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowInsights",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "checkFlowDefinition",
     "Method": "POST",
     "Path": "/api/flows/check",
@@ -13245,6 +13257,20 @@
     "Access": "admin",
     "Input": "FlowInput",
     "Output": "Flow",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setFlowSTimeSaved",
+    "Method": "PUT",
+    "Path": "/api/flows/{id}/insights",
+    "Title": "Set a Flow's time saved",
+    "Note": "savedMinutes is the time each successful production run saves, 0 to 10080 minutes in tenths of a minute; null clears it. It is not part of a version, and counts for runs that end from now on.",
+    "Access": "admin",
+    "Input": "FlowSavedTime",
+    "Output": "FlowSavedTime",
     "Params": [
       "id"
     ],

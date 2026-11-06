@@ -132,9 +132,13 @@ export function useVariables(
       .map((v) => v.name);
     if (!names.length) return;
     const mine = ++seq.current;
-    void refresh(names, vars, mine).then(
-      (v) => mine === seq.current && setVars(v),
-    );
+    // This load supersedes a first load still running, so it ends the
+    // wait for the variables too.
+    void refresh(names, vars, mine).then((v) => {
+      if (mine !== seq.current) return;
+      setVars(v);
+      setReady(true);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.rangeKey]);
 

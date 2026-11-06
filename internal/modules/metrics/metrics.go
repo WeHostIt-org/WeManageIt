@@ -118,6 +118,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	r.Collect(m.agents)
 	r.Collect(m.workers)
 	r.Collect(m.backupPolicies)
+	r.Collect(m.flows)
 	return m, nil
 }
 
