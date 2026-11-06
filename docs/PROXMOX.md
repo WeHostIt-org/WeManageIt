@@ -84,7 +84,7 @@ Create a role for WeManageIt on the cluster (Datacenter → Permissions → Role
 
 ## Backups and restores
 
-**Backups** on the Proxmox page use Proxmox's own **vzdump**, to any storage that holds backups (directory, NFS, CIFS or Proxmox Backup Server):
+The **Backups** tab of the Proxmox page uses Proxmox's own **vzdump**, to any storage that holds backups (directory, NFS, CIFS or Proxmox Backup Server):
 
 - **Back Up Now** a guest in one of vzdump's modes, and the run says how consistent the copy is, from the mode and vzdump's log:
   - *snapshot* keeps the guest running. A virtual machine is **application-consistent** when the QEMU guest agent froze its file systems (the agent installed and enabled in the VM's options); otherwise it is crash-consistent, like a sudden power loss. A container's snapshot is crash-consistent.
@@ -95,13 +95,13 @@ Create a role for WeManageIt on the cluster (Datacenter → Permissions → Role
 - **Verify** restores a backup to a **temporary guest** (the next free ID, unique MAC addresses, not started) on the storage you choose, checks it has its configuration and disks, and removes it with its disks. The backup then shows when it was verified and by whom. A temporary guest that could not be removed is named in the output.
 - **Restore** creates a **new guest** (the next free ID) from a backup, or, with *Restore over the original guest*, replaces the original, which must be **stopped**; a running guest is never overwritten.
 
-Each backup, restore and verification is an execution with Proxmox's task log, and is listed under **Backup activity**. To schedule backups, use Proxmox's backup jobs (Datacenter → Backup); WeManageIt lists what they write.
+Each backup, restore and verification is an execution with Proxmox's task log, and is listed below the backups. To schedule backups, use Proxmox's backup jobs (Datacenter → Backup); WeManageIt lists what they write.
 
 For backups, restores and verification, the token also needs **VM.Backup** and **Datastore.AllocateSpace** on the backup storage, **VM.Allocate** and **VM.Config.*** (for restores), **Datastore.AllocateSpace** on the storage restored to, and **VM.PowerMgmt** for stop mode and starting restored guests.
 
 ## Guest updates
 
-**Guest Updates** on the Proxmox page update a virtual machine's or container's packages with a recovery point and checks around it.
+**Guest Updates**, on the **Updates** tab of the Proxmox page, update a virtual machine's or container's packages with a recovery point and checks around it.
 
 1. **Plan an update** of a discovered guest (not a template) with **Plan Update**:
    - **QEMU guest agent** (virtual machines): WeManageIt reads the guest's system through the agent (`qemu-guest-agent` installed and enabled in the VM options) and runs its package manager there: `apt-get update` and `apt-get -y upgrade`, `apk update` and `apk upgrade`, `dnf -y upgrade` or `zypper --non-interactive update`. A restart is needed when `/run/reboot-required` exists.

@@ -7,7 +7,7 @@
 - **Access Requests**: answer Teleport access requests in **Approvals**, with approval rules per role or resource.
 - **Audit and Observe**: read Teleport's audit log into **Audit** (sign-ins, sessions and access changes) and every event into **Observe** logs, labelled with the Server.
 
-Nothing else depends on it: Servers, host shells, Approvals and Audit work the same without Teleport. Connect clusters on **Settings → Teleport** (administrators). Only the root cluster is used; leaf clusters are not reached.
+Nothing else depends on it: Servers, host shells, Approvals and Audit work the same without Teleport. Connect clusters on **Settings → Security → Teleport** (administrators). Only the root cluster is used; leaf clusters are not reached.
 
 ## Set up Teleport
 
@@ -44,7 +44,7 @@ Instead of tbot you can upload an identity file made with `tctl auth sign --form
 
 ## Connect a cluster
 
-**Settings → Teleport → Connect Cluster**: a name, the web proxy address (`teleport.example.org:443`), the identity (tbot's file path or an upload) and **Use For**. Core connects before saving and checks what the identity's role allows: a switch the role does not allow, or any switch while Core cannot reach Teleport, is refused with the reason. Connecting and changing a connection need a recent sign-in.
+**Settings → Security → Teleport → Connect Cluster**: a name, the web proxy address (`teleport.example.org:443`), the identity (tbot's file path or an upload) and **Use For**. Core connects before saving and checks what the identity's role allows: a switch the role does not allow, or any switch while Core cannot reach Teleport, is refused with the reason. Connecting and changing a connection need a recent sign-in.
 
 Each connection shows its state (**Connected**, **Unreachable**, **Identity expiring**, **Checking** or **Disconnected**), the cluster and version, the identity and its expiry, how many nodes are matched, answers not yet applied in Teleport, and the newest audit event read. Core raises an instance-health alert when a cluster has been unreachable for five minutes and when its identity expires within the hour. **Disconnect** stops all syncing and Teleport Terminals through it and keeps its nodes, mappings, sessions and history; **Reconnect** starts again.
 
@@ -58,7 +58,7 @@ With **Servers** on, Core lists the cluster's nodes every five minutes and match
 
 A node that fits several Servers is **Several Servers fit** and stays unmatched. **Nodes** on the connection lists them all: choose a Server to map a node by hand (kept over automatic matching) or **No Server** to keep it unmatched, and **Match Automatically** to drop the manual mapping. A node Teleport no longer lists is marked gone and kept.
 
-**Hosts** shows a **Teleport Access** card for a Server with matched nodes: the nodes with **Open in Teleport**, and the 20 latest Teleport sessions with links to their recordings in Teleport's player.
+For administrators, **Hosts** shows a **Teleport Access** card for a Server with matched nodes: the nodes with **Open in Teleport**, and the 20 latest Teleport sessions with links to their recordings in Teleport's player.
 
 ## Teleport Terminals
 
