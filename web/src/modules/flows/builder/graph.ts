@@ -1055,6 +1055,31 @@ export function paramShown(
   return true;
 }
 
+// withTestMode gives an If node saved before conditions, which has only an
+// expression condition, the mode the engine runs it in (testMode in
+// graphnodes.go): expression. Node details show and save it that way.
+export function withTestMode(
+  type: string,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  const legacy =
+    type === "core.if" &&
+    params.mode === undefined &&
+    params.conditions === undefined &&
+    params.condition !== undefined;
+  return legacy ? { ...params, mode: "expression" } : params;
+}
+
+// shownParams are the parameters a node's details show.
+export function shownParams(
+  type: string,
+  params: Record<string, unknown>,
+  all: ParamSpec[],
+): ParamSpec[] {
+  const effective = withTestMode(type, params);
+  return all.filter((p) => paramShown(p, effective, all));
+}
+
 // resources are a plugin node's operations' resources, in order.
 export function resources(spec: NodeSpec): string[] {
   const out: string[] = [];

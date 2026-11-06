@@ -26,7 +26,8 @@ import { api, message } from "../../../lib/api";
 import { CredentialPicker } from "../../connections/Credentials";
 import {
   handleLabel,
-  paramShown,
+  shownParams as paramsShown,
+  withTestMode,
   ports,
   renameProblem,
   type Graph,
@@ -1230,7 +1231,7 @@ function SettingsPane({
   const problem = renameProblem(graph, node.id, name);
   const params = node.parameters ?? {};
   const setParam = (p: string, v: unknown) => {
-    const next = { ...params };
+    const next = { ...withTestMode(node.type, params) };
     if (v === undefined || v === "") delete next[p];
     else next[p] = v;
     onChange({ ...node, parameters: next }, "param:" + node.id + ":" + p);
@@ -1262,7 +1263,7 @@ function SettingsPane({
   // and their advanced ones under Options.
   const [options, setOptions] = useState(false);
   const allParams = spec?.parameters ?? [];
-  const shownParams = allParams.filter((p) => paramShown(p, params, allParams));
+  const shownParams = paramsShown(node.type, params, allParams);
   const load: LoadAt = {
     workspaceId,
     flowId,

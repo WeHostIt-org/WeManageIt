@@ -10,6 +10,8 @@ import {
   outline,
   paletteEntries,
   paramShown,
+  shownParams,
+  withTestMode,
   parseClip,
   parseGraph,
   pasteClip,
@@ -445,4 +447,46 @@ test("the node panel finds plugin operations", () => {
     added.graph.nodes.find((n) => n.id === added.id)?.parameters?.operation,
     "create",
   );
+});
+
+test("If nodes saved before conditions show their expression", () => {
+  const all = [
+    {
+      name: "mode",
+      label: "Test with",
+      type: "options",
+      default: "conditions",
+    },
+    {
+      name: "conditions",
+      label: "Conditions",
+      type: "conditions",
+      showWhen: { mode: ["conditions"] },
+    },
+    {
+      name: "condition",
+      label: "Condition",
+      type: "expression",
+      showWhen: { mode: ["expression"] },
+    },
+  ];
+  const names = (type: string, params: Record<string, unknown>) =>
+    shownParams(type, params, all)
+      .map((p) => p.name)
+      .join(",");
+  assert.equal(names("core.if", { condition: "{{ 1 }}" }), "mode,condition");
+  assert.equal(names("core.if", {}), "mode,conditions");
+  assert.equal(
+    names("core.if", { mode: "conditions", condition: "{{ 1 }}" }),
+    "mode,conditions",
+  );
+  assert.equal(
+    names("core.filter", { condition: "{{ 1 }}" }),
+    "mode,conditions",
+  );
+  assert.deepEqual(withTestMode("core.if", { condition: "" }), {
+    condition: "",
+    mode: "expression",
+  });
+  assert.deepEqual(withTestMode("core.if", {}), {});
 });
