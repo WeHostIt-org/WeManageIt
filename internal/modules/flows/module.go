@@ -63,6 +63,12 @@ type Module struct {
 	// Credentials adds workspace Credentials to graph nodes' requests
 	// (Credentials v2); nil makes nodes that need one fail.
 	Credentials credentials.Service
+	// Resources opens Connection Resources for the Database, Object
+	// Storage and Send Email nodes (integrations.go); nil makes them fail.
+	Resources credentials.Resources
+	// Backups lets Object Storage use S3 backup repositories; nil makes
+	// them unavailable.
+	Backups *BackupStorage
 	// Routes serves graph Flows' Webhook and Form nodes; nil makes them
 	// unavailable.
 	Routes RouteSync

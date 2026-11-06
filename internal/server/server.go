@@ -1276,6 +1276,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Graph Flow nodes send their Credentials' requests through it.
 	flowModule.Credentials = connModule
 	flowModule.Alert = alertModule.Raise
+	// Database, Object Storage and Send Email open Connection Resources
+	// with it, and Object Storage S3 backup repositories.
+	flowModule.Resources = connModule
+	flowModule.Backups = flowBackups(policyModule)
 	connModule.Register(private)
 	connModule.RegisterPublic(public)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists

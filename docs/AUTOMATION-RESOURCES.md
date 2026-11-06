@@ -152,7 +152,7 @@ Database resources sign in with a password by default. Their **Authentication** 
 - The database user must be set up for the identity: `rds_iam` for RDS, or the Entra principal for Azure.
 - SQL Actions and **Test Connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONNRES-LIVE`).
 
-**Flows and apps.** Flow script and Action steps pass `$res:` strings through their inputs like any argument. App backends are Actions, so they resolve resources the same way.
+**Flows and apps.** Flow script and Action steps pass `$res:` strings through their inputs like any argument. App backends are Actions, so they resolve resources the same way. The graph Flow nodes [Database](flow-nodes/database.md), [Object Storage](flow-nodes/object-storage.md) and [Send Email](flow-nodes/send-email.md) take a `postgresql`, `mysql`, `mssql`, `s3` or `smtp` resource in their slot and connect with Core's own drivers, honouring its TLS and cloud identity settings; each node run's use is audited once as `credential.use`.
 
 Every resolution runs as the run's user, who needs use access to each resource involved. A run started by an operator uses the resources the operator may use.
 

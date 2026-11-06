@@ -230,25 +230,6 @@ func (r *graphRun) mcpSession(ctx context.Context, c *NodeCall, n *Node) (*mcpSe
 	return sess, nil
 }
 
-func stringList(v any) []string {
-	var out []string
-	switch x := v.(type) {
-	case []any:
-		for _, e := range x {
-			if s := strings.TrimSpace(str(e)); s != "" {
-				out = append(out, s)
-			}
-		}
-	case string:
-		for _, s := range strings.Split(x, ",") {
-			if s = strings.TrimSpace(s); s != "" {
-				out = append(out, s)
-			}
-		}
-	}
-	return out
-}
-
 func (s *mcpSession) headers() map[string]string {
 	h := map[string]string{"MCP-Protocol-Version": mcpProtocol}
 	if s.id != "" {
