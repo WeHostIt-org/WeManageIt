@@ -2,7 +2,7 @@
 
 This folder holds the research, architecture and build plan for Automation v2 (`README.md`) and a low-fidelity Builder mock (`builder-mock.html`). Kyle's decisions are in section 9.
 
-Written 2026-11-02. Status: **approved by Kyle on 2026-11-02** (Flows v2 on React Flow, with the build plan and MRs in section 5). **Built:** MRs 1–10 and 12–18 are merged on `claude/av2-integration`. MR 11 (pgvector RAG nodes) is built on its own branches and not merged yet. [As built](#as-built) maps each MR to its user documentation.
+Written 2026-11-02. Status: **approved by Kyle on 2026-11-02** (Flows v2 on React Flow, with the build plan and MRs in section 5). **Built:** MRs 1–18 are merged on `claude/av2-integration`. [As built](#as-built) maps each MR to its user documentation.
 
 Sources:
 - n8n's public docs (docs.n8n.io, current "build / administer / deploy / connect" layout) and n8n.io/pricing, read on 2026-11-02.
@@ -528,7 +528,7 @@ What each MR built is in its user documentation. Each page lists what is not inc
 | 8 | Executions v2 | [Flows › Executions](../FLOWS.md#executions) |
 | 9 | Flow permissions | [Flows › Permissions](../FLOWS.md#permissions) |
 | 10 | AI Agent, LLM Call, MCP Client, Chat, AI Usage | [AI in Flows](../FLOWS-AI.md) |
-| 11 | pgvector RAG nodes | Not merged yet |
+| 11 | pgvector RAG nodes and the move to `pgvector/pgvector` | [Retrieval in Flows](../FLOWS-RAG.md), [Upgrades › Database Updates Before Core Starts](../UPGRADES.md#database-updates-before-core-starts) |
 | 12 | Plugin API 7 nodes and SDK | [Plugins › Flow Builder Nodes (API 7)](../PLUGINS.md#flow-builder-nodes-api-7), [CLI](../CLI.md) |
 | 13 | Integration plugins; Database, Object Storage and Send Email nodes | [Flow node reference](../flow-nodes/README.md), the plugins' READMEs in wemanageit-plugins |
 | 14 | Templates and n8n import | [Getting Started with Flows](../FLOWS-BUILDER.md), [Flows › Import From n8n](../FLOWS.md#import-from-n8n) |

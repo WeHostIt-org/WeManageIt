@@ -13,14 +13,16 @@ Providers, models and limits are described in [Retrieval in Flows](../FLOWS-RAG.
 | Dimensions (`dimensions`) | For models that can shorten their vectors, 1 to 16,000. Empty is the model's own size. | empty |
 | Text (`text`) | Required. The text to embed, at most 32,000 characters. | `{{ $json.pageContent }}` |
 | Embed as (`purpose`) | `document` for text to store, `query` for text to search with. | `document` |
-| Put the vector in (`field`) | The field that gets the vector. | `embedding` |
+| Put the vector in (`field`) | The field that gets the vector, without dots or spaces. | `embedding` |
+
+**Text** is evaluated for each item; the Credential, model, **Dimensions**, **Embed as** and the field are taken from the first item.
 
 ## Input and Output
 
 - **Inputs:** `main`. Items are embedded 96 at a time.
-- **Outputs:** `main`, each input item with its vector in the field, and `embeddingModel`, the model's name.
+- **Outputs:** `main`, each input item, its files kept, with its vector in the field and `embeddingModel`, the model's name.
 
-Every request counts against the workspace's [AI usage limits](../FLOWS-AI.md#usage-limits) and is audited as an `ai.call`. Rate limits and provider outages are retried.
+An item with no text, or more than 32,000 characters, fails the node (split long text with [Text Splitter](text-splitter.md) first), and so does a model that returns another size than **Dimensions** asks for. Every request counts against the workspace's [AI usage limits](../FLOWS-AI.md#usage-limits), and each run that called the model is audited as `ai.call`. Rate limits and provider outages are retried, three tries in all.
 
 ## Example
 

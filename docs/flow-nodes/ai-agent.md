@@ -1,6 +1,6 @@
 # AI Agent
 
-AI Agent gives each item to a model with tools. The model may call the tools, read their results and call more, until it answers or reaches a limit. Its tools are the nodes connected to its **Tools** handle, at the bottom of the node: HTTP Request, Code, the data nodes, Run Flow, Run Action, the WeManageIt nodes and [MCP Client](mcp-client.md) nodes. It can remember conversations and stream its reply to a [Chat](chat-trigger.md) node's page or widget.
+AI Agent gives each item to a model with tools. The model may call the tools, read their results and call more, until it answers or reaches a limit. Its tools are the nodes connected to its **Tools** handle, at the bottom of the node: HTTP Request, Code, the data nodes, Run Flow, Run Action, the WeManageIt nodes, [MCP Client](mcp-client.md) nodes and [Vector Store Query](vector-store-query.md), the agent's retriever ([Retrieval in Flows](../FLOWS-RAG.md)). It can remember conversations and stream its reply to a [Chat](chat-trigger.md) node's page or widget.
 
 Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md).
 
@@ -33,8 +33,8 @@ A tool node has these settings in Node Details:
 | Setting | Does |
 |---|---|
 | Tool name | The name the model calls it by: letters, digits, `_` and `-`. Empty is the node's name in snake case, such as `restart_stack`. |
-| Tool description | What the tool does, for the model. Empty is the node type's description. |
-| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. |
+| Tool description | What the tool does, for the model. Empty is the node's **Notes**, or else the node type's description (Vector Store Query has a description of its own). |
+| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. Empty means none, except for Vector Store Query, which takes a required `query`. |
 | Require approval | Ask a person before each call. |
 
 A tool call runs the node once with the agent's item as its input, and its first output becomes the tool's result. Each call is recorded as a node run of its own, at the path `<agent>[<item>]><tool>`, so Executions shows every call with its input and output. A failed call goes back to the model as an error, and the model may try something else.

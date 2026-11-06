@@ -20,7 +20,7 @@ Open **Automation → Connections → Credentials**. The list shows each Credent
 
 Installed plugins that use plugin API 7 add their own credential types; they are listed and used like the built-in ones. The plugin fixes the hosts each is sent to, and its secret fields never reach expressions or handlers. See [Plugins: Flow Builder Nodes](PLUGINS.md#flow-builder-nodes-api-7).
 
-Every built-in type has **Allowed hosts**, which is required; the AI provider types fill in their provider's host. The AI nodes use them: see [AI in Flows](FLOWS-AI.md#providers). It is a list of 1 to 20 hosts, without a scheme, separated by commas, spaces or new lines:
+Every built-in type has **Allowed hosts**, which is required; the AI provider types fill in their provider's host. The AI nodes use them: see [AI in Flows](FLOWS-AI.md#providers). A Voyage AI Credential serves only the RAG nodes' embeddings (Embeddings, Vector Store Insert and Vector Store Query); it has no chat models, so AI Agent and LLM Call do not offer it ([Retrieval in Flows](FLOWS-RAG.md#embedding-providers)). Allowed hosts is a list of 1 to 20 hosts, without a scheme, separated by commas, spaces or new lines:
 
 - `api.example.com` matches that host on any port.
 - `*.example.com` matches its subdomains, but not `example.com` itself.
@@ -36,7 +36,7 @@ Header Auth cannot set `Host`, `Content-Length`, `Transfer-Encoding`, `Connectio
 
 ### Authorization Code
 
-1. Register Core's **Redirect URL** with the provider. It is `<public URL>/oauth/callback`, shown in the Credential with a Copy button. The public URL is set under **Settings → Authentication**, and Connect needs it.
+1. Register Core's **Redirect URL** with the provider. It is `<public URL>/oauth/callback`, shown in the Credential with a Copy button. The public URL is the **public address** set under **Identity & Access → Providers → Sign-In Settings**, and Connect needs it.
 2. A person with edit access chooses **Connect**. Core makes a single-use `state` (32 random bytes, valid for 10 minutes) and a PKCE verifier, sent as an S256 challenge unless **PKCE** is off. It stores their hashes and the sealed verifier, bound to that person. It also sets a `SameSite=Lax` cookie bound to their browser. Core's session cookie is `Strict`, so it does not come back from the provider, and the cookie shows that the browser that returns is the one that started. The provider's consent page opens in a popup.
 3. The provider sends the browser to `GET /oauth/callback`. Core takes the state once, whatever happens next, and checks four things: it has not expired, the browser's cookie matches, the person is still active, and they may still edit the Credential. Then Core exchanges the code with the verifier, seals the tokens with the workspace key, and audits `credential.oauth.connect`.
 4. The callback page says whether it worked, tells the Credential's tab, and closes. The tab also updates live on its own. The page has a strict Content Security Policy, is never cached, and never shows the code, the state or a token. A provider's error is shown escaped.

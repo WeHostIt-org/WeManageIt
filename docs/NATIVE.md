@@ -12,7 +12,7 @@ To build the archives yourself, build the web app, then run `VERSION=… sh scri
 
 ## What Core needs on the machine
 
-- **PostgreSQL 18**, local or remote, with a `wemanageit` database and a `wmi` role that owns it (Core creates its telemetry schema there). Install the contrib package too, so Core can create `pg_trgm` for Search and log search; without it, Search has no typo tolerance.
+- **PostgreSQL 18**, local or remote, with a `wemanageit` database and a `wmi` role that owns it (Core creates its telemetry schema there). Install the contrib package too, so Core can create `pg_trgm` for Search and log search; without it, Search has no typo tolerance. Optionally install pgvector (`postgresql-18-pgvector` on Debian and Ubuntu) for indexed search in Flows' vector stores; without it they search exactly, up to 200,000 chunks a store. Core never changes a native PostgreSQL itself; it creates the `vector` extension when the server has it and its role may ([PostgreSQL](DEPLOYMENT.md#postgresql)). When PostgreSQL starts ordering text differently, after a move to another operating system or a C library upgrade that changes the collation version, Core rebuilds its text indexes on its next start, showing a progress page meanwhile ([Database updates before Core starts](UPGRADES.md#database-updates-before-core-starts)).
 - **git**, for Git repositories, GitOps, builds and checkouts.
 - **Deno 2**, for Actions, plugins and apps (`DENO_BIN` when it is not on the service's PATH).
 - The **docker CLI with the Compose plugin**, only to manage this machine's Docker engine or to run Compose stacks from Core. Servers managed through agents need nothing here.

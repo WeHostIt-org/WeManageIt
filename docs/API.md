@@ -252,7 +252,9 @@ Three unauthenticated endpoints report Core's health:
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
 
-While Core updates its database before it starts ([Database updates](UPGRADES.md#database-updates-before-core-starts)), `/readyz` answers **200** with `"status":"migrating"`, so Docker and Kubernetes keep Core in service and visitors reach the progress page; it answers 503 only if the update fails. `GET /api/maintenance` (public) reports the steps and their progress; every other API answers 503 with `X-WMI-Maintenance: 1` until Core starts.
+While Core updates its database before it starts ([Database updates](UPGRADES.md#database-updates-before-core-starts)), `/readyz` answers **200** with `"status":"migrating"`, so Docker and Kubernetes keep Core in service and visitors reach the progress page; it answers 503 `"not ready"` only if the update fails, and Core exits a minute later so its restart policy tries again. `/livez` answers as usual and `/healthz` answers `{"status":"maintenance"}`. Every other API answers 503 with `X-WMI-Maintenance: 1` and `Retry-After: 5` until Core starts, except `GET /api/maintenance`.
+
+`GET /api/maintenance` is public and names no table, index or value. During an update it answers `active: true`, `reason` (`pgvector` for the move to the pgvector image, `collation` for a text index rebuild only), `version`, `outcome` (`running`, `done`, `kept` when the move failed and the previous database was kept, or `failed`), `message`, `startedAt`, `finishedAt` and `steps`: each with `key`, `label`, `status` (`waiting`, `running`, `done`, `skipped` or `failed`), `detail` and, while it runs, `progress` (`done`, `total`, `bytesDone`, `bytesTotal`, `etaSeconds`). A running Core answers `{"active":false}`. The web app uses it to show **Updating the Database**. It is not in [openapi.json](openapi.json), like the probes.
 
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 

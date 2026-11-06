@@ -201,6 +201,7 @@ const specs: SectionSpec[] = [
       { file: "FLOWS-AI.md", label: "AI in Flows", pages: ["AI usage"] },
       { file: "FLOW-EVALUATIONS.md", label: "Flow evaluations" },
       { file: "FLOW-INSIGHTS.md", label: "Flow Insights" },
+      { file: "FLOWS-RAG.md", label: "Retrieval in Flows" },
       { file: "flow-nodes/README.md", label: "Flow Node Reference" },
       {
         file: "AUTOMATION-PIPELINES.md",

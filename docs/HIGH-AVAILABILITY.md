@@ -69,6 +69,8 @@ Core connects to the first host that accepts writes.
 - Use synchronous replication (`synchronous_commit` with `synchronous_standby_names`) if a failover must not lose the last committed changes.
 - Back up the database as usual ([Backups](BACKUPS.md)). Replication is not a backup.
 
+**pgvector and text indexes.** With `WMI_HA=on`, Core never moves its database to another image, as it does for a single Compose install. For indexed search in Flows' vector stores, install pgvector on the database server yourself; without it vector stores search exactly ([PostgreSQL](DEPLOYMENT.md#postgresql)). When the database starts ordering text differently (another C library, such as moving from an Alpine to a Debian image, or a C library upgrade that changes the collation version), the first Core to start rebuilds the text indexes while the others wait, all showing the progress page ([Database updates before Core starts](UPGRADES.md#database-updates-before-core-starts)); a Core already running restarts within 10 seconds of the change.
+
 ## Shared files
 
 - `DATA_DIR/master.key` must be the same everywhere.

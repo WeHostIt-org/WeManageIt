@@ -98,9 +98,11 @@ An AI Agent with memory keeps each session's exchanges in `flow_ai_messages`, en
 
 Evaluations, which test a Flow or an AI node against cases, have their own page: [Flow Evaluations](FLOW-EVALUATIONS.md). The chat's own addresses are on [the Chat node's page](flow-nodes/chat-trigger.md#addresses).
 
-## Not Included Yet
+## Answering From Your Documents
 
-> **Not yet in this release:** retrieval and vector store (RAG) nodes, with embeddings, are pending. An agent can't search your documents yet, except through a tool such as HTTP Request or an MCP server that does.
+To let an agent answer from your own documents, connect [Vector Store Query](flow-nodes/vector-store-query.md) to its Tools handle: it becomes the agent's retriever. Loading the documents into a vector store, and the embedding providers, are described in [Retrieval in Flows](FLOWS-RAG.md).
+
+## Not Included Yet
 
 - An agent replying as JSON of a schema (LLM Call does), and a token budget per agent run.
 - Files in chat messages, and listening for a test chat message in the Builder.
