@@ -96,7 +96,11 @@ func TestAIAgent(t *testing.T) {
 	chat := func(c *http.Client, path, message, session string, want int, header ...string) (map[string][]map[string]any, string) {
 		t.Helper()
 		b, _ := json.Marshal(map[string]string{"message": message, "sessionId": session})
-		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/chat/"+path+"/messages", bytes.NewReader(b))
+		url := srv.URL + "/chat/" + path + "/messages"
+		if strings.HasPrefix(path, "/") {
+			url = srv.URL + path
+		}
+		req, _ := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-WMI-Request", "1")
 		for i := 0; i+1 < len(header); i += 2 {
@@ -208,6 +212,14 @@ func TestAIAgent(t *testing.T) {
 	if len(usage.Models) != 1 || usage.Models[0].Calls != 3 || usage.Models[0].InputTokens != 260 || len(usage.Flows) != 2 {
 		t.Fatalf("usage: %+v", usage)
 	}
+	// The Builder's Test Chat reaches a public chat without its token, as
+	// the signed-in person, and names the run first.
+	chat(anonymous, "/api/flows/"+help+"/nodes/chat/test-chat", "hi", "t1", 401)
+	events, _ = chat(root, "/api/flows/"+help+"/nodes/chat/test-chat", "hi", "t1", 200)
+	if len(events["run"]) != 1 || events["run"][0]["jobId"] == "" || events["done"][0]["output"] != "Hello there" {
+		t.Fatalf("test chat: %v", events)
+	}
+	call(root, "POST", "/api/flows/"+help+"/nodes/agent/test-chat", map[string]any{"message": "hi"}, 404)
 	call(root, "PUT", "/api/flows/ai/limits", map[string]any{"workspaceId": ws, "provider": "ai_anthropic", "scope": "instance", "monthlyTokens": 100}, 200)
 	mu.Lock()
 	before := len(sent)

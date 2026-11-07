@@ -236,6 +236,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("POST /form/{path...}", m.formSubmit)
 	private.HandleFunc("GET /api/flows/{id}/nodes/{node}/chat", m.chatSettings)
 	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/chat-token", m.rotateChatToken)
+	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/test-chat", m.testChat)
 	public.HandleFunc("GET /hooks/chat/{path...}", m.chatInfo)
 	public.HandleFunc("OPTIONS /hooks/chat/{path...}", m.chatPreflight)
 	public.HandleFunc("POST /chat/{path...}", m.chatMessage)

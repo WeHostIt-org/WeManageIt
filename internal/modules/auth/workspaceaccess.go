@@ -50,7 +50,7 @@ func classifyItem(r *http.Request, t, p []string) (resourceTarget, bool) {
 		target.Level = "read"
 	case kind == "schedule":
 		return resourceTarget{}, false
-	case r.Method == http.MethodPost && (rest == "run" || rest == "call" || kind == "flow" && evalRun.MatchString(rest)):
+	case r.Method == http.MethodPost && (rest == "run" || rest == "call" || kind == "flow" && (evalRun.MatchString(rest) || rest == "nodes/{node}/test-chat")):
 		target.Level = "execute"
 	}
 	return target, true
