@@ -67,6 +67,12 @@ test("summary says what the pull found", () => {
   const current = result();
   current.services = [current.services[1]];
   assert.equal(summary(current), "Every image is already the latest.");
+  const skipped = result();
+  skipped.services = [{ ...current.services[0], state: "skipped" }];
+  assert.equal(
+    summary(skipped),
+    "Compose skipped 1 image, so it was not checked for a newer one.",
+  );
   assert.equal(
     summary({ ...current, failed: "Compose pull failed" }),
     "The pull failed before any newer image arrived.",

@@ -434,7 +434,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			args = append([]string{args[0], "--pull", "never"}, args[1:]...)
 		}
 		if in.Options.Pull && in.Action == "pull" {
-			args = []string{"pull", "--ignore-buildable"}
+			// No --ignore-buildable: it skips a service with both image and
+			// build, whose pushed image would then never arrive. Compose skips
+			// services without an image itself, and a buildable service whose
+			// image cannot be pulled is only a warning.
+			args = []string{"pull"}
 			args = append(args, in.Options.Services...)
 		}
 		keys := []string{}

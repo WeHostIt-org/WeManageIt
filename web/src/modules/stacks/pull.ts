@@ -10,7 +10,14 @@ export type PulledImage = {
   running: ImageVersion;
   before: ImageVersion;
   after: ImageVersion;
-  state: "updated" | "current" | "built" | "pinned" | "missing" | "unknown";
+  state:
+    | "updated"
+    | "current"
+    | "built"
+    | "pinned"
+    | "missing"
+    | "skipped"
+    | "unknown";
   recreate: boolean;
 };
 
@@ -41,6 +48,7 @@ export const RESULT_LABELS: Record<PulledImage["state"], string> = {
   built: "Built on the Server",
   pinned: "Pinned by digest",
   missing: "Not on the Server",
+  skipped: "Skipped by Compose",
   unknown: "Image unknown",
 };
 
@@ -84,9 +92,13 @@ export function short(v?: ImageVersion) {
 export function summary(result: PullResult) {
   const updated = result.services.filter((s) => s.state === "updated").length;
   const recreate = recreatable(result).length;
+  const skipped = result.services.filter((s) => s.state === "skipped").length;
   if (result.failed && !updated)
     return "The pull failed before any newer image arrived.";
-  if (!updated && !recreate) return "Every image is already the latest.";
+  if (!updated && !recreate)
+    return skipped
+      ? `Compose skipped ${skipped === 1 ? "1 image" : skipped + " images"}, so ${skipped === 1 ? "it was" : "they were"} not checked for a newer one.`
+      : "Every image is already the latest.";
   const pulled =
     updated === 1
       ? "1 newer image was pulled"

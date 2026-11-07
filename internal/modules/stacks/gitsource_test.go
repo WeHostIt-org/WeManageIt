@@ -107,7 +107,7 @@ func TestGitStackDeploy(t *testing.T) {
 	base := strings.Join([]string{"--file", filepath.Join(run1, "compose.yaml"), "--file", filepath.Join(run1, "compose.prod.yaml"), "--env-file", filepath.Join(run1, "common.env"), "--env-file", filepath.Join(run1, ".env")}, "|")
 	for _, want := range []string{
 		"Running Compose pull", "Running Compose build", "Running Compose down", "Running Compose up",
-		base + "|pull|--ignore-buildable", base + "|build", base + "|down", base + "|up|-d|--remove-orphans|--force-recreate",
+		base + "|pull", base + "|build", base + "|down", base + "|up|-d|--remove-orphans|--force-recreate",
 		"CWD " + run1, "CONF v1", "Environment written to .env.",
 	} {
 		if !strings.Contains(got, want) {

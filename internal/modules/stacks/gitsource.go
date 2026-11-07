@@ -248,7 +248,7 @@ func gitCompose(c Configuration, project string, out io.Writer) ([]string, strin
 func deploySteps(c Configuration, services []string, local bool) [][]string {
 	steps := [][]string{}
 	if c.PrePull && !local {
-		steps = append(steps, append([]string{"pull", "--ignore-buildable"}, services...))
+		steps = append(steps, append([]string{"pull"}, services...))
 	}
 	if c.PreBuild && !local {
 		steps = append(steps, append([]string{"build"}, services...))
