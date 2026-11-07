@@ -92,9 +92,14 @@ type TestInput struct {
 	Input       map[string]any `json:"input"`
 	// Destination runs a graph test only up to this node; Reuse, an
 	// earlier run of the same Flow, gives the nodes before it their
-	// results from that run, so only the ones without one run again.
+	// results from that run, so only the ones without one, the ones that
+	// changed since (changed.go) and the ones after those run again.
 	Destination string `json:"destination,omitempty"`
 	Reuse       string `json:"reuse,omitempty"`
+	// ChangedOnly, with Reuse and no Destination, runs the whole Flow
+	// again, but only the nodes that changed since that run and the ones
+	// after them; the others keep their results.
+	ChangedOnly bool `json:"changedOnly,omitempty"`
 }
 
 type CallInput struct {
@@ -382,7 +387,8 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var scheduled bool
-	_ = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM schedules WHERE flow_id::text=$1)`, r.PathValue("id")).Scan(&scheduled)
+	// Its own Schedule nodes' Schedules go with it; others must go first.
+	_ = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM schedules WHERE flow_id::text=$1 AND node_id='')`, r.PathValue("id")).Scan(&scheduled)
 	if scheduled {
 		platform.Error(w, 409, "Schedules run this flow; delete them first")
 		return
@@ -398,6 +404,12 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if m.Routes != nil {
 		if err = m.Routes.RemoveManaged(r.Context(), tx, r.PathValue("id")); err != nil {
 			platform.Error(w, 500, "Could not remove the Flow's routes")
+			return
+		}
+	}
+	if m.Schedules != nil {
+		if err = m.Schedules.RemoveManaged(r.Context(), tx, r.PathValue("id")); err != nil {
+			platform.Error(w, 500, "Could not remove the Flow's Schedules")
 			return
 		}
 	}
@@ -483,7 +495,11 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	label := "Test: " + in.Name
-	if in.Destination != "" || in.Reuse != "" {
+	if in.ChangedOnly && (in.Reuse == "" || in.Destination != "") {
+		platform.Error(w, 400, "Run changed nodes reuses an earlier run of this Flow, with no node to run to")
+		return
+	}
+	if in.Destination != "" || (in.Reuse != "" && !in.ChangedOnly) {
 		n := (*Node)(nil)
 		if p.Kind == KindGraph {
 			n = p.Graph.node(in.Destination)
@@ -495,20 +511,47 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		p.Destination = n.ID
 		label = "Test: " + in.Name + " (to " + n.Name + ")"
 	}
+	var changed *ChangedNodes
 	if in.Reuse != "" {
-		var flowID string
-		err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(flow_id::text,'') FROM flow_runs WHERE job_id::text=$1 AND kind=$2`, in.Reuse, KindGraph).Scan(&flowID)
-		if err != nil || in.FlowID == "" || flowID != in.FlowID {
+		var flowID, sealed string
+		err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(flow_id::text,''),definition FROM flow_runs WHERE job_id::text=$1 AND kind=$2`, in.Reuse, KindGraph).Scan(&flowID, &sealed)
+		if err != nil || in.FlowID == "" || flowID != in.FlowID || p.Kind != KindGraph {
 			platform.Error(w, 400, "Reuse a run of this Flow")
 			return
 		}
-		p.RestartOf, p.From = in.Reuse, p.Destination
+		// Only the nodes that changed since that run, and the ones after
+		// them, run again; the others keep that run's results.
+		before, err := m.openGraph(sealed)
+		if err != nil {
+			platform.Error(w, 409, "That run's graph is not available; test the Flow again")
+			return
+		}
+		c := changedNodes(&before, p.Graph)
+		changed = &c
+		p.RestartOf, p.From, p.Again = in.Reuse, p.Destination, c.IDs()
+		if in.ChangedOnly {
+			label = "Test: " + in.Name + " (changed nodes)"
+		}
 	}
 	j, err := m.enqueue(r, p, "flow-test:"+platform.ID(), label)
 	if err == nil {
 		platform.Audit(m.DB, r, "flow.test", orName(in.FlowID, j.ID), "success")
 	}
+	if err == nil && changed != nil {
+		// The Builder checks its own markers against what the server runs.
+		w.Header().Set("Location", "/api/jobs/"+j.ID)
+		platform.JSON(w, 202, TestAccepted{Job: j, Changed: changed.Changed, Stale: changed.Stale})
+		return
+	}
 	jobs.Accepted(w, j, err)
+}
+
+// TestAccepted is a queued partial test run, with the nodes that run
+// again because they changed since the reused run or come after one.
+type TestAccepted struct {
+	jobs.Job
+	Changed []string `json:"changed"`
+	Stale   []string `json:"stale"`
 }
 
 // call runs a saved flow and waits for its result, or its early result.

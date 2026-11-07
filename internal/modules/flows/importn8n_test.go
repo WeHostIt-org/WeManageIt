@@ -63,7 +63,7 @@ func TestImportN8nSamples(t *testing.T) {
 	}{{
 		sample: "ticket-triage",
 		types: map[string]string{"Incoming ticket": "trigger.webhook", "Is it urgent?": "core.if", "Tag as urgent": "core.set", "Open desk ticket": "core.http",
-			"Post to chat": placeholderType, "Reply": "core.respond", "Log failure": "core.noop", "Every 15 minutes": "trigger.manual"},
+			"Post to chat": placeholderType, "Reply": "core.respond", "Log failure": "core.noop", "Every 15 minutes": "trigger.schedule"},
 		results: map[string]string{"Incoming ticket": importNote, "Is it urgent?": importConverted, "Tag as urgent": importConverted, "Open desk ticket": importNote,
 			"Post to chat": importUnconverted, "Reply": importConverted, "Log failure": importConverted, "Every 15 minutes": importNote},
 		edges: []string{

@@ -237,13 +237,24 @@ func (l *limiter) acquire(id string, perMinute, concurrent int, now time.Time) (
 // context to start it in. Routes for signed-in users run as the caller,
 // who needs run access to the item; a caller who is not an administrator
 // is raised for the run with the delegation recorded, which the worker
-// checks again. Other routes run as their owner, while an administrator.
+// checks again. Other routes run as their owner, raised the same way: an
+// owner who is not an administrator needs run access to the item, and a
+// route whose owner lost it answers 503 until someone saves it again.
 func (m *Module) runner(ctx context.Context, r *http.Request, route Route, kind, id string) (context.Context, platform.User, int, error) {
 	if route.Auth != "user" {
 		u, err := m.owner(ctx, route)
 		if err != nil {
 			return ctx, u, 503, err
 		}
+		if u.Role == "admin" {
+			return ctx, u, 0, nil
+		}
+		if level, found := workspaces.ItemLevel(ctx, m.DB, u, kind, id); !found || level < 2 {
+			m.blocked(ctx, route, u, kind, id)
+			return ctx, u, 503, errors.New("The route's owner can no longer run it")
+		}
+		ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: kind + ":" + id + ":execute", Role: u.Role})
+		u.Role = "admin"
 		return ctx, u, 0, nil
 	}
 	u := platform.CurrentUser(r)
@@ -259,4 +270,14 @@ func (m *Module) runner(ctx context.Context, r *http.Request, route Route, kind,
 	ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: kind + ":" + id + ":execute", Role: u.Role})
 	u.Role = "admin"
 	return ctx, u, 0, nil
+}
+
+// blocked records that a route's owner may no longer run what it starts.
+func (m *Module) blocked(ctx context.Context, route Route, owner platform.User, kind, id string) {
+	action := "route.run.blocked"
+	if kind == "flow" {
+		action = "flow.run.blocked"
+	}
+	_ = platform.WriteAudit(context.WithoutCancel(ctx), m.DB, platform.AuditEntry{Actor: owner.Username, ActorID: owner.ID, Action: action, Resource: id, Outcome: "denied",
+		Details: map[string]any{"route": route.ID, "reason": "the route's owner can no longer run it"}})
 }

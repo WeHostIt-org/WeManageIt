@@ -61,6 +61,15 @@ type Credential struct {
 	AdminToken string `json:",omitempty"`
 	TokenID    string `json:",omitempty"`
 	ExpiresAt  string `json:",omitempty"`
+	// Flow nodes' transport, never stored: Bearer sends Token as a bearer
+	// token instead of Basic; Proxy sends HTTPS through Core's guarded
+	// egress proxy; SSHProgram, with SSHEnv, is the program git runs as
+	// ssh for ssh:// addresses (the Git node's bridge to Core's own SSH
+	// connection).
+	Bearer     bool     `json:"-"`
+	Proxy      string   `json:"-"`
+	SSHProgram string   `json:"-"`
+	SSHEnv     []string `json:"-"`
 }
 type Repo struct {
 	ID            string `json:"id"`

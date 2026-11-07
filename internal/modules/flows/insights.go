@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"wemanageit/internal/metrics"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -244,8 +245,11 @@ func (m *Module) insights(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	since := now.Add(-span).Truncate(time.Hour)
 	out := Insights{Period: period, Since: since, Flows: []FlowInsight{}}
+	// Workspace members see only the Flows they can read; administrators
+	// see every Flow (all is true).
+	all, readable := m.readableFlows(ctx, workspace)
 	rows, err := m.DB.Query(ctx, `SELECT i.flow_id::text,i.hour>=$2,sum(i.succeeded)::int,sum(i.failed)::int,sum(i.cancelled)::int,sum(i.timed)::int,sum(i.seconds)::float8,sum(i.saved_seconds)::float8
- FROM flow_insights i WHERE ($1='' OR i.workspace_id::text=$1) AND i.hour>=$3 GROUP BY 1,2`, workspace, since, since.Add(-span))
+ FROM flow_insights i WHERE ($1='' OR i.workspace_id::text=$1) AND i.hour>=$3 AND ($4 OR i.flow_id::text=ANY($5)) GROUP BY 1,2`, workspace, since, since.Add(-span), all, readable)
 	if err != nil {
 		platform.Error(w, 500, "Could not load Flow insights")
 		return
@@ -298,8 +302,35 @@ func (m *Module) insights(w http.ResponseWriter, r *http.Request) {
 	for id, s := range flows {
 		out.Flows = append(out.Flows, FlowInsight{FlowID: id, InsightTotals: finish(*s)})
 	}
-	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM flows WHERE ($1='' OR workspace_id::text=$1) AND saved_seconds>0)`, workspace).Scan(&out.SavedSet)
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM flows WHERE ($1='' OR workspace_id::text=$1) AND saved_seconds>0 AND ($2 OR id::text=ANY($3)))`, workspace, all, readable).Scan(&out.SavedSet)
 	platform.JSON(w, 200, out)
+}
+
+// readableFlows are the Flows the caller may read, of one workspace or
+// all; all is true for callers who may read every Flow (administrators).
+func (m *Module) readableFlows(ctx context.Context, workspace string) (all bool, ids []string) {
+	ids = []string{}
+	if !workspaces.Delegated(ctx) {
+		return true, ids
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM flows WHERE $1='' OR workspace_id::text=$1`, workspace)
+	if err != nil {
+		return false, ids
+	}
+	var list []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			list = append(list, id)
+		}
+	}
+	rows.Close()
+	for _, id := range list {
+		if level, _ := workspaces.CallerItemLevel(ctx, m.DB, "flow", id); level >= 1 {
+			ids = append(ids, id)
+		}
+	}
+	return false, ids
 }
 
 // SavedInput sets a Flow's time saved per run; null clears it.

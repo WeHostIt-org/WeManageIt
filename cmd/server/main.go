@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 	"wemanageit/internal/modules/certificates"
+	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
@@ -32,6 +33,10 @@ func get(k, d string) string {
 	return d
 }
 func main() {
+	// A Flow's Git node runs this binary as git's ssh program.
+	if flows.GitSSHProgram() {
+		return
+	}
 	// The in-app upgrade's helper container runs this binary from the new image.
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
 		os.Exit(selfupgrade.Main(os.Args[2:]))

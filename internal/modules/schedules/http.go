@@ -7,8 +7,35 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
+
+// Workspace members reach Schedules through the workspace layer, raised
+// as administrators (auth's workspaceAccess): Viewers and Operators read
+// them, and Developers and workspace admins create and change Schedules of
+// what they can edit. The handlers check the caller's own access with
+// workspaces.Caller*. A Schedule runs as whoever last saved it (see raise).
+
+// readable reports whether the caller may read a Schedule.
+func (m *Module) readable(r *http.Request, id string) bool {
+	if !workspaces.Delegated(r.Context()) {
+		return true
+	}
+	level, _ := workspaces.CallerItemLevel(r.Context(), m.DB, "schedule", id)
+	return level >= 1
+}
+
+// managed refuses changes to a Schedule a Flow's node owns.
+func (m *Module) managed(w http.ResponseWriter, r *http.Request, id string) bool {
+	var flow, node string
+	_ = m.DB.QueryRow(r.Context(), `SELECT COALESCE(f.name,''),s.node_id FROM schedules s LEFT JOIN flows f ON f.id=s.flow_id WHERE s.id::text=$1`, id).Scan(&flow, &node)
+	if node == "" {
+		return false
+	}
+	platform.Error(w, 409, "This Schedule belongs to a Schedule node of the Flow "+flow+"; change it in the Flow")
+	return true
+}
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/schedules", m.list)
@@ -48,7 +75,14 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load schedules")
 		return
 	}
-	platform.JSON(w, 200, out)
+	rows.Close()
+	kept := out[:0]
+	for _, s := range out {
+		if m.readable(r, s.ID) {
+			kept = append(kept, s)
+		}
+	}
+	platform.JSON(w, 200, kept)
 }
 
 type input struct {
@@ -113,6 +147,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Keep a Schedule's arguments under 64 KiB")
 		return
 	}
+	// Procedures run with administrator rights, so only administrators
+	// schedule them (before looking the Procedure up).
+	if in.ProcedureID != "" && workspaces.Delegated(r.Context()) {
+		platform.Error(w, 403, "Only administrators schedule Procedures")
+		return
+	}
 	if in.ProcedureID != "" && (len(in.Args) > 0 || in.CheckActionID != "") {
 		platform.Error(w, 400, "Procedures take no arguments or checks; run a Flow or an Action instead")
 		return
@@ -166,8 +206,29 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	u := platform.CurrentUser(r)
 	id := r.PathValue("id")
+	if id != "" && m.managed(w, r, id) {
+		return
+	}
+	// A workspace member schedules what they can edit, with checks and
+	// handlers they can run; the Schedule then runs as them.
+	if workspaces.Delegated(r.Context()) {
+		kind := "flow"
+		if in.ActionID != "" {
+			kind = "action"
+		}
+		if level, _ := workspaces.CallerItemLevel(r.Context(), tx, kind, targetID); level < 3 {
+			platform.Error(w, 403, "You need edit access to the "+title(kind)+" to schedule it")
+			return
+		}
+		for _, a := range []string{in.CheckActionID, in.ErrorHandlerID, in.RecoveryHandlerID} {
+			if level, _ := workspaces.CallerItemLevel(r.Context(), tx, "action", a); a != "" && level < 2 {
+				platform.Error(w, 403, "You need run access to the Schedule's checks and handlers")
+				return
+			}
+		}
+	}
+	u := platform.CurrentUser(r)
 	// One primary Schedule per Flow or Action.
 	if in.Primary {
 		if _, err = tx.Exec(r.Context(), `UPDATE schedules SET is_primary=false WHERE is_primary AND COALESCE(action_id,flow_id,procedure_id)::text=$1 AND id::text<>$2`, targetID, id); err != nil {
@@ -270,7 +331,14 @@ func (m *Module) timeline(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows.Close()
+	allowed := map[string]bool{}
 	for _, s := range list {
+		allowed[s.ID] = m.readable(r, s.ID)
+	}
+	for _, s := range list {
+		if !allowed[s.ID] {
+			continue
+		}
 		kind, _, _ := s.target()
 		var times []time.Time
 		if s.Kind == "once" {
@@ -283,7 +351,7 @@ func (m *Module) timeline(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, t := range times {
-			if t.After(to) {
+			if t.After(to) || s.EndsAt != nil && t.After(*s.EndsAt) {
 				break
 			}
 			out = append(out, TimelineEntry{ScheduleID: s.ID, Name: s.Name, Target: kind, At: t, Upcoming: true})
@@ -299,7 +367,12 @@ func (m *Module) timeline(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var e TimelineEntry
 		if rows.Scan(&e.ScheduleID, &e.Name, &e.Target, &e.At, &e.Outcome, &e.Detail, &e.JobID, &e.JobState, &e.RunState) == nil {
-			out = append(out, e)
+			if _, known := allowed[e.ScheduleID]; !known {
+				allowed[e.ScheduleID] = m.readable(r, e.ScheduleID)
+			}
+			if allowed[e.ScheduleID] {
+				out = append(out, e)
+			}
 		}
 	}
 	rows.Close()
@@ -317,6 +390,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		Version int `json:"version"`
 	}
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if m.managed(w, r, r.PathValue("id")) {
 		return
 	}
 	tx, err := m.DB.Begin(r.Context())

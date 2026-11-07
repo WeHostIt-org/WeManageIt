@@ -28,6 +28,8 @@ import (
 //   - done: {"output"}, the whole reply, last
 //   - error: {"error"}, last
 //
+// The Builder's Test Chat (testChat) gets a run event first: {"jobId"}.
+//
 // Unlike the run streams below /api, a chat stream never carries the run's
 // output, step records or result, only these events. A public chat may be
 // embedded by the sites its node allows, and needs its public token
@@ -194,13 +196,66 @@ func (m *Module) chatMessage(w http.ResponseWriter, r *http.Request) {
 			m.failed(w, err)
 			return
 		}
-		m.chatStream(w, r, route, job, ref)
+		m.chatStream(w, r, route, job, ref, false)
 	})
 }
 
+// testChat answers POST /api/flows/{id}/nodes/{node}/test-chat: the
+// Builder's Test Chat sends a message to the saved Flow's Chat node as the
+// signed-in person, whether the chat is public or not, and streams the
+// reply as the chat page gets it, after a run event naming the run.
+func (m *Module) testChat(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	route, ok := m.chatNode(w, r, 2)
+	if !ok {
+		return
+	}
+	if m.Flows == nil {
+		platform.Error(w, 404, "This chat is not available")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxChatBody))
+	if err != nil {
+		platform.Error(w, 413, "Send a message of up to 32 KiB")
+		return
+	}
+	who := platform.CurrentUser(r)
+	release, wait, ok := m.limits.acquire(route.ID+"|test|"+who.ID, chatPerSession, 1, time.Now())
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+		platform.Error(w, 429, "Wait for the reply before sending another message")
+		return
+	}
+	defer release()
+	req := request(r, map[string]string{}, body, false)
+	req["user"] = map[string]any{"id": who.ID, "username": who.Username}
+	starter, err := m.Flows.PrepareTrigger(r.Context(), route.FlowID, route.NodeID, req)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Could not send the message")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	job, ref, err := starter(r.Context(), tx, who, true)
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
+	if err != nil {
+		m.failed(w, err)
+		return
+	}
+	platform.Audit(m.DB, r, "flow.chat.test", route.FlowID+"/"+route.NodeID, "success")
+	m.chatStream(w, r, route, job, ref, true)
+}
+
 // chatStream streams a chat run's reply until the run ends or the route's
-// timeout passes.
-func (m *Module) chatStream(w http.ResponseWriter, r *http.Request, route Route, job, ref string) {
+// timeout passes. A Builder test (test) first names the run, and sees
+// tools as a signed-in chat does.
+func (m *Module) chatStream(w http.ResponseWriter, r *http.Request, route Route, job, ref string, test bool) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		platform.Error(w, 500, "Streaming is unavailable")
@@ -214,7 +269,10 @@ func (m *Module) chatStream(w http.ResponseWriter, r *http.Request, route Route,
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, raw)
 		flusher.Flush()
 	}
-	signedIn := route.Auth == "user"
+	signedIn := route.Auth == "user" || test
+	if test {
+		send("run", map[string]any{"jobId": job})
+	}
 	ctx := r.Context()
 	deadline, ping := time.Now().Add(time.Duration(route.TimeoutSeconds)*time.Second), time.Now()
 	sent, partial := 0, ""

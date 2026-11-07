@@ -1,8 +1,31 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Copy, Plus, Redo2, Sparkles, Trash2, Undo2 } from "lucide-react";
+import {
+  Copy,
+  Keyboard,
+  LayoutGrid,
+  LocateFixed,
+  MessagesSquare,
+  PenLine,
+  Pin,
+  Plus,
+  Redo2,
+  RotateCw,
+  Save,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from "lucide-react";
+import { message } from "../../../lib/api";
+import { searchEverything } from "../../../lib/searchEverything";
+import { CommandBar, type Command } from "./CommandBar";
 import { Modal } from "../../../components/ui";
 import { BuildPanel, previewOf, type Proposal } from "./AIBuild";
-import Builder, { noSelection, type RunState, type Selection } from "./Builder";
+import Builder, {
+  noSelection,
+  type CanvasRequest,
+  type RunState,
+  type Selection,
+} from "./Builder";
 import {
   addNode,
   connect,
@@ -22,8 +45,12 @@ import {
   type NodeSpec,
 } from "./graph";
 import { NodeIcon } from "./icons";
+import { changeMarks, type ChangedNodes } from "./changed";
+import { onTestEvent, useListens, type Listen } from "./listen";
+import { CHAT_TYPE, TestChatPanel } from "./TestChat";
 import NodePalette from "./NodePalette";
 import NodeDetails, {
+  runOutput,
   FieldPeers,
   type DetailsTab,
   type ShownRun,
@@ -77,6 +104,13 @@ export default function GraphEditor({
   drawer,
   readOnly = false,
   collab,
+  changes,
+  runNumber,
+  onRunChanged,
+  dirty = false,
+  onSaveFirst,
+  onChatRun,
+  flowCommands = [],
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -102,7 +136,63 @@ export default function GraphEditor({
   // or run it but not change it.
   readOnly?: boolean;
   collab?: Collab;
+  // changes are the nodes changed since the shown run (runNumber), and the
+  // stale ones after them; onRunChanged runs only those again.
+  changes?: ChangedNodes | null;
+  runNumber?: number;
+  onRunChanged?: () => void;
+  // dirty: unsaved changes; onSaveFirst saves them and gives the Flow's ID
+  // (listening for a test event needs the saved route).
+  dirty?: boolean;
+  onSaveFirst?: () => Promise<string | undefined>;
+  // onChatRun hears each run Test Chat starts.
+  onChatRun?: (jobId: string) => void;
+  // flowCommands are the Flow's own commands for the command bar (Ctrl K):
+  // test, duplicate, import, export, save with a note.
+  flowCommands?: Command[];
 }) {
+  // Test Chat talks to the Flow's Chat node (TestChat.tsx).
+  const [chatting, setChatting] = useState(false);
+  const chatNode = graph.nodes.find((n) => n.type === CHAT_TYPE);
+  const changeMap = useMemo(() => changeMarks(changes ?? null), [changes]);
+  // Listening Webhook and Form nodes show it on the canvas; the event that
+  // arrives is pinned on its node, as an edit to undo or save.
+  const listens = useListens(flowId);
+  const listenTags = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const l of Object.values(listens))
+      if (l.state === "listening") out[l.nodeId] = l.expiresAt;
+    return out;
+  }, [listens]);
+  const pinEvent = useRef<(l: Listen) => void>(() => {});
+  pinEvent.current = (l) => {
+    if (l.flowId !== flowId || !l.item) return;
+    const g = graphRef.current;
+    if (!g.nodes.some((n) => n.id === l.nodeId)) return;
+    change(
+      {
+        ...g,
+        pinData: { ...(g.pinData ?? {}), [l.nodeId]: [{ json: l.item }] },
+      },
+      "pin:" + l.nodeId,
+    );
+    setSelection({ ...noSelection, nodes: [l.nodeId] });
+    setDetailsTab("output");
+  };
+  useEffect(() => onTestEvent((l) => pinEvent.current(l)), []);
+  // The command bar (Ctrl K), and what it asks of the canvas.
+  const [commanding, setCommanding] = useState(false);
+  const [request, setRequest] = useState<CanvasRequest>();
+  const ask = (r: Omit<CanvasRequest, "at">) => {
+    setView("builder");
+    setRequest({ ...r, at: Date.now() });
+  };
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
   );
@@ -217,8 +307,206 @@ export default function GraphEditor({
     setExpanded(true);
   };
 
+  // pin (P) pins the node's output from the shown run, or unpins it.
+  async function pin(id: string) {
+    const g = graphRef.current;
+    const node = g.nodes.find((n) => n.id === id);
+    if (!node || readOnly) return;
+    if (g.pinData?.[id]) {
+      const pinData = { ...g.pinData };
+      delete pinData[id];
+      change(
+        { ...g, pinData: Object.keys(pinData).length ? pinData : undefined },
+        "pin:" + id,
+      );
+      return setNotice(`Unpinned ${node.name}.`);
+    }
+    const job = run ? run.currentJob || run.jobId : "";
+    const ran = runs?.[id]?.state === "succeeded";
+    if (!job || !ran)
+      return setNotice(
+        `${node.name} has no output in the shown run to pin; run it first.`,
+      );
+    try {
+      const out = ports(node, specs[node.type]).outputs[0] ?? "main";
+      const items = await runOutput(job, id, out);
+      const now = graphRef.current;
+      change(
+        { ...now, pinData: { ...(now.pinData ?? {}), [id]: items } },
+        "pin:" + id,
+      );
+      setNotice(
+        `Pinned ${items.length} ${items.length === 1 ? "item" : "items"} on ${node.name}.`,
+      );
+    } catch (e) {
+      setNotice(message(e));
+    }
+  }
+
+  function commands(): Command[] {
+    const edit = !readOnly && !proposal;
+    const out: Command[] = [];
+    const add = (c: Omit<Command, "group"> | false) => {
+      if (c) out.push({ group: "Actions", ...c });
+    };
+    add(
+      edit && {
+        id: "save",
+        label: "Save",
+        shortcut: "Ctrl S",
+        icon: <Save size={15} />,
+        run: onSave,
+      },
+    );
+    out.push(...flowCommands);
+    add(
+      !!onRunChanged && {
+        id: "run-changed",
+        label: "Run Changed",
+        hint: "Changed nodes and the ones after them",
+        keywords: "partial rerun",
+        icon: <RotateCw size={15} />,
+        run: onRunChanged,
+      },
+    );
+    add(
+      edit && {
+        id: "tidy",
+        label: "Tidy Up",
+        keywords: "layout arrange",
+        shortcut: "Shift Alt T",
+        icon: <LayoutGrid size={15} />,
+        run: () => ask({ kind: "tidy" }),
+      },
+    );
+    add(
+      edit &&
+        canUndo && {
+          id: "undo",
+          label: "Undo",
+          shortcut: "Ctrl Z",
+          icon: <Undo2 size={15} />,
+          run: () => step(undo),
+        },
+    );
+    add(
+      edit &&
+        canRedo && {
+          id: "redo",
+          label: "Redo",
+          shortcut: "Ctrl Shift Z",
+          icon: <Redo2 size={15} />,
+          run: () => step(redo),
+        },
+    );
+    add(
+      !readOnly && {
+        id: "build",
+        label: "Build With AI",
+        icon: <Sparkles size={15} />,
+        run: () => {
+          setBuilding(true);
+          setChatting(false);
+          setSelection(noSelection);
+        },
+      },
+    );
+    add(
+      !!chatNode &&
+        (!!flowId || !readOnly) && {
+          id: "test-chat",
+          label: "Test Chat",
+          icon: <MessagesSquare size={15} />,
+          run: () => {
+            setChatting(true);
+            closeBuild();
+          },
+        },
+    );
+    const one = current;
+    add(
+      edit &&
+        !!one && {
+          id: "rename",
+          label: "Rename Node",
+          hint: one.name,
+          shortcut: "F2",
+          icon: <PenLine size={15} />,
+          run: () => ask({ kind: "rename", id: one.id }),
+        },
+    );
+    add(
+      edit &&
+        !!one && {
+          id: "pin",
+          label: graph.pinData?.[one.id] ? "Unpin Output" : "Pin Output",
+          hint: one.name,
+          shortcut: "P",
+          icon: <Pin size={15} />,
+          run: () => void pin(one.id),
+        },
+    );
+    add({
+      id: "help",
+      label: "Keyboard Shortcuts",
+      shortcut: "?",
+      icon: <Keyboard size={15} />,
+      run: () => ask({ kind: "help" }),
+    });
+    for (const n of graph.nodes)
+      out.push({
+        id: "node:" + n.id,
+        group: "Go to Node",
+        label: n.name,
+        hint: specs[n.type]?.title ?? n.type,
+        icon: <LocateFixed size={15} />,
+        run: () => {
+          ask({ kind: "focus", id: n.id });
+          open(n.id);
+        },
+      });
+    if (edit)
+      for (const s of specList)
+        out.push({
+          id: "add:" + s.type,
+          group: "Add Node",
+          label: s.title,
+          hint: s.group,
+          keywords: s.type + " " + s.description,
+          icon: <NodeIcon type={s.type} group={s.group} icon={s.icon} />,
+          run: () => ask({ kind: "add", spec: s }),
+        });
+    return out;
+  }
+
   return (
-    <div className="bn-editor">
+    <div
+      className="bn-editor"
+      onKeyDownCapture={(e) => {
+        const mod = /Mac|iPhone|iPad/.test(navigator.platform)
+          ? e.metaKey
+          : e.ctrlKey;
+        if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+          // The Builder's own commands; Global Search keeps Ctrl K
+          // everywhere else, and the bar hands over to it.
+          e.preventDefault();
+          e.stopPropagation();
+          setCommanding(true);
+        }
+      }}
+    >
+      {commanding && (
+        <CommandBar
+          commands={commands()}
+          onSearchEverything={searchEverything}
+          onClose={() => setCommanding(false)}
+        />
+      )}
+      {notice && (
+        <div className="bn-toast" role="status">
+          {notice}
+        </div>
+      )}
       <div className="bn-bar" role="toolbar" aria-label="Flow views">
         <div className="seg" role="tablist" aria-label="View">
           {(
@@ -269,6 +557,7 @@ export default function GraphEditor({
               onClick={() => {
                 if (building) return closeBuild();
                 setBuilding(true);
+                setChatting(false);
                 setSelection(noSelection);
               }}
             >
@@ -276,6 +565,49 @@ export default function GraphEditor({
             </button>
           </>
         )}
+        {chatNode && (flowId || !readOnly) && (
+          <button
+            type="button"
+            className={"bn-ai-button" + (chatting ? " active" : "")}
+            aria-pressed={chatting}
+            title="Chat with the saved Flow to test its Chat trigger"
+            onClick={() => {
+              setChatting((c) => !c);
+              closeBuild();
+            }}
+          >
+            <MessagesSquare size={15} /> Test Chat
+          </button>
+        )}
+        {!!changes?.changed.length && (
+          <span className="bn-changed" role="status">
+            <span className="bn-changed-pill">
+              {changes.changed.length + changes.stale.length}{" "}
+              {changes.changed.length + changes.stale.length === 1
+                ? "node"
+                : "nodes"}{" "}
+              changed since {runNumber ? `run #${runNumber}` : "the run"}
+            </span>
+            {onRunChanged && (
+              <button
+                type="button"
+                className="ghost"
+                title="Run the changed nodes and the ones after them; the others keep their results"
+                onClick={onRunChanged}
+              >
+                <RotateCw size={15} /> Run Changed
+              </button>
+            )}
+          </span>
+        )}
+        <button
+          type="button"
+          className="ghost bn-cmd-hint"
+          title="Builder commands: actions, go to a node, add a node"
+          onClick={() => setCommanding(true)}
+        >
+          <kbd>Ctrl K</kbd>
+        </button>
         <span className="muted small bn-count">
           {graph.nodes.length} {graph.nodes.length === 1 ? "node" : "nodes"}
           {selection.nodes.length > 1
@@ -294,7 +626,10 @@ export default function GraphEditor({
         })}
       >
         <div
-          className={"bn-body" + (current || building ? " with-panel" : "")}
+          className={
+            "bn-body" +
+            (current || building || (chatting && chatNode) ? " with-panel" : "")
+          }
           onFocus={(e) => {
             const id = (e.target as HTMLElement).id;
             if (room && id.startsWith("nd-")) room.setPresence({ field: id });
@@ -314,6 +649,8 @@ export default function GraphEditor({
                 if (s.nodes.length && !proposal) setBuilding(false);
               }}
               runs={runs}
+              changes={changeMap}
+              listens={listenTags}
               onUndo={() => step(undo)}
               onRedo={() => step(redo)}
               onSave={onSave}
@@ -322,6 +659,8 @@ export default function GraphEditor({
               readOnly={readOnly || !!proposal}
               peers={collab?.peers}
               onPointer={onPointer}
+              onPin={readOnly || proposal ? undefined : (id) => void pin(id)}
+              request={request}
             />
           )}
           {view === "outline" && (
@@ -361,45 +700,64 @@ export default function GraphEditor({
               onClose={closeBuild}
             />
           )}
-          {current && !building && view !== "json" && (
-            <FieldPeers.Provider value={fieldPeers}>
-              <NodeDetails
-                graph={graph}
-                node={current}
-                spec={specs[current.type]}
-                specs={specs}
-                actions={actions}
-                flows={flows}
-                workspaceId={workspaceId}
-                flowId={flowId}
-                run={run}
-                tab={detailsTab}
-                onTab={setDetailsTab}
-                expanded={expanded}
-                onExpand={setExpanded}
-                onChange={(n, key) =>
-                  change(
-                    updateNode(graphRef.current, n.id, () => n),
-                    key,
-                  )
-                }
-                onGraph={(g, key) => change(g, key)}
-                onDelete={() => {
-                  change(
-                    removeItems(graphRef.current, { nodes: [current.id] }),
-                  );
-                  setSelection(noSelection);
-                }}
-                onClose={() => setSelection(noSelection)}
-                flowName={flowName}
-                onRun={
-                  onRunNode ? (mode) => onRunNode(current.id, mode) : undefined
-                }
-                onOpenRun={onOpenRun}
-                readOnly={readOnly}
-              />
-            </FieldPeers.Provider>
+          {chatting && chatNode && !building && (
+            <TestChatPanel
+              flowId={flowId}
+              flowName={flowName}
+              node={chatNode}
+              dirty={dirty}
+              onSaveFirst={onSaveFirst}
+              onRun={onChatRun}
+              onClose={() => setChatting(false)}
+            />
           )}
+          {current &&
+            !building &&
+            !(chatting && chatNode) &&
+            view !== "json" && (
+              <FieldPeers.Provider value={fieldPeers}>
+                <NodeDetails
+                  graph={graph}
+                  node={current}
+                  spec={specs[current.type]}
+                  specs={specs}
+                  actions={actions}
+                  flows={flows}
+                  workspaceId={workspaceId}
+                  flowId={flowId}
+                  run={run}
+                  tab={detailsTab}
+                  onTab={setDetailsTab}
+                  expanded={expanded}
+                  onExpand={setExpanded}
+                  onChange={(n, key) =>
+                    change(
+                      updateNode(graphRef.current, n.id, () => n),
+                      key,
+                    )
+                  }
+                  onGraph={(g, key) => change(g, key)}
+                  onDelete={() => {
+                    change(
+                      removeItems(graphRef.current, { nodes: [current.id] }),
+                    );
+                    setSelection(noSelection);
+                  }}
+                  onClose={() => setSelection(noSelection)}
+                  flowName={flowName}
+                  onRun={
+                    onRunNode
+                      ? (mode) => onRunNode(current.id, mode)
+                      : undefined
+                  }
+                  onOpenRun={onOpenRun}
+                  readOnly={readOnly}
+                  change={changeMap[current.id]}
+                  dirty={dirty}
+                  onSaveFirst={onSaveFirst}
+                />
+              </FieldPeers.Provider>
+            )}
         </div>
       </Stage>
     </div>

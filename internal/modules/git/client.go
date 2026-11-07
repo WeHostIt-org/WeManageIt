@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -113,8 +114,21 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 		}
 	}
 	config := [][2]string{{"credential.helper", ""}, {"http.followRedirects", "false"}, {"http.sslVerify", "true"}, {"http.lowSpeedLimit", "1"}, {"http.lowSpeedTime", "30"}, {"core.hooksPath", dir}, {"protocol.file.allow", "never"}, {"protocol.ext.allow", "never"}}
-	if c.Token != "" {
+	switch {
+	case c.Token != "" && c.Bearer:
+		config = append(config, [2]string{"http.extraHeader", "Authorization: Bearer " + c.Token})
+	case c.Token != "":
 		config = append(config, [2]string{"http.extraHeader", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(c.Username+":"+c.Token))})
+	}
+	if c.Proxy != "" {
+		config = append(config, [2]string{"http.proxy", c.Proxy}, [2]string{"http.proxyAuthMethod", "basic"})
+	}
+	if c.SSHProgram != "" {
+		// Only the given program, which passes no options to a real ssh;
+		// protocol version 0, which needs no GIT_PROTOCOL on the remote.
+		env[slices.Index(env, "GIT_ALLOW_PROTOCOL=https")] = "GIT_ALLOW_PROTOCOL=https:ssh"
+		env = append(append(env, "GIT_SSH="+c.SSHProgram, "GIT_SSH_VARIANT=simple"), c.SSHEnv...)
+		config = append(config, [2]string{"protocol.version", "0"})
 	}
 	if c.CA != "" {
 		file := filepath.Join(dir, "ca.pem")

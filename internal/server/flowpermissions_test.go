@@ -36,7 +36,7 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flows/convert":                                              "developer",
 	"GET /api/flows/node-types":                                            "member",
 	"GET /api/flows/expressions/helpers":                                   "member",
-	"GET /api/flows/insights":                                              "admin",
+	"GET /api/flows/insights":                                              "member",
 	"PUT /api/flows/{id}/insights":                                         "write",
 	"POST /api/flows/settings/binary/test":                                 "admin",
 	"GET /api/flows/{id}/collaborate":                                      "write",
@@ -69,6 +69,7 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flow-runs/{job}/cancel-retry":                               "run",
 	"GET /api/flows/{id}/nodes/{node}/chat":                                "read",
 	"POST /api/flows/{id}/nodes/{node}/chat-token":                         "write",
+	"POST /api/flows/{id}/nodes/{node}/test-chat":                          "run",
 	"GET /api/flows/{id}/ai-sessions":                                      "read",
 	"POST /api/flows/{id}/ai-sessions/clear":                               "write",
 	"GET /api/flows/ai/usage":                                              "workspace",
@@ -472,7 +473,8 @@ func TestFlowPermissions(t *testing.T) {
 	call(people["dana"], "POST", "/api/alerts/send", map[string]any{"mode": "notify", "key": "dev", "title": "Outside a run"}, 403)
 
 	// This WeManageIt's MCP server lets a run's owner in; each tool call is
-	// still checked as them. Outside a run they stay out.
+	// still checked as them. Outside a run a workspace member gets in too,
+	// with the member tools only (TestFlowScheduleNodes covers which).
 	mcpAs := func(ctx context.Context) int {
 		req := httptest.NewRequest("POST", "/api/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)).WithContext(ctx)
 		req.Header.Set("Content-Type", "application/json")
@@ -484,8 +486,12 @@ func TestFlowPermissions(t *testing.T) {
 	if code := mcpAs(platform.WithFlowRun(dana, alertFlow)); code != 200 {
 		t.Errorf("MCP from dana's run: %d", code)
 	}
-	if code := mcpAs(dana); code != 403 {
+	if code := mcpAs(dana); code != 200 {
 		t.Errorf("MCP as dana outside a run: %d", code)
+	}
+	nina := platform.WithUser(ctx, platform.User{ID: ids["nina"], Username: "nina", Role: "viewer"})
+	if code := mcpAs(nina); code != 403 {
+		t.Errorf("MCP as nina, in no workspace: %d", code)
 	}
 
 	// A Developer's Webhook runs as them, raised only for the Flow.

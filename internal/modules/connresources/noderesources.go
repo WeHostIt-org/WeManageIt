@@ -45,7 +45,9 @@ func (m *Module) Resource(ctx context.Context, use credentials.Use, kinds ...str
 		return credentials.Resource{}, m.refuse(ctx, use, u, "", err)
 	}
 	m.count(use, text(v, "host"), false)
-	return credentials.Resource{ID: use.Credential, Name: name, Type: kind, Values: v}, nil
+	var adminSaved bool
+	_ = m.DB.QueryRow(ctx, `SELECT admin_saved FROM credential_state WHERE resource_id::text=$1`, use.Credential).Scan(&adminSaved)
+	return credentials.Resource{ID: use.Credential, Name: name, Type: kind, Values: v, AdminSaved: adminSaved}, nil
 }
 
 // Connect opens a database resource (credentials.Resources).

@@ -561,6 +561,9 @@ func (m *Module) syncRoutes(ctx context.Context, tx pgx.Tx, f Flow, owner string
 	if err := m.syncPluginHooks(ctx, tx, f, owner); err != nil {
 		return err
 	}
+	if err := m.syncSchedules(ctx, tx, f, owner); err != nil {
+		return err
+	}
 	if m.Routes == nil {
 		if want := managedRoutes(f.Graph); len(want) > 0 {
 			return errors.New("Webhook, Form and Chat nodes need HTTP Routes, which are unavailable")

@@ -57,7 +57,7 @@ Both waiting modes accept a Respond to Webhook node's response; `respondNode` sa
 
 ## Test Events
 
-The Builder can listen for one request, so you can build the rest of the Flow on a real item without starting a run.
+The Builder can listen for one request, so you can build the rest of the Flow on a real item without starting a run. In the node's Settings, **Listen for Test Event** (or **Save and Listen**) does steps 1 and 2, shows the test URL and a cURL line to copy, and pins what arrives on the node ([Test Events and Test Chat](../FLOWS.md#test-events-and-test-chat)). Through the API:
 
 1. Save the Flow, so the node has its route.
 2. Start listening: `POST /api/flows/{id}/nodes/{node}/listen`. The node listens for two minutes. `GET` on the same address reads the state: `listening`, `expiresAt`, `testUrl` and the `item` received.

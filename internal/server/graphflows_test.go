@@ -345,6 +345,51 @@ func TestGraphFlows(t *testing.T) {
 	partialTest(map[string]any{"destination": "missing"}, 400)
 	partialTest(map[string]any{"destination": "use", "reuse": test.ID}, 400)
 
+	// Only the nodes that changed since the reused run, and the ones
+	// after them, run again (changed.go); the server says which.
+	var accepted struct {
+		ID      string
+		Changed []string
+		Stale   []string
+	}
+	reuseTest := func(graph map[string]any, body map[string]any) {
+		t.Helper()
+		in := map[string]any{"flowId": partialID, "kind": "graph", "graph": graph, "input": map[string]any{}, "reuse": toUse}
+		for k, v := range body {
+			in[k] = v
+		}
+		accepted.Changed, accepted.Stale = nil, nil
+		json.Unmarshal(call("POST", "/api/flows/test", in, 202), &accepted)
+	}
+	reuseTest(partial, map[string]any{"destination": "use"})
+	if len(accepted.Changed) != 0 || len(accepted.Stale) != 0 {
+		t.Errorf("nothing changed, but %+v", accepted)
+	}
+	wait(accepted.ID, "succeeded")
+	edited := map[string]any{
+		"nodes": []any{simple("start", "Start", "trigger.manual", nil),
+			code("roll", "Roll", "export function main() { return { n: Math.random(), v: 2 }; }", nil, nil),
+			simple("use", "Use", "core.noop", nil),
+			code("other", "Other", "export function main() { return { other: true }; }", nil, nil)},
+		"edges": partial["edges"],
+	}
+	reuseTest(edited, map[string]any{"destination": "use"})
+	if strings.Join(accepted.Changed, ",") != "roll" || strings.Join(accepted.Stale, ",") != "use" {
+		t.Errorf("changed roll: %+v", accepted)
+	}
+	r = wait(accepted.ID, "succeeded", "failed")
+	if r.State != "succeeded" || rolled(r.CurrentJob) == firstRoll {
+		t.Errorf("a changed node did not run again: %s %+v", r.State, r.Nodes)
+	}
+	// Run Changed: the whole Flow, keeping the unchanged nodes' results;
+	// Other never ran in that run, so it runs.
+	reuseTest(partial, map[string]any{"changedOnly": true})
+	r = wait(accepted.ID, "succeeded", "failed")
+	if r.State != "succeeded" || rolled(r.CurrentJob) != firstRoll || node(r, "other").State != "succeeded" {
+		t.Errorf("run changed: %s %+v", r.State, r.Nodes)
+	}
+	call("POST", "/api/flows/test", map[string]any{"flowId": partialID, "kind": "graph", "graph": partial, "input": map[string]any{}, "changedOnly": true}, 400)
+
 	// An Approval suspends the run; the response resumes it on a new
 	// execution without running finished nodes again.
 	gated := map[string]any{

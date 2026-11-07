@@ -55,6 +55,11 @@ type Schedule struct {
 	// WorkspaceID is always its target's workspace.
 	WorkspaceID string  `json:"workspaceId"`
 	FolderID    *string `json:"folderId"`
+	// NodeID is the Schedule node of the Flow that owns this Schedule;
+	// such Schedules change only with their Flow (see SyncManaged).
+	NodeID string `json:"nodeId"`
+	// EndsAt is when the Schedule stops: no occurrence runs after it.
+	EndsAt *time.Time `json:"endsAt"`
 }
 type Occurrence struct {
 	ID         int64     `json:"id"`
@@ -93,6 +98,9 @@ type Module struct {
 	// until those modules start.
 	PrepareFlow   PrepareRun
 	PrepareAction PrepareRun
+	// PrepareNode prepares a run of a Flow that starts at its Schedule
+	// node, for an occurrence due then in the node's time zone.
+	PrepareNode func(ctx context.Context, flowID, nodeID, timezone string, due time.Time) (Starter, int, error)
 	// Follow reports how a run ended: "" while it runs, otherwise
 	// succeeded or failed with a message.
 	Follow func(ctx context.Context, ref string) (state, message string)
@@ -105,13 +113,13 @@ type Module struct {
 
 const columns = `s.id,s.name,COALESCE(s.procedure_id::text,''),COALESCE(s.flow_id::text,''),COALESCE(s.action_id::text,''),s.kind,s.expression,s.timezone,s.run_at,
  s.missed_policy,s.enabled,s.version,s.next_run,u.username,s.args,s.is_primary,COALESCE(s.check_action_id::text,''),s.poll_state,
- COALESCE(s.error_handler_id::text,''),COALESCE(s.recovery_handler_id::text,''),s.failures,s.workspace_id,s.folder_id`
+ COALESCE(s.error_handler_id::text,''),COALESCE(s.recovery_handler_id::text,''),s.failures,s.workspace_id,s.folder_id,s.node_id,s.ends_at`
 
 func scan(row pgx.Row) (Schedule, error) {
 	var s Schedule
 	var args, state []byte
 	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.FlowID, &s.ActionID, &s.Kind, &s.Expression, &s.Timezone, &s.RunAt, &s.MissedPolicy, &s.Enabled,
-		&s.Version, &s.NextRun, &s.Owner, &args, &s.Primary, &s.CheckActionID, &state, &s.ErrorHandlerID, &s.RecoveryHandlerID, &s.Failures, &s.WorkspaceID, &s.FolderID)
+		&s.Version, &s.NextRun, &s.Owner, &args, &s.Primary, &s.CheckActionID, &state, &s.ErrorHandlerID, &s.RecoveryHandlerID, &s.Failures, &s.WorkspaceID, &s.FolderID, &s.NodeID, &s.EndsAt)
 	_ = json.Unmarshal(args, &s.Args)
 	if s.Args == nil {
 		s.Args = map[string]any{}
@@ -149,6 +157,12 @@ ALTER TABLE schedule_occurrences ADD COLUMN jobs uuid[] NOT NULL DEFAULT '{}', A
 CREATE INDEX schedule_occurrences_open ON schedule_occurrences(id) WHERE outcome='checking' OR NOT followed;
 CREATE INDEX schedule_occurrences_due ON schedule_occurrences(due);
 INSERT INTO module_migrations VALUES('schedules',4);`
+
+// schemaNodes (version 5) lets a Flow's Schedule nodes own Schedules
+// (node_id), and Schedules end (ends_at).
+const schemaNodes = `ALTER TABLE schedules ADD COLUMN node_id text NOT NULL DEFAULT '', ADD COLUMN ends_at timestamptz;
+CREATE UNIQUE INDEX schedules_node ON schedules(flow_id,node_id) WHERE node_id<>'';
+INSERT INTO module_migrations VALUES('schedules',5);`
 
 func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prepare) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -206,6 +220,14 @@ func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prep
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schemaRunnables); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='schedules' AND version=5)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaNodes); err != nil {
 			return nil, err
 		}
 	}

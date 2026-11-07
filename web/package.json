@@ -58,6 +58,7 @@
     "test:flow-templates": "node tests/flow-templates.mjs",
     "test:builder": "node tests/builder.mjs",
     "test:node-details": "node tests/node-details.mjs",
+    "test:builder-testing": "node tests/builder-testing.mjs",
     "test:executions-v2": "node tests/executions-v2.mjs",
     "test:flow-insights": "node tests/flow-insights.mjs",
     "test:workflows": "node tests/workflows.mjs",

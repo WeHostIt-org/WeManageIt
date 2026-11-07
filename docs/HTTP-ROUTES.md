@@ -6,7 +6,7 @@
 
 A route answers a method and path below `/r` on Core's address: `POST /r/orders/:id` matches `/r/orders/42` with `id` = `42`. A method and path belong to one route; fixed segments win over parameters.
 
-- **Runs** an Action or a Flow of the route's workspace, as the route's owner (the administrator who saved it last). Routes for signed-in users run as the caller instead, who needs run access to the Action or Flow (and its preprocessor).
+- **Runs** an Action or a Flow of the route's workspace, as the route's owner (whoever saved it last), raised for that one Action or Flow when they are not an administrator. If the owner can no longer run it, the route answers 503 and the audit log records `flow.run.blocked` (or `route.run.blocked`); saving the route again makes the saver its owner. Routes for signed-in users run as the caller instead, who needs run access to the Action or Flow (and its preprocessor).
 - **Response:**
   - *async*: 202 with `jobId` (and `workflowRunId` or `flowRunId`) right away;
   - *sync*: waits up to the route's timeout (1–300 seconds) and answers with the result as JSON, or 202 when it takes longer; 500 with `error` when the run fails. With **The result sets the response**, a result of `{status, headers, body}` becomes the HTTP response (a string body is sent as text). Only `Content-Type`, `Content-Disposition`, `Content-Language`, `Cache-Control`, `Expires`, `Location`, `ETag`, `Last-Modified`, `Vary`, `Retry-After` and custom `X-` headers are kept, and every response stays sandboxed (below);
@@ -80,7 +80,15 @@ Streams close after 30 minutes; the run continues.
 | `GET/POST /api/webhook-tokens`, `DELETE /api/webhook-tokens/{id}` | Tokens; the value is returned once. |
 | `GET /api/jobs/{id}/events`, `GET /api/flow-runs/{job}/events` | Event streams. |
 
-Routes and tokens are administrator-only; saves, secrets, uploads and tokens are audited. A Flow run's event stream follows the Flow's [permissions](FLOWS.md#permissions): read access to the Flow can follow its runs.
+Saves, secrets, uploads and tokens are audited.
+
+### Who Can Add Routes
+
+- **Everyone in a workspace** sees its routes (`GET /api/http-routes`, `GET /api/http-routes/{id}` and its files). **HTTP Routes** shows in the sidebar for them, read-only below Developer.
+- **Workspace Developers and admins** create, change, delete and create secrets for routes of their workspace that run the Flows and Actions they can edit, with preprocessors they can run. The route then runs as them.
+- **Administrators only:** static-file routes and their files, and webhook tokens.
+
+ A Flow run's event stream follows the Flow's [permissions](FLOWS.md#permissions): read access to the Flow can follow its runs.
 
 ## Not Included
 

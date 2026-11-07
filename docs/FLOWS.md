@@ -123,6 +123,7 @@ On the canvas:
 - **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
 - **Undo and redo** keep 100 steps while the Flow is open; one drag is one step. While others edit with you, they undo only your own changes.
 - **Selecting:** click, Shift-drag an area, or Ctrl+A for everything. Arrow keys move the selection, **D** disables or enables the selected nodes, and Delete removes them. Ctrl+D duplicates and Ctrl+X cuts.
+- **Renaming and pinning:** F2 renames the selected node in place (Enter keeps the name, Esc cancels). Expressions that name the node by its old name are not rewritten. **P** pins the selected node's output from the run shown on the canvas, or unpins it.
 - **Zoom:** the controls in the corner zoom out, to 100% and in, and **Fit** shows the whole Flow (1, 0, + and − on the keyboard). The overview map in the corner pans and zooms too.
 - After a test or run, each node shows its state and how many items it output, and each connection its item count. A pinned node has a pin badge.
 - Selecting one node opens its details on the right (see [Node Details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node. Ctrl+S saves.
@@ -141,12 +142,37 @@ Items show as a **Schema** of fields (merged across the first 20 items, with a s
 
 The run button in the header has two modes (the arrow beside it chooses):
 
-- **Run This Node** (Shift+Enter) reuses the run shown on the canvas for the nodes before this one and runs only this node. With no run yet, it runs to here.
-- **Run to Here** runs from the trigger through the nodes this one depends on, and this node, asking for the Flow's inputs first if it has any.
+- **Run This Node** (Shift+Enter) reuses the run shown on the canvas for the nodes before this one, and runs this node again with any node before it that changed since that run ([Changed Nodes](#changed-nodes)). With no run yet, or on a Flow never saved, it runs to here.
+- **Run to Here** runs from the trigger through the nodes this one depends on, and this node, reusing nothing, asking for the Flow's inputs first if it has any.
 
 Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) of the editor's version, and show on the canvas; they need write access. Credential pickers appear only for node types that declare credential slots. A node that failed also offers **Fix With AI** ([AI in Flows](FLOWS-AI.md)).
 
 Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
+
+#### Changed Nodes
+
+After a test run, the canvas marks what changed since:
+
+- **Changed:** a node that is new, or whose type, parameters, credentials, settings, pinned data or incoming connections differ from the run's version. Renaming or moving a node is no change.
+- **Stale:** a node after a changed one, whose result came from the old version. A tool connected to an AI Agent counts as before the agent, so a changed tool makes its agent stale.
+
+The toolbar counts them ("3 nodes changed since run #12"). **Run Changed** runs those nodes again and reuses the run's results for the rest; pinned data still stands in for its node. It is a test run with `reuse` and `changedOnly: true`: the server works the nodes out again from the run's saved version, answers with them (`changed`, `stale`), and names them in the run's log.
+
+#### Test Events and Test Chat
+
+- **Webhook:** **Listen for Test Event** in the node's Settings (**Save and Listen** with unsaved changes) listens for two minutes. The card shows the test URL with **Copy**, a cURL line to send (with a placeholder for the token, never the token) and the time left; the node shows **Listening** on the canvas. The first request is pinned on the node and opens its Output; it starts no run, and the pin is a change to save or undo. **Stop Listening** ends it early ([Webhook test events](flow-nodes/webhook.md#test-events)).
+- **Form:** **Open Test Form** opens the form at its test address in a new tab, and the first submission is pinned the same way ([Form test submissions](flow-nodes/form.md#test-submissions)).
+- **Chat:** **Test Chat**, in the toolbar of a Flow with a Chat node, opens a chat beside the canvas. Messages go to the saved Flow as you, each one a test run that the canvas and the Executions drawer follow, and replies stream in. With unsaved changes, **Save and Send** saves first. **New Session** starts the agent's memory over ([Chat: Test Chat](flow-nodes/chat-trigger.md#test-chat)).
+
+#### Builder Commands
+
+Ctrl+K (⌘K on a Mac) while the Builder has focus opens **Builder Commands**; elsewhere Ctrl+K stays Global Search. Type to find:
+
+- an action: Save, **Save With Note…** (a note kept with the version), Test Flow, Run Changed, Tidy Up, Undo, Redo, Build With AI, Test Chat, **Duplicate Flow** (saves a copy of the editor's version as "… (Copy)" and opens it), Import…, Export JSON, Rename Node, Pin Output and Keyboard Shortcuts;
+- a node of the Flow, to go to it and open its details;
+- a node type, to add it after the selected node.
+
+Arrow keys move, Enter runs and Esc closes. The last row, **Search Everything**, hands what you typed to Global Search.
 
 An Outline Flow's **Flow** tab has the same three views: **Builder** previews how it would convert, with any problems that stop it and the changes converting makes, **Outline** is the step editor described [above](#building-an-outline-flow), and **JSON** shows its OpenFlow document read-only. **Convert to Builder** (on a saved Flow without unsaved changes) saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
 
@@ -450,9 +476,11 @@ Flows follow the [workspace roles](WORKSPACES.md#who-can-do-what), raised or low
 | See the Flow in **Flows**, open it in the Builder, Outline and JSON, export it, list and read its versions | Read-only | Read-only | Yes |
 | Executions: list and search runs, open one, its node items (masked), its files and pinned files, the live stream and the expression context | Yes | Yes | Yes |
 | Run and call it, cancel a run, retry from a node, cancel an automatic retry | No | Yes | Yes |
-| Create, save, delete (to the trash), restore a version, convert, pin data and upload pinned files, **Copy to Editor**, test (with **Run This Node** and **Run to Here**), listen for a Webhook test event, preview expressions, edit together ([Editing Together](#editing-together)) | No | No | Yes |
+| Create, save, delete (to the trash), restore a version, convert, pin data and upload pinned files, **Copy to Editor**, test (with **Run This Node**, **Run to Here** and **Run Changed**), listen for a Webhook or Form test event, preview expressions, edit together ([Editing Together](#editing-together)) | No | No | Yes |
 
 - **Catalogs:** the node types, expression helpers and step languages are open to anyone in a workspace.
+- **Insights, Schedules and HTTP routes:** anyone in a workspace sees the [Insights](FLOW-INSIGHTS.md) of the Flows they may read, and the Schedules and routes of their workspaces. **Schedules** and **HTTP Routes** show in the sidebar for them, read-only below Developer.
+- **MCP:** anyone in a workspace may use [this WeManageIt's MCP server](MCP.md#workspace-members), with a run tool for each Flow they may run and `get_run`; Viewers get no run tools.
 - **Settings → Flows** (the instance's Binary Data store and limits, and the private hosts HTTP Request nodes may call; `/api/flows/settings`) stays with instance administrators.
 - **Test runs:** a test of a saved Flow belongs to that Flow. A test of an unsaved definition can be read and cancelled by the person who started it.
 - **In the app:** **Flows** shows in the sidebar for everyone in a workspace, listing the Flows they may read, each with its access (**Edit**, **Run** or **View**). Below write access the Builder is read-only: the chip under the name says **Read Only · You can run this Flow** (or **view**), and the node panel, dragging, connecting, pinning, **Save** and **Test** are hidden. Node details still show their Input and Output. **New Flow** shows only to people who can create in the chosen workspace.
@@ -468,9 +496,10 @@ Every run has an **owner**, and it acts with the owner's rights, never more:
 |---|---|
 | **Run**, **Call**, **Test**, **Retry** from a node | The person who started it |
 | Resume after an Approval or Wait, an automatic retry, the Error Flow | The original run's owner |
-| The Flow's own triggers: Webhook and Form nodes, WeManageIt Event | Whoever last saved the Flow, shown under **Settings → Automatic Runs** |
+| The Flow's own triggers: Schedule, Webhook and Form nodes, WeManageIt Event | Whoever last saved the Flow, shown under **Settings → Automatic Runs** |
+| A [Schedule](SCHEDULES.md) or [HTTP route](HTTP-ROUTES.md) of the Flow | Whoever last saved the Schedule or route |
 
-- **The owner needs run access** to the Flow (an active instance administrator, or run access as above) when the run starts and again whenever it continues: a resume, a retry or the Error Flow, which needs run access to the Error Flow too. If the owner has lost access, the run stops (a waiting run is cancelled) and the audit log records `flow.run.blocked` with why. A Webhook or Form whose Flow's saver lost access answers 503; saving the Flow again makes the saver its owner.
+- **The owner needs run access** to the Flow (an active instance administrator, or run access as above) when the run starts and again whenever it continues: a resume, a retry or the Error Flow, which needs run access to the Error Flow too. If the owner has lost access, the run stops (a waiting run is cancelled) and the audit log records `flow.run.blocked` with why. A Webhook or Form whose Flow's saver lost access answers 503, and a Schedule node's occurrence is recorded as **Blocked**; saving the Flow again makes the saver its owner. Schedules and HTTP routes saved apart from the Flow behave the same way: saving them again changes their owner.
 - **Raised for one Flow only.** A run owned by someone who is not an administrator is queued with the delegation `flow:<id>:execute`, which Jobs checks again before every execution, so its steps stop as soon as the owner loses access.
 - **Inside the run**, the owner's own rights apply:
   - WeManageIt infrastructure nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks …) call Core as the owner, with the owner's role and resource permissions, and ask for an Approval as configured ([WeManageIt nodes](FLOWS-WMI-NODES.md)).
@@ -478,7 +507,7 @@ Every run has an **owner**, and it acts with the owner's rights, never more:
   - **Run Action** needs run access to the Action, and **Run Flow** (and OpenFlow subflow steps) run access to the sub-Flow.
   - Code nodes are sandboxed for owners who are not administrators, and `$vars` holds only the Shared Values the workspace lists.
 - **Reviewed code.** A run owned by an administrator still refuses to start when someone who is not an administrator last saved the code it runs ([Security 15](security/15-workspace-authorization.md)).
-- **Schedules and HTTP routes** are separate objects and keep their administrator owners.
+- **Schedules and HTTP routes** run as their owner, raised for their one Flow or Action like any other run. Workspace Developers and admins create and change them for the Flows they can edit; everyone in the workspace sees them ([Schedules](SCHEDULES.md#who-can-schedule), [HTTP Routes](HTTP-ROUTES.md#who-can-add-routes)). Schedules of Procedures and static-file routes stay with administrators.
 
 ### Audit
 
@@ -487,7 +516,8 @@ Besides saves, deletes, conversions, restores, manual runs (`job.queued`), resta
 - `flow.test`: a test run
 - `flow.run.start`: a run that started without a request, with what started it (a trigger node, `resume`, `retry` or `errorFlow`)
 - `flow.run.blocked`: a run that could not start or continue, with why
-- `flow.node.listen`: listening for a Webhook node's test event
+- `flow.node.listen`: listening for a Webhook or Form node's test event
+- `flow.chat.test`: a Test Chat message
 - `credential.use`: a node run's use of a Credential or Connection Resource, once per node run
 - `flow.node.database.<operation>`, `flow.node.storage.<operation>` and `flow.node.email.send`: a Database, Object Storage or Send Email node run that changed something (Object Storage on a backup repository: every run)
 - `flow.settings.update`: Flow Settings saved
@@ -498,9 +528,11 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 
 | Route | Does |
 |---|---|
-| `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash, and is refused while Schedules run the flow. |
+| `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash and removes its Schedule nodes' Schedules, and is refused while other Schedules run the Flow. |
 | `POST /api/flows/{id}/run` | Runs the saved version (202). |
-| `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`). |
+| `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`); with `reuse`, `changedOnly: true` runs only the nodes changed since that run and the ones after them ([Changed Nodes](#changed-nodes)). The answer names them in `changed` and `stale`. |
+| `POST/GET /api/flows/{id}/nodes/{node}/listen` | Listens for a Webhook or Form node's test event, and reads what arrived ([Test Events and Test Chat](#test-events-and-test-chat)). |
+| `POST /api/flows/{id}/nodes/{node}/test-chat` | Sends a Test Chat message to the saved Flow's Chat node as you: `{message, sessionId}`, answered as a stream of events that starts with `run {jobId}` ([Chat](flow-nodes/chat-trigger.md#test-chat)). Needs run access. |
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
 | `GET /api/flows/{id}/runs`, `GET /api/flow-runs/{job}` | Runs, and one run with its steps, its state (`waiting` while it waits for an approval) and `currentJob`. |
 | `POST /api/flow-runs/{job}/cancel` | Cancels a run, waiting or running. |
@@ -535,7 +567,7 @@ The importer reads workflows exported from n8n and builds a Builder Flow: nodes,
 | n8n node | Becomes |
 |---|---|
 | Manual Trigger, Execute Workflow Trigger | Start |
-| Schedule Trigger, Cron, Interval | Start, with a note to add a Schedule |
+| Schedule Trigger, Cron, Interval | [Schedule](flow-nodes/schedule.md), in the workflow's time zone (UTC, with a note, when it has none). A seconds interval becomes every minute; a rule beyond the first gets a note to add another Schedule node |
 | Error Trigger | On Failure |
 | Webhook | Webhook (token auth; the URL changes) |
 | Form Trigger | Form |
@@ -552,6 +584,9 @@ The importer reads workflows exported from n8n and builds a Builder Flow: nodes,
 | JWT, TOTP | JWT, TOTP (choose a JWT Key or TOTP Secret Credential) |
 | Compare Datasets | Compare Datasets, with its four outputs in n8n's order |
 | Execute Workflow | Run Flow (choose the Flow) |
+| SSH | SSH (Execute Command) or SFTP (Download and Upload a file); set the host and choose an SSH Credential |
+| FTP | SFTP, with a note when the n8n node used FTP; set the host and choose an SSH Credential |
+| Git | Git: Clone, Pull and Fetch become Clone or Pull; Add, Commit and Push become Commit and Push; other operations are not converted |
 
 Every other node, including AI and community nodes and app integrations, is kept as a disabled **No Operation** placeholder that keeps its name, position and connections, and the report marks it **Not converted** with the reason. The file may be up to 2 MB. Core's own integrations can add conversions in Go with `flows.RegisterN8nImport`; plugins can't add conversions yet.
 
@@ -562,7 +597,6 @@ Every other node, including AI and community nodes and app integrations, is kept
 - Expression autocomplete in the Builder; the [routes](#expressions) exist, the editor does not use them yet.
 - A field for the Flow's time zone; set `settings.timezone` in the JSON view.
 - Merging two people's typing in the same field: the later change wins ([Editing Together](#editing-together)).
-- Owner-scoped Schedules and HTTP routes: they keep their administrator owners ([Who a Run Acts As](#who-a-run-acts-as)).
 
 ## Verification
 
@@ -595,6 +629,7 @@ Every other node, including AI and community nodes and app integrations, is kept
   - the array, call depth, data size and run time limits
 - `internal/server` `TestGraphExpressions` runs a graph Flow whose expressions use paired items, dates in the Flow's time zone and `$vars` (with a secret left out), then reads the autocomplete context and previews expressions against the run.
 - `internal/server` `TestFlowPermissions` sends every Flow operation in the API catalog as an instance administrator, a workspace admin, a Developer, an Operator, a Viewer, another workspace's Developer and someone in no workspace, and fails when an operation has no expected result. It also covers the list and `access` per role, a restricted folder, an Operator's run resuming after an Approval as the Operator, a run stopped with `flow.run.blocked` when its owner lost access while it waited, Run Flow refusing a sub-Flow the owner may not run, and a Developer's Webhook running as them until they lose access.
+- `internal/server` `TestFlowScheduleNodes` covers Schedule nodes and workspace access to Schedules, HTTP routes, Insights and MCP: saving registers the node's Schedule owned by the Flow (409 on changing it directly), a disabled node and a past end date turn it off, a due occurrence runs the Flow from the node as its saver with the Schedule item, a saver who lost access gets a Blocked occurrence and `flow.run.blocked`, Developers schedule and route only Flows they can edit (never Procedures or static files), a Developer's route runs as them until they lose access, members see only their workspace's Schedules, routes and Insights, MCP gives Viewers no run tools, and removing the node or deleting the Flow removes its Schedule. `internal/modules/flows` tests cover the node's rules, check, end date, item and the n8n schedule conversions.
 - `web/src/modules/flows/access.test.ts` covers what the editor shows for each access level.
 - `web/tests/flows.mjs` builds a flow in the browser, covering:
   - inserting steps, typing a script, Action and loop steps, and expression inputs

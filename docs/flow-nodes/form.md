@@ -51,6 +51,10 @@ with the file under `binary.attachment`. Only the first file of each file field 
 
 Runs started by the form act as whoever last saved the Flow, who needs run access to it ([Who a Run Acts As](../FLOWS.md#who-a-run-acts-as)), also when only signed-in users may submit. When that person can no longer run the Flow, submissions get 503 until someone saves the Flow again.
 
+## Test Submissions
+
+**Open Test Form**, in the node's Settings, saves the Flow if needed, listens for two minutes, and opens the form at its test address, `/form/<path>?test=1`. The first submission there is kept as the node's item and pinned in the Builder; it starts no run, and the page says it was received. A test submission is at most 1 MiB, and its files are not kept. Through the API, listening is `POST /api/flows/{id}/nodes/{node}/listen` as for a [Webhook](webhook.md#test-events); a test submission while nothing listens gets 409.
+
 ## Example
 
 **Fields:**
