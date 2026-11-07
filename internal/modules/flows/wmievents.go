@@ -159,9 +159,11 @@ type eventFlow struct {
 	nodes   []Node
 	// pluginEvents and polls are its plugin event and poll triggers.
 	pluginEvents, polls []Node
-	flow                Flow
-	lastFire            time.Time
-	fired               int
+	// listeners are its listener triggers (listeners.go).
+	listeners []Node
+	flow      Flow
+	lastFire  time.Time
+	fired     int
 }
 
 type eventIndex struct {
@@ -285,6 +287,9 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 			if n.Type == "trigger.wmi" {
 				ef.nodes = append(ef.nodes, n)
 			}
+			if _, ok := nodeTypes[n.Type].(listenerNode); ok {
+				ef.listeners = append(ef.listeners, n)
+			}
 			switch _, kind := pluginTriggerKind(&n); kind {
 			case "event":
 				ef.pluginEvents = append(ef.pluginEvents, n)
@@ -303,7 +308,7 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 	defer m.events.mu.Unlock()
 	out := make([]*eventFlow, 0, len(m.events.flows))
 	for _, ef := range m.events.flows {
-		if len(ef.nodes)+len(ef.pluginEvents)+len(ef.polls) > 0 {
+		if len(ef.nodes)+len(ef.pluginEvents)+len(ef.polls)+len(ef.listeners) > 0 {
 			out = append(out, ef)
 		}
 	}

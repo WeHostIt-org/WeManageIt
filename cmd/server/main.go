@@ -352,6 +352,10 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	run(app.Flows.RunResumes)
 	// Plugin poll triggers, and webhook triggers' subscriptions.
 	run(app.Flows.RunPolls)
+	// Listener triggers: Redis, Postgres, Kafka, RabbitMQ and MQTT.
+	run(app.Flows.RunListeners)
+	// Listener triggers: Redis, Postgres, Kafka, RabbitMQ and MQTT.
+	run(app.Flows.RunListeners)
 	// Ended Flow runs count into the Flow insights rollup.
 	run(app.Flows.RunInsights)
 	run(app.Monitoring.Run)

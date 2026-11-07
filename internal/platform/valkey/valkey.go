@@ -7,6 +7,7 @@ package valkey
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -20,8 +21,18 @@ import (
 // Options say where a server is and how to sign in.
 type Options struct {
 	// Address is host:port.
-	Address  string
+	Address string
+	// Username signs in with AUTH username password (ACL users); empty
+	// signs in with the password alone.
+	Username string
 	Password string
+	// Database is selected with SELECT on every connection when not 0.
+	Database int
+	// TLS, when set, wraps every connection in TLS.
+	TLS *tls.Config
+	// Dial, when set, opens the TCP connection instead of a plain dialer,
+	// such as one that refuses addresses a node may not reach.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 	// Name is set with CLIENT SETNAME on every connection, so the server
 	// lists which Cores are connected.
 	Name string
@@ -88,8 +99,19 @@ func (c *Client) Close() error {
 // for each message until ctx ends or the connection fails, which it
 // returns. ready runs once the subscription is confirmed.
 func Subscribe(ctx context.Context, opts Options, channels []string, ready func(), on func(channel, message string)) error {
+	return Listen(ctx, opts, channels, nil, ready, func(channel, _, message string) { on(channel, message) })
+}
+
+// Listen is Subscribe with patterns too (PSUBSCRIBE): on gets the
+// channel, the pattern it matched (empty for a channel subscription) and
+// the message. on runs on the reading goroutine, so a slow on holds back
+// the next message.
+func Listen(ctx context.Context, opts Options, channels, patterns []string, ready func(), on func(channel, pattern, message string)) error {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 3 * time.Second
+	}
+	if len(channels)+len(patterns) == 0 {
+		return errors.New("valkey: nothing to subscribe to")
 	}
 	cn, err := dial(ctx, opts)
 	if err != nil {
@@ -98,8 +120,15 @@ func Subscribe(ctx context.Context, opts Options, channels []string, ready func(
 	defer cn.Close()
 	stop := context.AfterFunc(ctx, func() { cn.Close() })
 	defer stop()
-	if err = cn.write(append([]string{"SUBSCRIBE"}, channels...)...); err != nil {
-		return err
+	if len(channels) > 0 {
+		if err = cn.write(append([]string{"SUBSCRIBE"}, channels...)...); err != nil {
+			return err
+		}
+	}
+	if len(patterns) > 0 {
+		if err = cn.write(append([]string{"PSUBSCRIBE"}, patterns...)...); err != nil {
+			return err
+		}
 	}
 	confirmed := 0
 	for {
@@ -130,15 +159,22 @@ func Subscribe(ctx context.Context, opts Options, channels []string, ready func(
 		}
 		kind, _ := parts[0].(string)
 		switch strings.ToLower(kind) {
-		case "subscribe":
-			if confirmed++; confirmed == len(channels) && ready != nil {
+		case "subscribe", "psubscribe":
+			if confirmed++; confirmed == len(channels)+len(patterns) && ready != nil {
 				ready()
 			}
 		case "message":
 			if len(parts) == 3 {
 				ch, _ := parts[1].(string)
 				msg, _ := parts[2].(string)
-				on(ch, msg)
+				on(ch, "", msg)
+			}
+		case "pmessage":
+			if len(parts) == 4 {
+				pat, _ := parts[1].(string)
+				ch, _ := parts[2].(string)
+				msg, _ := parts[3].(string)
+				on(ch, pat, msg)
 			}
 		}
 	}
@@ -150,16 +186,48 @@ type conn struct {
 }
 
 func dial(ctx context.Context, opts Options) (*conn, error) {
-	d := net.Dialer{Timeout: opts.Timeout}
-	nc, err := d.DialContext(ctx, "tcp", opts.Address)
+	dctx, cancel := context.WithTimeout(ctx, opts.Timeout)
+	defer cancel()
+	var nc net.Conn
+	var err error
+	if opts.Dial != nil {
+		nc, err = opts.Dial(dctx, "tcp", opts.Address)
+	} else {
+		d := net.Dialer{Timeout: opts.Timeout}
+		nc, err = d.DialContext(dctx, "tcp", opts.Address)
+	}
 	if err != nil {
 		return nil, err
 	}
+	if opts.TLS != nil {
+		cfg := opts.TLS.Clone()
+		if cfg.ServerName == "" {
+			cfg.ServerName, _, _ = net.SplitHostPort(opts.Address)
+		}
+		tc := tls.Client(nc, cfg)
+		_ = tc.SetDeadline(time.Now().Add(opts.Timeout))
+		if err = tc.HandshakeContext(dctx); err != nil {
+			nc.Close()
+			return nil, fmt.Errorf("TLS: %w", err)
+		}
+		_ = tc.SetDeadline(time.Time{})
+		nc = tc
+	}
 	c := &conn{nc: nc, r: bufio.NewReader(nc)}
 	if opts.Password != "" {
-		if _, err = c.do(ctx, opts.Timeout, "AUTH", opts.Password); err != nil {
+		args := []string{"AUTH", opts.Password}
+		if opts.Username != "" {
+			args = []string{"AUTH", opts.Username, opts.Password}
+		}
+		if _, err = c.do(ctx, opts.Timeout, args...); err != nil {
 			c.Close()
 			return nil, fmt.Errorf("sign-in refused: %w", err)
+		}
+	}
+	if opts.Database != 0 {
+		if _, err = c.do(ctx, opts.Timeout, "SELECT", strconv.Itoa(opts.Database)); err != nil {
+			c.Close()
+			return nil, fmt.Errorf("could not select database %d: %w", opts.Database, err)
 		}
 	}
 	if opts.Name != "" {

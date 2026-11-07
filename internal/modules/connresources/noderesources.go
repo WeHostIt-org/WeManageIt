@@ -10,7 +10,7 @@ import (
 )
 
 // Flow nodes that talk to a service with Core's own drivers (Database,
-// Object Storage, Send Email) take a Connection Resource in their
+// Object Storage, Send Email, and the protocol nodes such as Redis) take a Connection Resource in their
 // credential slot instead of a Credential: Core opens it for the run as
 // the run's user, who needs use access, and hides its secrets in the
 // run's output. Each node run's use is audited once, as credential.use,
@@ -21,7 +21,7 @@ var _ credentials.Resources = (*Module)(nil)
 
 // NodeResourceTypes are the Connection Resource types node credential
 // slots may name.
-var NodeResourceTypes = []string{"postgresql", "mysql", "mssql", "s3", "smtp"}
+var NodeResourceTypes = []string{"postgresql", "mysql", "mssql", "s3", "smtp", "redis"}
 
 // IsNodeResourceType reports whether a type is one of NodeResourceTypes.
 func IsNodeResourceType(name string) bool { return slices.Contains(NodeResourceTypes, name) }

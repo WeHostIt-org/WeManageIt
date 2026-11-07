@@ -279,11 +279,11 @@ func changesThings(n *Node) bool {
 	return false
 }
 
-// reachesOut are the SSH, SFTP and Git nodes: an evaluation never runs
-// them, even reads and even when it allows the node, since they reach
+// reachesOut are the SSH, SFTP and Git nodes and the protocol nodes
+// (protocolTypes, such as Redis): an evaluation never runs them, even reads and even when it allows the node, since they reach
 // hosts outside WeManageIt.
 func reachesOut(n *Node) bool {
-	return n.Type == "core.ssh" || n.Type == "core.sftp" || n.Type == "core.git"
+	return n.Type == "core.ssh" || n.Type == "core.sftp" || n.Type == "core.git" || protocolTypes[n.Type]
 }
 
 // evalPasses are nodes an evaluation passes items straight through:
