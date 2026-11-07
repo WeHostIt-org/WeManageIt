@@ -247,12 +247,14 @@ func (r *graphRun) pluginItem(ctx context.Context, c *NodeCall, t apiNode, o plu
 	if resp == nil {
 		resp = &pluginkit.Response{}
 	}
-	return r.pluginPages(ctx, c, t, use, &base, params, p, resp, vars, i)
+	return r.pluginPages(ctx, c, t, use, &base, params, p, resp, vars, i, true)
 }
 
-// pluginPages sends a request, following resp's pagination.
+// pluginPages sends a request, following resp's pagination. With files,
+// a file answer is kept in the binary data store as one item, as HTTP
+// Request keeps one; without, it is refused.
 func (r *graphRun) pluginPages(ctx context.Context, c *NodeCall, t apiNode, use *pluginUse, base *pluginkit.Request, params []pluginkit.NodeParam,
-	p map[string]any, resp *pluginkit.Response, vars map[string]any, i int) ([]Item, error) {
+	p map[string]any, resp *pluginkit.Response, vars map[string]any, i int, files bool) ([]Item, error) {
 	pg := resp.Pagination
 	pages := 1
 	if pg != nil {
@@ -285,9 +287,17 @@ func (r *graphRun) pluginPages(ctx context.Context, c *NodeCall, t apiNode, use 
 				return nil, err
 			}
 		}
-		res, err := r.pluginSend(ctx, c, t, use, req)
+		res, err := r.pluginSend(ctx, c, t, use, req, files)
 		if err != nil {
 			return nil, err
+		}
+		if res.File != nil {
+			// A file is the whole answer: response.items, map and errors
+			// read a body, and a file has no next page.
+			f := res.File
+			out = append(out, Item{JSON: map[string]any{"fileName": f.FileName, "mimeType": f.MimeType, "size": f.Size},
+				Binary: map[string]BinaryRef{"data": *f}})
+			break
 		}
 		rv := res.value()
 		vars["$response"] = rv
@@ -526,8 +536,15 @@ func sendValue(req *http.Request, s *pluginkit.Send, v any) error {
 }
 
 // pluginSend sends one request the node's way, retrying 429 and 5xx up
-// to three times.
-func (r *graphRun) pluginSend(ctx context.Context, c *NodeCall, t apiNode, use *pluginUse, req *http.Request) (httpResponse, error) {
+// to three times. With files, a file answer (a binary content type) is
+// written to the run's binary data store; without, it is refused.
+func (r *graphRun) pluginSend(ctx context.Context, c *NodeCall, t apiNode, use *pluginUse, req *http.Request, files bool) (httpResponse, error) {
+	var keep func(io.Reader, string, string) (BinaryRef, error)
+	if files {
+		keep = func(body io.Reader, name, mimeType string) (BinaryRef, error) {
+			return c.WriteFile(ctx, body, name, mimeType)
+		}
+	}
 	if err := pluginHostAllowed(&t.plugin.Manifest, use, req.URL); err != nil {
 		return httpResponse{}, err
 	}
@@ -559,7 +576,7 @@ func (r *graphRun) pluginSend(ctx context.Context, c *NodeCall, t apiNode, use *
 			}
 			return httpResponse{}, fmt.Errorf("%s %s: %w", req.Method, req.URL.Redacted(), unwrapURLError(err))
 		}
-		out, err := readResponse(resp, "auto", nil)
+		out, err := readResponse(resp, "auto", keep)
 		resp.Body.Close()
 		cancel()
 		if err != nil {

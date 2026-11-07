@@ -781,7 +781,9 @@ API 7 adds three manifest keys:
   non-secret fields. Parameters can `send` themselves to the query, body, a header or the path. The `response` gives
   `items`, a `map`, `errors` and `pagination` (offset, page, cursor, nextUrl or linkHeader). WeManageIt sends up to 4
   requests at once, retries 429 and 5xx responses, and refuses a host that neither the plugin nor the credential
-  allows.
+  allows. An answer that is a file (a binary content type, such as a PDF or an image) becomes one item with the file as
+  its `data`, kept in the binary data store as HTTP Request keeps one; `items`, `map`, `errors` and `pagination` are not
+  used for it. Poll triggers and loaded options still refuse a file.
 - **Handler:** a handler with `"mode": "node"`, which gets up to 100 items at a time and returns `{items}` or
   `{outputs}`.
 

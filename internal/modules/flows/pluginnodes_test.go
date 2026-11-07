@@ -415,3 +415,55 @@ func TestSubscriptionCalls(t *testing.T) {
 		}
 	}
 }
+
+// A declarative operation that answers with a file keeps it in the
+// binary data store, as HTTP Request does; a poll trigger still refuses
+// one, since a poll has no run to hold it.
+func TestPluginNodeFiles(t *testing.T) {
+	p := usePlugins(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `attachment; filename="tickets.pdf"`)
+		_, _ = io.WriteString(w, "%PDF-1.7 tickets")
+	}))
+	defer srv.Close()
+	f := newFileRig(t)
+	target, _ := url.Parse(srv.URL)
+	f.m.Plugins, f.m.Credentials = p, &pluginCreds{target: target, typ: "plugin:dev.example.tickets:apiKey"}
+	typ := "plugin:dev.example.tickets:ticket"
+	g := &Graph{Nodes: []Node{{ID: "node", Name: "Node", Type: typ, Credentials: map[string]string{"auth": "cred"},
+		Parameters: map[string]any{"operation": "list", "project": "p1", "returnAll": true}}}}
+	r := f.graphRun(g)
+	r.actor = platform.User{ID: "u1", Username: "dev", Role: "admin"}
+	in := []Item{{JSON: map[string]any{}}}
+	inputs := [][]Item{in}
+	r.record(&g.Nodes[0], inputs)
+	c := &NodeCall{r: r, Node: &g.Nodes[0], Path: "node", Inputs: inputs, All: in, creds: &nodeCreds{}}
+	out, err := typeOf(typ).Run(context.Background(), c)
+	if err != nil || len(out[0]) != 1 {
+		t.Fatalf("file answer: %v %v", out, err)
+	}
+	it := out[0][0]
+	ref := it.Binary["data"]
+	if ref.FileName != "tickets.pdf" || ref.MimeType != "application/pdf" || it.JSON["fileName"] != "tickets.pdf" ||
+		string(f.bytes(ref)) != "%PDF-1.7 tickets" {
+		t.Fatalf("kept file: %+v", it)
+	}
+
+	// Without files (polls, loaded options), a file answer is refused.
+	nt, ok := typeOf(typ).(apiNode)
+	if !ok {
+		t.Fatalf("%s is not a plugin node", typ)
+	}
+	o, _ := nt.node.Operation("list")
+	base := pluginkit.MergeRequests(nt.node.Request, o.Request)
+	use, err := r.pluginUse(context.Background(), c, nt, "read", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars := pluginVars(map[string]any{"project": "p1"}, use.fields)
+	if _, err := r.pluginPages(context.Background(), c, nt, use, &base, o.Parameters, map[string]any{"project": "p1"},
+		&pluginkit.Response{}, vars, 0, false); err == nil || !strings.Contains(err.Error(), "binary data store") {
+		t.Fatalf("file without files: %v", err)
+	}
+}

@@ -110,7 +110,7 @@ func (r *graphRun) poll(ctx context.Context, c *NodeCall, t apiNode, state map[s
 	base := pluginkit.MergeRequests(t.node.Request, p.Request)
 	vars := pluginVars(params, use.fields)
 	vars["$state"] = state
-	items, err := r.pluginPages(ctx, c, t, use, &base, t.node.Parameters, params, resp, vars, 0)
+	items, err := r.pluginPages(ctx, c, t, use, &base, t.node.Parameters, params, resp, vars, 0, false)
 	if err != nil {
 		return nil, state, err
 	}
