@@ -1407,7 +1407,11 @@ export default function App() {
       : []),
     // Members open the Flows they may read; the Builder follows their access.
     ...(!admin && automation.length > 0
-      ? [["Flows", Waypoints] as [Page, typeof Server]]
+      ? ([
+          ["Flows", Waypoints],
+          ["Schedules", CalendarClock],
+          ["HTTP routes", Globe],
+        ] as [Page, typeof Server][])
       : []),
     ...(admin || automation.length > 0
       ? ([
@@ -1869,11 +1873,27 @@ export default function App() {
                   onRequestHandled={() => setTerminal(null)}
                 />
               )}
-              {page === "Schedules" && admin && (
-                <Schedules workspace={workspaceId || undefined} />
+              {page === "Schedules" && (admin || automation.length > 0) && (
+                <Schedules
+                  workspace={workspaceId || undefined}
+                  admin={admin}
+                  canEdit={
+                    admin ||
+                    workspace?.role === "admin" ||
+                    workspace?.role === "developer"
+                  }
+                />
               )}
-              {page === "HTTP routes" && admin && (
-                <HTTPRoutes workspace={workspaceId || undefined} />
+              {page === "HTTP routes" && (admin || automation.length > 0) && (
+                <HTTPRoutes
+                  workspace={workspaceId || undefined}
+                  admin={admin}
+                  canEdit={
+                    admin ||
+                    workspace?.role === "admin" ||
+                    workspace?.role === "developer"
+                  }
+                />
               )}
               {page === "Triggers" && admin && workspaceId && (
                 <Triggers workspaceId={workspaceId} />

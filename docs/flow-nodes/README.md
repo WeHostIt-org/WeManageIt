@@ -8,6 +8,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 |---|---|---|---|---|
 | Start | `trigger.manual` | Trigger | Starts a run when the Flow is run, scheduled or called, with its inputs as one item. | [start.md](start.md) |
 | On Failure | `trigger.error` | Trigger | Runs the nodes after it when a node fails the run, with the error as one item. | [on-failure.md](on-failure.md) |
+| Schedule | `trigger.schedule` | Trigger | Starts a run on a timetable: intervals or cron, in a time zone, until an optional end date. | [schedule.md](schedule.md) |
 | Webhook | `trigger.webhook` | Trigger | Starts a run for each request to its URL below `/r`. | [webhook.md](webhook.md) |
 | Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
 | Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |

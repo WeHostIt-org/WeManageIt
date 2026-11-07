@@ -87,6 +87,9 @@ type n8nWorkflow struct {
 	Name        string                                        `json:"name"`
 	Nodes       []n8nExportNode                               `json:"nodes"`
 	Connections map[string]map[string][][]n8nConnectionTarget `json:"connections"`
+	Settings    struct {
+		Timezone string `json:"timezone"`
+	} `json:"settings"`
 }
 
 type n8nExportNode struct {
@@ -116,9 +119,11 @@ type n8nConnectionTarget struct {
 
 // N8nNode is an exported node being converted.
 type N8nNode struct {
-	Name        string
-	Version     float64
-	Parameters  map[string]any
+	Name       string
+	Version    float64
+	Parameters map[string]any
+	// Timezone is the workflow's own time zone, if it set one.
+	Timezone    string
 	notes       []string
 	unconverted bool
 	// outputs maps the exported node's output indexes to handles when the
@@ -244,7 +249,7 @@ func ImportN8n(data []byte) (N8nImport, error) {
 		}
 		name := uniqueName(en.Name, names)
 		n := Node{ID: uniqueID(name, ids), Name: name, Position: pos, TypeVersion: 1}
-		c := &N8nNode{Name: name, Version: en.TypeVersion, Parameters: en.Parameters}
+		c := &N8nNode{Name: name, Version: en.TypeVersion, Parameters: en.Parameters, Timezone: wf.Settings.Timezone}
 		if c.Parameters == nil {
 			c.Parameters = map[string]any{}
 		}
@@ -619,9 +624,9 @@ func checked(f N8nConverter) N8nConverter {
 func init() {
 	for exported, imp := range map[string]n8nImporter{
 		"manualTrigger":          {"trigger.manual", noParams},
-		"scheduleTrigger":        {"trigger.manual", importSchedule},
-		"cron":                   {"trigger.manual", importSchedule},
-		"interval":               {"trigger.manual", importSchedule},
+		"scheduleTrigger":        {scheduleType, importScheduleTrigger},
+		"cron":                   {scheduleType, importCron},
+		"interval":               {scheduleType, importInterval},
 		"executeWorkflowTrigger": {"trigger.manual", noParams},
 		"errorTrigger":           {"trigger.error", noParams},
 		"webhook":                {"trigger.webhook", importWebhook},
@@ -655,12 +660,6 @@ func init() {
 }
 
 func noParams(*N8nNode) map[string]any { return map[string]any{} }
-
-func importSchedule(c *N8nNode) map[string]any {
-	rule, _ := json.Marshal(n8nValue(c.Parameters))
-	c.Note("It was a schedule; add a Schedule for this Flow. The schedule was %s.", rule)
-	return map[string]any{}
-}
 
 func importWebhook(c *N8nNode) map[string]any {
 	path := strings.Trim(c.String("path", ""), "/ ")

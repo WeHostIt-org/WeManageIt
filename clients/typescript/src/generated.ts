@@ -953,7 +953,7 @@ export type SSHLoginsMine = { enabled: boolean; logins: SSHLogin[]; ready: boole
 export type SavedSearch = { createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; };
 export type SavedSearchInput = { name?: string; pinned?: boolean; query?: string; scope?: string; sharedWith?: string[] | null; version?: number; };
 export type SavedSearchList = { items: ({ createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; })[] | null; };
-export type Schedule = { actionId: string; args: Record<string, unknown> | null; checkActionId: string; enabled: boolean; errorHandlerId: string; expression: string; failures: number; flowId: string; folderId: string | null; id: string; kind: string; missedPolicy: string; name: string; nextRun: string; owner: string; pollState: unknown; primary: boolean; procedureId: string; recoveryHandlerId: string; runAt: string | null; timezone: string; version: number; workspaceId: string; };
+export type Schedule = { actionId: string; args: Record<string, unknown> | null; checkActionId: string; enabled: boolean; endsAt: string | null; errorHandlerId: string; expression: string; failures: number; flowId: string; folderId: string | null; id: string; kind: string; missedPolicy: string; name: string; nextRun: string; nodeId: string; owner: string; pollState: unknown; primary: boolean; procedureId: string; recoveryHandlerId: string; runAt: string | null; timezone: string; version: number; workspaceId: string; };
 export type ScheduleInput = { actionId?: string; args?: Record<string, unknown>; checkActionId?: string; enabled?: boolean; errorHandlerId?: string; expression?: string; flowId?: string; kind?: "cron" | "once"; missedPolicy: "skip" | "once"; name: string; primary?: boolean; procedureId?: string; recoveryHandlerId?: string; runAt?: string; timezone?: string; version?: number; };
 export type SchedulePreview = { expression: string; timezone: string; };
 export type ScimConnector = { createdBy?: string; deprovision?: string; enabled?: boolean; groups?: number; id?: string; identityClaim?: string; lastError?: string; lastUsed?: string | null; name?: string; provider?: string; providerId?: string; token?: string; users?: number; version?: number; };
@@ -6066,19 +6066,19 @@ export interface Operations {
   cancelFlowRun(job: string): Promise<FlowRun>;
   /**
    * Read the schedule timeline.
-   * Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters.
+   * Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters. Workspace members see the Schedules they may read.
    * `GET /api/schedules/timeline` · requires administrator.
    */
   readScheduleTimeline(query?: Query): Promise<TimelineEntry[]>;
   /**
    * List HTTP routes.
-   * Routes answer under /r on Core's address. workspace filters.
+   * Routes answer under /r on Core's address. workspace filters. Workspace members see their workspaces' routes.
    * `GET /api/http-routes` · requires administrator.
    */
   listHTTPRoutes(query?: Query): Promise<HTTPRoute[]>;
   /**
    * Create an HTTP route.
-   * kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner.
+   * kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner. Workspace Developers and admins route the Flows and Actions they can edit; static routes are for administrators.
    * `POST /api/http-routes` · requires administrator.
    */
   createHTTPRoute(body: HTTPRouteInput): Promise<HTTPRoute>;
@@ -6089,7 +6089,7 @@ export interface Operations {
   readHTTPRoute(id: string, query?: Query): Promise<HTTPRoute>;
   /**
    * Update an HTTP route.
-   * Current version required; saving makes you its owner.
+   * Current version required; saving makes you its owner. Workspace Developers and admins change their workspace's run routes.
    * `PUT /api/http-routes/{id}` · requires administrator.
    */
   updateHTTPRoute(id: string, body: HTTPRouteInput): Promise<HTTPRoute>;
@@ -7064,7 +7064,7 @@ export interface Operations {
   listFlowStepLanguages(query?: Query): Promise<FlowLanguage[]>;
   /**
    * Summarize Flow insights.
-   * Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
+   * Workspace members see the Flows they may read. Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
    * `GET /api/flows/insights` · requires administrator.
    */
   summarizeFlowInsights(query?: Query): Promise<FlowInsights>;
@@ -7466,25 +7466,25 @@ export interface Operations {
   restoreFlowTemplate(id: string): Promise<FlowTemplate>;
   /**
    * List schedules.
-   * workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first.
+   * workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first. Workspace members see the Schedules they may read. nodeId names the Schedule node of the Flow that owns the Schedule; endsAt is its end date.
    * `GET /api/schedules` · requires administrator.
    */
   listSchedules(query?: Query): Promise<Schedule[]>;
   /**
    * Create a schedule.
-   * kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace.
+   * kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace. Workspace Developers and admins schedule the Flows and Actions they can edit, never Procedures; the Schedule runs as its owner.
    * `POST /api/schedules` · requires administrator.
    */
   createSchedule(body: ScheduleInput): Promise<IDVersion>;
   /**
    * Update a schedule.
-   * Current version required. Saving resets the next-run cursor.
+   * Current version required. Saving resets the next-run cursor and makes you its owner. A Schedule a Flow's Schedule node owns changes only in the Flow (409).
    * `PUT /api/schedules/{id}` · requires administrator.
    */
   updateSchedule(id: string, body: ScheduleInput): Promise<IDVersion>;
   /**
    * Delete a schedule.
-   * Current version required. Moves it to its workspace's trash.
+   * Current version required. Moves it to its workspace's trash. A Schedule a Flow's Schedule node owns is removed with the node (409).
    * `DELETE /api/schedules/{id}` · requires administrator.
    */
   deleteSchedule(id: string, body: Version): Promise<OK>;
@@ -8235,7 +8235,7 @@ export interface Operations {
   readCIResults(query?: Query): Promise<CIRun[]>;
   /**
    * Model Context Protocol.
-   * JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools.
+   * JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
    * `POST /api/mcp` · requires administrator.
    */
   modelContextProtocol(body: MCPMessage): Promise<MCPMessage>;

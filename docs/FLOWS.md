@@ -453,6 +453,8 @@ Flows follow the [workspace roles](WORKSPACES.md#who-can-do-what), raised or low
 | Create, save, delete (to the trash), restore a version, convert, pin data and upload pinned files, **Copy to Editor**, test (with **Run This Node** and **Run to Here**), listen for a Webhook test event, preview expressions, edit together ([Editing Together](#editing-together)) | No | No | Yes |
 
 - **Catalogs:** the node types, expression helpers and step languages are open to anyone in a workspace.
+- **Insights, Schedules and HTTP routes:** anyone in a workspace sees the [Insights](FLOW-INSIGHTS.md) of the Flows they may read, and the Schedules and routes of their workspaces. **Schedules** and **HTTP Routes** show in the sidebar for them, read-only below Developer.
+- **MCP:** anyone in a workspace may use [this WeManageIt's MCP server](MCP.md#workspace-members), with a run tool for each Flow they may run and `get_run`; Viewers get no run tools.
 - **Settings → Flows** (the instance's Binary Data store and limits, and the private hosts HTTP Request nodes may call; `/api/flows/settings`) stays with instance administrators.
 - **Test runs:** a test of a saved Flow belongs to that Flow. A test of an unsaved definition can be read and cancelled by the person who started it.
 - **In the app:** **Flows** shows in the sidebar for everyone in a workspace, listing the Flows they may read, each with its access (**Edit**, **Run** or **View**). Below write access the Builder is read-only: the chip under the name says **Read Only · You can run this Flow** (or **view**), and the node panel, dragging, connecting, pinning, **Save** and **Test** are hidden. Node details still show their Input and Output. **New Flow** shows only to people who can create in the chosen workspace.
@@ -468,9 +470,10 @@ Every run has an **owner**, and it acts with the owner's rights, never more:
 |---|---|
 | **Run**, **Call**, **Test**, **Retry** from a node | The person who started it |
 | Resume after an Approval or Wait, an automatic retry, the Error Flow | The original run's owner |
-| The Flow's own triggers: Webhook and Form nodes, WeManageIt Event | Whoever last saved the Flow, shown under **Settings → Automatic Runs** |
+| The Flow's own triggers: Schedule, Webhook and Form nodes, WeManageIt Event | Whoever last saved the Flow, shown under **Settings → Automatic Runs** |
+| A [Schedule](SCHEDULES.md) or [HTTP route](HTTP-ROUTES.md) of the Flow | Whoever last saved the Schedule or route |
 
-- **The owner needs run access** to the Flow (an active instance administrator, or run access as above) when the run starts and again whenever it continues: a resume, a retry or the Error Flow, which needs run access to the Error Flow too. If the owner has lost access, the run stops (a waiting run is cancelled) and the audit log records `flow.run.blocked` with why. A Webhook or Form whose Flow's saver lost access answers 503; saving the Flow again makes the saver its owner.
+- **The owner needs run access** to the Flow (an active instance administrator, or run access as above) when the run starts and again whenever it continues: a resume, a retry or the Error Flow, which needs run access to the Error Flow too. If the owner has lost access, the run stops (a waiting run is cancelled) and the audit log records `flow.run.blocked` with why. A Webhook or Form whose Flow's saver lost access answers 503, and a Schedule node's occurrence is recorded as **Blocked**; saving the Flow again makes the saver its owner. Schedules and HTTP routes saved apart from the Flow behave the same way: saving them again changes their owner.
 - **Raised for one Flow only.** A run owned by someone who is not an administrator is queued with the delegation `flow:<id>:execute`, which Jobs checks again before every execution, so its steps stop as soon as the owner loses access.
 - **Inside the run**, the owner's own rights apply:
   - WeManageIt infrastructure nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks …) call Core as the owner, with the owner's role and resource permissions, and ask for an Approval as configured ([WeManageIt nodes](FLOWS-WMI-NODES.md)).
@@ -478,7 +481,7 @@ Every run has an **owner**, and it acts with the owner's rights, never more:
   - **Run Action** needs run access to the Action, and **Run Flow** (and OpenFlow subflow steps) run access to the sub-Flow.
   - Code nodes are sandboxed for owners who are not administrators, and `$vars` holds only the Shared Values the workspace lists.
 - **Reviewed code.** A run owned by an administrator still refuses to start when someone who is not an administrator last saved the code it runs ([Security 15](security/15-workspace-authorization.md)).
-- **Schedules and HTTP routes** are separate objects and keep their administrator owners.
+- **Schedules and HTTP routes** run as their owner, raised for their one Flow or Action like any other run. Workspace Developers and admins create and change them for the Flows they can edit; everyone in the workspace sees them ([Schedules](SCHEDULES.md#who-can-schedule), [HTTP Routes](HTTP-ROUTES.md#who-can-add-routes)). Schedules of Procedures and static-file routes stay with administrators.
 
 ### Audit
 
@@ -498,7 +501,7 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 
 | Route | Does |
 |---|---|
-| `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash, and is refused while Schedules run the flow. |
+| `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash and removes its Schedule nodes' Schedules, and is refused while other Schedules run the Flow. |
 | `POST /api/flows/{id}/run` | Runs the saved version (202). |
 | `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`). |
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
@@ -535,7 +538,7 @@ The importer reads workflows exported from n8n and builds a Builder Flow: nodes,
 | n8n node | Becomes |
 |---|---|
 | Manual Trigger, Execute Workflow Trigger | Start |
-| Schedule Trigger, Cron, Interval | Start, with a note to add a Schedule |
+| Schedule Trigger, Cron, Interval | [Schedule](flow-nodes/schedule.md), in the workflow's time zone (UTC, with a note, when it has none). A seconds interval becomes every minute; a rule beyond the first gets a note to add another Schedule node |
 | Error Trigger | On Failure |
 | Webhook | Webhook (token auth; the URL changes) |
 | Form Trigger | Form |
@@ -565,7 +568,6 @@ Every other node, including AI and community nodes and app integrations, is kept
 - Expression autocomplete in the Builder; the [routes](#expressions) exist, the editor does not use them yet.
 - A field for the Flow's time zone; set `settings.timezone` in the JSON view.
 - Merging two people's typing in the same field: the later change wins ([Editing Together](#editing-together)).
-- Owner-scoped Schedules and HTTP routes: they keep their administrator owners ([Who a Run Acts As](#who-a-run-acts-as)).
 
 ## Verification
 
@@ -598,6 +600,7 @@ Every other node, including AI and community nodes and app integrations, is kept
   - the array, call depth, data size and run time limits
 - `internal/server` `TestGraphExpressions` runs a graph Flow whose expressions use paired items, dates in the Flow's time zone and `$vars` (with a secret left out), then reads the autocomplete context and previews expressions against the run.
 - `internal/server` `TestFlowPermissions` sends every Flow operation in the API catalog as an instance administrator, a workspace admin, a Developer, an Operator, a Viewer, another workspace's Developer and someone in no workspace, and fails when an operation has no expected result. It also covers the list and `access` per role, a restricted folder, an Operator's run resuming after an Approval as the Operator, a run stopped with `flow.run.blocked` when its owner lost access while it waited, Run Flow refusing a sub-Flow the owner may not run, and a Developer's Webhook running as them until they lose access.
+- `internal/server` `TestFlowScheduleNodes` covers Schedule nodes and workspace access to Schedules, HTTP routes, Insights and MCP: saving registers the node's Schedule owned by the Flow (409 on changing it directly), a disabled node and a past end date turn it off, a due occurrence runs the Flow from the node as its saver with the Schedule item, a saver who lost access gets a Blocked occurrence and `flow.run.blocked`, Developers schedule and route only Flows they can edit (never Procedures or static files), a Developer's route runs as them until they lose access, members see only their workspace's Schedules, routes and Insights, MCP gives Viewers no run tools, and removing the node or deleting the Flow removes its Schedule. `internal/modules/flows` tests cover the node's rules, check, end date, item and the n8n schedule conversions.
 - `web/src/modules/flows/access.test.ts` covers what the editor shows for each access level.
 - `web/tests/flows.mjs` builds a flow in the browser, covering:
   - inserting steps, typing a script, Action and loop steps, and expression inputs

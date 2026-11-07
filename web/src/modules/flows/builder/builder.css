@@ -2473,3 +2473,65 @@ fieldset.nd-readonly {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Schedule node (ScheduleSettings.tsx): its Schedule's state, the
+   interval row and the next runs. */
+.nd-schedule-state {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--status-good);
+  border-radius: 7px;
+  font-size: 13px;
+}
+.nd-schedule-state.wait {
+  border-left-color: var(--status-warn);
+}
+.nd-schedule-state.bad {
+  border-left-color: var(--status-bad);
+}
+.nd-schedule-state.off {
+  border-left-color: var(--secondary);
+}
+.nd-schedule-state.ok strong {
+  color: var(--status-good);
+}
+.nd-schedule-state.wait strong {
+  color: var(--status-warn);
+}
+.nd-schedule-state.bad strong {
+  color: var(--status-bad);
+}
+.nd-schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.nd-schedule-row select,
+.nd-schedule-row input[type="time"],
+.nd-schedule-row input[type="datetime-local"] {
+  width: auto;
+}
+input.nd-schedule-num {
+  width: 72px;
+  text-align: right;
+}
+.nd-schedule-preview {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--canvas);
+}
+.nd-schedule-preview h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.nd-schedule-preview ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12.5px;
+}

@@ -7581,7 +7581,7 @@ class Operations:
     def read_schedule_timeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the schedule timeline.
 
-        Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters.
+        Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters. Workspace members see the Schedules they may read.
 
         ``GET /api/schedules/timeline`` · requires administrator.
         """
@@ -7590,7 +7590,7 @@ class Operations:
     def list_h_t_t_p_routes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List HTTP routes.
 
-        Routes answer under /r on Core's address. workspace filters.
+        Routes answer under /r on Core's address. workspace filters. Workspace members see their workspaces' routes.
 
         ``GET /api/http-routes`` · requires administrator.
         """
@@ -7599,7 +7599,7 @@ class Operations:
     def create_h_t_t_p_route(self, body: Any) -> Any:
         """Create an HTTP route.
 
-        kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner.
+        kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner. Workspace Developers and admins route the Flows and Actions they can edit; static routes are for administrators.
 
         ``POST /api/http-routes`` · requires administrator.
         Body schema: ``HTTPRouteInput`` in the OpenAPI contract.
@@ -7616,7 +7616,7 @@ class Operations:
     def update_h_t_t_p_route(self, id: str, body: Any) -> Any:
         """Update an HTTP route.
 
-        Current version required; saving makes you its owner.
+        Current version required; saving makes you its owner. Workspace Developers and admins change their workspace's run routes.
 
         ``PUT /api/http-routes/{id}`` · requires administrator.
         Body schema: ``HTTPRouteInput`` in the OpenAPI contract.
@@ -9152,7 +9152,7 @@ class Operations:
     def summarize_flow_insights(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Summarize Flow insights.
 
-        Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
+        Workspace members see the Flows they may read. Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
 
         ``GET /api/flows/insights`` · requires administrator.
         """
@@ -9788,7 +9788,7 @@ class Operations:
     def list_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List schedules.
 
-        workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first.
+        workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first. Workspace members see the Schedules they may read. nodeId names the Schedule node of the Flow that owns the Schedule; endsAt is its end date.
 
         ``GET /api/schedules`` · requires administrator.
         """
@@ -9797,7 +9797,7 @@ class Operations:
     def create_schedule(self, body: Any) -> Any:
         """Create a schedule.
 
-        kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace.
+        kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace. Workspace Developers and admins schedule the Flows and Actions they can edit, never Procedures; the Schedule runs as its owner.
 
         ``POST /api/schedules`` · requires administrator.
         Body schema: ``ScheduleInput`` in the OpenAPI contract.
@@ -9807,7 +9807,7 @@ class Operations:
     def update_schedule(self, id: str, body: Any) -> Any:
         """Update a schedule.
 
-        Current version required. Saving resets the next-run cursor.
+        Current version required. Saving resets the next-run cursor and makes you its owner. A Schedule a Flow's Schedule node owns changes only in the Flow (409).
 
         ``PUT /api/schedules/{id}`` · requires administrator.
         Body schema: ``ScheduleInput`` in the OpenAPI contract.
@@ -9817,7 +9817,7 @@ class Operations:
     def delete_schedule(self, id: str, body: Any) -> Any:
         """Delete a schedule.
 
-        Current version required. Moves it to its workspace's trash.
+        Current version required. Moves it to its workspace's trash. A Schedule a Flow's Schedule node owns is removed with the node (409).
 
         ``DELETE /api/schedules/{id}`` · requires administrator.
         Body schema: ``Version`` in the OpenAPI contract.
@@ -10988,7 +10988,7 @@ class Operations:
     def model_context_protocol(self, body: Any) -> Any:
         """Model Context Protocol.
 
-        JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools.
+        JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
 
         ``POST /api/mcp`` · requires administrator.
         Body schema: ``MCPMessage`` in the OpenAPI contract.

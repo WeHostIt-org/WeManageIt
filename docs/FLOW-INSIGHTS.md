@@ -33,6 +33,8 @@ Open a Flow, then **Settings → Insights → Time saved per run**: how many min
 
 These are instance-level series, so workspace members without access to Core's own metrics see empty panels; the Flows list still shows them their workspace's numbers.
 
+Anyone in a workspace can read Insights (`GET /api/flows/insights`): the strip and the per-Flow numbers count only the Flows they may read.
+
 ## API
 
 | Method | Path | Does |

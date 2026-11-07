@@ -37,6 +37,11 @@ type querier interface {
 // neither actor nor an active administrator. Executions by people who
 // are not administrators run with their own access and are not checked.
 func CheckReviewed(ctx context.Context, db querier, actor platform.User, editors []string) error {
+	// A raised owner (a Schedule's or Route's, see platform.Delegation) is
+	// checked with their own role.
+	if d, ok := platform.DelegationFrom(ctx); ok {
+		actor.Role = d.Role
+	}
 	if actor.Role != "admin" {
 		return nil
 	}

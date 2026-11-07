@@ -1450,6 +1450,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Graph Flows' Webhook and Form nodes are served on routes they own.
 	routeModule.Flows = flowModule
 	flowModule.Routes = routeModule
+	flowModule.Schedules = scheduleModule
+	scheduleModule.PrepareNode = flowModule.PrepareScheduleNode
 	routeModule.Register(private, public)
 	triggerModule, err := triggers.New(migrationCtx, db, vault)
 	if err != nil {

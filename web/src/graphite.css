@@ -652,6 +652,11 @@ td {
   color: #79dfa0;
   background: #193326;
 }
+/* A Schedule a Flow's Schedule node owns (Schedules.tsx). */
+.badge.flow-trigger {
+  color: var(--cyan);
+  background: var(--selected);
+}
 .status-card {
   background: var(--panel);
   border: 1px solid var(--edge);

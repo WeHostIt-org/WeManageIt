@@ -277,7 +277,75 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, route)
 	}
-	platform.JSON(w, 200, out)
+	rows.Close()
+	kept := out[:0]
+	for _, route := range out {
+		if m.memberOf(r, route.WorkspaceID) {
+			kept = append(kept, route)
+		}
+	}
+	platform.JSON(w, 200, kept)
+}
+
+// Workspace members reach routes through the workspace layer, raised as
+// administrators (auth's workspaceAccess): members read their workspace's
+// routes, and its Developers and admins create and change routes that run
+// what they can edit. Static routes stay with administrators. A route runs
+// as whoever last saved it (runner).
+
+// memberOf reports whether the caller belongs to a workspace.
+func (m *Module) memberOf(r *http.Request, workspace string) bool {
+	return !workspaces.Delegated(r.Context()) || workspaces.CallerRole(r.Context(), m.DB, workspace) != ""
+}
+
+// mayChange checks the caller may save a route with these settings, in a
+// workspace they develop in.
+func (m *Module) mayChange(w http.ResponseWriter, r *http.Request, in RouteInput) bool {
+	ctx := r.Context()
+	if !workspaces.Delegated(ctx) {
+		return true
+	}
+	if !workspaces.RequireDeveloper(w, r, m.DB, in.WorkspaceID) {
+		return false
+	}
+	if in.Kind == "static" {
+		platform.Error(w, 403, "Only administrators serve static files")
+		return false
+	}
+	kind, id := "action", in.ActionID
+	if in.FlowID != "" {
+		kind, id = "flow", in.FlowID
+	}
+	if level, _ := workspaces.CallerItemLevel(ctx, m.DB, kind, id); level < 3 {
+		platform.Error(w, 403, "You need edit access to what the route runs")
+		return false
+	}
+	if level, _ := workspaces.CallerItemLevel(ctx, m.DB, "action", in.PreprocessorID); in.PreprocessorID != "" && level < 2 {
+		platform.Error(w, 403, "You need run access to the preprocessor")
+		return false
+	}
+	return true
+}
+
+// mayEdit checks the caller develops in a saved route's workspace, and
+// that it is not static unless they are an administrator.
+func (m *Module) mayEdit(w http.ResponseWriter, r *http.Request, id string) bool {
+	if !workspaces.Delegated(r.Context()) {
+		return true
+	}
+	route, err := m.load(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 404, "Route not found")
+		return false
+	}
+	if !workspaces.RequireDeveloper(w, r, m.DB, route.WorkspaceID) {
+		return false
+	}
+	if route.Kind == "static" {
+		platform.Error(w, 403, "Only administrators serve static files")
+		return false
+	}
+	return true
 }
 
 func (m *Module) load(ctx context.Context, id string) (Route, error) {
@@ -289,7 +357,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route, err := m.load(r.Context(), r.PathValue("id"))
-	if err != nil {
+	if err != nil || !m.memberOf(r, route.WorkspaceID) {
 		platform.Error(w, 404, "Route not found")
 		return
 	}
@@ -408,6 +476,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if in.WorkspaceID == "" {
 		in.WorkspaceID = workspaces.DefaultID
 	}
+	if id != "" && !m.mayEdit(w, r, id) || !m.mayChange(w, r, in) {
+		return
+	}
 	// Targets and preprocessors belong to the route's workspace.
 	for _, t := range [][2]string{{"actions", in.ActionID}, {"flows", in.FlowID}, {"actions", in.PreprocessorID}} {
 		var ok bool
@@ -459,7 +530,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if m.managed(w, r, r.PathValue("id")) {
+	if m.managed(w, r, r.PathValue("id")) || !m.mayEdit(w, r, r.PathValue("id")) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM http_routes WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
@@ -486,7 +557,7 @@ func digest(s string) string {
 
 // rotate replaces a route's signing secret and returns it once.
 func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequireRole(w, r, "admin") || !m.mayEdit(w, r, r.PathValue("id")) {
 		return
 	}
 	s := secret("whsec_")
@@ -512,6 +583,10 @@ const maxSite = 10 << 20
 
 func (m *Module) files(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if route, err := m.load(r.Context(), r.PathValue("id")); err != nil || !m.memberOf(r, route.WorkspaceID) {
+		platform.Error(w, 404, "Route not found")
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT path,content_type,length(data) FROM http_route_files WHERE route_id::text=$1 ORDER BY path`, r.PathValue("id"))

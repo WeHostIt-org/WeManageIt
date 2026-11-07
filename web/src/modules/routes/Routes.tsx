@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Copy, KeyRound, Plus, Route as RouteIcon, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import {
   Badge,
   Empty,
@@ -109,6 +110,7 @@ function Editor({
   flows,
   close,
   saved,
+  admin = true,
 }: {
   route: Route | null;
   workspace?: string;
@@ -116,6 +118,7 @@ function Editor({
   flows: Named[];
   close: () => void;
   saved: (r: Route) => void;
+  admin?: boolean;
 }) {
   const [v, setV] = useState({
     name: route?.name ?? "",
@@ -129,7 +132,9 @@ function Editor({
         : "action:" + route.actionId
       : actions[0]
         ? "action:" + actions[0].id
-        : "",
+        : flows[0]
+          ? "flow:" + flows[0].id
+          : "",
     mode: route?.mode ?? "sync",
     auth: route?.auth ?? "token",
     input: route?.preprocessorId
@@ -225,13 +230,16 @@ function Editor({
           >
             Runs an Action or Flow
           </button>
-          <button
-            type="button"
-            aria-pressed={v.kind === "static"}
-            onClick={() => set({ kind: "static", method: "GET" })}
-          >
-            Serves Static Files
-          </button>
+          {/* Static files stay with administrators. */}
+          {admin && (
+            <button
+              type="button"
+              aria-pressed={v.kind === "static"}
+              onClick={() => set({ kind: "static", method: "GET" })}
+            >
+              Serves Static Files
+            </button>
+          )}
         </div>
         <div className="route-path">
           {v.kind === "run" && (
@@ -736,7 +744,17 @@ function Tokens({
 }
 
 // Routes lists the HTTP routes of a workspace.
-export default function Routes({ workspace }: { workspace?: string }) {
+// admin is an instance administrator; canEdit lets workspace Developers
+// and admins add routes that run the Flows they can edit. Others read.
+export default function Routes({
+  workspace,
+  admin = true,
+  canEdit = true,
+}: {
+  workspace?: string;
+  admin?: boolean;
+  canEdit?: boolean;
+}) {
   const [routes, setRoutes] = useState<Route[]>([]),
     [actions, setActions] = useState<Named[]>([]),
     [flows, setFlows] = useState<Named[]>([]),
@@ -750,20 +768,24 @@ export default function Routes({ workspace }: { workspace?: string }) {
   const scope = workspace ? "?workspace=" + workspace : "";
   async function load() {
     try {
+      const none = () => [] as (Named & { access?: string })[];
       const [r, a, f] = await Promise.all([
         api<Route[]>("/http-routes" + scope),
-        api<Named[]>("/actions" + scope),
-        api<Named[]>("/flows" + scope),
+        admin
+          ? api<Named[]>("/actions" + scope).catch(none)
+          : Promise.resolve(none()),
+        api<(Named & { access?: string })[]>("/flows" + scope).catch(none),
       ]);
       setRoutes(r);
       setActions(a);
-      setFlows(f);
+      setFlows(admin ? f : f.filter((x) => x.access === "write"));
       setReady(true);
     } catch (e) {
       setError(message(e));
     }
   }
   useEffect(() => void load(), [workspace]);
+  useLive(["api:/http-routes*", "api:/flows*"], load);
   const target = (r: Route) =>
     r.kind === "static"
       ? `${r.files} files`
@@ -777,13 +799,15 @@ export default function Routes({ workspace }: { workspace?: string }) {
         title="HTTP Routes"
         description="Your own HTTP endpoints: run Actions and Flows from requests, stream their output, or serve static files."
         action={
-          <button
-            className="button primary"
-            disabled={!actions.length && !flows.length}
-            onClick={() => setEditing(null)}
-          >
-            <Plus size={16} /> New Route
-          </button>
+          canEdit && (
+            <button
+              className="button primary"
+              disabled={!actions.length && !flows.length}
+              onClick={() => setEditing(null)}
+            >
+              <Plus size={16} /> New Route
+            </button>
+          )
         }
       />
       <ErrorBox error={error} />
@@ -860,17 +884,17 @@ export default function Routes({ workspace }: { workspace?: string }) {
                 </p>
               )}
               <div className="form-actions">
-                {!r.nodeId && (
+                {!r.nodeId && canEdit && (admin || r.kind !== "static") && (
                   <button className="button" onClick={() => setEditing(r)}>
                     Edit
                   </button>
                 )}
-                {r.kind === "static" && (
+                {r.kind === "static" && admin && (
                   <button className="button" onClick={() => setFiles(r)}>
                     Files
                   </button>
                 )}
-                {r.auth === "signature" && (
+                {r.auth === "signature" && canEdit && (
                   <button
                     className="button"
                     onClick={() =>
@@ -888,7 +912,7 @@ export default function Routes({ workspace }: { workspace?: string }) {
                     {r.hasSecret ? "Rotate Secret" : "Create Secret"}
                   </button>
                 )}
-                {!r.nodeId && (
+                {!r.nodeId && canEdit && (admin || r.kind !== "static") && (
                   <button
                     className="button danger"
                     onClick={() =>
@@ -907,16 +931,19 @@ export default function Routes({ workspace }: { workspace?: string }) {
           ))}
         </div>
       )}
-      <Tokens
-        workspace={workspace}
-        routes={routes}
-        actions={actions}
-        flows={flows}
-      />
+      {admin && (
+        <Tokens
+          workspace={workspace}
+          routes={routes}
+          actions={actions}
+          flows={flows}
+        />
+      )}
       {editing !== undefined && (
         <Editor
           route={editing}
           workspace={workspace}
+          admin={admin}
           actions={actions}
           flows={flows}
           close={() => setEditing(undefined)}

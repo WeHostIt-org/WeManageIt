@@ -76,10 +76,31 @@ type Tool struct {
 	Annotations map[string]any `json:"annotations,omitempty"`
 }
 
+// member reports whether the client is a workspace member rather than an
+// instance administrator: the workspace layer raises members to reach
+// /api/mcp (auth's memberReads), and they get the run tools of the Flows
+// they can run and get_run only. A Flow run's own MCP Client (This
+// WeManageIt) keeps every tool, each checked as the run's owner.
+func member(r *http.Request) bool {
+	if _, fromRun := platform.FlowRun(r.Context()); fromRun {
+		return false
+	}
+	role := platform.CurrentUser(r).Role
+	if d, ok := platform.DelegationFrom(r.Context()); ok {
+		role = d.Role
+	}
+	return role != "admin"
+}
+
+// memberTools are the management tools members get.
+var memberTools = map[string]bool{"list_workspaces": true, "get_run": true}
+
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	// An AI Agent's MCP Client with This WeManageIt calls in as the run's
 	// owner, who may not be an administrator. Every tool call is checked
 	// again as them (see api), so the tools reach only what they may.
+	// Workspace members reach it raised by the workspace layer, and are
+	// checked again as themselves the same way.
 	if _, fromRun := platform.FlowRun(r.Context()); !fromRun && !platform.RequireRole(w, r, "admin") {
 		return
 	}
@@ -283,14 +304,22 @@ type runnable struct {
 func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 	ws := r.URL.Query().Get("workspace")
 	var out []runnable
-	for _, kind := range []string{"action", "flow"} {
+	kinds := []string{"action", "flow"}
+	if member(r) {
+		// Members run Flows they have run access to; Viewers get none.
+		kinds = []string{"flow"}
+	}
+	for _, kind := range kinds {
 		var list []struct {
-			ID, Name, Description, WorkspaceID string
+			ID, Name, Description, WorkspaceID, Access string
 		}
 		if err := m.api(r, "GET", "/api/"+kind+"s?workspace="+url.QueryEscape(ws), nil, &list); err != nil {
 			return nil, err
 		}
 		for _, it := range list {
+			if member(r) && it.Access != "run" && it.Access != "write" {
+				continue
+			}
 			var detail struct {
 				Schema     map[string]any
 				Definition struct {
@@ -339,7 +368,12 @@ func (m *Module) tools(r *http.Request) ([]Tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := append([]Tool(nil), management...)
+	out := []Tool{}
+	for _, t := range management {
+		if !member(r) || memberTools[t.Name] {
+			out = append(out, t)
+		}
+	}
 	for _, x := range run {
 		out = append(out, x.tool)
 	}
@@ -354,6 +388,9 @@ func arg(a map[string]any, k string) string {
 func (m *Module) call(r *http.Request, name string, a map[string]any) (any, error) {
 	u := platform.CurrentUser(r)
 	ctx := r.Context()
+	if member(r) && !memberTools[name] && !strings.HasPrefix(name, "run_") {
+		return nil, errUnknownTool
+	}
 	switch name {
 	case "list_workspaces":
 		var out []map[string]any
@@ -516,6 +553,21 @@ func (m *Module) start(r *http.Request, x runnable, args map[string]any) (any, e
 
 // run reads a run's state, the end of its output and its result.
 func (m *Module) run(r *http.Request, id string) (map[string]any, error) {
+	if member(r) {
+		// Members read the Flow runs they may read.
+		var flow struct {
+			State  string
+			Result json.RawMessage
+		}
+		if err := m.api(r, "GET", "/api/flow-runs/"+url.PathEscape(id), nil, &flow); err != nil {
+			return nil, err
+		}
+		out := map[string]any{"id": id, "state": flow.State}
+		if len(flow.Result) > 0 {
+			out["result"] = flow.Result
+		}
+		return out, nil
+	}
 	var j struct {
 		ID, State, Label, Output string
 	}

@@ -84,6 +84,11 @@ func fixture(t *testing.T) (*Module, *http.ServeMux, platform.User, string) {
 	queue.Handle("procedure.run", func(context.Context, json.RawMessage, io.Writer) error { return nil })
 	actor := platform.User{ID: platform.ID(), Username: "scheduler-admin", Role: "admin"}
 	id := platform.ID()
+	// Core's auth module adds account expiry, which owners are checked
+	// against; this fixture has no auth module.
+	if _, err = db.Exec(ctx, `ALTER TABLE users ADD COLUMN IF NOT EXISTS expires_at timestamptz`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.Exec(ctx, `INSERT INTO users(id,username,password_hash,role) VALUES($1,$2,'test','admin')`, actor.ID, actor.Username); err != nil {
 		t.Fatal(err)
 	}

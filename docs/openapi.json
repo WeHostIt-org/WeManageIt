@@ -92610,6 +92610,17 @@
           "enabled": {
             "type": "boolean"
           },
+          "endsAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "errorHandlerId": {
             "type": "string"
           },
@@ -92646,6 +92657,9 @@
           },
           "nextRun": {
             "format": "date-time",
+            "type": "string"
+          },
+          "nodeId": {
             "type": "string"
           },
           "owner": {
@@ -203711,7 +203725,7 @@
     },
     "/api/flows/insights": {
       "get": {
-        "description": "Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.",
+        "description": "Workspace members see the Flows they may read. Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.",
         "operationId": "get_api_flows_insights",
         "parameters": [],
         "responses": {
@@ -215551,7 +215565,7 @@
     },
     "/api/http-routes": {
       "get": {
-        "description": "Routes answer under /r on Core's address. workspace filters.",
+        "description": "Routes answer under /r on Core's address. workspace filters. Workspace members see their workspaces' routes.",
         "operationId": "get_api_http_routes",
         "parameters": [],
         "responses": {
@@ -215674,7 +215688,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner.",
+        "description": "kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner. Workspace Developers and admins route the Flows and Actions they can edit; static routes are for administrators.",
         "operationId": "post_api_http_routes",
         "parameters": [
           {
@@ -216097,7 +216111,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required; saving makes you its owner.",
+        "description": "Current version required; saving makes you its owner. Workspace Developers and admins change their workspace's run routes.",
         "operationId": "put_api_http_routes_id_",
         "parameters": [
           {
@@ -246078,7 +246092,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools.",
+        "description": "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.",
         "operationId": "post_api_mcp",
         "parameters": [
           {
@@ -288389,7 +288403,7 @@
     },
     "/api/schedules": {
       "get": {
-        "description": "workspace filters by workspace ID; target=action:\u003cid\u003e, flow:\u003cid\u003e or procedure:\u003cid\u003e lists one item's Schedules, the primary one first.",
+        "description": "workspace filters by workspace ID; target=action:\u003cid\u003e, flow:\u003cid\u003e or procedure:\u003cid\u003e lists one item's Schedules, the primary one first. Workspace members see the Schedules they may read. nodeId names the Schedule node of the Flow that owns the Schedule; endsAt is its end date.",
         "operationId": "get_api_schedules",
         "parameters": [],
         "responses": {
@@ -288512,7 +288526,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace.",
+        "description": "kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace. Workspace Developers and admins schedule the Flows and Actions they can edit, never Procedures; the Schedule runs as its owner.",
         "operationId": "post_api_schedules",
         "parameters": [
           {
@@ -288801,7 +288815,7 @@
     },
     "/api/schedules/timeline": {
       "get": {
-        "description": "Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters.",
+        "description": "Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters. Workspace members see the Schedules they may read.",
         "operationId": "get_api_schedules_timeline",
         "parameters": [],
         "responses": {
@@ -288926,7 +288940,7 @@
     },
     "/api/schedules/{id}": {
       "delete": {
-        "description": "Current version required. Moves it to its workspace's trash.",
+        "description": "Current version required. Moves it to its workspace's trash. A Schedule a Flow's Schedule node owns is removed with the node (409).",
         "operationId": "delete_api_schedules_id_",
         "parameters": [
           {
@@ -289076,7 +289090,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required. Saving resets the next-run cursor.",
+        "description": "Current version required. Saving resets the next-run cursor and makes you its owner. A Schedule a Flow's Schedule node owns changes only in the Flow (409).",
         "operationId": "put_api_schedules_id_",
         "parameters": [
           {

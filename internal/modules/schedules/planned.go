@@ -40,7 +40,7 @@ func (m *Module) Upcoming(ctx context.Context, from, to time.Time, limit int) ([
 		var s Schedule
 		var args, state []byte
 		if err = rows.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.FlowID, &s.ActionID, &s.Kind, &s.Expression, &s.Timezone, &s.RunAt, &s.MissedPolicy, &s.Enabled,
-			&s.Version, &s.NextRun, &s.Owner, &args, &s.Primary, &s.CheckActionID, &state, &s.ErrorHandlerID, &s.RecoveryHandlerID, &s.Failures, &s.WorkspaceID, &s.FolderID,
+			&s.Version, &s.NextRun, &s.Owner, &args, &s.Primary, &s.CheckActionID, &state, &s.ErrorHandlerID, &s.RecoveryHandlerID, &s.Failures, &s.WorkspaceID, &s.FolderID, &s.NodeID, &s.EndsAt,
 			&e.name, &e.readOnly); err != nil {
 			rows.Close()
 			return nil, err
@@ -56,7 +56,7 @@ func (m *Module) Upcoming(ctx context.Context, from, to time.Time, limit int) ([
 	for _, e := range list {
 		kind, _, id := e.s.target()
 		add := func(at time.Time) bool {
-			if len(out) >= limit {
+			if len(out) >= limit || e.s.EndsAt != nil && at.After(*e.s.EndsAt) {
 				return false
 			}
 			out = append(out, Upcoming{ScheduleID: e.s.ID, Name: e.s.Name, TargetKind: kind, TargetID: id, TargetName: e.name, ReadOnly: kind == "action" && e.readOnly, At: at})

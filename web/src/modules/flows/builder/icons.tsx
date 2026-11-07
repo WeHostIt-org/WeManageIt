@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Box,
+  Clock,
   Cloud,
   Code,
   CodeXml,
@@ -45,6 +46,7 @@ import {
 
 const byType: Record<string, LucideIcon> = {
   "trigger.manual": Play,
+  "trigger.schedule": Clock,
   "trigger.error": TriangleAlert,
   "core.noop": ArrowRight,
   "core.merge": Merge,
@@ -74,6 +76,7 @@ const byGroup: Record<string, LucideIcon> = {
 // byName are the Lucide icons a node may name (plugin nodes' lucide:<name>);
 // others fall back to the group's.
 const byName: Record<string, LucideIcon> = {
+  clock: Clock,
   cloud: Cloud,
   code: Code,
   database: Database,
