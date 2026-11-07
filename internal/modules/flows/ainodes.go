@@ -663,6 +663,9 @@ func (t agentTool) requireApproval() bool {
 // changes things, or an MCP tool not marked read-only, unless the
 // Evaluation allows its node.
 func (t agentTool) skipInEvaluation(p *EvalPlan) bool {
+	if reachesOut(t.node) {
+		return true
+	}
 	if slices.Contains(p.Allowed, t.node.ID) {
 		return false
 	}

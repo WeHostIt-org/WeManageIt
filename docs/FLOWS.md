@@ -548,6 +548,9 @@ The importer reads workflows exported from n8n and builds a Builder Flow: nodes,
 | Split Out, Aggregate, Sort, Limit, Remove Duplicates, Summarize | The node of the same name |
 | Date & Time, Crypto, Stop and Error | The node of the same name |
 | Execute Workflow | Run Flow (choose the Flow) |
+| SSH | SSH (Execute Command) or SFTP (Download and Upload a file); set the host and choose an SSH Credential |
+| FTP | SFTP, with a note when the n8n node used FTP; set the host and choose an SSH Credential |
+| Git | Git: Clone, Pull and Fetch become Clone or Pull; Add, Commit and Push become Commit and Push; other operations are not converted |
 
 Every other node, including AI and community nodes and app integrations, is kept as a disabled **No Operation** placeholder that keeps its name, position and connections, and the report marks it **Not converted** with the reason. The file may be up to 2 MB. Core's own integrations can add conversions in Go with `flows.RegisterN8nImport`; plugins can't add conversions yet.
 

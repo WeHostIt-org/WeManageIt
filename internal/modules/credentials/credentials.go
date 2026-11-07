@@ -64,11 +64,16 @@ type Resource struct {
 	Name   string
 	Type   string
 	Values map[string]any
+	// AdminSaved says an instance administrator saved it last: nodes may
+	// then reach private networks with it, and its administrator-only
+	// switches (ssh's unattended) count.
+	AdminSaved bool
 }
 
 // Resources opens Connection Resources for the nodes that talk to a
 // service with Core's own drivers rather than HTTP: Database (postgresql,
-// mysql, mssql), Object Storage (s3) and Send Email (smtp). The values
+// mysql, mssql), Object Storage (s3), Send Email (smtp), and SSH, SFTP
+// and Git (ssh, and Git's basic_auth and bearer_token). The values
 // reach only those drivers, never items, expressions or logs.
 type Resources interface {
 	// Resource opens the Connection Resource use.Credential names: it must

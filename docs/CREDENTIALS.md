@@ -14,6 +14,7 @@ Open **Automation → Connections → Credentials**. The list shows each Credent
 | Header Auth (`header_auth`) | **Headers**: one `Name: value` per line, up to 10 | each header, replacing any the node set |
 | Basic Auth (`basic_auth`) | User, **Password** | `Authorization: Basic …` |
 | Bearer Token (`bearer_token`) | **Token** | `Authorization: Bearer …` |
+| SSH (`ssh`) | User, **Private key**, **Key passphrase**, **Password**, Host keys, Run without an Approval | not sent with requests: the SSH, SFTP and Git nodes log in with it ([SSH Credentials](#ssh-credentials)) |
 | OAuth2 (`oauth2`) | Grant, Authorization URL, Token URL, Client ID, **Client secret**, Scopes, Audience, Extra authorization parameters, Send client credentials in (header or body), PKCE | `Authorization: Bearer <access token>` |
 | AI providers: Anthropic (`ai_anthropic`), OpenAI (`ai_openai`), xAI Grok (`ai_xai`), DeepSeek (`ai_deepseek`), Mistral (`ai_mistral`), Google Gemini (`ai_gemini`), Ollama (`ai_ollama`), Voyage AI (`ai_voyage`, embeddings only), OpenAI-compatible (`ai_openai_compatible`) | **API key** (optional for Ollama and OpenAI-compatible), Base URL (required for OpenAI-compatible) | `X-Api-Key` (Anthropic), `X-Goog-Api-Key` (Gemini), else `Authorization: Bearer …` when a key is set |
 | Plugin types (`plugin:<plugin>:<id>`) | The fields the plugin asks for | As the plugin says: a bearer token, a header, Basic authentication, a query parameter, or OAuth2 with the provider settings the plugin fixes |
@@ -80,6 +81,22 @@ Secrets never reach items, expressions or logs. A Code node gets a handle whose 
 ### Connection Resources in Node Slots
 
 The [Database](flow-nodes/database.md), [Object Storage](flow-nodes/object-storage.md) and [Send Email](flow-nodes/send-email.md) nodes talk to their services with Core's own drivers, so their slot takes a Connection Resource of type `postgresql`, `mysql`, `mssql`, `s3` or `smtp` instead of a Credential. Core opens it for the run as the run's owner, who needs **use** access to it, as for a Credential. Its password, keys, connection string and access tokens reach only the driver and are hidden in the run's records and output. Each node run's use is audited once as `credential.use`, and a refused use at once as `denied`.
+
+### SSH Credentials
+
+An SSH Credential (`ssh`) is a login for the [SSH](flow-nodes/ssh.md), [SFTP](flow-nodes/sftp.md) and [Git](flow-nodes/git.md) nodes, which reach hosts that do not run the WeManageIt agent. Like a Connection Resource, Core opens it for the run as the run's owner, who needs **use** access, and uses it with its own SSH client: the key and password reach only that client, are hidden in the run's records and output, and never reach items, expressions or logs.
+
+| Field | What It Holds |
+|---|---|
+| User | Required. The login, unless a Git repository's address names one (`git@…`). |
+| **Private key** | An OpenSSH or PEM private key. Give a private key, a password or both. |
+| **Key passphrase** | Only for an encrypted private key. |
+| **Password** | Tried after the key, also for keyboard-interactive logins. |
+| Host keys | Required. The hosts' public keys, one per line as in `known_hosts` (`host key-type key`), or `SHA256:` fingerprints. Core connects only when the host shows one of them; a node that meets an unknown key says which line to add. |
+| Allowed hosts | Required. The hosts the Credential may log in to, as for other types; `host:22` limits the port. |
+| Run without an Approval | SSH commands, SFTP changes and Git pushes with this Credential run without asking for an Approval; the change calendar still applies. It counts only when an instance administrator saved the Credential last. |
+
+Core dials SSH hosts through the egress guard: metadata addresses are always refused, and private addresses are allowed only when an instance administrator saved the Credential last, or the host is in the Flow settings' **Private Hosts**.
 
 ## Who Can Do What
 

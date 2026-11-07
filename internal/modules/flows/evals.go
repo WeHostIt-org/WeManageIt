@@ -251,7 +251,7 @@ func changesThings(n *Node) bool {
 		return false
 	case n.Type == "wmi.stack":
 		return optionOr(n, "operation", "status") != "status"
-	case spec.Group == "wmi", n.Type == "core.subflow", n.Type == "core.sendEmail", n.Type == "core.writeFile":
+	case spec.Group == "wmi", n.Type == "core.subflow", n.Type == "core.sendEmail", n.Type == "core.writeFile", reachesOut(n):
 		return true
 	case n.Type == "core.database":
 		return optionOr(n, "operation", "executeQuery") != "select"
@@ -279,6 +279,13 @@ func changesThings(n *Node) bool {
 	return false
 }
 
+// reachesOut are the SSH, SFTP and Git nodes: an evaluation never runs
+// them, even reads and even when it allows the node, since they reach
+// hosts outside WeManageIt.
+func reachesOut(n *Node) bool {
+	return n.Type == "core.ssh" || n.Type == "core.sftp" || n.Type == "core.git"
+}
+
 // evalPasses are nodes an evaluation passes items straight through:
 // nobody approves an evaluation, and it does not wait.
 func evalPasses(n *Node) bool { return n.Type == "core.approval" || n.Type == "core.wait" }
@@ -286,6 +293,9 @@ func evalPasses(n *Node) bool { return n.Type == "core.approval" || n.Type == "c
 // evalSkip says how an evaluation run treats a node: pass its items on
 // with why, or run it ("").
 func (p *EvalPlan) skip(n *Node) string {
+	if p != nil && reachesOut(n) {
+		return "not run in evaluations: it reaches hosts outside WeManageIt"
+	}
 	if p == nil || slices.Contains(p.Allowed, n.ID) {
 		return ""
 	}
