@@ -129,7 +129,7 @@ func (m *Module) loadOptions(ctx context.Context, u platform.User, in NodeOption
 	if err != nil {
 		return NodeOptions{}, err
 	}
-	res, err := run.pluginSend(ctx, c, t, use, req)
+	res, err := run.pluginSend(ctx, c, t, use, req, false)
 	if err != nil {
 		return NodeOptions{}, err
 	}
