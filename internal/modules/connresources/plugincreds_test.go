@@ -1,9 +1,12 @@
 package connresources
 
 import (
+	"context"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -44,5 +47,37 @@ func TestPluginCredentialBodyField(t *testing.T) {
 	}
 	if body, _ := io.ReadAll(req.Body); string(body) != "api_key=s3cret&list=abc" {
 		t.Fatalf("body: %s", body)
+	}
+}
+
+func TestPluginOAuth2AddressFromFields(t *testing.T) {
+	defer SetPluginTypes(nil)
+	halo := PluginCredentialType("dev.example.halo", pluginkit.CredentialType{ID: "app", Title: "HaloPSA App",
+		Fields: []pluginkit.Field{{ID: "url", Label: "Address", Type: "url", Required: true}}, Hosts: []string{"{url}"},
+		OAuth2: &pluginkit.OAuth2{Grant: "client_credentials", TokenURL: "{url}/auth/token"}})
+	shop := PluginCredentialType("dev.example.shopify", pluginkit.CredentialType{ID: "app", Title: "Shopify App",
+		Fields: []pluginkit.Field{{ID: "shop", Label: "Shop", Type: "text", Required: true}}, Hosts: []string{"*.myshopify.com"},
+		OAuth2: &pluginkit.OAuth2{AuthURL: "https://{shop}.myshopify.com/admin/oauth/authorize", TokenURL: "https://{shop}.myshopify.com/admin/oauth/access_token"}})
+	SetPluginTypes([]Type{halo, shop})
+	v := pluginValues(halo.Name, map[string]any{"url": "https://acme.halopsa.com/", "clientId": "id"})
+	if v["tokenUrl"] != "https://acme.halopsa.com/auth/token" || v["templateError"] != nil {
+		t.Fatalf("halopsa: %v", v)
+	}
+	v = pluginValues(shop.Name, map[string]any{"shop": "acme"})
+	if v["authUrl"] != "https://acme.myshopify.com/admin/oauth/authorize" || v["tokenUrl"] != "https://acme.myshopify.com/admin/oauth/access_token" {
+		t.Fatalf("shopify: %v", v)
+	}
+	v = pluginValues(shop.Name, map[string]any{"shop": "evil.example.net/x?"})
+	if v["tokenUrl"] != "" || !strings.Contains(fmt.Sprint(v["templateError"]), "host name") {
+		t.Fatalf("a shop that is not a host: %v", v)
+	}
+	if err := checkPluginValues(shop.Name, map[string]any{"shop": "evil.example.net/x?"}); err == nil {
+		t.Fatal("saving it is refused")
+	}
+	if err := checkPluginValues(shop.Name, map[string]any{"shop": "$var:shop"}); err != nil {
+		t.Fatalf("a reference is checked when used: %v", err)
+	}
+	if _, err := (&Module{}).exchange(context.Background(), v, url.Values{}, false); err == nil || !strings.Contains(err.Error(), "Token URL: shop must be a host name") {
+		t.Fatalf("exchanging: %v", err)
 	}
 }

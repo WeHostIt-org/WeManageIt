@@ -1,0 +1,81 @@
+package pluginkit
+
+import (
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// Plugin OAuth2 and hosts built from a credential's fields: a tenant's
+// own address (HaloPSA's {url}/auth/token, Shopify's {shop}.myshopify.com),
+// a data centre (Zoho's accounts.zoho.{dc}), or a scope naming an
+// environment (Dataverse's {url}/user_impersonation).
+
+// hostSafe is what a text or select field's value may be when it fills
+// in an address or a scope: a host name or a part of one.
+var hostSafe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
+
+// ExpandField fills a template from a credential's values: a url field
+// at the very start becomes its address without a trailing slash; every
+// other field must hold a host name or a part of one, so it cannot
+// change which host the template names. urlFields are the type's url
+// fields.
+func ExpandField(t string, values map[string]string, urlFields []string) (string, error) {
+	var bad error
+	first := true
+	out := templateField.ReplaceAllStringFunc(t, func(s string) string {
+		name := strings.Trim(s, "{}")
+		v := strings.TrimSpace(values[name])
+		atStart := first && strings.HasPrefix(t, s)
+		first = false
+		if atStart && contains(urlFields, name) {
+			u, err := url.Parse(v)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+				bad = fmt.Errorf("%s is not an address", name)
+				return ""
+			}
+			return strings.TrimRight(v, "/")
+		}
+		if !hostSafe.MatchString(v) {
+			bad = fmt.Errorf("%s must be a host name, such as example.com", name)
+			return ""
+		}
+		return v
+	})
+	return out, bad
+}
+
+// OAuth2 templates are checked as addresses whose host is fixed, starts
+// with a url field, or is filled in by text and select fields.
+func (m *Manifest) oauthTemplateProblems(ow, name, v string, need bool, f map[string]Field, bad func(string, ...any)) {
+	if v == "" {
+		if need {
+			bad("%s: %s is required", ow, name)
+		}
+		return
+	}
+	for i, sm := range templateField.FindAllStringSubmatchIndex(v, -1) {
+		id := v[sm[2]:sm[3]]
+		x, ok := f[id]
+		switch {
+		case !ok:
+			bad("%s: %s names %q, which is not a field of the credential", ow, name, id)
+		case x.Type == "secret":
+			bad("%s: %s names %q, a secret", ow, name, id)
+		case x.Type == "url" && (i > 0 || sm[0] != 0):
+			bad("%s: %s names the url field %q; a url field starts an address", ow, name, id)
+		case x.Type != "url" && x.Type != "text" && x.Type != "select":
+			bad("%s: %s names %q; addresses are filled in by url, text and select fields", ow, name, id)
+		}
+	}
+	if strings.HasPrefix(v, "{") {
+		if x := f[strings.Trim(v[:max(strings.Index(v, "}"), 0)+1], "{}")]; x.Type == "url" {
+			return
+		}
+	}
+	u, err := url.Parse(templateField.ReplaceAllString(v, "x"))
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+		bad("%s: %s is an absolute https address", ow, name)
+	}
+}

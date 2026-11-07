@@ -487,20 +487,8 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 		if grant != "authorization_code" && grant != "client_credentials" {
 			bad("%s: grant is authorization_code or client_credentials", ow)
 		}
-		check := func(name, v string, need bool) {
-			if v == "" {
-				if need {
-					bad("%s: %s is required", ow, name)
-				}
-				return
-			}
-			u, err := url.Parse(v)
-			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-				bad("%s: %s is an absolute https address", ow, name)
-			}
-		}
-		check("authUrl", o.AuthURL, grant == "authorization_code")
-		check("tokenUrl", o.TokenURL, true)
+		m.oauthTemplateProblems(ow, "authUrl", o.AuthURL, grant == "authorization_code", f, bad)
+		m.oauthTemplateProblems(ow, "tokenUrl", o.TokenURL, true, f, bad)
 		if len(o.Scopes) > 50 {
 			bad("%s: up to 50 scopes", ow)
 		}

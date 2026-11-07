@@ -901,6 +901,13 @@ Webhook triggers may also verify `hmac-sha1` signatures (Taiga's), a hex HMAC-SH
 `oauth2`, instead of `auth`, makes the type an OAuth2 client: the manifest fixes the provider's addresses and scopes,
 and the person creating the Credential brings a client ID and secret.
 
+A provider whose addresses differ per tenant takes them from the type's fields. `authUrl` and `tokenUrl` may start
+with a url field (HaloPSA's `{url}/auth/token`) or name text and select fields (Shopify's
+`https://{shop}.myshopify.com/admin/oauth/access_token`). A text or select field must hold a host name or a part of
+one, such as `acme`; anything else is refused when the Credential is saved, so a field can never point an address
+somewhere its template does not. Secret fields may not fill in addresses. Changing a field that fills one in means
+connecting the Credential again.
+
 ## API
 
 | Route | Does |
