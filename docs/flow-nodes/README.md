@@ -18,6 +18,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Switch | `core.switch` | Flow | Sends each item to the output of the rule it matches, or to the output an expression gives. | [switch.md](switch.md) |
 | Loop Over Items | `core.loop` | Flow | Runs the nodes on its Loop output once per batch of items. | [loop-over-items.md](loop-over-items.md) |
 | Wait | `core.wait` | Flow | Waits for a time, until a date, or until its resume URL is called. | [wait.md](wait.md) |
+| Compare Datasets | `core.compare` | Flow | Matches two inputs' items by key fields and splits them into In A Only, Same, Different and In B Only. | [compare-datasets.md](compare-datasets.md) |
 | Stop and Error | `core.stopAndError` | Flow | Fails the run on purpose, with a message or an error object. | [stop-and-error.md](stop-and-error.md) |
 | Run Flow | `core.subflow` | Flow | Runs another Flow of the workspace; its result becomes items. | [run-flow.md](run-flow.md) |
 | Respond to Webhook | `core.respond` | Flow | Answers the request that started the run, while the run carries on. | [respond-to-webhook.md](respond-to-webhook.md) |
@@ -31,6 +32,11 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Summarize | `core.summarize` | Data | Groups items and works out counts, sums, averages and lists per group. | [summarize.md](summarize.md) |
 | Date & Time | `core.dateTime` | Data | Gets, changes, formats and compares dates. | [date-time.md](date-time.md) |
 | Crypto | `core.crypto` | Data | Hashes a value, signs it with an HMAC key, or generates a random value. | [crypto.md](crypto.md) |
+| XML | `core.xml` | Data | Turns XML into JSON, or JSON into XML; entities and DTDs are refused. | [xml.md](xml.md) |
+| HTML | `core.html` | Data | Extracts values by CSS selector, turns HTML into text, or turns items into an HTML table. | [html.md](html.md) |
+| Markdown | `core.markdown` | Data | Turns Markdown into HTML, or HTML into Markdown. | [markdown.md](markdown.md) |
+| JWT | `core.jwt` | Data | Signs, verifies or decodes a JSON Web Token with a JWT Key Credential. | [jwt.md](jwt.md) |
+| TOTP | `core.totp` | Data | Makes or checks a time-based one-time password from a TOTP Secret Credential. | [totp.md](totp.md) |
 | Code | `core.code` | Data | Runs JavaScript inside Core, or a script in any Action runtime; what it returns becomes items. | [code.md](code.md) |
 | Read File | `core.readFile` | Files | Reads files from the workspace's Storage into items, by key or pattern. | [read-file.md](read-file.md) |
 | Write File | `core.writeFile` | Files | Writes each item's file to the workspace's Storage, and adds a file reference. | [write-file.md](write-file.md) |
@@ -53,7 +59,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Check Change Calendar | `wmi.change.check` | WeManageIt | Sends each item to **allowed** or **blocked**, by the change calendar's decision. | [check-change-calendar.md](check-change-calendar.md) |
 | Query Observe | `wmi.observe.query` | WeManageIt | Queries Observe's metrics (PromQL) or logs (LogQL). | [query-observe.md](query-observe.md) |
 | Search Inventory | `wmi.inventory` | WeManageIt | Searches Inventory's assets, reads their relationships, or assesses an operation's impact. | [search-inventory.md](search-inventory.md) |
-| AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply. | [ai-agent.md](ai-agent.md) |
+| AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply, as text or JSON of a schema, within a token budget. | [ai-agent.md](ai-agent.md) |
 | Document Loader | `ai.documentLoader` | AI | Turns text, Markdown, HTML, JSON or CSV in each item into documents. | [document-loader.md](document-loader.md) |
 | Embeddings | `ai.embeddings` | AI | Turns each item's text into an embedding vector. | [embeddings.md](embeddings.md) |
 | LLM Call | `ai.llm` | AI | Asks a model once for each item, for text or JSON of a schema. | [llm-call.md](llm-call.md) |

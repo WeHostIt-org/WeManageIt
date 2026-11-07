@@ -216,8 +216,8 @@ const num = (v: unknown, fallback: number) =>
 
 // ports are a node's input and output handles, as the engine names them
 // (graphnodes.go): triggers have no input, Merge has in0..in9, If has
-// true and false, Switch out0.. and fallback, and an errorOutput node an
-// extra error handle.
+// true and false, Switch out0.. and fallback, Compare Datasets in0 and in1
+// and four outputs, and an errorOutput node an extra error handle.
 export function ports(
   n: Pick<GraphNode, "type" | "parameters" | "settings">,
   spec?: NodeSpec,
@@ -238,6 +238,10 @@ export function ports(
     case "core.if":
       outputs = ["true", "false"];
       break;
+    case "core.compare":
+      inputs = ["in0", "in1"];
+      outputs = ["inA", "same", "different", "inB"];
+      break;
     case "core.switch": {
       const rules = Array.isArray(p.rules) ? p.rules : [];
       outputs = rules.map((_, i) => "out" + i);
@@ -250,12 +254,26 @@ export function ports(
   return { inputs, outputs };
 }
 
+// COMPARE_HANDLES are Compare Datasets' inputs and outputs (comparenode.go).
+const COMPARE_HANDLES: Record<string, string> = {
+  in0: "Input A",
+  in1: "Input B",
+  inA: "In A Only",
+  same: "Same",
+  different: "Different",
+  inB: "In B Only",
+};
+
 // handleLabel is how a handle reads on the canvas; "" for the main one.
 export function handleLabel(
   n: Pick<GraphNode, "type" | "parameters">,
   handle: string,
 ): string {
   if (handle === MAIN || handle === "") return "";
+  if (n.type === "core.compare") {
+    const label = COMPARE_HANDLES[handle];
+    if (label) return label;
+  }
   if (/^in\d+$/.test(handle)) return "Input " + (Number(handle.slice(2)) + 1);
   if (/^out\d+$/.test(handle)) {
     const rules = Array.isArray(n.parameters?.rules)

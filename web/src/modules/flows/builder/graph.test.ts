@@ -28,6 +28,7 @@ import {
   uniqueName,
   type Graph,
   type NodeSpec,
+  handleLabel,
 } from "./graph";
 
 const spec = (
@@ -122,6 +123,18 @@ test("ports follow the engine's handles", () => {
       .outputs,
     ["out0", "fallback"],
   );
+  assert.deepEqual(ports({ type: "core.compare", settings: {} }), {
+    inputs: ["in0", "in1"],
+    outputs: ["inA", "same", "different", "inB"],
+  });
+  const cmp = { type: "core.compare" };
+  assert.deepEqual(
+    ["in0", "in1", "inA", "same", "different", "inB"].map((h) =>
+      handleLabel(cmp, h),
+    ),
+    ["Input A", "Input B", "In A Only", "Same", "Different", "In B Only"],
+  );
+  assert.equal(handleLabel({ type: "core.merge" }, "in1"), "Input 2");
 });
 
 test("IDs and names are unique and valid", () => {

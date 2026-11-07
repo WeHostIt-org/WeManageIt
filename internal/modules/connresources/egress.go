@@ -113,6 +113,9 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 		return nil, errors.New("no request to send")
 	}
 	host := hostOnly(req.URL)
+	if slices.Contains(SigningCredentialTypes, s.Type) {
+		return nil, m.refuse(ctx, use, u, host, fmt.Errorf("Credential %s is a signing key for the JWT and TOTP nodes; Core never sends it in a request", s.Name))
+	}
 	v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, s.Name, nil)
 	if err != nil {
 		return nil, m.refuse(ctx, use, u, host, err)
@@ -220,6 +223,8 @@ func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[s
 		}
 		req.Header.Set("Authorization", "Bearer "+access)
 		return access, nil
+	case "jwt_key", "totp":
+		return "", fmt.Errorf("Credential %s is a signing key for the JWT and TOTP nodes; Core never sends it in a request", s.Name)
 	default:
 		return "", fmt.Errorf("%s is not a credential type", s.Type)
 	}

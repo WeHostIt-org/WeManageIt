@@ -16,11 +16,13 @@ Open **Automation → Connections → Credentials**. The list shows each Credent
 | Bearer Token (`bearer_token`) | **Token** | `Authorization: Bearer …` |
 | OAuth2 (`oauth2`) | Grant, Authorization URL, Token URL, Client ID, **Client secret**, Scopes, Audience, Extra authorization parameters, Send client credentials in (header or body), PKCE | `Authorization: Bearer <access token>` |
 | AI providers: Anthropic (`ai_anthropic`), OpenAI (`ai_openai`), xAI Grok (`ai_xai`), DeepSeek (`ai_deepseek`), Mistral (`ai_mistral`), Google Gemini (`ai_gemini`), Ollama (`ai_ollama`), Voyage AI (`ai_voyage`, embeddings only), OpenAI-compatible (`ai_openai_compatible`) | **API key** (optional for Ollama and OpenAI-compatible), Base URL (required for OpenAI-compatible) | `X-Api-Key` (Anthropic), `X-Goog-Api-Key` (Gemini), else `Authorization: Bearer …` when a key is set |
+| JWT Key (`jwt_key`) | Algorithm (HS256 to EdDSA), **Secret** (HS), **Private key** (PEM), Public key (PEM), Key ID | Never sent: the [JWT](flow-nodes/jwt.md) node signs and verifies with it in Core |
+| TOTP Secret (`totp`) | **Secret** (Base32), Algorithm, Digits, Period, Label | Never sent: the [TOTP](flow-nodes/totp.md) node makes and checks codes with it in Core |
 | Plugin types (`plugin:<plugin>:<id>`) | The fields the plugin asks for | As the plugin says: a bearer token, a header, Basic authentication, a query parameter, or OAuth2 with the provider settings the plugin fixes |
 
 Installed plugins that use plugin API 7 add their own credential types; they are listed and used like the built-in ones. The plugin fixes the hosts each is sent to, and its secret fields never reach expressions or handlers. See [Plugins: Flow Builder Nodes](PLUGINS.md#flow-builder-nodes-api-7).
 
-Every built-in type has **Allowed hosts**, which is required; the AI provider types fill in their provider's host. The AI nodes use them: see [AI in Flows](FLOWS-AI.md#providers). A Voyage AI Credential serves only the RAG nodes' embeddings (Embeddings, Vector Store Insert and Vector Store Query); it has no chat models, so AI Agent and LLM Call do not offer it ([Retrieval in Flows](FLOWS-RAG.md#embedding-providers)). Allowed hosts is a list of 1 to 20 hosts, without a scheme, separated by commas, spaces or new lines:
+Every built-in type that is sent in requests has **Allowed hosts**, which is required; the AI provider types fill in their provider's host. JWT Key and TOTP Secret have none: `Do` refuses them, and their nodes open them as described in [Connection Resources in Node Slots](#connection-resources-in-node-slots). The AI nodes use them: see [AI in Flows](FLOWS-AI.md#providers). A Voyage AI Credential serves only the RAG nodes' embeddings (Embeddings, Vector Store Insert and Vector Store Query); it has no chat models, so AI Agent and LLM Call do not offer it ([Retrieval in Flows](FLOWS-RAG.md#embedding-providers)). Allowed hosts is a list of 1 to 20 hosts, without a scheme, separated by commas, spaces or new lines:
 
 - `api.example.com` matches that host on any port.
 - `*.example.com` matches its subdomains, but not `example.com` itself.
@@ -79,7 +81,7 @@ Secrets never reach items, expressions or logs. A Code node gets a handle whose 
 
 ### Connection Resources in Node Slots
 
-The [Database](flow-nodes/database.md), [Object Storage](flow-nodes/object-storage.md) and [Send Email](flow-nodes/send-email.md) nodes talk to their services with Core's own drivers, so their slot takes a Connection Resource of type `postgresql`, `mysql`, `mssql`, `s3` or `smtp` instead of a Credential. Core opens it for the run as the run's owner, who needs **use** access to it, as for a Credential. Its password, keys, connection string and access tokens reach only the driver and are hidden in the run's records and output. Each node run's use is audited once as `credential.use`, and a refused use at once as `denied`.
+The [Database](flow-nodes/database.md), [Object Storage](flow-nodes/object-storage.md) and [Send Email](flow-nodes/send-email.md) nodes talk to their services with Core's own drivers, so their slot takes a Connection Resource of type `postgresql`, `mysql`, `mssql`, `s3` or `smtp` instead of a Credential. The [JWT](flow-nodes/jwt.md) and [TOTP](flow-nodes/totp.md) nodes open their JWT Key or TOTP Secret Credential the same way, to sign or make codes in Core. Core opens it for the run as the run's owner, who needs **use** access to it, as for a Credential. Its password, keys, connection string and access tokens reach only the driver and are hidden in the run's records and output. Each node run's use is audited once as `credential.use`, and a refused use at once as `denied`.
 
 ## Who Can Do What
 
