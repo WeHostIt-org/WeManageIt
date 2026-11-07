@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
@@ -27,6 +28,13 @@ import (
 
 func fixture(t *testing.T) (*Module, *http.ServeMux) {
 	t.Helper()
+	// Tests never reach the network: no address is publicly trusted unless
+	// a test says so.
+	probe := probePublic
+	probePublic = func(context.Context, string, string) (string, error) {
+		return "", errors.New("no network in tests")
+	}
+	t.Cleanup(func() { probePublic = probe })
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")

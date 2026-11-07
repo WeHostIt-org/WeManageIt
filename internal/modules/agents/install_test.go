@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -150,5 +151,73 @@ func TestInstallCommandPinsCoreAuthority(t *testing.T) {
 		if !bytes.Contains(installScript, []byte(s)) {
 			t.Errorf("install.sh lacks %s", s)
 		}
+	}
+}
+
+// TestInstallCommandTrustsPublicAddress: when the address the command uses
+// answers with a publicly trusted certificate (a proxy in front of Core),
+// the command verifies it with the system's authorities and passes
+// --system-roots, so the agent accepts it after pinning Core's authority at
+// enrolment. A failed check, or an administrator's choice of pinned, keeps
+// the pinned download; a choice of both adds --system-roots to it.
+func TestInstallCommandTrustsPublicAddress(t *testing.T) {
+	m, mux := fixture(t)
+	m.CoreCA = func(context.Context) string { return "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n" }
+	trusted := true
+	probed := 0
+	old := probePublic
+	probePublic = func(_ context.Context, host, address string) (string, error) {
+		probed++
+		if host != "manage.example.org" || address != "manage.example.org:443" {
+			t.Errorf("probed %s at %s", host, address)
+		}
+		if !trusted {
+			return "", errors.New("x509: certificate signed by unknown authority")
+		}
+		return "GlobalSign Root CA", nil
+	}
+	t.Cleanup(func() { probePublic = old })
+	install := func(core string) (string, bool) {
+		var out struct {
+			Command         string
+			PinnedAuthority bool
+		}
+		if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", map[string]any{"core": core, "method": "systemd"}, "admin", 201), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Command, out.PinnedAuthority
+	}
+	cmd, pinned := install("https://manage.example.org")
+	if pinned || !strings.Contains(cmd, `curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core 'https://manage.example.org' --method systemd --system-roots`) || strings.Contains(cmd, "--cacert") {
+		t.Fatalf("public command %q", cmd)
+	}
+	// The check is cached for the hour.
+	install("https://manage.example.org")
+	if probed != 1 {
+		t.Fatalf("probed %d times", probed)
+	}
+	// An administrator who chose pinned gets the pinned command.
+	if _, err := m.DB.Exec(context.Background(), `INSERT INTO agent_trust(mode,updated_by,updated_at) VALUES('pinned','admin',now())`); err != nil {
+		t.Fatal(err)
+	}
+	if cmd, pinned = install("https://manage.example.org"); !pinned || strings.Contains(cmd, "--system-roots") {
+		t.Fatalf("pinned-mode command %q", cmd)
+	}
+	// With no choice, an address public authorities refuse keeps the pin.
+	if _, err := m.DB.Exec(context.Background(), `DELETE FROM agent_trust`); err != nil {
+		t.Fatal(err)
+	}
+	trusted = false
+	m.probe.results = nil
+	if cmd, pinned = install("https://manage.example.org"); !pinned || strings.Contains(cmd, "--system-roots") {
+		t.Fatalf("private command %q", cmd)
+	}
+	// Chosen both before Core's certificate changes: the download stays
+	// pinned and the agent trusts the system's authorities too.
+	if _, err := m.DB.Exec(context.Background(), `INSERT INTO agent_trust(mode,updated_by,updated_at) VALUES('both','admin',now())`); err != nil {
+		t.Fatal(err)
+	}
+	if cmd, pinned = install("https://manage.example.org"); !pinned || !strings.Contains(cmd, "--cacert") || !strings.HasSuffix(cmd, "--method systemd --system-roots") {
+		t.Fatalf("both command %q", cmd)
 	}
 }

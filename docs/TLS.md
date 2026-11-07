@@ -55,7 +55,7 @@ The **Agent Trust** card on Settings → Security does that. It lists each Serve
 | **Stop Trusting the Private Authority** (`public`) | The system's only (a `-ca` file given on the server stays) | After the change |
 | **Trust Only Core's Authority** (`pinned`) | The pinned authority only | Back to a private certificate |
 
-An agent takes a choice only when Core's current certificate verifies under it, so Core cannot cut agents off: asked for `public` while Core still serves its private certificate, an agent trusts both until it does not. Changing the choice asks you to confirm it's you and is recorded in Activity (`agents.trust`).
+An agent takes a choice only when Core's current certificate verifies under it, so Core cannot cut agents off: asked for `public` while Core still serves its private certificate, an agent trusts both until it does not. New install commands follow the same choice: with `both` or `public`, or with no choice while the command's address has a publicly trusted certificate, they add `--system-roots` ([Agent Setup](AGENT-SETUP.md)). Changing the choice asks you to confirm it's you and is recorded in Activity (`agents.trust`).
 
 To move Core to a publicly trusted certificate:
 
