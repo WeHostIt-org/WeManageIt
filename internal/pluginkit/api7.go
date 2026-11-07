@@ -506,9 +506,14 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 		switch a.Type {
 		case "bearer":
 			field("token", a.Token, true)
-		case "header", "query":
+		case "header":
 			if !headerPattern.MatchString(a.Name) || strings.EqualFold(a.Name, "host") || strings.EqualFold(a.Name, "cookie") {
-				bad("%s: name is a header or parameter name of letters, digits and hyphens, not Host or Cookie", aw)
+				bad("%s: name is a header name of letters, digits and hyphens, not Host or Cookie", aw)
+			}
+			field("value", a.Value, true)
+		case "query":
+			if !paramNamePattern.MatchString(a.Name) {
+				bad("%s: name is a parameter name of letters, digits, hyphens and underscores", aw)
 			}
 			field("value", a.Value, true)
 		case "basic":

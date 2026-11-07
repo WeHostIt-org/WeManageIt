@@ -282,7 +282,7 @@ flow after approval); Core-shipped agent actions with sealed inputs; secret Flow
 | `type` | Takes | Core adds |
 | --- | --- | --- |
 | `bearer` | `token` | `Authorization: Bearer …` |
-| `header`, `query` | `name`, `value` (a template such as `"Token {token}"`) | that header or parameter |
+| `header`, `query` | `name` (a parameter name may also hold underscores), `value` (a template such as `"Token {token}"`) | that header or parameter |
 | `basic` | `username`, `password` | `Authorization: Basic …` |
 | `oauth2-client-credentials` | `tokenUrl`, `clientId`, `clientSecret`, `scopes`, `style` | a token Core exchanges and caches |
 | `session` | `login` (a read handler), `ttl` | the login's headers and cookies |

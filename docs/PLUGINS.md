@@ -818,6 +818,22 @@ events appear as a trigger node (`plugin:<id>:events`).
 types. `wmi plugin node <dir> <node> [operation] --input FILE` prints the request an operation would send, with
 secrets redacted; `--send` sends it.
 
+### How a credential type is sent
+
+A credential type's `auth` entries say how WeManageIt adds it to each request to one of its `hosts`. Values are
+templates over the credential's fields, such as `"Token {key}"`; a value that carries a secret must name a secret
+field. Expressions never see secret fields, whichever way they are sent.
+
+| `type` | Takes | WeManageIt adds |
+| --- | --- | --- |
+| `bearer` | `token` | `Authorization: Bearer …` |
+| `header` | `name` (letters, digits and hyphens), `value` | that header |
+| `query` | `name` (letters, digits, hyphens and underscores, such as `auth_token`), `value` | that query parameter |
+| `basic` | `username`, `password` | `Authorization: Basic …` |
+
+`oauth2`, instead of `auth`, makes the type an OAuth2 client: the manifest fixes the provider's addresses and scopes,
+and the person creating the Credential brings a client ID and secret.
+
 ## API
 
 | Route | Does |

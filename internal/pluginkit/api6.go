@@ -890,8 +890,11 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 			field("token", a.Token, true)
 			plain("value", a.Value)
 		case "header", "query":
-			if !headerPattern.MatchString(a.Name) {
-				bad("%s: name is a header or parameter name of letters, digits and hyphens", w)
+			if a.Type == "header" && !headerPattern.MatchString(a.Name) {
+				bad("%s: name is a header name of letters, digits and hyphens", w)
+			}
+			if a.Type == "query" && !paramNamePattern.MatchString(a.Name) {
+				bad("%s: name is a parameter name of letters, digits, hyphens and underscores", w)
 			}
 			if strings.EqualFold(a.Name, "host") || strings.EqualFold(a.Name, "cookie") {
 				bad("%s: Core does not set %s", w, a.Name)

@@ -111,6 +111,10 @@ var Verifications = []string{"hmac-sha256", "token", "query", "timestamped-hmac-
 
 var headerPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
+// paramNamePattern is a query parameter or body field name a credential
+// sets: header characters plus underscores (Beeminder's auth_token).
+var paramNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 var fingerprintPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Fingerprint normalizes a SHA-256 certificate fingerprint to 64
