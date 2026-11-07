@@ -829,7 +829,7 @@ field. Expressions never see secret fields, whichever way they are sent.
 | `bearer` | `token` | `Authorization: Bearer …` |
 | `header` | `name` (letters, digits and hyphens), `value` | that header |
 | `query` | `name` (letters, digits, hyphens and underscores, such as `auth_token`), `value` | that query parameter |
-| `basic` | `username`, `password` | `Authorization: Basic …` |
+| `basic` | `username` (may be left out for an empty one, as Lemlist wants), `password` | `Authorization: Basic …` |
 
 `oauth2`, instead of `auth`, makes the type an OAuth2 client: the manifest fixes the provider's addresses and scopes,
 and the person creating the Credential brings a client ID and secret.

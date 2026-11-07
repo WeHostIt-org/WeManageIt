@@ -57,3 +57,14 @@ func TestConnectionAuthQueryUnderscores(t *testing.T) {
 		t.Fatalf("api_key: %v", p)
 	}
 }
+
+func TestCredentialBasicEmptyUsername(t *testing.T) {
+	ok := credWith(nil, nil, []any{map[string]any{"type": "basic", "password": "{key}"}})
+	if p := credProblems(t, ok); p != "" {
+		t.Fatalf("empty username: %s", p)
+	}
+	bad := credWith(nil, nil, []any{map[string]any{"type": "basic", "username": "{nope}", "password": "{key}"}})
+	if p := credProblems(t, bad); !strings.Contains(p, "is not a field of the credential") {
+		t.Fatalf("a username still names fields: %s", p)
+	}
+}

@@ -517,7 +517,11 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 			}
 			field("value", a.Value, true)
 		case "basic":
-			field("username", a.Username, false)
+			// An empty username is allowed: Lemlist takes the key as the password
+			// alone.
+			if a.Username != "" {
+				field("username", a.Username, false)
+			}
 			field("password", a.Password, true)
 		default:
 			bad("%s: type is %s; OAuth2 clients use oauth2", aw, strings.Join(CredentialAuthTypes, ", "))

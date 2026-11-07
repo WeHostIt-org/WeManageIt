@@ -901,7 +901,11 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 			}
 			field("value", a.Value, true)
 		case "basic":
-			field("username", a.Username, false)
+			// An empty username is allowed: Lemlist takes the key as the password
+			// alone.
+			if a.Username != "" {
+				field("username", a.Username, false)
+			}
 			field("password", a.Password, true)
 		case "oauth2-client-credentials":
 			m.tokenURLProblems(w, a.TokenURL, conn, egress, bad)
