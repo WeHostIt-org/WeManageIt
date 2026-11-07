@@ -68,6 +68,7 @@ import {
 import FilesView from "./FilesView";
 import { ListenButton, ListenCard } from "./TestListen";
 import { LISTENING_TYPES } from "./listen";
+import { CURL_TYPE, ImportCurl } from "./CurlImport";
 
 type Named = { id: string; name: string };
 
@@ -90,6 +91,25 @@ export type ShownRun = {
   createdAt: string;
   nodes?: NodeRun[];
 };
+
+// runOutput reads a node's output items from a run, to pin them: up to
+// the pin limit, from one output.
+export async function runOutput(
+  job: string,
+  nodeId: string,
+  handle: string,
+): Promise<Item[]> {
+  const all: Item[] = [];
+  for (;;) {
+    const r = await api<{ total: number; items: Item[] }>(
+      `/flow-runs/${job}/nodes/${encodeURIComponent(nodeId)}?side=output&handle=${encodeURIComponent(handle)}&limit=500&offset=${all.length}`,
+    );
+    all.push(...(r.items ?? []));
+    if (!r.items?.length || all.length >= r.total || all.length >= PIN_LIMIT)
+      break;
+  }
+  return all.slice(0, PIN_LIMIT);
+}
 
 // The drag data a field carries: the expression it reads.
 export const FIELD_TYPE = "application/x-wmi-expression";
@@ -1086,20 +1106,7 @@ function OutputPane({
     setBusy(true);
     setError("");
     try {
-      const all: Item[] = [];
-      for (;;) {
-        const r = await api<{ total: number; items: Item[] }>(
-          `/flow-runs/${job}/nodes/${encodeURIComponent(node.id)}?side=output&handle=${encodeURIComponent(outs[0] ?? "main")}&limit=500&offset=${all.length}`,
-        );
-        all.push(...(r.items ?? []));
-        if (
-          !r.items?.length ||
-          all.length >= r.total ||
-          all.length >= PIN_LIMIT
-        )
-          break;
-      }
-      setPins(all.slice(0, PIN_LIMIT));
+      setPins(await runOutput(job, node.id, outs[0] ?? "main"));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -1343,6 +1350,9 @@ function SettingsPane({
             </>
           )}
         </p>
+      )}
+      {node.type === CURL_TYPE && !readOnly && (
+        <ImportCurl node={node} onChange={onChange} />
       )}
       {!spec && (
         <p className="error small">

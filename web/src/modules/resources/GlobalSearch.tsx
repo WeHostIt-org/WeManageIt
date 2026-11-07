@@ -55,6 +55,7 @@ import {
   runCommand,
 } from "../search/parts";
 import "../search/search.css";
+import { searchEverythingEvent } from "../../lib/searchEverything";
 
 export type { Destination };
 
@@ -136,8 +137,17 @@ export default function GlobalSearch({
         show();
       }
     };
+    // Other search boxes (the Builder's command bar) hand a query over.
+    const handed = (e: Event) => {
+      setQuery(String((e as CustomEvent).detail ?? ""));
+      show();
+    };
     window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
+    window.addEventListener(searchEverythingEvent, handed);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      window.removeEventListener(searchEverythingEvent, handed);
+    };
   }, []);
   // Opening loads what the empty state and local matching need.
   useEffect(() => {
