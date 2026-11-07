@@ -35,7 +35,7 @@ Each workspace can have, per provider, a monthly **spending cap** in dollars and
 - the **instance's** limit for the workspace, set by instance administrators;
 - the workspace's **own** limit, set by its Admins, which applies only where it is lower.
 
-Calls stop at whichever is lower. Before each call Core checks this month's use; a call over a limit fails its node with a message naming the limit, and the run takes its normal error path. Alerters hear once when a provider passes 80% of a limit and again at 100% (alert type `ai_usage`). Setting a limit is audited as `ai.limits.update`.
+Calls stop at whichever is lower. An AI Agent can also have a **token budget per run**, which stops one item's tool loop sooner; see [Token Budget](#json-replies-and-token-budgets). Before each call Core checks this month's use; a call over a limit fails its node with a message naming the limit, and the run takes its normal error path. Alerters hear once when a provider passes 80% of a limit and again at 100% (alert type `ai_usage`). Setting a limit is audited as `ai.limits.update`.
 
 ### Prices
 
@@ -98,13 +98,26 @@ An AI Agent with memory keeps each session's exchanges in `flow_ai_messages`, en
 
 Evaluations, which test a Flow or an AI node against cases, have their own page: [Flow Evaluations](FLOW-EVALUATIONS.md). The chat's own addresses are on [the Chat node's page](flow-nodes/chat-trigger.md#addresses).
 
+## JSON Replies and Token Budgets
+
+**AI Agent** can reply as JSON of a schema, as LLM Call can, after any tool calls. It works on every provider:
+
+| Provider | `auto` asks with |
+|---|---|
+| Anthropic, OpenAI, xAI, Mistral, Gemini | The provider's structured output (`native`). |
+| DeepSeek, Ollama, OpenAI-compatible | A `final_answer` tool whose input is the reply (`tool`). |
+| Any provider that turns the schema down | `tool`, from that call on. |
+
+A **prompt** mode puts the schema in the system prompt instead, for models with neither structured output nor tools. Core checks every reply against the schema and asks once more when it does not fit; the second miss fails the node. The reply is in the item's `json`.
+
+An agent's **Input token budget** and **Output token budget** cap one item's run over every round of its tool loop. Core checks them before each call and caps each reply at what is left of the output budget. A run that uses its budget stops with an error naming what it used, or goes to the node's error output with its usage when the node has one. Every call still counts toward the workspace's monthly limits above. Details are in [AI Agent](flow-nodes/ai-agent.md#json-replies).
+
 ## Answering From Your Documents
 
 To let an agent answer from your own documents, connect [Vector Store Query](flow-nodes/vector-store-query.md) to its Tools handle: it becomes the agent's retriever. Loading the documents into a vector store, and the embedding providers, are described in [Retrieval in Flows](FLOWS-RAG.md).
 
 ## Not Included Yet
 
-- An agent replying as JSON of a schema (LLM Call does), and a token budget per agent run.
 - Files in chat messages, and listening for a test chat message in the Builder.
 - Listing a provider's models when testing a Credential, and a usage chip on runs in Executions.
 - Plugin nodes as tools, MCP servers run as local processes, and OpenAI's Responses API.

@@ -2,6 +2,8 @@ package connresources
 
 import (
 	"context"
+	"encoding/base32"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -116,8 +118,38 @@ func aiCredentialTypes() []Type {
 	return out
 }
 
+// SigningCredentialTypes are Credentials that Flow nodes sign or check
+// with in Core and that are never sent in a request: a JWT key (the JWT
+// node) and a TOTP secret (the TOTP node).
+var SigningCredentialTypes = []string{"jwt_key", "totp"}
+
+// JWTAlgorithms are the algorithms a JWT key signs with.
+var JWTAlgorithms = []any{"HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
+
+func signingCredentialTypes() []Type {
+	return []Type{
+		{Name: "jwt_key", Title: "JWT Key", Description: "A key the JWT node signs and verifies tokens with, in Core. It is never sent in a request.",
+			Schema: object([]string{"algorithm", "secret", "privateKey", "publicKey", "keyId"}, []string{"algorithm"}, map[string]*actions.Schema{
+				"algorithm":  {Type: "string", Title: "Algorithm", Enum: JWTAlgorithms, Default: "HS256"},
+				"secret":     secret("Secret", "For HS algorithms: at least 32 bytes."),
+				"privateKey": secret("Private key", "For RS, PS, ES and EdDSA: a PEM private key (PKCS #8, PKCS #1 or SEC 1), to sign."),
+				"publicKey":  {Type: "string", Title: "Public key", Description: "For RS, PS, ES and EdDSA: a PEM public key or certificate, to verify. Empty uses the private key's."},
+				"keyId":      str("Key ID", "Sent as kid in the token's header."),
+			})},
+		{Name: "totp", Title: "TOTP Secret", Description: "A time-based one-time password secret (RFC 6238) for the TOTP node. It is never sent in a request.",
+			Schema: object([]string{"secret", "algorithm", "digits", "period", "label"}, []string{"secret"}, map[string]*actions.Schema{
+				"secret":    secret("Secret", "Base32, as an authenticator app's setup key."),
+				"algorithm": {Type: "string", Title: "Algorithm", Enum: []any{"SHA1", "SHA256", "SHA512"}, Default: "SHA1"},
+				"digits":    {Type: "integer", Title: "Digits", Enum: []any{6.0, 8.0}, Default: 6.0},
+				"period":    num("Period (seconds)", 30),
+				"label":     str("Label", "Such as the account it is for."),
+			})},
+	}
+}
+
 func init() {
 	CredentialTypes = append(CredentialTypes, aiCredentialTypes()...)
+	CredentialTypes = append(CredentialTypes, signingCredentialTypes()...)
 	for i := range CredentialTypes {
 		CredentialTypes[i].Credential = true
 	}
@@ -272,6 +304,28 @@ func checkCredential(kind string, v map[string]any, given map[string]any, admin 
 			if err := checkEndpoint("baseUrl", s, admin); err != nil {
 				return err
 			}
+		}
+	case "jwt_key":
+		alg, _ := v["algorithm"].(string)
+		if s, ok := literal("secret"); ok && s != "" && strings.HasPrefix(alg, "HS") && len(s) < 32 {
+			return errors.New("secret: give at least 32 bytes")
+		}
+		for _, k := range []string{"privateKey", "publicKey"} {
+			if s, ok := literal(k); ok && strings.TrimSpace(s) != "" {
+				if b, _ := pem.Decode([]byte(strings.TrimSpace(s))); b == nil {
+					return fmt.Errorf("%s: give a PEM key, starting -----BEGIN", k)
+				}
+			}
+		}
+	case "totp":
+		if s, ok := literal("secret"); ok && s != "" {
+			clean := strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(s))
+			if _, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimRight(clean, "=")); err != nil {
+				return errors.New("secret: give the Base32 setup key")
+			}
+		}
+		if p, ok := given["period"].(float64); ok && (p < 1 || p > 600) {
+			return errors.New("period: 1 to 600 seconds")
 		}
 	case "oauth2":
 		for _, k := range []string{"authUrl", "tokenUrl"} {

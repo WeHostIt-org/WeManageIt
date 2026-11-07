@@ -547,6 +547,10 @@ The importer reads workflows exported from n8n and builds a Builder Flow: nodes,
 | Split in Batches (Loop Over Items) | Loop Over Items (outputs reordered to match; the edge back goes to its `back` input) |
 | Split Out, Aggregate, Sort, Limit, Remove Duplicates, Summarize | The node of the same name |
 | Date & Time, Crypto, Stop and Error | The node of the same name |
+| XML, Markdown | XML, Markdown (n8n's defaults kept: merged attributes, untrimmed text) |
+| HTML (Extract HTML Content, Convert to HTML Table), HTML Extract | HTML; Generate HTML Template is not converted |
+| JWT, TOTP | JWT, TOTP (choose a JWT Key or TOTP Secret Credential) |
+| Compare Datasets | Compare Datasets, with its four outputs in n8n's order |
 | Execute Workflow | Run Flow (choose the Flow) |
 
 Every other node, including AI and community nodes and app integrations, is kept as a disabled **No Operation** placeholder that keeps its name, position and connections, and the report marks it **Not converted** with the reason. The file may be up to 2 MB. Core's own integrations can add conversions in Go with `flows.RegisterN8nImport`; plugins can't add conversions yet.

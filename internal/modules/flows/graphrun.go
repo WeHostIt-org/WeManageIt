@@ -761,14 +761,28 @@ func (r *graphRun) runNode(ctx context.Context, n *Node, inputs [][]Item, arrive
 		}
 		if s.OnError == "continue" || s.OnError == "errorOutput" {
 			failed := make([]Item, 0, len(call.All))
+			errJSON := func() map[string]any {
+				e := map[string]any{"message": err.Error(), "node": n.Name}
+				// Errors with details, such as an agent's token budget
+				// with its usage, add them.
+				var d interface{ Details() map[string]any }
+				if errors.As(err, &d) {
+					for k, v := range d.Details() {
+						if _, ok := e[k]; !ok {
+							e[k] = v
+						}
+					}
+				}
+				return e
+			}
 			for i, it := range call.All {
 				c := cloneItem(it)
-				c.JSON["error"] = map[string]any{"message": err.Error(), "node": n.Name}
+				c.JSON["error"] = errJSON()
 				c.PairedItem = []Pair{{Item: i}}
 				failed = append(failed, c)
 			}
 			if len(failed) == 0 {
-				failed = []Item{{JSON: map[string]any{"error": map[string]any{"message": err.Error(), "node": n.Name}}}}
+				failed = []Item{{JSON: map[string]any{"error": errJSON()}}}
 			}
 			o := empty()
 			if s.OnError == "continue" {

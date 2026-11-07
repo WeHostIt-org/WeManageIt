@@ -23,6 +23,11 @@ Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md
 | Time limit (seconds) (`timeLimit`) | How long one item may take, 10 to 1,800. | 300 |
 | Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model, 1 to 1,024. | 64 |
 | Stream the reply (`stream`) | Send the reply as it is written to a Chat page, the widget, or a streaming Route. | on |
+| Input token budget (`maxInputTokens`) | The most input tokens (cached ones included) one item's run may use, over every tool round. Empty has no budget of its own. | empty |
+| Output token budget (`maxOutputTokens`) | The most output tokens one item's run may use, over every tool round. | empty |
+| Reply as (`output`) | `text`, or `json`: a reply of the JSON schema below, in `json`. | `text` |
+| JSON schema (`schema`) | With `json`: the reply's shape, as a JSON schema (the same editor as [LLM Call](llm-call.md)'s). | none |
+| Ask for JSON with (`jsonMode`) | With `json`: `auto`, `native`, `tool` or `prompt`; see [JSON Replies](#json-replies). | `auto` |
 
 ## Tools
 
@@ -66,7 +71,31 @@ Tools act as the run's owner. The agent can never do more than the person the ru
 }
 ```
 
+With **Reply as** `json`, the item also has `json`, the reply as JSON, and `output` is that JSON as text. With a token budget, `usage` has `budget`, such as `{"inputTokens": 50000}`.
+
 `stopReason` is `end`, or `max_rounds` when the agent ran out of tool rounds before answering. `usage` adds up the item's model calls; `costUsd` is left out when the model has no price. `toolCalls` lists each call with its input and its result or error, cut to 2,000 characters. A model that refuses the request fails the node with an error that says so, and the run takes its normal error path.
+
+## JSON Replies
+
+With **Reply as** `json`, the agent's final reply must be JSON that fits **JSON schema**. It can still call tools first. **Ask for JSON with** says how the model is asked:
+
+| Mode | How |
+|---|---|
+| `auto` | `native` for Anthropic, OpenAI, xAI, Mistral and Gemini; `tool` for DeepSeek, Ollama and OpenAI-compatible endpoints. If the provider turns down the schema (a 400 or 422 answer), the run switches to `tool` and asks again. |
+| `native` | The provider's own structured output: Anthropic's output format, OpenAI's `response_format` JSON schema, Gemini's `responseSchema`. |
+| `tool` | The agent gets one more tool, `final_answer`, whose input is the reply, and is told to call it once it has the answer. A reply that is not an object is wrapped as `{"value": …}`, and unwrapped again. The call is not a tool call in `toolCalls`. |
+| `prompt` | The schema is added to the system prompt, and the model is told to reply with only JSON. A reply with words around the JSON, or in a code fence, still reads. |
+
+Whichever way, Core reads the reply and checks it against the schema: types, required properties, `additionalProperties`, `enum` and `const`, lengths, sizes and ranges, `pattern`, `items`, and `allOf`, `anyOf` and `oneOf`. When it does not fit, the model is told what is wrong (such as `$.host: should be string`) and asked once more; if the second reply does not fit either, the node fails with an error that says so. Conversation memory keeps the JSON as the reply.
+
+## Token Budget
+
+**Input token budget** and **Output token budget** limit one item's run of the agent, over every model call of its tool loop, the JSON retry included.
+
+- Before each call, Core checks what the run has used. Once a budget is used up, the run stops: the node fails with an error such as `token budget reached: the agent used 51200 input tokens of its budget of 50000, over 6 model calls, before it finished`.
+- Each call's reply is capped at what is left of the output budget, so output never passes it. The call that passes the input budget finishes, and no call is made after it.
+- With **On error** set to **Error output**, the item goes to the error output instead, with the usage: `{"error": {"message": "…", "node": "Agent", "usage": {"calls": 6, "inputTokens": 51200, …}}}`. The run log says the same.
+- Every call also counts against the workspace's monthly AI usage limits ([AI in Flows](../FLOWS-AI.md#usage-limits)), whichever is reached first.
 
 ## Memory
 
@@ -75,6 +104,7 @@ With **Memory** set to `conversation`, each run's exchange is kept for its sessi
 ## Limits
 
 - Each item may use **Tool rounds** rounds of tool calls and **Time limit** seconds.
+- Each item may use its **Input token budget** and **Output token budget**, when set.
 - At most 128 tools, from nodes and MCP servers together.
 - Each call counts against the workspace's AI usage limits. A call over a limit fails the node; see [AI in Flows](../FLOWS-AI.md#usage-limits).
 

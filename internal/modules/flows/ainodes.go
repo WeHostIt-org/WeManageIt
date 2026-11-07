@@ -339,7 +339,17 @@ func (agentNode) Spec() NodeSpec {
 			ParamSpec{Name: "maxRounds", Label: "Tool rounds", Type: "number", Default: defaultRounds, Description: "Up to 50."},
 			ParamSpec{Name: "timeLimit", Label: "Time limit (seconds)", Type: "number", Default: defaultAgentTime, Description: "Up to 1800."},
 			ParamSpec{Name: "toolResultKb", Label: "Tool result limit (KiB)", Type: "number", Default: 64},
+			ParamSpec{Name: "maxInputTokens", Label: "Input token budget", Type: "number",
+				Description: "The most input tokens one run of the agent may use, over every tool round. Empty has no budget of its own; the workspace's AI usage limits still apply."},
+			ParamSpec{Name: "maxOutputTokens", Label: "Output token budget", Type: "number",
+				Description: "The most output tokens one run of the agent may use, over every tool round."},
 			ParamSpec{Name: "stream", Label: "Stream the reply", Type: "boolean", Default: true},
+			ParamSpec{Name: "output", Label: "Reply as", Type: "options", Options: []string{"text", "json"}, Default: "text",
+				Description: "JSON checks the final reply against a schema, asks once more when it does not fit, and puts it in json."},
+			ParamSpec{Name: "schema", Label: "JSON schema", Type: "object", ShowWhen: show("output", "json"),
+				Description: "The final reply's shape, as a JSON schema."},
+			ParamSpec{Name: "jsonMode", Label: "Ask for JSON with", Type: "options", Options: agentJSONModes, Default: "auto", ShowWhen: show("output", "json"),
+				Description: "Auto uses the provider's structured output where it has it, and a final_answer tool where it does not. Prompt only asks in the system prompt."},
 		)}
 }
 
@@ -364,6 +374,18 @@ func (agentNode) Check(n *Node, problem func(string, ...any)) {
 	if v, ok := n.Parameters["toolResultKb"].(float64); ok && (v < 1 || v > 1024) {
 		problem("a tool result limit is 1 to 1024 KiB")
 	}
+	for _, k := range []string{"maxInputTokens", "maxOutputTokens"} {
+		if v, ok := n.Parameters[k].(float64); ok && (v < 1 || v > 100_000_000) {
+			problem("a token budget is 1 to 100,000,000 tokens")
+		}
+	}
+	checkOption(n, "output", []string{"text", "json"}, problem)
+	checkOption(n, "jsonMode", agentJSONModes, problem)
+	if paramString(n, "output") == "json" {
+		if err := checkReplySchema(n.Parameters["schema"]); err != nil {
+			problem("%v", err)
+		}
+	}
 }
 
 // agentState is an agent's conversation within one item's run, kept while
@@ -385,7 +407,15 @@ type agentState struct {
 	Model     string           `json:"model,omitempty"`
 	Done      bool             `json:"done,omitempty"`
 	Output    map[string]any   `json:"output,omitempty"`
+	// JSONMode is how a JSON reply is asked for (native, tool or prompt),
+	// and JSONRetries how often it was asked again for not fitting.
+	JSONMode    string `json:"jsonMode,omitempty"`
+	JSONRetries int    `json:"jsonRetries,omitempty"`
 }
+
+// maxJSONRetries is how often an agent is asked again for a JSON reply
+// that does not fit its schema.
+const maxJSONRetries = 1
 
 func (agentNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	out := make([]Item, 0, len(c.All))
@@ -504,13 +534,56 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 		c.r.m.saveAgentState(ctx, c.r.id, key, st)
 	}
 	req := modelRequest(p)
+	system, maxTokens := req.System, req.MaxTokens
 	req.Tools = defs
 	req.Stream = stream
 	if stream {
 		req.OnText = tok.write
 	}
+	aj, err := newAgentJSON(p, am, taken(defs), st.JSONMode)
+	if err != nil {
+		return nil, err
+	}
+	if aj != nil {
+		st.JSONMode = aj.mode
+		aj.apply(&req, system, defs)
+	}
+	budget := budgetOf(p)
+	// retry asks the model for its JSON reply again, or gives up.
+	var final any
+	haveFinal := false
+	retry := func(why error) error {
+		if st.JSONRetries >= maxJSONRetries {
+			return fmt.Errorf("the agent's reply does not fit its JSON schema, after asking again: %v", why)
+		}
+		st.JSONRetries++
+		c.Logf("the reply does not fit the JSON schema (%v); asking again.", why)
+		return nil
+	}
 	stop := ""
 	for {
+		// The final tool's call ends the run when its answer fits.
+		if call, ok := aj.finalCall(st.Messages[len(st.Messages)-1]); ok {
+			v, verr := aj.fromTool(call.Input)
+			if verr == nil {
+				final, haveFinal = v, true
+				st.Messages[len(st.Messages)-1] = llm.Text("assistant", compactJSON(v))
+				stop = llm.StopEnd
+				break
+			}
+			if err := retry(verr); err != nil {
+				return nil, err
+			}
+			results := []llm.Part{}
+			for _, tc := range st.Messages[len(st.Messages)-1].ToolCalls() {
+				text := "Not run: answer with " + aj.tool + " alone."
+				if tc.ID == call.ID {
+					text = aj.retryText(verr)
+				}
+				results = append(results, llm.Part{Type: llm.PartToolResult, ToolUseID: tc.ID, Text: text, IsError: true})
+			}
+			st.Messages = append(st.Messages, llm.Message{Role: "user", Content: results})
+		}
 		// Tool calls of the last turn still to run: a new turn's, or a
 		// resumed run's.
 		if last := st.Messages[len(st.Messages)-1]; last.Role == "assistant" && len(last.ToolCalls()) > 0 {
@@ -543,12 +616,24 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 			stop = "max_rounds"
 			break
 		}
+		if err := budget.check(tally); err != nil {
+			save()
+			c.Logf("%v.", err)
+			return nil, err
+		}
+		budget.clamp(&req, tally, maxTokens)
 		req.Messages = st.Messages
 		res, err := c.aiCall(ctx, am, req, tally)
 		tok.flush()
 		if err != nil {
 			if ctx.Err() == context.DeadlineExceeded {
 				return nil, fmt.Errorf("the agent passed its time limit of %s", limit)
+			}
+			if aj != nil && aj.auto && aj.mode == "native" && refusesSchema(err) {
+				c.Logf("the model did not take the JSON schema (%v); asking with a %s tool instead.", err, aj.tool)
+				aj.mode, st.JSONMode = "tool", "tool"
+				aj.apply(&req, system, defs)
+				continue
 			}
 			return nil, err
 		}
@@ -563,7 +648,27 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 		st.Messages = append(st.Messages, res.Message)
 		if len(res.Message.ToolCalls()) == 0 {
 			stop = res.StopReason
-			break
+			if aj == nil {
+				break
+			}
+			v, verr := aj.fromText(res.Message.TextOf())
+			if verr == nil {
+				final, haveFinal = v, true
+				break
+			}
+			if stop == llm.StopMaxTokens && budget.check(tally) != nil {
+				err := budget.check(tally)
+				c.Logf("%v.", err)
+				return nil, err
+			}
+			if err := retry(verr); err != nil {
+				return nil, err
+			}
+			st.Messages = append(st.Messages, llm.Text("user", aj.retryText(verr)))
+			if st.Rounds >= rounds {
+				return nil, fmt.Errorf("the agent stopped after %d rounds without a reply that fits its JSON schema", rounds)
+			}
+			continue
 		}
 		save()
 	}
@@ -581,8 +686,18 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 			reply = fmt.Sprintf("I stopped after %d rounds of tool calls without a final answer.", rounds)
 		}
 	}
+	if aj != nil && !haveFinal {
+		return nil, fmt.Errorf("the agent stopped after %d tool rounds without a reply that fits its JSON schema", rounds)
+	}
 	usage := tally.usageJSON()
+	if b := budget.json(); len(b) > 0 {
+		usage["budget"] = b
+	}
 	result = map[string]any{"output": reply, "stopReason": stop, "model": st.Model, "usage": usage, "toolCalls": st.ToolCalls}
+	if aj != nil {
+		result["json"] = final
+		result["output"] = compactJSON(final)
+	}
 	if memory {
 		result["sessionId"] = session
 		c.r.m.saveMemory(ctx, c.r.p.FlowID, c.Node.ID, session, c.r.id, llm.WithoutOpaque(st.Messages[st.History:]))
