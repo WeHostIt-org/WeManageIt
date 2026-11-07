@@ -268,6 +268,10 @@ func (m *Module) formSubmit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.URL.Query().Get("test") == "1" {
+		m.testSubmission(w, r, route, params)
+		return
+	}
 	release, _, ok := m.limits.acquire(route.ID, route.RateLimit, route.MaxConcurrent, time.Now())
 	if !ok {
 		platform.Error(w, 429, "Too many submissions; try again shortly")
@@ -311,8 +315,8 @@ func (m *Module) listen(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Save the Flow first: the node has no route yet")
 		return
 	}
-	if route.Surface != "r" {
-		platform.Error(w, 400, "Test events are for Webhook nodes; open the form instead")
+	if route.Surface != "r" && route.Surface != "form" {
+		platform.Error(w, 400, "Test events are for Webhook and Form nodes; test a Chat node with Test Chat")
 		return
 	}
 	if r.Method == "POST" {
@@ -325,6 +329,9 @@ func (m *Module) listen(w http.ResponseWriter, r *http.Request) {
 		platform.Audit(m.DB, r, "flow.node.listen", route.FlowID+"/"+route.NodeID, "success")
 	}
 	out := Listen{TestURL: "/r/test" + route.Path}
+	if route.Surface == "form" {
+		out.TestURL = "/form" + route.Path + "?test=1"
+	}
 	var item []byte
 	if m.DB.QueryRow(r.Context(), `SELECT expires_at,item FROM http_route_listens WHERE route_id=$1`, route.ID).Scan(&out.ExpiresAt, &item) == nil {
 		out.Listening = item == nil && out.ExpiresAt.After(time.Now())
@@ -353,6 +360,29 @@ func (m *Module) testEvent(w http.ResponseWriter, r *http.Request) bool {
 		platform.Error(w, 413, "Send a body of up to 1 MiB")
 		return true
 	}
+	m.keepTestEvent(w, r, route, params, body, "Test event received; it is pinned in the Builder, and no run started")
+	return true
+}
+
+// testSubmission keeps a form's test submission (POST /form/<path>?test=1)
+// for its listening node; no run starts.
+func (m *Module) testSubmission(w http.ResponseWriter, r *http.Request, route Route, params map[string]string) {
+	var listening bool
+	if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM http_route_listens WHERE route_id=$1 AND item IS NULL AND expires_at>now())`, route.ID).Scan(&listening) != nil || !listening {
+		platform.Error(w, 409, "Nothing is listening for a test submission; choose Open Test Form in the Builder")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		platform.Error(w, 413, "Send a form of up to 1 MiB")
+		return
+	}
+	m.keepTestEvent(w, r, route, params, body, "Test submission received; it is pinned in the Builder, and no run started")
+}
+
+// keepTestEvent keeps the item a request gives a listening node, behind
+// the route's authentication.
+func (m *Module) keepTestEvent(w http.ResponseWriter, r *http.Request, route Route, params map[string]string, body []byte, done string) {
 	m.gate(w, r, route, body, func(w http.ResponseWriter, r *http.Request) {
 		item, err := m.Flows.TriggerItem(r.Context(), route.FlowID, route.NodeID, request(r, params, body, true))
 		if err != nil {
@@ -365,7 +395,6 @@ func (m *Module) testEvent(w http.ResponseWriter, r *http.Request) bool {
 			platform.Error(w, 409, "The test event was already received")
 			return
 		}
-		platform.JSON(w, 200, map[string]string{"message": "Test event received; it is pinned in the Builder, and no run started"})
+		platform.JSON(w, 200, map[string]string{"message": done})
 	})
-	return true
 }

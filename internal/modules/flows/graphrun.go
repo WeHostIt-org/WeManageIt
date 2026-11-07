@@ -1210,11 +1210,20 @@ func (m *Module) executeGraph(ctx context.Context, p plan, parent string, out io
 		if p.RestartOf != "" {
 			n := m.copyNodeRuns(ctx, p, parent)
 			if p.Test {
-				name := p.From
+				name := "the Flow"
 				if node := p.Graph.node(p.From); node != nil {
 					name = node.Name
 				}
 				fmt.Fprintf(out, "Running %s with %d earlier node results from run %s.\n", name, n, p.RestartOf)
+				if len(p.Again) > 0 {
+					names := []string{}
+					for _, node := range p.Graph.Nodes {
+						if p.Again[node.ID] {
+							names = append(names, node.Name)
+						}
+					}
+					fmt.Fprintf(out, "Changed since that run, or after a change, so running again: %s.\n", strings.Join(names, ", "))
+				}
 			} else {
 				fmt.Fprintf(out, "Restarted from %s: %d earlier node records keep their results.\n", p.From, n)
 			}

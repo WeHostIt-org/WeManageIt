@@ -416,7 +416,7 @@ export type FlowSavedTime = { savedMinutes?: number | null; };
 export type FlowSettings = { binary?: { maxFileMiB?: number; maxRunMiB?: number; prefix?: string; repository?: string; store?: string; }; binaryUsage?: { bytes?: number; files?: number; } | null; privateHosts?: string[] | null; s3Repositories?: ({ bucket?: string; id?: string; name?: string; provider?: string; })[] | null; };
 export type FlowTemplate = { archivedAt: string | null; builtIn: boolean; category: string; createdAt: string | null; createdBy: string; description: string; fill: string[] | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; }; id: string; name: string; needs: ({ installed: boolean; kind: string; label: string; })[] | null; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
 export type FlowTemplateInput = { category?: string; description?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; name: string; version?: number; workspaceId?: string; };
-export type FlowTest = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; destination?: string; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; input?: Record<string, unknown> | null; kind?: string; name?: string; reuse?: string; workspaceId?: string; };
+export type FlowTest = { changedOnly?: boolean; definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; destination?: string; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; input?: Record<string, unknown> | null; kind?: string; name?: string; reuse?: string; workspaceId?: string; };
 export type FlowText = { text: string; };
 export type FlowVectorStoreArchive = { store: string; workspaceId: string; };
 export type FlowVectorStoreArchived = { chunks: number; id: string; name: string; };
@@ -7076,7 +7076,7 @@ export interface Operations {
   checkFlowDefinition(body: FlowCheck): Promise<FlowProblems>;
   /**
    * Test a Flow definition.
-   * Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.
+   * Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again, along with the nodes that changed since that run (type, parameters, credentials, settings, pinned data or incoming connections) and the ones after them. changedOnly, with reuse and no destination, runs the whole Flow that way. With reuse the response adds changed and stale: the node IDs that run again.
    * `POST /api/flows/test` · requires administrator.
    */
   testFlowDefinition(body: FlowTest): Promise<Job>;
@@ -7177,17 +7177,17 @@ export interface Operations {
    */
   saveFlowSettings(body: FlowSettings): Promise<FlowSettings>;
   /**
-   * Read a Webhook node's test event.
-   * Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.
+   * Read a Webhook or Form node's test event.
+   * Whether the node listens for a test event, until when, its test URL (below /r/test for a Webhook, /form/<path>?test=1 for a Form) and the event's item once one arrived. 404 until the Flow is saved with the node; 400 for a Chat node.
    * `GET /api/flows/{id}/nodes/{node}/listen` · requires administrator.
    */
-  readWebhookNodeSTestEvent(id: string, node: string, query?: Query): Promise<FlowNodeListen>;
+  readWebhookOrFormNodeSTestEvent(id: string, node: string, query?: Query): Promise<FlowNodeListen>;
   /**
-   * Listen for a Webhook node's test event.
-   * For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+   * Listen for a Webhook or Form node's test event.
+   * For two minutes the first request to the test URL (or the first submission of the test form) is kept as the node's item, to pin, and starts no run. The route's authentication applies.
    * `POST /api/flows/{id}/nodes/{node}/listen` · requires administrator.
    */
-  listenForWebhookNodeSTestEvent(id: string, node: string): Promise<FlowNodeListen>;
+  listenForWebhookOrFormNodeSTestEvent(id: string, node: string): Promise<FlowNodeListen>;
   /**
    * Read a Chat node's chat.
    * Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.
@@ -11105,7 +11105,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
-  listenForWebhookNodeSTestEvent: ["POST","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
+  listenForWebhookOrFormNodeSTestEvent: ["POST","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
   loadPluginNodeParameterSChoices: ["POST","/api/flows/node-options",[],true],
   lokiCompatibleInstantQuery: ["GET","/api/loki/loki/api/v1/query",[],false],
   lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
@@ -11445,7 +11445,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
-  readWebhookNodeSTestEvent: ["GET","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
+  readWebhookOrFormNodeSTestEvent: ["GET","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
   readWebhookTriggerNodeSAddress: ["GET","/api/flows/{id}/nodes/{node}/hook",["id","node"],false],
   readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
   readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
