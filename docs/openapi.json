@@ -60850,7 +60850,73 @@
                                       "clientSecret": {
                                         "type": "string"
                                       },
+                                      "exchange": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "body": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "bodyType": {
+                                                "type": "string"
+                                              },
+                                              "expiresIn": {
+                                                "type": "string"
+                                              },
+                                              "headers": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "method": {
+                                                "type": "string"
+                                              },
+                                              "password": {
+                                                "type": "string"
+                                              },
+                                              "token": {
+                                                "type": "string"
+                                              },
+                                              "ttl": {
+                                                "type": "string"
+                                              },
+                                              "url": {
+                                                "type": "string"
+                                              },
+                                              "username": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "host": {
+                                        "type": "string"
+                                      },
+                                      "in": {
                                         "type": "string"
                                       },
                                       "login": {
@@ -60862,6 +60928,16 @@
                                       "password": {
                                         "type": "string"
                                       },
+                                      "prefix": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "scopes": {
                                         "anyOf": [
                                           {
@@ -60869,6 +60945,102 @@
                                               "type": "string"
                                             },
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sign": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "accessKeyId": {
+                                                "type": "string"
+                                              },
+                                              "account": {
+                                                "type": "string"
+                                              },
+                                              "algorithm": {
+                                                "type": "string"
+                                              },
+                                              "audience": {
+                                                "type": "string"
+                                              },
+                                              "claims": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "encoding": {
+                                                "type": "string"
+                                              },
+                                              "headers": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "issuer": {
+                                                "type": "string"
+                                              },
+                                              "key": {
+                                                "type": "string"
+                                              },
+                                              "keyEncoding": {
+                                                "type": "string"
+                                              },
+                                              "keyId": {
+                                                "type": "string"
+                                              },
+                                              "message": {
+                                                "type": "string"
+                                              },
+                                              "region": {
+                                                "type": "string"
+                                              },
+                                              "service": {
+                                                "type": "string"
+                                              },
+                                              "sessionToken": {
+                                                "type": "string"
+                                              },
+                                              "split": {
+                                                "type": "string"
+                                              },
+                                              "subject": {
+                                                "type": "string"
+                                              },
+                                              "ttl": {
+                                                "type": "string"
+                                              },
+                                              "user": {
+                                                "type": "string"
+                                              },
+                                              "variant": {
+                                                "type": "string"
+                                              },
+                                              "version": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
                                           },
                                           {
                                             "type": "null"
@@ -61881,7 +62053,73 @@
                                             "clientSecret": {
                                               "type": "string"
                                             },
+                                            "exchange": {
+                                              "anyOf": [
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "body": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "bodyType": {
+                                                      "type": "string"
+                                                    },
+                                                    "expiresIn": {
+                                                      "type": "string"
+                                                    },
+                                                    "headers": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "method": {
+                                                      "type": "string"
+                                                    },
+                                                    "password": {
+                                                      "type": "string"
+                                                    },
+                                                    "token": {
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "type": "string"
+                                                    },
+                                                    "url": {
+                                                      "type": "string"
+                                                    },
+                                                    "username": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "host": {
+                                              "type": "string"
+                                            },
+                                            "in": {
                                               "type": "string"
                                             },
                                             "login": {
@@ -61893,6 +62131,16 @@
                                             "password": {
                                               "type": "string"
                                             },
+                                            "prefix": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "scopes": {
                                               "anyOf": [
                                                 {
@@ -61900,6 +62148,102 @@
                                                     "type": "string"
                                                   },
                                                   "type": "array"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "sign": {
+                                              "anyOf": [
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "accessKeyId": {
+                                                      "type": "string"
+                                                    },
+                                                    "account": {
+                                                      "type": "string"
+                                                    },
+                                                    "algorithm": {
+                                                      "type": "string"
+                                                    },
+                                                    "audience": {
+                                                      "type": "string"
+                                                    },
+                                                    "claims": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "encoding": {
+                                                      "type": "string"
+                                                    },
+                                                    "headers": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "issuer": {
+                                                      "type": "string"
+                                                    },
+                                                    "key": {
+                                                      "type": "string"
+                                                    },
+                                                    "keyEncoding": {
+                                                      "type": "string"
+                                                    },
+                                                    "keyId": {
+                                                      "type": "string"
+                                                    },
+                                                    "message": {
+                                                      "type": "string"
+                                                    },
+                                                    "region": {
+                                                      "type": "string"
+                                                    },
+                                                    "service": {
+                                                      "type": "string"
+                                                    },
+                                                    "sessionToken": {
+                                                      "type": "string"
+                                                    },
+                                                    "split": {
+                                                      "type": "string"
+                                                    },
+                                                    "subject": {
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "type": "string"
+                                                    },
+                                                    "user": {
+                                                      "type": "string"
+                                                    },
+                                                    "variant": {
+                                                      "type": "string"
+                                                    },
+                                                    "version": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
                                                 },
                                                 {
                                                   "type": "null"
@@ -62052,6 +62396,9 @@
                                                 "type": "null"
                                               }
                                             ]
+                                          },
+                                          "tokenPrefix": {
+                                            "type": "string"
                                           },
                                           "tokenUrl": {
                                             "type": "string"
@@ -63698,7 +64045,73 @@
                                       "clientSecret": {
                                         "type": "string"
                                       },
+                                      "exchange": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "body": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "bodyType": {
+                                                "type": "string"
+                                              },
+                                              "expiresIn": {
+                                                "type": "string"
+                                              },
+                                              "headers": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "method": {
+                                                "type": "string"
+                                              },
+                                              "password": {
+                                                "type": "string"
+                                              },
+                                              "token": {
+                                                "type": "string"
+                                              },
+                                              "ttl": {
+                                                "type": "string"
+                                              },
+                                              "url": {
+                                                "type": "string"
+                                              },
+                                              "username": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "host": {
+                                        "type": "string"
+                                      },
+                                      "in": {
                                         "type": "string"
                                       },
                                       "login": {
@@ -63710,6 +64123,16 @@
                                       "password": {
                                         "type": "string"
                                       },
+                                      "prefix": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "scopes": {
                                         "anyOf": [
                                           {
@@ -63717,6 +64140,102 @@
                                               "type": "string"
                                             },
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sign": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "accessKeyId": {
+                                                "type": "string"
+                                              },
+                                              "account": {
+                                                "type": "string"
+                                              },
+                                              "algorithm": {
+                                                "type": "string"
+                                              },
+                                              "audience": {
+                                                "type": "string"
+                                              },
+                                              "claims": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "encoding": {
+                                                "type": "string"
+                                              },
+                                              "headers": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "issuer": {
+                                                "type": "string"
+                                              },
+                                              "key": {
+                                                "type": "string"
+                                              },
+                                              "keyEncoding": {
+                                                "type": "string"
+                                              },
+                                              "keyId": {
+                                                "type": "string"
+                                              },
+                                              "message": {
+                                                "type": "string"
+                                              },
+                                              "region": {
+                                                "type": "string"
+                                              },
+                                              "service": {
+                                                "type": "string"
+                                              },
+                                              "sessionToken": {
+                                                "type": "string"
+                                              },
+                                              "split": {
+                                                "type": "string"
+                                              },
+                                              "subject": {
+                                                "type": "string"
+                                              },
+                                              "ttl": {
+                                                "type": "string"
+                                              },
+                                              "user": {
+                                                "type": "string"
+                                              },
+                                              "variant": {
+                                                "type": "string"
+                                              },
+                                              "version": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
                                           },
                                           {
                                             "type": "null"
@@ -64729,7 +65248,73 @@
                                             "clientSecret": {
                                               "type": "string"
                                             },
+                                            "exchange": {
+                                              "anyOf": [
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "body": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "bodyType": {
+                                                      "type": "string"
+                                                    },
+                                                    "expiresIn": {
+                                                      "type": "string"
+                                                    },
+                                                    "headers": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "method": {
+                                                      "type": "string"
+                                                    },
+                                                    "password": {
+                                                      "type": "string"
+                                                    },
+                                                    "token": {
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "type": "string"
+                                                    },
+                                                    "url": {
+                                                      "type": "string"
+                                                    },
+                                                    "username": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "host": {
+                                              "type": "string"
+                                            },
+                                            "in": {
                                               "type": "string"
                                             },
                                             "login": {
@@ -64741,6 +65326,16 @@
                                             "password": {
                                               "type": "string"
                                             },
+                                            "prefix": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "scopes": {
                                               "anyOf": [
                                                 {
@@ -64748,6 +65343,102 @@
                                                     "type": "string"
                                                   },
                                                   "type": "array"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "sign": {
+                                              "anyOf": [
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "accessKeyId": {
+                                                      "type": "string"
+                                                    },
+                                                    "account": {
+                                                      "type": "string"
+                                                    },
+                                                    "algorithm": {
+                                                      "type": "string"
+                                                    },
+                                                    "audience": {
+                                                      "type": "string"
+                                                    },
+                                                    "claims": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "encoding": {
+                                                      "type": "string"
+                                                    },
+                                                    "headers": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "issuer": {
+                                                      "type": "string"
+                                                    },
+                                                    "key": {
+                                                      "type": "string"
+                                                    },
+                                                    "keyEncoding": {
+                                                      "type": "string"
+                                                    },
+                                                    "keyId": {
+                                                      "type": "string"
+                                                    },
+                                                    "message": {
+                                                      "type": "string"
+                                                    },
+                                                    "region": {
+                                                      "type": "string"
+                                                    },
+                                                    "service": {
+                                                      "type": "string"
+                                                    },
+                                                    "sessionToken": {
+                                                      "type": "string"
+                                                    },
+                                                    "split": {
+                                                      "type": "string"
+                                                    },
+                                                    "subject": {
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "type": "string"
+                                                    },
+                                                    "user": {
+                                                      "type": "string"
+                                                    },
+                                                    "variant": {
+                                                      "type": "string"
+                                                    },
+                                                    "version": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
                                                 },
                                                 {
                                                   "type": "null"
@@ -64900,6 +65591,9 @@
                                                 "type": "null"
                                               }
                                             ]
+                                          },
+                                          "tokenPrefix": {
+                                            "type": "string"
                                           },
                                           "tokenUrl": {
                                             "type": "string"
@@ -75597,7 +76291,73 @@
                             "clientSecret": {
                               "type": "string"
                             },
+                            "exchange": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "body": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "bodyType": {
+                                      "type": "string"
+                                    },
+                                    "expiresIn": {
+                                      "type": "string"
+                                    },
+                                    "headers": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "method": {
+                                      "type": "string"
+                                    },
+                                    "password": {
+                                      "type": "string"
+                                    },
+                                    "token": {
+                                      "type": "string"
+                                    },
+                                    "ttl": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "username": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "host": {
+                              "type": "string"
+                            },
+                            "in": {
                               "type": "string"
                             },
                             "login": {
@@ -75609,6 +76369,16 @@
                             "password": {
                               "type": "string"
                             },
+                            "prefix": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "scopes": {
                               "anyOf": [
                                 {
@@ -75616,6 +76386,102 @@
                                     "type": "string"
                                   },
                                   "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sign": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "accessKeyId": {
+                                      "type": "string"
+                                    },
+                                    "account": {
+                                      "type": "string"
+                                    },
+                                    "algorithm": {
+                                      "type": "string"
+                                    },
+                                    "audience": {
+                                      "type": "string"
+                                    },
+                                    "claims": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "encoding": {
+                                      "type": "string"
+                                    },
+                                    "headers": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "issuer": {
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "keyEncoding": {
+                                      "type": "string"
+                                    },
+                                    "keyId": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "region": {
+                                      "type": "string"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "sessionToken": {
+                                      "type": "string"
+                                    },
+                                    "split": {
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": "string"
+                                    },
+                                    "ttl": {
+                                      "type": "string"
+                                    },
+                                    "user": {
+                                      "type": "string"
+                                    },
+                                    "variant": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
                                 },
                                 {
                                   "type": "null"
@@ -76628,7 +77494,73 @@
                                   "clientSecret": {
                                     "type": "string"
                                   },
+                                  "exchange": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "body": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "bodyType": {
+                                            "type": "string"
+                                          },
+                                          "expiresIn": {
+                                            "type": "string"
+                                          },
+                                          "headers": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "method": {
+                                            "type": "string"
+                                          },
+                                          "password": {
+                                            "type": "string"
+                                          },
+                                          "token": {
+                                            "type": "string"
+                                          },
+                                          "ttl": {
+                                            "type": "string"
+                                          },
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "username": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "host": {
+                                    "type": "string"
+                                  },
+                                  "in": {
                                     "type": "string"
                                   },
                                   "login": {
@@ -76640,6 +77572,16 @@
                                   "password": {
                                     "type": "string"
                                   },
+                                  "prefix": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "scopes": {
                                     "anyOf": [
                                       {
@@ -76647,6 +77589,102 @@
                                           "type": "string"
                                         },
                                         "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sign": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "accessKeyId": {
+                                            "type": "string"
+                                          },
+                                          "account": {
+                                            "type": "string"
+                                          },
+                                          "algorithm": {
+                                            "type": "string"
+                                          },
+                                          "audience": {
+                                            "type": "string"
+                                          },
+                                          "claims": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "encoding": {
+                                            "type": "string"
+                                          },
+                                          "headers": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "issuer": {
+                                            "type": "string"
+                                          },
+                                          "key": {
+                                            "type": "string"
+                                          },
+                                          "keyEncoding": {
+                                            "type": "string"
+                                          },
+                                          "keyId": {
+                                            "type": "string"
+                                          },
+                                          "message": {
+                                            "type": "string"
+                                          },
+                                          "region": {
+                                            "type": "string"
+                                          },
+                                          "service": {
+                                            "type": "string"
+                                          },
+                                          "sessionToken": {
+                                            "type": "string"
+                                          },
+                                          "split": {
+                                            "type": "string"
+                                          },
+                                          "subject": {
+                                            "type": "string"
+                                          },
+                                          "ttl": {
+                                            "type": "string"
+                                          },
+                                          "user": {
+                                            "type": "string"
+                                          },
+                                          "variant": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
                                       },
                                       {
                                         "type": "null"
@@ -76799,6 +77837,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tokenPrefix": {
+                                  "type": "string"
                                 },
                                 "tokenUrl": {
                                   "type": "string"
@@ -79611,7 +80652,73 @@
                             "clientSecret": {
                               "type": "string"
                             },
+                            "exchange": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "body": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "bodyType": {
+                                      "type": "string"
+                                    },
+                                    "expiresIn": {
+                                      "type": "string"
+                                    },
+                                    "headers": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "method": {
+                                      "type": "string"
+                                    },
+                                    "password": {
+                                      "type": "string"
+                                    },
+                                    "token": {
+                                      "type": "string"
+                                    },
+                                    "ttl": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "username": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "host": {
+                              "type": "string"
+                            },
+                            "in": {
                               "type": "string"
                             },
                             "login": {
@@ -79623,6 +80730,16 @@
                             "password": {
                               "type": "string"
                             },
+                            "prefix": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "scopes": {
                               "anyOf": [
                                 {
@@ -79630,6 +80747,102 @@
                                     "type": "string"
                                   },
                                   "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sign": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "accessKeyId": {
+                                      "type": "string"
+                                    },
+                                    "account": {
+                                      "type": "string"
+                                    },
+                                    "algorithm": {
+                                      "type": "string"
+                                    },
+                                    "audience": {
+                                      "type": "string"
+                                    },
+                                    "claims": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "encoding": {
+                                      "type": "string"
+                                    },
+                                    "headers": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "issuer": {
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "keyEncoding": {
+                                      "type": "string"
+                                    },
+                                    "keyId": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "region": {
+                                      "type": "string"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "sessionToken": {
+                                      "type": "string"
+                                    },
+                                    "split": {
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": "string"
+                                    },
+                                    "ttl": {
+                                      "type": "string"
+                                    },
+                                    "user": {
+                                      "type": "string"
+                                    },
+                                    "variant": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
                                 },
                                 {
                                   "type": "null"
@@ -80642,7 +81855,73 @@
                                   "clientSecret": {
                                     "type": "string"
                                   },
+                                  "exchange": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "body": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "bodyType": {
+                                            "type": "string"
+                                          },
+                                          "expiresIn": {
+                                            "type": "string"
+                                          },
+                                          "headers": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "method": {
+                                            "type": "string"
+                                          },
+                                          "password": {
+                                            "type": "string"
+                                          },
+                                          "token": {
+                                            "type": "string"
+                                          },
+                                          "ttl": {
+                                            "type": "string"
+                                          },
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "username": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "host": {
+                                    "type": "string"
+                                  },
+                                  "in": {
                                     "type": "string"
                                   },
                                   "login": {
@@ -80654,6 +81933,16 @@
                                   "password": {
                                     "type": "string"
                                   },
+                                  "prefix": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "scopes": {
                                     "anyOf": [
                                       {
@@ -80661,6 +81950,102 @@
                                           "type": "string"
                                         },
                                         "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sign": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "accessKeyId": {
+                                            "type": "string"
+                                          },
+                                          "account": {
+                                            "type": "string"
+                                          },
+                                          "algorithm": {
+                                            "type": "string"
+                                          },
+                                          "audience": {
+                                            "type": "string"
+                                          },
+                                          "claims": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "encoding": {
+                                            "type": "string"
+                                          },
+                                          "headers": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "issuer": {
+                                            "type": "string"
+                                          },
+                                          "key": {
+                                            "type": "string"
+                                          },
+                                          "keyEncoding": {
+                                            "type": "string"
+                                          },
+                                          "keyId": {
+                                            "type": "string"
+                                          },
+                                          "message": {
+                                            "type": "string"
+                                          },
+                                          "region": {
+                                            "type": "string"
+                                          },
+                                          "service": {
+                                            "type": "string"
+                                          },
+                                          "sessionToken": {
+                                            "type": "string"
+                                          },
+                                          "split": {
+                                            "type": "string"
+                                          },
+                                          "subject": {
+                                            "type": "string"
+                                          },
+                                          "ttl": {
+                                            "type": "string"
+                                          },
+                                          "user": {
+                                            "type": "string"
+                                          },
+                                          "variant": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
                                       },
                                       {
                                         "type": "null"
@@ -80813,6 +82198,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "tokenPrefix": {
+                                  "type": "string"
                                 },
                                 "tokenUrl": {
                                   "type": "string"
