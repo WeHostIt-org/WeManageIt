@@ -97,3 +97,19 @@ func TestPluginOAuth2ScopesFromFields(t *testing.T) {
 		t.Fatalf("a scope with a bad address: %v", e)
 	}
 }
+
+func TestPluginDataCentreHosts(t *testing.T) {
+	defer SetPluginTypes(nil)
+	zoho := PluginCredentialType("dev.example.zoho", pluginkit.CredentialType{ID: "app", Title: "Zoho App",
+		Fields: []pluginkit.Field{{ID: "dc", Label: "Data centre", Type: "select", Options: []pluginkit.Option{{Value: "com"}, {Value: "eu"}}}},
+		Hosts:  []string{"www.zohoapis.{dc}"},
+		OAuth2: &pluginkit.OAuth2{AuthURL: "https://accounts.zoho.{dc}/oauth/v2/auth", TokenURL: "https://accounts.zoho.{dc}/oauth/v2/token", TokenPrefix: "Zoho-oauthtoken"}})
+	SetPluginTypes([]Type{zoho})
+	v := pluginValues(zoho.Name, map[string]any{"dc": "eu"})
+	if v["allowedHosts"] != "www.zohoapis.eu" || v["tokenUrl"] != "https://accounts.zoho.eu/oauth/v2/token" || v["tokenPrefix"] != "Zoho-oauthtoken" {
+		t.Fatalf("zoho: %v", v)
+	}
+	if v = pluginValues(zoho.Name, map[string]any{"dc": "evil.example"}); v["allowedHosts"] != "" {
+		t.Fatalf("a data centre the plugin does not offer: %v", v["allowedHosts"])
+	}
+}

@@ -82,3 +82,36 @@ func TestOAuth2ScopeTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestDataCentreHostsAndTokenPrefix(t *testing.T) {
+	dc := map[string]any{"id": "dc", "label": "Data centre", "type": "select", "options": []any{
+		map[string]any{"value": "com", "label": "United States"}, map[string]any{"value": "eu", "label": "Europe"}}}
+	zoho := func(hosts []any, egress []any, prefix string) func(map[string]any) {
+		return func(m map[string]any) {
+			m["egress"] = egress
+			oauthWith([]any{dc}, map[string]any{"authUrl": "https://accounts.zoho.{dc}/oauth/v2/auth", "tokenUrl": "https://accounts.zoho.{dc}/oauth/v2/token",
+				"tokenPrefix": prefix})(m)
+			m["credentials"].([]any)[0].(map[string]any)["hosts"] = hosts
+		}
+	}
+	egress := []any{"www.zohoapis.com", "www.zohoapis.eu", "api.example.com", "{url}"}
+	if p := credProblems(t, zoho([]any{"www.zohoapis.{dc}"}, egress, "Zoho-oauthtoken")); p != "" {
+		t.Fatalf("zoho: %s", p)
+	}
+	if p := credProblems(t, zoho([]any{"www.zohoapis.{dc}"}, egress[1:], "")); !strings.Contains(p, `choice "www.zohoapis.com" must also be in egress`) {
+		t.Errorf("every choice in egress: %s", p)
+	}
+	if p := credProblems(t, zoho([]any{"{key}.example.com"}, egress, "")); !strings.Contains(p, "uses select fields") {
+		t.Errorf("a host from a text field: %s", p)
+	}
+	if p := credProblems(t, zoho([]any{"www.zohoapis.{dc}"}, egress, "Zoho oauthtoken")); !strings.Contains(p, "tokenPrefix is a word") {
+		t.Errorf("a prefix with a space: %s", p)
+	}
+	f := map[string]Field{"dc": {ID: "dc", Type: "select", Options: []Option{{Value: "com"}, {Value: "eu"}}}, "t": {ID: "t", Type: "text"}}
+	if got := HostChoices("www.zohoapis.{dc}", f); len(got) != 2 || got[1] != "www.zohoapis.eu" {
+		t.Fatalf("choices: %v", got)
+	}
+	if HostChoices("{t}.example.com", f) != nil {
+		t.Fatal("a text field has no choices")
+	}
+}

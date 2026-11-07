@@ -51,6 +51,9 @@ type OAuth2 struct {
 	// ClientAuth is header (the default) or body; PKCE defaults to on.
 	ClientAuth string `json:"clientAuth,omitempty"`
 	PKCE       *bool  `json:"pkce,omitempty"`
+	// TokenPrefix is what Authorization says before the token: Bearer by
+	// default (Zoho wants Zoho-oauthtoken).
+	TokenPrefix string `json:"tokenPrefix,omitempty"`
 }
 
 // CredentialAuthTypes are the auth entries a credential type may use.
@@ -459,17 +462,7 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 		bad("%s: hosts names 1-10 hosts it is sent to", w)
 	}
 	for _, h := range c.Hosts {
-		if strings.HasPrefix(h, "{") {
-			x, ok := f[strings.Trim(h, "{}")]
-			if !strings.HasSuffix(h, "}") || !ok || x.Type != "url" {
-				bad("%s: host %q: {field} names a url field of the credential", w, h)
-			}
-		} else if !validHost(h) && !(strings.HasPrefix(h, "*.") && validHost(h[2:]) && strings.Contains(h[2:], ".")) {
-			bad("%s: host %q: a host name, *.domain or host:port", w, h)
-		}
-		if !strings.HasPrefix(h, "{") && !egressCovers(egress, h) {
-			bad("%s: host %q must also be in egress", w, h)
-		}
+		credentialHostProblems(w, h, f, egress, bad)
 	}
 	switch {
 	case c.OAuth2 != nil && len(c.Auth) > 0:
@@ -493,6 +486,9 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 			bad("%s: up to 50 scopes", ow)
 		}
 		m.scopeProblems(ow, o.Scopes, f, bad)
+		if o.TokenPrefix != "" && !tokenPrefixPattern.MatchString(o.TokenPrefix) {
+			bad("%s: tokenPrefix is a word of up to 40 letters, digits, dots, hyphens and underscores, such as Zoho-oauthtoken", ow)
+		}
 		if o.ClientAuth != "" && o.ClientAuth != "header" && o.ClientAuth != "body" {
 			bad("%s: clientAuth is header or body", ow)
 		}

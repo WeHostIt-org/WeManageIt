@@ -33,6 +33,9 @@ type PluginAuth struct {
 	// URLFields are the credential's url fields, which may start a
 	// template.
 	URLFields []string
+	// HostChoices are, for a host built from select fields (Zoho's
+	// www.zohoapis.{dc}), the hosts it may be.
+	HostChoices map[string][]string
 }
 
 // templated are the OAuth2 settings filled in from a credential's fields.
@@ -105,10 +108,17 @@ func PluginCredentialType(plugin string, c pluginkit.CredentialType) Type {
 			required = append(required, f.ID)
 		}
 	}
-	auth := &PluginAuth{Hosts: c.Hosts}
+	auth := &PluginAuth{Hosts: c.Hosts, HostChoices: map[string][]string{}}
+	fields := map[string]pluginkit.Field{}
 	for _, f := range c.Fields {
+		fields[f.ID] = f
 		if f.Type == "url" {
 			auth.URLFields = append(auth.URLFields, f.ID)
+		}
+	}
+	for _, h := range c.Hosts {
+		if choices := pluginkit.HostChoices(h, fields); strings.Contains(h, "{") && choices != nil {
+			auth.HostChoices[h] = choices
 		}
 	}
 	if o := c.OAuth2; o != nil {
@@ -122,7 +132,7 @@ func PluginCredentialType(plugin string, c pluginkit.CredentialType) Type {
 			clientAuth = "header"
 		}
 		auth.OAuth2 = map[string]any{"grant": grant, "authUrl": o.AuthURL, "tokenUrl": o.TokenURL, "scopes": strings.Join(o.Scopes, " "),
-			"authParams": o.AuthParams, "clientAuth": clientAuth, "pkce": pkce}
+			"authParams": o.AuthParams, "clientAuth": clientAuth, "pkce": pkce, "tokenPrefix": o.TokenPrefix}
 		order = append(order, "clientId", "clientSecret")
 		props["clientId"] = str("Client ID", "")
 		props["clientSecret"] = secret("Client secret", "Leave empty for public clients that use PKCE.")
@@ -188,6 +198,18 @@ func pluginValues(kind string, v map[string]any) map[string]any {
 	}
 	hosts := []string{}
 	for _, h := range t.Auth.Hosts {
+		if choices, ok := t.Auth.HostChoices[h]; ok {
+			// A data centre's host: only one of the choices the plugin
+			// declared.
+			values := map[string]string{}
+			for k, x := range v {
+				values[k] = fmt.Sprint(x)
+			}
+			if host := strings.ToLower(pluginkit.Expand(h, values)); slices.Contains(choices, host) {
+				hosts = append(hosts, host)
+			}
+			continue
+		}
 		if field, ok := strings.CutPrefix(h, "{"); ok {
 			if host := pluginkit.URLHost(fmt.Sprint(v[strings.TrimSuffix(field, "}")])); host != "" {
 				hosts = append(hosts, strings.ToLower(host))

@@ -337,7 +337,15 @@ func hostAllowed(m *pluginkit.Manifest, cred *pluginkit.CredentialType, public m
 	}
 	hosts := m.Hosts(values)
 	if cred != nil {
-		hosts = append(hosts, cred.Hosts...)
+		// The credential's own hosts, filled in from its values ({url},
+		// www.zohoapis.{dc}).
+		for _, h := range cred.Hosts {
+			x := pluginkit.Expand(h, values)
+			if strings.Contains(x, "://") {
+				x = pluginkit.URLHost(x)
+			}
+			hosts = append(hosts, x)
+		}
 	}
 	for _, h := range hosts {
 		h = strings.ToLower(h)

@@ -178,3 +178,69 @@ func TestPluginCredentialTokenExchange(t *testing.T) {
 		}
 	}
 }
+
+// TestPluginOAuth2FromFields covers a plugin OAuth2 client whose token
+// address comes from the Credential (a tenant's own host) and whose token
+// goes after its own prefix (Zoho's Zoho-oauthtoken).
+func TestPluginOAuth2FromFields(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	var mu sync.Mutex
+	var issued, seen []string
+	tenant := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/auth/token":
+			r.ParseForm()
+			if id, secret, _ := r.BasicAuth(); id != "client-1" || secret != "tenant-secret-value" || r.PostForm.Get("scope") != "all" {
+				w.WriteHeader(401)
+				json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"})
+				return
+			}
+			issued = append(issued, fmt.Sprintf("tenant-token-%d-xxxxxxxx", len(issued)+1))
+			json.NewEncoder(w).Encode(map[string]any{"access_token": issued[len(issued)-1], "expires_in": 3600})
+		case "/api/tickets":
+			seen = append(seen, r.Header.Get("Authorization"))
+			w.Write([]byte(`[]`))
+		}
+	}))
+	defer tenant.Close()
+	core := newInstance(t, ctx, raw, os.Getenv("DENO_BIN"), "pluginoauth", 92)
+	call, db := core.call, core.db
+	jar, _ := cookiejar.New(nil)
+	root := &http.Client{Jar: jar}
+	call(root, "POST", "/api/auth/setup", map[string]string{"username": "root", "password": "root-password", "setupToken": "setup"}, 200)
+	ws := idOf(call(root, "POST", "/api/workspaces", map[string]any{"name": "Plugin OAuth"}, 200))
+	var rootID string
+	db.QueryRow(ctx, `SELECT id::text FROM users WHERE username='root'`).Scan(&rootID)
+
+	halo := connresources.PluginCredentialType("dev.example.halo", pluginkit.CredentialType{ID: "app", Title: "Halo App",
+		Fields: []pluginkit.Field{{ID: "url", Label: "Address", Type: "url", Required: true}}, Hosts: []string{"{url}"},
+		OAuth2: &pluginkit.OAuth2{Grant: "client_credentials", TokenURL: "{url}/auth/token", Scopes: []string{"all"}, TokenPrefix: "Zoho-oauthtoken"}})
+	connresources.SetPluginTypes([]connresources.Type{halo})
+	defer connresources.SetPluginTypes(nil)
+	credID := idOf(call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "halo", "type": halo.Name,
+		"value": map[string]any{"url": tenant.URL + "/", "clientId": "client-1", "clientSecret": "tenant-secret-value"}}, 200))
+	use := credentials.Use{Workspace: ws, UserID: rootID, Credential: credID}
+	for range 2 {
+		req, _ := http.NewRequestWithContext(ctx, "GET", tenant.URL+"/api/tickets", nil)
+		res, err := core.app.Credentials.Do(ctx, use, req)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatalf("use: %v %v", res, err)
+		}
+		res.Body.Close()
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(issued) != 1 || len(seen) != 2 || seen[1] != "Zoho-oauthtoken "+issued[0] {
+		t.Fatalf("issued %v, seen %v", issued, seen)
+	}
+	// A tenant address that is not one is refused when saved.
+	call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "halo2", "type": halo.Name,
+		"value": map[string]any{"url": "not an address", "clientId": "client-1", "clientSecret": "x"}}, 400)
+}

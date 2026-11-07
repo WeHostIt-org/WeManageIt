@@ -234,7 +234,11 @@ func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[s
 		if m.Jobs != nil {
 			m.Jobs.Mask(ctx, job, access)
 		}
-		req.Header.Set("Authorization", "Bearer "+access)
+		prefix := text(v, "tokenPrefix")
+		if prefix == "" {
+			prefix = "Bearer"
+		}
+		req.Header.Set("Authorization", prefix+" "+access)
 		return access, nil
 	case "jwt_key", "totp":
 		return "", fmt.Errorf("Credential %s is a signing key for the JWT and TOTP nodes; Core never sends it in a request", s.Name)

@@ -911,6 +911,12 @@ connecting the Credential again.
 `scopes` may name fields the same way, each scope on its own: Microsoft Dataverse asks for
 `"scopes": ["offline_access", "{url}/user_impersonation"]`, where `{url}` is the environment's address.
 
+`tokenPrefix` replaces `Bearer` before the token in `Authorization` (Zoho's `Zoho-oauthtoken`).
+
+A service with several data centres names them with a select field. A host in `hosts` may be built from select
+fields, such as `www.zohoapis.{dc}`; every choice must also be in `egress`, and a Credential is only sent to the host its
+choice makes. The OAuth2 addresses take the same field: `https://accounts.zoho.{dc}/oauth/v2/token`.
+
 ## API
 
 | Route | Does |

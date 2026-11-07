@@ -222,7 +222,7 @@
         "title": { "type": "string", "description": "Title Case, such as Example API Key." },
         "description": { "type": "string" },
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
-        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hosts the credential is sent to; each must be in egress." },
+        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hosts the credential is sent to: a host, *.domain, {urlField}, or a host built from select fields (www.zohoapis.{dc}); each, and each choice, must be in egress." },
         "auth": { "type": "array", "items": { "$ref": "#/$defs/auth" } },
         "oauth2": {
           "type": "object",
@@ -234,7 +234,8 @@
             "scopes": { "type": "array", "items": { "type": "string" }, "description": "Each may name fields as authUrl does, such as {url}/user_impersonation." },
             "authParams": { "type": "string", "description": "Extra query parameters for the authorization address, as a query string." },
             "clientAuth": { "enum": ["header", "body"] },
-            "pkce": { "type": "boolean" }
+            "pkce": { "type": "boolean" },
+            "tokenPrefix": { "type": "string", "description": "What Authorization says before the token: Bearer by default, such as Zoho-oauthtoken." }
           }
         },
         "test": { "$ref": "#/$defs/request" }

@@ -16,6 +16,9 @@ import (
 // in an address or a scope: a host name or a part of one.
 var hostSafe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
 
+// tokenPrefixPattern is an OAuth2 token's prefix (Zoho-oauthtoken).
+var tokenPrefixPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,39}$`)
+
 // ExpandField fills a template from a credential's values: a url field
 // at the very start becomes its address without a trailing slash; every
 // other field must hold a host name or a part of one, so it cannot
@@ -98,5 +101,62 @@ func (m *Manifest) scopeProblems(ow string, scopes []string, f map[string]Field,
 		if strings.ContainsAny(s, " \t\r\n") {
 			bad("%s: scope %q holds a space; give each scope on its own", ow, s)
 		}
+	}
+}
+
+// HostChoices expands a credential host template over select fields:
+// www.zohoapis.{dc} for every data centre dc offers. Templates over other
+// fields give nil.
+func HostChoices(h string, f map[string]Field) []string {
+	out := []string{h}
+	for _, sm := range templateField.FindAllStringSubmatch(h, -1) {
+		x, ok := f[sm[1]]
+		if !ok || x.Type != "select" || len(x.Options) == 0 {
+			return nil
+		}
+		next := []string{}
+		for _, o := range out {
+			for _, opt := range x.Options {
+				next = append(next, strings.ReplaceAll(o, sm[0], opt.Value))
+			}
+		}
+		out = next
+	}
+	return out
+}
+
+// credentialHostProblems checks a credential type's host: a host, a
+// *.domain, {url field}, or a template over select fields whose every
+// choice is a host in egress (Zoho's data centres).
+func credentialHostProblems(w, h string, f map[string]Field, egress map[string]bool, bad func(string, ...any)) {
+	if strings.HasPrefix(h, "{") && strings.HasSuffix(h, "}") && strings.Count(h, "{") == 1 {
+		if x, ok := f[strings.Trim(h, "{}")]; !ok || x.Type != "url" {
+			bad("%s: host %q: {field} names a url field of the credential", w, h)
+		}
+		return
+	}
+	if strings.Contains(h, "{") {
+		choices := HostChoices(h, f)
+		if choices == nil {
+			bad("%s: host %q: a host built from fields uses select fields, whose choices are known", w, h)
+			return
+		}
+		if len(choices) > 50 {
+			bad("%s: host %q: up to 50 choices", w, h)
+		}
+		for _, c := range choices {
+			if !validHost(c) {
+				bad("%s: host %q: choice %q is not a host name", w, h, c)
+			} else if !egressCovers(egress, c) {
+				bad("%s: host %q: choice %q must also be in egress", w, h, c)
+			}
+		}
+		return
+	}
+	if !validHost(h) && !(strings.HasPrefix(h, "*.") && validHost(h[2:]) && strings.Contains(h[2:], ".")) {
+		bad("%s: host %q: a host name, *.domain or host:port", w, h)
+	}
+	if !egressCovers(egress, h) {
+		bad("%s: host %q must also be in egress", w, h)
 	}
 }
