@@ -834,6 +834,9 @@ field. Expressions never see secret fields, whichever way they are sent.
 | `token-exchange` | `exchange`, and optionally `in`, `name`, `prefix` | a short-lived token WeManageIt signs in for |
 | `hmac` | `sign`, `name`, and optionally `in`, `prefix` | an HMAC of each request, made as it is sent |
 | `jwt` | `sign`, and optionally `in`, `name`, `prefix` | a JWT signed for each request |
+| `aws-sigv4` | `sign` | AWS Signature Version 4 |
+| `azure-shared-key` | `sign` | Azure Storage, Table or Cosmos DB Shared Key |
+| `snowflake-jwt` | `sign` | Snowflake's key-pair JWT |
 
 A type may list up to 4 entries; WeManageIt applies them in order (a key ID header, then a signature, for example).
 
@@ -895,6 +898,25 @@ Ghost's Admin API takes a short JWT signed with its `id:secret` key:
   WeManageIt sets `iat` and `exp` (`ttl` later, 5m by default, at most 1h), and `keyId`, `issuer`, `subject`,
   `audience` and string `claims` as given. The token goes in `Authorization` after `"Bearer "` unless `name` and
   `prefix` say otherwise.
+
+**Cloud signing** lets a plugin reach AWS, Azure Storage and Cosmos DB, and Snowflake without a Core node. These
+entries set `Authorization` and their date headers themselves, so they take no `name`, `in` or `prefix`.
+
+- `aws-sigv4`: `sign.accessKeyId`, `sign.key` (the secret access key) and optionally `sign.sessionToken`.
+  `sign.region` and `sign.service` may be fixed, read a field (`{region}`), or be left out, when WeManageIt reads them
+  from an AWS host (`dynamodb.eu-west-1.amazonaws.com`, `bucket.s3.us-east-2.amazonaws.com`; a global endpoint is
+  `us-east-1`), so a node picks its region by the address it calls. The body is hashed and signed, and the path and
+  query are sent in AWS's encoding, exactly as signed.
+- `azure-shared-key`: `sign.account` and `sign.key` (the base64 account key). `sign.variant` is `storage` (the default:
+  blobs, queues, files and Data Lake), `table` or `cosmos` (a Cosmos DB master key, which needs no account).
+  `x-ms-version` is sent when the request gives none: `sign.version`, or 2023-11-03, 2019-02-02 and 2018-12-31.
+- `snowflake-jwt`: `sign.account`, `sign.user` and `sign.key` (an unencrypted PEM private key). The token is issued
+  by `ACCOUNT.USER.SHA256:<public key fingerprint>`, upper case and without an account locator's region, for 5
+  minutes (`sign.ttl`, at most 1h), with `X-Snowflake-Authorization-Token-Type: KEYPAIR_JWT`.
+
+```json
+"auth": [{ "type": "aws-sigv4", "sign": { "accessKeyId": "{accessKeyId}", "key": "{secretAccessKey}", "region": "{region}" } }]
+```
 
 Webhook triggers may also verify `hmac-sha1` signatures (Taiga's), a hex HMAC-SHA1 of the body in the `header` given.
 

@@ -57,7 +57,7 @@ type OAuth2 struct {
 }
 
 // CredentialAuthTypes are the auth entries a credential type may use.
-var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt"}
+var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt"}
 
 // Node is a Builder node: one entry in the node panel, with operations
 // grouped by resource, or a trigger.

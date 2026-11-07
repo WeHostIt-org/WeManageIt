@@ -11,6 +11,9 @@ import (
 
 // Checks for credential types' auth entries (plugin API 7).
 
+// azureVersion is an x-ms-version date.
+var azureVersion = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
 // pathPattern is a dot path into a JSON answer.
 var pathPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){0,9}$`)
 
@@ -95,13 +98,19 @@ func credentialAuthProblems(w string, c CredentialType, f map[string]Field, bad 
 			}
 			exchangeProblems(aw, c, a.Exchange, f, names, bad)
 			heldTargetProblems(aw, a, bad)
-		case "hmac", "jwt":
+		case "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt":
 			if a.Sign == nil {
 				bad("%s: sign says how to sign each request", aw)
 				break
 			}
 			signProblems(aw, a, f, names, bad)
-			heldTargetProblems(aw, a, bad)
+			if slices.Contains(CloudSigningTypes, a.Type) {
+				if a.Name != "" || a.In != "" || a.Prefix != nil || a.Value != "" || a.Token != "" {
+					bad("%s: %s sets Authorization itself; name, in, prefix, value and token are not used", aw, a.Type)
+				}
+			} else {
+				heldTargetProblems(aw, a, bad)
+			}
 		default:
 			bad("%s: type is %s; OAuth2 clients use oauth2", aw, strings.Join(CredentialAuthTypes, ", "))
 		}
@@ -153,7 +162,54 @@ func signProblems(aw string, a Auth, f map[string]Field, names func(string, stri
 		}
 		signed("sign.headers "+k, v, false)
 	}
+	cloud := s.AccessKeyID != "" || s.SessionToken != "" || s.Region != "" || s.Service != "" || s.Account != "" || s.User != "" || s.Variant != "" || s.Version != ""
+	if cloud && !slices.Contains(CloudSigningTypes, a.Type) {
+		bad("%s: accessKeyId, sessionToken, region, service, account, user, variant and version are for %s", aw, strings.Join(CloudSigningTypes, ", "))
+	}
+	jose := s.KeyID != "" || s.Issuer != "" || s.Subject != "" || s.Audience != "" || len(s.Claims) > 0 || s.Split != ""
+	if slices.Contains(CloudSigningTypes, a.Type) && (s.Message != "" || s.Encoding != "" || s.Algorithm != "" || jose || s.KeyEncoding != "") {
+		bad("%s: %s signs as its cloud does; algorithm, keyEncoding, split, message, encoding, keyId, issuer, subject, audience and claims are not used", aw, a.Type)
+	}
 	switch a.Type {
+	case "aws-sigv4":
+		if s.AccessKeyID == "" {
+			bad("%s: sign.accessKeyId names the field that holds the access key ID", aw)
+		}
+		signed("sign.accessKeyId", s.AccessKeyID, true)
+		if s.SessionToken != "" {
+			names("sign.sessionToken", s.SessionToken, true)
+		}
+		signed("sign.region", s.Region, false)
+		signed("sign.service", s.Service, false)
+		if s.TTL != "" || s.Variant != "" || s.Version != "" || s.Account != "" || s.User != "" {
+			bad("%s: ttl, variant, version, account and user are not used by aws-sigv4", aw)
+		}
+	case "azure-shared-key":
+		if s.Variant != "" && !slices.Contains(AzureVariants, s.Variant) {
+			bad("%s: sign.variant is %s", aw, strings.Join(AzureVariants, ", "))
+		}
+		if s.Account == "" && s.Variant != "cosmos" {
+			bad("%s: sign.account names the storage account", aw)
+		}
+		signed("sign.account", s.Account, false)
+		if s.Version != "" && !azureVersion.MatchString(s.Version) {
+			bad("%s: sign.version is an x-ms-version date, such as 2023-11-03", aw)
+		}
+		if s.TTL != "" || s.AccessKeyID != "" || s.SessionToken != "" || s.Region != "" || s.Service != "" || s.User != "" {
+			bad("%s: ttl, accessKeyId, sessionToken, region, service and user are not used by azure-shared-key", aw)
+		}
+	case "snowflake-jwt":
+		if s.Account == "" || s.User == "" {
+			bad("%s: sign.account and sign.user name the Snowflake account and user", aw)
+		}
+		signed("sign.account", s.Account, false)
+		signed("sign.user", s.User, false)
+		if d, err := time.ParseDuration(s.TTL); s.TTL != "" && (err != nil || d < time.Minute || d > time.Hour) {
+			bad("%s: sign.ttl is a duration from 1m to 1h", aw)
+		}
+		if s.AccessKeyID != "" || s.SessionToken != "" || s.Region != "" || s.Service != "" || s.Variant != "" || s.Version != "" {
+			bad("%s: accessKeyId, sessionToken, region, service, variant and version are not used by snowflake-jwt", aw)
+		}
 	case "hmac":
 		if s.Algorithm != "" && !slices.Contains(HMACAlgorithms, s.Algorithm) {
 			bad("%s: sign.algorithm is %s", aw, strings.Join(HMACAlgorithms, ", "))

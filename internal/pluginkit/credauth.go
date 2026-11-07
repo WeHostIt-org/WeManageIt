@@ -53,7 +53,7 @@ func ApplyCredential(req *http.Request, auths []Auth, values map[string]string, 
 				return errors.New("the credential has not signed in")
 			}
 			sendHeld(req, a, held.Token, true)
-		case "hmac", "jwt":
+		case "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt":
 			now := held.Now
 			if now.IsZero() {
 				now = time.Now()

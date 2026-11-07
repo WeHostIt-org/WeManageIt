@@ -54,10 +54,24 @@ type Signing struct {
 	Audience string            `json:"audience,omitempty"`
 	Claims   map[string]string `json:"claims,omitempty"`
 	TTL      string            `json:"ttl,omitempty"`
+	// aws-sigv4: the access key ID and session token (Key is the secret
+	// access key); Region and Service, when they give none, come from the
+	// request's host.
+	AccessKeyID  string `json:"accessKeyId,omitempty"`
+	SessionToken string `json:"sessionToken,omitempty"`
+	Region       string `json:"region,omitempty"`
+	Service      string `json:"service,omitempty"`
+	// azure-shared-key: the storage account, the Variant (storage, the
+	// default, table or cosmos) and the x-ms-version sent when a request
+	// gives none. snowflake-jwt: Account and User.
+	Account string `json:"account,omitempty"`
+	User    string `json:"user,omitempty"`
+	Variant string `json:"variant,omitempty"`
+	Version string `json:"version,omitempty"`
 }
 
 // SigningTypes are the auth entries that sign each request.
-var SigningTypes = []string{"hmac", "jwt"}
+var SigningTypes = []string{"hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt"}
 
 // HMACAlgorithms and JWTAlgorithms are what they may sign with.
 var (
@@ -151,6 +165,14 @@ func sign(req *http.Request, a Auth, values map[string]string, now time.Time) er
 	}
 	for k, v := range s.Headers {
 		req.Header.Set(k, expandSigned(v, values, p))
+	}
+	switch a.Type {
+	case "aws-sigv4":
+		return signAWS(req, s, values, []byte(p["body"]), now)
+	case "azure-shared-key":
+		return signAzure(req, s, values, []byte(p["body"]), now)
+	case "snowflake-jwt":
+		return signSnowflake(req, s, values, now)
 	}
 	kid, key, err := signingKey(s, values)
 	if err != nil {

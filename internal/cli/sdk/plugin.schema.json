@@ -59,7 +59,7 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "oauth2-client-credentials", "session"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt", "oauth2-client-credentials", "session"] },
         "token": { "type": "string" },
         "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },
@@ -131,7 +131,7 @@
         "sign": {
           "type": "object",
           "additionalProperties": false,
-          "description": "hmac and jwt: how WeManageIt signs each request. Templates read the credential's fields and {request.method}, {request.host}, {request.path}, {request.query}, {request.body}, {request.url}, {request.timestamp}, {request.timestampMs}, {request.date} and {request.nonce}.",
+          "description": "hmac, jwt, aws-sigv4, azure-shared-key and snowflake-jwt: how WeManageIt signs each request. Templates read the credential's fields and {request.method}, {request.host}, {request.path}, {request.query}, {request.body}, {request.url}, {request.timestamp}, {request.timestampMs}, {request.date} and {request.nonce}.",
           "properties": {
             "algorithm": {
               "type": "string",
@@ -191,8 +191,16 @@
             },
             "ttl": {
               "type": "string",
-              "description": "jwt: how long each token lasts, 1m to 1h (5m by default)."
-            }
+              "description": "jwt and snowflake-jwt: how long each token lasts, 1m to 1h (5m by default)."
+            },
+            "accessKeyId": { "type": "string", "description": "aws-sigv4: the field holding the access key ID." },
+            "sessionToken": { "type": "string", "description": "aws-sigv4: the secret field holding a session token." },
+            "region": { "type": "string", "description": "aws-sigv4: the region; read from an AWS host when left out." },
+            "service": { "type": "string", "description": "aws-sigv4: the signing service; read from an AWS host when left out." },
+            "account": { "type": "string", "description": "azure-shared-key and snowflake-jwt: the account." },
+            "user": { "type": "string", "description": "snowflake-jwt: the user." },
+            "variant": { "enum": ["storage", "table", "cosmos"] },
+            "version": { "type": "string", "description": "azure-shared-key: the x-ms-version sent when a request gives none." }
           }
         },
         "in": { "enum": ["header", "query"], "description": "Where a token-exchange token or a signature goes (header by default)." },
