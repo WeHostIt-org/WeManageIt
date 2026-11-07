@@ -295,9 +295,24 @@ govulncheck:
   dependencies: []
   image: golang:1.26
   allow_failure: true
+  # The scan takes a minute or two with warm caches. Without a limit, a
+  # stalled module download or vulnerability database fetch held the job
+  # for the project's whole timeout, so cap it and keep modules and build
+  # results between pipelines, as go-test does.
+  timeout: 20m
+  interruptible: true
+  variables:
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/go-build
+  cache:
+    key:
+      prefix: govulncheck
+      files: [go.sum]
+    paths: [.cache/]
   script:
     - go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-    - $(go env GOPATH)/bin/govulncheck ./...
+    - go mod download
+    - 'timeout 15m $(go env GOPATH)/bin/govulncheck ./... || { status=$?; [ $status -eq 124 ] && echo "govulncheck did not finish within 15 minutes"; exit $status; }'
 
 npm-audit:
   stage: test
