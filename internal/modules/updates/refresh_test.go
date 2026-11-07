@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -100,8 +101,12 @@ func TestRefreshAfterDeployAndPull(t *testing.T) {
 	if s, outdated := state("nginx:latest"); s != "current" || len(outdated) != 0 {
 		t.Fatalf("after recreate: %s %v", s, outdated)
 	}
+	// Refresh asks the registries concurrently, so the fake records under a lock.
+	var mu sync.Mutex
 	asked := []string{}
 	m.RemoteDigest = func(_ context.Context, _, ref string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		asked = append(asked, ref)
 		return map[string]string{"nginx:latest": "sha256:d3", "redis:7": "sha256:r1"}[ref], nil
 	}
