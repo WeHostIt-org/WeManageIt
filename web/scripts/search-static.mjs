@@ -33,15 +33,16 @@ const catalog = await import(
 );
 const settings = catalog.paletteSettings();
 
-// The Wiki's own choice of documents (src/modules/wiki/catalog.ts): every
-// docs/*.md but the maintainers' trackers, docs/flow-nodes/*.md, and the
-// README as Introduction.
-const excluded = new Set([
-  "FEATURE-CHECKLIST.md",
-  "VERIFICATION.md",
-  "AUTOMATION-DESIGN-PLAN.md",
-  "SECURITY-SCAN.md",
-]);
+// The Wiki's own choice of documents (src/modules/wiki/catalog-spec.json):
+// every docs/*.md but the maintainers' trackers, and the README as
+// Introduction.
+const spec = JSON.parse(
+  fs.readFileSync(
+    path.join(web, "src", "modules", "wiki", "catalog-spec.json"),
+    "utf8",
+  ),
+);
+const excluded = new Set(spec.exclude);
 const files = fs
   .readdirSync(path.join(repo, "docs"))
   .filter((f) => f.endsWith(".md") && !excluded.has(f))

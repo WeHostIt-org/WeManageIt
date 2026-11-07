@@ -8,7 +8,8 @@
 # server and agent images for linux/amd64 and linux/arm64, pushes them to this
 # project's container registry, and creates a GitLab release with a
 # description and changelog, which also creates the v<version> tag. Nothing
-# is released when no shipped file changed (only docs, tests or CI).
+# is released when no shipped file changed (only docs, tests or CI). After a
+# release, publish-docs commits that version's Wiki pages to the website.
 #
 #   $CI_REGISTRY_IMAGE/server:<version>   also <major>.<minor>, <major>, latest
 #   $CI_REGISTRY_IMAGE/agent:<version>
@@ -21,6 +22,9 @@
 #   COSIGN_PRIVATE_KEY, COSIGN_PASSWORD
 #                    the release signing key (scripts/release-sign.sh).
 #   IMAGE_PLATFORMS  defaults to linux/amd64,linux/arm64.
+#   WEBSITE_DOCS_TOKEN
+#                    project access token on wehostit_staff/wemanageit-website
+#                    (api scope) for publish-docs; masked and protected.
 #
 # RELEASE_TOKEN and the COSIGN_* variables belong to the protected `release`
 # environment, so only the release job on a protected branch sees them; see
@@ -93,6 +97,20 @@ web-build:
     - npm run build
   artifacts:
     paths: [web/dist/]
+    expire_in: 1 week
+
+# The in-app Wiki's pages as the website's docs bundle (manifest.json and
+# pages/; scripts/docs-bundle.mjs). publish-docs commits it to the website
+# after a release; here it only checks that it builds.
+docs-bundle:
+  stage: build
+  image: node:24-alpine
+  script:
+    - cd web
+    - npm ci --ignore-scripts
+    - npm run docs:bundle
+  artifacts:
+    paths: [web/dist/docs-bundle/]
     expire_in: 1 week
 
 agent-build:
@@ -458,6 +476,31 @@ release:
       - release/manifest.sig
     reports:
       dotenv: release/release.env
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
+
+# Publishes the released version's docs to the website: its wiki/ folder
+# (wehostit_staff/wemanageit-website, main) is made to match the bundle in
+# one commit. RELEASE and VERSION come from the release job's release.env.
+# WEBSITE_DOCS_TOKEN (masked, protected) is a project access token on the
+# website repository with api scope; without it the job only says so. See
+# docs/RELEASES.md.
+publish-docs:
+  stage: release
+  image: node:24-alpine
+  needs: [release, docs-bundle]
+  resource_group: docs-publish
+  script:
+    - |
+      if [ "$RELEASE" != "true" ]; then
+        echo "Nothing was released, so the website's docs stay as they are."
+        exit 0
+      fi
+    # The docs-bundle artifact says version dev; build it again for this
+    # release (the script needs nothing from node_modules).
+    - cd web
+    - npm run docs:bundle
+    - npm run docs:publish
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
 
