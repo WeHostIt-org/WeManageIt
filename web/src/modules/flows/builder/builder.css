@@ -2487,10 +2487,11 @@ fieldset.nd-readonly {
 .bn-node.change-stale .bn-run {
   opacity: 0.6;
 }
+/* Top left: the run's badge has the top right. */
 .bn-change-tag {
   position: absolute;
   top: -10px;
-  right: 10px;
+  left: 10px;
   font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.5;
@@ -2554,7 +2555,7 @@ fieldset.nd-readonly {
 .bn-listen-tag {
   position: absolute;
   top: -10px;
-  right: 10px;
+  left: 10px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2616,14 +2617,17 @@ fieldset.nd-readonly {
   background: var(--cyan);
   transition: width 1s linear;
 }
+/* The address wraps above its buttons when the panel is narrow. */
 .nd-listen-url {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
 }
 .nd-listen-url input {
-  flex: 1;
+  flex: 1 1 260px;
   min-width: 0;
+  font-size: 0.8125rem;
 }
 .nd-listen-curl {
   margin: 0;

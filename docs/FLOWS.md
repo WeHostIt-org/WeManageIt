@@ -123,6 +123,7 @@ On the canvas:
 - **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
 - **Undo and redo** keep 100 steps while the Flow is open; one drag is one step. While others edit with you, they undo only your own changes.
 - **Selecting:** click, Shift-drag an area, or Ctrl+A for everything. Arrow keys move the selection, **D** disables or enables the selected nodes, and Delete removes them. Ctrl+D duplicates and Ctrl+X cuts.
+- **Renaming and pinning:** F2 renames the selected node in place (Enter keeps the name, Esc cancels). Expressions that name the node by its old name are not rewritten. **P** pins the selected node's output from the run shown on the canvas, or unpins it.
 - **Zoom:** the controls in the corner zoom out, to 100% and in, and **Fit** shows the whole Flow (1, 0, + and − on the keyboard). The overview map in the corner pans and zooms too.
 - After a test or run, each node shows its state and how many items it output, and each connection its item count. A pinned node has a pin badge.
 - Selecting one node opens its details on the right (see [Node Details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node. Ctrl+S saves.
@@ -141,12 +142,37 @@ Items show as a **Schema** of fields (merged across the first 20 items, with a s
 
 The run button in the header has two modes (the arrow beside it chooses):
 
-- **Run This Node** (Shift+Enter) reuses the run shown on the canvas for the nodes before this one and runs only this node. With no run yet, it runs to here.
-- **Run to Here** runs from the trigger through the nodes this one depends on, and this node, asking for the Flow's inputs first if it has any.
+- **Run This Node** (Shift+Enter) reuses the run shown on the canvas for the nodes before this one, and runs this node again with any node before it that changed since that run ([Changed Nodes](#changed-nodes)). With no run yet, or on a Flow never saved, it runs to here.
+- **Run to Here** runs from the trigger through the nodes this one depends on, and this node, reusing nothing, asking for the Flow's inputs first if it has any.
 
 Both are test runs (`POST /api/flows/test` with `destination`, and `reuse` for Run This Node) of the editor's version, and show on the canvas; they need write access. Credential pickers appear only for node types that declare credential slots. A node that failed also offers **Fix With AI** ([AI in Flows](FLOWS-AI.md)).
 
 Press **?** on the canvas for every keyboard shortcut. Shortcuts work while the canvas has focus, never while you type in a field.
+
+#### Changed Nodes
+
+After a test run, the canvas marks what changed since:
+
+- **Changed:** a node that is new, or whose type, parameters, credentials, settings, pinned data or incoming connections differ from the run's version. Renaming or moving a node is no change.
+- **Stale:** a node after a changed one, whose result came from the old version. A tool connected to an AI Agent counts as before the agent, so a changed tool makes its agent stale.
+
+The toolbar counts them ("3 nodes changed since run #12"). **Run Changed** runs those nodes again and reuses the run's results for the rest; pinned data still stands in for its node. It is a test run with `reuse` and `changedOnly: true`: the server works the nodes out again from the run's saved version, answers with them (`changed`, `stale`), and names them in the run's log.
+
+#### Test Events and Test Chat
+
+- **Webhook:** **Listen for Test Event** in the node's Settings (**Save and Listen** with unsaved changes) listens for two minutes. The card shows the test URL with **Copy**, a cURL line to send (with a placeholder for the token, never the token) and the time left; the node shows **Listening** on the canvas. The first request is pinned on the node and opens its Output; it starts no run, and the pin is a change to save or undo. **Stop Listening** ends it early ([Webhook test events](flow-nodes/webhook.md#test-events)).
+- **Form:** **Open Test Form** opens the form at its test address in a new tab, and the first submission is pinned the same way ([Form test submissions](flow-nodes/form.md#test-submissions)).
+- **Chat:** **Test Chat**, in the toolbar of a Flow with a Chat node, opens a chat beside the canvas. Messages go to the saved Flow as you, each one a test run that the canvas and the Executions drawer follow, and replies stream in. With unsaved changes, **Save and Send** saves first. **New Session** starts the agent's memory over ([Chat: Test Chat](flow-nodes/chat-trigger.md#test-chat)).
+
+#### Builder Commands
+
+Ctrl+K (⌘K on a Mac) while the Builder has focus opens **Builder Commands**; elsewhere Ctrl+K stays Global Search. Type to find:
+
+- an action: Save, **Save With Note…** (a note kept with the version), Test Flow, Run Changed, Tidy Up, Undo, Redo, Build With AI, Test Chat, **Duplicate Flow** (saves a copy of the editor's version as "… (Copy)" and opens it), Import…, Export JSON, Rename Node, Pin Output and Keyboard Shortcuts;
+- a node of the Flow, to go to it and open its details;
+- a node type, to add it after the selected node.
+
+Arrow keys move, Enter runs and Esc closes. The last row, **Search Everything**, hands what you typed to Global Search.
 
 An Outline Flow's **Flow** tab has the same three views: **Builder** previews how it would convert, with any problems that stop it and the changes converting makes, **Outline** is the step editor described [above](#building-an-outline-flow), and **JSON** shows its OpenFlow document read-only. **Convert to Builder** (on a saved Flow without unsaved changes) saves the converted Flow as a new version, and **Versions → Restore** brings back the Outline version. If someone else saves the Flow you have open, it reloads; if you have unsaved changes, a banner offers **Load Their Version** instead.
 
@@ -450,7 +476,7 @@ Flows follow the [workspace roles](WORKSPACES.md#who-can-do-what), raised or low
 | See the Flow in **Flows**, open it in the Builder, Outline and JSON, export it, list and read its versions | Read-only | Read-only | Yes |
 | Executions: list and search runs, open one, its node items (masked), its files and pinned files, the live stream and the expression context | Yes | Yes | Yes |
 | Run and call it, cancel a run, retry from a node, cancel an automatic retry | No | Yes | Yes |
-| Create, save, delete (to the trash), restore a version, convert, pin data and upload pinned files, **Copy to Editor**, test (with **Run This Node** and **Run to Here**), listen for a Webhook test event, preview expressions, edit together ([Editing Together](#editing-together)) | No | No | Yes |
+| Create, save, delete (to the trash), restore a version, convert, pin data and upload pinned files, **Copy to Editor**, test (with **Run This Node**, **Run to Here** and **Run Changed**), listen for a Webhook or Form test event, preview expressions, edit together ([Editing Together](#editing-together)) | No | No | Yes |
 
 - **Catalogs:** the node types, expression helpers and step languages are open to anyone in a workspace.
 - **Settings → Flows** (the instance's Binary Data store and limits, and the private hosts HTTP Request nodes may call; `/api/flows/settings`) stays with instance administrators.
@@ -487,7 +513,8 @@ Besides saves, deletes, conversions, restores, manual runs (`job.queued`), resta
 - `flow.test`: a test run
 - `flow.run.start`: a run that started without a request, with what started it (a trigger node, `resume`, `retry` or `errorFlow`)
 - `flow.run.blocked`: a run that could not start or continue, with why
-- `flow.node.listen`: listening for a Webhook node's test event
+- `flow.node.listen`: listening for a Webhook or Form node's test event
+- `flow.chat.test`: a Test Chat message
 - `credential.use`: a node run's use of a Credential or Connection Resource, once per node run
 - `flow.node.database.<operation>`, `flow.node.storage.<operation>` and `flow.node.email.send`: a Database, Object Storage or Send Email node run that changed something (Object Storage on a backup repository: every run)
 - `flow.settings.update`: Flow Settings saved
@@ -500,7 +527,9 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 |---|---|
 | `GET/POST /api/flows`, `GET/PUT/DELETE /api/flows/{id}` | Flows, versioned. Saving checks the definition and resolves its references (400 lists every problem); deleting moves to the trash, and is refused while Schedules run the flow. |
 | `POST /api/flows/{id}/run` | Runs the saved version (202). |
-| `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`). |
+| `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`); with `reuse`, `changedOnly: true` runs only the nodes changed since that run and the ones after them ([Changed Nodes](#changed-nodes)). The answer names them in `changed` and `stale`. |
+| `POST/GET /api/flows/{id}/nodes/{node}/listen` | Listens for a Webhook or Form node's test event, and reads what arrived ([Test Events and Test Chat](#test-events-and-test-chat)). |
+| `POST /api/flows/{id}/nodes/{node}/test-chat` | Sends a Test Chat message to the saved Flow's Chat node as you: `{message, sessionId}`, answered as a stream of events that starts with `run {jobId}` ([Chat](flow-nodes/chat-trigger.md#test-chat)). Needs run access. |
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
 | `GET /api/flows/{id}/runs`, `GET /api/flow-runs/{job}` | Runs, and one run with its steps, its state (`waiting` while it waits for an approval) and `currentJob`. |
 | `POST /api/flow-runs/{job}/cancel` | Cancels a run, waiting or running. |

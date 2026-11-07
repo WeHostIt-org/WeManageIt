@@ -82,7 +82,11 @@ export function ChatView({
   // onRun hears the run each message started, when the stream names it.
   onRun?: (jobId: string) => void;
   onSignIn?: () => void;
-  head?: (ctx: { clear: () => void; busy: boolean; empty: boolean }) => ReactNode;
+  head?: (ctx: {
+    clear: () => void;
+    busy: boolean;
+    empty: boolean;
+  }) => ReactNode;
 }) {
   const [session, setSession] = useState(() => {
     const s = store.get(storeKey) || newSession();
@@ -215,13 +219,8 @@ export function ChatView({
           </div>
         ))}
       </div>
-      <form
-        className="chat-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
+      {/* Not a form: in the Builder, the Flow editor around it is one. */}
+      <div className="chat-form">
         <textarea
           rows={2}
           aria-label="Message"
@@ -237,13 +236,14 @@ export function ChatView({
           }}
         />
         <button
-          type="submit"
+          type="button"
           className="primary"
           disabled={busy || !text.trim()}
+          onClick={() => void send()}
         >
           <Send size={16} /> {sendLabel}
         </button>
-      </form>
+      </div>
     </>
   );
 }

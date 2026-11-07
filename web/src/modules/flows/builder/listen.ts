@@ -140,8 +140,11 @@ export function useListens(flowId?: string): Record<string, Listen> {
   return flowId ? byFlow(all, flowId) : empty;
 }
 const empty: Record<string, Listen> = {};
-let cache: { all: Record<string, Listen>; flowId: string; out: Record<string, Listen> } | null =
-  null;
+let cache: {
+  all: Record<string, Listen>;
+  flowId: string;
+  out: Record<string, Listen>;
+} | null = null;
 function byFlow(all: Record<string, Listen>, flowId: string) {
   if (cache && cache.all === all && cache.flowId === flowId) return cache.out;
   const out: Record<string, Listen> = {};

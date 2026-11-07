@@ -81,7 +81,11 @@ export function ListenButton({
         {busy
           ? "Starting…"
           : (save ? "Save and " : "") +
-            (form ? "Open Test Form" : save ? "Listen" : "Listen for Test Event")}
+            (form
+              ? "Open Test Form"
+              : save
+                ? "Listen"
+                : "Listen for Test Event")}
       </button>
       {error && (
         <span className="error small" role="alert">
@@ -155,9 +159,7 @@ export function ListenCard({
       <div className="nd-listen-head">
         <span className="nd-pulse" aria-hidden="true" />
         <strong>
-          {form
-            ? "Waiting for a test submission"
-            : "Waiting for a test event"}
+          {form ? "Waiting for a test submission" : "Waiting for a test event"}
         </strong>
         <span className="muted small">{left(l.expiresAt, now)} left</span>
       </div>
@@ -192,8 +194,8 @@ export function ListenCard({
       </label>
       {form ? (
         <p className="small muted">
-          The first submission of the test form is kept as this node's item;
-          it starts no run.
+          The first submission of the test form is kept as this node's item; it
+          starts no run.
         </p>
       ) : (
         <>
@@ -207,7 +209,9 @@ export function ListenCard({
             <button type="button" onClick={() => copy("curl", curl)}>
               <Copy size={14} /> {copied === "curl" ? "Copied" : "Copy cURL"}
             </button>
-            <span className="muted small">The token is never filled in here.</span>
+            <span className="muted small">
+              The token is never filled in here.
+            </span>
           </span>
         </>
       )}

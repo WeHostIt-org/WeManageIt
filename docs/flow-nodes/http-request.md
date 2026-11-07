@@ -43,6 +43,10 @@ Parameters are evaluated for each input item. **Next URL** and **Stop expression
 - `$response`: the last response, `{statusCode, headers, body}`;
 - `$pageCount`: how many pages have been read.
 
+### Importing a cURL Command
+
+**Import cURL**, in the node's Settings, fills the method, URL, query parameters, headers and body from a pasted `curl` command, as one change to undo. It reads `-X`, `-H`, `-d` and its variants, `--json`, `-F`, `-G`, `-I`, `-A` and `-e`, quotes, and lines continued with `\`, `^` or `` ` ``. A JSON body becomes **JSON**, `a=1&b=2` becomes form fields, and anything else a raw body with its content type. Secrets are left out with a notice: the `Authorization`, `Cookie` and API key headers, `-u` and `-b`. Choose a Credential under **Authentication** for them instead. Files (`-d @file`, `-F file=@…`) are not imported.
+
 ## Input and Output
 
 - **Inputs:** `main`.

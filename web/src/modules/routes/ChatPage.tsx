@@ -100,9 +100,8 @@ export function ChatPage() {
                 </header>
                 {(info.signIn || needsSignIn) && (
                   <p className="muted small">
-                    You chat as yourself.{" "}
-                    <a href="/">Sign in to WeManageIt</a> if you have not, then
-                    open this link again.
+                    You chat as yourself. <a href="/">Sign in to WeManageIt</a>{" "}
+                    if you have not, then open this link again.
                   </p>
                 )}
               </>

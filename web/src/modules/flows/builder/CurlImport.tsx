@@ -49,12 +49,8 @@ export function ImportCurl({
       </button>
       {open && (
         <Modal title="Import cURL" onClose={() => setOpen(false)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              apply();
-            }}
-          >
+          {/* Not a form: the Flow editor around it is one. */}
+          <div>
             <div className="field">
               <label htmlFor={"curl-" + node.id}>cURL command</label>
               <textarea
@@ -102,11 +98,16 @@ export function ImportCurl({
               <button type="button" onClick={() => setOpen(false)}>
                 Cancel
               </button>
-              <button type="submit" className="primary" disabled={!ok}>
+              <button
+                type="button"
+                className="primary"
+                disabled={!ok}
+                onClick={apply}
+              >
                 <FileInput size={16} /> Import
               </button>
             </div>
-          </form>
+          </div>
         </Modal>
       )}
     </>
