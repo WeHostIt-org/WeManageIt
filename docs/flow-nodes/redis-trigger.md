@@ -21,7 +21,7 @@ A test run from the Builder does not wait for a message: it gives one empty item
 
 ## Delivery
 
-Redis publish and subscribe keeps no messages: a message published while the trigger is not subscribed, such as while it reconnects or Core restarts, is not delivered. While all of the Flow's run slots are taken the trigger waits before reading the next message, and the server holds the messages that arrive meanwhile, up to its `client-output-buffer-limit` for subscribers; past that it closes the connection and the trigger subscribes again. For messages that must not be lost, use a list or stream your Flow reads, or a broker that keeps messages, such as Kafka or RabbitMQ.
+Redis publish and subscribe keeps no messages: a message published while the trigger is not subscribed, such as while it reconnects or Core restarts, is not delivered. While all of the Flow's run slots are taken the trigger waits before reading the next message, and the server holds the messages that arrive meanwhile, up to its `client-output-buffer-limit` for subscribers; past that it closes the connection and the trigger subscribes again. For messages that must not be lost, use a list or stream your Flow reads, or a broker that keeps messages, with [Kafka Trigger](kafka-trigger.md) or [RabbitMQ Trigger](rabbitmq-trigger.md).
 
 ## Credentials, Permissions and Audit
 

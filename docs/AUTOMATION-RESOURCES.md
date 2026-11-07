@@ -26,6 +26,7 @@ Built-in types:
 | `mongodb` | connectionString, database |
 | `oracledb` | host, port, service, user, password, tls |
 | `kafka` | brokers, sasl, user, password, tls |
+| `amqp` | host, port, vhost, user, password, tls (RabbitMQ and other AMQP 0-9-1 brokers) |
 | `api_key`, `header_auth`, `basic_auth`, `bearer_token`, `oauth2` | [Credentials](CREDENTIALS.md#credential-types), each with allowedHosts; listed under the Credentials tab |
 
 Workspace developers and admins add their own types under **Connections → Types**, with a schema editor beside a preview of the form it produces. A type that resources still use cannot be deleted.
