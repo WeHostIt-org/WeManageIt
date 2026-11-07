@@ -85,7 +85,11 @@ export type FleetPlan = {
   summary: Record<string, number>;
 };
 export type Rules = {
-  registries: { allowed: string[]; requireDigest: boolean; forbidLatest: boolean };
+  registries: {
+    allowed: string[];
+    requireDigest: boolean;
+    forbidLatest: boolean;
+  };
   docker: {
     forbidPrivileged: boolean;
     forbidHostNamespaces: boolean;
@@ -249,7 +253,10 @@ export function TargetPicker({
               type="checkbox"
               checked={groupIds.includes(g.id)}
               onChange={(e) =>
-                onChange(toggle(groupIds, g.id, e.target.checked), environmentIds)
+                onChange(
+                  toggle(groupIds, g.id, e.target.checked),
+                  environmentIds,
+                )
               }
             />
             {g.name}
@@ -268,7 +275,10 @@ export function TargetPicker({
               type="checkbox"
               checked={environmentIds.includes(e.id)}
               onChange={(ev) =>
-                onChange(groupIds, toggle(environmentIds, e.id, ev.target.checked))
+                onChange(
+                  groupIds,
+                  toggle(environmentIds, e.id, ev.target.checked),
+                )
               }
             />
             {e.name}

@@ -2657,6 +2657,24 @@ class Operations:
         """
         return self.call("GET", self._path("/api/plugins/{id}/events", {"id": id}), query, None)
 
+    def read_plugin_icon(self, id: str, path: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plugin icon.
+
+        Plugin API 7: an .svg icon from the plugin's bundle, checked safe to draw (shapes only, no scripts or outside references) and served as an image with a sandboxing Content-Security-Policy.
+
+        ``GET /api/plugins/{id}/icons/{path}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/icons/{path}", {"id": id, "path": path}), query, None)
+
+    def list_plugin_s_connections_for_nodes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's connections for nodes.
+
+        Plugin API 7: the plugin's connections a Flow in workspaceId may use as a node credential: id, name and the connection's own workspace (empty for an instance connection). Values are never returned.
+
+        ``GET /api/plugins/{id}/node-connections`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/node-connections", {"id": id}), query, None)
+
     def draw_plugin_s_identity_access_tab(self, id: str, body: Any) -> Any:
         """Draw a plugin's Identity & Access tab.
 
@@ -3669,7 +3687,7 @@ class Operations:
     def queue_compose_action(self, id: str, action: str, body: Any = None) -> Any:
         """Queue a Compose action.
 
-        Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy pulls only images missing on the Server unless pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).
+        Body is optional for older callers. services selects individual services for deploy/start/stop/pull. down is always whole-project and preserves volumes. deploy first asks each service's registry for its tag's digest and pulls only services whose image is missing or older (unreachable registries and failed pulls deploy the cached image; pinned digests and built images are never pulled), or every image with pull=true (Pull and Redeploy: every image is pulled again, so a moved tag such as latest gets its new image); local=true deploys from the images on the Server without pulling (Recreate after Pull Images). pull is Pull Images: it pulls every image of the Stack, or of the selected services, without recreating anything; its result (each service's image before and after and whether its containers need recreating) is at GET /api/stacks/{id}/pull and is the execution's result. Pull Images, Pull and Redeploy and Recreate are audited (stack.pull, stack.redeploy).
 
         ``POST /api/stacks/{id}/{action}`` · requires administrator.
         Body schema: ``StackRun`` in the OpenAPI contract.
@@ -6905,6 +6923,42 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def list_credentials(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List credentials.
+
+        The Credentials (connection resources of the credential types api_key, header_auth, basic_auth, bearer_token and oauth2) of a workspace (workspaceId) the caller may read, optionally of some types (types, comma-separated), with their status and use count, and the OAuth2 redirect URL to register with providers. Secret values and tokens are never returned.
+
+        ``GET /api/credentials`` · requires any role.
+        """
+        return self.call("GET", "/api/credentials", query, None)
+
+    def read_credential(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a credential.
+
+        Members who may read it. Secret values and tokens are never returned.
+
+        ``GET /api/credentials/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/credentials/{id}", {"id": id}), query, None)
+
+    def start_o_auth_2_sign_in(self, id: str) -> Any:
+        """Start an OAuth2 sign-in.
+
+        Members who may edit an OAuth2 Authorization Code credential. Returns the provider's consent URL, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser; the provider returns to /oauth/callback, where Core exchanges the code (with PKCE) and seals the tokens.
+
+        ``POST /api/credentials/{id}/oauth/start`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/credentials/{id}/oauth/start", {"id": id}), None, None)
+
+    def disconnect_o_auth_2_credential(self, id: str) -> Any:
+        """Disconnect an OAuth2 credential.
+
+        Members who may edit it. Forgets the stored tokens; the credential stays.
+
+        ``POST /api/credentials/{id}/oauth/disconnect`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/credentials/{id}/oauth/disconnect", {"id": id}), None, None)
+
     def list_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List pipelines.
 
@@ -7527,7 +7581,7 @@ class Operations:
     def read_schedule_timeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the schedule timeline.
 
-        Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters.
+        Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters. Workspace members see the Schedules they may read.
 
         ``GET /api/schedules/timeline`` · requires administrator.
         """
@@ -7536,7 +7590,7 @@ class Operations:
     def list_h_t_t_p_routes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List HTTP routes.
 
-        Routes answer under /r on Core's address. workspace filters.
+        Routes answer under /r on Core's address. workspace filters. Workspace members see their workspaces' routes.
 
         ``GET /api/http-routes`` · requires administrator.
         """
@@ -7545,7 +7599,7 @@ class Operations:
     def create_h_t_t_p_route(self, body: Any) -> Any:
         """Create an HTTP route.
 
-        kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner.
+        kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner. Workspace Developers and admins route the Flows and Actions they can edit; static routes are for administrators.
 
         ``POST /api/http-routes`` · requires administrator.
         Body schema: ``HTTPRouteInput`` in the OpenAPI contract.
@@ -7562,7 +7616,7 @@ class Operations:
     def update_h_t_t_p_route(self, id: str, body: Any) -> Any:
         """Update an HTTP route.
 
-        Current version required; saving makes you its owner.
+        Current version required; saving makes you its owner. Workspace Developers and admins change their workspace's run routes.
 
         ``PUT /api/http-routes/{id}`` · requires administrator.
         Body schema: ``HTTPRouteInput`` in the OpenAPI contract.
@@ -9070,7 +9124,7 @@ class Operations:
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
 
-        workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
+        workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.
 
         ``GET /api/flows`` · requires administrator.
         """
@@ -9079,7 +9133,7 @@ class Operations:
     def create_flow(self, body: Any) -> Any:
         """Create a Flow.
 
-        definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace.
+        kind is openflow (the default, with definition, an OpenFlow document) or graph (with graph: nodes, connections, positions and settings; GET /api/flows/node-types lists the node types). Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace. Every save keeps a version (GET /api/flows/{id}/versions).
 
         ``POST /api/flows`` · requires administrator.
         Body schema: ``FlowInput`` in the OpenAPI contract.
@@ -9095,6 +9149,15 @@ class Operations:
         """
         return self.call("GET", "/api/flows/languages", query, None)
 
+    def summarize_flow_insights(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Summarize Flow insights.
+
+        Workspace members see the Flows they may read. Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
+
+        ``GET /api/flows/insights`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/insights", query, None)
+
     def check_flow_definition(self, body: Any) -> Any:
         """Check a Flow definition.
 
@@ -9108,7 +9171,7 @@ class Operations:
     def test_flow_definition(self, body: Any) -> Any:
         """Test a Flow definition.
 
-        Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any.
+        Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again, along with the nodes that changed since that run (type, parameters, credentials, settings, pinned data or incoming connections) and the ones after them. changedOnly, with reuse and no destination, runs the whole Flow that way. With reuse the response adds changed and stale: the node IDs that run again.
 
         ``POST /api/flows/test`` · requires administrator.
         Body schema: ``FlowTest`` in the OpenAPI contract.
@@ -9145,6 +9208,16 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/flows/{id}", {"id": id}), None, body)
 
+    def set_flow_s_time_saved(self, id: str, body: Any) -> Any:
+        """Set a Flow's time saved.
+
+        savedMinutes is the time each successful production run saves, 0 to 10080 minutes in tenths of a minute; null clears it. It is not part of a version, and counts for runs that end from now on.
+
+        ``PUT /api/flows/{id}/insights`` · requires administrator.
+        Body schema: ``FlowSavedTime`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flows/{id}/insights", {"id": id}), None, body)
+
     def delete_flow(self, id: str, body: Any) -> Any:
         """Delete a Flow.
 
@@ -9158,7 +9231,7 @@ class Operations:
     def export_flow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export a Flow.
 
-        The OpenFlow document; ?format=yaml returns YAML.
+        The OpenFlow document; ?format=yaml returns YAML. 409 for a graph Flow (GET /api/flows/{id}/graph).
 
         ``GET /api/flows/{id}/openflow`` · requires administrator.
         """
@@ -9167,7 +9240,7 @@ class Operations:
     def run_flow(self, id: str, body: Any) -> Any:
         """Run a Flow.
 
-        Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time.
+        Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions. An OpenFlow Flow runs one at a time; a graph Flow up to its settings.concurrency (default 10), and 409 when that many are running.
 
         ``POST /api/flows/{id}/run`` · requires administrator.
         Body schema: ``FlowRunInput`` in the OpenAPI contract.
@@ -9188,25 +9261,534 @@ class Operations:
     def list_flow_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flow runs.
 
-        Latest 50 runs and test runs.
+        Newest first, 50 at a time; before is the run number to list from. state is failed, running or waiting. q searches the runs' saved (masked) node outputs and errors in the last 30 days (older=1: all of them), at least 3 characters; field:value matches a field of the items exactly. Each run found says where it matched. One search at a time per user (429).
 
         ``GET /api/flows/{id}/runs`` · requires administrator.
         """
         return self.call("GET", self._path("/api/flows/{id}/runs", {"id": id}), query, None)
 
+    def list_graph_node_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List graph node types.
+
+        The nodes a graph Flow can use: type, version, title, group, parameters, credential slots, and whether a node runs per item or as a child execution.
+
+        ``GET /api/flows/node-types`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/node-types", query, None)
+
+    def load_plugin_node_parameter_s_choices(self, body: Any) -> Any:
+        """Load a plugin node parameter's choices.
+
+        Plugin API 7: the choices of an options parameter with optionsFrom, for the node type and parameter given, from the plugin's handler or declarative request with the node's parameters and credentials (search and cursor page them; up to 1000 a page). Needs edit access to the Flow, or to the workspace for a new Flow. Secrets are never returned.
+
+        ``POST /api/flows/node-options`` · requires administrator.
+        Body schema: ``FlowNodeOptionsInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/node-options", None, body)
+
+    def read_webhook_trigger_node_s_address(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a webhook trigger node's address.
+
+        Plugin API 7: the public address a saved webhook trigger node receives on, and its subscription state (subscribe, subscribed, unsubscribe) and last error. The secret is never returned.
+
+        ``GET /api/flows/{id}/nodes/{node}/hook`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/hook", {"id": id, "node": node}), query, None)
+
+    def make_webhook_trigger_node_s_secret(self, id: str, node: str) -> Any:
+        """Make a webhook trigger node's secret.
+
+        Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.
+
+        ``POST /api/flows/{id}/nodes/{node}/hook/secret`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/hook/secret", {"id": id, "node": node}), None, None)
+
+    def read_flow_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Flow settings.
+
+        privateHosts: host names and addresses on private networks that HTTP Request nodes may call without a Credential. Cloud metadata addresses are always refused. binary: where items' files are kept (store local, or s3 with an S3 Backup Repository and a prefix, default wmi-flow-binary) and the largest file (maxFileMiB, 1 to 512, default 256) and total a run may write (maxRunMiB, 16 to 8192, default 1024). binaryUsage (files and stored bytes) and s3Repositories are read-only.
+
+        ``GET /api/flows/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/settings", query, None)
+
+    def test_binary_data_store(self, body: Any) -> Any:
+        """Test a binary data store.
+
+        Writes, reads back and removes a small encrypted file in the store given, before it is saved. ok false with a message when that fails; 400 when the settings are not valid.
+
+        ``POST /api/flows/settings/binary/test`` · requires administrator.
+        Body schema: ``FlowBinarySettings`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/settings/binary/test", None, body)
+
+    def save_flow_settings(self, body: Any) -> Any:
+        """Save Flow settings.
+
+        Up to 50 private hosts, as host names or addresses without ports or paths. The binary settings replace the saved ones; an S3 store must name a Backup Repository of kind S3 that Core can connect to. Files already kept stay in the store they were written to. Audited.
+
+        ``PUT /api/flows/settings`` · requires administrator.
+        Body schema: ``FlowSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/flows/settings", None, body)
+
+    def read_webhook_or_form_node_s_test_event(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Webhook or Form node's test event.
+
+        Whether the node listens for a test event, until when, its test URL (below /r/test for a Webhook, /form/<path>?test=1 for a Form) and the event's item once one arrived. 404 until the Flow is saved with the node; 400 for a Chat node.
+
+        ``GET /api/flows/{id}/nodes/{node}/listen`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/listen", {"id": id, "node": node}), query, None)
+
+    def listen_for_webhook_or_form_node_s_test_event(self, id: str, node: str) -> Any:
+        """Listen for a Webhook or Form node's test event.
+
+        For two minutes the first request to the test URL (or the first submission of the test form) is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+
+        ``POST /api/flows/{id}/nodes/{node}/listen`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/listen", {"id": id, "node": node}), None, None)
+
+    def read_chat_node_s_chat(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Chat node's chat.
+
+        Its path below /chat, whether it is public and has a public token, and whether it is on. 404 until the Flow is saved with the node.
+
+        ``GET /api/flows/{id}/nodes/{node}/chat`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/chat", {"id": id, "node": node}), query, None)
+
+    def make_public_chat_s_token(self, id: str, node: str) -> Any:
+        """Make a public chat's token.
+
+        A new pub_ token for the hosted page (?token=) and the widget (data-token), shown once and kept as a digest; the old one stops working. Write access to the Flow; audited as flow.chat.token.rotate.
+
+        ``POST /api/flows/{id}/nodes/{node}/chat-token`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/chat-token", {"id": id, "node": node}), None, None)
+
+    def read_workspace_s_a_i_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a workspace's AI usage.
+
+        workspaceId (required) and month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost of Flows' AI nodes by provider and model, and each provider's spend against the instance's and the workspace's monthly limits; calls stop at the lower. Members of the workspace only.
+
+        ``GET /api/flows/ai/usage`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/usage", query, None)
+
+    def set_workspace_s_a_i_limit(self, body: Any) -> Any:
+        """Set a workspace's AI limit.
+
+        A monthly spending cap (monthlyUsd) and token budget (monthlyTokens) for one provider; null removes one. scope instance is for instance administrators; scope workspace for the workspace's Admins, and only the lower of the two applies. Alerters hear at 80% and 100%. Audited as ai.limits.update.
+
+        ``PUT /api/flows/ai/limits`` · requires administrator.
+        Body schema: ``FlowAILimitInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/flows/ai/limits", None, body)
+
+    def list_a_i_model_prices(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI model prices.
+
+        Dollars per million tokens: the built-in prices of Claude models, and the prices instance administrators set, which win. Calls of a model without a price count tokens only.
+
+        ``GET /api/flows/ai/prices`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/prices", query, None)
+
+    def price_a_i_model(self, body: Any) -> Any:
+        """Price an AI model.
+
+        Instance administrators only. reset goes back to the built-in price (or none), keeping the custom price archived. Audited as ai.prices.update.
+
+        ``PUT /api/flows/ai/prices`` · requires administrator.
+        Body schema: ``FlowAIPriceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/flows/ai/prices", None, body)
+
+    def list_flow_s_evaluations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Flow's evaluations.
+
+        Its datasets of test cases with their checks, case counts and last run. Read access to the Flow.
+
+        ``GET /api/flows/{id}/evaluations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations", {"id": id}), query, None)
+
+    def create_evaluation(self, id: str, body: Any) -> Any:
+        """Create an evaluation.
+
+        A name, a target (flow, or the ID of an AI Agent or LLM Call node), checks (up to 20: equals, contains, regex, includes, number, duration, judge; each with a weight), a pass mark (0.8 by default), nodes allowed to run although they change things, and the judge's Credential and model. Write access; audited as flow.evaluation.create.
+
+        ``POST /api/flows/{id}/evaluations`` · requires administrator.
+        Body schema: ``FlowEvaluationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations", {"id": id}), None, body)
+
+    def read_evaluation(self, id: str, evaluation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an evaluation.
+
+        Read access to the Flow.
+
+        ``GET /api/flows/{id}/evaluations/{evaluation}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations/{evaluation}", {"id": id, "evaluation": evaluation}), query, None)
+
+    def save_evaluation(self, id: str, evaluation: str, body: Any) -> Any:
+        """Save an evaluation.
+
+        Write access; audited as flow.evaluation.update.
+
+        ``PUT /api/flows/{id}/evaluations/{evaluation}`` · requires administrator.
+        Body schema: ``FlowEvaluationInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flows/{id}/evaluations/{evaluation}", {"id": id, "evaluation": evaluation}), None, body)
+
+    def archive_evaluation(self, id: str, evaluation: str) -> Any:
+        """Archive an evaluation.
+
+        Hides it with its cases and runs; nothing is deleted. Write access; audited as flow.evaluation.archive.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/archive", {"id": id, "evaluation": evaluation}), None, None)
+
+    def list_evaluation_s_cases(self, id: str, evaluation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an evaluation's cases.
+
+        In order, with their input and expected output (kept encrypted). Read access.
+
+        ``GET /api/flows/{id}/evaluations/{evaluation}/cases`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations/{evaluation}/cases", {"id": id, "evaluation": evaluation}), query, None)
+
+    def add_case(self, id: str, evaluation: str, body: Any) -> Any:
+        """Add a case.
+
+        An input item, the expected output and notes; at most 256 KB a case and 500 cases. Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases`` · requires administrator.
+        Body schema: ``FlowEvalCaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases", {"id": id, "evaluation": evaluation}), None, body)
+
+    def import_cases(self, id: str, evaluation: str, body: Any) -> Any:
+        """Import cases.
+
+        Adds up to 500 cases at once (the Builder reads them from JSON or CSV). Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases/import`` · requires administrator.
+        Body schema: ``FlowEvalCasesImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/import", {"id": id, "evaluation": evaluation}), None, body)
+
+    def add_case_from_execution(self, id: str, evaluation: str, body: Any) -> Any:
+        """Add a case from an execution.
+
+        The execution's input becomes the case's input and its result the expected output. The execution must be of this Flow. Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases/from-run`` · requires administrator.
+        Body schema: ``FlowEvalCaseFromRun`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/from-run", {"id": id, "evaluation": evaluation}), None, body)
+
+    def save_case(self, id: str, evaluation: str, case_id: str, body: Any) -> Any:
+        """Save a case.
+
+        Write access.
+
+        ``PUT /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}`` · requires administrator.
+        Body schema: ``FlowEvalCaseInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}", {"id": id, "evaluation": evaluation, "caseId": case_id}), None, body)
+
+    def archive_case(self, id: str, evaluation: str, case_id: str) -> Any:
+        """Archive a case.
+
+        Nothing is deleted. Write access.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive", {"id": id, "evaluation": evaluation, "caseId": case_id}), None, None)
+
+    def list_evaluation_s_runs(self, id: str, evaluation: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an evaluation's runs.
+
+        Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
+
+        ``GET /api/flows/{id}/evaluations/{evaluation}/runs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluations/{evaluation}/runs", {"id": id, "evaluation": evaluation}), query, None)
+
+    def run_evaluation(self, id: str, evaluation: str, body: Any) -> Any:
+        """Run an evaluation.
+
+        Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
+
+        ``POST /api/flows/{id}/evaluations/{evaluation}/runs`` · requires administrator.
+        Body schema: ``FlowEvalRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluations/{evaluation}/runs", {"id": id, "evaluation": evaluation}), None, body)
+
+    def read_evaluation_run(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an evaluation run.
+
+        With each case's output, expected output, checks, score and execution. Read access.
+
+        ``GET /api/flows/{id}/evaluation-runs/{run}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/evaluation-runs/{run}", {"id": id, "run": run}), query, None)
+
+    def cancel_evaluation_run(self, id: str, run: str) -> Any:
+        """Cancel an evaluation run.
+
+        Stops its executions; the cases done so far keep their results. Run access.
+
+        ``POST /api/flows/{id}/evaluation-runs/{run}/cancel`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/evaluation-runs/{run}/cancel", {"id": id, "run": run}), None, None)
+
+    def list_flow_s_a_i_conversations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Flow's AI conversations.
+
+        The conversations its AI Agent nodes remember, newest first (at most 500): node, session ID, turns and the last one's time. Message contents are never listed. Read access to the Flow.
+
+        ``GET /api/flows/{id}/ai-sessions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/ai-sessions", {"id": id}), query, None)
+
+    def clear_a_i_conversation(self, id: str, body: Any) -> Any:
+        """Clear an AI conversation.
+
+        An AI Agent node's conversation (sessionId), or all of its conversations, start afresh. The turns are archived, not deleted. Run access to the Flow; audited as flow.ai.memory.clear.
+
+        ``POST /api/flows/{id}/ai-sessions/clear`` · requires administrator.
+        Body schema: ``FlowAIClear`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/ai-sessions/clear", {"id": id}), None, body)
+
+    def list_workspace_s_vector_stores(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a workspace's vector stores.
+
+        workspaceId (required). The vector stores its Flows fill with Vector Store Insert and search with Vector Store Query: the embedding model and size each holds, its chunks and documents, and whether searches use a pgvector index. pgvector says whether the database has the extension, or why not. Chunk text is never listed. Members of the workspace only.
+
+        ``GET /api/flows/ai/vector-stores`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/vector-stores", query, None)
+
+    def archive_vector_store(self, body: Any) -> Any:
+        """Archive a vector store.
+
+        store is the store's name or ID. The store and its chunks are archived, never deleted, and its name is free for a new store. Developers of the workspace; audited as flow.ai.vector_store.archive.
+
+        ``POST /api/flows/ai/vector-stores/archive`` · requires administrator.
+        Body schema: ``FlowVectorStoreArchive`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/ai/vector-stores/archive", None, body)
+
+    def convert_open_flow_definition_to_graph(self, body: Any) -> Any:
+        """Convert an OpenFlow definition to a graph.
+
+        Previews the graph a definition converts to, with problems (what stops it converting: while loops, stop conditions, early return, nested loops) and warnings (what changed on the way). Nothing is saved.
+
+        ``POST /api/flows/convert`` · requires administrator.
+        Body schema: ``FlowConvert`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/convert", None, body)
+
+    def convert_flow_to_graph(self, id: str, body: Any) -> Any:
+        """Convert a Flow to a graph.
+
+        Converts the saved OpenFlow Flow. With save (and the current version) it replaces the definition, keeping the OpenFlow one as a version; 400 lists the problems when it does not convert, 409 when it is a graph already.
+
+        ``POST /api/flows/{id}/convert`` · requires administrator.
+        Body schema: ``FlowConvert`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/convert", {"id": id}), None, body)
+
+    def export_graph_flow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a graph Flow.
+
+        The graph: nodes, connections, settings, pinned data, notes and groups. 409 for an OpenFlow Flow.
+
+        ``GET /api/flows/{id}/graph`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/graph", {"id": id}), query, None)
+
+    def list_flow_s_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Flow's versions.
+
+        Every saved version, newest first (at most 200), with its kind, who saved it and when.
+
+        ``GET /api/flows/{id}/versions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/versions", {"id": id}), query, None)
+
+    def read_flow_version(self, id: str, version: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Flow version.
+
+        With its definition or graph.
+
+        ``GET /api/flows/{id}/versions/{version}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/versions/{version}", {"id": id, "version": version}), query, None)
+
+    def restore_flow_version(self, id: str, version: str, body: Any) -> Any:
+        """Restore a Flow version.
+
+        Current version required. Saves the old version's definition as a new version.
+
+        ``POST /api/flows/{id}/versions/{version}/restore`` · requires administrator.
+        Body schema: ``Version`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/versions/{version}/restore", {"id": id, "version": version}), None, body)
+
     def read_flow_run(self, job: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Flow run.
 
-        Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran.
+        Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran. A graph run has kind graph, its nodes (path, state, attempts, child executions, item counts per input and output) and the graph it ran.
 
         ``GET /api/flow-runs/{job}`` · requires administrator.
         """
         return self.call("GET", self._path("/api/flow-runs/{job}", {"job": job}), query, None)
 
+    def download_flow_run_s_file(self, job: str, file: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a Flow run's file.
+
+        A file in the run's items (an item's binary). An attachment of type application/octet-stream unless inline=1: then images, PDF, audio and video as their type, text-like files (SVG and HTML included) as text/plain, all sandboxed with nosniff. 404 when the run holds no such file.
+
+        ``GET /api/flow-runs/{job}/files/{file}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flow-runs/{job}/files/{file}", {"job": job, "file": file}), query, None)
+
+    def download_pinned_file(self, id: str, file: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a pinned file.
+
+        A file in the Flow's pinned data, served like a run's files (inline=1 for previews).
+
+        ``GET /api/flows/{id}/pinned-files/{file}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/pinned-files/{file}", {"id": id, "file": file}), query, None)
+
+    def upload_pinned_file(self, id: str, body: Any) -> Any:
+        """Upload a pinned file.
+
+        Multipart form data with the file in the field file, up to the largest file setting. Returns the reference to put in a pinned item's binary; the Flow keeps it while it exists. 413 when the file is too large. Audited.
+
+        ``POST /api/flows/{id}/pinned-files`` · requires administrator.
+        Body schema: ``FlowFileUpload`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/pinned-files", {"id": id}), None, body)
+
+    def read_graph_node_s_items(self, job: str, path: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a graph node's items.
+
+        A finished node's output items (side=input for its input), on one handle (handle, default the first), a page at a time (offset, limit up to 100). Secrets are masked.
+
+        ``GET /api/flow-runs/{job}/nodes/{path}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flow-runs/{job}/nodes/{path}", {"job": job, "path": path}), query, None)
+
+    def list_expression_helpers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List expression helpers.
+
+        What graph Flow expressions ({{ }} in node parameters) can use, for autocomplete: variables ($json, $input, $node and $(), $now, $today, $vars, $flow, $execution), functions, and DateTime and Duration methods, each with its signature, description and the text to insert.
+
+        ``GET /api/flows/expressions/helpers`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/expressions/helpers", query, None)
+
+    def read_node_s_expression_context(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a node's expression context.
+
+        Autocomplete data for node (required) of a graph Flow: the fields of $json (its first input) and of every earlier node's output as job (default: the latest run) had them, or the earlier nodes' pinned data, with the expression that reads each; the names of the Shared Values $vars holds (never secrets, never values); and the keys of $flow and $execution. Values are masked and clipped to 80 characters.
+
+        ``GET /api/flows/{id}/expressions/context`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/expressions/context", {"id": id}), query, None)
+
+    def preview_expression(self, id: str, body: Any) -> Any:
+        """Preview an expression.
+
+        Evaluates template for node with a run's data (job, default the latest) for input item itemIndex, with the limits runs have. graph previews an unsaved graph. The value comes back masked; error says why there is none.
+
+        ``POST /api/flows/{id}/expressions/evaluate`` · requires administrator.
+        Body schema: ``FlowExprEvaluate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/flows/{id}/expressions/evaluate", {"id": id}), None, body)
+
+    def import_workflow_exported_from_n_8n(self, body: Any) -> Any:
+        """Import a workflow exported from n8n.
+
+        Converts the JSON of one workflow exported from n8n (text) into an unsaved graph for the Builder, with what happened to each node: converted, note (converted, with something to check) or unconverted (kept as a disabled placeholder). Credentials are never imported; credentials lists the slots to fill. Nothing runs or is fetched. Developers of the workspace (workspaceId, the default when empty) may; 400 says why the text is not an exported workflow.
+
+        ``POST /api/flows/import/n8n`` · requires administrator.
+        Body schema: ``FlowN8nImportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flows/import/n8n", None, body)
+
+    def list_flow_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Flow templates.
+
+        The built-in templates and the template library of workspaceId (a query parameter; the default workspace when empty), which the caller must be a member of. archived=true includes archived library templates. needs lists each template's infrastructure and plugin nodes.
+
+        ``GET /api/flow-templates`` · requires administrator.
+        """
+        return self.call("GET", "/api/flow-templates", query, None)
+
+    def save_flow_as_template(self, body: Any) -> Any:
+        """Save a Flow as a template.
+
+        Adds a template to the library of workspaceId, for its developers and admins. Credentials, pinned data, the Error Flow and password fields are left out of the graph. 409 when another template of the workspace has the name.
+
+        ``POST /api/flow-templates`` · requires administrator.
+        Body schema: ``FlowTemplateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/flow-templates", None, body)
+
+    def read_flow_template(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Flow template.
+
+        A built-in template (builtin:<name>) or a library template of a workspace the caller belongs to, with its graph.
+
+        ``GET /api/flow-templates/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flow-templates/{id}", {"id": id}), query, None)
+
+    def change_flow_template(self, id: str, body: Any) -> Any:
+        """Change a Flow template.
+
+        Changes a library template's name, description and category, and its graph when given; version, when not 0, must be the current one (409 otherwise). Built-in and archived templates can't be changed.
+
+        ``PUT /api/flow-templates/{id}`` · requires administrator.
+        Body schema: ``FlowTemplateInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/flow-templates/{id}", {"id": id}), None, body)
+
+    def archive_flow_template(self, id: str) -> Any:
+        """Archive a Flow template.
+
+        Hides a library template from the gallery. Nothing is deleted; restore shows it again.
+
+        ``POST /api/flow-templates/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flow-templates/{id}/archive", {"id": id}), None, None)
+
+    def restore_flow_template(self, id: str) -> Any:
+        """Restore a Flow template.
+
+        Shows an archived library template again; 409 when another template now has its name.
+
+        ``POST /api/flow-templates/{id}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flow-templates/{id}/restore", {"id": id}), None, None)
+
     def list_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List schedules.
 
-        workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first.
+        workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first. Workspace members see the Schedules they may read. nodeId names the Schedule node of the Flow that owns the Schedule; endsAt is its end date.
 
         ``GET /api/schedules`` · requires administrator.
         """
@@ -9215,7 +9797,7 @@ class Operations:
     def create_schedule(self, body: Any) -> Any:
         """Create a schedule.
 
-        kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace.
+        kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace. Workspace Developers and admins schedule the Flows and Actions they can edit, never Procedures; the Schedule runs as its owner.
 
         ``POST /api/schedules`` · requires administrator.
         Body schema: ``ScheduleInput`` in the OpenAPI contract.
@@ -9225,7 +9807,7 @@ class Operations:
     def update_schedule(self, id: str, body: Any) -> Any:
         """Update a schedule.
 
-        Current version required. Saving resets the next-run cursor.
+        Current version required. Saving resets the next-run cursor and makes you its owner. A Schedule a Flow's Schedule node owns changes only in the Flow (409).
 
         ``PUT /api/schedules/{id}`` · requires administrator.
         Body schema: ``ScheduleInput`` in the OpenAPI contract.
@@ -9235,7 +9817,7 @@ class Operations:
     def delete_schedule(self, id: str, body: Any) -> Any:
         """Delete a schedule.
 
-        Current version required. Moves it to its workspace's trash.
+        Current version required. Moves it to its workspace's trash. A Schedule a Flow's Schedule node owns is removed with the node (409).
 
         ``DELETE /api/schedules/{id}`` · requires administrator.
         Body schema: ``Version`` in the OpenAPI contract.
@@ -9451,7 +10033,7 @@ class Operations:
     def read_workspace_item(self, id: str, kind: str, item: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a workspace item.
 
-        Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
+        Members and administrators: the definition (an Action's script and default arguments, an Outline Flow's OpenFlow document or a Builder Flow's graph, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
 
         ``GET /api/workspaces/{id}/items/{kind}/{item}`` · requires any role.
         """
@@ -9913,10 +10495,19 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/jobs/{id}/links", {"id": id}), None, None)
 
+    def cancel_flow_run_s_automatic_retry(self, job: str) -> Any:
+        """Cancel a Flow run's automatic retry.
+
+        Cancels the retry a failed run is waiting for, and so the retries after it; 409 when none is waiting.
+
+        ``POST /api/flow-runs/{job}/cancel-retry`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/flow-runs/{job}/cancel-retry", {"job": job}), None, None)
+
     def restart_flow_run_from_step(self, job: str, body: Any) -> Any:
         """Restart a Flow run from a step.
 
-        from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.
+        from is a top-level step (a node, in a graph run); the steps before it keep their results, and in a graph run every node not downstream of it. latest runs the Flow's saved version.
 
         ``POST /api/flow-runs/{job}/restart`` · requires administrator.
         Body schema: ``FlowRestart`` in the OpenAPI contract.
@@ -10397,7 +10988,7 @@ class Operations:
     def model_context_protocol(self, body: Any) -> Any:
         """Model Context Protocol.
 
-        JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools.
+        JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
 
         ``POST /api/mcp`` · requires administrator.
         Body schema: ``MCPMessage`` in the OpenAPI contract.
@@ -12311,6 +12902,16 @@ class Operations:
         ``POST /api/alerts/{id}/resolve`` · requires operator or administrator.
         """
         return self.call("POST", self._path("/api/alerts/{id}/resolve", {"id": id}), None, None)
+
+    def send_flow_alert(self, body: Any) -> Any:
+        """Send a Flow alert.
+
+        For the Flows Send Alert node. mode notify (sent once, recorded as resolved), raise (open until a resolve with the same key) or resolve. key is kept under flow: (up to 400 characters), so Flows resolve only alerts Flows raised. level info, warning (default) or critical; title (1–200) unless resolving; message (Markdown, under 10000); details (up to 50); alerters (IDs or names of enabled Alerters) deliver it instead of the routing rules. The type is flow. Audited.
+
+        ``POST /api/alerts/send`` · requires administrator.
+        Body schema: ``AlertSend`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/alerts/send", None, body)
 
     def list_incidents_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List incidents.

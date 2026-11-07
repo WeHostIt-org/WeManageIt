@@ -1074,7 +1074,11 @@ button.obs-legend-key:hover span {
   outline-offset: 1px;
 }
 .obs-span-bar.error {
-  background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--panel) 3px 5px) !important;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 3px,
+    var(--panel) 3px 5px
+  ) !important;
 }
 .obs-span-dur {
   position: absolute;

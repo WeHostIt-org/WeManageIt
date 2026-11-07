@@ -47,7 +47,7 @@ Each card shows its integration state honestly:
 - **Core integration planned**: no Core feature uses it yet. The card links the design.
 - **Not used by Core**: install it only for your own use.
 
-An add-on's page lists the Core features that use it under **Used By**, each marked **Today** or **Planned**. Under **Connect It** are the steps and addresses that point Core at an installation. For Garage that is the S3 endpoint, region and path-style addressing. For the VictoriaMetrics, VictoriaLogs, Jaeger and VictoriaTraces stores it is choosing the installation under **Observe → Telemetry Storage**; VictoriaLogs and VictoriaTraces also give the endpoint for **Settings → OpenTelemetry**.
+An add-on's page lists the Core features that use it under **Used By**, each marked **Today** or **Planned**. Under **Connect It** are the steps and addresses that point Core at an installation. For Garage that is the S3 endpoint, region and path-style addressing. For the VictoriaMetrics, VictoriaLogs, Jaeger and VictoriaTraces stores it is choosing the installation under **Observe → Telemetry Storage**; VictoriaLogs and VictoriaTraces also give the endpoint for **Settings → Observability → OpenTelemetry**.
 
 ### Apprise
 
@@ -155,22 +155,24 @@ The panel follows changes to the setting as they happen and reads the server aga
 - **Agent certificates.** Each Server's agent proves who it is to Core with a certificate. Without step-ca, Core's built-in authority issues them.
 - **SSH Logins.** A Terminal can log in to a Server's sshd as a Unix user, with a certificate that lasts 5 minutes. Core is the SSH client, through the agent; the private key never leaves Core.
 
-Teleport, later, builds on the same authority.
+[Teleport](TELEPORT.md) is a separate, optional access path: it connects your own Teleport cluster and does not need step-ca.
 
 ### Setting it up
 
 1. Install step-ca from **Marketplace → Core Add-Ons**. **Address** is the name or address Core reaches it at. Keep **Listen address** on 127.0.0.1 when Core reaches it through the Server's agent.
 2. On its page, under **Set Up step-ca**, choose **Initialise**. Core reads the authority's certificates from the container, writes step-ca's configuration with Core's own two provisioners, and restarts it. It asks you to sign in again first.
 3. Save the **Recovery Kit**. It is shown once: the password that unlocks the authority's keys in a backup of the add-on's volume, the root's fingerprint and the SSH authority keys. Back up the volume as well.
-4. Under **Use For**, turn on **Agent certificates**, **SSH Logins** or both, and save.
+4. Under **Use For**, turn on **Agent certificates**, **SSH Logins** or both, and save. Saving asks you to sign in again too.
 
-**Core reaches step-ca** directly at its address, or **through the Server's agent**. The second needs the agent's `-tunnel` option (`install.sh --ssh-certificates` sets it).
+**Core Reaches step-ca** directly at its address, or **through the Server's agent**. The second needs the agent's `-tunnel` option (`install.sh --ssh-certificates` sets it).
+
+If you rotate the intermediate inside step-ca, choose **Trust the New Intermediate** on its page. Core then trusts the new intermediate alongside the old one.
 
 ### Moving Servers to step-ca
 
 Turning on agent certificates first makes Core trust step-ca's root and intermediate. Servers keep connecting with their current certificate. Each Server gets a step-ca certificate at its next renewal, once every Core has loaded the new authorities (within a minute). **Move All Servers** or **Move Servers by Tag** asks them to renew at their next hourly check. Agents older than this release renew only in their certificate's last 7 days.
 
-**Settings → HTTPS → Agent Certificates** lists the trusted authorities and how many Servers hold a certificate from each. Once no Server needs the built-in authority, **Retire** it. Core refuses while a Server still holds an unexpired certificate from it. After that, a renewal while step-ca is down fails and raises an alert; there is no fallback. **Trust Again** undoes a retirement.
+**Settings → Security → Agent Certificates** lists the trusted authorities and how many Servers hold a certificate from each. Once no Server needs the built-in authority, **Retire** it. Core refuses while a Server still holds an unexpired certificate from it. After that, a renewal while step-ca is down fails and raises an alert; there is no fallback. **Trust Again** undoes a retirement.
 
 Agent certificates last 30 days by default (14 to 30). **Renewal Grace** lets a Server that was switched off past its certificate's expiry renew with it for that many days, if it is not revoked and the certificate is its newest. It is off (0) by default.
 
@@ -265,6 +267,10 @@ Uninstalling removes its Secret Backend, so `bao://` references fail until it is
 | GET | `/api/addons/openbao/installations/{installation}/status` | An OpenBao installation's state, keys, backend and snapshot source |
 | POST | `/api/addons/openbao/installations/{installation}/init` | Initialise; answers with the recovery kit, once |
 | POST | `/api/addons/openbao/installations/{installation}/unseal` | `{}` for Unseal Now with Core's keys, or `{share}` for one recovery-kit key |
+| GET | `/api/addons/step-ca/status` | step-ca's state, authorities, SSH hosts and how many Servers have moved |
+| POST | `/api/addons/step-ca/initialise` | Initialise; answers with the recovery kit, once |
+| PUT | `/api/addons/step-ca/settings` | `{useAgents, useSsh, agentLifetimeDays, access, address}` |
+| POST | `/api/addons/step-ca/intermediate` | Trust step-ca's new intermediate alongside the old one |
 
 All of these are for administrators. Unseal keys are redacted from the audit trail. See [openapi.json](openapi.json).
 
@@ -272,7 +278,7 @@ All of these are for administrators. Unseal keys are redacted from the audit tra
 
 An entry is a folder in `internal/modules/addons/catalog/<id>/` that holds two files:
 
-- `addon.json`: name, summary, what it improves, footprint, `limits` (memory, cpus, pids), upstream and source links, license, version, integration, connect steps, parameters, the password parameters to generate, and the parameters Core provides (`provided`, filled in by a Core feature registered in `addons.Module.Provide`).
+- `addon.json`: name, summary, what it improves, footprint, `limits` (memory, cpus, pids), upstream and source links, license, version, integration, connect steps, parameters, the password parameters to generate (`secrets`, with how many random bytes each gets), and the parameters Core provides (`provided`, filled in by a Core feature registered in `addons.Module.Provide`). Optional: `optIn` and `heavy` (not suggested by default), `privileged` (installing asks for a fresh sign-in), and `lifecycle` with `managed`, the setup Core runs after the install (such as `openbao`) and the parameters it fills.
 - `compose.yaml`: the Compose definition.
 
 List the id in `catalog/index.json` and raise its `version`.

@@ -33,11 +33,21 @@ export type TransformContext = {
   vars?: Record<string, string | string[]>;
 };
 
-export type Transformer = (frames: Frame[], options: any, ctx: TransformContext) => Frame[];
+export type Transformer = (
+  frames: Frame[],
+  options: any,
+  ctx: TransformContext,
+) => Frame[];
 
-const name = (f: Field, frame?: Frame, frames?: Frame[]) => fieldDisplayName(f, frame, frames);
+const name = (f: Field, frame?: Frame, frames?: Frame[]) =>
+  fieldDisplayName(f, frame, frames);
 
-const field = (n: string, type: FieldType, values: any[], extra: Partial<Field> = {}): Field => ({
+const field = (
+  n: string,
+  type: FieldType,
+  values: any[],
+  extra: Partial<Field> = {},
+): Field => ({
   name: n,
   type,
   values,
@@ -56,11 +66,16 @@ function regexFrom(pattern: string | undefined): RegExp | null {
 
 const pickRows = (frame: Frame, rows: number[]): Frame => ({
   ...frame,
-  fields: frame.fields.map((f) => ({ ...f, values: rows.map((r) => f.values[r]) })),
+  fields: frame.fields.map((f) => ({
+    ...f,
+    values: rows.map((r) => f.values[r]),
+  })),
 });
 
 const findField = (frame: Frame, n: string | undefined, frames?: Frame[]) =>
-  n === undefined ? undefined : frame.fields.find((f) => f.name === n || name(f, frame, frames) === n);
+  n === undefined
+    ? undefined
+    : frame.fields.find((f) => f.name === n || name(f, frame, frames) === n);
 
 const toNumber = (v: any): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -96,16 +111,24 @@ const unaryOps: Record<string, (a: number) => number> = {
 
 // operand reads a binary operand: a field name, a fixed number, or
 // Grafana 11's {matcher:{options}} / {fixed} objects.
-function operand(frame: Frame, frames: Frame[], o: any, rows: number): { values: (number | null)[]; label: string } | null {
+function operand(
+  frame: Frame,
+  frames: Frame[],
+  o: any,
+  rows: number,
+): { values: (number | null)[]; label: string } | null {
   if (o === undefined || o === null || o === "") return null;
   if (typeof o === "object") {
-    if (o.fixed !== undefined) return operand(frame, frames, String(o.fixed), rows);
-    if (o.matcher?.options !== undefined) return operand(frame, frames, String(o.matcher.options), rows);
+    if (o.fixed !== undefined)
+      return operand(frame, frames, String(o.fixed), rows);
+    if (o.matcher?.options !== undefined)
+      return operand(frame, frames, String(o.matcher.options), rows);
     return null;
   }
   const s = String(o);
   const f = findField(frame, s, frames);
-  if (f) return { values: f.values.map(toNumber), label: name(f, frame, frames) };
+  if (f)
+    return { values: f.values.map(toNumber), label: name(f, frame, frames) };
   const n = Number(s);
   if (!Number.isNaN(n)) return { values: new Array(rows).fill(n), label: s };
   return null;
@@ -116,7 +139,11 @@ const calculateField: Transformer = (frames, o = {}) => {
   let input = frames;
   // Several time series are joined on time first, so a row holds every
   // series at the same instant.
-  if (o.timeSeries !== false && frames.length > 1 && frames.every((f) => f.fields.some((x) => x.type === "time"))) {
+  if (
+    o.timeSeries !== false &&
+    frames.length > 1 &&
+    frames.every((f) => f.fields.some((x) => x.type === "time"))
+  ) {
     const j = joinFrames(frames);
     if (j) input = [j];
   }
@@ -127,11 +154,23 @@ const calculateField: Transformer = (frames, o = {}) => {
     let fieldType: FieldType = "number";
     if (mode === "reduceRow") {
       const reducer = o.reduce?.reducer ?? "sum";
-      const include: string[] | undefined = o.reduce?.include?.length ? o.reduce.include : undefined;
+      const include: string[] | undefined = o.reduce?.include?.length
+        ? o.reduce.include
+        : undefined;
       const cols = frame.fields.filter(
-        (f) => f.type === "number" && (!include || include.includes(name(f, frame, input)) || include.includes(f.name)),
+        (f) =>
+          f.type === "number" &&
+          (!include ||
+            include.includes(name(f, frame, input)) ||
+            include.includes(f.name)),
       );
-      for (let r = 0; r < n; r++) values.push(reduceValues(cols.map((c) => c.values[r]), [reducer])[reducer] ?? null);
+      for (let r = 0; r < n; r++)
+        values.push(
+          reduceValues(
+            cols.map((c) => c.values[r]),
+            [reducer],
+          )[reducer] ?? null,
+        );
       alias ??= reducerName(reducer);
     } else if (mode === "binary") {
       const b = o.binary ?? {};
@@ -178,7 +217,9 @@ const calculateField: Transformer = (frames, o = {}) => {
       const reducer = w.reducer ?? "mean";
       const size = Math.max(
         1,
-        w.windowSizeMode === "fixed" ? Math.round(w.windowSize ?? 1) : Math.round((w.windowSize ?? 0.1) * n) || 1,
+        w.windowSizeMode === "fixed"
+          ? Math.round(w.windowSize ?? 1)
+          : Math.round((w.windowSize ?? 0.1) * n) || 1,
       );
       const centered = w.windowAlignment === "centered";
       const xs = f.values.map(toNumber);
@@ -191,12 +232,16 @@ const calculateField: Transformer = (frames, o = {}) => {
       alias ??= `${reducerName(reducer)} moving ${name(f, frame, input)}`;
     } else if (mode === "index") {
       values = [...Array(n).keys()];
-      if (o.index?.asPercentile) values = values.map((v) => (n > 1 ? (v as number) / (n - 1) : 0));
+      if (o.index?.asPercentile)
+        values = values.map((v) => (n > 1 ? (v as number) / (n - 1) : 0));
       alias ??= "Row";
     } else return frame;
     const added = field(alias ?? "Calculation", fieldType, values);
     if (o.replaceFields)
-      return { ...frame, fields: [...frame.fields.filter((f) => f.type === "time"), added] };
+      return {
+        ...frame,
+        fields: [...frame.fields.filter((f) => f.type === "time"), added],
+      };
     return { ...frame, fields: [...frame.fields, added] };
   });
 };
@@ -211,40 +256,79 @@ const concatenate: Transformer = (frames, o = {}) => {
   for (const frame of frames) {
     const valueFields = frame.fields.filter((f) => f.type !== "time");
     for (const f of frame.fields) {
-      const copy: Field = { ...f, config: { ...(f.config ?? {}) }, values: [...f.values] };
+      const copy: Field = {
+        ...f,
+        config: { ...(f.config ?? {}) },
+        values: [...f.values],
+      };
       while (copy.values.length < n) copy.values.push(null);
       if (frame.name && mode === "field" && f.type !== "time")
-        copy.config!.displayName = valueFields.length === 1 ? frame.name : `${frame.name} ${name(f, frame)}`;
-      if (frame.name && mode === "label") copy.labels = { ...(f.labels ?? {}), [label]: frame.name };
+        copy.config!.displayName =
+          valueFields.length === 1
+            ? frame.name
+            : `${frame.name} ${name(f, frame)}`;
+      if (frame.name && mode === "label")
+        copy.labels = { ...(f.labels ?? {}), [label]: frame.name };
       fields.push(copy);
     }
   }
-  return [{ name: frames.length === 1 ? frames[0].name : undefined, refId: frames[0]?.refId, meta: { type: "table" }, fields }];
+  return [
+    {
+      name: frames.length === 1 ? frames[0].name : undefined,
+      refId: frames[0]?.refId,
+      meta: { type: "table" },
+      fields,
+    },
+  ];
 };
 
 // ---- config from query results ------------------------------------------
 
-const handlers = ["min", "max", "unit", "decimals", "displayName", "noValue", "color", "links"];
+const handlers = [
+  "min",
+  "max",
+  "unit",
+  "decimals",
+  "displayName",
+  "noValue",
+  "color",
+  "links",
+];
 
 function applyHandler(config: Record<string, any>, key: string, value: any) {
   if (value === null || value === undefined) return;
   if (key === "min" || key === "max" || key === "decimals") {
     const n = toNumber(value);
     if (n !== null) config[key] = n;
-  } else if (key === "color") config.color = { mode: "fixed", fixedColor: String(value) };
+  } else if (key === "color")
+    config.color = { mode: "fixed", fixedColor: String(value) };
   else if (key.startsWith("threshold")) {
     const n = toNumber(value);
     if (n === null) return;
-    const t = config.thresholds ? { ...config.thresholds, steps: [...config.thresholds.steps] } : { mode: "absolute", steps: [{ value: null, color: "green", name: "Base" }] };
+    const t = config.thresholds
+      ? { ...config.thresholds, steps: [...config.thresholds.steps] }
+      : {
+          mode: "absolute",
+          steps: [{ value: null, color: "green", name: "Base" }],
+        };
     t.steps.push({ value: n, color: "red" });
-    t.steps.sort((a: any, b: any) => (a.value ?? -Infinity) - (b.value ?? -Infinity));
+    t.steps.sort(
+      (a: any, b: any) => (a.value ?? -Infinity) - (b.value ?? -Infinity),
+    );
     config.thresholds = t;
-  } else if (key === "links") config.links = [{ title: String(value), url: String(value) }];
-  else config[key] = key === "unit" || key === "displayName" || key === "noValue" ? String(value) : value;
+  } else if (key === "links")
+    config.links = [{ title: String(value), url: String(value) }];
+  else
+    config[key] =
+      key === "unit" || key === "displayName" || key === "noValue"
+        ? String(value)
+        : value;
 }
 
 const configFromData: Transformer = (frames, o = {}) => {
-  const cfgFrame = frames.find((f) => f.refId === o.configRefId) ?? (o.configRefId ? undefined : frames[0]);
+  const cfgFrame =
+    frames.find((f) => f.refId === o.configRefId) ??
+    (o.configRefId ? undefined : frames[0]);
   if (!cfgFrame) return frames;
   const rest = frames.filter((f) => f !== cfgFrame);
   const props: Record<string, any> = {};
@@ -252,9 +336,13 @@ const configFromData: Transformer = (frames, o = {}) => {
   const maps: any[] = o.mappings ?? [];
   const n = frameLength(cfgFrame);
   for (const f of cfgFrame.fields) {
-    const m = maps.find((x) => x.fieldName === f.name || x.fieldName === name(f, cfgFrame));
+    const m = maps.find(
+      (x) => x.fieldName === f.name || x.fieldName === name(f, cfgFrame),
+    );
     const key: string | undefined =
-      m?.handlerKey ?? handlers.find((h) => h.toLowerCase() === f.name.toLowerCase()) ?? (/^threshold/i.test(f.name) ? "threshold1" : undefined);
+      m?.handlerKey ??
+      handlers.find((h) => h.toLowerCase() === f.name.toLowerCase()) ??
+      (/^threshold/i.test(f.name) ? "threshold1" : undefined);
     if (!key || key === "__ignore") continue;
     if (key.startsWith("mappings.")) {
       const part = key.slice(9) as "value" | "text" | "color";
@@ -275,8 +363,14 @@ const configFromData: Transformer = (frames, o = {}) => {
         const options: Record<string, any> = {};
         for (const r of mappingRows)
           if (r.value !== undefined && r.value !== null)
-            options[String(r.value)] = { text: r.text != null ? String(r.text) : undefined, color: r.color ?? undefined };
-        config.mappings = [...(config.mappings ?? []), { type: "value", options }];
+            options[String(r.value)] = {
+              text: r.text != null ? String(r.text) : undefined,
+              color: r.color ?? undefined,
+            };
+        config.mappings = [
+          ...(config.mappings ?? []),
+          { type: "value", options },
+        ];
       }
       return { ...f, config };
     }),
@@ -285,15 +379,29 @@ const configFromData: Transformer = (frames, o = {}) => {
 
 // ---- convert field type -------------------------------------------------
 
-export function convertValues(values: any[], to: string, o: { dateFormat?: string } = {}): any[] {
+export function convertValues(
+  values: any[],
+  to: string,
+  o: { dateFormat?: string } = {},
+): any[] {
   switch (to) {
     case "number":
       return values.map((v) => (v instanceof Date ? v.getTime() : toNumber(v)));
     case "string":
-      return values.map((v) => (v === null || v === undefined ? null : typeof v === "object" ? JSON.stringify(v) : String(v)));
+      return values.map((v) =>
+        v === null || v === undefined
+          ? null
+          : typeof v === "object"
+            ? JSON.stringify(v)
+            : String(v),
+      );
     case "boolean":
       return values.map((v) =>
-        v === null || v === undefined ? null : typeof v === "string" ? ["true", "1", "yes", "on"].includes(v.toLowerCase()) : Boolean(v),
+        v === null || v === undefined
+          ? null
+          : typeof v === "string"
+            ? ["true", "1", "yes", "on"].includes(v.toLowerCase())
+            : Boolean(v),
       );
     case "time":
       return values.map((v) => {
@@ -320,10 +428,17 @@ const convertFieldType: Transformer = (frames, o = {}) =>
   frames.map((frame) => ({
     ...frame,
     fields: frame.fields.map((f) => {
-      const c = (o.conversions ?? []).find((x: any) => x.targetField === f.name || x.targetField === name(f, frame, frames));
+      const c = (o.conversions ?? []).find(
+        (x: any) =>
+          x.targetField === f.name || x.targetField === name(f, frame, frames),
+      );
       if (!c?.destinationType) return f;
       const to = c.destinationType === "enum" ? "string" : c.destinationType;
-      return { ...f, type: to as FieldType, values: convertValues(f.values, to, c) };
+      return {
+        ...f,
+        type: to as FieldType,
+        values: convertValues(f.values, to, c),
+      };
     }),
   }));
 
@@ -354,7 +469,9 @@ function getPath(obj: any, path: string): any {
 
 const extractFields: Transformer = (frames, o = {}) =>
   frames.map((frame) => {
-    const src = findField(frame, o.source, frames) ?? frame.fields.find((f) => f.type === "string" || f.type === "other");
+    const src =
+      findField(frame, o.source, frames) ??
+      frame.fields.find((f) => f.type === "string" || f.type === "other");
     if (!src) return frame;
     const n = frameLength(frame);
     const rows: Record<string, any>[] = [];
@@ -374,30 +491,53 @@ const extractFields: Transformer = (frames, o = {}) =>
           }
         } else if (format === "regexp") {
           const m = re?.exec(v);
-          if (m) obj = m.groups ? { ...m.groups } : Object.fromEntries(m.slice(1).map((x, i) => [String(i + 1), x]));
+          if (m)
+            obj = m.groups
+              ? { ...m.groups }
+              : Object.fromEntries(
+                  m.slice(1).map((x, i) => [String(i + 1), x]),
+                );
         } else obj = parseKvp(v);
       }
       if (format === "json" && o.jsonPaths?.length) {
         const picked: Record<string, any> = {};
-        for (const jp of o.jsonPaths) if (jp?.path) picked[jp.alias || jp.path] = getPath(obj, jp.path);
+        for (const jp of o.jsonPaths)
+          if (jp?.path) picked[jp.alias || jp.path] = getPath(obj, jp.path);
         obj = picked;
       }
       rows.push(obj);
     }
     const keys: string[] = [];
-    for (const r of rows) for (const k of Object.keys(r)) if (!keys.includes(k)) keys.push(k);
+    for (const r of rows)
+      for (const k of Object.keys(r)) if (!keys.includes(k)) keys.push(k);
     const added = keys.map((k) => {
-      const values = rows.map((r) => (r[k] === undefined ? null : r[k] !== null && typeof r[k] === "object" ? r[k] : r[k]));
+      const values = rows.map((r) =>
+        r[k] === undefined
+          ? null
+          : r[k] !== null && typeof r[k] === "object"
+            ? r[k]
+            : r[k],
+      );
       let type = guessFieldType(values);
       // Numbers written as text stay numbers when every value parses.
-      if (type === "string" && values.every((v) => v === null || (typeof v === "string" && v.trim() !== "" && !Number.isNaN(Number(v))))) {
+      if (
+        type === "string" &&
+        values.every(
+          (v) =>
+            v === null ||
+            (typeof v === "string" &&
+              v.trim() !== "" &&
+              !Number.isNaN(Number(v))),
+        )
+      ) {
         type = "number";
         return field(k, type, values.map(toNumber));
       }
       return field(k, type, values);
     });
     let fields = o.replace ? [] : [...frame.fields];
-    if (o.replace && o.keepTime) fields = frame.fields.filter((f) => f.type === "time");
+    if (o.replace && o.keepTime)
+      fields = frame.fields.filter((f) => f.type === "time");
     // Extracted fields replace existing ones of the same name.
     fields = fields.filter((f) => !keys.includes(f.name) || f === src);
     return { ...frame, fields: [...fields, ...added] };
@@ -405,7 +545,10 @@ const extractFields: Transformer = (frames, o = {}) =>
 
 // ---- filters ------------------------------------------------------------
 
-function namesMatcher(spec: any, vars?: TransformContext["vars"]): ((n: string) => boolean) | null {
+function namesMatcher(
+  spec: any,
+  vars?: TransformContext["vars"],
+): ((n: string) => boolean) | null {
   if (!spec) return null;
   const names: string[] = [...(spec.names ?? [])];
   if (spec.variable && vars) {
@@ -462,7 +605,10 @@ function valueMatcher(cfg: any): (v: any) => boolean {
       return (v) => !!re && v !== null && v !== undefined && re.test(String(v));
     }
     case "substring":
-      return (v) => v !== null && v !== undefined && String(v).includes(String(opt.value ?? ""));
+      return (v) =>
+        v !== null &&
+        v !== undefined &&
+        String(v).includes(String(opt.value ?? ""));
   }
   return () => true;
 }
@@ -474,7 +620,10 @@ const filterByValue: Transformer = (frames, o = {}) => {
   const all = o.match === "all";
   return frames.map((frame) => {
     const tests = filters
-      .map((flt) => ({ f: findField(frame, flt.fieldName, frames), m: valueMatcher(flt.config) }))
+      .map((flt) => ({
+        f: findField(frame, flt.fieldName, frames),
+        m: valueMatcher(flt.config),
+      }))
       .filter((t) => t.f);
     if (!tests.length) return frame;
     const keep: number[] = [];
@@ -487,7 +636,9 @@ const filterByValue: Transformer = (frames, o = {}) => {
   });
 };
 
-export function refIdMatcher(include: string | undefined): (refId?: string) => boolean {
+export function refIdMatcher(
+  include: string | undefined,
+): (refId?: string) => boolean {
   if (!include) return () => true;
   const re = /^\/.*\/[gimsuy]*$/.test(include) ? regexFrom(include) : null;
   if (re) return (r) => re.test(r ?? "");
@@ -502,21 +653,91 @@ const filterByRefId: Transformer = (frames, o = {}) => {
 
 // ---- format time --------------------------------------------------------
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
 function zoned(ms: number, tz?: string) {
   const d = new Date(ms);
   if (!tz || tz === "browser")
-    return { y: d.getFullYear(), M: d.getMonth(), D: d.getDate(), h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), ms: d.getMilliseconds(), wd: d.getDay(), off: -d.getTimezoneOffset() };
+    return {
+      y: d.getFullYear(),
+      M: d.getMonth(),
+      D: d.getDate(),
+      h: d.getHours(),
+      m: d.getMinutes(),
+      s: d.getSeconds(),
+      ms: d.getMilliseconds(),
+      wd: d.getDay(),
+      off: -d.getTimezoneOffset(),
+    };
   if (tz.toLowerCase() === "utc")
-    return { y: d.getUTCFullYear(), M: d.getUTCMonth(), D: d.getUTCDate(), h: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds(), wd: d.getUTCDay(), off: 0 };
+    return {
+      y: d.getUTCFullYear(),
+      M: d.getUTCMonth(),
+      D: d.getUTCDate(),
+      h: d.getUTCHours(),
+      m: d.getUTCMinutes(),
+      s: d.getUTCSeconds(),
+      ms: d.getUTCMilliseconds(),
+      wd: d.getUTCDay(),
+      off: 0,
+    };
   try {
-    const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", weekday: "short" }).formatToParts(d);
+    const p = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      weekday: "short",
+    }).formatToParts(d);
     const g = (t: string) => p.find((x) => x.type === t)?.value ?? "0";
-    const y = +g("year"), M = +g("month") - 1, D = +g("day"), h = +g("hour") % 24, m = +g("minute"), s = +g("second");
-    const off = Math.round((Date.UTC(y, M, D, h, m, s) - (ms - d.getUTCMilliseconds())) / 60000);
-    return { y, M, D, h, m, s, ms: d.getUTCMilliseconds(), wd: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(g("weekday")), off };
+    const y = +g("year"),
+      M = +g("month") - 1,
+      D = +g("day"),
+      h = +g("hour") % 24,
+      m = +g("minute"),
+      s = +g("second");
+    const off = Math.round(
+      (Date.UTC(y, M, D, h, m, s) - (ms - d.getUTCMilliseconds())) / 60000,
+    );
+    return {
+      y,
+      M,
+      D,
+      h,
+      m,
+      s,
+      ms: d.getUTCMilliseconds(),
+      wd: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(
+        g("weekday"),
+      ),
+      off,
+    };
   } catch {
     return zoned(ms);
   }
@@ -554,8 +775,9 @@ export function formatDate(ms: number, format: string, tz?: string): string {
     X: () => String(Math.floor(ms / 1000)),
     x: () => String(ms),
   };
-  return format.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|SSS|A|a|ZZ|Z|X|x/g, (t, lit) =>
-    lit !== undefined ? lit : tokens[t](),
+  return format.replace(
+    /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|SSS|A|a|ZZ|Z|X|x/g,
+    (t, lit) => (lit !== undefined ? lit : tokens[t]()),
   );
 }
 
@@ -563,12 +785,23 @@ const formatTime: Transformer = (frames, o = {}, ctx) =>
   frames.map((frame) => ({
     ...frame,
     fields: frame.fields.map((f) => {
-      if (f.type !== "time" || (o.timeField && f.name !== o.timeField && name(f, frame, frames) !== o.timeField)) return f;
-      const tz = o.useTimezone === false ? undefined : (o.timezone ?? ctx.timeZone);
+      if (
+        f.type !== "time" ||
+        (o.timeField &&
+          f.name !== o.timeField &&
+          name(f, frame, frames) !== o.timeField)
+      )
+        return f;
+      const tz =
+        o.useTimezone === false ? undefined : (o.timezone ?? ctx.timeZone);
       return {
         ...f,
         type: "string" as FieldType,
-        values: f.values.map((v) => (typeof v === "number" ? formatDate(v, o.outputFormat || "YYYY-MM-DD HH:mm:ss", tz) : v)),
+        values: f.values.map((v) =>
+          typeof v === "number"
+            ? formatDate(v, o.outputFormat || "YYYY-MM-DD HH:mm:ss", tz)
+            : v,
+        ),
       };
     }),
   }));
@@ -578,7 +811,8 @@ const formatTime: Transformer = (frames, o = {}, ctx) =>
 const keyOf = (vals: any[]) => JSON.stringify(vals);
 
 const groupBy: Transformer = (frames, o = {}) => {
-  const spec: Record<string, { operation?: string; aggregations?: string[] }> = o.fields ?? {};
+  const spec: Record<string, { operation?: string; aggregations?: string[] }> =
+    o.fields ?? {};
   return frames.map((frame) => {
     const groupFields = frame.fields.filter((f) => {
       const s = spec[name(f, frame, frames)] ?? spec[f.name];
@@ -597,13 +831,39 @@ const groupBy: Transformer = (frames, o = {}) => {
       else groups.set(k, [r]);
     }
     const rowsets = [...groups.values()];
-    const out: Field[] = groupFields.map((f) => ({ ...f, values: rowsets.map((rs) => f.values[rs[0]]) }));
+    const out: Field[] = groupFields.map((f) => ({
+      ...f,
+      values: rowsets.map((rs) => f.values[rs[0]]),
+    }));
     for (const f of aggFields) {
       const s = spec[name(f, frame, frames)] ?? spec[f.name];
       for (const calc of s.aggregations!) {
-        const values = rowsets.map((rs) => reduceValues(rs.map((r) => f.values[r]), [calc])[calc]);
-        const type: FieldType = ["count", "distinctCount", "changeCount"].includes(calc) ? "number" : ["first", "last", "firstNotNull", "lastNotNull"].includes(calc) ? f.type : "number";
-        out.push({ name: `${name(f, frame, frames)} (${calc})`, type, values, config: { ...(f.config ?? {}), displayName: undefined, displayNameFromDS: undefined } });
+        const values = rowsets.map(
+          (rs) =>
+            reduceValues(
+              rs.map((r) => f.values[r]),
+              [calc],
+            )[calc],
+        );
+        const type: FieldType = [
+          "count",
+          "distinctCount",
+          "changeCount",
+        ].includes(calc)
+          ? "number"
+          : ["first", "last", "firstNotNull", "lastNotNull"].includes(calc)
+            ? f.type
+            : "number";
+        out.push({
+          name: `${name(f, frame, frames)} (${calc})`,
+          type,
+          values,
+          config: {
+            ...(f.config ?? {}),
+            displayName: undefined,
+            displayNameFromDS: undefined,
+          },
+        });
       }
     }
     return { ...frame, fields: out };
@@ -618,7 +878,8 @@ const groupingToMatrix: Transformer = (frames, o = {}) =>
       row = findField(frame, o.rowField ?? "Value", frames),
       val = findField(frame, o.valueField ?? "Value", frames);
     if (!col || !row || !val) return frame;
-    const empty = o.emptyValue === "zero" ? 0 : o.emptyValue === "empty" ? "" : null;
+    const empty =
+      o.emptyValue === "zero" ? 0 : o.emptyValue === "empty" ? "" : null;
     const cols: any[] = [],
       rowsV: any[] = [];
     const cell = new Map<string, any>();
@@ -630,15 +891,28 @@ const groupingToMatrix: Transformer = (frames, o = {}) =>
       cell.set(keyOf([w, c]), val.values[r]);
     }
     const fields: Field[] = [
-      { name: `${name(row, frame)}\\${name(col, frame)}`, type: row.type, values: rowsV },
+      {
+        name: `${name(row, frame)}\\${name(col, frame)}`,
+        type: row.type,
+        values: rowsV,
+      },
       ...cols.map((c) => ({
         name: String(c),
         type: val.type,
-        config: val.config ? { ...val.config, displayName: undefined } : undefined,
-        values: rowsV.map((w) => (cell.has(keyOf([w, c])) ? cell.get(keyOf([w, c])) : empty)),
+        config: val.config
+          ? { ...val.config, displayName: undefined }
+          : undefined,
+        values: rowsV.map((w) =>
+          cell.has(keyOf([w, c])) ? cell.get(keyOf([w, c])) : empty,
+        ),
       })),
     ];
-    return { name: frame.name, refId: frame.refId, meta: { type: "table" }, fields };
+    return {
+      name: frame.name,
+      refId: frame.refId,
+      meta: { type: "table" },
+      fields,
+    };
   });
 
 // ---- histogram ----------------------------------------------------------
@@ -655,17 +929,43 @@ const histogram: Transformer = (frames, o = {}) => {
   const series: { name: string; values: number[]; config?: any }[] = [];
   for (const frame of frames)
     for (const f of frame.fields)
-      if (f.type === "number" && !(o.fields && !(o.fields as string[]).includes(f.name)))
-        series.push({ name: name(f, frame, frames), values: f.values.filter((v): v is number => typeof v === "number" && Number.isFinite(v)), config: f.config });
+      if (
+        f.type === "number" &&
+        !(o.fields && !(o.fields as string[]).includes(f.name))
+      )
+        series.push({
+          name: name(f, frame, frames),
+          values: f.values.filter(
+            (v): v is number => typeof v === "number" && Number.isFinite(v),
+          ),
+          config: f.config,
+        });
   const all = series.flatMap((s) => s.values);
-  if (!all.length) return [{ name: "Histogram", meta: { type: "table" }, fields: [field("xMin", "number", []), field("xMax", "number", []), field("count", "number", [])] }];
+  if (!all.length)
+    return [
+      {
+        name: "Histogram",
+        meta: { type: "table" },
+        fields: [
+          field("xMin", "number", []),
+          field("xMax", "number", []),
+          field("count", "number", []),
+        ],
+      },
+    ];
   let min = Infinity,
     max = -Infinity;
   for (const v of all) {
     if (v < min) min = v;
     if (v > max) max = v;
   }
-  const size = o.bucketSize > 0 ? Number(o.bucketSize) : niceBucketSize(max - min, o.bucketCount > 0 ? Number(o.bucketCount) : 30);
+  const size =
+    o.bucketSize > 0
+      ? Number(o.bucketSize)
+      : niceBucketSize(
+          max - min,
+          o.bucketCount > 0 ? Number(o.bucketCount) : 30,
+        );
   const offset = Number(o.bucketOffset ?? 0) % size;
   const first = Math.floor((min - offset) / size) * size + offset;
   const nb = Math.max(1, Math.floor((max - first) / size) + 1);
@@ -675,15 +975,30 @@ const histogram: Transformer = (frames, o = {}) => {
     for (const v of vals) c[Math.min(nb - 1, Math.floor((v - first) / size))]++;
     return c;
   };
-  const counts = o.combine ? [{ name: "count", values: count(all), config: series[0]?.config }] : series.map((s) => ({ name: s.name, values: count(s.values), config: s.config }));
+  const counts = o.combine
+    ? [{ name: "count", values: count(all), config: series[0]?.config }]
+    : series.map((s) => ({
+        name: s.name,
+        values: count(s.values),
+        config: s.config,
+      }));
   return [
     {
       name: "Histogram",
       meta: { type: "table", custom: { bucketSize: size } },
       fields: [
-        field("xMin", "number", xMin, { config: { unit: series[0]?.config?.unit } }),
-        field("xMax", "number", xMin.map((x) => x + size), { config: { unit: series[0]?.config?.unit } }),
-        ...counts.map((c) => field(c.name, "number", c.values, { config: { unit: "short" } })),
+        field("xMin", "number", xMin, {
+          config: { unit: series[0]?.config?.unit },
+        }),
+        field(
+          "xMax",
+          "number",
+          xMin.map((x) => x + size),
+          { config: { unit: series[0]?.config?.unit } },
+        ),
+        ...counts.map((c) =>
+          field(c.name, "number", c.values, { config: { unit: "short" } }),
+        ),
       ],
     },
   ];
@@ -692,7 +1007,12 @@ const histogram: Transformer = (frames, o = {}) => {
 // ---- join ---------------------------------------------------------------
 
 const joinByField: Transformer = (frames, o = {}) => {
-  const mode: JoinMode = o.mode === "inner" ? "inner" : o.mode === "outerTabular" ? "outerTabular" : "outer";
+  const mode: JoinMode =
+    o.mode === "inner"
+      ? "inner"
+      : o.mode === "outerTabular"
+        ? "outerTabular"
+        : "outer";
   const j = joinFrames(frames, { byField: o.byField || undefined, mode });
   return j ? [j] : frames;
 };
@@ -700,14 +1020,36 @@ const joinByField: Transformer = (frames, o = {}) => {
 // ---- labels to fields ---------------------------------------------------
 
 const labelsToFields: Transformer = (frames, o = {}) => {
-  const keep: string[] | undefined = o.keepLabels?.length ? o.keepLabels : undefined;
+  const keep: string[] | undefined = o.keepLabels?.length
+    ? o.keepLabels
+    : undefined;
   if (o.mode === "rows") {
     return frames.map((frame) => {
       const labels: [string, string][] = [];
       for (const f of frame.fields)
         for (const [k, v] of Object.entries(f.labels ?? {}))
-          if ((!keep || keep.includes(k)) && !labels.some(([a, b]) => a === k && b === v)) labels.push([k, v]);
-      return { name: frame.name, refId: frame.refId, meta: { type: "table" }, fields: [field("label", "string", labels.map((l) => l[0])), field("value", "string", labels.map((l) => l[1]))] };
+          if (
+            (!keep || keep.includes(k)) &&
+            !labels.some(([a, b]) => a === k && b === v)
+          )
+            labels.push([k, v]);
+      return {
+        name: frame.name,
+        refId: frame.refId,
+        meta: { type: "table" },
+        fields: [
+          field(
+            "label",
+            "string",
+            labels.map((l) => l[0]),
+          ),
+          field(
+            "value",
+            "string",
+            labels.map((l) => l[1]),
+          ),
+        ],
+      };
     });
   }
   return frames.map((frame) => {
@@ -729,7 +1071,10 @@ const labelsToFields: Transformer = (frames, o = {}) => {
       }
       const config = { ...(f.config ?? {}) };
       delete config.displayNameFromDS;
-      const renamed = o.valueLabel && f.labels[o.valueLabel] !== undefined ? f.labels[o.valueLabel] : f.name;
+      const renamed =
+        o.valueLabel && f.labels[o.valueLabel] !== undefined
+          ? f.labels[o.valueLabel]
+          : f.name;
       out.push({ ...f, name: renamed, labels: undefined, config });
     }
     // Label columns go after the time field, as in Grafana.
@@ -746,7 +1091,12 @@ const limit: Transformer = (frames, o = {}) => {
   if (!Number.isFinite(n)) return frames;
   return frames.map((frame) => {
     const len = frameLength(frame);
-    const rows = n >= 0 ? [...Array(Math.min(n, len)).keys()] : [...Array(Math.min(-n, len)).keys()].map((i) => len - Math.min(-n, len) + i);
+    const rows =
+      n >= 0
+        ? [...Array(Math.min(n, len)).keys()]
+        : [...Array(Math.min(-n, len)).keys()].map(
+            (i) => len - Math.min(-n, len) + i,
+          );
     return pickRows(frame, rows);
   });
 };
@@ -762,7 +1112,8 @@ const merge: Transformer = (frames) => {
   for (const t of tables)
     for (const f of t.fields) {
       const n = f.type === "time" ? f.name : f.name;
-      if (!cols.some((c) => c.name === n)) cols.push({ name: n, type: f.type, config: f.config });
+      if (!cols.some((c) => c.name === n))
+        cols.push({ name: n, type: f.type, config: f.config });
     }
   const rowsOut: any[][] = [];
   const isKey = cols.map((c) => c.type !== "number");
@@ -770,12 +1121,19 @@ const merge: Transformer = (frames) => {
   for (const t of tables) {
     const idx = cols.map((c) => t.fields.findIndex((f) => f.name === c.name));
     for (let r = 0; r < frameLength(t); r++) {
-      const row = idx.map((i) => (i >= 0 ? (t.fields[i].values[r] ?? null) : null));
+      const row = idx.map((i) =>
+        i >= 0 ? (t.fields[i].values[r] ?? null) : null,
+      );
       const k = keyOf(row.map((v, i) => (isKey[i] ? v : 0)));
       // Rows with the same keys combine when their values do not clash.
       const candidates = index.get(k) ?? [];
-      const target = candidates.find((ri) => rowsOut[ri].every((v, i) => isKey[i] || v === null || row[i] === null || v === row[i]));
-      if (target !== undefined) rowsOut[target] = rowsOut[target].map((v, i) => v ?? row[i]);
+      const target = candidates.find((ri) =>
+        rowsOut[ri].every(
+          (v, i) => isKey[i] || v === null || row[i] === null || v === row[i],
+        ),
+      );
+      if (target !== undefined)
+        rowsOut[target] = rowsOut[target].map((v, i) => v ?? row[i]);
       else {
         rowsOut.push(row);
         index.set(k, [...candidates, rowsOut.length - 1]);
@@ -783,12 +1141,18 @@ const merge: Transformer = (frames) => {
     }
   }
   const timeIdx = cols.findIndex((c) => c.type === "time");
-  if (timeIdx >= 0) rowsOut.sort((a, b) => (a[timeIdx] ?? 0) - (b[timeIdx] ?? 0));
+  if (timeIdx >= 0)
+    rowsOut.sort((a, b) => (a[timeIdx] ?? 0) - (b[timeIdx] ?? 0));
   return [
     {
       refId: usable[0].refId,
       meta: { type: "table" },
-      fields: cols.map((c, i) => ({ name: c.name, type: c.type, config: c.config, values: rowsOut.map((r) => r[i]) })),
+      fields: cols.map((c, i) => ({
+        name: c.name,
+        type: c.type,
+        config: c.config,
+        values: rowsOut.map((r) => r[i]),
+      })),
     },
   ];
 };
@@ -797,19 +1161,31 @@ const merge: Transformer = (frames) => {
 
 const organize: Transformer = (frames, o = {}) => {
   const exclude: Record<string, boolean> = o.excludeByName ?? {};
-  const include: Record<string, boolean> | undefined = o.includeByName && Object.keys(o.includeByName).length ? o.includeByName : undefined;
+  const include: Record<string, boolean> | undefined =
+    o.includeByName && Object.keys(o.includeByName).length
+      ? o.includeByName
+      : undefined;
   const order: Record<string, number> = o.indexByName ?? {};
   const rename: Record<string, string> = o.renameByName ?? {};
   return frames.map((frame) => {
     const named = frame.fields.map((f) => ({ f, n: name(f, frame, frames) }));
-    const kept = named.filter(({ f, n }) => !(exclude[n] || exclude[f.name]) && (!include || include[n] || include[f.name]));
-    const pos = (x: { f: Field; n: string }, i: number) => order[x.n] ?? order[x.f.name] ?? 1000 + i;
-    const ordered = kept.map((x, i) => ({ ...x, p: pos(x, i) })).sort((a, b) => a.p - b.p);
+    const kept = named.filter(
+      ({ f, n }) =>
+        !(exclude[n] || exclude[f.name]) &&
+        (!include || include[n] || include[f.name]),
+    );
+    const pos = (x: { f: Field; n: string }, i: number) =>
+      order[x.n] ?? order[x.f.name] ?? 1000 + i;
+    const ordered = kept
+      .map((x, i) => ({ ...x, p: pos(x, i) }))
+      .sort((a, b) => a.p - b.p);
     return {
       ...frame,
       fields: ordered.map(({ f, n }) => {
         const to = rename[n] ?? rename[f.name];
-        return to ? { ...f, config: { ...(f.config ?? {}), displayName: to } } : f;
+        return to
+          ? { ...f, config: { ...(f.config ?? {}), displayName: to } }
+          : f;
       }),
     };
   });
@@ -823,7 +1199,9 @@ const partitionByValues: Transformer = (frames, o = {}) => {
   const asLabels = o.naming?.asLabels !== false;
   const out: Frame[] = [];
   for (const frame of frames) {
-    const parts = names.map((n) => findField(frame, n, frames)).filter((f): f is Field => !!f);
+    const parts = names
+      .map((n) => findField(frame, n, frames))
+      .filter((f): f is Field => !!f);
     if (!parts.length) {
       out.push(frame);
       continue;
@@ -842,7 +1220,11 @@ const partitionByValues: Transformer = (frames, o = {}) => {
       const sub = pickRows(frame, rows);
       sub.fields = sub.fields
         .filter((f) => o.keepFields || !parts.some((p) => p.name === f.name))
-        .map((f) => (asLabels && f.type !== "time" && !parts.some((p) => p.name === f.name) ? { ...f, labels: { ...(f.labels ?? {}), ...labels } } : f));
+        .map((f) =>
+          asLabels && f.type !== "time" && !parts.some((p) => p.name === f.name)
+            ? { ...f, labels: { ...(f.labels ?? {}), ...labels } }
+            : f,
+        );
       sub.name = vals.map(String).join(" ");
       out.push(sub);
     }
@@ -858,36 +1240,100 @@ const reduce: Transformer = (frames, o = {}) => {
     return frames.map((frame) => ({
       ...frame,
       fields: frame.fields.flatMap((f) => {
-        if (f.type === "time") return o.includeTimeField ? [{ ...f, values: [reduceValues(f.values, ["lastNotNull"]).lastNotNull] }] : [];
+        if (f.type === "time")
+          return o.includeTimeField
+            ? [
+                {
+                  ...f,
+                  values: [reduceValues(f.values, ["lastNotNull"]).lastNotNull],
+                },
+              ]
+            : [];
         if (f.type !== "number") return [];
         const r = reduceValues(f.values, calcs);
         return calcs.map((c) => ({
           ...f,
           name: calcs.length > 1 ? `${f.name} ${reducerName(c)}` : f.name,
-          config: calcs.length > 1 ? { ...(f.config ?? {}), displayName: undefined, displayNameFromDS: undefined } : f.config,
+          config:
+            calcs.length > 1
+              ? {
+                  ...(f.config ?? {}),
+                  displayName: undefined,
+                  displayNameFromDS: undefined,
+                }
+              : f.config,
           values: [r[c]],
         }));
       }),
     }));
   }
   // Series to rows: one row per number field.
-  const rowsN: { label: string; labels?: Record<string, string>; r: Record<string, any>; config?: any }[] = [];
+  const rowsN: {
+    label: string;
+    labels?: Record<string, string>;
+    r: Record<string, any>;
+    config?: any;
+  }[] = [];
   for (const frame of frames)
     for (const f of frame.fields) {
-      if (f.type !== "number" && !(o.includeTimeField && f.type === "time")) continue;
-      rowsN.push({ label: name(f, frame, frames), labels: f.labels, r: reduceValues(f.values, calcs), config: f.config });
+      if (f.type !== "number" && !(o.includeTimeField && f.type === "time"))
+        continue;
+      rowsN.push({
+        label: name(f, frame, frames),
+        labels: f.labels,
+        r: reduceValues(f.values, calcs),
+        config: f.config,
+      });
     }
   const fields: Field[] = [];
   if (o.labelsToFields) {
     const keys: string[] = [];
-    for (const r of rowsN) for (const k of Object.keys(r.labels ?? {})) if (!keys.includes(k)) keys.push(k);
-    if (!keys.length) fields.push(field("Field", "string", rowsN.map((r) => r.label)));
-    for (const k of keys) fields.push(field(k, "string", rowsN.map((r) => r.labels?.[k] ?? null)));
-  } else fields.push(field("Field", "string", rowsN.map((r) => r.label)));
-  const unitConfig = rowsN.every((r) => r.config?.unit === rowsN[0]?.config?.unit) ? { unit: rowsN[0]?.config?.unit, decimals: rowsN[0]?.config?.decimals } : {};
+    for (const r of rowsN)
+      for (const k of Object.keys(r.labels ?? {}))
+        if (!keys.includes(k)) keys.push(k);
+    if (!keys.length)
+      fields.push(
+        field(
+          "Field",
+          "string",
+          rowsN.map((r) => r.label),
+        ),
+      );
+    for (const k of keys)
+      fields.push(
+        field(
+          k,
+          "string",
+          rowsN.map((r) => r.labels?.[k] ?? null),
+        ),
+      );
+  } else
+    fields.push(
+      field(
+        "Field",
+        "string",
+        rowsN.map((r) => r.label),
+      ),
+    );
+  const unitConfig = rowsN.every(
+    (r) => r.config?.unit === rowsN[0]?.config?.unit,
+  )
+    ? { unit: rowsN[0]?.config?.unit, decimals: rowsN[0]?.config?.decimals }
+    : {};
   for (const c of calcs) {
     const values = rowsN.map((r) => r.r[c]);
-    fields.push(field(reducerName(c), ["allIsNull", "allIsZero"].includes(c) ? "boolean" : "number", values, { config: ["count", "distinctCount", "changeCount"].includes(c) ? {} : { ...unitConfig } }));
+    fields.push(
+      field(
+        reducerName(c),
+        ["allIsNull", "allIsZero"].includes(c) ? "boolean" : "number",
+        values,
+        {
+          config: ["count", "distinctCount", "changeCount"].includes(c)
+            ? {}
+            : { ...unitConfig },
+        },
+      ),
+    );
   }
   return [{ refId: frames[0]?.refId, meta: { type: "table" }, fields }];
 };
@@ -903,7 +1349,13 @@ const renameByRegex: Transformer = (frames, o = {}) => {
       const n = name(f, frame, frames);
       if (!re.test(n)) return f;
       re.lastIndex = 0;
-      return { ...f, config: { ...(f.config ?? {}), displayName: n.replace(re, o.renamePattern ?? "") } };
+      return {
+        ...f,
+        config: {
+          ...(f.config ?? {}),
+          displayName: n.replace(re, o.renamePattern ?? ""),
+        },
+      };
     }),
   }));
 };
@@ -913,25 +1365,49 @@ const renameByRegex: Transformer = (frames, o = {}) => {
 const rowsToFields: Transformer = (frames, o = {}) =>
   frames.map((frame) => {
     const maps: any[] = o.mappings ?? [];
-    const keyFor = (f: Field) => maps.find((m) => m.fieldName === f.name || m.fieldName === name(f, frame))?.handlerKey;
-    const nameField = frame.fields.find((f) => keyFor(f) === "field.name") ?? frame.fields.find((f) => f.type === "string" && !keyFor(f));
-    const valueField = frame.fields.find((f) => keyFor(f) === "field.value") ?? frame.fields.find((f) => f.type === "number" && !keyFor(f) && f !== nameField);
+    const keyFor = (f: Field) =>
+      maps.find((m) => m.fieldName === f.name || m.fieldName === name(f, frame))
+        ?.handlerKey;
+    const nameField =
+      frame.fields.find((f) => keyFor(f) === "field.name") ??
+      frame.fields.find((f) => f.type === "string" && !keyFor(f));
+    const valueField =
+      frame.fields.find((f) => keyFor(f) === "field.value") ??
+      frame.fields.find(
+        (f) => f.type === "number" && !keyFor(f) && f !== nameField,
+      );
     if (!nameField || !valueField) return frame;
-    const others = frame.fields.filter((f) => f !== nameField && f !== valueField);
+    const others = frame.fields.filter(
+      (f) => f !== nameField && f !== valueField,
+    );
     const fields: Field[] = [];
     for (let r = 0; r < frameLength(frame); r++) {
       const config: Record<string, any> = { ...(valueField.config ?? {}) };
       const labels: Record<string, string> = {};
       for (const f of others) {
-        const key = keyFor(f) ?? handlers.find((h) => h.toLowerCase() === f.name.toLowerCase());
+        const key =
+          keyFor(f) ??
+          handlers.find((h) => h.toLowerCase() === f.name.toLowerCase());
         if (key === "__ignore") continue;
         if (key) applyHandler(config, key, f.values[r]);
-        else if (f.values[r] !== null && f.values[r] !== undefined) labels[f.name] = String(f.values[r]);
+        else if (f.values[r] !== null && f.values[r] !== undefined)
+          labels[f.name] = String(f.values[r]);
       }
       const v = valueField.values[r];
-      fields.push({ name: String(nameField.values[r]), type: valueField.type, config, labels: Object.keys(labels).length ? labels : undefined, values: [v] });
+      fields.push({
+        name: String(nameField.values[r]),
+        type: valueField.type,
+        config,
+        labels: Object.keys(labels).length ? labels : undefined,
+        values: [v],
+      });
     }
-    return { name: frame.name, refId: frame.refId, meta: { type: "table" }, fields };
+    return {
+      name: frame.name,
+      refId: frame.refId,
+      meta: { type: "table" },
+      fields,
+    };
   });
 
 // ---- series to rows -----------------------------------------------------
@@ -946,7 +1422,8 @@ const seriesToRows: Transformer = (frames) => {
       if (f.type !== "number") continue;
       config ??= f.config;
       const m = name(f, frame, frames);
-      for (let r = 0; r < f.values.length; r++) rowsN.push({ t: t.values[r], metric: m, v: f.values[r] });
+      for (let r = 0; r < f.values.length; r++)
+        rowsN.push({ t: t.values[r], metric: m, v: f.values[r] });
     }
   }
   if (!rowsN.length) return frames;
@@ -955,7 +1432,24 @@ const seriesToRows: Transformer = (frames) => {
     {
       refId: frames[0]?.refId,
       meta: { type: "table" },
-      fields: [field("Time", "time", rowsN.map((r) => r.t)), field("Metric", "string", rowsN.map((r) => r.metric)), field("Value", "number", rowsN.map((r) => r.v), { config })],
+      fields: [
+        field(
+          "Time",
+          "time",
+          rowsN.map((r) => r.t),
+        ),
+        field(
+          "Metric",
+          "string",
+          rowsN.map((r) => r.metric),
+        ),
+        field(
+          "Value",
+          "number",
+          rowsN.map((r) => r.v),
+          { config },
+        ),
+      ],
     },
   ];
 };
@@ -974,7 +1468,9 @@ const sortBy: Transformer = (frames, o = {}) => {
   const sort: { field?: string; desc?: boolean }[] = o.sort ?? [];
   if (!sort.length || !sort[0].field) return frames;
   return frames.map((frame) => {
-    const keys = sort.map((s) => ({ f: findField(frame, s.field, frames), desc: !!s.desc })).filter((k) => k.f);
+    const keys = sort
+      .map((s) => ({ f: findField(frame, s.field, frames), desc: !!s.desc }))
+      .filter((k) => k.f);
     if (!keys.length) return frame;
     const rows = [...Array(frameLength(frame)).keys()];
     rows.sort((x, y) => {
@@ -999,7 +1495,10 @@ const timeSeriesTable: Transformer = (frames, o = {}) => {
   const byRef = new Map<string, Frame[]>();
   const rest: Frame[] = [];
   for (const f of frames) {
-    if (!f.fields.some((x) => x.type === "time") || !f.fields.some((x) => x.type === "number")) {
+    if (
+      !f.fields.some((x) => x.type === "time") ||
+      !f.fields.some((x) => x.type === "number")
+    ) {
       rest.push(f);
       continue;
     }
@@ -1010,12 +1509,19 @@ const timeSeriesTable: Transformer = (frames, o = {}) => {
   for (const [refId, group] of byRef) {
     const stat = o[refId]?.stat ?? "lastNotNull";
     const labelKeys: string[] = [];
-    const rowsN: { labels: Record<string, string>; trend: Frame; stat: any; config?: any; name: string }[] = [];
+    const rowsN: {
+      labels: Record<string, string>;
+      trend: Frame;
+      stat: any;
+      config?: any;
+      name: string;
+    }[] = [];
     for (const frame of group) {
       const t = frame.fields.find((x) => x.type === "time")!;
       for (const f of frame.fields) {
         if (f.type !== "number") continue;
-        for (const k of Object.keys(f.labels ?? {})) if (!labelKeys.includes(k)) labelKeys.push(k);
+        for (const k of Object.keys(f.labels ?? {}))
+          if (!labelKeys.includes(k)) labelKeys.push(k);
         rowsN.push({
           labels: f.labels ?? {},
           name: name(f, frame, group),
@@ -1026,10 +1532,41 @@ const timeSeriesTable: Transformer = (frames, o = {}) => {
       }
     }
     const fields: Field[] = labelKeys.length
-      ? labelKeys.map((k) => field(k, "string", rowsN.map((r) => r.labels[k] ?? null)))
-      : [field("Series", "string", rowsN.map((r) => r.name))];
-    fields.push(field(`Trend #${refId}`, "other", rowsN.map((r) => r.trend), { config: { ...(rowsN[0]?.config ?? {}), custom: { cellOptions: { type: "sparkline" } } } }));
-    fields.push(field(`${reducerName(stat)} #${refId}`, "number", rowsN.map((r) => r.stat), { config: { unit: rowsN[0]?.config?.unit } }));
+      ? labelKeys.map((k) =>
+          field(
+            k,
+            "string",
+            rowsN.map((r) => r.labels[k] ?? null),
+          ),
+        )
+      : [
+          field(
+            "Series",
+            "string",
+            rowsN.map((r) => r.name),
+          ),
+        ];
+    fields.push(
+      field(
+        `Trend #${refId}`,
+        "other",
+        rowsN.map((r) => r.trend),
+        {
+          config: {
+            ...(rowsN[0]?.config ?? {}),
+            custom: { cellOptions: { type: "sparkline" } },
+          },
+        },
+      ),
+    );
+    fields.push(
+      field(
+        `${reducerName(stat)} #${refId}`,
+        "number",
+        rowsN.map((r) => r.stat),
+        { config: { unit: rowsN[0]?.config?.unit } },
+      ),
+    );
     out.push({ refId, meta: { type: "table" }, fields });
   }
   return [...out, ...rest];
@@ -1037,10 +1574,19 @@ const timeSeriesTable: Transformer = (frames, o = {}) => {
 
 // ---- format string ------------------------------------------------------
 
-const words = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_\-]+/).filter(Boolean);
+const words = (s: string) =>
+  s
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .split(/[\s_\-]+/)
+    .filter(Boolean);
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
 
-export function formatStringValue(s: string, format: string, start = 0, end?: number): string {
+export function formatStringValue(
+  s: string,
+  format: string,
+  start = 0,
+  end?: number,
+): string {
   switch (format) {
     case "Upper Case":
       return s.toUpperCase();
@@ -1057,9 +1603,13 @@ export function formatStringValue(s: string, format: string, start = 0, end?: nu
       return w.charAt(0).toLowerCase() + w.slice(1);
     }
     case "Snake Case":
-      return words(s).map((w) => w.toLowerCase()).join("_");
+      return words(s)
+        .map((w) => w.toLowerCase())
+        .join("_");
     case "Kebab Case":
-      return words(s).map((w) => w.toLowerCase()).join("-");
+      return words(s)
+        .map((w) => w.toLowerCase())
+        .join("-");
     case "Trim":
       return s.trim();
     case "Substring":
@@ -1072,39 +1622,152 @@ const formatString: Transformer = (frames, o = {}) =>
   frames.map((frame) => ({
     ...frame,
     fields: frame.fields.map((f) => {
-      if (f.type !== "string" || (o.stringField && f.name !== o.stringField && name(f, frame, frames) !== o.stringField)) return f;
-      return { ...f, values: f.values.map((v) => (typeof v === "string" ? formatStringValue(v, o.outputFormat, o.substringStart ?? 0, o.substringEnd) : v)) };
+      if (
+        f.type !== "string" ||
+        (o.stringField &&
+          f.name !== o.stringField &&
+          name(f, frame, frames) !== o.stringField)
+      )
+        return f;
+      return {
+        ...f,
+        values: f.values.map((v) =>
+          typeof v === "string"
+            ? formatStringValue(
+                v,
+                o.outputFormat,
+                o.substringStart ?? 0,
+                o.substringEnd,
+              )
+            : v,
+        ),
+      };
     }),
   }));
 
 // ---- registry -----------------------------------------------------------
 
-export const transformers: Record<string, { name: string; description: string; fn: Transformer }> = {
-  calculateField: { name: "Add field from calculation", description: "Use the row values to calculate a new field", fn: calculateField },
-  concatenate: { name: "Concatenate fields", description: "Combine all fields into a single frame", fn: concatenate },
-  configFromData: { name: "Config from query results", description: "Set unit, min, max, thresholds and more from another query", fn: configFromData },
-  convertFieldType: { name: "Convert field type", description: "Convert a field to a number, string, time or boolean", fn: convertFieldType },
-  extractFields: { name: "Extract fields", description: "Parse JSON, key=value or a regular expression into fields", fn: extractFields },
-  filterFieldsByName: { name: "Filter fields by name", description: "Keep or remove fields by name or pattern", fn: filterFieldsByName },
-  filterByValue: { name: "Filter data by values", description: "Keep or remove rows by conditions on fields", fn: filterByValue },
-  filterByRefId: { name: "Filter data by query", description: "Keep the results of some queries only", fn: filterByRefId },
-  formatTime: { name: "Format time", description: "Write a time field as text with a format", fn: formatTime },
-  groupBy: { name: "Group by", description: "Group rows by field values and calculate each group", fn: groupBy },
-  groupingToMatrix: { name: "Grouping to matrix", description: "Pivot rows into a matrix of rows and columns", fn: groupingToMatrix },
-  histogram: { name: "Histogram", description: "Count values in buckets", fn: histogram },
-  joinByField: { name: "Join by field", description: "Join frames on a field (outer, inner, outer tabular)", fn: joinByField },
-  labelsToFields: { name: "Labels to fields", description: "Turn labels into columns or rows", fn: labelsToFields },
+export const transformers: Record<
+  string,
+  { name: string; description: string; fn: Transformer }
+> = {
+  calculateField: {
+    name: "Add field from calculation",
+    description: "Use the row values to calculate a new field",
+    fn: calculateField,
+  },
+  concatenate: {
+    name: "Concatenate fields",
+    description: "Combine all fields into a single frame",
+    fn: concatenate,
+  },
+  configFromData: {
+    name: "Config from query results",
+    description: "Set unit, min, max, thresholds and more from another query",
+    fn: configFromData,
+  },
+  convertFieldType: {
+    name: "Convert field type",
+    description: "Convert a field to a number, string, time or boolean",
+    fn: convertFieldType,
+  },
+  extractFields: {
+    name: "Extract fields",
+    description: "Parse JSON, key=value or a regular expression into fields",
+    fn: extractFields,
+  },
+  filterFieldsByName: {
+    name: "Filter fields by name",
+    description: "Keep or remove fields by name or pattern",
+    fn: filterFieldsByName,
+  },
+  filterByValue: {
+    name: "Filter data by values",
+    description: "Keep or remove rows by conditions on fields",
+    fn: filterByValue,
+  },
+  filterByRefId: {
+    name: "Filter data by query",
+    description: "Keep the results of some queries only",
+    fn: filterByRefId,
+  },
+  formatTime: {
+    name: "Format time",
+    description: "Write a time field as text with a format",
+    fn: formatTime,
+  },
+  groupBy: {
+    name: "Group by",
+    description: "Group rows by field values and calculate each group",
+    fn: groupBy,
+  },
+  groupingToMatrix: {
+    name: "Grouping to matrix",
+    description: "Pivot rows into a matrix of rows and columns",
+    fn: groupingToMatrix,
+  },
+  histogram: {
+    name: "Histogram",
+    description: "Count values in buckets",
+    fn: histogram,
+  },
+  joinByField: {
+    name: "Join by field",
+    description: "Join frames on a field (outer, inner, outer tabular)",
+    fn: joinByField,
+  },
+  labelsToFields: {
+    name: "Labels to fields",
+    description: "Turn labels into columns or rows",
+    fn: labelsToFields,
+  },
   limit: { name: "Limit", description: "Keep the first N rows", fn: limit },
-  merge: { name: "Merge", description: "Merge frames into one table, combining rows", fn: merge },
-  organize: { name: "Organize fields", description: "Rename, reorder and hide fields", fn: organize },
-  partitionByValues: { name: "Partition by values", description: "Split a frame into one frame per value", fn: partitionByValues },
-  reduce: { name: "Reduce", description: "Reduce each field to a single value", fn: reduce },
-  renameByRegex: { name: "Rename by regex", description: "Rename fields with a regular expression", fn: renameByRegex },
-  rowsToFields: { name: "Rows to fields", description: "Turn each row into a field", fn: rowsToFields },
-  seriesToRows: { name: "Series to rows", description: "Combine series into one table of time, metric and value", fn: seriesToRows },
+  merge: {
+    name: "Merge",
+    description: "Merge frames into one table, combining rows",
+    fn: merge,
+  },
+  organize: {
+    name: "Organize fields",
+    description: "Rename, reorder and hide fields",
+    fn: organize,
+  },
+  partitionByValues: {
+    name: "Partition by values",
+    description: "Split a frame into one frame per value",
+    fn: partitionByValues,
+  },
+  reduce: {
+    name: "Reduce",
+    description: "Reduce each field to a single value",
+    fn: reduce,
+  },
+  renameByRegex: {
+    name: "Rename by regex",
+    description: "Rename fields with a regular expression",
+    fn: renameByRegex,
+  },
+  rowsToFields: {
+    name: "Rows to fields",
+    description: "Turn each row into a field",
+    fn: rowsToFields,
+  },
+  seriesToRows: {
+    name: "Series to rows",
+    description: "Combine series into one table of time, metric and value",
+    fn: seriesToRows,
+  },
   sortBy: { name: "Sort by", description: "Sort rows by a field", fn: sortBy },
-  timeSeriesTable: { name: "Time series to table", description: "One row per series, with a trend sparkline", fn: timeSeriesTable },
-  formatString: { name: "Format string", description: "Change the case of or trim string fields", fn: formatString },
+  timeSeriesTable: {
+    name: "Time series to table",
+    description: "One row per series, with a trend sparkline",
+    fn: timeSeriesTable,
+  },
+  formatString: {
+    name: "Format string",
+    description: "Change the case of or trim string fields",
+    fn: formatString,
+  },
 };
 
 // Grafana's older ids for the same transformations.
@@ -1118,9 +1781,20 @@ const aliases: Record<string, string> = {
 
 // Transformations the design defers (spatial, regression) and anything
 // else unknown pass data through with a notice.
-export const deferredTransformations = ["spatial", "regression", "heatmap", "prepareTimeSeries", "joinByLabels", "groupToNestedTable"];
+export const deferredTransformations = [
+  "spatial",
+  "regression",
+  "heatmap",
+  "prepareTimeSeries",
+  "joinByLabels",
+  "groupToNestedTable",
+];
 
-export type TransformResult = { frames: Frame[]; notices: string[]; steps?: Frame[][] };
+export type TransformResult = {
+  frames: Frame[];
+  notices: string[];
+  steps?: Frame[][];
+};
 
 // applyTransformations runs the steps in order. A step that fails leaves
 // its input unchanged and adds a notice, so one bad step does not blank
@@ -1155,7 +1829,10 @@ export function applyTransformations(
         const match = refIdMatcher(String(step.filter.options));
         const picked = frames.filter((f) => match(f.refId));
         const others = frames.filter((f) => !match(f.refId));
-        frames = [...t.fn(picked.map(cloneFrame), step.options ?? {}, ctx), ...others];
+        frames = [
+          ...t.fn(picked.map(cloneFrame), step.options ?? {}, ctx),
+          ...others,
+        ];
       } else frames = t.fn(frames.map(cloneFrame), step.options ?? {}, ctx);
     } catch (e) {
       notices.push(`${t.name} failed: ${(e as Error).message}`);

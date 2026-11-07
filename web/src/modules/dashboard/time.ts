@@ -30,7 +30,19 @@ export const timePresets: { label: string; from: string; to?: string }[] = [
 ];
 
 // Refresh choices; the minimum is 5 seconds.
-export const refreshChoices = ["", "5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h", "2h", "1d"];
+export const refreshChoices = [
+  "",
+  "5s",
+  "10s",
+  "30s",
+  "1m",
+  "5m",
+  "15m",
+  "30m",
+  "1h",
+  "2h",
+  "1d",
+];
 export const MIN_REFRESH_SECONDS = 5;
 
 const unitMs: Record<string, number> = {
@@ -67,7 +79,16 @@ export function formatDuration(ms: number): string {
 
 // ---- Time zones ----
 
-type Parts = { y: number; mo: number; d: number; h: number; mi: number; s: number; ms: number; wd: number };
+type Parts = {
+  y: number;
+  mo: number;
+  d: number;
+  h: number;
+  mi: number;
+  s: number;
+  ms: number;
+  wd: number;
+};
 
 const fmtCache = new Map<string, Intl.DateTimeFormat>();
 function formatter(tz: string) {
@@ -107,10 +128,20 @@ const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function partsOf(ms: number, tz: string): Parts {
   if (!tz) {
     const d = new Date(ms);
-    return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), h: d.getHours(), mi: d.getMinutes(), s: d.getSeconds(), ms: d.getMilliseconds(), wd: d.getDay() };
+    return {
+      y: d.getFullYear(),
+      mo: d.getMonth(),
+      d: d.getDate(),
+      h: d.getHours(),
+      mi: d.getMinutes(),
+      s: d.getSeconds(),
+      ms: d.getMilliseconds(),
+      wd: d.getDay(),
+    };
   }
   const out: Record<string, string> = {};
-  for (const p of formatter(tz).formatToParts(new Date(ms))) out[p.type] = p.value;
+  for (const p of formatter(tz).formatToParts(new Date(ms)))
+    out[p.type] = p.value;
   return {
     y: Number(out.year),
     mo: Number(out.month) - 1,
@@ -137,7 +168,14 @@ function fromParts(p: Omit<Parts, "wd">, tz: string): number {
 }
 
 // startOf rounds down (or, with end, up to the last ms) to a unit.
-function roundTo(ms: number, unit: string, end: boolean, tz: string, weekStart: number, fiscalMonth: number): number {
+function roundTo(
+  ms: number,
+  unit: string,
+  end: boolean,
+  tz: string,
+  weekStart: number,
+  fiscalMonth: number,
+): number {
   const p = partsOf(ms, tz);
   let s: Omit<Parts, "wd"> = { ...p };
   let next: Omit<Parts, "wd">;
@@ -184,22 +222,47 @@ function roundTo(ms: number, unit: string, end: boolean, tz: string, weekStart: 
   // Normalise overflowing parts through Date.UTC.
   const norm = (x: Omit<Parts, "wd">) => {
     const d = new Date(Date.UTC(x.y, x.mo, x.d, x.h, x.mi, x.s, x.ms));
-    return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds() };
+    return {
+      y: d.getUTCFullYear(),
+      mo: d.getUTCMonth(),
+      d: d.getUTCDate(),
+      h: d.getUTCHours(),
+      mi: d.getUTCMinutes(),
+      s: d.getUTCSeconds(),
+      ms: d.getUTCMilliseconds(),
+    };
   };
   return end ? fromParts(norm(next), tz) - 1 : fromParts(norm(s), tz);
 }
 
-export type TimeOptions = { timezone?: string; weekStart?: string; fiscalYearStartMonth?: number; now?: number };
+export type TimeOptions = {
+  timezone?: string;
+  weekStart?: string;
+  fiscalYearStartMonth?: number;
+  now?: number;
+};
 
 const weekStartOf = (w?: string) => {
-  const i = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf((w ?? "").toLowerCase());
+  const i = [
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+  ].indexOf((w ?? "").toLowerCase());
   return i < 0 ? 1 : i;
 };
 
 // parseTime reads a time: now, now-6h, now-1d/d, now/w, ms, ISO. roundUp
 // rounds "/unit" to the end of the unit (the "to" side). NaN when it is
 // not a time.
-export function parseTime(t: string | number | undefined, roundUp: boolean, o: TimeOptions = {}): number {
+export function parseTime(
+  t: string | number | undefined,
+  roundUp: boolean,
+  o: TimeOptions = {},
+): number {
   const now = o.now ?? Date.now();
   if (t === undefined || t === null) return NaN;
   if (typeof t === "number") return t;
@@ -217,14 +280,28 @@ export function parseTime(t: string | number | undefined, roundUp: boolean, o: T
         const sign = m[1] === "-" ? -1 : 1;
         if (m[3] === "M" || m[3] === "y") {
           const p = partsOf(ms, tz);
-          ms = fromParts({ ...p, mo: p.mo + (m[3] === "M" ? sign * n : 0), y: p.y + (m[3] === "y" ? sign * n : 0) }, tz);
+          ms = fromParts(
+            {
+              ...p,
+              mo: p.mo + (m[3] === "M" ? sign * n : 0),
+              y: p.y + (m[3] === "y" ? sign * n : 0),
+            },
+            tz,
+          );
         } else ms += sign * n * unitMs[m[3]];
         rest = rest.slice(m[0].length);
         continue;
       }
       const r = /^\/(fy|[smhdwMy])/.exec(rest);
       if (r) {
-        ms = roundTo(ms, r[1], roundUp, tz, weekStartOf(o.weekStart), o.fiscalYearStartMonth ?? 0);
+        ms = roundTo(
+          ms,
+          r[1],
+          roundUp,
+          tz,
+          weekStartOf(o.weekStart),
+          o.fiscalYearStartMonth ?? 0,
+        );
         rest = rest.slice(r[0].length);
         continue;
       }
@@ -241,7 +318,10 @@ export const isValidTime = (t: string) => Number.isFinite(parseTime(t, false));
 
 // resolveRange turns a range into ms, with "from" rounded down and "to"
 // rounded up.
-export function resolveRange(r: Range, o: TimeOptions = {}): { from: number; to: number } {
+export function resolveRange(
+  r: Range,
+  o: TimeOptions = {},
+): { from: number; to: number } {
   const now = o.now ?? Date.now();
   let from = parseTime(r.from, false, { ...o, now });
   let to = parseTime(r.to, true, { ...o, now });
@@ -252,7 +332,11 @@ export function resolveRange(r: Range, o: TimeOptions = {}): { from: number; to:
 }
 
 // formatTime shows ms in the dashboard's time zone.
-export function formatTime(ms: number, tz?: string, withSeconds = false): string {
+export function formatTime(
+  ms: number,
+  tz?: string,
+  withSeconds = false,
+): string {
   const z = zone(tz);
   try {
     return new Intl.DateTimeFormat(undefined, {
@@ -271,15 +355,28 @@ export function formatTime(ms: number, tz?: string, withSeconds = false): string
 
 // describeRange says a range in words.
 export function describeRange(r: Range, tz?: string): string {
-  const p = timePresets.find((x) => x.from === r.from && (x.to ?? "now") === r.to);
+  const p = timePresets.find(
+    (x) => x.from === r.from && (x.to ?? "now") === r.to,
+  );
   if (p) return p.label;
   const rel = /^now-(\d+)([smhdwMy])$/.exec(r.from);
   if (rel && r.to === "now") {
-    const words: Record<string, string> = { s: "second", m: "minute", h: "hour", d: "day", w: "week", M: "month", y: "year" };
+    const words: Record<string, string> = {
+      s: "second",
+      m: "minute",
+      h: "hour",
+      d: "day",
+      w: "week",
+      M: "month",
+      y: "year",
+    };
     const n = Number(rel[1]);
     return `Last ${n} ${words[rel[2]]}${n === 1 ? "" : "s"}`;
   }
-  const show = (t: string, up: boolean) => (t.startsWith("now") ? t : formatTime(parseTime(t, up, { timezone: tz }), tz));
+  const show = (t: string, up: boolean) =>
+    t.startsWith("now")
+      ? t
+      : formatTime(parseTime(t, up, { timezone: tz }), tz);
   return `${show(r.from, false)} to ${show(r.to, true)}`;
 }
 
@@ -294,30 +391,63 @@ export function toLocalInput(ms: number, tz?: string): string {
 export function fromLocalInput(v: string, tz?: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(v);
   if (!m) return NaN;
-  return fromParts({ y: +m[1], mo: +m[2] - 1, d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] ?? 0), ms: 0 }, zone(tz));
+  return fromParts(
+    {
+      y: +m[1],
+      mo: +m[2] - 1,
+      d: +m[3],
+      h: +m[4],
+      mi: +m[5],
+      s: +(m[6] ?? 0),
+      ms: 0,
+    },
+    zone(tz),
+  );
 }
 
 // shiftRange moves a range back or forward by half its span (zoom out
 // doubles it).
 export function zoomOut(r: { from: number; to: number }) {
   const span = r.to - r.from;
-  return { from: Math.round(r.from - span / 2), to: Math.round(r.to + span / 2) };
+  return {
+    from: Math.round(r.from - span / 2),
+    to: Math.round(r.to + span / 2),
+  };
 }
 
 export const timeZones = (): string[] => {
   try {
-    const f = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
+    const f = (
+      Intl as unknown as { supportedValuesOf?: (k: string) => string[] }
+    ).supportedValuesOf;
     if (f) return f("timeZone");
   } catch {
     /* older browsers */
   }
-  return ["Europe/London", "Europe/Berlin", "America/New_York", "America/Chicago", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"];
+  return [
+    "Europe/London",
+    "Europe/Berlin",
+    "America/New_York",
+    "America/Chicago",
+    "America/Los_Angeles",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+  ];
 };
 
 // autoInterval picks a step like Grafana: the range over the panel's
 // points, at least min, rounded to a nice step.
-export function autoInterval(rangeMs: number, points: number, minMs = 0): number {
+export function autoInterval(
+  rangeMs: number,
+  points: number,
+  minMs = 0,
+): number {
   const raw = Math.max(rangeMs / Math.max(1, points), minMs, 1);
-  const nice = [1, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 15_000, 20_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_200_000, 1_800_000, 3_600_000, 7_200_000, 10_800_000, 21_600_000, 43_200_000, 86_400_000, 604_800_000, 2_592_000_000, 31_536_000_000];
+  const nice = [
+    1, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 15_000, 20_000,
+    30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_200_000, 1_800_000,
+    3_600_000, 7_200_000, 10_800_000, 21_600_000, 43_200_000, 86_400_000,
+    604_800_000, 2_592_000_000, 31_536_000_000,
+  ];
   return nice.find((n) => n >= raw) ?? raw;
 }

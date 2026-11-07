@@ -13,7 +13,8 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// CollabProtocol is the WebSocket subprotocol for co-editing an Action.
+// CollabProtocol is the WebSocket subprotocol for co-editing an Action or
+// a Flow.
 //
 // Binary frames carry a one-byte tag and a Yjs payload: 0 a document
 // update, 1 an awareness (presence and cursor) update, 2 a full-state
@@ -24,7 +25,7 @@ import (
 // Core relays and keeps the room's updates in memory without reading them,
 // so a late joiner receives the same document. A room ends with its last
 // editor; unsaved changes go with it. Saving still goes through the
-// Action's own API with its version check.
+// item's own API with its version check.
 const CollabProtocol = "wmi.collab.v1"
 
 const (
@@ -66,7 +67,7 @@ type room struct {
 	peers map[int]*peer
 	log   [][]byte
 	size  int
-	// seeder is the peer asked to load the saved script into an empty room.
+	// seeder is the peer asked to load the saved item into an empty room.
 	seeder int
 	// compactor was asked for a snapshot covering log[:compactFrom].
 	compactor, compactFrom int
@@ -116,7 +117,7 @@ func (rm *room) list() []Peer {
 }
 
 // join adds a peer and queues the room's state for it.
-func (h *hub) join(key, name string) (*room, *peer, error) {
+func (h *hub) join(key, noun, name string) (*room, *peer, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	rm := h.rooms[key]
@@ -125,7 +126,7 @@ func (h *hub) join(key, name string) (*room, *peer, error) {
 		h.rooms[key] = rm
 	}
 	if len(rm.peers) >= maxPeers {
-		return nil, nil, errors.New("Too many people are editing this Action")
+		return nil, nil, errors.New("Too many people are editing this " + noun)
 	}
 	h.next++
 	p := &peer{Peer: Peer{ID: h.next, Name: name, Color: peerColors[h.next%len(peerColors)]}, send: make(chan message, peerQueue)}
@@ -165,7 +166,7 @@ func (h *hub) leave(key string, rm *room, p *peer) {
 	if rm.compactor == p.ID {
 		rm.compactor = -1
 	}
-	// Someone else loads the saved script if the seeder left first.
+	// Someone else loads the saved item if the seeder left first.
 	if len(rm.log) == 0 && rm.seeder == p.ID {
 		for id, other := range rm.peers {
 			rm.seeder = id
@@ -242,9 +243,33 @@ func (m *Module) Deleted(actionID, by string) {
 	m.collab.broadcast("action:"+actionID, map[string]any{"type": "deleted", "by": by})
 }
 
-// collaborate joins the co-editing room of an Action. Only administrators
-// edit Actions, so only they join.
-func (m *Module) collaborate(w http.ResponseWriter, r *http.Request) {
+// FlowSaved tells everyone editing a Flow that a version was saved (or
+// restored, or converted), so they compare it with the shared draft.
+func (m *Module) FlowSaved(flowID string, version int, by string) {
+	m.collab.broadcast("flow:"+flowID, map[string]any{"type": "saved", "version": version, "by": by})
+}
+
+// FlowDeleted tells everyone editing a Flow that it moved to the trash.
+func (m *Module) FlowDeleted(flowID, by string) {
+	m.collab.broadcast("flow:"+flowID, map[string]any{"type": "deleted", "by": by})
+}
+
+// collabItems are the items people co-edit: the room key prefix, the
+// table and the noun messages use.
+var collabItems = map[string]struct{ table, noun string }{
+	"action": {"actions", "Action"},
+	"flow":   {"flows", "Flow"},
+}
+
+// collaborate joins the co-editing room of an Action or a Flow. Editing
+// needs the administrator role, which workspace Developers are raised to
+// on their own items, so only people who may save join.
+func (m *Module) collaborate(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { m.joinRoom(kind, w, r) }
+}
+
+func (m *Module) joinRoom(kind string, w http.ResponseWriter, r *http.Request) {
+	item := collabItems[kind]
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
@@ -262,8 +287,8 @@ func (m *Module) collaborate(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var exists bool
-	if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM actions WHERE id::text=$1)`, id).Scan(&exists); !exists {
-		platform.Error(w, 404, "Action not found")
+	if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM `+item.table+` WHERE id::text=$1)`, id).Scan(&exists); !exists {
+		platform.Error(w, 404, item.noun+" not found")
 		return
 	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{CollabProtocol}})
@@ -276,8 +301,8 @@ func (m *Module) collaborate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(maxFrame)
-	key := "action:" + id
-	rm, p, err := m.collab.join(key, platform.CurrentUser(r).Username)
+	key := kind + ":" + id
+	rm, p, err := m.collab.join(key, item.noun, platform.CurrentUser(r).Username)
 	if err != nil {
 		conn.Close(websocket.StatusTryAgainLater, err.Error())
 		return
@@ -301,11 +326,11 @@ func (m *Module) collaborate(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}()
 	for {
-		kind, data, err := conn.Read(ctx)
+		typ, data, err := conn.Read(ctx)
 		if err != nil {
 			break
 		}
-		m.collab.receive(rm, p, kind, data)
+		m.collab.receive(rm, p, typ, data)
 	}
 	m.collab.leave(key, rm, p)
 	cancel()

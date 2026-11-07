@@ -1,4 +1,4 @@
-# MCP: WeManageIt for AI tools
+# MCP: WeManageIt for AI Tools
 
 Core serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/api/mcp`, so AI clients such as Claude, editors and agent frameworks can run your Actions and Flows and develop workspace items. It speaks MCP 2025-06-18 over Streamable HTTP: JSON-RPC requests by POST, each answered with JSON. There is no server-initiated stream.
 
@@ -39,8 +39,24 @@ Create an API key (**Security & Access → Security → API Keys**) for the clie
 
 Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
 
+## From a Flow
+
+An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without an API key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call. The endpoint lets a Flow run's own calls through, so the owner need not be an administrator, but every tool call is checked as the owner and reaches only what they may. Tools not marked read-only (running an Action or Flow, `save_item`, `delete_item`) ask for an Approval before each call.
+
+Core can also call other MCP servers from a Flow; see [MCP Client](flow-nodes/mcp-client.md).
+
+## Workspace Members
+
+Workspace members who are not administrators can use the endpoint with their own API key, for the workspace in `?workspace=`:
+
+- a `run_flow_…` tool for each Flow they may run (Operators, Developers and workspace admins; never Viewers), checked as them like a **Run**;
+- `get_run`, for the state and result of a Flow run they may read;
+- `list_workspaces`.
+
+Other tools are not listed for them, and calling one answers as an unknown tool. People in no workspace get 403.
+
 ## Notes
 
 - Requests may be batched (a JSON array). Notifications are answered with 202.
-- The endpoint requires an administrator key; read-only use still needs one, because tools read definitions and runs.
+- The endpoint takes an administrator key for every tool, or a workspace member's key for the member tools (below).
 - Tool lists are built when asked (`tools/list`); there is no change notification, so clients list again to see new Actions.

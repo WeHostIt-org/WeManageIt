@@ -191,7 +191,9 @@ release-tool:
   dependencies: []
   image: golang:1.26
   services:
-    - name: postgres:18-alpine
+    # PostgreSQL 18 with pgvector, so vector stores' indexed searches are
+    # tested (TestRAG); without it they search exactly.
+    - name: pgvector/pgvector:0.8.6-pg18-bookworm
       alias: postgres
       # A database restore replaces every table in one transaction, which
       # needs about 18,000 locks: more than the default lock table holds.
@@ -230,7 +232,9 @@ go-test:
 
 go-test-server:
   extends: .go-test
-  parallel: 6
+  # Shards are balanced by scripts/test-durations.txt: refresh it when tests
+  # are added, or new tests pile onto one shard and it runs past the timeout.
+  parallel: 8
   timeout: 40m
   script:
     - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m

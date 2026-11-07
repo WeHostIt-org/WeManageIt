@@ -5,7 +5,9 @@ Environment, with month to date, a forecast for the month and a 13-month trend. 
 [Alerters](ALERTS.md) before a month runs over, and every Server's cost is split over its Stacks and their
 containers by what they use. Servers and Stacks have a **Cost** tab of their own.
 
-Totals are in one **reporting currency** (EUR unless you change it) and exclude tax.
+Totals are in one **reporting currency** (EUR unless you change it) and exclude tax, unless **Include tax the
+providers report in totals** is on. Both are on the Cost page's **Settings** tab, which the rest of this page means by
+Settings.
 
 ## Where costs come from
 
@@ -73,7 +75,8 @@ totals, and the page says which currencies are missing.
 
 A budget is a monthly amount for all costs, a provider, a source, a Server, a Stack, a tag or an Environment. It warns
 at **Warn At** (80 % by default) and alerts at **Alert At** (100 %); with **Warn early** on, it also warns when the
-month's forecast reaches Alert At. Budgets are checked every five minutes; each month's result is kept, so the Budgets
+month's forecast reaches Alert At. Turn off **Raise alerts through Alerters** for a budget that should only show its
+state on the Budgets tab. Budgets are checked every five minutes; each month's result is kept, so the Budgets
 tab shows how the last months went.
 
 Budget alerts have the type **Cost budget or cost source**, so Alerter rules, Incidents and Flows pick them up like any
@@ -114,6 +117,7 @@ The page and tabs update live when costs are read, budgets change or settings ar
 | GET | `/api/costs/breakdown?by=&month=` | One dimension: `server`, `stack`, `provider`, `source`, `service`, `tag`, `environment`, `unattached` |
 | GET | `/api/costs/trend?months=&by=` | Monthly spend, split by a dimension |
 | GET | `/api/costs/servers/{id}`, `/api/costs/stacks/{id}` | A Server's or Stack's costs, split and trend |
+| GET | `/api/costs/options` | The reporting currency, known currencies, and what budgets and manual costs can be counted on |
 | GET | `/api/costs/lines?month=&format=csv` | Every stored line of a month (Manage costs) |
 | GET, POST, PUT | `/api/costs/budgets`, `/api/costs/budgets/{id}` | Budgets; `POST …/{id}/archive` archives one |
 | GET, POST, PUT | `/api/costs/manual`, `/api/costs/manual/{id}` | Manual costs; `POST …/{id}/end` ends one |

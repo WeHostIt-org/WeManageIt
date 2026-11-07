@@ -1,18 +1,18 @@
 # TLS, encryption and environment security
 
-Every WeManageIt connection is encrypted by default: Core serves HTTPS, agents connect over mutual TLS, and in Compose, Core reaches PostgreSQL through a Unix socket. **Settings → Encryption** lists each connection and names the fix for anything that is not encrypted. Each Docker environment can also refuse risky container settings. These are administrator features. The design and its migration notes are in [design/encryption-in-transit.md](design/encryption-in-transit.md).
+Every WeManageIt connection is encrypted by default: Core serves HTTPS, agents connect over mutual TLS, and in Compose, Core reaches PostgreSQL through a Unix socket. **Settings → Security → Encryption** lists each connection and names the fix for anything that is not encrypted. Each Docker environment can also refuse risky container settings. These are administrator features. The design and its migration notes are in [design/encryption-in-transit.md](design/encryption-in-transit.md).
 
 ## Serving HTTPS
 
 Core serves HTTPS on `LISTEN_ADDR` unless it is started with `TLS=off`. The same port also answers plain HTTP, so old `http://` links keep working:
 
 - A request from this machine (health checks, Actions, plugin handlers) is served.
-- A request from a reverse proxy that says it terminated HTTPS (`X-Forwarded-Proto: https` or `Forwarded: proto=https`) is served, so existing proxy setups keep working. Settings → Encryption flags this hop, because it is plain HTTP.
+- A request from a reverse proxy that says it terminated HTTPS (`X-Forwarded-Proto: https` or `Forwarded: proto=https`) is served, so existing proxy setups keep working. Settings → Security → Encryption flags this hop, because it is plain HTTP.
 - Anything else gets a redirect to `https://` at the same host and port the client used (301, or 308 for methods other than GET and HEAD).
 
 | Variable | Meaning |
 | --- | --- |
-| `TLS=off` | Serve plain HTTP, only for an HTTPS reverse proxy in front (set `SECURE_COOKIES=true` there). Settings → Encryption shows plain requests that reach Core directly. Setting `TLS_CERT_FILE` turns HTTPS on regardless. |
+| `TLS=off` | Serve plain HTTP, only for an HTTPS reverse proxy in front (set `SECURE_COOKIES=true` there). Settings → Security → Encryption shows plain requests that reach Core directly. Setting `TLS_CERT_FILE` turns HTTPS on regardless. |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | Read the certificate (server certificate first, then intermediates) and key from these files. Replaced files are picked up within 30 seconds, so certbot or cert-manager can renew them. A file that cannot be read keeps the previous certificate and is reported in Settings. |
 | `TLS_HOSTNAMES` | Comma-separated hostnames and IP addresses for the first generated certificate. Defaults to the machine's hostname, `localhost`, `127.0.0.1` and `::1`. Add the IP addresses clients use: browsers do not send an address in the handshake, so Core cannot issue one on demand. |
 | `TLS_ACME_DOMAINS`, `TLS_ACME_EMAIL` | Get certificates for these public names from Let's Encrypt (see below). |
@@ -25,16 +25,16 @@ With TLS on, `SECURE_COOKIES` defaults to `true`, HTTPS uses TLS 1.2 or later wi
 
 ## Certificates
 
-Settings → **HTTPS certificate** shows where the certificate comes from, the names it is valid for, its issuer, expiry, SHA-256 fingerprint, whether browsers trust it and whether HSTS is on. It warns when the certificate expires within 14 days, does not cover a configured hostname, or is not trusted by browsers. A certificate expiring within 14 days also appears in the operations overview's attention queue.
+**Settings → Security → HTTPS Certificate** shows where the certificate comes from, the names it is valid for, its issuer, expiry, SHA-256 fingerprint, whether browsers trust it and whether HSTS is on. It warns when the certificate expires within 14 days, does not cover a configured hostname, or is not trusted by browsers. A certificate expiring within 14 days also appears in the operations overview's attention queue.
 
 The certificate is one of:
 
-- **Let's Encrypt** (ACME) for public names. Set `TLS_ACME_DOMAINS`, or in the Let's Encrypt part of **Settings → HTTPS Certificate** enter the **Public names** (the public URL's host is suggested), accept the authority's terms and select **Get Certificates**. Core asks in the background and answers the tls-alpn-01 challenge on its HTTPS port and http-01 on plain HTTP, so the names must reach Core on port 443 or 80. It keeps serving its other certificate until one arrives, so a name the authority cannot reach never breaks access. Failures are shown with the next attempt and retried after an hour, doubling up to a day. Certificates renew 30 days before expiry. The account key and certificates are stored encrypted in PostgreSQL. Names without an ACME certificate keep the certificate below. `PUT /api/tls/acme`.
+- **Let's Encrypt** (ACME) for public names. Set `TLS_ACME_DOMAINS`, or in the Let's Encrypt part of **Settings → Security → HTTPS Certificate** enter the **Public names** (the public URL's host is suggested), accept the authority's terms and select **Get Certificates**. Core asks in the background and answers the tls-alpn-01 challenge on its HTTPS port and http-01 on plain HTTP, so the names must reach Core on port 443 or 80. It keeps serving its other certificate until one arrives, so a name the authority cannot reach never breaks access. Failures are shown with the next attempt and retried after an hour, doubling up to a day. Certificates renew 30 days before expiry. The account key and certificates are stored encrypted in PostgreSQL. Names without an ACME certificate keep the certificate below. `PUT /api/tls/acme`.
 - **Generated** (the default). On first start, Core creates a local certificate authority (*WeManageIt local CA*, ECDSA P-256, five years) and issues a server certificate from it for `TLS_HOSTNAMES`. The authority carries name constraints: it can sign only Core's names (`TLS_HOSTNAMES`, the public URL's host, ACME names, names registered for it such as internal status-page domains), private suffixes (`localhost`, `local`, `lan`, `internal`, `home.arpa`, `localdomain`, `intranet`, `corp`, `private`, `test`) and private, loopback, CGNAT, link-local and ULA addresses. A client that asks for another such name gets a certificate for it from the same authority on demand (90 days, kept in memory, up to 100 names, the least recently used dropped first). Trusting the authority once on each device (**Download authority**, `GET /api/tls/authority`) therefore removes browser warnings for every name used to reach Core. **Generate a New Certificate** issues another for the hostnames and validity (1–825 days) you choose, and keeps the authority. Generated certificates renew themselves 30 days before they expire.
 - **Custom.** **Upload a Certificate** takes a PEM certificate chain and its unencrypted PEM key (RSA of at least 2048 bits, ECDSA or Ed25519). The key must match, the chain must be in order, and the certificate must be valid now. Generating again later returns to the local authority.
 - **Files**, from `TLS_CERT_FILE` and `TLS_KEY_FILE`.
 
-Status pages' [custom domains](STATUS-PAGES.md#custom-domains) use the same machinery once their routing is proved: Let's Encrypt names join Core's ACME account (whether or not Core's own names use it), names on the local authority get its certificates without the on-demand limit, and names behind a proxy get nothing. Settings → HTTPS Certificate lists them.
+Status pages' [custom domains](STATUS-PAGES.md#custom-domains) use the same machinery once their routing is proved: Let's Encrypt names join Core's ACME account (whether or not Core's own names use it), names on the local authority get its certificates without the on-demand limit, and names behind a proxy get nothing. Settings → Security → HTTPS Certificate lists them.
 
 **Rotating the local authority.** Authorities created by older versions have no name constraints and last ten years; the panel warns about that until you rotate. `POST /api/tls/authority/rotate` with `{"action":"stage","version":N}` creates a new constrained authority that Core trusts beside the current one (`GET /api/tls/authority`, `/agent/v1/ca.pem` and the authority sent to agents carry both). Agents pick it up within a day, so wait at least that long before `activate`, which issues the served certificate from the new authority and drops the old one; `cancel` discards it. Devices then need the authority downloaded again. A name registered for the local authority after it was created also needs a rotation. See [security/12-agents-transport.md](security/12-agents-transport.md#local-certificate-authority).
 
@@ -46,7 +46,7 @@ Agents and install commands trust Core's own authority without copying files: se
 
 An agent that enrolled while Core served a certificate from its own authority (generated, or a private one) keeps that authority and, from 1.19 on, trusts **only** it for Core's certificate. That pin stops anyone with another certificate for Core's name, even a publicly trusted one, from impersonating Core, which signs the tasks agents run as root. It also means that when Core moves to a publicly trusted certificate (Let's Encrypt, or a proxy in front of Core), those agents refuse the new certificate, unless they were told first.
 
-The **Agent Trust** card on Settings → HTTPS does that. It lists each Server with what its agent trusts, and Core sends the choice to agents, which ask at start and every hour:
+The **Agent Trust** card on Settings → Security does that. It lists each Server with what its agent trusts, and Core sends the choice to agents, which ask at start and every hour:
 
 | Choice | Agents trust | Use |
 |---|---|---|
@@ -60,7 +60,7 @@ An agent takes a choice only when Core's current certificate verifies under it, 
 To move Core to a publicly trusted certificate:
 
 1. Upgrade agents to this release or later (agents from before 1.19 keep trusting the system's authorities after the upgrade, as they did).
-2. On Settings → HTTPS, select **Core Now Uses a Publicly Trusted Certificate**, and wait until every Server shows *Pinned and system* (online agents take it within an hour; restarting an agent takes it at once).
+2. On Settings → Security → Agent Trust, select **Core Now Uses a Publicly Trusted Certificate**, and wait until every Server shows *Pinned and system* (online agents take it within an hour; restarting an agent takes it at once).
 3. Change Core's certificate (or the proxy's).
 4. Optionally select **Stop Trusting the Private Authority**.
 
@@ -76,7 +76,7 @@ or add `WMI_SYSTEM_ROOTS=true` to `/etc/wemanageit/agent.env` and restart the ag
 
 ## Encryption status
 
-**Settings → Encryption** (`GET /api/security/encryption`, administrators) checks each connection and gives it a state: *encrypted*, *on this machine* (loopback or a Unix socket, which never touch a network), *needs attention* or *not encrypted*. Anything that is not encrypted comes with the change that fixes it. While anything is not encrypted, the overview's attention queue says so.
+**Settings → Security → Encryption** (`GET /api/security/encryption`, administrators) checks each connection and gives it a state: *encrypted*, *on this machine* (loopback or a Unix socket, which never touch a network), *needs attention* or *not encrypted*. Anything that is not encrypted comes with the change that fixes it. While anything is not encrypted, the overview's attention queue says so.
 
 | Connection | Encrypted when | Flagged when |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ Git, registries, Kubernetes, Proxmox, single sign-on and LDAP refuse plain text 
 
 ### Upgrading an existing installation
 
-- With your old `compose.yaml`, Core keeps `TLS=off` and the database on TCP; Settings → Encryption shows both, with the fix. The new `compose.yaml` turns on HTTPS on the same port (`http://` links redirect) and the socket; the database volume is unchanged.
+- With your old `compose.yaml`, Core keeps `TLS=off` and the database on TCP; Settings → Security → Encryption shows both, with the fix. The new `compose.yaml` turns on HTTPS on the same port (`http://` links redirect) and the socket; the database volume is unchanged.
 - A reverse proxy that forwards `X-Forwarded-Proto: https` keeps working when TLS turns on. Point it at `https://` to encrypt that hop too.
 - Agents keep working: older agents connect with signed requests over TLS as before and show as needing an update; updated agents switch to mutual TLS on their own.
 
@@ -127,7 +127,10 @@ Core reads its settings from its environment (a native installation also from `-
 | `WMI_SMTP_ADDR`, `WMI_SMTP_DOMAIN` | Receive email for event triggers, such as `:2525` ([Triggers](TRIGGERS.md)). |
 | `DENO_BIN`, `HELM_BIN`, `KUBECTL_BIN`, `OMNICTL_BIN`, `TRIVY_BINARY`, `UPTIME_CHROMIUM` | Other paths for the tools Core runs. |
 | `AGENT_DIR`, `WMI_AGENT_IMAGE` | Where Core finds the agent binaries it serves to install commands (the image sets `/app/agents`), and the agent image install commands use (default: the agent image at Core's version). |
+| `WMI_STACK_DIRS` | Comma-separated directories adopted Git Stacks on Core's own engine may keep running in, as the agent's `-stack-dirs` ([Adopted Stacks](AGENT-SETUP.md#adopted-stacks-and-their-directories)). |
+| `WMI_OFFICIAL_CATALOG_URL`, `WMI_OFFICIAL_CATALOG_KEY` | Another address and signing key for the official plugin catalog ([Plugins](PLUGINS.md)). |
 | `WMI_RUN_AS_ROOT`, `DOCKER_GID` | Image entrypoint only: keep running as root, or join this group for the Docker socket ([security/04-release-integrity.md](security/04-release-integrity.md)). |
+| `WMI_SECRETS_DIR` | Image entrypoint only: where it keeps Core's private copies of secret files the `wmi` user cannot read (default `/dev/shm/wmi-secrets` on a tmpfs, else `/run/wmi-secrets`). |
 
 ## Environment security restrictions
 

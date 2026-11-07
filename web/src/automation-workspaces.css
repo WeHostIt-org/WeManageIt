@@ -322,6 +322,74 @@ pre.code-view {
 .approval-page .panel {
   padding: 20px;
 }
+/* A Flow's chat page (/chat/<path>). */
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: min(640px, calc(100vh - 160px));
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chat-head h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.chat-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: calc(100vh - 300px);
+  padding: 4px 0;
+}
+.chat-msg {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-msg > :first-child {
+  margin-top: 0;
+}
+.chat-msg > :last-child {
+  margin-bottom: 0;
+}
+.chat-msg.bot {
+  align-self: flex-start;
+  background: var(--panel-raised);
+  border: 1px solid var(--edge);
+  white-space: normal;
+}
+.chat-msg.me {
+  align-self: flex-end;
+  background: var(--action);
+  color: #07181d;
+}
+.chat-msg.chat-error {
+  color: var(--status-bad);
+}
+.chat-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--secondary);
+}
+.chat-form {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.chat-form textarea {
+  flex: 1;
+  resize: vertical;
+  min-width: 0;
+}
 .flow-approval {
   display: grid;
   gap: 8px;
@@ -838,4 +906,56 @@ pre.code-view {
 .app-guest-signin h1 {
   font-size: 1.4rem;
   margin: 0 0 8px;
+}
+
+/* AI usage: each provider's use against its limits, by model and Flow. */
+.ai-usage h2 {
+  margin: 20px 0 8px;
+  font-size: 1.0625rem;
+}
+.ai-month {
+  max-width: 220px;
+}
+.ai-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.ai-provider {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.ai-provider p {
+  margin: 0;
+  font-feature-settings: "tnum";
+}
+.ai-provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.ai-meter span {
+  display: block;
+  height: 100%;
+  background: var(--status-good);
+}
+.ai-provider.near .ai-meter span {
+  background: var(--status-warn);
+}
+.ai-provider.over .ai-meter span {
+  background: var(--status-bad);
+}
+.ai-prices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }

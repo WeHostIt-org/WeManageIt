@@ -23,16 +23,17 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Plugin API 4](plugin-api-4.md) | Built (v1.15.0) | [Plugins](../PLUGINS.md#large-integrations-api-4) |
 | [Plugin API 5](plugin-api-5.md) | Built (v1.17.2) | [Plugins](../PLUGINS.md#richer-forms-and-large-directories-api-5) |
 | [Plugin API 6](plugin-api-6.md) | Partly built (v1.20.0); items marked *later* are not | [Plugins](../PLUGINS.md#plugins-inside-core-api-6) |
+| [Plugin API 7](plugin-api-7.md) | Built (Automation v2 MR 12), not yet released | [Plugins](../PLUGINS.md#flow-builder-nodes-api-7) |
 | [Incidents and on-call](incidents-oncall.md) | Built (v1.20.0) | [Incidents](../INCIDENTS.md) |
 | [Service map and inventory](service-map-inventory.md) | Built (v1.20.0) | [Inventory](../INVENTORY.md) |
 | [Search](search.md) | Built (v1.20.0) | [Search](../SEARCH.md) |
 | [Compliance and drift](compliance-drift.md) | Built (v1.20.0) | [Compliance](../COMPLIANCE.md) |
-| [Git Stack drift](git-stack-drift.md) | Built (next release) | [Compliance](../COMPLIANCE.md#git-stacks) |
+| [Git Stack drift](git-stack-drift.md) | Built (v1.22.0) | [Compliance](../COMPLIANCE.md#git-stacks) |
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
-| [Observe collectors and Grafana parity](observe-collectors.md) | C1 built; C2–C8 and G1–G11 planned | [Observability](../OBSERVABILITY.md#collectors) |
-| [OpenBao](openbao.md) | Built on its branch (parts a to c); later phases not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
-| [step-ca](step-ca.md) | Built (next steps) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
-| [Teleport](teleport.md) | Built (unreleased), except T5 | [Teleport](../TELEPORT.md) |
+| [Observe collectors and Grafana parity](observe-collectors.md) | C1, C6 (Pyroscope) and F1–F3 built (v1.22.0); C2–C5, C7, C8 and G1–G11 planned | [Observability](../OBSERVABILITY.md#collectors) |
+| [OpenBao](openbao.md) | Built (v1.22.0, parts a to c); phase (d) not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
+| [step-ca](step-ca.md) | Built (v1.22.0) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
+| [Teleport](teleport.md) | Built (v1.22.0), except T5 | [Teleport](../TELEPORT.md) |
 
 ## Approved Graphite evolution
 

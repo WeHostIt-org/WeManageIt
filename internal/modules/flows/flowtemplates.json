@@ -1,0 +1,194 @@
+[
+  {
+    "id": "approve-then-run-action",
+    "name": "Approve, Then Run an Action",
+    "description": "Asks for an Approval with a reason, waits up to a day, then runs the chosen Action. A rejection ends the run.",
+    "category": "Changes",
+    "fill": ["Run Action: the Action", "Wait for Approval: the groups who may approve"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Start", "type": "trigger.manual", "typeVersion": 1, "position": [0, 0], "settings": {} },
+        { "id": "approval", "name": "Wait for Approval", "type": "core.approval", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "title": "Run the Action?", "description": "Approve to run the Action this Flow names.", "timeout": 86400, "disallowSelf": true,
+            "form": { "type": "object", "properties": { "reason": { "type": "string", "title": "Reason" } }, "x-wmi-order": ["reason"] } } },
+        { "id": "run_action", "name": "Run Action", "type": "wmi.action", "typeVersion": 1, "position": [520, 0], "settings": {}, "parameters": { "action": "" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "approval" },
+        { "id": "e2", "source": "approval", "target": "run_action" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "incident-on-failed-flow",
+    "name": "Open an Incident When a Flow Fails",
+    "description": "An Error Flow: when a Flow that names it fails, it opens an Incident with the failed run and sends an Alert.",
+    "category": "Incidents",
+    "fill": ["Set this Flow as the Error Flow of the Flows to watch"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Failed Run", "type": "trigger.manual", "typeVersion": 1, "position": [0, 0], "settings": {} },
+        { "id": "incident", "name": "Open Incident", "type": "wmi.incident", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "operation": "create", "title": "Flow failed: {{ $json.flow.name }}", "summary": "Run {{ $json.execution.number }} failed at {{ $json.execution.nodeName }}: {{ $json.execution.error }}\n\n{{ $json.execution.url }}", "severity": 3 } },
+        { "id": "alert", "name": "Send Alert", "type": "wmi.alert", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "mode": "notify", "level": "critical", "title": "Flow failed: {{ $('Failed Run').item.json.flow.name }}", "message": "An Incident was opened for the failed run." } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "incident" },
+        { "id": "e2", "source": "incident", "target": "alert" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "webhook-to-alert",
+    "name": "Webhook to Alert",
+    "description": "Takes a webhook from another system, keeps the calls whose level is warning or critical, and sends each as an Alert.",
+    "category": "Alerts",
+    "fill": ["Give the caller the webhook's URL and token once saved"],
+    "graph": {
+      "nodes": [
+        { "id": "webhook", "name": "Webhook", "type": "trigger.webhook", "typeVersion": 1, "position": [0, 0], "settings": {},
+          "parameters": { "method": "POST", "path": "/alerts/incoming", "auth": "token", "respond": "immediately", "responseCode": 202 } },
+        { "id": "serious", "name": "Only Serious", "type": "core.filter", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "mode": "conditions", "conditions": { "combinator": "or", "ignoreCase": true, "conditions": [
+            { "left": "{{ $json.body.level }}", "operator": "string:equals", "right": "warning" },
+            { "left": "{{ $json.body.level }}", "operator": "string:equals", "right": "critical" } ] } } },
+        { "id": "alert", "name": "Send Alert", "type": "wmi.alert", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "mode": "notify", "level": "{{ $json.body.level }}", "title": "{{ $json.body.title }}", "message": "{{ $json.body.message }}" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "webhook", "target": "serious" },
+        { "id": "e2", "source": "serious", "target": "alert" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "change-window-stack-update",
+    "name": "Check the Change Calendar, Then Update a Stack",
+    "description": "Pulls and redeploys a Stack only while the change calendar allows it; outside a window it sends an Alert instead.",
+    "category": "Changes",
+    "fill": ["Update Stack: the Stack", "Check Change Calendar: the same Stack"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Start", "type": "trigger.manual", "typeVersion": 1, "position": [0, 0], "settings": {} },
+        { "id": "calendar", "name": "Check Change Calendar", "type": "wmi.change.check", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "kind": "compose.deploy", "label": "Scheduled Stack update" } },
+        { "id": "stack", "name": "Update Stack", "type": "wmi.stack", "typeVersion": 1, "position": [520, -100], "settings": {},
+          "parameters": { "operation": "deploy", "stack": "", "pullFirst": true, "wait": true } },
+        { "id": "blocked", "name": "Tell the Team", "type": "wmi.alert", "typeVersion": 1, "position": [520, 100], "settings": {},
+          "parameters": { "mode": "notify", "level": "info", "title": "Stack update skipped", "message": "The change calendar did not allow the update now." } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "calendar" },
+        { "id": "e2", "source": "calendar", "target": "stack" },
+        { "id": "e3", "source": "calendar", "sourceHandle": "blocked", "target": "blocked" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "form-to-procedure",
+    "name": "Form to Procedure",
+    "description": "A signed-in form asks for a Server and a reason, then runs a Procedure for it once someone approves.",
+    "category": "Webhooks and Forms",
+    "fill": ["Run Procedure: the Procedure"],
+    "graph": {
+      "nodes": [
+        { "id": "form", "name": "Request Form", "type": "trigger.form", "typeVersion": 1, "position": [0, 0], "settings": {},
+          "parameters": { "path": "/procedure-request", "title": "Request a Procedure", "description": "Ask for a Procedure to run on a Server.", "auth": "user", "afterSubmit": "message", "message": "Thanks; we will let you know.",
+            "form": { "type": "object", "required": ["server", "reason"], "x-wmi-order": ["server", "reason"],
+              "properties": { "server": { "type": "string", "title": "Server" }, "reason": { "type": "string", "title": "Reason" } } } } },
+        { "id": "approval", "name": "Wait for Approval", "type": "core.approval", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "title": "Run the Procedure on {{ $json.server }}?", "description": "Reason: {{ $json.reason }}", "timeout": 86400, "disallowSelf": true } },
+        { "id": "procedure", "name": "Run Procedure", "type": "wmi.procedure", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "procedure": "", "wait": true } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "form", "target": "approval" },
+        { "id": "e2", "source": "approval", "target": "procedure" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "command-on-inventory",
+    "name": "Run a Command on Servers From Inventory",
+    "description": "Finds Servers in the inventory by tag and runs one command on each, then collects the outputs into one item.",
+    "category": "Changes",
+    "fill": ["Search Inventory: the tag", "Run Command on Server: the command"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Start", "type": "trigger.manual", "typeVersion": 1, "position": [0, 0], "settings": {} },
+        { "id": "inventory", "name": "Search Inventory", "type": "wmi.inventory", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "operation": "search", "kind": ["server"], "tag": "patch-group-a", "limit": 50 } },
+        { "id": "command", "name": "Run Command on Server", "type": "wmi.server.command", "typeVersion": 1, "position": [520, 0], "settings": { "mode": "perItem" },
+          "parameters": { "servers": "{{ $json.id }}", "command": "uptime", "timeout": 60, "failOnError": false } },
+        { "id": "collect", "name": "Collect Outputs", "type": "core.aggregate", "typeVersion": 1, "position": [780, 0], "settings": {},
+          "parameters": { "mode": "all", "field": "results" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "inventory" },
+        { "id": "e2", "source": "inventory", "target": "command" },
+        { "id": "e3", "source": "command", "target": "collect" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "poll-http-alert-on-change",
+    "name": "Poll an HTTP API and Alert on Changes",
+    "description": "Reads a status API, keeps the components that are not operational, and raises an Alert for each. Add a Schedule to run it every few minutes.",
+    "category": "Alerts",
+    "fill": ["HTTP Request: the status API's address", "Add a Schedule for this Flow"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Start", "type": "trigger.manual", "typeVersion": 1, "position": [0, 0], "settings": {} },
+        { "id": "http", "name": "Read Status", "type": "core.http", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "method": "GET", "url": "https://status.example.com/api/components", "responseFormat": "json", "split": "components" } },
+        { "id": "down", "name": "Not Operational", "type": "core.filter", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "mode": "conditions", "conditions": { "combinator": "and", "conditions": [
+            { "left": "{{ $json.status }}", "operator": "string:notEquals", "right": "operational" } ] } } },
+        { "id": "alert", "name": "Raise Alert", "type": "wmi.alert", "typeVersion": 1, "position": [780, 0], "settings": {},
+          "parameters": { "mode": "raise", "level": "warning", "title": "{{ $json.name }} is {{ $json.status }}", "key": "status-{{ $json.id }}" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "http" },
+        { "id": "e2", "source": "http", "target": "down" },
+        { "id": "e3", "source": "down", "target": "alert" }
+      ],
+      "notes": [
+        { "id": "note1", "text": "Add a **Schedule** for this Flow to poll every few minutes. Raise keeps one open Alert per component.", "x": 0, "y": -160, "width": 300 }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "runbook-from-alert-webhook",
+    "name": "Start a Runbook From an Alert Webhook",
+    "description": "When a monitoring system posts a firing alert, opens an Incident and starts a Runbook for it, titled with the Server it names.",
+    "category": "Incidents",
+    "fill": ["Start Runbook: the Runbook", "Give the caller the webhook's URL and token once saved"],
+    "graph": {
+      "nodes": [
+        { "id": "webhook", "name": "Alert Webhook", "type": "trigger.webhook", "typeVersion": 1, "position": [0, 0], "settings": {},
+          "parameters": { "method": "POST", "path": "/alerts/runbook", "auth": "token", "respond": "immediately", "responseCode": 202 } },
+        { "id": "firing", "name": "Only Firing", "type": "core.if", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "mode": "conditions", "conditions": { "combinator": "and", "conditions": [
+            { "left": "{{ $json.body.status }}", "operator": "string:equals", "right": "firing" } ] } } },
+        { "id": "incident", "name": "Open Incident", "type": "wmi.incident", "typeVersion": 1, "position": [520, -60], "settings": {},
+          "parameters": { "operation": "create", "title": "{{ $json.body.title }}", "summary": "{{ $json.body.message }}", "severity": 2 } },
+        { "id": "runbook", "name": "Start Runbook", "type": "wmi.runbook", "typeVersion": 1, "position": [780, -60], "settings": {},
+          "parameters": { "runbook": "", "title": "{{ $('Alert Webhook').item.json.body.title }} on {{ $('Alert Webhook').item.json.body.server }}", "incident": "{{ $json.id }}" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "webhook", "target": "firing" },
+        { "id": "e2", "source": "firing", "target": "incident" },
+        { "id": "e3", "source": "incident", "target": "runbook" }
+      ],
+      "settings": {}
+    }
+  }
+]

@@ -1,6 +1,20 @@
 import { assert, test } from "./testing";
-import { applyFieldConfig, applyMappings, getDisplayProcessor, interpolate, namedSteps, resolveLinks, safeHref, type FieldConfigSource } from "./fieldConfig";
-import { fieldDisplayName, joinFrames, reduceValues, type Frame } from "./frames";
+import {
+  applyFieldConfig,
+  applyMappings,
+  getDisplayProcessor,
+  interpolate,
+  namedSteps,
+  resolveLinks,
+  safeHref,
+  type FieldConfigSource,
+} from "./fieldConfig";
+import {
+  fieldDisplayName,
+  joinFrames,
+  reduceValues,
+  type Frame,
+} from "./frames";
 import { nearestPaletteColour } from "./palette";
 
 const frames = (): Frame[] => [
@@ -9,7 +23,12 @@ const frames = (): Frame[] => [
     name: "cpu",
     fields: [
       { name: "Time", type: "time", values: [1000, 2000, 3000] },
-      { name: "Value", type: "number", labels: { host: "web-1" }, values: [10, 50, 95] },
+      {
+        name: "Value",
+        type: "number",
+        labels: { host: "web-1" },
+        values: [10, 50, 95],
+      },
     ],
   },
   {
@@ -27,15 +46,54 @@ test("display names follow Grafana's rules", () => {
   const fr = frames();
   assert.equal(fieldDisplayName(fr[0].fields[1], fr[0], fr), "cpu web-1");
   assert.equal(fieldDisplayName(fr[1].fields[1], fr[1], fr), "mem used");
-  const single: Frame = { name: "up", fields: [{ name: "Value", type: "number", labels: { __name__: "up", job: "api", instance: "a" }, values: [1] }] };
-  assert.equal(fieldDisplayName(single.fields[0], single, [single]), 'up{job="api", instance="a"}');
-  const cfg: Frame = { fields: [{ name: "x", type: "number", config: { displayName: "Shown" }, values: [] }] };
+  const single: Frame = {
+    name: "up",
+    fields: [
+      {
+        name: "Value",
+        type: "number",
+        labels: { __name__: "up", job: "api", instance: "a" },
+        values: [1],
+      },
+    ],
+  };
+  assert.equal(
+    fieldDisplayName(single.fields[0], single, [single]),
+    'up{job="api", instance="a"}',
+  );
+  const cfg: Frame = {
+    fields: [
+      {
+        name: "x",
+        type: "number",
+        config: { displayName: "Shown" },
+        values: [],
+      },
+    ],
+  };
   assert.equal(fieldDisplayName(cfg.fields[0], cfg), "Shown");
-  const ds: Frame = { fields: [{ name: "x", type: "number", config: { displayNameFromDS: "From DS" }, values: [] }] };
+  const ds: Frame = {
+    fields: [
+      {
+        name: "x",
+        type: "number",
+        config: { displayNameFromDS: "From DS" },
+        values: [],
+      },
+    ],
+  };
   assert.equal(fieldDisplayName(ds.fields[0], ds), "From DS");
   const two: Frame[] = [
-    { fields: [{ name: "Value", type: "number", labels: { host: "a" }, values: [] }] },
-    { fields: [{ name: "Value", type: "number", labels: { host: "b" }, values: [] }] },
+    {
+      fields: [
+        { name: "Value", type: "number", labels: { host: "a" }, values: [] },
+      ],
+    },
+    {
+      fields: [
+        { name: "Value", type: "number", labels: { host: "b" }, values: [] },
+      ],
+    },
   ];
   assert.equal(fieldDisplayName(two[1].fields[0], two[1], two), "b");
 });
@@ -44,11 +102,34 @@ test("overrides by name, regex, type, query and value", () => {
   const src: FieldConfigSource = {
     defaults: { unit: "short", decimals: 1 },
     overrides: [
-      { matcher: { id: "byName", options: "mem used" }, properties: [{ id: "unit", value: "bytes" }] },
-      { matcher: { id: "byRegexp", options: "/^cpu/" }, properties: [{ id: "unit", value: "percent" }, { id: "custom.lineWidth", value: 3 }] },
-      { matcher: { id: "byType", options: "string" }, properties: [{ id: "displayName", value: "State" }] },
-      { matcher: { id: "byFrameRefID", options: "B" }, properties: [{ id: "decimals", value: 0 }] },
-      { matcher: { id: "byValue", options: { reducer: "max", op: "gte", value: 90 } }, properties: [{ id: "color", value: { mode: "fixed", fixedColor: "red" } }] },
+      {
+        matcher: { id: "byName", options: "mem used" },
+        properties: [{ id: "unit", value: "bytes" }],
+      },
+      {
+        matcher: { id: "byRegexp", options: "/^cpu/" },
+        properties: [
+          { id: "unit", value: "percent" },
+          { id: "custom.lineWidth", value: 3 },
+        ],
+      },
+      {
+        matcher: { id: "byType", options: "string" },
+        properties: [{ id: "displayName", value: "State" }],
+      },
+      {
+        matcher: { id: "byFrameRefID", options: "B" },
+        properties: [{ id: "decimals", value: 0 }],
+      },
+      {
+        matcher: {
+          id: "byValue",
+          options: { reducer: "max", op: "gte", value: 90 },
+        },
+        properties: [
+          { id: "color", value: { mode: "fixed", fixedColor: "red" } },
+        ],
+      },
     ],
   };
   const out = applyFieldConfig(frames(), src);
@@ -70,14 +151,48 @@ test("overrides by name, regex, type, query and value", () => {
 });
 
 test("threshold steps always have names", () => {
-  const s = namedSteps({ mode: "absolute", steps: [{ value: null, color: "green" }, { value: 70, color: "yellow" }, { value: 90, color: "red", name: "Down" }] });
-  assert.deepEqual(s.map((x) => x.name), ["Base", "Warning", "Down"]);
-  const two = namedSteps({ mode: "absolute", steps: [{ value: null, color: "green" }, { value: 80, color: "red" }] });
-  assert.deepEqual(two.map((x) => x.name), ["Base", "Critical"]);
+  const s = namedSteps({
+    mode: "absolute",
+    steps: [
+      { value: null, color: "green" },
+      { value: 70, color: "yellow" },
+      { value: 90, color: "red", name: "Down" },
+    ],
+  });
+  assert.deepEqual(
+    s.map((x) => x.name),
+    ["Base", "Warning", "Down"],
+  );
+  const two = namedSteps({
+    mode: "absolute",
+    steps: [
+      { value: null, color: "green" },
+      { value: 80, color: "red" },
+    ],
+  });
+  assert.deepEqual(
+    two.map((x) => x.name),
+    ["Base", "Critical"],
+  );
 });
 
 test("display processor: unit, thresholds, tone and colour", () => {
-  const field = { name: "v", type: "number" as const, values: [], config: { unit: "percent", thresholds: { mode: "absolute" as const, steps: [{ value: null, color: "green" }, { value: 80, color: "red" }] }, color: { mode: "thresholds" } } };
+  const field = {
+    name: "v",
+    type: "number" as const,
+    values: [],
+    config: {
+      unit: "percent",
+      thresholds: {
+        mode: "absolute" as const,
+        steps: [
+          { value: null, color: "green" },
+          { value: 80, color: "red" },
+        ],
+      },
+      color: { mode: "thresholds" },
+    },
+  };
   const p = getDisplayProcessor(field);
   const hi = p(95);
   assert.equal(hi.text, "95");
@@ -94,18 +209,48 @@ test("display processor: unit, thresholds, tone and colour", () => {
 });
 
 test("percentage thresholds use the field range", () => {
-  const field = { name: "v", type: "number" as const, values: [0, 200], config: { min: 0, max: 200, thresholds: { mode: "percentage" as const, steps: [{ value: null, color: "green" }, { value: 50, color: "orange" }] } } };
-  const [f] = applyFieldConfig([{ fields: [field] }], { defaults: {}, overrides: [] })[0].fields;
+  const field = {
+    name: "v",
+    type: "number" as const,
+    values: [0, 200],
+    config: {
+      min: 0,
+      max: 200,
+      thresholds: {
+        mode: "percentage" as const,
+        steps: [
+          { value: null, color: "green" },
+          { value: 50, color: "orange" },
+        ],
+      },
+    },
+  };
+  const [f] = applyFieldConfig([{ fields: [field] }], {
+    defaults: {},
+    overrides: [],
+  })[0].fields;
   assert.equal(getDisplayProcessor(f)(120).threshold!.name, "Critical");
   assert.equal(getDisplayProcessor(f)(80).threshold!.name, "Base");
 });
 
 test("value mappings: value, range, regex, special", () => {
   const mappings: any[] = [
-    { type: "value", options: { "1": { text: "Up", color: "green" }, "0": { text: "Down", color: "red" } } },
+    {
+      type: "value",
+      options: {
+        "1": { text: "Up", color: "green" },
+        "0": { text: "Down", color: "red" },
+      },
+    },
     { type: "range", options: { from: 10, to: 20, result: { text: "Teen" } } },
-    { type: "regex", options: { pattern: "^host-(\\d+)$", result: { text: "Host $1" } } },
-    { type: "special", options: { match: "null", result: { text: "Missing", color: "gray" } } },
+    {
+      type: "regex",
+      options: { pattern: "^host-(\\d+)$", result: { text: "Host $1" } },
+    },
+    {
+      type: "special",
+      options: { match: "null", result: { text: "Missing", color: "gray" } },
+    },
     { type: "special", options: { match: "empty", result: { text: "Blank" } } },
   ];
   assert.equal(applyMappings(1, mappings)!.text, "Up");
@@ -114,17 +259,52 @@ test("value mappings: value, range, regex, special", () => {
   assert.equal(applyMappings(null, mappings)!.text, "Missing");
   assert.equal(applyMappings("", mappings)!.text, "Blank");
   assert.equal(applyMappings(42, mappings), null);
-  const d = getDisplayProcessor({ name: "s", type: "number", values: [], config: { mappings } })(0);
+  const d = getDisplayProcessor({
+    name: "s",
+    type: "number",
+    values: [],
+    config: { mappings },
+  })(0);
   assert.equal(d.text, "Down");
   assert.equal(d.tone, "bad");
 });
 
 test("links interpolate and refuse unsafe schemes", () => {
-  const field = { name: "v", type: "number" as const, labels: { host: "web 1" }, values: [5], config: {} };
-  const frame: Frame = { fields: [{ name: "Time", type: "time", values: [1000] }, field] };
-  const ctx = { value: 5, field, frame, rowIndex: 0, timeRange: { from: 1000, to: 2000 } };
-  assert.equal(interpolate("/d/x?var-host=${__field.labels.host}&v=${__value.raw}&${__url_time_range}", ctx, true), "/d/x?var-host=web%201&v=5&from=1000&to=2000");
-  const links = resolveLinks([{ title: "Host ${__field.labels.host}", url: "https://x.test/${__value.raw}" }, { title: "bad", url: "javascript:alert(1)" }], ctx);
+  const field = {
+    name: "v",
+    type: "number" as const,
+    labels: { host: "web 1" },
+    values: [5],
+    config: {},
+  };
+  const frame: Frame = {
+    fields: [{ name: "Time", type: "time", values: [1000] }, field],
+  };
+  const ctx = {
+    value: 5,
+    field,
+    frame,
+    rowIndex: 0,
+    timeRange: { from: 1000, to: 2000 },
+  };
+  assert.equal(
+    interpolate(
+      "/d/x?var-host=${__field.labels.host}&v=${__value.raw}&${__url_time_range}",
+      ctx,
+      true,
+    ),
+    "/d/x?var-host=web%201&v=5&from=1000&to=2000",
+  );
+  const links = resolveLinks(
+    [
+      {
+        title: "Host ${__field.labels.host}",
+        url: "https://x.test/${__value.raw}",
+      },
+      { title: "bad", url: "javascript:alert(1)" },
+    ],
+    ctx,
+  );
   assert.equal(links.length, 1);
   assert.equal(links[0].title, "Host web 1");
   assert.equal(safeHref(" JaVaScRiPt:alert(1)"), null);
@@ -134,7 +314,28 @@ test("links interpolate and refuse unsafe schemes", () => {
 
 test("reduce calculations", () => {
   const v = [1, null, 3, 2, 2, 10, 4];
-  const r = reduceValues(v, ["last", "lastNotNull", "first", "firstNotNull", "min", "max", "mean", "sum", "count", "range", "diff", "median", "p50", "p90", "stdDev", "variance", "distinctCount", "changeCount", "allIsNull", "allIsZero"]);
+  const r = reduceValues(v, [
+    "last",
+    "lastNotNull",
+    "first",
+    "firstNotNull",
+    "min",
+    "max",
+    "mean",
+    "sum",
+    "count",
+    "range",
+    "diff",
+    "median",
+    "p50",
+    "p90",
+    "stdDev",
+    "variance",
+    "distinctCount",
+    "changeCount",
+    "allIsNull",
+    "allIsZero",
+  ]);
   assert.equal(r.last, 4);
   assert.equal(r.lastNotNull, 4);
   assert.equal(r.first, 1);
@@ -161,8 +362,18 @@ test("reduce calculations", () => {
 });
 
 test("join by time: outer and inner", () => {
-  const a: Frame = { fields: [{ name: "Time", type: "time", values: [1, 2, 3] }, { name: "a", type: "number", values: [10, 20, 30] }] };
-  const b: Frame = { fields: [{ name: "Time", type: "time", values: [2, 3, 4] }, { name: "b", type: "number", values: [200, 300, 400] }] };
+  const a: Frame = {
+    fields: [
+      { name: "Time", type: "time", values: [1, 2, 3] },
+      { name: "a", type: "number", values: [10, 20, 30] },
+    ],
+  };
+  const b: Frame = {
+    fields: [
+      { name: "Time", type: "time", values: [2, 3, 4] },
+      { name: "b", type: "number", values: [200, 300, 400] },
+    ],
+  };
   const o = joinFrames([a, b])!;
   assert.deepEqual(o.fields[0].values, [1, 2, 3, 4]);
   assert.deepEqual(o.fields[1].values, [10, 20, 30, null]);

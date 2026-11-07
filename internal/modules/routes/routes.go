@@ -60,6 +60,30 @@ ALTER TABLE webhook_tokens ADD COLUMN created_by_id uuid REFERENCES users(id) ON
 UPDATE webhook_tokens t SET created_by_id=u.id FROM users u WHERE u.username=t.created_by AND u.created_at<=t.created_at;
 INSERT INTO module_migrations VALUES('routes',2);`
 
+// schemaFlowNodes (version 3) lets a graph Flow's Webhook and Form nodes
+// own routes: node_id is the trigger a request starts the run at, surface
+// whether it is served below /r or /form, reply the answer a route that
+// does not wait gives, and http_route_listens the test events the Builder
+// listens for.
+const schemaFlowNodes = `
+ALTER TABLE http_routes ADD COLUMN node_id text NOT NULL DEFAULT '';
+ALTER TABLE http_routes ADD COLUMN surface text NOT NULL DEFAULT 'r' CHECK(surface IN ('r','form'));
+ALTER TABLE http_routes ADD COLUMN reply jsonb;
+DROP INDEX http_routes_path;
+CREATE UNIQUE INDEX http_routes_path ON http_routes(surface,method,lower(path));
+CREATE UNIQUE INDEX http_routes_node ON http_routes(flow_id,node_id) WHERE node_id<>'';
+CREATE TABLE http_route_listens(route_id uuid PRIMARY KEY REFERENCES http_routes(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL,
+ item jsonb,received_at timestamptz);
+INSERT INTO module_migrations VALUES('routes',3);`
+
+// schemaChat (version 4) lets Chat nodes own routes, served below /chat,
+// and keeps a public chat's token as its SHA-256 digest.
+const schemaChat = `
+ALTER TABLE http_routes DROP CONSTRAINT IF EXISTS http_routes_surface_check;
+ALTER TABLE http_routes ADD CONSTRAINT http_routes_surface_check CHECK(surface IN ('r','form','chat'));
+ALTER TABLE http_routes ADD COLUMN chat_token text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('routes',4);`
+
 // Route is an HTTP route: a method and path under /r that runs an Action
 // or Flow, or serves static files.
 type Route struct {
@@ -107,6 +131,13 @@ type Route struct {
 	Files         int       `json:"files"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
+	// NodeID is the Webhook or Form node of FlowID that owns the route;
+	// such routes change with their Flow, not here. Surface is r (below
+	// /r) or form (below /form).
+	NodeID  string `json:"nodeId,omitempty"`
+	Surface string `json:"surface"`
+	// reply is a managed route's answer when it does not wait.
+	reply json.RawMessage
 }
 
 type RouteInput struct {
@@ -151,6 +182,9 @@ type Module struct {
 	Steps func(ctx context.Context, job string) (json.RawMessage, error)
 	// Protect authenticates a signed-in user or API key.
 	Protect func(http.Handler) http.Handler
+	// Flows serves routes owned by graph Flows' Webhook and Form nodes;
+	// nil serves none of them.
+	Flows FlowTriggers
 
 	limits limiter
 }
@@ -164,7 +198,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.routes.schema'))`); err != nil {
 		return nil, err
 	}
-	for i, step := range []string{schema, schemaHardening} {
+	for i, step := range []string{schema, schemaHardening, schemaFlowNodes, schemaChat} {
 		var exists bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='routes' AND version=$1)`, i+1).Scan(&exists); err != nil {
 			return nil, err
@@ -195,7 +229,19 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/webhook-tokens/{id}", m.revokeToken)
 	private.HandleFunc("GET /api/jobs/{id}/events", m.jobEvents)
 	private.HandleFunc("GET /api/flow-runs/{job}/events", m.flowEvents)
+	private.HandleFunc("GET /api/flows/{id}/nodes/{node}/listen", m.listen)
+	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/listen", m.listen)
 	public.HandleFunc("/r/", m.serve)
+	public.HandleFunc("GET /hooks/forms/{path...}", m.formInfo)
+	public.HandleFunc("POST /form/{path...}", m.formSubmit)
+	private.HandleFunc("GET /api/flows/{id}/nodes/{node}/chat", m.chatSettings)
+	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/chat-token", m.rotateChatToken)
+	private.HandleFunc("POST /api/flows/{id}/nodes/{node}/test-chat", m.testChat)
+	public.HandleFunc("GET /hooks/chat/{path...}", m.chatInfo)
+	public.HandleFunc("OPTIONS /hooks/chat/{path...}", m.chatPreflight)
+	public.HandleFunc("POST /chat/{path...}", m.chatMessage)
+	public.HandleFunc("OPTIONS /chat/{path...}", m.chatPreflight)
+	public.HandleFunc("GET /chat/widget.js", chatWidget)
 	public.HandleFunc("POST /hooks/actions/{id}", m.hook("action", false))
 	public.HandleFunc("POST /hooks/actions/{id}/wait", m.hook("action", true))
 	public.HandleFunc("POST /hooks/flows/{id}", m.hook("flow", false))
@@ -204,12 +250,12 @@ func (m *Module) Register(private, public *http.ServeMux) {
 
 const routeColumns = `r.id,r.workspace_id,r.name,r.description,r.method,r.path,r.kind,COALESCE(r.action_id::text,''),COALESCE(r.flow_id::text,''),r.mode,r.auth,r.secret<>'',
  COALESCE(r.preprocessor_id::text,''),r.request_arg,r.raw_response,r.timeout_seconds,r.legacy_signature,r.rate_limit,r.max_concurrent,r.enabled,r.version,u.username,
- (SELECT count(*) FROM http_route_files f WHERE f.route_id=r.id),r.created_at,r.updated_at`
+ (SELECT count(*) FROM http_route_files f WHERE f.route_id=r.id),r.created_at,r.updated_at,r.node_id,r.surface,COALESCE(r.reply,'null')`
 
 func scanRoute(row pgx.Row) (Route, error) {
 	var r Route
 	err := row.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Description, &r.Method, &r.Path, &r.Kind, &r.ActionID, &r.FlowID, &r.Mode, &r.Auth, &r.HasSecret,
-		&r.PreprocessorID, &r.RequestArg, &r.RawResponse, &r.TimeoutSeconds, &r.LegacySignature, &r.RateLimit, &r.MaxConcurrent, &r.Enabled, &r.Version, &r.Owner, &r.Files, &r.CreatedAt, &r.UpdatedAt)
+		&r.PreprocessorID, &r.RequestArg, &r.RawResponse, &r.TimeoutSeconds, &r.LegacySignature, &r.RateLimit, &r.MaxConcurrent, &r.Enabled, &r.Version, &r.Owner, &r.Files, &r.CreatedAt, &r.UpdatedAt, &r.NodeID, &r.Surface, &r.reply)
 	return r, err
 }
 
@@ -232,7 +278,75 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, route)
 	}
-	platform.JSON(w, 200, out)
+	rows.Close()
+	kept := out[:0]
+	for _, route := range out {
+		if m.memberOf(r, route.WorkspaceID) {
+			kept = append(kept, route)
+		}
+	}
+	platform.JSON(w, 200, kept)
+}
+
+// Workspace members reach routes through the workspace layer, raised as
+// administrators (auth's workspaceAccess): members read their workspace's
+// routes, and its Developers and admins create and change routes that run
+// what they can edit. Static routes stay with administrators. A route runs
+// as whoever last saved it (runner).
+
+// memberOf reports whether the caller belongs to a workspace.
+func (m *Module) memberOf(r *http.Request, workspace string) bool {
+	return !workspaces.Delegated(r.Context()) || workspaces.CallerRole(r.Context(), m.DB, workspace) != ""
+}
+
+// mayChange checks the caller may save a route with these settings, in a
+// workspace they develop in.
+func (m *Module) mayChange(w http.ResponseWriter, r *http.Request, in RouteInput) bool {
+	ctx := r.Context()
+	if !workspaces.Delegated(ctx) {
+		return true
+	}
+	if !workspaces.RequireDeveloper(w, r, m.DB, in.WorkspaceID) {
+		return false
+	}
+	if in.Kind == "static" {
+		platform.Error(w, 403, "Only administrators serve static files")
+		return false
+	}
+	kind, id := "action", in.ActionID
+	if in.FlowID != "" {
+		kind, id = "flow", in.FlowID
+	}
+	if level, _ := workspaces.CallerItemLevel(ctx, m.DB, kind, id); level < 3 {
+		platform.Error(w, 403, "You need edit access to what the route runs")
+		return false
+	}
+	if level, _ := workspaces.CallerItemLevel(ctx, m.DB, "action", in.PreprocessorID); in.PreprocessorID != "" && level < 2 {
+		platform.Error(w, 403, "You need run access to the preprocessor")
+		return false
+	}
+	return true
+}
+
+// mayEdit checks the caller develops in a saved route's workspace, and
+// that it is not static unless they are an administrator.
+func (m *Module) mayEdit(w http.ResponseWriter, r *http.Request, id string) bool {
+	if !workspaces.Delegated(r.Context()) {
+		return true
+	}
+	route, err := m.load(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 404, "Route not found")
+		return false
+	}
+	if !workspaces.RequireDeveloper(w, r, m.DB, route.WorkspaceID) {
+		return false
+	}
+	if route.Kind == "static" {
+		platform.Error(w, 403, "Only administrators serve static files")
+		return false
+	}
+	return true
 }
 
 func (m *Module) load(ctx context.Context, id string) (Route, error) {
@@ -244,7 +358,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route, err := m.load(r.Context(), r.PathValue("id"))
-	if err != nil {
+	if err != nil || !m.memberOf(r, route.WorkspaceID) {
 		platform.Error(w, 404, "Route not found")
 		return
 	}
@@ -354,11 +468,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if id != "" && m.managed(w, r, id) {
+		return
+	}
 	if in.WorkspaceID == "" && id != "" {
 		_ = m.DB.QueryRow(r.Context(), `SELECT workspace_id::text FROM http_routes WHERE id::text=$1`, id).Scan(&in.WorkspaceID)
 	}
 	if in.WorkspaceID == "" {
 		in.WorkspaceID = workspaces.DefaultID
+	}
+	if id != "" && !m.mayEdit(w, r, id) || !m.mayChange(w, r, in) {
+		return
 	}
 	// Targets and preprocessors belong to the route's workspace.
 	for _, t := range [][2]string{{"actions", in.ActionID}, {"flows", in.FlowID}, {"actions", in.PreprocessorID}} {
@@ -411,6 +531,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if m.managed(w, r, r.PathValue("id")) || !m.mayEdit(w, r, r.PathValue("id")) {
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM http_routes WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The route is missing or changed since you opened it")
@@ -435,7 +558,7 @@ func digest(s string) string {
 
 // rotate replaces a route's signing secret and returns it once.
 func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequireRole(w, r, "admin") || !m.mayEdit(w, r, r.PathValue("id")) {
 		return
 	}
 	s := secret("whsec_")
@@ -461,6 +584,10 @@ const maxSite = 10 << 20
 
 func (m *Module) files(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if route, err := m.load(r.Context(), r.PathValue("id")); err != nil || !m.memberOf(r, route.WorkspaceID) {
+		platform.Error(w, 404, "Route not found")
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT path,content_type,length(data) FROM http_route_files WHERE route_id::text=$1 ORDER BY path`, r.PathValue("id"))

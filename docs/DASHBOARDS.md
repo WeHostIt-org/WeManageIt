@@ -4,7 +4,7 @@ The **Dashboard** area, first in the workspace switcher, holds your dashboards. 
 
 ## Your dashboards
 
-- The first time you open Dashboard, pick a template. **Operator home** shows what Overview shows, as widgets you can change. **Blank** starts empty.
+- The first time you open Dashboard, pick a template. **Operator home** shows what Overview shows, as widgets you can change. **Flow Insights** charts Flow runs, failures, run time and time saved from the `wmi_flow_*` metrics ([Flow Insights](FLOW-INSIGHTS.md#the-flow-insights-dashboard)). **Blank** starts empty. **New Dashboard** offers the same templates later.
 - The strip above a dashboard lists your dashboards. Each one has its own link, `#dashboard/<name>`.
 - **Manage Dashboards** (**Manage** above a dashboard) has two tabs:
   - **Dashboards** lists dashboards and **folders**. **New Dashboard**, **New Folder** and **Import** (a [Grafana dashboard](#grafana-dashboards)) are at the top. Each dashboard's menu has Open, Make default, Rename, Move to folder…, Duplicate, Move up and Move down, and Delete. A folder's menu has Rename or Move Folder, Permissions, New Folder Inside and Delete Folder.
@@ -52,9 +52,9 @@ If the dashboard was saved in another window while you were editing, saving fail
 
 ### Observability panels
 
-Observability panels query [Observe](OBSERVABILITY.md)'s data sources, with Grafana's panel model: queries, transformations, field options, thresholds, value mappings and overrides. The panels are time series, stat, gauge, bar gauge, bar chart, table, heatmap, histogram, logs, traces, node graph, geomap (an offline world map), state timeline, status history, text panel, alert list, pie chart, dashboard list, annotations list and news (an RSS or Atom feed). A **row** is a heading that collapses and holds the panels below it, and can repeat for each value of a variable. A panel WeManageIt cannot draw yet is kept as an **Unsupported panel**, with its original settings.
+Observability panels query [Observe](OBSERVABILITY.md)'s data sources, with Grafana's panel model: queries, transformations, field options, thresholds, value mappings and overrides. The panels are time series, stat, gauge, bar gauge, bar chart, table, heatmap, histogram, logs, traces, flame graph (a [profile](OBSERVABILITY.md#profiles) with its top table), node graph, geomap (an offline world map), state timeline, status history, text panel, alert list, pie chart, dashboard list, annotations list and news (an RSS or Atom feed). A **row** is a heading that collapses and holds the panels below it, and can repeat for each value of a variable. A panel WeManageIt cannot draw yet is kept as an **Unsupported panel**, with its original settings.
 
-A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query and JSON) and **Share**. Above the dashboard are the time range (with quick ranges and **Zoom Out**), **Refresh every**, the dashboard's variables, ad hoc filters and annotation toggles. Colours from imported dashboards are mapped to WeManageIt's palette unless **Keep original colours** is on.
+A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query and JSON) and **Share**. Above the dashboard are the time range (with quick ranges and **Zoom Out**), **Refresh every**, the dashboard's variables, ad hoc filters and annotation toggles. Every dashboard with observability panels has a **Deploys** annotation, on by default, that marks deploys on its charts and follows a `server`, `stack` or `container` variable ([Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). Colours from imported dashboards are mapped to WeManageIt's palette unless **Keep original colours** is on.
 
 ## Sharing
 
@@ -71,7 +71,7 @@ A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query 
 
 ## Data and permissions
 
-A dashboard stores only its settings. Its widgets' data is read when the dashboard opens and again every refresh interval (**Settings → Workspace**, or the dashboard's own **Refresh every**) while the page is visible.
+A dashboard stores only its settings. Its widgets' data is read when the dashboard opens and again every refresh interval (**Settings → General → Workspace**, or the dashboard's own **Refresh every**) while the page is visible.
 
 Core makes those reads **as you**, through the same API, permission checks and filtering as every other page. A widget therefore shows only what you may see, and says "Not available to you" when you may not read its source. Widgets that use the same data share one read. Observability panels run their queries through `POST /api/observe/query`, also as you, so two people looking at one shared dashboard may see different data.
 

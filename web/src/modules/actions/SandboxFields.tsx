@@ -53,22 +53,51 @@ export function SandboxFields({
               ? "Linux namespaces (bubblewrap) around the process on Core or a Linux worker. Container runtimes on Core get the same limits in their container."
               : mode === "container"
                 ? "A container with no capabilities and no privilege escalation, on a Docker Server" +
-                  (kind === "deno" ? ": Deno runs in the denoland/deno image." : ".")
+                  (kind === "deno"
+                    ? ": Deno runs in the denoland/deno image."
+                    : ".")
                 : undefined
           }
         >
-          <select value={mode} onChange={(e) => onChange(e.target.value ? { ...value, mode: e.target.value as Sandbox["mode"], network: value.network ?? "full" } : {})}>
+          <select
+            value={mode}
+            onChange={(e) =>
+              onChange(
+                e.target.value
+                  ? {
+                      ...value,
+                      mode: e.target.value as Sandbox["mode"],
+                      network: value.network ?? "full",
+                    }
+                  : {},
+              )
+            }
+          >
             <option value="">{inherit}</option>
             <option value="process">Process sandbox</option>
             <option value="container">Container sandbox</option>
           </select>
         </Field>
         {mode && (
-          <Field label="Network" hint={value.network === "none" ? "Nothing is reachable, including the WeManageIt API." : undefined}>
-            <select value={value.network ?? "full"} onChange={(e) => set({ network: e.target.value as Sandbox["network"] })}>
+          <Field
+            label="Network"
+            hint={
+              value.network === "none"
+                ? "Nothing is reachable, including the WeManageIt API."
+                : undefined
+            }
+          >
+            <select
+              value={value.network ?? "full"}
+              onChange={(e) =>
+                set({ network: e.target.value as Sandbox["network"] })
+              }
+            >
               <option value="full">Full access</option>
               <option value="none">None</option>
-              {(allowlist || value.network === "allowlist") && <option value="allowlist">Only listed hosts</option>}
+              {(allowlist || value.network === "allowlist") && (
+                <option value="allowlist">Only listed hosts</option>
+              )}
             </select>
           </Field>
         )}
@@ -76,42 +105,116 @@ export function SandboxFields({
       {mode && (
         <>
           {value.network === "allowlist" && (
-            <Field label="Allowed hosts" hint="Host names or addresses, optionally with a port. Core's API is always allowed.">
-              <input value={hosts} placeholder="api.example.org, 10.0.0.5:5432" onChange={(e) => setHosts(e.target.value)} onBlur={() => set({ hosts: list(hosts) })} />
+            <Field
+              label="Allowed hosts"
+              hint="Host names or addresses, optionally with a port. Core's API is always allowed."
+            >
+              <input
+                value={hosts}
+                placeholder="api.example.org, 10.0.0.5:5432"
+                onChange={(e) => setHosts(e.target.value)}
+                onBlur={() => set({ hosts: list(hosts) })}
+              />
             </Field>
           )}
           <div className="form-grid">
-            <Field label="Also readable" hint="Absolute host paths, one per line.">
-              <textarea rows={2} className="mono" value={read} onChange={(e) => setRead(e.target.value)} onBlur={() => set({ readPaths: list(read) })} />
+            <Field
+              label="Also readable"
+              hint="Absolute host paths, one per line."
+            >
+              <textarea
+                rows={2}
+                className="mono"
+                value={read}
+                onChange={(e) => setRead(e.target.value)}
+                onBlur={() => set({ readPaths: list(read) })}
+              />
             </Field>
-            <Field label="Also writable" hint="The working directory is always writable.">
-              <textarea rows={2} className="mono" value={write} onChange={(e) => setWrite(e.target.value)} onBlur={() => set({ writePaths: list(write) })} />
+            <Field
+              label="Also writable"
+              hint="The working directory is always writable."
+            >
+              <textarea
+                rows={2}
+                className="mono"
+                value={write}
+                onChange={(e) => setWrite(e.target.value)}
+                onBlur={() => set({ writePaths: list(write) })}
+              />
             </Field>
           </div>
           <div className="form-grid sandbox-limits">
-            <Field label="Memory (MB)" hint={mode === "process" ? "Deno's heap, or the address space of other programs." : "0 is no limit."}>
-              <input type="number" min={0} value={value.memoryMb ?? 0} onChange={(e) => set({ memoryMb: Number(e.target.value) || undefined })} />
+            <Field
+              label="Memory (MB)"
+              hint={
+                mode === "process"
+                  ? "Deno's heap, or the address space of other programs."
+                  : "0 is no limit."
+              }
+            >
+              <input
+                type="number"
+                min={0}
+                value={value.memoryMb ?? 0}
+                onChange={(e) =>
+                  set({ memoryMb: Number(e.target.value) || undefined })
+                }
+              />
             </Field>
             {mode === "container" && (
               <>
                 <Field label="CPUs">
-                  <input type="number" min={0} step={0.25} value={value.cpus ?? 0} onChange={(e) => set({ cpus: Number(e.target.value) || undefined })} />
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.25}
+                    value={value.cpus ?? 0}
+                    onChange={(e) =>
+                      set({ cpus: Number(e.target.value) || undefined })
+                    }
+                  />
                 </Field>
                 <Field label="Processes">
-                  <input type="number" min={0} value={value.pids ?? 0} onChange={(e) => set({ pids: Number(e.target.value) || undefined })} />
+                  <input
+                    type="number"
+                    min={0}
+                    value={value.pids ?? 0}
+                    onChange={(e) =>
+                      set({ pids: Number(e.target.value) || undefined })
+                    }
+                  />
                 </Field>
-                <Field label="Container runtime" hint="Such as runsc (gVisor); empty uses the Server's default.">
-                  <input value={value.runtime ?? ""} onChange={(e) => set({ runtime: e.target.value || undefined })} />
+                <Field
+                  label="Container runtime"
+                  hint="Such as runsc (gVisor); empty uses the Server's default."
+                >
+                  <input
+                    value={value.runtime ?? ""}
+                    onChange={(e) =>
+                      set({ runtime: e.target.value || undefined })
+                    }
+                  />
                 </Field>
-                <Field label="Run as user" hint="A user or UID, optionally :group.">
-                  <input value={value.user ?? ""} placeholder="1000:1000" onChange={(e) => set({ user: e.target.value || undefined })} />
+                <Field
+                  label="Run as user"
+                  hint="A user or UID, optionally :group."
+                >
+                  <input
+                    value={value.user ?? ""}
+                    placeholder="1000:1000"
+                    onChange={(e) => set({ user: e.target.value || undefined })}
+                  />
                 </Field>
               </>
             )}
           </div>
           {mode === "container" && (
             <label className="check">
-              <input type="checkbox" checked={!!value.readOnlyRoot} onChange={(e) => set({ readOnlyRoot: e.target.checked })} />
+              <input
+                type="checkbox"
+                checked={!!value.readOnlyRoot}
+                onChange={(e) => set({ readOnlyRoot: e.target.checked })}
+              />
               Read-only root filesystem (with a private /tmp and a fresh /work)
             </label>
           )}
@@ -141,7 +244,12 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
     if (!iso) return;
     setError("");
     try {
-      setIso(await api<Isolation>("/actions/isolation", "PUT", { required: iso.required, default: iso.default }));
+      setIso(
+        await api<Isolation>("/actions/isolation", "PUT", {
+          required: iso.required,
+          default: iso.default,
+        }),
+      );
       setSaved(true);
     } catch (err) {
       setError(message(err));
@@ -155,22 +263,50 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
           <p className="muted">Loading…</p>
         ) : (
           <>
-            <p className={"status-text " + (iso.process === "available" ? "good" : "neutral")}>
+            <p
+              className={
+                "status-text " +
+                (iso.process === "available" ? "good" : "neutral")
+              }
+            >
               <ShieldCheck size={16} aria-hidden />
-              {iso.process === "available" ? "Core can run process sandboxes." : iso.process}
+              {iso.process === "available"
+                ? "Core can run process sandboxes."
+                : iso.process}
             </p>
-            <SandboxFields value={iso.default} inherit="No sandbox by default" onChange={(d) => { setIso({ ...iso, default: d }); setSaved(false); }} />
+            <SandboxFields
+              value={iso.default}
+              inherit="No sandbox by default"
+              onChange={(d) => {
+                setIso({ ...iso, default: d });
+                setSaved(false);
+              }}
+            />
             <label className="check">
-              <input type="checkbox" checked={iso.required} onChange={(e) => { setIso({ ...iso, required: e.target.checked }); setSaved(false); }} />
-              Require a sandbox for every run: Actions without one, and without a default, do not run
+              <input
+                type="checkbox"
+                checked={iso.required}
+                onChange={(e) => {
+                  setIso({ ...iso, required: e.target.checked });
+                  setSaved(false);
+                }}
+              />
+              Require a sandbox for every run: Actions without one, and without
+              a default, do not run
             </label>
             <p className="muted">
-              Actions with their own sandbox use it instead of the default. SQL and SSH Actions run their work elsewhere and
-              are never sandboxed. Workers run process sandboxes; container sandboxes run from Core on a Docker Server.
+              Actions with their own sandbox use it instead of the default. SQL
+              and SSH Actions run their work elsewhere and are never sandboxed.
+              Workers run process sandboxes; container sandboxes run from Core
+              on a Docker Server.
             </p>
           </>
         )}
-        {saved && <p className="status-text good" role="status">Saved.</p>}
+        {saved && (
+          <p className="status-text good" role="status">
+            Saved.
+          </p>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Close
@@ -183,4 +319,3 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
     </Modal>
   );
 }
-

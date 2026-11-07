@@ -138,7 +138,7 @@ export function RunsOn({
           ))}
         </optgroup>
         {builders.length > 0 && (
-          <optgroup label="Builders">
+          <optgroup label="Build runners">
             {builders.map((b) => (
               <option key={b.id} value={"builder:" + b.id}>
                 {b.name} · {b.kind === "aws" ? "AWS instances" : "Server pool"}
@@ -208,7 +208,7 @@ function BuilderForm({
   }
   return (
     <Modal
-      title={builder.id ? "Edit Builder" : "New Builder"}
+      title={builder.id ? "Edit Build Runner" : "New Build Runner"}
       onClose={onClose}
       wide
     >
@@ -498,7 +498,7 @@ function BuilderForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save Builder
+            Save Build Runner
           </button>
         </div>
       </form>
@@ -577,7 +577,7 @@ export default function Builders({
     <>
       <SectionTitle
         eyebrow="BUILD CAPACITY"
-        title="Builders"
+        title="Build Runners"
         description="Run image builds and checkouts on a pool of your Servers, or on temporary AWS instances that are removed afterwards."
         action={
           <button
@@ -596,14 +596,14 @@ export default function Builders({
             }
           >
             <Plus size={18} />
-            New Builder
+            New Build Runner
           </button>
         }
       />
       <ErrorBox error={error} />
       {builders.length === 0 ? (
-        <Empty title="No Builders Yet">
-          A Builder spreads builds and checkouts across several Servers, or
+        <Empty title="No Build Runners Yet">
+          A Build Runner spreads builds and checkouts across several Servers, or
           launches a temporary AWS instance for each run. Choose it as the place
           to run in Image builds and Checkouts.
         </Empty>
@@ -706,8 +706,8 @@ export default function Builders({
           onClose={() => setRemoving(null)}
         >
           <p>
-            Builds and checkouts that use this Builder must move first. Servers
-            in a pool are not changed.
+            Builds and checkouts that use this Build Runner must move first.
+            Servers in a pool are not changed.
           </p>
           <ErrorBox error={error} />
           <div className="form-actions">

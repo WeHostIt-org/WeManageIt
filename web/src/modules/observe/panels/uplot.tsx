@@ -38,10 +38,19 @@ export function chartTheme(): ChartTheme {
 export function unitValues(unit?: string, decimals?: number | null) {
   const fmt = getValueFormat(unit);
   return (_u: uPlot, splits: number[]) =>
-    splits.map((v) => (v === null || v === undefined ? "" : formattedValueToString(fmt(v, decimals ?? (Math.abs(v) >= 100 ? 0 : undefined)))));
+    splits.map((v) =>
+      v === null || v === undefined
+        ? ""
+        : formattedValueToString(
+            fmt(v, decimals ?? (Math.abs(v) >= 100 ? 0 : undefined)),
+          ),
+    );
 }
 
-export function timeAxis(theme: ChartTheme, extra: Partial<uPlot.Axis> = {}): uPlot.Axis {
+export function timeAxis(
+  theme: ChartTheme,
+  extra: Partial<uPlot.Axis> = {},
+): uPlot.Axis {
   return {
     stroke: theme.text,
     font: theme.font,
@@ -52,7 +61,10 @@ export function timeAxis(theme: ChartTheme, extra: Partial<uPlot.Axis> = {}): uP
   };
 }
 
-export function valueAxis(theme: ChartTheme, extra: Partial<uPlot.Axis> = {}): uPlot.Axis {
+export function valueAxis(
+  theme: ChartTheme,
+  extra: Partial<uPlot.Axis> = {},
+): uPlot.Axis {
   return {
     stroke: theme.text,
     font: theme.font,
@@ -71,18 +83,30 @@ export function valueAxis(theme: ChartTheme, extra: Partial<uPlot.Axis> = {}): u
 
 // tzDate makes uPlot label times in the dashboard's time zone (uPlot runs
 // in milliseconds here: opts.ms = 1).
-export function tzDateFor(timeZone?: string): ((ts: number) => Date) | undefined {
+export function tzDateFor(
+  timeZone?: string,
+): ((ts: number) => Date) | undefined {
   if (!timeZone || timeZone === "browser") return undefined;
   const tz = timeZone.toLowerCase() === "utc" ? "Etc/UTC" : timeZone;
   return (ts: number) => uPlot.tzDate(new Date(ts), tz);
 }
 
-export type PlotBox = { left: number; top: number; width: number; height: number };
+export type PlotBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
 
 // plotBox is the plotting area in CSS pixels, relative to the chart root.
 export function plotBox(u: uPlot): PlotBox {
   const r = uPlot.pxRatio || 1;
-  return { left: u.bbox.left / r, top: u.bbox.top / r, width: u.bbox.width / r, height: u.bbox.height / r };
+  return {
+    left: u.bbox.left / r,
+    top: u.bbox.top / r,
+    width: u.bbox.width / r,
+    height: u.bbox.height / r,
+  };
 }
 
 // UPlotChart creates the chart when options change and updates data and
@@ -109,7 +133,15 @@ export function UPlotChart({
   useEffect(() => {
     if (!root.current) return;
     const { data: d, width: w, height: h } = latest.current;
-    const u = new uPlot({ ...options, width: Math.max(10, w), height: Math.max(10, h) } as uPlot.Options, d, root.current);
+    const u = new uPlot(
+      {
+        ...options,
+        width: Math.max(10, w),
+        height: Math.max(10, h),
+      } as uPlot.Options,
+      d,
+      root.current,
+    );
     plot.current = u;
     onCreate?.(u);
     return () => {
@@ -124,22 +156,51 @@ export function UPlotChart({
     if (plot.current && plot.current.data !== data) plot.current.setData(data);
   }, [data]);
   useEffect(() => {
-    plot.current?.setSize({ width: Math.max(10, width), height: Math.max(10, height) });
+    plot.current?.setSize({
+      width: Math.max(10, width),
+      height: Math.max(10, height),
+    });
   }, [width, height]);
-  return <div ref={root} className={"obs-uplot " + className} aria-hidden="true" />;
+  return (
+    <div ref={root} className={"obs-uplot " + className} aria-hidden="true" />
+  );
 }
 
 // Drawing helpers for hooks: device-pixel rectangles and text.
-export function fillRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, colour: string) {
+export function fillRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  colour: string,
+) {
   ctx.fillStyle = colour;
-  ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+  ctx.fillRect(
+    Math.round(x),
+    Math.round(y),
+    Math.max(1, Math.round(w)),
+    Math.max(1, Math.round(h)),
+  );
 }
 
 // drawLabel writes text centred in a box when it fits, in a colour that
 // reads on the fill (panel ink on light fills, light ink on dark ones).
-export function drawLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, h: number, fill: string, theme: ChartTheme) {
+export function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  theme: ChartTheme,
+) {
   const r = uPlot.pxRatio || 1;
-  ctx.font = theme.font.replace(/^(\d+)px/, (_m, n) => `${Math.round(Number(n) * r)}px`);
+  ctx.font = theme.font.replace(
+    /^(\d+)px/,
+    (_m, n) => `${Math.round(Number(n) * r)}px`,
+  );
   const tw = ctx.measureText(text).width;
   if (tw + 8 * r > w || 12 * r > h) return false;
   ctx.fillStyle = inkFor(fill, theme);
@@ -151,7 +212,9 @@ export function drawLabel(ctx: CanvasRenderingContext2D, text: string, x: number
 
 // inkFor picks dark or light text for a fill by relative luminance.
 export function inkFor(fill: string, theme: ChartTheme): string {
-  const m = /^#([0-9a-f]{6})/i.exec(fill) ?? /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(fill);
+  const m =
+    /^#([0-9a-f]{6})/i.exec(fill) ??
+    /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(fill);
   if (!m) return theme.foreground;
   let r: number, g: number, b: number;
   if (m.length === 2) {
@@ -166,5 +229,7 @@ export function inkFor(fill: string, theme: ChartTheme): string {
   };
   const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   // Contrast against black vs white.
-  return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? resolveColour("var(--obs-ink-dark)") : resolveColour("var(--obs-ink-light)");
+  return (L + 0.05) / 0.05 > 1.05 / (L + 0.05)
+    ? resolveColour("var(--obs-ink-dark)")
+    : resolveColour("var(--obs-ink-light)");
 }

@@ -81,6 +81,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 - **Reports** show MTTA, MTTR and time to mitigate (mean, median and p90), the share acknowledged within five minutes, and pages per person including those outside 08:00–20:00 UTC. Merged, wholly suppressed and retroactive incidents are left out.
 
 - **Runbooks.** An incident's page suggests [Runbooks](RUNBOOKS.md#where-runbooks-are-offered) linked to its alert types, Servers, Stacks, assets and tags, and lists runs started from it. Their steps appear on the timeline, and the commander and responders may do a run's manual steps. Incident notifications link to the best match.
+- **Change freezes.** An [emergency override](CHANGE-CALENDAR.md#emergency-overrides) of a freeze can name the incident it is for (by number or ID), and some freezes require one. The override, `OVR-<n>`, is noted on the incident's timeline with its freezes, end time and reason.
 
 ## Automated responders
 

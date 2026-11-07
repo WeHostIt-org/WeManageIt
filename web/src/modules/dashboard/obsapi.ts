@@ -35,7 +35,10 @@ export type PanelQuery = {
   timeShift?: string;
 };
 
-export type VarsPayload = Record<string, { values: string[]; all?: boolean; allValue?: string }>;
+export type VarsPayload = Record<
+  string,
+  { values: string[]; all?: boolean; allValue?: string }
+>;
 
 export type QueryBody = {
   from: string;
@@ -60,27 +63,39 @@ export function loadDatasources(fresh = false): Promise<Datasource[]> {
 }
 
 export const defaultSource = (list: Datasource[]) =>
-  list.find((d) => d.isDefault) ?? list.find((d) => d.uid === "wmi-metrics") ?? list[0];
+  list.find((d) => d.isDefault) ??
+  list.find((d) => d.uid === "wmi-metrics") ??
+  list[0];
 
 // dsUID reads a panel's or target's datasource ({uid} or a legacy name).
 export function dsUID(ds: unknown): string {
   if (!ds) return "";
   if (typeof ds === "string") return ds;
-  if (typeof ds === "object" && ds && "uid" in ds) return String((ds as DatasourceRef).uid ?? "");
+  if (typeof ds === "object" && ds && "uid" in ds)
+    return String((ds as DatasourceRef).uid ?? "");
   return "";
 }
 
-export function metadata(uid: string, what: string, opts: { label?: string; match?: string; q?: string } = {}) {
+export function metadata(
+  uid: string,
+  what: string,
+  opts: { label?: string; match?: string; q?: string } = {},
+) {
   const p = new URLSearchParams({ what });
   if (opts.label) p.set("label", opts.label);
   if (opts.match) p.set("match", opts.match);
   if (opts.q) p.set("q", opts.q);
-  return api<string[] | null>(`/observe/datasources/${encodeURIComponent(uid)}/metadata?${p}`).then((x) => x ?? []);
+  return api<string[] | null>(
+    `/observe/datasources/${encodeURIComponent(uid)}/metadata?${p}`,
+  ).then((x) => x ?? []);
 }
 
 // postQuery runs the query API asking for Apache Arrow and decodes either
 // answer (Arrow wmi-frames or JSON).
-export async function postQuery(body: QueryBody, signal?: AbortSignal): Promise<QueryResponse> {
+export async function postQuery(
+  body: QueryBody,
+  signal?: AbortSignal,
+): Promise<QueryResponse> {
   const res = await fetch("/api/observe/query", {
     method: "POST",
     credentials: "same-origin",
@@ -94,7 +109,9 @@ export async function postQuery(body: QueryBody, signal?: AbortSignal): Promise<
   });
   if (!res.ok) {
     if (res.status === 401) window.dispatchEvent(new Event("session-expired"));
-    const data = await res.json().catch(() => ({ error: "The server returned an unreadable response" }));
+    const data = await res
+      .json()
+      .catch(() => ({ error: "The server returned an unreadable response" }));
     throw new Error(data.error || "The query failed");
   }
   const buf = await res.arrayBuffer();
@@ -104,13 +121,19 @@ export async function postQuery(body: QueryBody, signal?: AbortSignal): Promise<
 
 // framesOfResults flattens a panel's results to frames, in refId order,
 // with the first error and the worst status.
-export function framesOfResults(results: Record<string, { frames: Frame[]; error?: string; status?: number }> | undefined) {
+export function framesOfResults(
+  results:
+    | Record<string, { frames: Frame[]; error?: string; status?: number }>
+    | undefined,
+) {
   const frames: Frame[] = [];
   let error = "";
   let status = 200;
   for (const k of Object.keys(results ?? {}).sort()) {
     const r = results![k];
-    frames.push(...(r.frames ?? []).map((f) => ({ ...f, refId: f.refId ?? k })));
+    frames.push(
+      ...(r.frames ?? []).map((f) => ({ ...f, refId: f.refId ?? k })),
+    );
     if (r.error && !error) error = `${k}: ${r.error}`;
     if ((r.status ?? 200) > status) status = r.status ?? 200;
   }
@@ -118,7 +141,11 @@ export function framesOfResults(results: Record<string, { frames: Frame[]; error
 }
 
 // download saves text as a file.
-export function download(name: string, text: string, type = "application/json") {
+export function download(
+  name: string,
+  text: string,
+  type = "application/json",
+) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
@@ -132,13 +159,34 @@ export function download(name: string, text: string, type = "application/json") 
 // toCSV writes a frame as CSV.
 export function toCSV(f: Frame): string {
   const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    const s =
+      v === null || v === undefined
+        ? ""
+        : typeof v === "object"
+          ? JSON.stringify(v)
+          : String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = f.fields.map((x) => esc(x.labels && Object.keys(x.labels).length ? `${x.name} ${JSON.stringify(x.labels)}` : x.name));
+  const head = f.fields.map((x) =>
+    esc(
+      x.labels && Object.keys(x.labels).length
+        ? `${x.name} ${JSON.stringify(x.labels)}`
+        : x.name,
+    ),
+  );
   const n = f.fields.reduce((m, x) => Math.max(m, x.values.length), 0);
   const lines = [head.join(",")];
   for (let i = 0; i < n; i++)
-    lines.push(f.fields.map((x) => esc(x.type === "time" && typeof x.values[i] === "number" ? new Date(x.values[i]).toISOString() : x.values[i])).join(","));
+    lines.push(
+      f.fields
+        .map((x) =>
+          esc(
+            x.type === "time" && typeof x.values[i] === "number"
+              ? new Date(x.values[i]).toISOString()
+              : x.values[i],
+          ),
+        )
+        .join(","),
+    );
   return lines.join("\n");
 }

@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowUpCircle, PackageCheck, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpCircle,
+  Copy,
+  PackageCheck,
+  X,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, LiveNotice, Modal } from "../../components/ui";
 import { useSettingsCard } from "./shell";
@@ -37,6 +43,17 @@ export type Overview = {
   // Whether agents can be upgraded from here at all (they need the signed
   // release for Core's version, from the feed).
   agentUpgrade: Eligibility;
+  // What Core last did to its bundled database container: moved it to the
+  // pgvector image, or failed to. notice: the Compose file still names the
+  // previous image.
+  database: {
+    status: "switched" | "failed";
+    image: string;
+    from: string;
+    detail: string;
+    at: string;
+    notice: { container: string; image: string; fileImage: string } | null;
+  } | null;
   agents: {
     id: string;
     name: string;
@@ -281,6 +298,51 @@ export function Versions() {
           </Badge>{" "}
           <span className="muted">{o.upgrade.detail}</span>{" "}
           <a href={upgradeRoute(o.upgrade.id)}>Log</a>
+        </p>
+      )}
+      {o.database?.notice && (
+        <div
+          className="notice database-image-notice"
+          role="note"
+          aria-label="Database image"
+        >
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div>
+            <strong>Update compose.yaml&apos;s Database Image</strong>
+            <p className="small">
+              WeManageIt moved its database to{" "}
+              <code>{o.database.notice.image}</code>, but your compose.yaml
+              still names <code>{o.database.notice.fileImage}</code>. Change the{" "}
+              <code>db</code> service&apos;s <code>image:</code> line, or the
+              next <code>docker compose pull</code> brings the old image back
+              and the database is updated again (see docs/UPGRADES.md).
+            </p>
+            <button
+              type="button"
+              className="primary"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(`    image: ${o.database!.notice!.image}`)
+                  .then(
+                    () => setNotice("Copied the image line."),
+                    () => setNotice("The image line could not be copied."),
+                  )
+              }
+            >
+              <Copy size={16} />
+              Copy Image Line
+            </button>
+          </div>
+        </div>
+      )}
+      {o.database?.status === "failed" && (
+        <p className="small" aria-label="Database image">
+          <Badge tone="warn">pgvector not installed</Badge>{" "}
+          <span className="muted">
+            Core could not move its database to {o.database.image}:{" "}
+            {o.database.detail}. The previous database was kept, and vector
+            stores use exact search. Core tries again with the next version.
+          </span>
         </p>
       )}
       <p className="muted small">

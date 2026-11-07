@@ -367,6 +367,12 @@ func read(ctx context.Context, e *containers.Engine, id string) (state, error) {
 func Run(ctx context.Context, e *containers.Engine, container, image string, out io.Writer) error {
 	// Let the requester finish answering before it is stopped.
 	time.Sleep(Settle)
+	return Replace(ctx, e, container, image, out)
+}
+
+// Replace is Run without the wait for the requester: Core uses it to move
+// its database container to another image.
+func Replace(ctx context.Context, e *containers.Engine, container, image string, out io.Writer) error {
 	old, err := read(ctx, e, container)
 	if err != nil {
 		return fmt.Errorf("Cannot read the container to upgrade: %w", err)

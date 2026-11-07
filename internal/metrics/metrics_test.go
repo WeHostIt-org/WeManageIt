@@ -82,3 +82,24 @@ func TestRuntime(t *testing.T) {
 		}
 	}
 }
+
+// A collector's histogram samples form one family under the base name.
+func TestCollectedHistogram(t *testing.T) {
+	r := New()
+	r.Collect(func(context.Context) []Sample {
+		return []Sample{
+			{Name: "x_seconds_bucket", Help: "X.", Kind: "histogram", Labels: []string{"le", "1"}, Value: 1},
+			{Name: "x_seconds_bucket", Help: "X.", Kind: "histogram", Labels: []string{"le", "+Inf"}, Value: 2},
+			{Name: "x_seconds_sum", Help: "X.", Kind: "histogram", Value: 3.5},
+			{Name: "x_seconds_count", Help: "X.", Kind: "histogram", Value: 2},
+		}
+	})
+	var b strings.Builder
+	if err := r.Write(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	want := "# HELP x_seconds X.\n# TYPE x_seconds histogram\nx_seconds_bucket{le=\"1\"} 1\nx_seconds_bucket{le=\"+Inf\"} 2\nx_seconds_sum 3.5\nx_seconds_count 2\n"
+	if !strings.Contains(b.String(), want) {
+		t.Fatalf("got\n%s", b.String())
+	}
+}

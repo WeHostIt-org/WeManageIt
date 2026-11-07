@@ -39,6 +39,14 @@ export function sources(root = repo) {
   for (const file of fs.readdirSync(path.join(root, "docs")).sort())
     if (file.endsWith(".md") && !excluded.has(file))
       byFile.set(file, fs.readFileSync(path.join(root, "docs", file), "utf8"));
+  const nodes = path.join(root, "docs", "flow-nodes");
+  if (fs.existsSync(nodes))
+    for (const file of fs.readdirSync(nodes).sort())
+      if (file.endsWith(".md"))
+        byFile.set(
+          "flow-nodes/" + file,
+          fs.readFileSync(path.join(nodes, file), "utf8"),
+        );
   byFile.set(
     "README.md",
     fs.readFileSync(path.join(root, "README.md"), "utf8"),
@@ -82,9 +90,11 @@ function summaryOf(markdown) {
 const slugOf = (file) =>
   file === "README.md"
     ? "introduction"
-    : file.replace(/\.md$/i, "").toLowerCase();
+    : file.replace(/\.md$/i, "").replace(/\//g, "-").toLowerCase();
 
-// build is catalog.ts's, over byFile (file name → Markdown).
+const nodePage = (file) => file.startsWith("flow-nodes/");
+
+// build is catalog.ts's, over byFile (path below docs/ → Markdown).
 export function build(byFile) {
   const make = (e) => {
     const markdown = byFile.get(e.file);
@@ -110,8 +120,15 @@ export function build(byFile) {
         return make(e);
       }),
   }));
+  const titleOf = (file) =>
+    plain(byFile.get(file).match(/^# (.+)$/m)?.[1] ?? file);
+  const nodes = [...byFile.keys()]
+    .filter((f) => nodePage(f) && !listed.has(f))
+    .map((file) => make({ file, label: titleOf(file) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (nodes.length) sections.push({ title: "Flow Nodes", docs: nodes });
   const more = [...byFile.keys()]
-    .filter((f) => !listed.has(f))
+    .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
     .map((file) => {
       const heading = byFile.get(file).match(/^# (.+)$/m)?.[1];

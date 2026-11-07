@@ -1,0 +1,47 @@
+{
+  "$schema": "./plugin.schema.json",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "publisher": "Your name",
+  "summary": "A __NAME__ node whose operation runs plugin code.",
+  "category": "other",
+  "license": "AGPL-3.0-only",
+  "api": 7,
+  "icon": "lucide:workflow",
+  "egress": ["api.example.com"],
+  "handlers": {
+    "projects": { "file": "handlers/main.ts", "export": "projects", "mode": "read" },
+    "archive": { "file": "handlers/main.ts", "export": "archive", "mode": "node" }
+  },
+  "credentials": [
+    {
+      "id": "token",
+      "title": "__NAME__ Token",
+      "fields": [{ "id": "token", "label": "Token", "type": "secret", "required": true }],
+      "hosts": ["api.example.com"],
+      "auth": [{ "type": "bearer", "token": "{token}" }]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "project",
+      "version": 1,
+      "title": "__NAME__",
+      "description": "Archives projects in __NAME__.",
+      "credentials": [{ "name": "auth", "types": ["token"], "required": true }],
+      "operations": [
+        {
+          "id": "archive",
+          "resource": "Project",
+          "title": "Archive Project",
+          "action": "write",
+          "parameters": [
+            { "name": "project", "label": "Project", "type": "options", "required": true, "search": true, "optionsFrom": { "handler": "projects" } }
+          ],
+          "handler": "archive"
+        }
+      ]
+    }
+  ]
+}

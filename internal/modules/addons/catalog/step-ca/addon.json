@@ -27,7 +27,7 @@
   },
   "connect": [
     "Core Add-ons › step-ca › Initialise",
-    "Then Use For › Agent Certificates and SSH Certificates"
+    "Then Use For › Agent Certificates and SSH Logins"
   ],
   "note": "The password that protects the authority's keys is generated and sealed with the deployment. It is shown once in the recovery kit when you initialise.",
   "secrets": {"PASSWORD": 32},

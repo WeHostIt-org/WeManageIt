@@ -41,6 +41,10 @@
           "label": "Upgrades"
         },
         {
+          "file": "LIVE-UPDATES.md",
+          "label": "Live Updates"
+        },
+        {
           "file": "RELEASES.md",
           "label": "Releases and images"
         },
@@ -78,6 +82,11 @@
           "file": "ALERTS.md",
           "label": "Alerts",
           "pages": ["Alerts"]
+        },
+        {
+          "file": "COST.md",
+          "label": "Cost",
+          "pages": ["Cost"]
         },
         {
           "file": "NOTIFICATION-RECIPES.md",
@@ -223,6 +232,18 @@
           "pages": ["Flows"]
         },
         {
+          "file": "FLOWS-BUILDER.md",
+          "label": "Getting started with Flows"
+        },
+        {
+          "file": "FLOWS-WMI-NODES.md",
+          "label": "WeManageIt Nodes"
+        },
+        {
+          "file": "CREDENTIALS.md",
+          "label": "Credentials"
+        },
+        {
           "file": "PROCEDURES.md",
           "label": "Procedures",
           "pages": ["Procedures"]
@@ -278,6 +299,27 @@
           "pages": ["Data tables"]
         },
         {
+          "file": "FLOWS-AI.md",
+          "label": "AI in Flows",
+          "pages": ["AI usage"]
+        },
+        {
+          "file": "FLOW-EVALUATIONS.md",
+          "label": "Flow evaluations"
+        },
+        {
+          "file": "FLOW-INSIGHTS.md",
+          "label": "Flow Insights"
+        },
+        {
+          "file": "FLOWS-RAG.md",
+          "label": "Retrieval in Flows"
+        },
+        {
+          "file": "flow-nodes/README.md",
+          "label": "Flow Node Reference"
+        },
+        {
           "file": "AUTOMATION-PIPELINES.md",
           "label": "Pipelines",
           "pages": ["Pipelines"]
@@ -309,8 +351,8 @@
         },
         {
           "file": "BUILDERS.md",
-          "label": "Builders",
-          "pages": ["Builders"]
+          "label": "Build runners",
+          "pages": ["Build runners"]
         },
         {
           "file": "GITOPS.md",
@@ -365,6 +407,15 @@
         {
           "file": "TLS.md",
           "label": "TLS and environment security"
+        },
+        {
+          "file": "TELEPORT.md",
+          "label": "Teleport"
+        },
+        {
+          "file": "FAIL2BAN.md",
+          "label": "Fail2ban",
+          "pages": ["Fail2ban"]
         },
         {
           "file": "VULNERABILITIES.md",

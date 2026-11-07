@@ -1,7 +1,20 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { FolderClosed, FolderOpen, FolderPlus, Import as ImportIcon, Search } from "lucide-react";
+import {
+  FolderClosed,
+  FolderOpen,
+  FolderPlus,
+  Import as ImportIcon,
+  Search,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Ago, Breadcrumbs, Panel, ResourceHeader, Status, Tabs } from "../../components/workspace";
+import {
+  Ago,
+  Breadcrumbs,
+  Panel,
+  ResourceHeader,
+  Status,
+  Tabs,
+} from "../../components/workspace";
 import { Field, Modal } from "../../components/ui";
 import RowMenu from "../../components/RowMenu";
 import {
@@ -52,7 +65,10 @@ export default function Manage() {
     [renaming, setRenaming] = useState<DashboardSummary | null>(null),
     [deleting, setDeleting] = useState<DashboardSummary | null>(null),
     [moving, setMoving] = useState<DashboardSummary | null>(null),
-    [folderForm, setFolderForm] = useState<{ folder?: Folder; parentId: string } | null>(null),
+    [folderForm, setFolderForm] = useState<{
+      folder?: Folder;
+      parentId: string;
+    } | null>(null),
     [folderDelete, setFolderDelete] = useState<Folder | null>(null),
     [folderPerms, setFolderPerms] = useState<Folder | null>(null);
   const load = () =>
@@ -83,25 +99,42 @@ export default function Manage() {
     const next = [...own];
     const [d] = next.splice(from, 1);
     next.splice(to, 0, d);
-    void run(api("/dashboards/order", "PUT", { ids: next.map((x) => x.id) }), `${d.name} moved`);
+    void run(
+      api("/dashboards/order", "PUT", { ids: next.map((x) => x.id) }),
+      `${d.name} moved`,
+    );
   };
 
   const current = folders.find((f) => f.id === folder);
   const crumbs = useMemo(() => {
     const out: Folder[] = [];
-    for (let c = current; c && out.length < 10; c = folders.find((f) => f.id === c!.parentId)) out.unshift(c);
+    for (
+      let c = current;
+      c && out.length < 10;
+      c = folders.find((f) => f.id === c!.parentId)
+    )
+      out.unshift(c);
     return out;
   }, [current, folders]);
   const searching = q.trim().length > 0;
   const words = q.trim().toLowerCase();
   const shown = (list ?? []).filter((d) =>
     searching
-      ? (d.name + " " + d.description + " " + (d.tags ?? []).join(" ")).toLowerCase().includes(words) || (d.tags ?? []).some((t) => t.toLowerCase() === words)
+      ? (d.name + " " + d.description + " " + (d.tags ?? []).join(" "))
+          .toLowerCase()
+          .includes(words) ||
+        (d.tags ?? []).some((t) => t.toLowerCase() === words)
       : folder === "__none"
         ? !d.folderId
         : (d.folderId ?? "") === (folder === "" ? "" : folder),
   );
-  const subfolders = searching ? folders.filter((f) => f.title.toLowerCase().includes(words)) : folder === "__none" ? [] : folders.filter((f) => (f.parentId ?? "") === (folder === "" ? "" : folder));
+  const subfolders = searching
+    ? folders.filter((f) => f.title.toLowerCase().includes(words))
+    : folder === "__none"
+      ? []
+      : folders.filter(
+          (f) => (f.parentId ?? "") === (folder === "" ? "" : folder),
+        );
 
   const tree = (parent: string, depth: number): ReactNode => {
     const kids = folders.filter((f) => (f.parentId ?? "") === parent);
@@ -110,8 +143,17 @@ export default function Manage() {
       <ul className={depth ? "dg-tree-sub" : "dg-tree"}>
         {kids.map((f) => (
           <li key={f.id}>
-            <button type="button" aria-current={folder === f.id ? "page" : undefined} onClick={() => setFolder(f.id)}>
-              {folder === f.id ? <FolderOpen size={15} aria-hidden="true" /> : <FolderClosed size={15} aria-hidden="true" />} {f.title}
+            <button
+              type="button"
+              aria-current={folder === f.id ? "page" : undefined}
+              onClick={() => setFolder(f.id)}
+            >
+              {folder === f.id ? (
+                <FolderOpen size={15} aria-hidden="true" />
+              ) : (
+                <FolderClosed size={15} aria-hidden="true" />
+              )}{" "}
+              {f.title}
               <small>{f.dashboards}</small>
             </button>
             {tree(f.id, depth + 1)}
@@ -123,25 +165,56 @@ export default function Manage() {
 
   const dashboardActions = (d: DashboardSummary) => {
     const i = own.findIndex((x) => x.id === d.id);
-    const canChange = d.access === "admin" || d.access === "edit" || d.access === undefined;
+    const canChange =
+      d.access === "admin" || d.access === "edit" || d.access === undefined;
     return [
-      { label: "Open", onSelect: () => (location.hash = dashboardHash(d.slug)) },
+      {
+        label: "Open",
+        onSelect: () => (location.hash = dashboardHash(d.slug)),
+      },
       {
         label: "Make default",
         disabled: prefs?.defaultDashboardId === d.id,
         onSelect: () =>
-          void run(savePreferences({ startPage: prefs?.startPage ?? "overview", defaultDashboardId: d.id }), `${d.name} is your default dashboard`),
+          void run(
+            savePreferences({
+              startPage: prefs?.startPage ?? "overview",
+              defaultDashboardId: d.id,
+            }),
+            `${d.name} is your default dashboard`,
+          ),
       },
       { label: "Rename", onSelect: () => setRenaming(d), disabled: !canChange },
-      { label: "Move to folder…", onSelect: () => setMoving(d), disabled: !canChange },
-      { label: "Duplicate", onSelect: () => void run(createDashboard({ from: d.id }), `${d.name} copied`) },
+      {
+        label: "Move to folder…",
+        onSelect: () => setMoving(d),
+        disabled: !canChange,
+      },
+      {
+        label: "Duplicate",
+        onSelect: () =>
+          void run(createDashboard({ from: d.id }), `${d.name} copied`),
+      },
       ...(i >= 0
         ? [
-            { label: "Move up", disabled: i === 0, onSelect: () => reorder(i, i - 1) },
-            { label: "Move down", disabled: i === own.length - 1, onSelect: () => reorder(i, i + 1) },
+            {
+              label: "Move up",
+              disabled: i === 0,
+              onSelect: () => reorder(i, i - 1),
+            },
+            {
+              label: "Move down",
+              disabled: i === own.length - 1,
+              onSelect: () => reorder(i, i + 1),
+            },
           ]
         : []),
-      { label: "Delete", danger: true, disabled: d.access !== undefined && d.access !== "admin", onSelect: () => setDeleting(d) },
+      {
+        label: "Delete",
+        danger: true,
+        disabled: d.access !== undefined && d.access !== "admin",
+        onSelect: () => setDeleting(d),
+      },
     ];
   };
 
@@ -155,10 +228,21 @@ export default function Manage() {
             <a className="button" href="#dashboard/import">
               <ImportIcon size={16} aria-hidden="true" /> Import
             </a>
-            <button type="button" onClick={() => setFolderForm({ parentId: folder && folder !== "__none" ? folder : "" })}>
+            <button
+              type="button"
+              onClick={() =>
+                setFolderForm({
+                  parentId: folder && folder !== "__none" ? folder : "",
+                })
+              }
+            >
               <FolderPlus size={16} aria-hidden="true" /> New Folder
             </button>
-            <button type="button" className="primary" onClick={() => setCreating(true)}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setCreating(true)}
+            >
               New Dashboard
             </button>
           </>
@@ -186,7 +270,11 @@ export default function Manage() {
             <nav className="dg-folders" aria-label="Folders">
               <ul className="dg-tree">
                 <li>
-                  <button type="button" aria-current={folder === "" ? "page" : undefined} onClick={() => setFolder("")}>
+                  <button
+                    type="button"
+                    aria-current={folder === "" ? "page" : undefined}
+                    onClick={() => setFolder("")}
+                  >
                     <FolderOpen size={15} aria-hidden="true" /> Top Level
                   </button>
                 </li>
@@ -199,23 +287,54 @@ export default function Manage() {
                   <Breadcrumbs
                     items={[
                       { label: "Dashboards", onClick: () => setFolder("") },
-                      ...crumbs.map((c) => ({ label: c.title, onClick: () => setFolder(c.id) })),
+                      ...crumbs.map((c) => ({
+                        label: c.title,
+                        onClick: () => setFolder(c.id),
+                      })),
                     ]}
                   />
                 )}
                 <label className="dg-search">
                   <Search size={15} aria-hidden="true" />
-                  <span className="sr-only">Search dashboards by name or tag</span>
-                  <input type="search" placeholder="Search names and tags" value={q} onChange={(e) => setQ(e.target.value)} />
+                  <span className="sr-only">
+                    Search dashboards by name or tag
+                  </span>
+                  <input
+                    type="search"
+                    placeholder="Search names and tags"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                  />
                 </label>
                 {current && !searching && (
                   <RowMenu
                     label={`Folder ${current.title}`}
                     actions={[
-                      { label: "Rename or Move Folder", onSelect: () => setFolderForm({ folder: current, parentId: current.parentId ?? "" }), disabled: current.access !== "admin" },
-                      { label: "Permissions", onSelect: () => setFolderPerms(current), disabled: current.access !== "admin" },
-                      { label: "New Folder Inside", onSelect: () => setFolderForm({ parentId: current.id }), disabled: current.access === "view" },
-                      { label: "Delete Folder", danger: true, onSelect: () => setFolderDelete(current), disabled: current.access !== "admin" },
+                      {
+                        label: "Rename or Move Folder",
+                        onSelect: () =>
+                          setFolderForm({
+                            folder: current,
+                            parentId: current.parentId ?? "",
+                          }),
+                        disabled: current.access !== "admin",
+                      },
+                      {
+                        label: "Permissions",
+                        onSelect: () => setFolderPerms(current),
+                        disabled: current.access !== "admin",
+                      },
+                      {
+                        label: "New Folder Inside",
+                        onSelect: () => setFolderForm({ parentId: current.id }),
+                        disabled: current.access === "view",
+                      },
+                      {
+                        label: "Delete Folder",
+                        danger: true,
+                        onSelect: () => setFolderDelete(current),
+                        disabled: current.access !== "admin",
+                      },
                     ]}
                   />
                 )}
@@ -223,16 +342,38 @@ export default function Manage() {
               {current && !searching && (
                 <p className="dg-note">
                   Your access: {current.access || "view"}
-                  {current.provisionedFrom ? ` · Provisioned from ${current.provisionedFrom}` : ""}
+                  {current.provisionedFrom
+                    ? ` · Provisioned from ${current.provisionedFrom}`
+                    : ""}
                 </p>
               )}
-              <Panel title={searching ? `Results for “${q.trim()}”` : current ? current.title : "Top Level"} meta={!searching && !current ? "Your own dashboards; only you can see them" : undefined} flush>
+              <Panel
+                title={
+                  searching
+                    ? `Results for “${q.trim()}”`
+                    : current
+                      ? current.title
+                      : "Top Level"
+                }
+                meta={
+                  !searching && !current
+                    ? "Your own dashboards; only you can see them"
+                    : undefined
+                }
+                flush
+              >
                 {!list ? (
                   <p className="panel-note">Loading…</p>
                 ) : shown.length === 0 && subfolders.length === 0 ? (
-                  <p className="panel-note">{searching ? "Nothing matches." : "This folder is empty."}</p>
+                  <p className="panel-note">
+                    {searching ? "Nothing matches." : "This folder is empty."}
+                  </p>
                 ) : (
-                  <div className="table-scroll" tabIndex={0} aria-label="Dashboards and folders">
+                  <div
+                    className="table-scroll"
+                    tabIndex={0}
+                    aria-label="Dashboards and folders"
+                  >
                     <table>
                       <thead>
                         <tr>
@@ -249,13 +390,22 @@ export default function Manage() {
                         {subfolders.map((f) => (
                           <tr key={"f" + f.id}>
                             <th scope="row">
-                              <button type="button" className="row-link text-button" onClick={() => {
-                                setFolder(f.id);
-                                setQ("");
-                              }}>
-                                <FolderClosed size={15} aria-hidden="true" /> {searching ? folderPath(folders, f.id) : f.title}
+                              <button
+                                type="button"
+                                className="row-link text-button"
+                                onClick={() => {
+                                  setFolder(f.id);
+                                  setQ("");
+                                }}
+                              >
+                                <FolderClosed size={15} aria-hidden="true" />{" "}
+                                {searching
+                                  ? folderPath(folders, f.id)
+                                  : f.title}
                               </button>
-                              <small className="row-detail">Folder · {f.dashboards} dashboards</small>
+                              <small className="row-detail">
+                                Folder · {f.dashboards} dashboards
+                              </small>
                             </th>
                             <td />
                             <td />
@@ -268,7 +418,10 @@ export default function Manage() {
                         {shown.map((d) => (
                           <tr key={d.id}>
                             <th scope="row">
-                              <a className="row-link" href={dashboardHash(d.slug || d.id)}>
+                              <a
+                                className="row-link"
+                                href={dashboardHash(d.slug || d.id)}
+                              >
                                 {d.name}
                               </a>
                               {prefs?.defaultDashboardId === d.id && (
@@ -276,12 +429,26 @@ export default function Manage() {
                                   <Status tone="neutral">Default</Status>
                                 </small>
                               )}
-                              {searching && d.folderId && <small className="row-detail">In {folderPath(folders, d.folderId)}</small>}
-                              {d.description && <small className="row-detail">{d.description}</small>}
+                              {searching && d.folderId && (
+                                <small className="row-detail">
+                                  In {folderPath(folders, d.folderId)}
+                                </small>
+                              )}
+                              {d.description && (
+                                <small className="row-detail">
+                                  {d.description}
+                                </small>
+                              )}
                             </th>
                             <td>
                               {(d.tags ?? []).map((t) => (
-                                <button key={t} type="button" className="dg-tag" onClick={() => setQ(t)} aria-label={`Show dashboards tagged ${t}`}>
+                                <button
+                                  key={t}
+                                  type="button"
+                                  className="dg-tag"
+                                  onClick={() => setQ(t)}
+                                  aria-label={`Show dashboards tagged ${t}`}
+                                >
                                   {t}
                                 </button>
                               ))}
@@ -291,7 +458,10 @@ export default function Manage() {
                               <Ago at={d.updatedAt} />
                             </td>
                             <td>
-                              <RowMenu label={d.name} actions={dashboardActions(d)} />
+                              <RowMenu
+                                label={d.name}
+                                actions={dashboardActions(d)}
+                              />
                             </td>
                           </tr>
                         ))}
@@ -317,10 +487,17 @@ export default function Manage() {
                   checked={prefs.startPage === p}
                   onChange={() => {
                     setPrefs({ ...prefs, startPage: p });
-                    void run(savePreferences({ ...prefs, startPage: p }), p === "dashboard" ? "WeManageIt now opens your default dashboard" : "WeManageIt now opens the Overview");
+                    void run(
+                      savePreferences({ ...prefs, startPage: p }),
+                      p === "dashboard"
+                        ? "WeManageIt now opens your default dashboard"
+                        : "WeManageIt now opens the Overview",
+                    );
                   }}
                 />
-                {p === "overview" ? "Overview" : "My default dashboard (or the first one)"}
+                {p === "overview"
+                  ? "Overview"
+                  : "My default dashboard (or the first one)"}
               </label>
             ))}
           </fieldset>
@@ -351,7 +528,9 @@ export default function Manage() {
       {moving && (
         <MoveDialog
           dashboard={moving}
-          folders={folders.filter((f) => f.access === "edit" || f.access === "admin")}
+          folders={folders.filter(
+            (f) => f.access === "edit" || f.access === "admin",
+          )}
           allFolders={folders}
           onClose={() => setMoving(null)}
           onSaved={(where) => {
@@ -376,8 +555,15 @@ export default function Manage() {
         />
       )}
       {folderDelete && (
-        <Modal title={`Delete the Folder ${folderDelete.title}?`} onClose={() => setFolderDelete(null)}>
-          <p>Only an empty folder can be deleted: move or delete its dashboards, folders and library panels first. Its permissions are deleted with it.</p>
+        <Modal
+          title={`Delete the Folder ${folderDelete.title}?`}
+          onClose={() => setFolderDelete(null)}
+        >
+          <p>
+            Only an empty folder can be deleted: move or delete its dashboards,
+            folders and library panels first. Its permissions are deleted with
+            it.
+          </p>
           <div className="form-actions">
             <button type="button" onClick={() => setFolderDelete(null)}>
               Cancel
@@ -397,10 +583,21 @@ export default function Manage() {
           </div>
         </Modal>
       )}
-      {folderPerms && <FolderPermissionsDialog folder={folderPerms} onClose={() => setFolderPerms(null)} />}
+      {folderPerms && (
+        <FolderPermissionsDialog
+          folder={folderPerms}
+          onClose={() => setFolderPerms(null)}
+        />
+      )}
       {deleting && (
-        <Modal title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}>
-          <p>The dashboard and its widget settings, notes and bookmarks are deleted. The data the widgets showed is not affected.</p>
+        <Modal
+          title={`Delete ${deleting.name}?`}
+          onClose={() => setDeleting(null)}
+        >
+          <p>
+            The dashboard and its widget settings, notes and bookmarks are
+            deleted. The data the widgets showed is not affected.
+          </p>
           <div className="form-actions">
             <button type="button" onClick={() => setDeleting(null)}>
               Cancel
@@ -411,7 +608,10 @@ export default function Manage() {
               onClick={() => {
                 const d = deleting;
                 setDeleting(null);
-                void run(api("/dashboards/" + d.id, "DELETE"), `${d.name} deleted`);
+                void run(
+                  api("/dashboards/" + d.id, "DELETE"),
+                  `${d.name} deleted`,
+                );
               }}
             >
               Delete Dashboard
@@ -423,31 +623,62 @@ export default function Manage() {
   );
 }
 
-function FolderDialog({ folder, parentId, folders, onClose, onSaved }: { folder?: Folder; parentId: string; folders: Folder[]; onClose: () => void; onSaved: (f: Folder) => void }) {
+function FolderDialog({
+  folder,
+  parentId,
+  folders,
+  onClose,
+  onSaved,
+}: {
+  folder?: Folder;
+  parentId: string;
+  folders: Folder[];
+  onClose: () => void;
+  onSaved: (f: Folder) => void;
+}) {
   const [title, setTitle] = useState(folder?.title ?? ""),
     [parent, setParent] = useState(parentId),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   // A folder cannot move inside itself or its own folders.
   const below = (id: string): boolean => {
-    for (let c = folders.find((f) => f.id === id); c; c = folders.find((f) => f.id === c!.parentId)) if (c.id === folder?.id) return true;
+    for (
+      let c = folders.find((f) => f.id === id);
+      c;
+      c = folders.find((f) => f.id === c!.parentId)
+    )
+      if (c.id === folder?.id) return true;
     return false;
   };
-  const choices = folders.filter((f) => (f.access === "edit" || f.access === "admin") && !below(f.id));
+  const choices = folders.filter(
+    (f) => (f.access === "edit" || f.access === "admin") && !below(f.id),
+  );
   return (
-    <Modal title={folder ? `Rename or Move ${folder.title}` : "New Folder"} onClose={onClose}>
+    <Modal
+      title={folder ? `Rename or Move ${folder.title}` : "New Folder"}
+      onClose={onClose}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setBusy(true);
-          (folder ? saveFolder({ ...folder, title: title.trim(), parentId: parent }) : createFolder(title.trim(), parent))
+          (folder
+            ? saveFolder({ ...folder, title: title.trim(), parentId: parent })
+            : createFolder(title.trim(), parent)
+          )
             .then(onSaved)
             .catch((err) => setError(message(err)))
             .finally(() => setBusy(false));
         }}
       >
         <Field label="Name">
-          <input value={title} maxLength={80} required autoFocus onChange={(e) => setTitle(e.target.value)} />
+          <input
+            value={title}
+            maxLength={80}
+            required
+            autoFocus
+            onChange={(e) => setTitle(e.target.value)}
+          />
         </Field>
         <Field label="Inside" hint="Permissions of the folders above apply too">
           <select value={parent} onChange={(e) => setParent(e.target.value)}>
@@ -473,7 +704,19 @@ function FolderDialog({ folder, parentId, folders, onClose, onSaved }: { folder?
   );
 }
 
-function MoveDialog({ dashboard, folders, allFolders, onClose, onSaved }: { dashboard: DashboardSummary; folders: Folder[]; allFolders: Folder[]; onClose: () => void; onSaved: (where: string) => void }) {
+function MoveDialog({
+  dashboard,
+  folders,
+  allFolders,
+  onClose,
+  onSaved,
+}: {
+  dashboard: DashboardSummary;
+  folders: Folder[];
+  allFolders: Folder[];
+  onClose: () => void;
+  onSaved: (where: string) => void;
+}) {
   const [to, setTo] = useState(dashboard.folderId ?? ""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -484,13 +727,23 @@ function MoveDialog({ dashboard, folders, allFolders, onClose, onSaved }: { dash
           e.preventDefault();
           setBusy(true);
           loadDashboard(dashboard.id)
-            .then((d) => saveDashboard({ ...d, folderId: to }, to ? "Moved to a folder" : "Moved out of its folder"))
-            .then(() => onSaved(to ? folderPath(allFolders, to) : "the top level"))
+            .then((d) =>
+              saveDashboard(
+                { ...d, folderId: to },
+                to ? "Moved to a folder" : "Moved out of its folder",
+              ),
+            )
+            .then(() =>
+              onSaved(to ? folderPath(allFolders, to) : "the top level"),
+            )
             .catch((err) => setError(message(err)))
             .finally(() => setBusy(false));
         }}
       >
-        <Field label="Folder" hint="The folder's permissions decide who else may open it">
+        <Field
+          label="Folder"
+          hint="The folder's permissions decide who else may open it"
+        >
           <select value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">No folder (only you and admins)</option>
             {folders.map((f) => (
@@ -514,7 +767,13 @@ function MoveDialog({ dashboard, folders, allFolders, onClose, onSaved }: { dash
   );
 }
 
-function FolderPermissionsDialog({ folder, onClose }: { folder: Folder; onClose: () => void }) {
+function FolderPermissionsDialog({
+  folder,
+  onClose,
+}: {
+  folder: Folder;
+  onClose: () => void;
+}) {
   const [perms, setPerms] = useState<FolderPermission[] | null>(null);
   const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
@@ -525,7 +784,11 @@ function FolderPermissionsDialog({ folder, onClose }: { folder: Folder; onClose:
       .then((p) => setPerms(p.permissions))
       .catch((e) => setError(message(e)));
     api<{ id: string; username: string; displayName?: string }[]>("/users")
-      .then((u) => setUsers(u.map((x) => ({ id: x.id, name: x.displayName || x.username }))))
+      .then((u) =>
+        setUsers(
+          u.map((x) => ({ id: x.id, name: x.displayName || x.username })),
+        ),
+      )
       .catch(() => setUsers([]));
     api<{ id: string; name: string }[]>("/iam/groups")
       .then((g) => setGroups(g.map((x) => ({ id: x.id, name: x.name }))))
@@ -533,7 +796,10 @@ function FolderPermissionsDialog({ folder, onClose }: { folder: Folder; onClose:
   }, [folder.id]);
   return (
     <Modal title={`Who May Use ${folder.title}`} onClose={onClose} wide>
-      <p className="dg-note">Permissions apply to the dashboards and library panels in this folder and in the folders inside it. Sharing is for signed-in people only.</p>
+      <p className="dg-note">
+        Permissions apply to the dashboards and library panels in this folder
+        and in the folders inside it. Sharing is for signed-in people only.
+      </p>
       {error && <p className="inline-error">{error}</p>}
       <p role="status" className="dg-note">
         {note}
@@ -561,7 +827,12 @@ function FolderPermissionsDialog({ folder, onClose }: { folder: Folder; onClose:
 
 function Library({ folders }: { folders: Folder[] }) {
   const [list, setList] = useState<LibraryPanel[] | null>(null);
-  const [usage, setUsage] = useState<Record<string, { count: number; dashboards: DashboardSummary[] } | { error: string }>>({});
+  const [usage, setUsage] = useState<
+    Record<
+      string,
+      { count: number; dashboards: DashboardSummary[] } | { error: string }
+    >
+  >({});
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [deleting, setDeleting] = useState<LibraryPanel | null>(null);
@@ -577,24 +848,42 @@ function Library({ folders }: { folders: Folder[] }) {
       if (!usage[p.uid])
         loadLibraryConnections(p.uid)
           .then((c) => setUsage((u) => ({ ...u, [p.uid]: c })))
-          .catch((e) => setUsage((u) => ({ ...u, [p.uid]: { error: message(e) } })));
+          .catch((e) =>
+            setUsage((u) => ({ ...u, [p.uid]: { error: message(e) } })),
+          );
     // usage is filled once per panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list]);
-  const shown = (list ?? []).filter((p) => !q || (p.name + " " + p.type).toLowerCase().includes(q.toLowerCase()));
+  const shown = (list ?? []).filter(
+    (p) =>
+      !q || (p.name + " " + p.type).toLowerCase().includes(q.toLowerCase()),
+  );
   return (
     <div>
-      <p className="dg-note">A library panel is kept once and shown on many dashboards; editing it changes it everywhere. Save a panel as a library panel from the panel editor.</p>
+      <p className="dg-note">
+        A library panel is kept once and shown on many dashboards; editing it
+        changes it everywhere. Save a panel as a library panel from the panel
+        editor.
+      </p>
       {error && <p className="inline-error">{error}</p>}
       <label className="dg-search">
         <Search size={15} aria-hidden="true" />
         <span className="sr-only">Search library panels</span>
-        <input type="search" placeholder="Search library panels" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input
+          type="search"
+          placeholder="Search library panels"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       </label>
       {!list ? (
         <p className="dg-note">Loading…</p>
       ) : !shown.length ? (
-        <p className="dg-note">{list.length ? "Nothing matches." : "There are no library panels yet."}</p>
+        <p className="dg-note">
+          {list.length
+            ? "Nothing matches."
+            : "There are no library panels yet."}
+        </p>
       ) : (
         <div className="table-scroll" tabIndex={0} aria-label="Library panels">
           <table>
@@ -617,7 +906,11 @@ function Library({ folders }: { folders: Folder[] }) {
                   <tr key={p.uid}>
                     <th scope="row">{p.name}</th>
                     <td>{panelTypes[registryId(p.type)]?.name ?? p.type}</td>
-                    <td>{p.folderId ? folderPath(folders, p.folderId) || "A folder" : "None (only you)"}</td>
+                    <td>
+                      {p.folderId
+                        ? folderPath(folders, p.folderId) || "A folder"
+                        : "None (only you)"}
+                    </td>
                     <td>
                       {!u ? (
                         "…"
@@ -628,15 +921,22 @@ function Library({ folders }: { folders: Folder[] }) {
                       ) : (
                         <details>
                           <summary>
-                            {u.count} {u.count === 1 ? "Dashboard" : "Dashboards"}
+                            {u.count}{" "}
+                            {u.count === 1 ? "Dashboard" : "Dashboards"}
                           </summary>
                           <ul>
                             {u.dashboards.map((d) => (
                               <li key={d.id}>
-                                <a href={dashboardHash(d.slug || d.id)}>{d.name}</a>
+                                <a href={dashboardHash(d.slug || d.id)}>
+                                  {d.name}
+                                </a>
                               </li>
                             ))}
-                            {u.count > u.dashboards.length && <li>{u.count - u.dashboards.length} you may not open</li>}
+                            {u.count > u.dashboards.length && (
+                              <li>
+                                {u.count - u.dashboards.length} you may not open
+                              </li>
+                            )}
                           </ul>
                         </details>
                       )}
@@ -651,8 +951,15 @@ function Library({ folders }: { folders: Folder[] }) {
                           {
                             label: "Delete",
                             danger: true,
-                            disabled: !u || "error" in u || u.count > 0 || p.access === "view",
-                            reason: u && !("error" in u) && u.count > 0 ? "It is used on dashboards" : undefined,
+                            disabled:
+                              !u ||
+                              "error" in u ||
+                              u.count > 0 ||
+                              p.access === "view",
+                            reason:
+                              u && !("error" in u) && u.count > 0
+                                ? "It is used on dashboards"
+                                : undefined,
                             onSelect: () => setDeleting(p),
                           },
                         ]}
@@ -666,7 +973,10 @@ function Library({ folders }: { folders: Folder[] }) {
         </div>
       )}
       {deleting && (
-        <Modal title={`Delete the Library Panel ${deleting.name}?`} onClose={() => setDeleting(null)}>
+        <Modal
+          title={`Delete the Library Panel ${deleting.name}?`}
+          onClose={() => setDeleting(null)}
+        >
           <p>It is not used on any dashboard. Deleting it cannot be undone.</p>
           <div className="form-actions">
             <button type="button" onClick={() => setDeleting(null)}>
@@ -711,27 +1021,44 @@ function CreateDialog({
     [folder, setFolder] = useState(folderId),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const usable = folders.filter((f) => f.access === "edit" || f.access === "admin");
+  const usable = folders.filter(
+    (f) => f.access === "edit" || f.access === "admin",
+  );
   return (
     <Modal title="New Dashboard" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setBusy(true);
-          createDashboard({ name: name.trim() || undefined, template, ...(template === "blank" && columns === 24 ? { columns } : {}), ...(folder ? { folderId: folder } : {}) })
+          createDashboard({
+            name: name.trim() || undefined,
+            template,
+            ...(template === "blank" && columns === 24 ? { columns } : {}),
+            ...(folder ? { folderId: folder } : {}),
+          })
             .then((d) => onCreated(d.slug))
             .catch((err) => setError(message(err)))
             .finally(() => setBusy(false));
         }}
       >
         <Field label="Name" hint="Empty uses the template's name">
-          <input value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} />
+          <input
+            value={name}
+            maxLength={60}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <fieldset className="dg-choices">
           <legend>Start from</legend>
           {templates.map((t) => (
             <label key={t.key}>
-              <input type="radio" name="template" checked={template === t.key} onChange={() => setTemplate(t.key)} />
+              <input
+                type="radio"
+                name="template"
+                checked={template === t.key}
+                onChange={() => setTemplate(t.key)}
+              />
               <span>
                 <strong>{t.name}</strong> · {t.description}
               </span>
@@ -742,10 +1069,22 @@ function CreateDialog({
           <fieldset className="dg-choices">
             <legend>Grid width on wide screens</legend>
             <label>
-              <input type="radio" name="columns" checked={columns === 12} onChange={() => setColumns(12)} /> 12 columns
+              <input
+                type="radio"
+                name="columns"
+                checked={columns === 12}
+                onChange={() => setColumns(12)}
+              />{" "}
+              12 columns
             </label>
             <label>
-              <input type="radio" name="columns" checked={columns === 24} onChange={() => setColumns(24)} /> 24 columns, like Grafana, for observability panels
+              <input
+                type="radio"
+                name="columns"
+                checked={columns === 24}
+                onChange={() => setColumns(24)}
+              />{" "}
+              24 columns, like Grafana, for observability panels
             </label>
           </fieldset>
         )}
@@ -775,7 +1114,15 @@ function CreateDialog({
   );
 }
 
-function RenameDialog({ dashboard, onClose, onSaved }: { dashboard: DashboardSummary; onClose: () => void; onSaved: () => void }) {
+function RenameDialog({
+  dashboard,
+  onClose,
+  onSaved,
+}: {
+  dashboard: DashboardSummary;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [name, setName] = useState(dashboard.name),
     [description, setDescription] = useState(dashboard.description),
     [busy, setBusy] = useState(false),
@@ -794,10 +1141,20 @@ function RenameDialog({ dashboard, onClose, onSaved }: { dashboard: DashboardSum
         }}
       >
         <Field label="Name">
-          <input value={name} maxLength={60} required autoFocus onChange={(e) => setName(e.target.value)} />
+          <input
+            value={name}
+            maxLength={60}
+            required
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <Field label="Description">
-          <input value={description} maxLength={240} onChange={(e) => setDescription(e.target.value)} />
+          <input
+            value={description}
+            maxLength={240}
+            onChange={(e) => setDescription(e.target.value)}
+          />
         </Field>
         {error && <p className="inline-error">{error}</p>}
         <div className="form-actions">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CalendarClock, Plus, Star } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import {
   Badge,
   Empty,
@@ -15,7 +16,7 @@ import SchemaForm, {
   type Values,
 } from "../actions/SchemaForm";
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; access?: string };
 // A Schedule runs a Procedure, a Flow or an Action; targets name them as
 // procedure:<id>, flow:<id> or action:<id>.
 type Kind = "procedure" | "flow" | "action";
@@ -41,6 +42,10 @@ type Schedule = {
   errorHandlerId: string;
   recoveryHandlerId: string;
   failures: number;
+  // nodeId marks a Schedule a Flow's Schedule node owns: it changes only
+  // in the Flow.
+  nodeId: string;
+  endsAt: string | null;
 };
 type Occurrence = {
   id: number;
@@ -829,6 +834,7 @@ function Card({
   s,
   label,
   busy,
+  canEdit,
   onHistory,
   onEdit,
   onToggle,
@@ -837,11 +843,14 @@ function Card({
   s: Schedule;
   label: string;
   busy: boolean;
+  canEdit: boolean;
   onHistory: () => void;
   onEdit: () => void;
   onToggle: () => void;
   onDelete: () => void;
 }) {
+  const ended =
+    !s.enabled && !!s.endsAt && new Date(s.endsAt).getTime() < Date.now();
   return (
     <article className="panel procedure-card">
       <div className="procedure-card-heading">
@@ -855,15 +864,20 @@ function Card({
             )}
           </h2>
           <p>
-            {label} · Owned by {s.owner}
+            {s.nodeId
+              ? `Flow ${label} · Owned by the Flow · Runs as ${s.owner}`
+              : `${label} · Owned by ${s.owner}`}
           </p>
         </div>
+        {s.nodeId && <Badge tone="flow-trigger">Flow Trigger</Badge>}
         <Badge tone={s.enabled ? "good" : "neutral"}>
           {s.enabled
             ? "Enabled"
-            : s.kind === "once"
-              ? "Done or disabled"
-              : "Disabled"}
+            : ended
+              ? "Ended"
+              : s.kind === "once"
+                ? "Done or disabled"
+                : "Disabled"}
         </Badge>
         {s.failures > 0 && (
           <Badge tone="bad">{s.failures} failed in a row</Badge>
@@ -890,35 +904,59 @@ function Card({
               : "Disabled — re-enabling starts from now"}
           </p>
         </div>
-        <div>
-          <small>MISSED RUNS</small>
-          <p>
-            {s.missedPolicy === "once" ? "Catch up once" : "Skip"} · Skip
-            overlaps
-            {s.checkActionId ? " · Checked first" : ""}
-          </p>
-        </div>
+        {s.nodeId ? (
+          <div>
+            <small>ENDS</small>
+            <p>{s.endsAt ? date(s.endsAt, s.timezone) : "No end date"}</p>
+          </div>
+        ) : (
+          <div>
+            <small>MISSED RUNS</small>
+            <p>
+              {s.missedPolicy === "once" ? "Catch up once" : "Skip"} · Skip
+              overlaps
+              {s.checkActionId ? " · Checked first" : ""}
+            </p>
+          </div>
+        )}
       </div>
       <div className="form-actions">
         <button className="button" onClick={onHistory}>
           History
         </button>
-        <button className="button" onClick={onEdit}>
-          Edit
-        </button>
-        <button className="button" disabled={busy} onClick={onToggle}>
-          {s.enabled ? "Disable" : "Enable"}
-        </button>
-        <button className="button danger" onClick={onDelete}>
-          Delete
-        </button>
+        {s.nodeId ? (
+          <a
+            className="button"
+            href={"#Flows?flow=" + encodeURIComponent(s.flowId)}
+          >
+            Open in Flow
+          </a>
+        ) : (
+          canEdit && (
+            <>
+              <button className="button" onClick={onEdit}>
+                Edit
+              </button>
+              <button className="button" disabled={busy} onClick={onToggle}>
+                {s.enabled ? "Disable" : "Enable"}
+              </button>
+              <button className="button danger" onClick={onDelete}>
+                Delete
+              </button>
+            </>
+          )
+        )}
       </div>
     </article>
   );
 }
 
 // useSchedules loads Schedules and what they can run, and changes them.
-function useSchedules(workspace: string | undefined, target?: string) {
+function useSchedules(
+  workspace: string | undefined,
+  target?: string,
+  admin = true,
+) {
   const [items, setItems] = useState<Schedule[]>([]),
     [targets, setTargets] = useState<Target[]>([]),
     [actions, setActions] = useState<Named[]>([]),
@@ -928,19 +966,30 @@ function useSchedules(workspace: string | undefined, target?: string) {
     [busy, setBusy] = useState(false);
   const scope = workspace ? "?workspace=" + workspace : "";
   async function load() {
+    // Workspace members may not list Procedures, Actions or the queue's
+    // settings; they schedule the Flows they can edit.
+    const none = () => [] as Named[];
     const [s, p, f, a, config] = await Promise.all([
       api<Schedule[]>("/schedules" + (target ? "?target=" + target : scope)),
-      api<Named[]>("/procedures" + scope),
-      api<Named[]>("/flows" + scope),
-      api<Named[]>("/actions" + scope),
-      api<{ paused: boolean }>("/jobs/settings"),
+      admin ? api<Named[]>("/procedures" + scope) : Promise.resolve(none()),
+      api<Named[]>("/flows" + scope).catch(none),
+      api<Named[]>("/actions" + scope).catch(none),
+      api<{ paused: boolean }>("/jobs/settings").catch(() => ({
+        paused: false,
+      })),
     ]);
     setItems(s);
     setActions(a);
     setTargets([
       ...p.map((x) => ({ kind: "procedure" as const, id: x.id, name: x.name })),
-      ...f.map((x) => ({ kind: "flow" as const, id: x.id, name: x.name })),
-      ...a.map((x) => ({ kind: "action" as const, id: x.id, name: x.name })),
+      ...f
+        .filter((x) => admin || x.access === "write")
+        .map((x) => ({ kind: "flow" as const, id: x.id, name: x.name })),
+      ...(admin ? a : []).map((x) => ({
+        kind: "action" as const,
+        id: x.id,
+        name: x.name,
+      })),
     ]);
     setPaused(config.paused);
     setReady(true);
@@ -953,6 +1002,10 @@ function useSchedules(workspace: string | undefined, target?: string) {
     const timer = setInterval(refresh, 15000);
     return () => clearInterval(timer);
   }, [workspace, target]);
+  // Saving a Flow changes its Schedule nodes' Schedules.
+  useLive(["api:/schedules*", "api:/flows*"], () =>
+    load().catch((e) => setError(message(e))),
+  );
   async function change(work: () => Promise<unknown>) {
     setBusy(true);
     setError("");
@@ -1017,9 +1070,11 @@ function Remove({
 export function ItemSchedules({
   workspace,
   target,
+  canEdit = true,
 }: {
   workspace?: string;
   target: string;
+  canEdit?: boolean;
 }) {
   const s = useSchedules(workspace, target);
   const [editing, setEditing] = useState<Schedule | null | undefined>(
@@ -1031,13 +1086,15 @@ export function ItemSchedules({
     <section className="actions-runs item-schedules" aria-label="Schedules">
       <div className="panel-heading">
         <h3>Schedules</h3>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => setEditing(null)}
-        >
-          <Plus size={16} /> Add Schedule
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setEditing(null)}
+          >
+            <Plus size={16} /> Add Schedule
+          </button>
+        )}
       </div>
       <ErrorBox error={s.error} />
       {s.ready && !s.items.length ? (
@@ -1064,20 +1121,28 @@ export function ItemSchedules({
               >
                 History
               </button>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setEditing(x)}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setRemoving(x)}
-              >
-                Delete
-              </button>
+              {x.nodeId ? (
+                <Badge tone="flow-trigger">Flow Trigger</Badge>
+              ) : (
+                canEdit && (
+                  <>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setEditing(x)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setRemoving(x)}
+                    >
+                      Delete
+                    </button>
+                  </>
+                )
+              )}
             </li>
           ))}
         </ul>
@@ -1117,8 +1182,18 @@ export function ItemSchedules({
 
 // workspace limits the list, and what a Schedule can run, to an
 // automation workspace; a Schedule lives in its target's workspace.
-export default function Schedules({ workspace }: { workspace?: string }) {
-  const s = useSchedules(workspace);
+// admin is an instance administrator; canEdit lets workspace Developers
+// and admins schedule the Flows they can edit. Others read.
+export default function Schedules({
+  workspace,
+  admin = true,
+  canEdit = true,
+}: {
+  workspace?: string;
+  admin?: boolean;
+  canEdit?: boolean;
+}) {
+  const s = useSchedules(workspace, undefined, admin);
   const [view, setView] = useState<"list" | "timeline">("list");
   const [editing, setEditing] = useState<Schedule | null | undefined>(
     undefined,
@@ -1132,13 +1207,15 @@ export default function Schedules({ workspace }: { workspace?: string }) {
         title="Schedules"
         description="Run your Procedures, Flows and Actions on a timetable or once, with checks and failure handlers."
         action={
-          <button
-            className="button primary"
-            disabled={!s.targets.length}
-            onClick={() => setEditing(null)}
-          >
-            <Plus size={16} /> New Schedule
-          </button>
+          canEdit && (
+            <button
+              className="button primary"
+              disabled={!s.targets.length}
+              onClick={() => setEditing(null)}
+            >
+              <Plus size={16} /> New Schedule
+            </button>
+          )
         }
       />
       <ErrorBox error={s.error} />
@@ -1188,6 +1265,7 @@ export default function Schedules({ workspace }: { workspace?: string }) {
               s={x}
               label={s.label(x)}
               busy={s.busy}
+              canEdit={canEdit}
               onHistory={() => setSelected(x)}
               onEdit={() => setEditing(x)}
               onToggle={() =>

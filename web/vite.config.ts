@@ -4,9 +4,10 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // wikiDocs serves virtual:wiki-docs, the Markdown of every docs/*.md but
-// the ones src/modules/wiki/catalog-spec.json excludes, and README.md, by
-// file name. A glob cannot read its exclusions from the spec, and filtering
-// a glob's result would still bundle the excluded files.
+// the ones src/modules/wiki/catalog-spec.json excludes, every
+// docs/flow-nodes/*.md (as flow-nodes/<name>.md), and README.md, by path
+// below docs/. A glob cannot read its exclusions from the spec, and
+// filtering a glob's result would still bundle the excluded files.
 function wikiDocs(): Plugin {
   const id = "virtual:wiki-docs";
   const repo = path.resolve(__dirname, "..");
@@ -26,6 +27,10 @@ function wikiDocs(): Plugin {
       for (const file of fs.readdirSync(path.join(repo, "docs")).sort())
         if (file.endsWith(".md") && !excluded.has(file))
           read(file, path.join(repo, "docs", file));
+      const nodes = path.join(repo, "docs", "flow-nodes");
+      for (const file of fs.readdirSync(nodes).sort())
+        if (file.endsWith(".md"))
+          read("flow-nodes/" + file, path.join(nodes, file));
       read("README.md", path.join(repo, "README.md"));
       this.addWatchFile(specFile);
       return `export default ${JSON.stringify(docs)};`;

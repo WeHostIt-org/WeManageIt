@@ -71,7 +71,10 @@ services:
       - SETGID
       - SETUID
   db:
-    image: postgres:18-alpine
+    # PostgreSQL 18 with pgvector, for Flows' vector stores (docs/FLOWS-RAG.md).
+    # Core moved installs that ran postgres:18-alpine here by itself
+    # (docs/UPGRADES.md); keep this line in step with the running container.
+    image: pgvector/pgvector:0.8.6-pg18-bookworm
     # Only the Unix socket: no TCP listener. A database restore replaces
     # every table in one transaction, which needs a bigger lock table than
     # the default (docs/BACKUPS.md).

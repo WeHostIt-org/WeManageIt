@@ -1,0 +1,42 @@
+{
+  "name": "Appliance sync",
+  "nodes": [
+    {"name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {}},
+    {"name": "Parse SOAP", "type": "n8n-nodes-base.xml", "typeVersion": 1, "position": [200, 0],
+      "parameters": {"mode": "xmlToJson", "dataPropertyName": "body", "options": {"explicitArray": true, "trim": true}}},
+    {"name": "Build request", "type": "n8n-nodes-base.xml", "typeVersion": 1, "position": [200, 200],
+      "parameters": {"mode": "jsonToxml", "dataPropertyName": "xml", "options": {"rootName": "Request", "headless": true}}},
+    {"name": "Scrape status", "type": "n8n-nodes-base.html", "typeVersion": 1.2, "position": [400, 0],
+      "parameters": {"operation": "extractHtmlContent", "dataPropertyName": "page",
+        "extractionValues": {"values": [{"key": "state", "cssSelector": "td.state"}, {"key": "links", "cssSelector": "a", "returnValue": "attribute", "attribute": "href", "returnArray": true}]},
+        "options": {"trimValues": false}}},
+    {"name": "Old extract", "type": "n8n-nodes-base.htmlExtract", "typeVersion": 1, "position": [400, 200],
+      "parameters": {"sourceData": "binary", "dataPropertyName": "file", "extractionValues": {"values": [{"key": "title", "cssSelector": "h1", "returnValue": "html"}]}}},
+    {"name": "Template", "type": "n8n-nodes-base.html", "typeVersion": 1.2, "position": [400, 400],
+      "parameters": {"operation": "generateHtmlTemplate", "html": "<p>{{ $json.x }}</p>"}},
+    {"name": "To HTML", "type": "n8n-nodes-base.markdown", "typeVersion": 1, "position": [600, 0],
+      "parameters": {"mode": "markdownToHtml", "markdown": "={{ $json.report }}", "destinationKey": "html"}},
+    {"name": "Sign", "type": "n8n-nodes-base.jwt", "typeVersion": 1, "position": [800, 0],
+      "parameters": {"operation": "sign", "claims": {"issuer": "wmi", "subject": "={{ $json.user }}", "expiresIn": 600, "jwtid": "x"}},
+      "credentials": {"jwtAuth": {"id": "9", "name": "Signing key"}}},
+    {"name": "Verify", "type": "n8n-nodes-base.jwt", "typeVersion": 1, "position": [1000, 0],
+      "parameters": {"operation": "verify", "token": "={{ $json.token }}", "options": {"clockTolerance": 30, "complete": true}}},
+    {"name": "Code", "type": "n8n-nodes-base.totp", "typeVersion": 1, "position": [1200, 0],
+      "parameters": {"operation": "generateSecret"}, "credentials": {"totpApi": {"id": "3", "name": "Switch MFA"}}},
+    {"name": "Compare", "type": "n8n-nodes-base.compareDatasets", "typeVersion": 2.3, "position": [600, 200],
+      "parameters": {"mergeByFields": {"values": [{"field1": "id", "field2": "uuid"}]}, "resolve": "includeBoth", "options": {"skipFields": "seen, updated", "fuzzyCompare": true}}},
+    {"name": "Only A", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [800, 200], "parameters": {}},
+    {"name": "Changed", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [800, 300], "parameters": {}},
+    {"name": "Only B", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [800, 400], "parameters": {}}
+  ],
+  "connections": {
+    "Start": {"main": [[{"node": "Parse SOAP", "type": "main", "index": 0}, {"node": "Build request", "type": "main", "index": 0}]]},
+    "Parse SOAP": {"main": [[{"node": "Scrape status", "type": "main", "index": 0}, {"node": "Compare", "type": "main", "index": 0}]]},
+    "Build request": {"main": [[{"node": "Old extract", "type": "main", "index": 0}, {"node": "Compare", "type": "main", "index": 1}]]},
+    "Scrape status": {"main": [[{"node": "To HTML", "type": "main", "index": 0}]]},
+    "To HTML": {"main": [[{"node": "Sign", "type": "main", "index": 0}]]},
+    "Sign": {"main": [[{"node": "Verify", "type": "main", "index": 0}]]},
+    "Verify": {"main": [[{"node": "Code", "type": "main", "index": 0}]]},
+    "Compare": {"main": [[{"node": "Only A", "type": "main", "index": 0}], [], [{"node": "Changed", "type": "main", "index": 0}], [{"node": "Only B", "type": "main", "index": 0}]]}
+  }
+}

@@ -78,7 +78,10 @@ services:
         reservations:
           memory: 256M
   db:
-    image: postgres:18-alpine
+    # PostgreSQL 18 with pgvector (docs/FLOWS-RAG.md). Moving from
+    # postgres:18-alpine needs nothing else: Core rebuilds its text indexes
+    # on its next start (docs/UPGRADES.md).
+    image: pgvector/pgvector:0.8.6-pg18-bookworm
     # A database restore replaces every table in one transaction, which
     # needs a bigger lock table than the default (docs/BACKUPS.md).
     command: ["postgres", "-c", "max_locks_per_transaction=256"]

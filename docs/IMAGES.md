@@ -23,7 +23,7 @@ Everyone who can see the environment can list its images. Inspection and layers 
 
 - **Credentials:** checks use a matching registry's credentials from [Registries](REGISTRIES.md), or anonymous access for public images.
 - **No pulls:** checks never pull. They use `HEAD` requests, which do not count towards Docker Hub's pull limits.
-- **Redeploying:** pulling an update does not change running containers. Redeploy them (a container's **Edit / redeploy**, or a Stack deploy) to use the new image.
+- **Redeploying:** pulling an update does not change running containers. Redeploy them (a container's **Edit / redeploy**, or a Stack deploy) to use the new image. A Stack's **Deploy** pulls on its own the services whose registry has a newer image, and **Pull Images** pulls a Stack's images without recreating anything; see [Pulling images](STACKS.md#pulling-images).
 - **Scheduling:** this check runs when asked. Scheduled checks of the images containers run, notifications and automatic redeploys are under [Image Updates](IMAGE-UPDATES.md).
 
 ## Removing and pruning

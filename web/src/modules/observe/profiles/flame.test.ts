@@ -20,7 +20,13 @@ import {
   viewOf,
   type FlameData,
 } from "./flame";
-import { defaultDiff, parseProfilesHash, parseSelector, profilesHash, selectorOf } from "./state";
+import {
+  defaultDiff,
+  parseProfilesHash,
+  parseSelector,
+  profilesHash,
+  selectorOf,
+} from "./state";
 
 // total(100) ─ main(60) ─ work(40) ─ runtime.mallocgc(10)
 //            │          └ idle(10)
@@ -77,7 +83,13 @@ test("paths survive new data", () => {
   const l = layout(sample);
   const p = pathOf(l, 3);
   assert.deepEqual(p, ["total", "main.main", "main.work", "runtime.mallocgc"]);
-  assert.equal(findPath(layout({ ...sample, nodes: sample.nodes.map((n) => ({ ...n })) }), p), 3);
+  assert.equal(
+    findPath(
+      layout({ ...sample, nodes: sample.nodes.map((n) => ({ ...n })) }),
+      p,
+    ),
+    3,
+  );
   assert.equal(findPath(l, ["total", "nope"]), -1);
 });
 
@@ -113,13 +125,22 @@ test("top functions sum self and count recursion once", () => {
 
 test("packages and stable colours", () => {
   assert.equal(packageOf("net/http.(*conn).serve"), "net/http");
-  assert.equal(packageOf("github.com/acme/api/store.(*DB).Query"), "github.com/acme/api/store");
+  assert.equal(
+    packageOf("github.com/acme/api/store.(*DB).Query"),
+    "github.com/acme/api/store",
+  );
   assert.equal(packageOf("runtime.mallocgc"), "runtime");
   assert.equal(packageOf("sync.(*Mutex).Lock"), "sync");
   assert.equal(packageOf("com.example.Foo.bar"), "com.example");
   assert.equal(packageOf("total"), "total");
-  assert.equal(colourIndex("runtime.mallocgc", 14), colourIndex("runtime.gcBgMarkWorker", 14));
-  assert.equal(colourIndex("net/http.(*conn).serve", 14), colourIndex("net/http.HandlerFunc.ServeHTTP", 14));
+  assert.equal(
+    colourIndex("runtime.mallocgc", 14),
+    colourIndex("runtime.gcBgMarkWorker", 14),
+  );
+  assert.equal(
+    colourIndex("net/http.(*conn).serve", 14),
+    colourIndex("net/http.HandlerFunc.ServeHTTP", 14),
+  );
 });
 
 test("diff colours follow the change in share", () => {
@@ -128,16 +149,41 @@ test("diff colours follow the change in share", () => {
     total: 100,
     totalRight: 200,
     nodes: [
-      { level: 0, label: "total", total: 100, self: 0, totalRight: 200, selfRight: 0 },
-      { level: 1, label: "slow", total: 20, self: 20, totalRight: 100, selfRight: 100 },
-      { level: 1, label: "fast", total: 80, self: 80, totalRight: 100, selfRight: 100 },
+      {
+        level: 0,
+        label: "total",
+        total: 100,
+        self: 0,
+        totalRight: 200,
+        selfRight: 0,
+      },
+      {
+        level: 1,
+        label: "slow",
+        total: 20,
+        self: 20,
+        totalRight: 100,
+        selfRight: 100,
+      },
+      {
+        level: 1,
+        label: "fast",
+        total: 80,
+        self: 80,
+        totalRight: 100,
+        selfRight: 100,
+      },
     ],
   });
   assert.equal(d.diff, true);
   // Widths stand for both sides together.
   assert.equal(d.boxes[1].w, 120 / 300);
-  assert.ok(Math.abs(shareChange(d.boxes[1], d.total, d.totalRight) - 0.3) < 1e-9);
-  assert.ok(Math.abs(shareChange(d.boxes[2], d.total, d.totalRight) + 0.3) < 1e-9);
+  assert.ok(
+    Math.abs(shareChange(d.boxes[1], d.total, d.totalRight) - 0.3) < 1e-9,
+  );
+  assert.ok(
+    Math.abs(shareChange(d.boxes[2], d.total, d.totalRight) + 0.3) < 1e-9,
+  );
   const max = maxShareChange(d);
   assert.equal(diffTone(0.3, max).sign, 1);
   assert.ok(Math.abs(diffTone(0.3, max).strength - 1) < 1e-9);
@@ -160,7 +206,12 @@ test("flame graph frames, plain and diff", () => {
       { name: "level", type: "number", values: [0, 1] },
       { name: "value", type: "number", values: [10, 4] },
       { name: "self", type: "number", values: [6, 4] },
-      { name: "label", type: "string", values: [0, 1], config: { type: { enum: { text: ["total", "alloc"] } } } },
+      {
+        name: "label",
+        type: "string",
+        values: [0, 1],
+        config: { type: { enum: { text: ["total", "alloc"] } } },
+      },
     ],
   };
   assert.ok(isFlameFrame(frame));
@@ -181,12 +232,22 @@ test("flame graph frames, plain and diff", () => {
   assert.equal(diff.nodes[0].total, 10);
   assert.equal(diff.nodes[0].totalRight, 20);
   assert.equal(diff.totalRight, 20);
-  assert.equal(fromFrame({ fields: [{ name: "x", type: "number", values: [] }] }), null);
+  assert.equal(
+    fromFrame({ fields: [{ name: "x", type: "number", values: [] }] }),
+    null,
+  );
 });
 
 test("selectors and the address", () => {
   assert.equal(selectorOf("", []), "");
-  assert.equal(selectorOf("api", [["wmi_environment", "e1"], ["", "x"], ["container", 'a"b']]), '{service_name="api", wmi_environment="e1", container="a\\"b"}');
+  assert.equal(
+    selectorOf("api", [
+      ["wmi_environment", "e1"],
+      ["", "x"],
+      ["container", 'a"b'],
+    ]),
+    '{service_name="api", wmi_environment="e1", container="a\\"b"}',
+  );
   assert.deepEqual(parseSelector('{service_name="api", container="a\\"b"}'), [
     ["service_name", "api"],
     ["container", 'a"b'],
@@ -208,7 +269,10 @@ test("selectors and the address", () => {
   assert.deepEqual(s.baseline, { from: "1", to: "2" });
   assert.deepEqual(s.spans, ["abc123"]);
   assert.equal(profilesHash({}), "#observe/profiles");
-  assert.deepEqual(parseProfilesHash(new URLSearchParams("spans=zz,ab&f=oops")).spans, ["ab"]);
+  assert.deepEqual(
+    parseProfilesHash(new URLSearchParams("spans=zz,ab&f=oops")).spans,
+    ["ab"],
+  );
 });
 
 test("default diff splits around the last deploy", () => {
@@ -217,11 +281,20 @@ test("default diff splits around the last deploy", () => {
   const r = { from: now - 6 * h, to: now };
   const d = defaultDiff(r, [now - 5 * h, now - 2 * h], now);
   assert.equal(d.deploy, now - 2 * h);
-  assert.deepEqual(d.baseline, { from: String(now - 3 * h), to: String(now - 2 * h) });
-  assert.deepEqual(d.comparison, { from: String(now - 2 * h), to: String(now - h) });
+  assert.deepEqual(d.baseline, {
+    from: String(now - 3 * h),
+    to: String(now - 2 * h),
+  });
+  assert.deepEqual(d.comparison, {
+    from: String(now - 2 * h),
+    to: String(now - h),
+  });
   const halves = defaultDiff(r, [], now);
   assert.equal(halves.deploy, null);
-  assert.deepEqual(halves.baseline, { from: String(now - 6 * h), to: String(now - 3 * h) });
+  assert.deepEqual(halves.baseline, {
+    from: String(now - 6 * h),
+    to: String(now - 3 * h),
+  });
   // A deploy a minute ago still gets five minutes on each side.
   const recent = defaultDiff(r, [now - 60_000], now);
   assert.equal(recent.baseline.from, String(now - 60_000 - 5 * 60_000));

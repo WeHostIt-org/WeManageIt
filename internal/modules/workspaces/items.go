@@ -57,8 +57,10 @@ type ItemDetail struct {
 	Script    string          `json:"script,omitempty"`
 	Arguments map[string]any  `json:"arguments,omitempty"`
 	Stages    json.RawMessage `json:"stages,omitempty"`
-	// Flow is a Flow's OpenFlow definition.
-	Flow     json.RawMessage `json:"flow,omitempty"`
+	// Flow is an Outline Flow's OpenFlow definition.
+	Flow json.RawMessage `json:"flow,omitempty"`
+	// Graph is a Builder Flow's graph: its nodes and connections.
+	Graph    json.RawMessage `json:"graph,omitempty"`
 	Webhook  bool            `json:"webhook,omitempty"`
 	Schedule *ScheduleDetail `json:"schedule,omitempty"`
 	Runs     []RunSummary    `json:"runs"`
@@ -94,7 +96,7 @@ SELECT 'action' AS kind,a.id::text AS id,a.name AS name,a.description AS descrip
 UNION ALL
 SELECT 'flow',fl.id::text,fl.name,fl.description,'',fl.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),fl.updated_at,fl.updated_by,lr.id,lr.state,lr.actor,lr.at
  FROM flows fl LEFT JOIN workspace_folders f ON f.id=fl.folder_id LEFT JOIN resource_metadata md ON md.kind='flow' AND md.id=fl.id::text
- LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='flow:'||fl.id ORDER BY sequence DESC LIMIT 1) lr ON true
+ LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource=ANY(ARRAY(SELECT 'flow:'||fl.id||CASE WHEN g=0 THEN '' ELSE '#'||g END FROM generate_series(0,fl.slots-1) g)) ORDER BY sequence DESC LIMIT 1) lr ON true
  WHERE fl.workspace_id::text=$1
 UNION ALL
 SELECT 'app',ap.id::text,ap.name,ap.description,ap.framework||' · /apps/'||ap.path,ap.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),ap.updated_at,ap.updated_by,lr.id,lr.state,lr.actor,lr.at
@@ -222,11 +224,15 @@ func (m *Module) item(w http.ResponseWriter, r *http.Request) {
 			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='action:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 		}
 	case "flow":
-		var sealed, def string
-		if err = m.DB.QueryRow(ctx, `SELECT version,definition FROM flows WHERE id::text=$1`, id).Scan(&d.Version, &sealed); err == nil {
+		var sealed, def, kind string
+		if err = m.DB.QueryRow(ctx, `SELECT version,definition,kind FROM flows WHERE id::text=$1`, id).Scan(&d.Version, &sealed, &kind); err == nil {
 			if def, err = m.Vault.Open(sealed); err == nil {
-				d.Flow = json.RawMessage(def)
-				runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='flow:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
+				if kind == "graph" {
+					d.Graph = json.RawMessage(def)
+				} else {
+					d.Flow = json.RawMessage(def)
+				}
+				runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource=ANY(ARRAY(SELECT 'flow:'||f.id||CASE WHEN g=0 THEN '' ELSE '#'||g END FROM flows f, generate_series(0,f.slots-1) g WHERE f.id::text=$1)) ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 			}
 		}
 	case "app":
@@ -283,8 +289,8 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	_ = m.DB.QueryRow(r.Context(), `SELECT k,i FROM jobs j, LATERAL (
  SELECT 'action',a.id::text FROM actions a WHERE j.resource='action:'||a.id AND a.workspace_id::text=$2 UNION ALL
  SELECT 'procedure',p.id::text FROM procedures p WHERE j.resource='procedure:'||p.id AND p.workspace_id::text=$2 UNION ALL
- SELECT 'flow',f.id::text FROM flows f WHERE j.resource='flow:'||f.id AND f.workspace_id::text=$2 UNION ALL
- SELECT 'flow',f.id::text FROM jobs p JOIN flows f ON p.resource='flow:'||f.id WHERE p.id=j.parent_id AND f.workspace_id::text=$2) x(k,i)
+ SELECT 'flow',f.id::text FROM flows f WHERE split_part(j.resource,'#',1)='flow:'||f.id AND f.workspace_id::text=$2 UNION ALL
+ SELECT 'flow',f.id::text FROM jobs p JOIN flows f ON split_part(p.resource,'#',1)='flow:'||f.id WHERE p.id=j.parent_id AND f.workspace_id::text=$2) x(k,i)
  WHERE j.id::text=$1 LIMIT 1`, r.PathValue("job"), r.PathValue("id")).Scan(&kind, &item)
 	if item == "" {
 		platform.Error(w, 404, "Execution not found in this workspace")

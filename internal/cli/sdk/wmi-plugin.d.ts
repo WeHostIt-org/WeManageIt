@@ -117,3 +117,74 @@ export interface ImportScan {
   notes?: string[];
   report?: string;
 }
+
+// ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
+
+/** Item is what Flow nodes pass along: a JSON object and the input item it came from. */
+export interface Item<T = Record<string, unknown>> {
+  json: T;
+  /** The index of the input item this one came from. */
+  pairedItem?: number | { item: number; input?: number };
+}
+
+/** NodeInput is what a node handler (mode "node") gets: up to 100 items, each with its parameters resolved. */
+export interface NodeInput<P = Record<string, unknown>> {
+  items: { json: Record<string, unknown>; parameters: P; index: number }[];
+  operation: string;
+  node: { type: string; operation: string; name: string };
+  execution: { id: string; flow: string };
+  /** The node's Credential's or connection's values that are not secret, such as a URL or region. */
+  credential: Record<string, unknown>;
+  continueOnFail: boolean;
+}
+
+/** NodeContext is ctx for node handlers: API 6's Context. Requests to the Credential's hosts go through Core, which adds the secret. */
+export type NodeContext<Connection = Record<string, unknown>> = Context<Connection>;
+
+/** NodeOutput is what a node handler returns: items for its output, or one list per output. */
+export type NodeOutput = { items: Item[] } | { outputs: Item[][] };
+
+/** OptionsInput is what an optionsFrom handler gets; it returns OptionsOutput. */
+export interface OptionsInput<P = Record<string, unknown>> {
+  parameters: P;
+  search: string;
+  cursor: string;
+  credential: Record<string, unknown>;
+}
+export interface OptionsOutput {
+  options: { value: string; label?: string; description?: string }[];
+  cursor?: string;
+}
+
+/** PollInput is what a poll trigger's handler gets: the state it returned last time, and first on the first poll, whose items do not start a run. */
+export interface PollInput<P = Record<string, unknown>, S = unknown> {
+  parameters: P;
+  state: S | null;
+  first: boolean;
+  credential: Record<string, unknown>;
+}
+export interface PollOutput<S = unknown> {
+  items: Item[];
+  state: S;
+}
+
+/** SubscribeInput is what a webhook trigger's subscribe handler gets; what it returns is given back to unsubscribe. */
+export interface SubscribeInput<P = Record<string, unknown>> {
+  url: string;
+  secret: string;
+  parameters: P;
+  credential: Record<string, unknown>;
+}
+export interface UnsubscribeInput<P = Record<string, unknown>, S = unknown> {
+  url: string;
+  subscription: S;
+  parameters: P;
+  credential: Record<string, unknown>;
+}
+
+/** HookInput is what a webhook trigger's handler gets to turn a verified call into items; it returns NodeOutput. */
+export interface HookInput<P = Record<string, unknown>> {
+  request: { method: string; query: Record<string, unknown>; headers: Record<string, unknown>; body: unknown };
+  parameters: P;
+  credential: Record<string, unknown>;
+}

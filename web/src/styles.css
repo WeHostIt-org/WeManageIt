@@ -4901,3 +4901,8 @@ pre.draft {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Settings → Flows: the store switch below the usage facts. */
+.flow-binary form > .seg {
+  margin: 14px 0 6px;
+}

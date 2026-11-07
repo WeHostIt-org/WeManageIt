@@ -311,19 +311,19 @@ Save the eight one-time recovery codes outside the workspace. Each replaces a se
 
 ### Resetting someone's second factors
 
-When someone loses their authenticator and recovery codes, an administrator who signed in within five minutes opens **Settings → People** (people with second factors show **MFA**) and chooses **Reset Second Factors**, with a reason such as how they confirmed who asked. This removes the person's authenticator, passkeys and recovery codes, signs them out of every session and cancels pending sign-ins; they sign in with their password alone and set up again. The reset and its reason are recorded in Activity. Administrators change their own factors under Account & Security, not here; `wmi admin reset-password <user> --remove-mfa` remains for when no administrator can sign in.
+When someone loses their authenticator and recovery codes, an administrator who signed in within five minutes opens **Settings → People & Access → People** (people with second factors show **MFA**) and chooses **Reset Second Factors**, with a reason such as how they confirmed who asked. This removes the person's authenticator, passkeys and recovery codes, signs them out of every session and cancels pending sign-ins; they sign in with their password alone and set up again. The reset and its reason are recorded in Activity. Administrators change their own factors under Account & Security, not here; `wmi admin reset-password <user> --remove-mfa` remains for when no administrator can sign in.
 
 ## Display names
 
-Everyone can choose a **display name** under **Account & Security → Name**, shown in the account menu and to administrators in Settings → People. It never changes the **username**, which stays the login identity for passwords, API keys, the audit log and linked identity providers. Up to 80 characters on one line; empty shows the username. Accounts managed by LDAP or Active Directory show the name from the directory and cannot change it here. Changes are recorded in Activity.
+Everyone can choose a **display name** under **Account & Security → Name**, shown in the account menu and to administrators in Settings → People & Access → People. It never changes the **username**, which stays the login identity for passwords, API keys, the audit log and linked identity providers. Up to 80 characters on one line; empty shows the username. Accounts managed by LDAP or Active Directory show the name from the directory and cannot change it here. Changes are recorded in Activity.
 
 ## Password reset by email
 
 People with a local account reset a forgotten password themselves (**Forgot your password?** on the sign-in page) once three things are set:
 
-1. **Settings → Mail server** (administrators): SMTP host, port, security (STARTTLS, TLS, or none for a local relay), optional username and password (write-only), and the sender. **Send Test Message** checks it.
+1. **Settings → Notifications → Mail Server** (administrators): SMTP host, port, security (STARTTLS, TLS, or none for a local relay), optional username and password (write-only), and the sender. **Send Test Message** checks it.
 2. The **public address** under **Identity & Access → Providers → Sign-In Settings**: reset links point there, never at the address a request came from.
-3. The person's **email address**: under **Account & Security → Email** (with their current password, after signing in within five minutes), or set by an administrator in **Settings → People**. Each address belongs to one account.
+3. The person's **email address**: under **Account & Security → Email** (with their current password, after signing in within five minutes), or set by an administrator in **Settings → People & Access → People**. Each address belongs to one account.
 
 A request names a username or email address. The answer is always the same, so it does not reveal which accounts exist. When it matches an active account with a local password and an email address (not one managed by LDAP or Active Directory, nor one that signs in only through an identity provider), WeManageIt emails a link with a random single-use token, stored only as a hash. The link works **once, for 30 minutes**; asking again, using it, or changing the account's email voids earlier links. Requests are limited to five per 15 minutes from one address and three links per hour per account; confirmations to ten per 15 minutes from one address.
 

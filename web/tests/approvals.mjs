@@ -211,7 +211,9 @@ try {
 
   // A Flow approval step, built in the editor and answered in the run view.
   await nav(page, "Flows");
-  await page.getByRole("button", { name: "New Flow" }).click();
+  // New Flow makes a Builder Flow; this step is built in an Outline Flow.
+  await page.getByRole("button", { name: "New Flow options" }).click();
+  await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("gated");
   const graph = () => page.getByRole("region", { name: "Flow graph" });
   await graph().getByRole("button", { name: "Add the first step" }).click();

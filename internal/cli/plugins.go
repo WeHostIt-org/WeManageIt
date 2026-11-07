@@ -25,15 +25,24 @@ import (
 // plugins builds, signs and publishes plugins, and installs them on Core.
 func (c *CLI) plugins(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageError("plugin init|check|pack|keygen|index|list|install|uninstall")
+		return usageError("plugin init|check|node|pack|keygen|index|list|install|uninstall")
 	}
 	rest, flags := splitFlags(args[1:])
 	switch args[0] {
 	case "init":
 		if len(rest) != 1 {
-			return usageError("plugin init <dir> [--id ID] [--name NAME]")
+			return usageError("plugin init <dir> [--template page|node|node-handler|trigger] [--id ID] [--name NAME]")
 		}
-		return c.pluginInit(rest[0], flags["id"], flags["name"])
+		return c.pluginInit(rest[0], flags["id"], flags["name"], flags["template"])
+	case "node":
+		if len(rest) < 2 || len(rest) > 3 {
+			return usageError("plugin node <dir> <node> [operation] [--input FILE] [--send]")
+		}
+		op := ""
+		if len(rest) == 3 {
+			op = rest[2]
+		}
+		return c.pluginNode(ctx, rest[0], rest[1], op, flags["input"], flags["send"] == "true")
 	case "check":
 		if len(rest) != 1 {
 			return usageError("plugin check <dir>")
@@ -176,7 +185,7 @@ func splitFlags(args []string) ([]string, map[string]string) {
 		name, value, has := strings.Cut(strings.TrimPrefix(a, "--"), "=")
 		switch {
 		case has:
-		case name == "yes" || name == "detach" || name == "json":
+		case name == "yes" || name == "detach" || name == "json" || name == "send":
 			value = "true"
 		case i+1 < len(args):
 			i++
@@ -306,7 +315,7 @@ export async function rename(args: { name: string; to: string }, _ctx: Ctx) {
 }
 `
 
-func (c *CLI) pluginInit(dir, id, name string) error {
+func (c *CLI) pluginInit(dir, id, name, template string) error {
 	if name == "" {
 		name = strings.ReplaceAll(filepath.Base(dir), "-", " ")
 		name = strings.ToUpper(name[:1]) + name[1:]
@@ -314,11 +323,18 @@ func (c *CLI) pluginInit(dir, id, name string) error {
 	if id == "" {
 		id = "dev.example." + strings.ToLower(strings.ReplaceAll(filepath.Base(dir), " ", "-"))
 	}
+	if template != "" && template != "page" {
+		if err := c.pluginTemplate(dir, template, id, name); err != nil {
+			return err
+		}
+		fmt.Fprintf(c.Stdout, "Created %s from the %s template. Edit plugin.json, then run: wmi plugin check %s\n", dir, template, dir)
+		return nil
+	}
 	if _, err := os.Stat(filepath.Join(dir, pluginkit.ManifestFile)); err == nil {
 		return fmt.Errorf("%s already has a plugin.json", dir)
 	}
 	m := pluginkit.Manifest{
-		ID: id, Name: name, Version: "0.1.0", Publisher: "Your name", Summary: "What " + name + " adds to WeManageIt.",
+		Schema: "./plugin.schema.json", ID: id, Name: name, Version: "0.1.0", Publisher: "Your name", Summary: "What " + name + " adds to WeManageIt.",
 		Category: "other", License: "AGPL-3.0-only", API: pluginkit.API,
 		Connection: pluginkit.Connection{Fields: []pluginkit.Field{
 			{ID: "url", Label: "Address", Type: "url", Required: true, Placeholder: "https://service.example.com"},
@@ -348,7 +364,7 @@ func (c *CLI) pluginInit(dir, id, name string) error {
 	if err := os.WriteFile(filepath.Join(dir, pluginkit.ManifestFile), append(raw, '\n'), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "handlers", "wmi-plugin.d.ts"), []byte(pluginSDK), 0o644); err != nil {
+	if err := writeSDK(dir); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "handlers", "main.ts"), []byte(scaffoldHandler), 0o644); err != nil {

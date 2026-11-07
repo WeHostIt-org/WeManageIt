@@ -1,6 +1,6 @@
 # Scheduled automation
 
-Administrators can schedule saved Procedures, [Flows](FLOWS.md) and [Actions](ACTIONS.md) from **Automation → Schedules**, repeating or once. This implements WMI-0170, WMI-0172 and WMI-0174, and the Windmill schedules and polling section. [Image update](IMAGE-UPDATES.md) checks and [backup policies](BACKUP-POLICIES.md) have their own timing; backup policies and database backups create Procedures and Schedules for it.
+Administrators, and workspace Developers and admins for the Flows they can edit, schedule saved Procedures, [Flows](FLOWS.md) and [Actions](ACTIONS.md) from **Automation → Schedules**, repeating or once. A Flow can also schedule itself with a [Schedule node](flow-nodes/schedule.md). This implements WMI-0170, WMI-0172 and WMI-0174, and the Windmill schedules and polling section. [Image update](IMAGE-UPDATES.md) checks and [backup policies](BACKUP-POLICIES.md) have their own timing; backup policies and database backups create Procedures and Schedules for it.
 
 A Schedule lives in its target's [automation workspace](WORKSPACES.md); **Schedules** offers the selected workspace's Procedures, Flows and Actions. Deleting a Schedule moves it to the trash; a restored Schedule comes back disabled.
 
@@ -47,7 +47,22 @@ Choose a Procedure, Flow or Action, a five-field cron expression, an IANA timezo
 
 Timezone data is embedded in the server binary. Nonexistent local times during a spring DST transition are skipped. A repeated local time during the autumn transition can trigger twice, at different UTC instants. These are distinct occurrences, subject to the overlap policy.
 
-The last administrator to save or enable a schedule becomes its execution owner. Each run checks that the owner is still active and an administrator; Jobs and Procedures also recheck authorization during execution. Another administrator can take ownership by saving the schedule.
+The last person to save or enable a schedule becomes its execution owner, and its runs act as them ([Who a Run Acts As](FLOWS.md#who-a-run-acts-as)). Each occurrence checks that the owner is still active and may still run the target (and the check and handler Actions); an owner who is not an administrator is raised for that one item only (`flow:<id>:execute` or `action:<id>:execute`), which Jobs checks again before every execution. An owner who has lost access gets a **Blocked** occurrence, audited as `flow.run.blocked` for Flows; saving the schedule again makes the person saving it the owner.
+
+## Who Can Schedule
+
+| | Administrators | Workspace admins and Developers | Operators and Viewers |
+|---|---|---|---|
+| See the workspace's Schedules, their history and the timeline | Yes | Yes | Yes |
+| Create, change, enable and delete Schedules of Flows | Yes | The Flows they can edit | No |
+| Schedules of Actions | Yes | The Actions they can edit, with checks and handlers they can run | No |
+| Schedules of Procedures | Yes | No | No |
+
+People in no workspace get 403. In the app, **Schedules** shows in the sidebar for everyone in a workspace; below Developer it is read-only.
+
+## Schedules Owned by Flows
+
+A Flow's [Schedule nodes](flow-nodes/schedule.md) each own a Schedule, named after the Flow and the node (*Rotate Logs: Nightly*). Saving the Flow creates or updates them in the same transaction, with the saver as owner; a disabled node turns its Schedule off, an end date turns it off once passed, and removing the node or deleting the Flow removes it. They change only in the Flow: `PUT` and `DELETE` answer 409, and the list shows them with **Flow Trigger** and **Open in Flow** instead of Edit and Delete. `nodeId` and `endsAt` in the API mark them.
 
 ## Execution behavior
 
@@ -60,11 +75,12 @@ The last administrator to save or enable a schedule becomes its execution owner.
 - A database transaction records the job, occurrence, audit event and next cursor together. Row locking and unique occurrence constraints prevent duplicate submissions by concurrent pollers. A database failure rolls back all of these, allowing a later poll to retry. This guarantees atomic submission, not exactly-once external side effects.
 - Preparation failures and blocked owners are recorded without exposing raw errors or credentials. They consume the occurrence and advance to the next future time. Fix the definition or owner before the next run.
 - Restart preserves pending jobs and schedule cursors. Interrupted jobs follow the existing Jobs recovery rules and are never automatically replayed. An unsubmitted due occurrence uses the missed-run policy.
+- A Schedule a Flow's Schedule node owns is removed with the node or the Flow; other Schedules keep the Flow from being deleted.
 - Deleting a schedule removes its occurrence history; ordinary Jobs history remains. Disabling, editing or deleting a schedule does not cancel already accepted jobs. Cancel those in Executions. A referenced Procedure cannot be deleted until its schedules are deleted.
 
 ## API
 
-All endpoints require an administrator session/API key. Mutations require `X-WMI-Request: 1`.
+Endpoints follow [Who Can Schedule](#who-can-schedule): lists, history, the timeline and previews for anyone in a workspace (filtered to what they may read), changes as above. Mutations require `X-WMI-Request: 1`.
 
 | Route | Purpose |
 | --- | --- |
@@ -100,6 +116,6 @@ Give one of `procedureId`, `flowId` or `actionId`. A one-time Schedule has `"kin
 
 ## Verification
 
-Go tests cover cron/DST semantics, concurrent polls, persistence, atomic rollback, missed runs, pause/resume, overlap, revoked/demoted owners, stale snapshots, encryption, validation and administrator-only APIs. `internal/server` `TestScheduleRunnables` runs Schedules of Actions with real Deno: arguments, a one-time run, primary Schedules, a polling check with state, error and recovery handlers, a durable workflow and the timeline. `npm run test:schedule-runnables` covers the builder, arguments, primary Schedules, handlers, a one-time Schedule, the timeline and an Action's Schedules in the browser. The browser test `npm run test:schedules` covers creation, editing, preview validation, enable/disable, history, persistence after reload, deletion and desktop/mobile layout. It uses a disposable workspace with its queue paused and performs no live Docker work. Use the same environment variables as the Procedures browser test in [PROCEDURES.md](PROCEDURES.md).
+Go tests cover cron/DST semantics, concurrent polls, persistence, atomic rollback, missed runs, pause/resume, overlap, revoked/demoted owners, stale snapshots, encryption, validation and administrator-only APIs. `internal/server` `TestFlowScheduleNodes` covers Schedules owned by Flows, owner-scoped runs and who can schedule ([Flows: Verification](FLOWS.md#verification)). `internal/server` `TestScheduleRunnables` runs Schedules of Actions with real Deno: arguments, a one-time run, primary Schedules, a polling check with state, error and recovery handlers, a durable workflow and the timeline. `npm run test:schedule-runnables` covers the builder, arguments, primary Schedules, handlers, a one-time Schedule, the timeline and an Action's Schedules in the browser. The browser test `npm run test:schedules` covers creation, editing, preview validation, enable/disable, history, persistence after reload, deletion and desktop/mobile layout. It uses a disposable workspace with its queue paused and performs no live Docker work. Use the same environment variables as the Procedures browser test in [PROCEDURES.md](PROCEDURES.md).
 
 Live acceptance remains SA-LIVE: run scheduled Procedures against real hosts, check application restart and pause/resume behavior, and confirm the selected timezone with deployed system clocks. See [VERIFICATION.md](VERIFICATION.md).

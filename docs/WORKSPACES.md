@@ -17,10 +17,13 @@ Every installation has a **Default** workspace. Actions, Flows, [Apps](APPS.md),
 | Run Actions, Flows and Procedures | Yes | Yes | Yes | Yes | No | No |
 | Create, edit, test and deploy Actions, Flows, apps and Procedures | Yes | Yes | Yes | No | No | No |
 | Manage members, invitations, settings, folders and permissions | Yes | Yes | No | No | No | No |
-| Change Schedules, move items between workspaces, tag them, restore them from the trash | Yes | No | No | No | No | No |
+| Change Schedules and HTTP routes of the Flows and Actions they can edit | Yes | Yes | Yes | No | No | No |
+| Schedule Procedures, move items between workspaces, tag them, restore them from the trash | Yes | No | No | No | No | No |
 | Create and delete workspaces | Yes | No | No | No | No | No |
 
-Workspace roles reach the item operations themselves (`/api/actions/{id}`, `/api/flows/{id}/run` …): the server raises such a request to the role the operation needs, for that one item, and records why (see [Permissions](PERMISSIONS.md#what-a-permission-allows)). Runs queued this way carry that delegation; Jobs checks it again when they start, and the Action's API credentials act with the person's own access, not an administrator's. Steps of a Flow or Procedure inherit the delegation of the run that started them. Schedules run as the administrator who saved them, so changing them stays with administrators.
+Workspace roles reach the item operations themselves (`/api/actions/{id}`, `/api/flows/{id}/run` …): the server raises such a request to the role the operation needs, for that one item, and records why (see [Permissions](PERMISSIONS.md#what-a-permission-allows)). Runs queued this way carry that delegation; Jobs checks it again when they start, and the Action's API credentials act with the person's own access, not an administrator's. Steps of a Flow or Procedure inherit the delegation of the run that started them. Schedules and HTTP routes run as whoever saved them last, raised for their one item the same way ([Schedules](SCHEDULES.md#who-can-schedule)).
+
+Flows follow these roles everywhere, their runs included (`/api/flow-runs/{job}/…` take the access of the run's Flow): Viewers read a Flow and its Executions, Operators also run, cancel and retry its runs, and Developers and workspace admins edit, test and co-edit it. Everyone in a workspace sees **Flows** in the sidebar, with the Builder read-only below write access. **Settings → Flows** (the binary data store and private hosts) stays with instance administrators. A Flow's runs act with their owner's rights: who started them, or for its Webhook, Form and WeManageIt Event triggers whoever last saved it. See [Flows: Permissions](FLOWS.md#permissions).
 
 An Action's script is readable by every member who may read it, so keep secrets in Shared configuration rather than in scripts. Administrators are never members: they have every workspace. Workspaces a person cannot see answer 404, so their names do not leak.
 
@@ -48,8 +51,8 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 
 Selecting an item shows its details:
 
-- its definition: an Action's script and default arguments, a Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing
-- its last 20 runs, with their output and results; a Flow run also shows each step's state on the graph, and members can open its steps' executions
+- its definition: an Action's script and default arguments, an Outline Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing (open a Builder Flow in **Flows** to see its canvas)
+- its last 20 runs, with their output and results; an Outline Flow run also shows each step's state on the graph, and members can open its steps' executions
 - for workspace admins and people who may edit it, its folder
 - for developers, **Open in** the item's page (for example **Open in Flows**)
 - for administrators, also **Edit Tags**, **Move** and **Delete**
@@ -145,7 +148,7 @@ The handler runs **as the administrator who set it**, like a Schedule. Only admi
 
 ## Across the instance
 
-**Settings → Workspaces Across the Instance** lists every workspace with its colour, trash retention, items, members and workspace admins. Administrators can read it. **Super administrators** (see [Permissions](PERMISSIONS.md)) can also change it:
+**Settings → General → Workspaces Across the Instance** lists every workspace with its colour, trash retention, items, members and workspace admins. Administrators can read it. **Super administrators** (see [Permissions](PERMISSIONS.md)) can also change it:
 
 - **Change many workspaces at once.** Select workspaces, then set the trash retention or colour. You can also add a person (or change their role) in every selected workspace, or remove them. A person removed this way also leaves the workspace's groups and stops owning its folders, as when they leave. Administrators have every workspace already and cannot be added. The change happens in one transaction, with one Activity record per workspace (`instance.workspaces.change`).
 - **New workspaces start with**: a colour, a trash retention and members with their roles. They apply when a workspace is created without its own colour or retention. Default members who are no longer active, or have since become administrators, are skipped. Recorded as `instance.workspace_defaults`.
@@ -158,7 +161,6 @@ See [API.md](API.md#automation-workspaces).
 
 ## Not covered yet
 
-- Schedules saved by non-administrators.
 - Durable workflow tasks started by runs that a workspace role raised (they need an administrator actor).
 - Recent and favourite items, and pinned sidebar entries.
 

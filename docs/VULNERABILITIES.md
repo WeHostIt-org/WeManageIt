@@ -158,7 +158,7 @@ Every SBOM a scan stores is also indexed package by package, so you can see what
 - **Versions:** `3.0` matches 3.0, 3.0.x and 3.0-1 (not 3.01 or 3.10); `3.0.*` matches only 3.0.x; `>=3.0.10` and `<3.1` compare. Comparison pads numbers and ignores dpkg/rpm epochs, so it is close to, not exactly, each distribution's ordering.
 - **Source packages:** searching by name also matches the source package Trivy reports, so `openssl` finds `libssl3`.
 - **Search:** `in:software name:openssl version:3.0.*`, with `ecosystem:`, `license:`, `purl:` and `server:`. `type:server -has:sbom` lists Servers without an inventory yet.
-- The inventory follows the scans: it updates when a Server is scanned (after deployments, and at least every `maxAgeHours`). Views update live. SBOMs stored before the inventory existed are indexed in the background when Core starts.
+- The inventory follows the scans: it updates when a Server is scanned ([automatically](#scans) when its images change, by a scheduled Procedure, or with **Refresh Inventory**). Views update live. SBOMs stored before the inventory existed are indexed in the background when Core starts.
 
 ## Workflow
 

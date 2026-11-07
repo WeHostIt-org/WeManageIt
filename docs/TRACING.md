@@ -30,7 +30,7 @@ Every span and log record carries the resource attributes `service.name` (defaul
 
 ## Settings
 
-**Settings → OpenTelemetry** (administrators):
+**Settings → Observability → OpenTelemetry** (administrators):
 
 - **Collector endpoint**: the collector's OTLP/HTTP base address, such as `https://otel.example.org:4318`. Traces go to `/v1/traces` and logs to `/v1/logs`.
 - **Headers** sent with every export, such as `Authorization: Bearer …` or a vendor's API key header. Values are stored encrypted, are never shown again, and are kept when left empty. A header left out is removed.

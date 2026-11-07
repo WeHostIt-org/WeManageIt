@@ -136,7 +136,13 @@ export default function FlameGraph({
           const room = Math.floor((w - 8) / charW);
           const text = l.boxes[i].label;
           g.fillStyle = hits && !hits.has(i) ? muted : fg;
-          g.fillText(text.length > room ? text.slice(0, Math.max(1, room - 1)) + "…" : text, x + 4, y + ROW / 2);
+          g.fillText(
+            text.length > room
+              ? text.slice(0, Math.max(1, room - 1)) + "…"
+              : text,
+            x + 4,
+            y + ROW / 2,
+          );
         }
       }
     }
@@ -154,13 +160,20 @@ export default function FlameGraph({
   // Keyboard: arrows walk the boxes in view, Enter zooms, Escape resets.
   const visible = (i: number) => i >= 0 && placeIn(l, view, i) !== null;
   const move = (key: string) => {
-    const from = cursor >= 0 ? cursor : view.focus >= 0 ? view.focus : (l.byLevel[0]?.[0] ?? -1);
+    const from =
+      cursor >= 0
+        ? cursor
+        : view.focus >= 0
+          ? view.focus
+          : (l.byLevel[0]?.[0] ?? -1);
     if (from < 0) return -1;
     const b = l.boxes[from];
     if (cursor < 0) return from;
     if (key === "ArrowUp") return visible(b.parent) ? b.parent : from;
     if (key === "ArrowDown") {
-      const kids = b.children.filter(visible).sort((x, y) => l.boxes[y].total - l.boxes[x].total);
+      const kids = b.children
+        .filter(visible)
+        .sort((x, y) => l.boxes[y].total - l.boxes[x].total);
       return kids[0] ?? from;
     }
     const row = (l.byLevel[b.level] ?? []).filter(visible);
@@ -169,11 +182,16 @@ export default function FlameGraph({
     if (key === "ArrowRight") return row[k + 1] ?? from;
     return from;
   };
-  const shown: Hover = hover ?? (cursor >= 0 && placeIn(l, view, cursor) ? pos(cursor) : null);
+  const shown: Hover =
+    hover ?? (cursor >= 0 && placeIn(l, view, cursor) ? pos(cursor) : null);
   function pos(i: number): Hover {
     const p = placeIn(l, view, i);
     if (!p) return null;
-    return { index: i, left: Math.max(0, p.x) * width + 8, top: l.boxes[i].level * ROW + ROW };
+    return {
+      index: i,
+      left: Math.max(0, p.x) * width + 8,
+      top: l.boxes[i].level * ROW + ROW,
+    };
   }
 
   return (
@@ -199,7 +217,9 @@ export default function FlameGraph({
         }}
         onBlur={() => setCursor(-1)}
         onKeyDown={(e) => {
-          if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+          if (
+            ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+          ) {
             e.preventDefault();
             setCursor(move(e.key));
           } else if (e.key === "Enter" || e.key === " ") {
@@ -214,18 +234,46 @@ export default function FlameGraph({
       <p id={status} className="sr-only" aria-live="polite">
         {cursor >= 0 ? describeBox(l, cursor) : ""}
       </p>
-      {shown && width > 0 && <FlameTip layout={l} index={shown.index} left={shown.left} top={shown.top} width={width} />}
+      {shown && width > 0 && (
+        <FlameTip
+          layout={l}
+          index={shown.index}
+          left={shown.left}
+          top={shown.top}
+          width={width}
+        />
+      )}
     </div>
   );
 }
 
-function FlameTip({ layout: l, index, left, top, width }: { layout: Layout; index: number; left: number; top: number; width: number }) {
+function FlameTip({
+  layout: l,
+  index,
+  left,
+  top,
+  width,
+}: {
+  layout: Layout;
+  index: number;
+  left: number;
+  top: number;
+  width: number;
+}) {
   const b = l.boxes[index];
   const v = (n: number) => formatProfileValue(n, l.unit);
   const flip = left > width * 0.6;
   const change = l.diff ? shareChange(b, l.total, l.totalRight) : 0;
   return (
-    <div className="obs-tooltip ox-flame-tip" aria-hidden="true" style={{ left: flip ? undefined : left + 14, right: flip ? width - left + 14 : undefined, top: top + 8 }}>
+    <div
+      className="obs-tooltip ox-flame-tip"
+      aria-hidden="true"
+      style={{
+        left: flip ? undefined : left + 14,
+        right: flip ? width - left + 14 : undefined,
+        top: top + 8,
+      }}
+    >
       <strong>{b.label}</strong>
       {l.diff ? (
         <dl>
@@ -235,7 +283,8 @@ function FlameTip({ layout: l, index, left, top, width }: { layout: Layout; inde
           </dd>
           <dt>Comparison</dt>
           <dd>
-            {v(b.totalRight ?? 0)} ({shareText(b.totalRight ?? 0, l.totalRight)})
+            {v(b.totalRight ?? 0)} ({shareText(b.totalRight ?? 0, l.totalRight)}
+            )
           </dd>
           <dt>Change</dt>
           <dd>{changeText(change)}</dd>

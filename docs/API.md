@@ -45,6 +45,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /flows/{id}/run; POST /flows/test; POST /flows/{id}/call; GET /flows/{id}/runs; GET /flow-runs/{job} | Admin | Run the saved version or test a definition (202 Job), run and wait for the result or early result, list runs, read a run's steps and results |
 | POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs. For a durable workflow, waits for the whole run and returns `workflowRunId` |
 | GET, POST /connection-resources; GET, PUT, DELETE /connection-resources/{id}; POST /connection-resources/{id}/test; GET /connection-resources/value; GET, POST /resource-types; PUT, DELETE /resource-types/{id}; GET, POST /workspaces/{id}/encryption-key | Workspace members by role | [Connection resources](AUTOMATION-RESOURCES.md) and their types; secret values are never returned, and resolution answers only running Actions |
+| GET /credentials; GET /credentials/{id}; POST /credentials/{id}/oauth/start; POST /credentials/{id}/oauth/disconnect | Workspace members by role | [Credentials](CREDENTIALS.md) for Flow nodes and their OAuth2 sign-in; secrets and tokens are never returned |
 | GET, POST /apps; GET, PUT, DELETE /apps/{id}; POST /apps/{id}/deploy; POST /apps/{id}/preview; GET /apps/{id}/builds; POST /apps/{id}/backends/{name}/test; POST /apps/types; GET /apps/templates; GET, PUT /apps/settings | Admin | [Apps](APPS.md): files, builds, previews and deploys, typed declarations, local development and anonymous publishing |
 | GET /approvals; GET /approvals/{id}; POST /approvals/{id}/approve; POST /approvals/{id}/reject | User | [Approvals](APPROVALS.md) that workflows and Flows wait for, in your workspaces; answer one when you may |
 | GET, POST /workspaces/{id}/groups; PUT, DELETE /workspaces/{id}/groups/{group} | User | Workspace groups; workspace admins and administrators manage them |
@@ -106,7 +107,7 @@ The TypeScript (`clients/typescript`), Rust (`clients/rust`) and Python (`client
 - **Items:** `GET …/{id}/items` is the catalog, filtered by `kind`, `folder` (an ID or `none`), `tag` and `q`. `GET …/items/{kind}/{item}` reads a definition and its runs, and `GET …/runs/{job}` reads a run's output. `PUT …/items/{kind}/{item}/folder` files an item (workspace admins); `POST …/move` moves it to another workspace (administrators).
 - **Trash:** `GET …/{id}/trash` lists deleted items; administrators restore (`POST …/trash/{entry}/restore`) or purge (`DELETE`) them.
 - **Search:** `GET /api/workspaces/search?q=` searches content in every visible workspace, or one with `workspace`.
-- **Co-editing:** `GET /api/actions/{id}/collaborate` is the co-editing WebSocket (`wmi.collab.v1`).
+- **Co-editing:** `GET /api/actions/{id}/collaborate` and `GET /api/flows/{id}/collaborate` are the co-editing WebSockets (`wmi.collab.v1`).
 
 Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actions and Procedures accept `workspaceId` when created. A Schedule lives in its Procedure's workspace. Names are unique per workspace, and deleting moves items to the trash. See [WORKSPACES.md](WORKSPACES.md).
 
@@ -143,6 +144,8 @@ Administrator routes under `/api/backups`: list snapshots, retention and backup 
 
 Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) and `kev`, with the states `overdue`, `accepted` and `suppressed`. Exceptions take the kind `mitigate` with `mitigation` and `residualRisk`. Users limited to some servers under the policy's `access` see only what is linked to them. See [VULNERABILITIES.md](VULNERABILITIES.md).
 
+The [software inventory](VULNERABILITIES.md#software-inventory) is under `/api/vulnerabilities/software`: `GET /api/vulnerabilities/software` lists packages across the fleet, grouped by name and version (`limit` up to 5,000, `offset`); `GET …/servers/{id}` and `GET …/stacks/{id}` list one Server's or Stack's packages; `GET …/servers/{id}/export` and `…/stacks/{id}/export` download them as `format=cyclonedx` (the default) or `spdx`, audited as `software.export`.
+
 ## Backup policies
 
 Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets, and `backup.verify` with backup-repository targets, and `backup.restoretest` with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
@@ -153,7 +156,7 @@ Administrator routes. `/api/backup-repositories` lists, creates, updates (curren
 
 ## Logs, inspection and commands
 
-Container logs (`GET …/containers/{container}/logs`) and Compose service logs (`GET /api/stacks/{id}/logs`) take `tail`, `since`, `until`, `stream`, `timestamps`, `q`, `regex`, `ignoreCase` and `invert` (plus `service` for stacks), and return `{logs, lines, matched, limited}`. Inspections mask environment values; `?reveal=true` is for administrators. The roles that may read logs and inspections are set in Settings and enforced for API keys too. `POST …/containers/{container}/exec` runs a command as a 202 Job. Container input takes `args` (additional docker run options) and `build` (a saved build's ID). See [LOGS.md](LOGS.md) and [CONTAINERS.md](CONTAINERS.md).
+Container logs (`GET …/containers/{container}/logs`) and Compose service logs (`GET /api/stacks/{id}/logs`) take `tail`, `since`, `until`, `stream`, `timestamps`, `q`, `regex`, `ignoreCase` and `invert` (plus `service` for stacks), and return `{logs, lines, matched, limited}`. Inspections mask environment values; `?reveal=true` is for administrators. The roles that may read logs and inspections are set in Settings → People & Access → Container Access and enforced for API keys too. `POST …/containers/{container}/exec` runs a command as a 202 Job. Container input takes `args` (additional docker run options) and `build` (a saved build's ID). See [LOGS.md](LOGS.md) and [CONTAINERS.md](CONTAINERS.md).
 
 ## Docker volumes
 
@@ -223,6 +226,12 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/websites`, `/api/templates` | [Websites](WEBSITES.md), [App templates](TEMPLATES.md) |
 | `/api/backup-repositories`, `/api/backup-snapshots`, `/api/backup-recovery`, `/api/backup-restores` and other `/api/backup-*` | [Backup administration](BACKUP-ADMINISTRATION.md) |
 | `/api/mcp` | [MCP server](MCP.md) |
+| `/api/fail2ban` | [Fail2ban](FAIL2BAN.md): jails, banned addresses, ban and unban requests, settings |
+| `/api/costs` | [Cost](COST.md) |
+| `/api/changes` | [Change Calendar](CHANGE-CALENDAR.md): freeze windows, overrides, change requests and the ledger |
+| `/api/runbooks` | [Runbooks](RUNBOOKS.md) |
+| `/api/teleport` | [Teleport](TELEPORT.md) |
+| `/api/secret-backends` | [External secret backends](AUTOMATION-RESOURCES.md), including OpenBao for `bao://` references |
 
 ## Health probes
 
@@ -242,6 +251,10 @@ Three unauthenticated endpoints report Core's health:
   "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
+
+While Core updates its database before it starts ([Database updates](UPGRADES.md#database-updates-before-core-starts)), `/readyz` answers **200** with `"status":"migrating"`, so Docker and Kubernetes keep Core in service and visitors reach the progress page; it answers 503 `"not ready"` only if the update fails, and Core exits a minute later so its restart policy tries again. `/livez` answers as usual and `/healthz` answers `{"status":"maintenance"}`. Every other API answers 503 with `X-WMI-Maintenance: 1` and `Retry-After: 5` until Core starts, except `GET /api/maintenance`.
+
+`GET /api/maintenance` is public and names no table, index or value. During an update it answers `active: true`, `reason` (`pgvector` for the move to the pgvector image, `collation` for a text index rebuild only), `version`, `outcome` (`running`, `done`, `kept` when the move failed and the previous database was kept, or `failed`), `message`, `startedAt`, `finishedAt` and `steps`: each with `key`, `label`, `status` (`waiting`, `running`, `done`, `skipped` or `failed`), `detail` and, while it runs, `progress` (`done`, `total`, `bytesDone`, `bytesTotal`, `etaSeconds`). A running Core answers `{"active":false}`. The web app uses it to show **Updating the Database**. It is not in [openapi.json](openapi.json), like the probes.
 
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 

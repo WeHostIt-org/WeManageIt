@@ -36,7 +36,7 @@ The panel also lists the runs started there. Nothing starts a run on its own.
 
 **Start Run** starts a run of the published version, optionally for a Server or Stack (the *subject*) and an incident. A run started from an incident adds *Runbook started*, each step, and *Runbook completed*, *failed* or *abandoned* to the incident's timeline.
 
-On the run's page (`#runbook-run/<number>`) each step shows what to do and its controls: **Mark Done**, a Check's answers, **Record** for inputs, **Run** (confirming the item and its arguments first), **Request Approval**, **Skip** (with a reason unless the step is optional), **Retry** a failed step, and **Cancel** a running one. Earlier attempts are kept. The page updates live for everyone on it; when two people act on the same step at once, the second is told to reload.
+Runs are numbered across the instance and shown as `RUN-<n>`; numbers are never reused. On the run's page (`#runbook-run/<number>`) each step shows what to do and its controls: **Mark Done**, a Check's answers, **Record** for inputs, **Run** (confirming the item and its arguments first), **Request Approval**, **Skip** (with a reason unless the step is optional), **Retry** a failed step, and **Cancel** a running one. Earlier attempts are kept. The page updates live for everyone on it; when two people act on the same step at once, the second is told to reload.
 
 **Finish Run** closes a run whose steps are all done or skipped; **Finish as Failed** closes it as failed; **Abandon Run** cancels running steps, withdraws waiting approvals and keeps everything done. **Copy Summary** copies the run as Markdown for a ticket or an incident review.
 

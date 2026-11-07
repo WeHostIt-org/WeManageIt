@@ -14,6 +14,8 @@ import spec from "./catalog-spec.json";
 // - AUTOMATION-DESIGN-PLAN.md: a design contract that is partly proposed;
 //   shown as documentation it would describe features that do not exist.
 // - SECURITY-SCAN.md: the maintainers' SAST triage notes.
+// docs/flow-nodes/*.md, the reference page of each Flow node, are read too
+// and listed under Flow Nodes; their slugs keep the folder (flow-nodes-if).
 // docs/design (design references and prototypes), docs/examples (sample
 // files, shown as file references) and docs/openapi.json (the API page is
 // its reader) are not Markdown pages and are not read.
@@ -90,7 +92,9 @@ function summaryOf(markdown: string) {
 const slugOf = (file: string) =>
   file === "README.md"
     ? "introduction"
-    : file.replace(/\.md$/i, "").toLowerCase();
+    : file.replace(/\.md$/i, "").replace(/\//g, "-").toLowerCase();
+
+const nodePage = (file: string) => file.startsWith("flow-nodes/");
 
 function build(): { sections: Section[]; docs: Doc[] } {
   const byFile = new Map<string, string>();
@@ -122,8 +126,15 @@ function build(): { sections: Section[]; docs: Doc[] } {
         return make(e, titleCase(s.title));
       }),
   }));
+  const titleOf = (file: string) =>
+    plain(byFile.get(file)!.match(/^# (.+)$/m)?.[1] ?? file);
+  const nodes = [...byFile.keys()]
+    .filter((f) => nodePage(f) && !listed.has(f))
+    .map((file) => make({ file, label: titleOf(file) }, "Flow Nodes"))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  if (nodes.length) sections.push({ title: "Flow Nodes", docs: nodes });
   const more = [...byFile.keys()]
-    .filter((f) => !listed.has(f))
+    .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
     .map((file) => {
       const heading = byFile.get(file)!.match(/^# (.+)$/m)?.[1];
@@ -165,7 +176,7 @@ export function resolveLink(href: string, from: Doc): Target {
   const full = parts.join("/");
   if (full === "docs/openapi.json") return { kind: "app", hash: "#API" };
   const file = full === "README.md" ? "README.md" : full.replace(/^docs\//, "");
-  const doc = !file.includes("/") ? docByFile.get(file) : undefined;
+  const doc = docByFile.get(file);
   if (doc) return { kind: "wiki", slug: doc.slug, anchor };
   return { kind: "file", path: full };
 }

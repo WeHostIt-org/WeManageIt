@@ -242,9 +242,6 @@ func (m *Module) RunResumes(ctx context.Context) {
 }
 
 func (m *Module) resumeWaiting(ctx context.Context) {
-	if m.Approvals == nil {
-		return
-	}
 	rows, err := m.DB.Query(ctx, `SELECT job_id::text FROM flow_runs WHERE state='waiting' ORDER BY updated_at LIMIT 200`)
 	if err != nil {
 		return
@@ -258,7 +255,12 @@ func (m *Module) resumeWaiting(ctx context.Context) {
 	}
 	rows.Close()
 	for _, id := range ids {
-		if n, err := m.Approvals.Waiting(ctx, "flow", id); err != nil || n > 0 {
+		if m.Approvals != nil {
+			if n, err := m.Approvals.Waiting(ctx, "flow", id); err != nil || n > 0 {
+				continue
+			}
+		}
+		if n, err := m.waitsPending(ctx, id); err != nil || n > 0 {
 			continue
 		}
 		if err := m.resume(ctx, id); err != nil && ctx.Err() == nil {
@@ -274,29 +276,36 @@ func (m *Module) resume(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var sealed, actorID string
-	if err = tx.QueryRow(ctx, `SELECT fr.plan,j.actor_id::text FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id WHERE fr.job_id::text=$1 AND fr.state='waiting' FOR UPDATE OF fr SKIP LOCKED`, id).
-		Scan(&sealed, &actorID); err != nil {
+	var sealed, actorID, actor, grant string
+	if err = tx.QueryRow(ctx, `SELECT fr.plan,j.actor_id::text,j.actor,j.delegation FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id WHERE fr.job_id::text=$1 AND fr.state='waiting' FOR UPDATE OF fr SKIP LOCKED`, id).
+		Scan(&sealed, &actorID, &actor, &grant); err != nil {
 		return nil
 	}
+	var p plan
 	stop := func(why string) error {
 		if _, err := tx.Exec(ctx, `UPDATE flow_runs SET state='cancelled',updated_at=now() WHERE job_id::text=$1`, id); err != nil {
 			return err
 		}
 		log.Printf("Flow run %s cannot resume: %s", id, why)
-		return tx.Commit(ctx)
-	}
-	var u platform.User
-	if tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id::text=$1 AND role='admin' AND status='active'`, actorID).Scan(&u.ID, &u.Username, &u.Role) != nil {
-		return stop("the administrator who started it can no longer run flows")
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		m.blocked(ctx, platform.User{ID: actorID, Username: actor}, p.FlowID, id, "cannot resume: "+why)
+		return nil
 	}
 	raw, err := m.Vault.Open(sealed)
-	var p plan
 	if err != nil || json.Unmarshal([]byte(raw), &p) != nil {
 		return stop("its plan could not be read")
 	}
+	octx, u, err := m.runOwner(ctx, tx, actorID, p.FlowID, grant)
+	if err != nil {
+		return stop(err.Error())
+	}
+	if err = subFlowsAllowed(ctx, tx, ownRole(octx, u), p); err != nil {
+		return stop(err.Error())
+	}
 	p.RunID = id
-	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "flow.run", "flow-resume:"+id, "Flow: "+p.Name+" (resumed)", p)
+	j, err := m.Jobs.EnqueueTx(octx, tx, u, "flow.run", "flow-resume:"+id, "Flow: "+p.Name+" (resumed)", p)
 	if errors.Is(err, jobs.ErrBusy) {
 		return nil
 	}
@@ -306,7 +315,11 @@ func (m *Module) resume(ctx context.Context, id string) error {
 	if _, err = tx.Exec(ctx, `UPDATE flow_runs SET state='',current_job=$2,updated_at=now() WHERE job_id::text=$1`, id, j.ID); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	m.started(ctx, m.DB, platform.User{ID: actorID, Username: actor}, p.FlowID, j.ID, "resume")
+	return nil
 }
 
 // cancelRun cancels a run: a waiting one stops waiting, and a running

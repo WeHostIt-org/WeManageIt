@@ -89,6 +89,11 @@ func fromFiles(files map[string][]byte) (*Bundle, error) {
 	if err = m.Validate(names); err != nil {
 		return nil, err
 	}
+	for _, icon := range m.Icons() {
+		if err := CheckIcon(files[icon]); err != nil {
+			return nil, fmt.Errorf("%s: %w", icon, err)
+		}
+	}
 	return &Bundle{Manifest: m, Files: files}, nil
 }
 

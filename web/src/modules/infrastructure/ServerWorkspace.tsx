@@ -652,7 +652,9 @@ export default function ServerWorkspace({
         {tab === "cost" && (
           <ServerCostTab
             id={environment.id}
-            onOpenStack={(stack) => onOpen({ kind: "stack", stack, tab: "cost" })}
+            onOpenStack={(stack) =>
+              onOpen({ kind: "stack", stack, tab: "cost" })
+            }
           />
         )}
       </Tabs>

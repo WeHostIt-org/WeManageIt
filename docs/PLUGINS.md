@@ -752,6 +752,72 @@ and counts it on the source, without dropping the page. Pages are at most 4 MB, 
 read again replaces the month's lines; `actual` lines replace that month's estimates, and `forecast` lines only feed
 the forecast.
 
+## Flow Builder nodes (API 7)
+
+`"api": 7` lets a plugin add nodes to the Flow Builder. Everything from API 6 still applies. WeManageIt versions that
+implement API 6 or older leave API 7 plugins out. [The design](design/plugin-api-7.md) records each choice, and the
+plugins repository's *Writing node plugins* page walks through one.
+
+API 7 adds three manifest keys:
+
+- **`icon`:** an `.svg` in the bundle, or `lucide:<name>`. A node may have its own. An icon may hold only shapes,
+  groups, gradients and clips: no scripts, event handlers, images, foreign objects or outside references. WeManageIt
+  checks icons when it loads a bundle and serves them as sandboxed images.
+- **`credentials`:** credential types the plugin adds to [Credentials](CREDENTIALS.md) as `plugin:<plugin>:<id>`.
+  - `fields` is the form.
+  - `hosts` lists the only hosts the credential is sent to, each also in `egress`.
+  - `auth` (`bearer`, `header`, `basic` or `query`) or `oauth2` says how WeManageIt adds the credential.
+  - Secret fields never reach expressions or handlers.
+- **`nodes`:** up to 50 nodes. Each has:
+  - credential slots: the plugin's own types, a built-in type (`api_key`, `bearer_token`, `basic_auth`, `header_auth`,
+    `oauth2`) or `connection`;
+  - shared `parameters`;
+  - a default `request`;
+  - either `operations` or a `trigger`.
+
+**Operations** are either declarative or run by a handler:
+
+- **Declarative:** a `request` with `{{ }}` expressions over `$parameter`, `$json`, `$item` and the credential's
+  non-secret fields. Parameters can `send` themselves to the query, body, a header or the path. The `response` gives
+  `items`, a `map`, `errors` and `pagination` (offset, page, cursor, nextUrl or linkHeader). WeManageIt sends up to 4
+  requests at once, retries 429 and 5xx responses, and refuses a host that neither the plugin nor the credential
+  allows. An answer that is a file (a binary content type, such as a PDF or an image) becomes one item with the file as
+  its `data`, kept in the binary data store as HTTP Request keeps one; `items`, `map`, `errors` and `pagination` are not
+  used for it. Poll triggers and loaded options still refuse a file.
+- **Handler:** a handler with `"mode": "node"`, which gets up to 100 items at a time and returns `{items}` or
+  `{outputs}`.
+
+Each operation's `action` sets how it is gated:
+
+- `read` and `write` need the Flow's usual rights.
+- `infra` asks for an [Approval](APPROVALS.md) on every run.
+
+Without an `action`, an operation reads when it is a GET or a read handler. Otherwise it is `infra` in the dns,
+storage, cloud, security, access and identity categories, and `write` in the rest.
+
+An operation can also set `mode` (`perItem`, the default, sends one request per item; `once` sends one for the first
+item), `batch` (`size` 1 to 16 requests at once, and an `interval` of up to 1m between groups) and `workspaceRole`
+(`operator` or `admin`), the workspace role the run's owner needs, as for API 6 calls. [Evaluations](FLOW-EVALUATIONS.md)
+skip every operation that isn't a `read`.
+
+**Triggers** take exactly one of three forms:
+
+- `poll`: a read handler that keeps its own state, or a request with `dedupe` or `since`. It runs every `every` (1m to
+  24h, 5m by default). The first poll only records what is already there.
+- `webhook`: WeManageIt gives the saved node a public address, `/hooks/plugin-nodes/{flow}/{node}`, and verifies each
+  request with `hmac-sha256`, `timestamped-hmac-sha256`, `token` or `query`. The secret is shown once, when it is
+  made, after a recent sign-in. Optional `subscribe` and `unsubscribe` handlers register the address with the service.
+- `event`: one of the plugin's API 4 events.
+
+`optionsFrom` loads a parameter's choices from a read handler or a request, with search and paging.
+
+Plugins written for API 4–6 need no changes. Their Flow steps appear as nodes (`plugin:<id>:step:<step>`), and their
+events appear as a trigger node (`plugin:<id>:events`).
+
+`wmi plugin init --template node|node-handler|trigger` starts a node plugin with `plugin.schema.json` and the handler
+types. `wmi plugin node <dir> <node> [operation] --input FILE` prints the request an operation would send, with
+secrets redacted; `--send` sends it.
+
 ## API
 
 | Route | Does |
@@ -781,6 +847,10 @@ the forecast.
 | `GET /api/plugins/provisioners?consumer=`, `POST /api/plugins/{id}/provisioners/{prov}` | Provisioners for Core's editors |
 | `POST /api/plugins/{id}/imports/{imp}`, `GET …/{importId}`, `POST …/{importId}/apply` | Import providers |
 | `GET /hooks/plugin-runtime/socket` | A running handler's WebSocket to a pinned host (its call's token as the sub-protocol) |
+| `GET /api/plugins/{id}/icons/{path}`, `GET /api/plugins/{id}/node-connections?workspaceId=` | A plugin's icons, and the connections a Flow may use as node credentials (API 7) |
+| `POST /api/flows/node-options` | Load a node parameter's choices |
+| `GET /api/flows/{id}/nodes/{node}/hook`, `POST …/hook/secret` | A webhook trigger node's address, and a new secret shown once (recent sign-in) |
+| `POST /hooks/plugin-nodes/{flow}/{node}` | A webhook trigger node (no WeManageIt sign-in; WeManageIt checks the secret) |
 
 See [openapi.json](openapi.json).
 
