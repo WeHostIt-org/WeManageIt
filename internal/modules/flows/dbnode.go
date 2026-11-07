@@ -568,6 +568,9 @@ type sqlRunner struct {
 	affected   int64
 	rows       int
 	bytes      int
+	// prepare, when set, rewrites Execute Query's SQL for the database,
+	// such as Oracle's final semicolon.
+	prepare func(string) string
 }
 
 func (x *sqlRunner) exec(ctx context.Context, s statement) (int64, error) {
@@ -804,6 +807,9 @@ func (c *NodeCall) databaseOperation(ctx context.Context, d sqlDialect, op strin
 		}
 		if strings.Contains(q, "{{") {
 			return nil, false, errors.New("the query is SQL, not an expression: give values under Query parameters")
+		}
+		if x.prepare != nil {
+			q = x.prepare(q)
 		}
 		write := !readStatement(q)
 		if optionOr(c.Node, "queryMode", "once") == "once" {

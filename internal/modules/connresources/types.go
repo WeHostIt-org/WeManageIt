@@ -152,6 +152,11 @@ var Builtins = []Type{
 		Schema: object([]string{"connectionString", "database"}, []string{"connectionString"}, map[string]*actions.Schema{
 			"connectionString": secret("Connection string", "mongodb:// or mongodb+srv://"), "database": str("Database", ""),
 		})},
+	{Name: "oracledb", Title: "Oracle Database", Description: "An Oracle Database, by host and service name.",
+		Schema: object([]string{"host", "port", "service", "user", "password", "tls"}, []string{"host", "service", "user"}, map[string]*actions.Schema{
+			"host": str("Host", ""), "port": num("Port", 1521), "service": str("Service name", "Such as ORCLPDB1 or FREEPDB1."),
+			"user": str("User", ""), "password": secret("Password", ""), "tls": flag("TLS", "Connect over TCPS, checking the server's certificate."),
+		})},
 }
 
 func builtin(name string) (Type, bool) {

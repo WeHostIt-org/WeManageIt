@@ -53,6 +53,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
 | Send Email | `core.sendEmail` | Core | Sends an email for each item through an SMTP server Connection Resource. | [send-email.md](send-email.md) |
 | SSH | `core.ssh` | Core | Runs a command on a host over SSH, without the WeManageIt agent, after an Approval unless the SSH Credential runs unattended. | [ssh.md](ssh.md) |
+| Oracle Database | `core.oracle` | Core | Runs SQL or PL/SQL on an Oracle Database Connection Resource, with values bound as parameters. | [oracle-database.md](oracle-database.md) |
 | MongoDB | `core.mongodb` | Core | Finds, inserts, updates and deletes documents in a MongoDB collection, and runs aggregation pipelines. | [mongodb.md](mongodb.md) |
 | Redis | `core.redis` | Core | Gets, sets, deletes and increments keys of a Redis or Valkey server, lists keys by pattern, and publishes messages. | [redis.md](redis.md) |
 | Git | `core.git` | Core | Clones or pulls a repository, reads its files, or commits and pushes items' files, over HTTPS or SSH. | [git.md](git.md) |
