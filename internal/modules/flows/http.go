@@ -382,7 +382,8 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var scheduled bool
-	_ = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM schedules WHERE flow_id::text=$1)`, r.PathValue("id")).Scan(&scheduled)
+	// Its own Schedule nodes' Schedules go with it; others must go first.
+	_ = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM schedules WHERE flow_id::text=$1 AND node_id='')`, r.PathValue("id")).Scan(&scheduled)
 	if scheduled {
 		platform.Error(w, 409, "Schedules run this flow; delete them first")
 		return
@@ -398,6 +399,12 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if m.Routes != nil {
 		if err = m.Routes.RemoveManaged(r.Context(), tx, r.PathValue("id")); err != nil {
 			platform.Error(w, 500, "Could not remove the Flow's routes")
+			return
+		}
+	}
+	if m.Schedules != nil {
+		if err = m.Schedules.RemoveManaged(r.Context(), tx, r.PathValue("id")); err != nil {
+			platform.Error(w, 500, "Could not remove the Flow's Schedules")
 			return
 		}
 	}

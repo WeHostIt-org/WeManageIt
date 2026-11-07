@@ -35,7 +35,8 @@ func isWorkspaceKind(kind string) bool {
 var evalRun = regexp.MustCompile(`^(evaluations/[^/]+/runs|evaluation-runs/[^/]+/cancel)$`)
 
 // classifyItem finds the workspace item an operation acts on. Schedules
-// run as their saved owner, so only reading them is opened.
+// run as whoever last saved them: changing one needs write on it, and the
+// handler checks write on what it runs too.
 func classifyItem(r *http.Request, t, p []string) (resourceTarget, bool) {
 	kind, ok := workspaceKinds[t[1]]
 	if !ok || t[2] != "{id}" || kind == "procedure" {
@@ -48,7 +49,7 @@ func classifyItem(r *http.Request, t, p []string) (resourceTarget, bool) {
 		target.Level = "write"
 	case r.Method == http.MethodGet:
 		target.Level = "read"
-	case kind == "schedule":
+	case kind == "schedule" && rest != "":
 		return resourceTarget{}, false
 	case r.Method == http.MethodPost && (rest == "run" || rest == "call" || kind == "flow" && evalRun.MatchString(rest)):
 		target.Level = "execute"
@@ -126,6 +127,25 @@ var memberTools = map[string]bool{
 	"GET /api/flow-templates": true, "GET /api/flow-templates/{id}": true,
 }
 
+// memberReads are reads any workspace member may make: their handlers
+// keep to what the caller may read (Insights count only the Flows they can
+// read, the Schedule timeline only their Schedules). The MCP server is
+// here too: a member's tool calls are checked again as them, so Viewers
+// get no run tools, and the management tools stay with administrators.
+var memberReads = map[string]bool{
+	"GET /api/flows/insights": true, "GET /api/schedules/timeline": true, "POST /api/schedules/preview": true,
+	"POST /api/mcp": true,
+}
+
+// routeChanges are the HTTP route operations workspace members reach:
+// members read their workspace's routes, and its developers and admins
+// change them. The routes handlers check the target and static routes.
+var routeChanges = map[string]string{
+	"GET /api/http-routes": "member", "GET /api/http-routes/{id}": "member", "GET /api/http-routes/{id}/files": "member",
+	"POST /api/http-routes": "developer", "PUT /api/http-routes/{id}": "developer", "DELETE /api/http-routes/{id}": "developer",
+	"POST /api/http-routes/{id}/secret": "developer",
+}
+
 // templateChanges change a workspace's Flow template: its developers and
 // admins may.
 var templateChanges = map[string]bool{
@@ -159,8 +179,40 @@ func (m *Module) workspaceAccess(w http.ResponseWriter, r *http.Request, next ht
 		}
 		m.serveAs(w, r, next, u, need, "workspace:"+workspace+":developer", nil)
 		return true
-	case memberTools[key]:
+	case memberTools[key] || memberReads[key]:
 		if !m.memberAnywhere(ctx, u.ID) {
+			return false
+		}
+		m.serveAs(w, r, next, u, need, "workspace:*:member", nil)
+		return true
+	case key == "POST /api/schedules":
+		// The handler checks write on what the Schedule runs.
+		if !workspaces.DeveloperAnywhere(ctx, m.DB, u.ID) {
+			return false
+		}
+		m.serveAs(w, r, next, u, need, "workspace:*:developer", nil)
+		return true
+	case routeChanges[key] != "":
+		workspace := r.URL.Query().Get("workspace")
+		if p := pathSegments(r.URL.EscapedPath()); len(p) >= 3 {
+			if !hasTable(ctx, m.DB, "http_routes") || m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM http_routes WHERE id::text=$1`, p[2]).Scan(&workspace) != nil {
+				return false
+			}
+		} else if r.Method == http.MethodPost {
+			if workspace = bodyField(r, "workspaceId"); workspace == "" {
+				workspace = workspaces.DefaultID
+			}
+		}
+		if routeChanges[key] == "developer" {
+			if !m.workspaceGrant(ctx, u.ID, workspace, "developer") {
+				return false
+			}
+			m.serveAs(w, r, next, u, need, "workspace:"+workspace+":developer", nil)
+			return true
+		}
+		// Reading: a member of the named workspace, or of any for the
+		// whole list, which the handler filters.
+		if workspace != "" && workspaces.Role(ctx, m.DB, workspace, u) == "" || !m.memberAnywhere(ctx, u.ID) {
 			return false
 		}
 		m.serveAs(w, r, next, u, need, "workspace:*:member", nil)

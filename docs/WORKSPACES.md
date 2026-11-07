@@ -17,10 +17,11 @@ Every installation has a **Default** workspace. Actions, Flows, [Apps](APPS.md),
 | Run Actions, Flows and Procedures | Yes | Yes | Yes | Yes | No | No |
 | Create, edit, test and deploy Actions, Flows, apps and Procedures | Yes | Yes | Yes | No | No | No |
 | Manage members, invitations, settings, folders and permissions | Yes | Yes | No | No | No | No |
-| Change Schedules, move items between workspaces, tag them, restore them from the trash | Yes | No | No | No | No | No |
+| Change Schedules and HTTP routes of the Flows and Actions they can edit | Yes | Yes | Yes | No | No | No |
+| Schedule Procedures, move items between workspaces, tag them, restore them from the trash | Yes | No | No | No | No | No |
 | Create and delete workspaces | Yes | No | No | No | No | No |
 
-Workspace roles reach the item operations themselves (`/api/actions/{id}`, `/api/flows/{id}/run` …): the server raises such a request to the role the operation needs, for that one item, and records why (see [Permissions](PERMISSIONS.md#what-a-permission-allows)). Runs queued this way carry that delegation; Jobs checks it again when they start, and the Action's API credentials act with the person's own access, not an administrator's. Steps of a Flow or Procedure inherit the delegation of the run that started them. Schedules run as the administrator who saved them, so changing them stays with administrators.
+Workspace roles reach the item operations themselves (`/api/actions/{id}`, `/api/flows/{id}/run` …): the server raises such a request to the role the operation needs, for that one item, and records why (see [Permissions](PERMISSIONS.md#what-a-permission-allows)). Runs queued this way carry that delegation; Jobs checks it again when they start, and the Action's API credentials act with the person's own access, not an administrator's. Steps of a Flow or Procedure inherit the delegation of the run that started them. Schedules and HTTP routes run as whoever saved them last, raised for their one item the same way ([Schedules](SCHEDULES.md#who-can-schedule)).
 
 Flows follow these roles everywhere, their runs included (`/api/flow-runs/{job}/…` take the access of the run's Flow): Viewers read a Flow and its Executions, Operators also run, cancel and retry its runs, and Developers and workspace admins edit, test and co-edit it. Everyone in a workspace sees **Flows** in the sidebar, with the Builder read-only below write access. **Settings → Flows** (the binary data store and private hosts) stays with instance administrators. A Flow's runs act with their owner's rights: who started them, or for its Webhook, Form and WeManageIt Event triggers whoever last saved it. See [Flows: Permissions](FLOWS.md#permissions).
 
@@ -160,7 +161,6 @@ See [API.md](API.md#automation-workspaces).
 
 ## Not covered yet
 
-- Schedules saved by non-administrators.
 - Durable workflow tasks started by runs that a workspace role raised (they need an administrator actor).
 - Recent and favourite items, and pinned sidebar entries.
 

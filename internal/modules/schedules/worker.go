@@ -77,13 +77,20 @@ func (m *Module) Tick(ctx context.Context, now time.Time) error {
 // starter prepares a run of a Schedule's target with arguments.
 func (m *Module) starter(ctx context.Context, s Schedule, args map[string]any) (Starter, int, error) {
 	kind, _, id := s.target()
-	switch kind {
-	case "flow":
+	switch {
+	case s.NodeID != "":
+		// A Flow's Schedule node starts the Flow at itself.
+		if m.PrepareNode == nil {
+			return nil, 0, errors.New("Flows are unavailable")
+		}
+		due, _ := args["scheduledFor"].(time.Time)
+		return m.PrepareNode(ctx, id, s.NodeID, s.Timezone, due)
+	case kind == "flow":
 		if m.PrepareFlow == nil {
 			return nil, 0, errors.New("Flows are unavailable")
 		}
 		return m.PrepareFlow(ctx, id, args, false)
-	case "action":
+	case kind == "action":
 		if m.PrepareAction == nil {
 			return nil, 0, errors.New("Actions are unavailable")
 		}
@@ -133,6 +140,11 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 			return errors.New("Schedule has no future occurrence")
 		}
 	}
+	if s.EndsAt != nil && s.NextRun.After(*s.EndsAt) {
+		// Past its end: the Schedule stops without an occurrence.
+		_, err := m.DB.Exec(ctx, `UPDATE schedules SET enabled=false WHERE id=$1 AND version=$2 AND next_run=$3`, s.ID, s.Version, s.NextRun)
+		return err
+	}
 	target, table, targetID := s.target()
 	outcome, detail := "queued", "Submitted the current "+target+" definition"
 	var start Starter
@@ -154,7 +166,7 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 			start, _, prepErr = m.PrepareAction(ctx, s.CheckActionID, map[string]any{"state": state, "scheduledFor": s.NextRun, "schedule": s.Name}, true)
 		}
 	default:
-		start, targetVersion, prepErr = m.starter(ctx, s, s.Args)
+		start, targetVersion, prepErr = m.starter(ctx, s, withDue(s.Args, s.NextRun))
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -177,12 +189,26 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 	if paused {
 		return nil
 	}
+	// The occurrence runs as the Schedule's owner, raised for what it
+	// starts only (see raise).
 	var actor platform.User
-	err = tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active' FOR SHARE`, ownerID).Scan(&actor.ID, &actor.Username, &actor.Role)
+	err = tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now()) FOR SHARE`, ownerID).Scan(&actor.ID, &actor.Username, &actor.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
-		outcome, detail = "blocked", "Schedule owner is no longer an active administrator"
+		outcome, detail = "blocked", "Schedule owner is no longer an active user"
 	} else if err != nil {
 		return err
+	}
+	runCtx, runAs := ctx, actor
+	if outcome == "checking" || outcome == "queued" {
+		kind, id := target, targetID
+		if outcome == "checking" {
+			kind, id = "action", s.CheckActionID
+		}
+		var raiseErr error
+		if runCtx, runAs, raiseErr = raise(ctx, tx, actor, kind, id); raiseErr != nil {
+			outcome, detail = "blocked", raiseErr.Error()
+			m.blockedRun(ctx, tx, s, actor, raiseErr.Error())
+		}
 	}
 	var jobID, checkJob any
 	refs := []string{}
@@ -190,7 +216,7 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 	case outcome == "checking" && prepErr != nil:
 		outcome, detail = "failed", "Check preparation failed; review the check Action"
 	case outcome == "checking":
-		job, retry, err := m.begin(ctx, tx, start, actor, true)
+		job, retry, err := m.begin(runCtx, tx, start, runAs, true)
 		if unreviewed(err) {
 			outcome, detail = "blocked", "The check Action: "+err.Error()
 			break
@@ -214,7 +240,7 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 		if err != nil {
 			return err
 		}
-		job, ref, enqueueErr := start(ctx, nested, actor, false)
+		job, ref, enqueueErr := start(runCtx, nested, runAs, false)
 		if enqueueErr != nil {
 			if err = nested.Rollback(ctx); err != nil {
 				return err
@@ -248,7 +274,8 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 		return err
 	}
 	// A one-time Schedule is done once its occurrence is recorded.
-	if _, err = tx.Exec(ctx, `UPDATE schedules SET next_run=$2,enabled=enabled AND kind<>'once' WHERE id=$1`, s.ID, next); err != nil {
+	// It is also done once its next run would come after its end.
+	if _, err = tx.Exec(ctx, `UPDATE schedules SET next_run=$2,enabled=enabled AND kind<>'once' AND (ends_at IS NULL OR $2<=ends_at) WHERE id=$1`, s.ID, next); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'schedule.occurrence',$2,$3)`, s.Owner, s.ID, outcome); err != nil {
@@ -403,7 +430,7 @@ func (m *Module) afterCheck(ctx context.Context, o open) error {
 		} else if item != nil {
 			args["item"] = item
 		}
-		start, _, err := m.starter(ctx, s, args)
+		start, _, err := m.starter(ctx, s, withDue(args, o.due))
 		if err != nil {
 			kind, _, _ := s.target()
 			return m.record(ctx, o, "failed", title(kind)+" preparation failed; review its targets and configuration", nil, true)
@@ -430,12 +457,18 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 	}
 	var jobIDs, refs []string
 	blocked := ""
+	kind, _, targetID := o.schedule.target()
+	runCtx, runAs, raiseErr := raise(ctx, tx, actor, kind, targetID)
+	if raiseErr != nil {
+		blocked, starts = raiseErr.Error(), nil
+		m.blockedRun(ctx, tx, o.schedule, actor, raiseErr.Error())
+	}
 	for _, start := range starts {
 		nested, err := tx.Begin(ctx)
 		if err != nil {
 			return err
 		}
-		job, ref, err := start(ctx, nested, actor, polled)
+		job, ref, err := start(runCtx, nested, runAs, polled)
 		if err != nil {
 			_ = nested.Rollback(ctx)
 			if errors.Is(err, jobs.ErrBusy) {
@@ -452,7 +485,6 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 		}
 		jobIDs, refs = append(jobIDs, job), append(refs, ref)
 	}
-	kind, _, _ := o.schedule.target()
 	outcome, detail := "queued", "The check passed; submitted the current "+kind+" definition"
 	if polled {
 		detail = fmt.Sprintf("The check found new items; started %d runs", len(jobIDs))
@@ -501,15 +533,38 @@ func (o open) outcomeDetail(ctx context.Context, m *Module) string {
 	return detail
 }
 
-// owner is a Schedule's owner, who its runs and handlers run as.
+// owner is a Schedule's owner, who its runs and handlers run as, while
+// an active user; each start raises them for what it runs (see raise).
 func (m *Module) owner(ctx context.Context, tx pgx.Tx, schedule string) (platform.User, error) {
 	var u platform.User
-	err := tx.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM schedules s JOIN users u ON u.id=s.owner_id WHERE s.id=$1 AND u.role='admin' AND u.status='active'`, schedule).
+	err := tx.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM schedules s JOIN users u ON u.id=s.owner_id WHERE s.id=$1 AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, schedule).
 		Scan(&u.ID, &u.Username, &u.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return u, errors.New("Schedule owner is no longer an active administrator")
+		return u, errors.New("Schedule owner is no longer an active user")
 	}
 	return u, err
+}
+
+// withDue adds when an occurrence was due to a run's arguments, for
+// Schedule nodes; other targets drop it (loose) or ignore it.
+func withDue(args map[string]any, due time.Time) map[string]any {
+	out := make(map[string]any, len(args)+1)
+	for k, v := range args {
+		out[k] = v
+	}
+	out["scheduledFor"] = due
+	return out
+}
+
+// blockedRun records that an occurrence could not start for its owner;
+// for a Flow it is the Flow run audit Flows record.
+func (m *Module) blockedRun(ctx context.Context, tx pgx.Tx, s Schedule, owner platform.User, why string) {
+	log.Printf("Schedule %s blocked: %s", s.Name, why)
+	if s.FlowID == "" {
+		return
+	}
+	_ = platform.WriteAudit(context.WithoutCancel(ctx), tx, platform.AuditEntry{Actor: owner.Username, ActorID: owner.ID, Action: "flow.run.blocked", Resource: s.FlowID, Outcome: "denied",
+		Details: map[string]any{"schedule": s.ID, "reason": why}})
 }
 
 // record settles an occurrence. With outcome set it replaces the
@@ -577,7 +632,10 @@ func (m *Module) record(ctx context.Context, o open, outcome, detail string, run
 		if start, _, err := m.PrepareAction(ctx, handler, args, true); err != nil {
 			log.Printf("Schedule %s handler could not be prepared: %v", s.Name, err)
 		} else if actor, err := m.owner(ctx, tx, s.ID); err == nil {
-			if job, _, err := m.begin(ctx, tx, start, actor, true); unreviewed(err) {
+			hctx, hactor, err := raise(ctx, tx, actor, "action", handler)
+			if err != nil {
+				log.Printf("Schedule %s handler did not run: %v", s.Name, err)
+			} else if job, _, err := m.begin(hctx, tx, start, hactor, true); unreviewed(err) {
 				log.Printf("Schedule %s handler did not run: %v", s.Name, err)
 			} else if err == nil && job != "" {
 				if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET handler_job=$2 WHERE id=$1`, o.id, job); err != nil {

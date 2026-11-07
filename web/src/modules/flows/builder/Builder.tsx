@@ -90,6 +90,7 @@ import type { GraphDiff, Status } from "./diff";
 import { NodeIcon } from "./icons";
 import NodePalette, { DRAG_OPERATION, DRAG_TYPE } from "./NodePalette";
 import { tidy } from "./tidy";
+import { SCHEDULE, scheduleSummary } from "./schedule";
 
 export const NODE_W = 220;
 export const nodeHeight = (inputs: number, outputs: number) =>
@@ -271,6 +272,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
             <>
               Tool · <span className="mono">{data.asTool}</span>
             </>
+          ) : node.type === SCHEDULE ? (
+            scheduleSummary(node.parameters ?? {})
           ) : (
             (spec?.title ??
             (node.type.startsWith("plugin:")

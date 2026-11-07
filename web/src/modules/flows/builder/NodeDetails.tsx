@@ -42,6 +42,8 @@ import {
 } from "./graph";
 import { NodeIcon } from "./icons";
 import { AISections } from "./AINodeDetails";
+import { ScheduleSettings } from "./ScheduleSettings";
+import { SCHEDULE } from "./schedule";
 import { FixWithAI } from "./AIBuild";
 import {
   ConnectionPicker,
@@ -1369,8 +1371,17 @@ function SettingsPane({
       {spec?.plugin && spec.trigger && flowId && (
         <HookInfo flowId={flowId} node={node.id} />
       )}
+      {node.type === SCHEDULE && (
+        <ScheduleSettings
+          node={node}
+          params={params}
+          flowId={flowId}
+          readOnly={readOnly}
+          setParam={setParam}
+        />
+      )}
       {shownParams
-        .filter((p) => !p.advanced)
+        .filter((p) => !p.advanced && node.type !== SCHEDULE)
         .map((p, i) =>
           p.name === "operation" && spec?.operations?.length ? (
             <OperationPicker

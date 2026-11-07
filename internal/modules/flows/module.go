@@ -73,6 +73,9 @@ type Module struct {
 	// Routes serves graph Flows' Webhook and Form nodes; nil makes them
 	// unavailable.
 	Routes RouteSync
+	// Schedules keeps graph Flows' Schedule nodes' Schedules; nil makes
+	// them unavailable.
+	Schedules ScheduleSync
 	// BinaryDir is where the local binary data store keeps files, and
 	// where files are staged; S3 reaches S3 Backup Repositories for it.
 	BinaryDir string
@@ -411,6 +414,14 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 	}
 	editors := m.editors(ctx, f, p)
 	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
+		// A Schedule's or Route's owner raised for this Flow alone needs run
+		// access to every sub-Flow it runs too.
+		if workspaces.Delegated(ctx) {
+			if err := subFlowsAllowed(ctx, tx, ownRole(ctx, u), p); err != nil {
+				m.blocked(ctx, ownRole(ctx, u), f.ID, "", err.Error())
+				return "", "", err
+			}
+		}
 		if err := actions.CheckReviewed(ctx, tx, u, editors); err != nil {
 			return "", "", err
 		}

@@ -1982,6 +1982,7 @@ export default function Flows({
               <ItemSchedules
                 workspace={workspace}
                 target={"flow:" + editing.id}
+                canEdit={canWrite}
               />
             )}
             {tab === "runs" && editing.kind === "graph" && (

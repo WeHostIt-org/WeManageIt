@@ -181,7 +181,7 @@ func startTrigger(g *Graph, named string) *Node {
 	// A Flow started only by requests is run from its first such trigger,
 	// as in test runs with pinned data.
 	for i := range g.Nodes {
-		if t := g.Nodes[i].Type; t == "trigger.webhook" || t == "trigger.form" || t == chatType {
+		if t := g.Nodes[i].Type; t == "trigger.webhook" || t == "trigger.form" || t == chatType || t == scheduleType {
 			return &g.Nodes[i]
 		}
 	}
