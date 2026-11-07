@@ -54,7 +54,7 @@ type OAuth2 struct {
 }
 
 // CredentialAuthTypes are the auth entries a credential type may use.
-var CredentialAuthTypes = []string{"bearer", "header", "basic", "query"}
+var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body"}
 
 // Node is a Builder node: one entry in the node panel, with operations
 // grouped by resource, or a trigger.
@@ -511,7 +511,7 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 				bad("%s: name is a header name of letters, digits and hyphens, not Host or Cookie", aw)
 			}
 			field("value", a.Value, true)
-		case "query":
+		case "query", "body":
 			if !paramNamePattern.MatchString(a.Name) {
 				bad("%s: name is a parameter name of letters, digits, hyphens and underscores", aw)
 			}

@@ -33,9 +33,9 @@ type Scopes struct {
 type Auth struct {
 	Host string `json:"host"`
 	// Type is bearer, header, basic, query, oauth2-client-credentials or
-	// session.
+	// session; a credential type (API 7) may also use body.
 	Type string `json:"type"`
-	// Token (bearer); Name and Value (header and query; Value is a
+	// Token (bearer); Name and Value (header, query and body; Value is a
 	// template such as "Token {token}"); Username and Password (basic).
 	Token    string `json:"token,omitempty"`
 	Name     string `json:"name,omitempty"`

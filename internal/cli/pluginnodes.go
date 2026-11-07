@@ -205,7 +205,7 @@ func (c *CLI) pluginNode(ctx context.Context, dir, node, operation, input string
 			return fmt.Errorf("item %d: %w", i, err)
 		}
 		if cred != nil && len(cred.Auth) > 0 {
-			if err := applyCredential(req, cred.Auth[0], in.Credential); err != nil {
+			if err := applyCredential(req, cred.Auth, in.Credential); err != nil {
 				return err
 			}
 		}
@@ -272,27 +272,14 @@ func (c *CLI) pluginNode(ctx context.Context, dir, node, operation, input string
 }
 
 // applyCredential adds a plugin credential to a request, as Core does.
-func applyCredential(req *http.Request, a pluginkit.Auth, v map[string]any) error {
+func applyCredential(req *http.Request, auths []pluginkit.Auth, v map[string]any) error {
 	values := map[string]string{}
 	for k, x := range v {
-		values[k] = fmt.Sprint(x)
+		if x != nil {
+			values[k] = fmt.Sprint(x)
+		}
 	}
-	x := func(s string) string { return pluginkit.Expand(s, values) }
-	switch a.Type {
-	case "bearer":
-		req.Header.Set("Authorization", "Bearer "+x(a.Token))
-	case "header":
-		req.Header.Set(a.Name, x(a.Value))
-	case "basic":
-		req.SetBasicAuth(x(a.Username), x(a.Password))
-	case "query":
-		q := req.URL.Query()
-		q.Set(a.Name, x(a.Value))
-		req.URL.RawQuery = q.Encode()
-	default:
-		return fmt.Errorf("%s credentials are not sent locally; Core sends them", a.Type)
-	}
-	return nil
+	return pluginkit.ApplyCredential(req, auths, values)
 }
 
 // hostAllowed says whether a host is in the plugin's egress or the

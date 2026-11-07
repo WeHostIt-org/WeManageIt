@@ -2,7 +2,9 @@ package connresources
 
 import (
 	"encoding/base64"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"wemanageit/internal/pluginkit"
@@ -30,5 +32,17 @@ func TestPluginCredentialQueryAndBasic(t *testing.T) {
 	}
 	if got := req.Header.Get("Authorization"); got != "Basic "+base64.StdEncoding.EncodeToString([]byte(":s3cret")) {
 		t.Fatalf("basic with an empty username: %q", got)
+	}
+}
+
+func TestPluginCredentialBodyField(t *testing.T) {
+	b := pluginTypeWith(nil, pluginkit.Auth{Type: "body", Name: "api_key", Value: "{key}"})
+	req, _ := http.NewRequest("POST", "https://api.example.com/subscribe", strings.NewReader("list=abc"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := applyPlugin(b, req, map[string]any{"key": "s3cret"}); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := io.ReadAll(req.Body); string(body) != "api_key=s3cret&list=abc" {
+		t.Fatalf("body: %s", body)
 	}
 }

@@ -59,7 +59,7 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "oauth2-client-credentials"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "oauth2-client-credentials", "session"] },
         "token": { "type": "string" },
         "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },

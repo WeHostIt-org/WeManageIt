@@ -1,6 +1,8 @@
 package pluginkit
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -66,5 +68,64 @@ func TestCredentialBasicEmptyUsername(t *testing.T) {
 	bad := credWith(nil, nil, []any{map[string]any{"type": "basic", "username": "{nope}", "password": "{key}"}})
 	if p := credProblems(t, bad); !strings.Contains(p, "is not a field of the credential") {
 		t.Fatalf("a username still names fields: %s", p)
+	}
+}
+
+func TestCredentialBodyField(t *testing.T) {
+	if p := credProblems(t, credWith(nil, nil, []any{map[string]any{"type": "body", "name": "api_key", "value": "{key}"}})); p != "" {
+		t.Fatalf("body: %s", p)
+	}
+	if p := credProblems(t, credWith([]any{secretField("key"), textField("list")}, nil,
+		[]any{map[string]any{"type": "body", "name": "api_key", "value": "{list}"}})); !strings.Contains(p, "must be a secret field") {
+		t.Fatalf("a body value is a secret: %s", p)
+	}
+}
+
+func TestApplyCredentialBody(t *testing.T) {
+	auth := []Auth{{Type: "body", Name: "api_key", Value: "{key}"}}
+	values := map[string]string{"key": "s3cret"}
+	send := func(method, contentType, body string) (*http.Request, error) {
+		req, _ := http.NewRequest(method, "https://sendy.example.com/api/subscribers/active-subscriber-count.php", strings.NewReader(body))
+		if body == "" {
+			req.Body = http.NoBody
+		}
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		return req, ApplyCredential(req, auth, values)
+	}
+	read := func(req *http.Request) string {
+		b, _ := ReadBody(req)
+		if req.ContentLength != int64(len(b)) {
+			t.Fatalf("content length %d for %d bytes", req.ContentLength, len(b))
+		}
+		return string(b)
+	}
+	req, err := send("POST", "application/x-www-form-urlencoded", "list_id=abc")
+	if err != nil || read(req) != "api_key=s3cret&list_id=abc" {
+		t.Fatalf("form: %v", err)
+	}
+	if again, _ := req.GetBody(); again != nil {
+		b, _ := io.ReadAll(again)
+		if string(b) != "api_key=s3cret&list_id=abc" {
+			t.Fatalf("a retry sends the same body: %s", b)
+		}
+	}
+	req, err = send("POST", "application/json", `{"list":"abc","n":12345678901234567890}`)
+	if err != nil || read(req) != `{"api_key":"s3cret","list":"abc","n":12345678901234567890}` {
+		t.Fatalf("json: %v %s", err, read(req))
+	}
+	req, err = send("POST", "", "")
+	if err != nil || read(req) != "api_key=s3cret" || req.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+		t.Fatalf("an empty body becomes a form: %v", err)
+	}
+	if _, err = send("GET", "", ""); err == nil || !strings.Contains(err.Error(), "has none") {
+		t.Fatalf("GET: %v", err)
+	}
+	if _, err = send("POST", "application/json", `[1]`); err == nil {
+		t.Fatal("a JSON array has no fields")
+	}
+	if _, err = send("POST", "multipart/form-data; boundary=x", "--x--"); err == nil || strings.Contains(err.Error(), "s3cret") {
+		t.Fatalf("multipart: %v", err)
 	}
 }

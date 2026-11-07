@@ -22,9 +22,9 @@ type PluginAuth struct {
 	// Hosts are the allowed hosts: a host, *.domain, or {field} for the
 	// host of one of the credential's url fields.
 	Hosts []string
-	// Auth is the credential's bearer, header, basic or query entry, its
-	// values templates over the credential's fields; nil for OAuth2.
-	Auth *pluginkit.Auth
+	// Auth are the credential's auth entries, applied in order, their
+	// values templates over the credential's fields; none for OAuth2.
+	Auth []pluginkit.Auth
 	// OAuth2 are the provider settings the plugin fixes (grant, authUrl,
 	// tokenUrl, scopes, authParams, clientAuth, pkce).
 	OAuth2 map[string]any
@@ -114,9 +114,8 @@ func PluginCredentialType(plugin string, c pluginkit.CredentialType) Type {
 		props["clientId"] = str("Client ID", "")
 		props["clientSecret"] = secret("Client secret", "Leave empty for public clients that use PKCE.")
 		required = append(required, "clientId")
-	} else if len(c.Auth) > 0 {
-		a := c.Auth[0]
-		auth.Auth = &a
+	} else {
+		auth.Auth = c.Auth
 	}
 	return Type{Name: pluginkit.CredentialTypeName(plugin, c.ID), Title: c.Title, Description: c.Description, Plugin: plugin, Kind: map[bool]string{true: "oauth2", false: "plugin"}[c.OAuth2 != nil],
 		Schema: object(order, required, props), Builtin: true, Credential: true, Version: 1, Auth: auth}
@@ -150,10 +149,9 @@ func pluginValues(kind string, v map[string]any) map[string]any {
 	return out
 }
 
-// applyPlugin adds a plugin credential's bearer, header, basic or query
-// value to a request.
+// applyPlugin adds a plugin credential's auth entries to a request.
 func applyPlugin(t Type, req *http.Request, v map[string]any) error {
-	if t.Auth == nil || t.Auth.Auth == nil {
+	if t.Auth == nil || len(t.Auth.Auth) == 0 {
 		return fmt.Errorf("%s has no way to be sent", t.Title)
 	}
 	values := map[string]string{}
@@ -162,24 +160,13 @@ func applyPlugin(t Type, req *http.Request, v map[string]any) error {
 			values[k] = fmt.Sprint(x)
 		}
 	}
-	a := t.Auth.Auth
-	x := func(s string) string { return pluginkit.Expand(s, values) }
-	switch a.Type {
-	case "bearer":
-		req.Header.Set("Authorization", "Bearer "+x(a.Token))
-	case "header":
-		if slices.Contains(reservedHeaders, http.CanonicalHeaderKey(a.Name)) {
+	for _, a := range t.Auth.Auth {
+		if a.Type == "header" && slices.Contains(reservedHeaders, http.CanonicalHeaderKey(a.Name)) {
 			return fmt.Errorf("a credential cannot set the %s header", a.Name)
 		}
-		req.Header.Set(a.Name, x(a.Value))
-	case "basic":
-		req.SetBasicAuth(x(a.Username), x(a.Password))
-	case "query":
-		q := req.URL.Query()
-		q.Set(a.Name, x(a.Value))
-		req.URL.RawQuery = q.Encode()
-	default:
-		return fmt.Errorf("%s: %s is not a way to send a credential", t.Title, a.Type)
+	}
+	if err := pluginkit.ApplyCredential(req, t.Auth.Auth, values); err != nil {
+		return fmt.Errorf("%s: %w", t.Title, err)
 	}
 	return nil
 }
