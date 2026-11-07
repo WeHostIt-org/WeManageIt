@@ -240,7 +240,7 @@ func (c *NodeCall) openGit(ctx context.Context, remote gitRemote) (*gitSession, 
 			return nil, err
 		}
 		if remote.user != "" {
-			login.user = remote.user
+			login.User = remote.user
 		}
 		cl, err := c.dialSSH(ctx, login, remote.host, remote.port, 30*time.Second)
 		if err != nil {
@@ -538,7 +538,7 @@ func gitPush(ctx, gctx context.Context, c *NodeCall, s *gitSession, remote gitRe
 		label += "; delete " + strings.Join(g.deletes, ", ")
 	}
 	op := gateOp{Label: label, Change: &changeCheck{Kind: "git.push", Class: "automation", Resource: "git:" + remote.display + "#" + repo.Branch, Label: label}}
-	unattended := s.login != nil && s.login.unattended
+	unattended := s.login != nil && s.login.Unattended
 	u, by, err := c.reach(ctx, unattended, label, []gateOp{op})
 	if err != nil {
 		return nil, err

@@ -123,7 +123,7 @@ func (sftpNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		if err != nil {
 			return nil, itemError(len(in), i, err)
 		}
-		if err := login.allows(host, port); err != nil {
+		if err := login.Allows(host, port); err != nil {
 			return nil, itemError(len(in), i, err)
 		}
 		t := sftpTask{item: i, host: host, port: port, path: strings.TrimSpace(str(p["path"])), to: strings.TrimSpace(str(p["newPath"])),
@@ -164,7 +164,7 @@ func (sftpNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		if len(ops) > 1 {
 			what = fmt.Sprintf("Change %d paths over SFTP", len(ops))
 		}
-		if u, by, err = c.reach(ctx, login.unattended, what, ops); err != nil {
+		if u, by, err = c.reach(ctx, login.Unattended, what, ops); err != nil {
 			return nil, err
 		}
 	}

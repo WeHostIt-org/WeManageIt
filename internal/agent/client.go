@@ -1050,7 +1050,11 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.sshHost(ctx, task, out)
 	case "host":
 		var body []byte
-		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)
+		if hostinfo.IsChange(task.Action) {
+			out.status, body = c.hostChange(ctx, task)
+		} else {
+			out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)
+		}
 		out.header.Set("Content-Type", "application/json")
 		_, err = out.Write(body)
 	default:
@@ -1086,6 +1090,47 @@ func hostResult(root, action, path string) (int, []byte) {
 	if err != nil {
 		return fail(500, "The agent could not encode host information")
 	}
+	return 200, b
+}
+
+// hostChange applies a host file change (hostinfo.Change in the signed
+// task body). A write brings its content as the task's artifact, which the
+// agent checks against the digest the signature covers.
+func (c *Client) hostChange(ctx context.Context, task agentprotocol.Task) (int, []byte) {
+	fail := func(status int, message string) (int, []byte) {
+		b, _ := json.Marshal(map[string]string{"message": message})
+		return status, b
+	}
+	if c.config.HostRoot == "" {
+		return fail(403, "Host access is not enabled on this server. Restart the agent with -host-root.")
+	}
+	var change hostinfo.Change
+	if err := json.Unmarshal(task.Body, &change); err != nil {
+		return fail(400, "Invalid file change")
+	}
+	var src io.Reader = strings.NewReader("")
+	if task.Action == "write" {
+		if !task.Artifact || task.ArtifactSHA256 == "" {
+			return fail(400, "A file write needs its content from Core")
+		}
+		body, err := c.download(ctx, task.ID)
+		if err != nil {
+			log.Printf("Host write: %v", err)
+			return fail(502, "The agent could not fetch the file from Core")
+		}
+		defer body.Close()
+		src = body
+	}
+	entry, err := hostinfo.HandleChange(c.config.HostRoot, task.Action, task.Path, change, src)
+	var hostErr *hostinfo.Error
+	if errors.As(err, &hostErr) {
+		return fail(hostErr.Status, hostErr.Message)
+	}
+	if err != nil {
+		log.Printf("Host %s: %v", task.Action, err)
+		return fail(500, "The agent could not change the file: "+err.Error())
+	}
+	b, _ := json.Marshal(map[string]any{"entry": entry})
 	return 200, b
 }
 

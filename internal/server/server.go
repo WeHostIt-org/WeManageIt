@@ -257,6 +257,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	env.AgentComposeTree = agentModule.ComposeTree
 	env.AgentComposeTreeV2 = agentModule.ComposeTreeV2
 	env.AgentHost = agentModule.Host
+	env.AgentHostChange = agentModule.HostChange
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
 	kubernetesModule, err := kubernetes.New(migrationCtx, db, env, queue)

@@ -1,9 +1,12 @@
 // Package hostinfo reads host hardware and files for the agent's opt-in host
-// management. Every read is confined to a configured host root and is read-only.
+// management. Every path is confined to a configured host root; reads are
+// here, changes (written only through a separate switch) in change.go.
 package hostinfo
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -77,7 +80,9 @@ type File struct {
 	Name     string    `json:"name"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
-	Content  []byte    `json:"content"`
+	// SHA256 (hex) is sent back as Change.Expect when an edit is saved.
+	SHA256  string `json:"sha256"`
+	Content []byte `json:"content"`
 }
 
 // CleanPath accepts an absolute slash path and returns its canonical form.
@@ -388,7 +393,8 @@ func Read(root, p string) (*File, error) {
 	if len(content) > MaxFileBytes {
 		return nil, &Error{400, limit}
 	}
-	return &File{Path: clean, Name: path.Base(clean), Size: int64(len(content)), Modified: info.ModTime().UTC(), Content: content}, nil
+	sum := sha256.Sum256(content)
+	return &File{Path: clean, Name: path.Base(clean), Size: int64(len(content)), Modified: info.ModTime().UTC(), SHA256: hex.EncodeToString(sum[:]), Content: content}, nil
 }
 
 // Status is how long the host has run and whether it needs a restart.

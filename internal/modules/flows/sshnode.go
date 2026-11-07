@@ -95,7 +95,7 @@ func (sshNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		if err != nil {
 			return nil, itemError(len(in), i, err)
 		}
-		if err := login.allows(host, port); err != nil {
+		if err := login.Allows(host, port); err != nil {
 			return nil, itemError(len(in), i, err)
 		}
 		cmd := str(p["command"])
@@ -112,7 +112,7 @@ func (sshNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		fail, _ := p["failOnError"].(bool)
 		cmds = append(cmds, sshCommand{item: i, host: host, port: port, command: cmd, timeout: time.Duration(t) * time.Second, failOnExit: fail})
 		address := net.JoinHostPort(host, strconv.Itoa(port))
-		label := fmt.Sprintf("Run `%s` on %s over SSH as %s", shortText(cmd), address, login.user)
+		label := fmt.Sprintf("Run `%s` on %s over SSH as %s", shortText(cmd), address, login.User)
 		ops = append(ops, gateOp{Label: label, Change: &changeCheck{Kind: "ssh.command", Class: "automation", Resource: "ssh:" + address, Label: label}})
 	}
 	if len(cmds) > maxSSHCommands {
@@ -122,7 +122,7 @@ func (sshNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	if len(ops) > 1 {
 		what = fmt.Sprintf("Run %d commands over SSH", len(ops))
 	}
-	u, by, err := c.reach(ctx, login.unattended, what, ops)
+	u, by, err := c.reach(ctx, login.Unattended, what, ops)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (sshNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 			return runSSHCommand(ctx, cl, cmd)
 		})
 		c.auditReach(ctx, u, "ssh.command", "ssh:"+address, err, by,
-			map[string]any{"host": address, "user": login.user, "credential": login.res.Name, "command": shortText(cmd.command), "unattended": by.By == "unattended"})
+			map[string]any{"host": address, "user": login.User, "credential": login.res.Name, "command": shortText(cmd.command), "unattended": by.By == "unattended"})
 		if err != nil {
 			return nil, itemError(len(cmds), cmd.item, err)
 		}

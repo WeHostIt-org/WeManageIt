@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
 )
 
@@ -91,7 +92,10 @@ type Module struct {
 	// with the Stack's settings (stacks.ExecutionOptions) in the task.
 	AgentComposeTreeV2 func(ctx context.Context, id, action, project, file, commit, archive string, options []byte, out io.Writer) error
 	AgentHost          func(ctx context.Context, id, action, path string) (*http.Response, error)
-	AgentStats         func(ctx context.Context, id string) (*http.Response, error)
+	// AgentHostChange changes a host file (hostinfo.Change); content is the
+	// local file a write sends.
+	AgentHostChange func(ctx context.Context, id, action, path string, change hostinfo.Change, content string) (*http.Response, error)
+	AgentStats      func(ctx context.Context, id string) (*http.Response, error)
 	// AgentAsleep reports whether an asynchronous agent is between check-ins.
 	AgentAsleep func(ctx context.Context, id string) bool
 	// CloudToken signs in to a managed cluster and returns a bearer token.
