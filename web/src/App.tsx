@@ -189,6 +189,7 @@ import AzureContainers from "./modules/aci/AzureContainers";
 import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
+import SSHServerWorkspace from "./modules/files/SSHServerWorkspace";
 import Proxmox from "./modules/proxmox/Proxmox";
 import Marketplace from "./modules/marketplace/Marketplace";
 import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
@@ -722,7 +723,9 @@ export default function App() {
             ? detail.container
             : detail.kind === "workload"
               ? detail.name
-              : detail.pod;
+              : detail.kind === "pod"
+                ? detail.pod
+                : undefined;
     if (title)
       recordVisit(user.id, {
         hash: detailHash({ ...detail, tab: "overview" } as Detail).slice(1),
@@ -1134,6 +1137,22 @@ export default function App() {
         </>
       );
     }
+    if (d.kind === "ssh")
+      return (
+        <SSHServerWorkspace
+          key={d.server}
+          id={d.server}
+          tab={d.tab}
+          agents={agentServers}
+          crumbs={[
+            { label: "Infrastructure" },
+            ...back,
+            { label: "SSH Server" },
+          ]}
+          onTab={detailTab}
+          onOpenServer={openServer}
+        />
+      );
     if (d.kind === "workload" || d.kind === "pod") {
       const c = environments.find((e) => e.id === d.environment);
       if (!c)
@@ -1271,7 +1290,9 @@ export default function App() {
       />
     );
   const docker = environments.filter((e) => e.kind !== "kubernetes"),
-    clusters = environments.filter((e) => e.kind === "kubernetes");
+    clusters = environments.filter((e) => e.kind === "kubernetes"),
+    // Agent-managed Docker servers, which an SSH Server can be linked to.
+    agentServers = docker.filter((e) => e.endpoint.startsWith("agent://"));
   const admin = user.role === "admin";
   const nav: [Page, typeof Server][] = [
     // Everyone arranges their own dashboards.
@@ -1929,6 +1950,9 @@ export default function App() {
                   onChanged={refresh}
                   onSelect={openServer}
                   onCluster={openCluster}
+                  onSSHServer={(server) =>
+                    openDetail({ kind: "ssh", server, tab: "files" })
+                  }
                 />
               )}
               {page === "Kubernetes" && (

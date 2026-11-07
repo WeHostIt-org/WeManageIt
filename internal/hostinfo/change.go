@@ -12,6 +12,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // MaxUploadBytes bounds a file written through host management.
@@ -92,6 +93,8 @@ func changeError(err error) error {
 	switch {
 	case errors.Is(err, fs.ErrExist):
 		return &Error{409, "A file or folder with that name already exists"}
+	case errors.Is(err, syscall.EROFS):
+		return &Error{403, "This path is read-only for the agent. A systemd agent can change only the folders its unit makes writable (ReadWritePaths); a container agent needs the host root mounted read-write. See docs/FILES.md."}
 	case errors.Is(err, fs.ErrPermission):
 		return &Error{403, "The agent cannot change this path"}
 	default:

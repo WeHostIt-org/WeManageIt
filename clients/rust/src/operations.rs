@@ -3620,11 +3620,149 @@ impl Client {
 
     /// Download a host file.
     ///
-    /// Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited.
+    /// Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.
     ///
     /// `GET /api/environments/{id}/host/files/content` · requires administrator.
     pub async fn download_host_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/host/files/content", &[("id", id)]), query, None).await
+    }
+
+    /// Read a server's file settings.
+    ///
+    /// Whether Host Management (browsing) and Allow File Changes are on, and who changed the latter last.
+    ///
+    /// `GET /api/environments/{id}/host/files/settings` · requires administrator.
+    pub async fn read_server_s_file_settings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/files/settings", &[("id", id)]), query, None).await
+    }
+
+    /// Allow or stop file changes.
+    ///
+    /// Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
+    ///
+    /// `PUT /api/environments/{id}/host/files/settings` · requires administrator.
+    ///
+    /// Body schema: `HostFileSettingsInput` in the OpenAPI contract.
+    pub async fn allow_or_stop_file_changes<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/host/files/settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Upload or save a host file.
+    ///
+    /// The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
+    ///
+    /// `PUT /api/environments/{id}/host/files/content` · requires administrator.
+    ///
+    /// Body schema: `FileContent` in the OpenAPI contract.
+    pub async fn upload_or_save_host_file<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/host/files/content", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a host file or folder.
+    ///
+    /// action mkdir, rename (target, overwrite), delete (recursive for a folder with contents; links are removed, never followed) or chmod (mode). Never the root folder, /proc, /sys or /dev. Needs Host Management and Allow File Changes on. Audited (files.<action>).
+    ///
+    /// `POST /api/environments/{id}/host/files/change` · requires administrator.
+    ///
+    /// Body schema: `FileChangeInput` in the OpenAPI contract.
+    pub async fn change_host_file_or_folder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/host/files/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List SSH Servers.
+    ///
+    /// Servers reached over SFTP with an SSH Credential. environment limits the list to those linked to one agent-managed server.
+    ///
+    /// `GET /api/ssh-servers` · requires administrator.
+    pub async fn list_s_s_h_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ssh-servers", query, None).await
+    }
+
+    /// Add an SSH Server.
+    ///
+    /// name, host (without a port), port (default 22), workspace and an SSH Credential from it, startPath (default /) and an optional linked environment. Nothing is checked on the server. Audited.
+    ///
+    /// `POST /api/ssh-servers` · requires administrator.
+    ///
+    /// Body schema: `SSHServerInput` in the OpenAPI contract.
+    pub async fn add_s_s_h_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ssh-servers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an SSH Server.
+    ///
+    /// `GET /api/ssh-servers/{id}` · requires administrator.
+    pub async fn read_s_s_h_server(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ssh-servers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an SSH Server.
+    ///
+    /// As when adding one. Audited.
+    ///
+    /// `PUT /api/ssh-servers/{id}` · requires administrator.
+    ///
+    /// Body schema: `SSHServerInput` in the OpenAPI contract.
+    pub async fn update_s_s_h_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ssh-servers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an SSH Server.
+    ///
+    /// Removes it from WeManageIt only; nothing on the server changes. Audited.
+    ///
+    /// `DELETE /api/ssh-servers/{id}` · requires administrator.
+    pub async fn remove_s_s_h_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ssh-servers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Browse an SSH Server folder.
+    ///
+    /// Over SFTP as the SSH Credential's user; the caller needs use access to the Credential. At most 5000 entries. The Credential's pinned host keys and allowed hosts apply; cloud metadata addresses are refused.
+    ///
+    /// `GET /api/ssh-servers/{id}/files` · requires administrator.
+    pub async fn browse_s_s_h_server_folder(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ssh-servers/{id}/files", &[("id", id)]), query, None).await
+    }
+
+    /// Open an SSH Server file.
+    ///
+    /// For the editor: regular files up to 8 MiB, base64, with sha256. Audited (files.download).
+    ///
+    /// `GET /api/ssh-servers/{id}/files/content` · requires administrator.
+    pub async fn open_s_s_h_server_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ssh-servers/{id}/files/content", &[("id", id)]), query, None).await
+    }
+
+    /// Download an SSH Server file.
+    ///
+    /// The file as an attachment (application/octet-stream), up to 64 MiB. Audited (files.download).
+    ///
+    /// `GET /api/ssh-servers/{id}/files/download` · requires administrator.
+    pub async fn download_s_s_h_server_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ssh-servers/{id}/files/download", &[("id", id)]), query, None).await
+    }
+
+    /// Upload or save an SSH Server file.
+    ///
+    /// As for a host file: the body is the file (at most 64 MiB), with path, create, expect and mode. Written to a temporary file and renamed into place. Audited.
+    ///
+    /// `PUT /api/ssh-servers/{id}/files/content` · requires administrator.
+    ///
+    /// Body schema: `FileContent` in the OpenAPI contract.
+    pub async fn upload_or_save_s_s_h_server_file<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ssh-servers/{id}/files/content", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an SSH Server file or folder.
+    ///
+    /// As for a host file: mkdir, rename, delete or chmod; never the root folder. Audited.
+    ///
+    /// `POST /api/ssh-servers/{id}/files/change` · requires administrator.
+    ///
+    /// Body schema: `FileChangeInput` in the OpenAPI contract.
+    pub async fn change_s_s_h_server_file_or_folder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ssh-servers/{id}/files/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read server monitoring status.

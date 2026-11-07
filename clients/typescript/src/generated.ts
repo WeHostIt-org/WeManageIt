@@ -337,6 +337,10 @@ export type Fail2banRequest = { address: string; approvalId: string; createdAt: 
 export type Fail2banServer = { bans: ({ address: string; bannedAt: string | null; endsAt: string | null; firstSeen: string; jail: string; })[] | null; checkedAt: string | null; hostManagement: boolean; hourly: ({ at: string; bans: number; })[] | null; jails: ({ banTime: number | null; currentBanned: number; currentFailed: number; findTime: number | null; maxRetry: number | null; name: string; totalBanned: number; totalFailed: number; updatedAt: string; })[] | null; message: string; mode: string; more: boolean; okAt: string | null; requests: ({ address: string; approvalId: string; createdAt: string; finishedAt: string | null; id: string; jail: string; message: string; op: string; requestedBy: string; startedAt: string | null; state: string; steps: ({ environmentId: string; jail: string; message: string; server: string; state: string; })[] | null; })[] | null; state: string; truncated: boolean; version: string; };
 export type Fail2banSettings = { approval?: { expiresHours?: number; groups?: string[] | null; mode?: string; noSelfApproval?: boolean; workspace?: string; }; countDays?: number; eventDays?: number; protected?: string[] | null; spikeFactor?: number; spikeMinimum?: number; stepUpFleet?: boolean; version: number; };
 export type File = string;
+export type FileChangeInput = { action: string; mode?: string; overwrite?: boolean; path: string; recursive?: boolean; target?: string; };
+export type FileChanged = { entry: { mode: string; modified: string; name: string; size: number; target: string; type: string; } | null; };
+export type FileContent = string;
+export type FileDownload = string;
 export type Finding = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingDetail = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingPage = { items: ({ advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; })[] | null; total: number; };
@@ -447,7 +451,9 @@ export type HTTPRouteInput = { actionId?: string; auth?: string; description?: s
 export type Health = { containers: number; cpus: number; memory: number; name: string; os: string; running: number; version: string; };
 export type Held = { held: boolean; };
 export type HostDetails = { apiVersion: string; architecture: string; cgroupDriver: string; cgroupVersion: string; containers: number; cpus: number; defaultRuntime: string; driverStatus: (string[] | null)[] | null; engine: string; engineVersion: string; hostname: string; images: number; kernel: string; loggingDriver: string; management: { available: boolean; enabled: boolean; reason: string; }; memory: number; operatingSystem: string; osType: string; plugins: { authorization: string[] | null; log: string[] | null; managed: ({ enabled: boolean; name: string; types: string[] | null; })[] | null; network: string[] | null; volume: string[] | null; }; rootDir: string; runtimes: string[] | null; securityOptions: string[] | null; status: { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; } | null; storageDriver: string; };
-export type HostFile = { content: string; modified: string; name: string; path: string; size: number; };
+export type HostFile = { content: string; modified: string; name: string; path: string; sha256: string; size: number; };
+export type HostFileSettings = { allowChanges: boolean; hostManagement: boolean; updatedBy: string; };
+export type HostFileSettingsInput = { allowChanges: boolean; };
 export type HostListing = { entries: ({ mode: string; modified: string; name: string; size: number; target: string; type: "directory" | "file" | "symlink" | "other"; })[]; path: string; truncated: boolean; };
 export type HostPackagePlan = { checkedAt: string; commands: string[] | null; createdAt: string; createdBy: string; digest: string; environmentId: string; family: string; id: string; manager: string; packages: ({ available: string; current: string; name: string; repository: string; security: boolean; })[] | null; procedureId: string; reboot: string; runs: ({ createdAt: string; evidence: { bootAfter: string | null; bootBefore: string | null; gate: string; procedureJob: string; procedureState: string; rebootRequired: boolean; rebootRequiredAfter: boolean; rebooted: boolean; remaining: string[] | null; upgraded: string[] | null; verified: boolean; }; finishedAt: string | null; id: string; jobId: string; message: string; override: string; planId: string; requestedBy: string; scheduledFor: string | null; startedAt: string | null; status: string; })[] | null; stale: boolean; };
 export type HostPackagePlanInput = { packages?: string[] | null; procedureId?: string; reboot?: string; };
@@ -950,6 +956,8 @@ export type SSHLogin = { login: string; stepUp: boolean; };
 export type SSHLoginRule = { createdAt: string; createdBy: string; id: string; logins: string[] | null; serverTags: string[] | null; stepUp: boolean; subject: string; subjectKind: string; subjectName: string; updatedAt: string; };
 export type SSHLoginRuleInput = { logins: string[]; serverTags?: string[]; stepUp?: boolean; subject: string; subjectKind: string; };
 export type SSHLoginsMine = { enabled: boolean; logins: SSHLogin[]; ready: boolean; requireSsh: boolean; };
+export type SSHServer = { createdAt: string; createdBy: string; credential: string; credentialName: string; environment: string; host: string; id: string; name: string; port: number; startPath: string; updatedAt: string; workspace: string; };
+export type SSHServerInput = { credential: string; environment?: string; host: string; name: string; port?: number; startPath?: string; workspace: string; };
 export type SavedSearch = { createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; };
 export type SavedSearchInput = { name?: string; pinned?: boolean; query?: string; scope?: string; sharedWith?: string[] | null; version?: number; };
 export type SavedSearchList = { items: ({ createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; })[] | null; };
@@ -3452,10 +3460,93 @@ export interface Operations {
   browseHostDirectory(id: string, query?: Query): Promise<HostListing>;
   /**
    * Download a host file.
-   * Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited.
+   * Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.
    * `GET /api/environments/{id}/host/files/content` · requires administrator.
    */
   downloadHostFile(id: string, query?: Query): Promise<HostFile>;
+  /**
+   * Read a server's file settings.
+   * Whether Host Management (browsing) and Allow File Changes are on, and who changed the latter last.
+   * `GET /api/environments/{id}/host/files/settings` · requires administrator.
+   */
+  readServerSFileSettings(id: string, query?: Query): Promise<HostFileSettings>;
+  /**
+   * Allow or stop file changes.
+   * Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
+   * `PUT /api/environments/{id}/host/files/settings` · requires administrator.
+   */
+  allowOrStopFileChanges(id: string, body: HostFileSettingsInput): Promise<HostFileSettings>;
+  /**
+   * Upload or save a host file.
+   * The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
+   * `PUT /api/environments/{id}/host/files/content` · requires administrator.
+   */
+  uploadOrSaveHostFile(id: string, body: FileContent): Promise<FileChanged>;
+  /**
+   * Change a host file or folder.
+   * action mkdir, rename (target, overwrite), delete (recursive for a folder with contents; links are removed, never followed) or chmod (mode). Never the root folder, /proc, /sys or /dev. Needs Host Management and Allow File Changes on. Audited (files.<action>).
+   * `POST /api/environments/{id}/host/files/change` · requires administrator.
+   */
+  changeHostFileOrFolder(id: string, body: FileChangeInput): Promise<FileChanged>;
+  /**
+   * List SSH Servers.
+   * Servers reached over SFTP with an SSH Credential. environment limits the list to those linked to one agent-managed server.
+   * `GET /api/ssh-servers` · requires administrator.
+   */
+  listSSHServers(query?: Query): Promise<SSHServer[]>;
+  /**
+   * Add an SSH Server.
+   * name, host (without a port), port (default 22), workspace and an SSH Credential from it, startPath (default /) and an optional linked environment. Nothing is checked on the server. Audited.
+   * `POST /api/ssh-servers` · requires administrator.
+   */
+  addSSHServer(body: SSHServerInput): Promise<SSHServer>;
+  /**
+   * Read an SSH Server.
+   * `GET /api/ssh-servers/{id}` · requires administrator.
+   */
+  readSSHServer(id: string, query?: Query): Promise<SSHServer>;
+  /**
+   * Update an SSH Server.
+   * As when adding one. Audited.
+   * `PUT /api/ssh-servers/{id}` · requires administrator.
+   */
+  updateSSHServer(id: string, body: SSHServerInput): Promise<SSHServer>;
+  /**
+   * Remove an SSH Server.
+   * Removes it from WeManageIt only; nothing on the server changes. Audited.
+   * `DELETE /api/ssh-servers/{id}` · requires administrator.
+   */
+  removeSSHServer(id: string): Promise<OK>;
+  /**
+   * Browse an SSH Server folder.
+   * Over SFTP as the SSH Credential's user; the caller needs use access to the Credential. At most 5000 entries. The Credential's pinned host keys and allowed hosts apply; cloud metadata addresses are refused.
+   * `GET /api/ssh-servers/{id}/files` · requires administrator.
+   */
+  browseSSHServerFolder(id: string, query?: Query): Promise<HostListing>;
+  /**
+   * Open an SSH Server file.
+   * For the editor: regular files up to 8 MiB, base64, with sha256. Audited (files.download).
+   * `GET /api/ssh-servers/{id}/files/content` · requires administrator.
+   */
+  openSSHServerFile(id: string, query?: Query): Promise<HostFile>;
+  /**
+   * Download an SSH Server file.
+   * The file as an attachment (application/octet-stream), up to 64 MiB. Audited (files.download).
+   * `GET /api/ssh-servers/{id}/files/download` · requires administrator.
+   */
+  downloadSSHServerFile(id: string, query?: Query): Promise<FileDownload>;
+  /**
+   * Upload or save an SSH Server file.
+   * As for a host file: the body is the file (at most 64 MiB), with path, create, expect and mode. Written to a temporary file and renamed into place. Audited.
+   * `PUT /api/ssh-servers/{id}/files/content` · requires administrator.
+   */
+  uploadOrSaveSSHServerFile(id: string, body: FileContent): Promise<FileChanged>;
+  /**
+   * Change an SSH Server file or folder.
+   * As for a host file: mkdir, rename, delete or chmod; never the root folder. Audited.
+   * `POST /api/ssh-servers/{id}/files/change` · requires administrator.
+   */
+  changeSSHServerFileOrFolder(id: string, body: FileChangeInput): Promise<FileChanged>;
   /**
    * Read server monitoring status.
    * Latest CPU, memory and disk sample, thresholds, active alerts and collection status per environment. Only agent-managed servers report metrics.
@@ -10377,9 +10468,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   addResponder: ["POST","/api/incidents/{id}/responders",["id"],true],
+  addSSHServer: ["POST","/api/ssh-servers",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
+  allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
   analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],
@@ -10426,6 +10519,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   browseOpenBaoSecrets: ["GET","/api/secret-references/browse",[],false],
+  browseSSHServerFolder: ["GET","/api/ssh-servers/{id}/files",["id"],false],
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
@@ -10451,6 +10545,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
+  changeHostFileOrFolder: ["POST","/api/environments/{id}/host/files/change",["id"],true],
   changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
   changeIncident: ["PATCH","/api/incidents/{id}",["id"],true],
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
@@ -10463,6 +10558,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
   changeProxmoxGuestSPowerState: ["POST","/api/proxmox/{id}/guests/{vmid}/power",["id","vmid"],true],
+  changeSSHServerFileOrFolder: ["POST","/api/ssh-servers/{id}/files/change",["id"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeServiceLogArchive: ["PUT","/api/service-logs/archive",[],true],
@@ -10746,6 +10842,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadPinnedFile: ["GET","/api/flows/{id}/pinned-files/{file}",["id","file"],false],
   downloadRestoreTestEvidence: ["GET","/api/backup-restore-tests/{id}/evidence",["id"],false],
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
+  downloadSSHServerFile: ["GET","/api/ssh-servers/{id}/files/download",["id"],false],
   downloadScanSRawToolReport: ["GET","/api/compliance/scans/{id}/raw",["id"],false],
   drawPluginSContainerPanel: ["POST","/api/environments/{id}/plugin-panels/{plugin}",["id","plugin"],true],
   drawPluginSIdentityAccessTab: ["POST","/api/plugins/{id}/identity-tab",["id"],true],
@@ -11035,6 +11132,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRunbooks: ["GET","/api/runbooks",[],false],
   listSLOs: ["GET","/api/observe/slos",[],false],
   listSSHLoginRules: ["GET","/api/ssh-logins",[],false],
+  listSSHServers: ["GET","/api/ssh-servers",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
   listSavedSearches: ["GET","/api/search/saved",[],false],
@@ -11133,6 +11231,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveWorkload: ["POST","/api/moves",[],true],
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
+  openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
   openTerminal: ["POST","/api/terminals",[],true],
   overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
@@ -11387,6 +11486,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSBOM: ["GET","/api/vulnerabilities/artifacts/{id}",["id"],false],
   readSLO: ["GET","/api/observe/slos/{id}",["id"],false],
   readSLOSReport: ["GET","/api/observe/slos/{id}/report",["id"],false],
+  readSSHServer: ["GET","/api/ssh-servers/{id}",["id"],false],
   readScan: ["GET","/api/compliance/scans/{id}",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
@@ -11400,6 +11500,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
   readServerSFail2ban: ["GET","/api/environments/{id}/fail2ban",["id"],false],
   readServerSFail2banNow: ["POST","/api/environments/{id}/fail2ban/refresh",["id"],false],
+  readServerSFileSettings: ["GET","/api/environments/{id}/host/files/settings",["id"],false],
   readServerSSSHCertificates: ["GET","/api/servers/{id}/ssh",["id"],false],
   readServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}",["id"],false],
   readServerSTeleportAccess: ["GET","/api/servers/{id}/teleport",["id"],false],
@@ -11516,6 +11617,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeResponder: ["DELETE","/api/incidents/{id}/responders/{user}",["id","user"],false],
   removeSSHCertificatesFromServer: ["DELETE","/api/servers/{id}/ssh",["id"],false],
   removeSSHLoginRule: ["DELETE","/api/ssh-logins/{id}",["id"],false],
+  removeSSHServer: ["DELETE","/api/ssh-servers/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeStatusPageDomain: ["DELETE","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],false],
   removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
@@ -11831,6 +11933,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateRule: ["PUT","/api/observe/rules/{uid}",["uid"],true],
   updateSLO: ["PUT","/api/observe/slos/{id}",["id"],true],
   updateSSHLoginRule: ["PUT","/api/ssh-logins/{id}",["id"],true],
+  updateSSHServer: ["PUT","/api/ssh-servers/{id}",["id"],true],
   updateSavedInventoryView: ["PUT","/api/inventory/views/{id}",["id"],true],
   updateSavedSearch: ["PUT","/api/search/saved/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
@@ -11860,6 +11963,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
+  uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
+  uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
   uploadPinnedFile: ["POST","/api/flows/{id}/pinned-files",["id"],true],
   uploadPluginBundle: ["POST","/api/plugins/uploads",[],true],
   uploadStatusPageFile: ["POST","/api/uptime/pages/{id}/assets",["id"],true],

@@ -1,6 +1,6 @@
 # Host management
 
-The **Hosts** page (**Infrastructure → Hosts**, and the **Host** tab of each Server's page) shows what each connected engine runs on. It also offers opt-in, read-only host management for agent-managed servers. Source product names identify requirements; this is not Portainer agent wire compatibility.
+The **Hosts** page (**Infrastructure → Hosts**, and the **Host** tab of each Server's page) shows what each connected engine runs on. It also offers opt-in host management for agent-managed servers: read-only, unless [Allow File Changes](FILES.md) is also turned on. Source product names identify requirements; this is not Portainer agent wire compatibility.
 
 ## Engine host details
 
@@ -24,7 +24,7 @@ Only agent-managed servers support host management. Direct socket and remote TLS
 
 When both switches are on, administrators can:
 
-- **Browse the filesystem.** Directories list name, type, size, modification time, mode and symlink targets, directories first, up to 5000 entries. Files download as-is up to 8 MiB. Each download, successful or failed, is recorded in Activity as `host.download` with the environment and path.
+- **Browse the filesystem** in the **Files** tab. Directories list name, type, size, modification time, mode and symlink targets, directories first, up to 5000 entries. Files download as-is up to 8 MiB. Each download, successful or failed, is recorded in Activity as `host.download` with the environment and path. Uploading, editing, renaming and deleting files needs a third switch, **Allow File Changes**; servers without an agent can be reached over SFTP as SSH Servers. See [FILES.md](FILES.md).
 - **View PCI devices.** Address, class, vendor/device IDs, kernel driver and, when the host has `pci.ids` installed (`/usr/share/hwdata`, `/usr/share/misc` or `/usr/share`), vendor and device names.
 - **View physical disks.** Device path, size, vendor/model, serial or WWID, SSD/HDD, transport (NVMe, ATA, SCSI, USB, virtio, MMC), removable flag and partitions. Loop, RAM, device-mapper and software-RAID devices are excluded because they are not physical disks.
 - **See uptime and restart needs.** Host details add *Up for* (with the boot time), the running kernel and *Restart: needed* or *not needed*. A restart is needed when the distribution flags it (`/run/reboot-required` on Debian and Ubuntu, listing the packages that asked), or when a kernel in `/lib/modules` was installed after the running one, or the running one was removed (other distributions). Uptime comes from the kernel the agent shares with the host. The rest of the inventory (operating system, kernel, hardware, containers, images and their digests, ports and volumes) is the engine's and the existing pages', and is not duplicated.
@@ -101,7 +101,8 @@ See the [OpenAPI contract](openapi.json):
 - `GET|POST /api/environments/{id}/host/update-plans`: list plans with runs, or review one (`packages`, `reboot`, `procedureId`); `POST /api/host-update-plans/{id}/run` (`digest`, `when` now or window, `override`); `POST /api/host-update-runs/{id}/cancel`; `GET|PUT /api/host-updates/settings` (windows, `requireWindow`, `rebootMinutes`) (admin).
 - `GET /api/environments/{id}/host/status`: uptime, boot time, running kernel and restart needs (admin, enabled). Host details include the same as `status` for administrators while host management is on.
 - `GET /api/environments/{id}/host/files?path=/etc` (admin, enabled).
-- `GET /api/environments/{id}/host/files/content?path=/etc/hostname`: base64 `content` (admin, enabled, audited).
+- `GET /api/environments/{id}/host/files/content?path=/etc/hostname`: base64 `content` and its `sha256` (admin, enabled, audited).
+- File changes and SSH Servers: see [FILES.md](FILES.md#api).
 
 ## Verification
 

@@ -178,6 +178,13 @@ async function mockAgentHost(target) {
           };
         return json(details, response.status());
       }
+      // The Files tab reads Allow File Changes, and polls; neither is logged.
+      if (suffix === "/files/settings")
+        return json({
+          hostManagement: hostEnabled,
+          allowChanges: false,
+          updatedBy: "",
+        });
       hostRequests.push(route.request().method() + " " + suffix + url.search);
       if (suffix === "/settings") {
         hostEnabled = JSON.parse(route.request().postData()).enabled;
@@ -344,19 +351,20 @@ try {
   await dialog
     .getByRole("button", { name: "Enable Host Management", exact: true })
     .click();
-  await expect(page.getByRole("tab", { name: "Filesystem" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "Files" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(page.locator(".host-path code")).toHaveText("/");
+  await expect(page.locator(".file-crumbs [aria-current]")).toHaveText("/");
   await expect(page.getByText("→ boot/vmlinuz-6.8.0-45-generic")).toBeVisible();
   await page.getByRole("button", { name: "etc", exact: true }).click();
-  await expect(page.locator(".host-path code")).toHaveText("/etc");
+  await expect(page.locator(".file-crumbs [aria-current]")).toHaveText("etc");
   await expect(page.getByText("hostname", { exact: true })).toBeVisible();
   await page
-    .getByRole("button", { name: "Parent directory", exact: true })
+    .locator(".file-crumbs")
+    .getByRole("button", { name: "/", exact: true })
     .click();
-  await expect(page.locator(".host-path code")).toHaveText("/");
+  await expect(page.locator(".file-crumbs [aria-current]")).toHaveText("/");
   const downloadEvent = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Download motd", exact: true })
@@ -369,7 +377,8 @@ try {
     "The agent cannot read this path",
   );
   await page
-    .getByRole("button", { name: "Parent directory", exact: true })
+    .locator(".file-crumbs")
+    .getByRole("button", { name: "/", exact: true })
     .click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("tab", { name: "PCI devices" }).click();
@@ -387,7 +396,7 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "hosts.png"),
       fullPage: true,
     });
-  await page.getByRole("tab", { name: "Filesystem" }).click();
+  await page.getByRole("tab", { name: "Files" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(
     () => document.querySelector(".sidebar").getBoundingClientRect().right <= 1,

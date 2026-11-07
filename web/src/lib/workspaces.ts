@@ -396,11 +396,13 @@ export const pluginHash = (id: string, tab = "") =>
   (tab ? "/" + encodeURIComponent(tab) : "");
 
 // Resource pages have their own links: #server/<environment>/<tab>,
-// #stack/<stack>/<tab> and #container/<environment>/<name>/<tab>. Their list
-// page stays open underneath, so Back returns to it as it was.
+// #stack/<stack>/<tab>, #container/<environment>/<name>/<tab> and
+// #ssh/<SSH Server>/<tab>. Their list page stays open underneath, so Back
+// returns to it as it was.
 export type Detail =
   | { kind: "server"; environment: string; tab: string }
   | { kind: "stack"; stack: string; tab: string }
+  | { kind: "ssh"; server: string; tab: string }
   | { kind: "container"; environment: string; container: string; tab: string }
   | {
       kind: "workload";
@@ -421,6 +423,7 @@ export type Detail =
 export const detailParents: Record<Detail["kind"], Page> = {
   server: "Environments",
   stack: "Compose stacks",
+  ssh: "Servers",
   container: "Containers",
   workload: "Kubernetes",
   pod: "Kubernetes",
@@ -437,6 +440,7 @@ export function detailFromLocation(): Detail | null {
   if (kind === "server" && a)
     return { kind, environment: a, tab: b || "overview" };
   if (kind === "stack" && a) return { kind, stack: a, tab: b || "overview" };
+  if (kind === "ssh" && a) return { kind, server: a, tab: b || "files" };
   if (kind === "container" && a && b)
     return { kind, environment: a, container: b, tab: c || "overview" };
   if (kind === "workload" && a && b && c && parts[4])
@@ -465,17 +469,19 @@ export function detailHash(d: Detail) {
       ? [d.kind, d.environment, d.tab]
       : d.kind === "stack"
         ? [d.kind, d.stack, d.tab]
-        : d.kind === "container"
-          ? [d.kind, d.environment, d.container, d.tab]
-          : d.kind === "workload"
-            ? [
-                d.kind,
-                d.environment,
-                d.namespace,
-                d.workloadKind,
-                d.name,
-                d.tab,
-              ]
-            : [d.kind, d.environment, d.namespace, d.pod, d.tab];
+        : d.kind === "ssh"
+          ? [d.kind, d.server, d.tab]
+          : d.kind === "container"
+            ? [d.kind, d.environment, d.container, d.tab]
+            : d.kind === "workload"
+              ? [
+                  d.kind,
+                  d.environment,
+                  d.namespace,
+                  d.workloadKind,
+                  d.name,
+                  d.tab,
+                ]
+              : [d.kind, d.environment, d.namespace, d.pod, d.tab];
   return "#" + parts.map(encodeURIComponent).join("/");
 }

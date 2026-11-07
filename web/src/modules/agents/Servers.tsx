@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
 import { every } from "../environments/Environments";
 import { SSHHostDialog } from "./SSHHost";
+import SSHServers from "../files/SSHServers";
 import { Ago } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import {
@@ -75,11 +76,14 @@ export default function Servers({
   onChanged,
   onSelect,
   onCluster,
+  onSSHServer,
 }: {
   admin: boolean;
   onChanged: () => void;
   onSelect: (id: string) => void;
   onCluster: (id: string) => void;
+  // Opens an SSH Server's Files page.
+  onSSHServer: (id: string) => void;
 }) {
   const [hosts, setHosts] = useState<Host[]>([]),
     [notice, setNotice] = useState(""),
@@ -444,6 +448,14 @@ export default function Servers({
         </div>
       )}
       {ssh && <SSHHostDialog server={ssh} onClose={() => setSSH(null)} />}
+      {admin && (
+        <SSHServers
+          servers={hosts
+            .filter((h) => h.kind !== "kubernetes" && !h.revoked)
+            .map((h) => ({ id: h.id, name: h.name }))}
+          onOpen={onSSHServer}
+        />
+      )}
       {admin && (
         <section className="fleet-keys">
           <h2>Onboarding Keys</h2>

@@ -32,7 +32,11 @@ This table covers the core routes. Every route, with its role, parameters and re
 | GET /environments/{id}/host | Any user | Host/engine details, plugins and host-management status |
 | PUT /environments/{id}/host/settings | Admin | Enable/disable host management (agent servers only) |
 | GET /environments/{id}/host/devices, /host/disks | Admin | PCI devices and physical disks; requires host management |
-| GET /environments/{id}/host/files?path=, /host/files/content?path= | Admin | Read-only directory listing and audited file download (8 MiB); requires host management |
+| GET /environments/{id}/host/files?path=, /host/files/content?path= | Admin | Directory listing and audited file download (8 MiB); requires host management |
+| GET, PUT /environments/{id}/host/files/settings | Admin | Allow File Changes (turning it on needs step-up) |
+| PUT /environments/{id}/host/files/content?path=; POST /environments/{id}/host/files/change | Admin | Upload or save a file (64 MiB; `expect` refuses stale edits, 409) and mkdir, rename, delete or chmod; requires host management and Allow File Changes; audited ([FILES.md](FILES.md)) |
+| GET, POST /ssh-servers; GET, PUT, DELETE /ssh-servers/{id} | Admin | SSH Servers reached over SFTP with an SSH Credential |
+| GET /ssh-servers/{id}/files, /files/content, /files/download; PUT /ssh-servers/{id}/files/content; POST /ssh-servers/{id}/files/change | Admin | Browse, download (64 MiB) and change an SSH Server's files over SFTP; audited |
 | GET, POST /actions; GET, PUT, DELETE /actions/{id} | Admin | TypeScript Actions (versioned; scripts encrypted) |
 | POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/{id}/runs/{job}/result; GET /actions/runtime | Admin | Queue a run of the deployed version (202 Job, 400 for invalid inputs), list runs, read a run's result, read editor declarations, runtimes and the Deno version |
 | POST /actions/import/windmill | Admin | Read a `wmill sync pull` folder's scripts as Action definitions with warnings, for creating; nothing is saved |

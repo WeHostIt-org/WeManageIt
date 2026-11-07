@@ -5165,10 +5165,202 @@
     "Method": "GET",
     "Path": "/api/environments/{id}/host/files/content",
     "Title": "Download a host file",
-    "Note": "Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited.",
+    "Note": "Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.",
     "Access": "admin",
     "Input": "",
     "Output": "HostFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFileSettings",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/host/files/settings",
+    "Title": "Read a server's file settings",
+    "Note": "Whether Host Management (browsing) and Allow File Changes are on, and who changed the latter last.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "HostFileSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "allowOrStopFileChanges",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/host/files/settings",
+    "Title": "Allow or stop file changes",
+    "Note": "Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).",
+    "Access": "admin",
+    "Input": "HostFileSettingsInput",
+    "Output": "HostFileSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadOrSaveHostFile",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/host/files/content",
+    "Title": "Upload or save a host file",
+    "Note": "The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).",
+    "Access": "admin",
+    "Input": "FileContent",
+    "Output": "FileChanged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeHostFileOrFolder",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/host/files/change",
+    "Title": "Change a host file or folder",
+    "Note": "action mkdir, rename (target, overwrite), delete (recursive for a folder with contents; links are removed, never followed) or chmod (mode). Never the root folder, /proc, /sys or /dev. Needs Host Management and Allow File Changes on. Audited (files.\u003caction\u003e).",
+    "Access": "admin",
+    "Input": "FileChangeInput",
+    "Output": "FileChanged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSSHServers",
+    "Method": "GET",
+    "Path": "/api/ssh-servers",
+    "Title": "List SSH Servers",
+    "Note": "Servers reached over SFTP with an SSH Credential. environment limits the list to those linked to one agent-managed server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SSHServer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSSHServer",
+    "Method": "POST",
+    "Path": "/api/ssh-servers",
+    "Title": "Add an SSH Server",
+    "Note": "name, host (without a port), port (default 22), workspace and an SSH Credential from it, startPath (default /) and an optional linked environment. Nothing is checked on the server. Audited.",
+    "Access": "admin",
+    "Input": "SSHServerInput",
+    "Output": "SSHServer",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readSSHServer",
+    "Method": "GET",
+    "Path": "/api/ssh-servers/{id}",
+    "Title": "Read an SSH Server",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SSHServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateSSHServer",
+    "Method": "PUT",
+    "Path": "/api/ssh-servers/{id}",
+    "Title": "Update an SSH Server",
+    "Note": "As when adding one. Audited.",
+    "Access": "admin",
+    "Input": "SSHServerInput",
+    "Output": "SSHServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSSHServer",
+    "Method": "DELETE",
+    "Path": "/api/ssh-servers/{id}",
+    "Title": "Remove an SSH Server",
+    "Note": "Removes it from WeManageIt only; nothing on the server changes. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseSSHServerFolder",
+    "Method": "GET",
+    "Path": "/api/ssh-servers/{id}/files",
+    "Title": "Browse an SSH Server folder",
+    "Note": "Over SFTP as the SSH Credential's user; the caller needs use access to the Credential. At most 5000 entries. The Credential's pinned host keys and allowed hosts apply; cloud metadata addresses are refused.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "HostListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "openSSHServerFile",
+    "Method": "GET",
+    "Path": "/api/ssh-servers/{id}/files/content",
+    "Title": "Open an SSH Server file",
+    "Note": "For the editor: regular files up to 8 MiB, base64, with sha256. Audited (files.download).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "HostFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadSSHServerFile",
+    "Method": "GET",
+    "Path": "/api/ssh-servers/{id}/files/download",
+    "Title": "Download an SSH Server file",
+    "Note": "The file as an attachment (application/octet-stream), up to 64 MiB. Audited (files.download).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileDownload",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadOrSaveSSHServerFile",
+    "Method": "PUT",
+    "Path": "/api/ssh-servers/{id}/files/content",
+    "Title": "Upload or save an SSH Server file",
+    "Note": "As for a host file: the body is the file (at most 64 MiB), with path, create, expect and mode. Written to a temporary file and renamed into place. Audited.",
+    "Access": "admin",
+    "Input": "FileContent",
+    "Output": "FileChanged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSSHServerFileOrFolder",
+    "Method": "POST",
+    "Path": "/api/ssh-servers/{id}/files/change",
+    "Title": "Change an SSH Server file or folder",
+    "Note": "As for a host file: mkdir, rename, delete or chmod; never the root folder. Audited.",
+    "Access": "admin",
+    "Input": "FileChangeInput",
+    "Output": "FileChanged",
     "Params": [
       "id"
     ],

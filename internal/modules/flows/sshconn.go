@@ -63,7 +63,9 @@ func sshLoginOf(r *graphRun, res credentials.Resource) (*sshLogin, error) {
 }
 
 // parseSSHKey reads a private key; its errors never hold the key.
-func parseSSHKey(key, passphrase string) (ssh.Signer, error) { return sshdial.ParseKey(key, passphrase) }
+func parseSSHKey(key, passphrase string) (ssh.Signer, error) {
+	return sshdial.ParseKey(key, passphrase)
+}
 
 // sshAddress is a host and port from a node's parameters: host, or
 // host:port, with port as the default port.
