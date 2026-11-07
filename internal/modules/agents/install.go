@@ -249,9 +249,20 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// When the address answers with a publicly trusted certificate (a proxy
+	// in front of Core, say), the plain command verifies it, and the agent
+	// also trusts the system's authorities: otherwise it pins the authority
+	// Core sends at enrolment and refuses that certificate.
+	systemRoots, publicCert := false, false
+	if in.Method != "recovery" {
+		systemRoots, publicCert = m.installTrust(r.Context(), core)
+	}
+	if systemRoots {
+		args = append(args, "--system-roots")
+	}
 	command := env + "curl -fsSL " + quote(core+"/agent/v1/install.sh") + " | " + sudo + " " + strings.Join(args, " ")
 	pinned, caHash := false, ""
-	if ca := m.coreCA(r.Context()); ca != "" {
+	if ca := m.coreCA(r.Context()); ca != "" && !publicCert {
 		// Core's certificate is not publicly trusted: the command fetches
 		// Core's authority, accepts it only with this exact digest, and
 		// verifies everything after that (the script, the agent download and

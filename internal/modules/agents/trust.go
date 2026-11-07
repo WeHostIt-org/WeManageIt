@@ -197,10 +197,28 @@ func (m *Module) setTrust(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, o)
 }
 
-// trustProbe caches the check of Core's public address for an hour.
+// installTrust decides how an install command for an agent reaching Core at
+// core trusts it. publicCert: that address answers with a publicly trusted
+// certificate (such as a proxy in front of Core), so the command needs no
+// pinned download. systemRoots: the agent must also trust the system's
+// authorities, because an administrator chose both or public, or, with no
+// choice made, because of publicCert; otherwise the agent pins the
+// authority Core sends at enrolment and refuses that certificate. Choosing
+// pinned keeps both false.
+func (m *Module) installTrust(ctx context.Context, core string) (systemRoots, publicCert bool) {
+	mode := m.trustSetting(ctx)
+	if mode == agentprotocol.TrustPinned {
+		return false, false
+	}
+	p := m.checkAddress(ctx, core)
+	publicCert = p != nil && p.Trusted
+	return publicCert || mode == agentprotocol.TrustBoth || mode == agentprotocol.TrustPublic, publicCert
+}
+
+// trustProbe caches each address's check for an hour.
 type trustProbe struct {
-	mu     sync.Mutex
-	result *PublicCheck
+	mu      sync.Mutex
+	results map[string]*PublicCheck
 }
 
 // probePublic verifies a TLS connection to address (host:port) for host
@@ -232,13 +250,19 @@ func (m *Module) checkPublic(ctx context.Context) *PublicCheck {
 	if m.PublicURL == nil {
 		return nil
 	}
-	u, err := url.Parse(m.PublicURL(ctx))
+	return m.checkAddress(ctx, m.PublicURL(ctx))
+}
+
+// checkAddress verifies an HTTPS address agents reach Core at against the
+// system's authorities, at most hourly per host. Nil for any other address.
+func (m *Module) checkAddress(ctx context.Context, address string) *PublicCheck {
+	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
 		return nil
 	}
 	m.probe.mu.Lock()
 	defer m.probe.mu.Unlock()
-	if p := m.probe.result; p != nil && p.URL == u.Host && time.Since(p.CheckedAt) < time.Hour {
+	if p := m.probe.results[u.Host]; p != nil && time.Since(p.CheckedAt) < time.Hour {
 		return p
 	}
 	port := u.Port()
@@ -254,6 +278,9 @@ func (m *Module) checkPublic(ctx context.Context) *PublicCheck {
 	} else {
 		p.Trusted, p.Issuer = true, issuer
 	}
-	m.probe.result = p
+	if m.probe.results == nil {
+		m.probe.results = map[string]*PublicCheck{}
+	}
+	m.probe.results[u.Host] = p
 	return p
 }
