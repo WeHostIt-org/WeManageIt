@@ -81,3 +81,19 @@ func TestPluginOAuth2AddressFromFields(t *testing.T) {
 		t.Fatalf("exchanging: %v", err)
 	}
 }
+
+func TestPluginOAuth2ScopesFromFields(t *testing.T) {
+	defer SetPluginTypes(nil)
+	dv := PluginCredentialType("dev.example.dataverse", pluginkit.CredentialType{ID: "app", Title: "Dataverse App",
+		Fields: []pluginkit.Field{{ID: "url", Label: "Environment", Type: "url", Required: true}, {ID: "tenant", Label: "Tenant", Type: "text"}}, Hosts: []string{"{url}"},
+		OAuth2: &pluginkit.OAuth2{AuthURL: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize", TokenURL: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+			Scopes: []string{"offline_access", "{url}/user_impersonation"}}})
+	SetPluginTypes([]Type{dv})
+	v := pluginValues(dv.Name, map[string]any{"url": "https://org.crm4.dynamics.com/", "tenant": "contoso.onmicrosoft.com"})
+	if v["scopes"] != "offline_access https://org.crm4.dynamics.com/user_impersonation" || v["tokenUrl"] != "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token" {
+		t.Fatalf("dataverse: %v", v)
+	}
+	if e := pluginValues(dv.Name, map[string]any{"url": "not an address", "tenant": "t"})["templateError"]; !strings.Contains(fmt.Sprint(e), "Scopes: url is not an address") {
+		t.Fatalf("a scope with a bad address: %v", e)
+	}
+}

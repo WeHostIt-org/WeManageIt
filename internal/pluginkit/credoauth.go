@@ -79,3 +79,24 @@ func (m *Manifest) oauthTemplateProblems(ow, name, v string, need bool, f map[st
 		bad("%s: %s is an absolute https address", ow, name)
 	}
 }
+
+// scopeProblems checks scopes, which may name fields as addresses do.
+func (m *Manifest) scopeProblems(ow string, scopes []string, f map[string]Field, bad func(string, ...any)) {
+	for _, s := range scopes {
+		for i, sm := range templateField.FindAllStringSubmatchIndex(s, -1) {
+			id := s[sm[2]:sm[3]]
+			x, ok := f[id]
+			switch {
+			case !ok:
+				bad("%s: scope %q names %q, which is not a field of the credential", ow, s, id)
+			case x.Type == "secret":
+				bad("%s: scope %q names %q, a secret", ow, s, id)
+			case x.Type == "url" && (i > 0 || sm[0] != 0):
+				bad("%s: scope %q names the url field %q; a url field starts a scope", ow, s, id)
+			}
+		}
+		if strings.ContainsAny(s, " \t\r\n") {
+			bad("%s: scope %q holds a space; give each scope on its own", ow, s)
+		}
+	}
+}

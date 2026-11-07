@@ -908,6 +908,9 @@ one, such as `acme`; anything else is refused when the Credential is saved, so a
 somewhere its template does not. Secret fields may not fill in addresses. Changing a field that fills one in means
 connecting the Credential again.
 
+`scopes` may name fields the same way, each scope on its own: Microsoft Dataverse asks for
+`"scopes": ["offline_access", "{url}/user_impersonation"]`, where `{url}` is the environment's address.
+
 ## API
 
 | Route | Does |

@@ -62,3 +62,23 @@ func TestExpandField(t *testing.T) {
 		t.Error("an address with credentials")
 	}
 }
+
+func TestOAuth2ScopeTemplates(t *testing.T) {
+	url := map[string]any{"id": "url", "label": "Environment", "type": "url"}
+	ok := oauthWith([]any{url}, map[string]any{"authUrl": "https://login.example.com/a", "tokenUrl": "https://login.example.com/t",
+		"scopes": []any{"offline_access", "{url}/user_impersonation"}})
+	if p := credProblems(t, ok); p != "" {
+		t.Fatalf("dataverse: %s", p)
+	}
+	for want, scope := range map[string]string{
+		"which is not a field of the credential": "https://{env}/user_impersonation",
+		"a url field starts a scope":             "api://{url}",
+		"a secret":                               "{key}.read",
+		"holds a space":                          "a b",
+	} {
+		bad := oauthWith([]any{url, secretField("key")}, map[string]any{"authUrl": "https://login.example.com/a", "tokenUrl": "https://login.example.com/t", "scopes": []any{scope}})
+		if p := credProblems(t, bad); !strings.Contains(p, want) {
+			t.Errorf("%s: %s", want, p)
+		}
+	}
+}

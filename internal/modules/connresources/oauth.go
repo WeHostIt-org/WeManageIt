@@ -115,7 +115,7 @@ func (m *Module) exchange(ctx context.Context, v map[string]any, form url.Values
 	var out tokenResponse
 	tokenURL := text(v, "tokenUrl")
 	if e := text(v, "templateError"); e != "" {
-		return out, fmt.Errorf("Token URL: %s", e)
+		return out, errors.New(e)
 	}
 	if err := checkEndpoint("Token URL", tokenURL, allowPrivate); err != nil {
 		return out, err
@@ -337,7 +337,7 @@ func (m *Module) oauthStart(w http.ResponseWriter, r *http.Request) {
 	var adminSaved bool
 	_ = m.DB.QueryRow(ctx, `SELECT admin_saved FROM credential_state WHERE resource_id::text=$1`, s.ID).Scan(&adminSaved)
 	if e := text(v, "templateError"); e != "" {
-		platform.Error(w, 400, "Authorization URL: "+e)
+		platform.Error(w, 400, e)
 		return
 	}
 	if err = checkEndpoint("Authorization URL", text(v, "authUrl"), adminSaved); err != nil {

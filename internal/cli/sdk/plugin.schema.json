@@ -231,7 +231,7 @@
             "grant": { "enum": ["authorization_code", "client_credentials"] },
             "authUrl": { "type": "string", "description": "An https address; may start with a url field ({url}/oauth/authorize) or name text and select fields (https://{shop}.myshopify.com/...)." },
             "tokenUrl": { "type": "string", "description": "As authUrl." },
-            "scopes": { "type": "array", "items": { "type": "string" } },
+            "scopes": { "type": "array", "items": { "type": "string" }, "description": "Each may name fields as authUrl does, such as {url}/user_impersonation." },
             "authParams": { "type": "string", "description": "Extra query parameters for the authorization address, as a query string." },
             "clientAuth": { "enum": ["header", "body"] },
             "pkce": { "type": "boolean" }

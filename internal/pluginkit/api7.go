@@ -492,6 +492,7 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 		if len(o.Scopes) > 50 {
 			bad("%s: up to 50 scopes", ow)
 		}
+		m.scopeProblems(ow, o.Scopes, f, bad)
 		if o.ClientAuth != "" && o.ClientAuth != "header" && o.ClientAuth != "body" {
 			bad("%s: clientAuth is header or body", ow)
 		}

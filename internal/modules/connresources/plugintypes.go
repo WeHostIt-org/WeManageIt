@@ -158,6 +158,20 @@ func pluginValues(kind string, v map[string]any) map[string]any {
 		// A tenant's or data centre's addresses, from the credential's
 		// fields; a value that is not a host leaves the address empty,
 		// and templateError says why.
+		if s, _ := out["scopes"].(string); strings.Contains(s, "{") {
+			// Each scope on its own, so a url field may start one
+			// (Dataverse's {url}/user_impersonation).
+			scopes := strings.Fields(s)
+			for i, sc := range scopes {
+				filled, err := pluginkit.ExpandField(sc, values, t.Auth.URLFields)
+				if err != nil {
+					out["templateError"] = "Scopes: " + err.Error()
+					filled = ""
+				}
+				scopes[i] = filled
+			}
+			out["scopes"] = strings.Join(scopes, " ")
+		}
 		for _, k := range templated {
 			s, _ := out[k].(string)
 			if !strings.Contains(s, "{") {
@@ -166,7 +180,7 @@ func pluginValues(kind string, v map[string]any) map[string]any {
 			filled, err := pluginkit.ExpandField(s, values, t.Auth.URLFields)
 			if err != nil {
 				out[k] = ""
-				out["templateError"] = err.Error()
+				out["templateError"] = map[string]string{"authUrl": "Authorization URL", "tokenUrl": "Token URL"}[k] + ": " + err.Error()
 				continue
 			}
 			out[k] = filled
