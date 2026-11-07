@@ -24,6 +24,7 @@ COPY web/ ./
 # The Wiki is built from the documentation.
 COPY README.md /src/
 COPY docs/*.md /src/docs/
+COPY docs/flow-nodes/ /src/docs/flow-nodes/
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
