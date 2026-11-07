@@ -15,6 +15,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | WeManageIt Event | `trigger.wmi` | Trigger | Starts a run when an incident, alert, Stack, Procedure, Runbook or approval event happens. | [wemanageit-event.md](wemanageit-event.md) |
 | Postgres Trigger | `trigger.postgres` | Trigger | Starts a run for each NOTIFY on PostgreSQL channels, through LISTEN on a PostgreSQL Connection Resource. | [postgres-trigger.md](postgres-trigger.md) |
 | Redis Trigger | `trigger.redis` | Trigger | Starts a run for each message published on Redis or Valkey channels. | [redis-trigger.md](redis-trigger.md) |
+| Kafka Trigger | `trigger.kafka` | Trigger | Starts a run for each record on Kafka topics, read as a consumer group, committing each once its run is queued. | [kafka-trigger.md](kafka-trigger.md) |
 | No Operation | `core.noop` | Flow | Passes its items on unchanged. | [no-operation.md](no-operation.md) |
 | Merge | `core.merge` | Flow | Joins the items of 2 to 10 inputs. | [merge.md](merge.md) |
 | If | `core.if` | Flow | Sends each item to its true or false output. | [if.md](if.md) |
@@ -56,6 +57,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Oracle Database | `core.oracle` | Core | Runs SQL or PL/SQL on an Oracle Database Connection Resource, with values bound as parameters. | [oracle-database.md](oracle-database.md) |
 | MongoDB | `core.mongodb` | Core | Finds, inserts, updates and deletes documents in a MongoDB collection, and runs aggregation pipelines. | [mongodb.md](mongodb.md) |
 | Redis | `core.redis` | Core | Gets, sets, deletes and increments keys of a Redis or Valkey server, lists keys by pattern, and publishes messages. | [redis.md](redis.md) |
+| Kafka | `core.kafka` | Core | Sends each item as a record to a Kafka topic, with a key and headers. | [kafka.md](kafka.md) |
 | Git | `core.git` | Core | Clones or pulls a repository, reads its files, or commits and pushes items' files, over HTTPS or SSH. | [git.md](git.md) |
 | Run Action | `wmi.action` | WeManageIt | Runs an Action with inputs; an Action that makes changes asks for an Approval on every run. | [run-action.md](run-action.md) |
 | Run Procedure | `wmi.procedure` | WeManageIt | Runs a Procedure and waits for it, after an Approval. | [run-procedure.md](run-procedure.md) |

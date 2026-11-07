@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,6 +80,37 @@ func (p *protoRes) address(defPort int) (string, int, error) {
 func (p *protoRes) dial(ctx context.Context, host string, timeout time.Duration) func(ctx context.Context, network, address string) (net.Conn, error) {
 	d := p.c.r.egressDialer(ctx, host, p.AdminSaved, timeout)
 	return d.DialContext
+}
+
+// dialHosts dials any of a cluster's hosts through the probe guard:
+// private networks are allowed when an administrator saved the resource,
+// or every host is one of the Flow settings' private hosts. With tlsOn,
+// each connection is wrapped in TLS, naming the server it dialled.
+func (p *protoRes) dialHosts(ctx context.Context, hosts []string, timeout time.Duration, tlsOn bool) func(ctx context.Context, network, address string) (net.Conn, error) {
+	private := p.AdminSaved
+	if !private && len(hosts) > 0 {
+		allowed := p.c.r.m.settings(ctx).PrivateHosts
+		private = true
+		for _, h := range hosts {
+			if host, _, err := net.SplitHostPort(h); err == nil {
+				h = host
+			}
+			if !slices.Contains(allowed, strings.ToLower(h)) {
+				private = false
+			}
+		}
+	}
+	d := p.c.r.egressDialer(ctx, "", private, timeout)
+	if !tlsOn {
+		return d.DialContext
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+		return (&tls.Dialer{NetDialer: d, Config: p.tls(host)}).DialContext(ctx, network, address)
+	}
 }
 
 // tls is the TLS configuration for host: TLS 1.2 or later, with the

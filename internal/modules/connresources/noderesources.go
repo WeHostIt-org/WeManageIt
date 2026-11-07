@@ -21,7 +21,7 @@ var _ credentials.Resources = (*Module)(nil)
 
 // NodeResourceTypes are the Connection Resource types node credential
 // slots may name.
-var NodeResourceTypes = []string{"postgresql", "mysql", "mssql", "s3", "smtp", "redis", "mongodb", "oracledb"}
+var NodeResourceTypes = []string{"postgresql", "mysql", "mssql", "s3", "smtp", "redis", "mongodb", "oracledb", "kafka"}
 
 // IsNodeResourceType reports whether a type is one of NodeResourceTypes.
 func IsNodeResourceType(name string) bool { return slices.Contains(NodeResourceTypes, name) }

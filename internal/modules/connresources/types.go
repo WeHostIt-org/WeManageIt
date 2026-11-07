@@ -152,6 +152,12 @@ var Builtins = []Type{
 		Schema: object([]string{"connectionString", "database"}, []string{"connectionString"}, map[string]*actions.Schema{
 			"connectionString": secret("Connection string", "mongodb:// or mongodb+srv://"), "database": str("Database", ""),
 		})},
+	{Name: "kafka", Title: "Kafka", Description: "A Kafka cluster, or a Kafka-compatible one such as Redpanda.",
+		Schema: object([]string{"brokers", "sasl", "user", "password", "tls"}, []string{"brokers"}, map[string]*actions.Schema{
+			"brokers": str("Brokers", "host:port of one or more brokers, separated by commas."),
+			"sasl":    {Type: "string", Title: "SASL", Enum: []any{"none", "plain", "scram-sha-256", "scram-sha-512"}, Default: "none"},
+			"user":    str("User", ""), "password": secret("Password", ""), "tls": flag("TLS", "Connect over TLS, checking the brokers' certificates."),
+		})},
 	{Name: "oracledb", Title: "Oracle Database", Description: "An Oracle Database, by host and service name.",
 		Schema: object([]string{"host", "port", "service", "user", "password", "tls"}, []string{"host", "service", "user"}, map[string]*actions.Schema{
 			"host": str("Host", ""), "port": num("Port", 1521), "service": str("Service name", "Such as ORCLPDB1 or FREEPDB1."),
