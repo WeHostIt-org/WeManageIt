@@ -7,6 +7,7 @@
 !web/
 !README.md
 !docs/*.md
+!docs/flow-nodes/*.md
 # The server image's entrypoint.
 !scripts/wmi-entrypoint.sh
 web/node_modules
