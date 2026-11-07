@@ -206,6 +206,23 @@ func TestFlowTriggers(t *testing.T) {
 		t.Fatalf("a test event started a run: %d jobs, then %d", before, after)
 	}
 
+	// A Form node listens for a test submission from its test form.
+	call(anonymous, "POST", "/form/access-request?test=1", map[string]any{"name": "Grace"}, 409)
+	listen = decode(call(admin, "POST", "/api/flows/"+formFlow["id"].(string)+"/nodes/form/listen", nil, 200))
+	if listen["listening"] != true || listen["testUrl"] != "/form/access-request?test=1" {
+		t.Fatalf("form listen: %v", listen)
+	}
+	call(anonymous, "POST", "/form/access-request?test=1", map[string]any{"name": "Grace"}, 200)
+	call(anonymous, "POST", "/form/access-request?test=1", map[string]any{"name": "Again"}, 409)
+	formRaw := call(admin, "GET", "/api/flows/"+formFlow["id"].(string)+"/nodes/form/listen", nil, 200)
+	if !strings.Contains(string(formRaw), `"Grace"`) || !strings.Contains(string(formRaw), `"listening":false`) {
+		t.Fatalf("form test submission: %s", formRaw)
+	}
+	db.QueryRow(ctx, `SELECT count(*) FROM jobs`).Scan(&after)
+	if after != before {
+		t.Fatalf("a test submission started a run: %d jobs, then %d", before, after)
+	}
+
 	// Deleting the Flow takes its routes; its form is gone.
 	call(admin, "DELETE", "/api/flows/"+formFlow["id"].(string), map[string]any{"version": formFlow["version"]}, 200)
 	call(anonymous, "GET", "/hooks/forms/access-request", nil, 404)

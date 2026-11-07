@@ -68,6 +68,9 @@ import {
   type Item,
 } from "./items";
 import FilesView from "./FilesView";
+import { ListenButton, ListenCard } from "./TestListen";
+import { LISTENING_TYPES } from "./listen";
+import { CURL_TYPE, ImportCurl } from "./CurlImport";
 
 type Named = { id: string; name: string };
 
@@ -90,6 +93,25 @@ export type ShownRun = {
   createdAt: string;
   nodes?: NodeRun[];
 };
+
+// runOutput reads a node's output items from a run, to pin them: up to
+// the pin limit, from one output.
+export async function runOutput(
+  job: string,
+  nodeId: string,
+  handle: string,
+): Promise<Item[]> {
+  const all: Item[] = [];
+  for (;;) {
+    const r = await api<{ total: number; items: Item[] }>(
+      `/flow-runs/${job}/nodes/${encodeURIComponent(nodeId)}?side=output&handle=${encodeURIComponent(handle)}&limit=500&offset=${all.length}`,
+    );
+    all.push(...(r.items ?? []));
+    if (!r.items?.length || all.length >= r.total || all.length >= PIN_LIMIT)
+      break;
+  }
+  return all.slice(0, PIN_LIMIT);
+}
 
 // The drag data a field carries: the expression it reads.
 export const FIELD_TYPE = "application/x-wmi-expression";
@@ -123,6 +145,9 @@ export default function NodeDetails({
   onOpenRun,
   flowName,
   readOnly = false,
+  change,
+  dirty = false,
+  onSaveFirst,
 }: {
   graph: Graph;
   node: GraphNode;
@@ -147,6 +172,13 @@ export default function NodeDetails({
   // readOnly shows the node without its editing controls, for people
   // who may read or run the Flow but not change it.
   readOnly?: boolean;
+  // change: the node changed since the shown run, or comes after one that
+  // did; Run This Node runs those again.
+  change?: "changed" | "stale";
+  // dirty: the editor has unsaved changes; onSaveFirst saves them, for
+  // listening on the saved route, and gives the Flow's ID.
+  dirty?: boolean;
+  onSaveFirst?: () => Promise<string | undefined>;
 }) {
   const job = run ? run.currentJob || run.jobId : "";
   const recordOf = (id: string) =>
@@ -222,7 +254,7 @@ export default function NodeDetails({
         type="button"
         className="primary"
         disabled={running}
-        title="Run this node with the last run's earlier results (Shift Enter)"
+        title="Run this node, reusing the shown run's results for unchanged nodes before it (Shift Enter)"
         onClick={() => run1("node")}
       >
         <Play size={15} /> {running ? "Running" : "Run This Node"}
@@ -243,19 +275,42 @@ export default function NodeDetails({
           <button role="menuitem" onClick={() => run1("node")}>
             <strong>Run This Node</strong>
             <small>
-              Reuses the last run's data for the nodes before it, and runs only
-              this one.
+              Reuses the shown run's results; only this node, the nodes changed
+              since, and the ones after them run.
             </small>
           </button>
           <button role="menuitem" onClick={() => run1("to")}>
             <strong>Run to Here</strong>
             <small>
-              Runs the Flow from its trigger up to and including this node.
+              Runs everything from the trigger up to and including this node
+              again.
             </small>
           </button>
         </div>
       )}
     </div>
+  );
+  // Webhook and Form nodes listen for a test event (TestListen.tsx).
+  const listens = LISTENING_TYPES.includes(node.type);
+  const listenButton = listens && !readOnly && (
+    <ListenButton
+      flowId={flowId}
+      node={node}
+      dirty={dirty}
+      onSaveFirst={onSaveFirst}
+    />
+  );
+  const changeTag = change && (
+    <span
+      className={"bn-change-tag inline " + change}
+      title={
+        change === "changed"
+          ? "Changed since the shown run"
+          : "After a node that changed since the shown run"
+      }
+    >
+      {change === "changed" ? "Changed" : "Stale"}
+    </span>
   );
   // A node that failed can ask a model for a fix.
   const fixer = !readOnly && record?.state === "failed" && (
@@ -305,9 +360,18 @@ export default function NodeDetails({
       {!expanded && (
         <div className="nd-actions">
           {runButton}
+          {listenButton}
           <Status record={record} pinned={pinned} node={node} spec={spec} />
+          {changeTag}
         </div>
       )}
+      {expanded && listenButton && (
+        <div className="nd-actions">
+          {listenButton}
+          {changeTag}
+        </div>
+      )}
+      {listens && <ListenCard flowId={flowId} node={node} />}
       {run && (
         <p className="nd-source muted small">
           {run.test ? "Test run" : "Run"} · {ago(run.createdAt)}
@@ -1044,20 +1108,7 @@ function OutputPane({
     setBusy(true);
     setError("");
     try {
-      const all: Item[] = [];
-      for (;;) {
-        const r = await api<{ total: number; items: Item[] }>(
-          `/flow-runs/${job}/nodes/${encodeURIComponent(node.id)}?side=output&handle=${encodeURIComponent(outs[0] ?? "main")}&limit=500&offset=${all.length}`,
-        );
-        all.push(...(r.items ?? []));
-        if (
-          !r.items?.length ||
-          all.length >= r.total ||
-          all.length >= PIN_LIMIT
-        )
-          break;
-      }
-      setPins(all.slice(0, PIN_LIMIT));
+      setPins(await runOutput(job, node.id, outs[0] ?? "main"));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -1301,6 +1352,9 @@ function SettingsPane({
             </>
           )}
         </p>
+      )}
+      {node.type === CURL_TYPE && !readOnly && (
+        <ImportCurl node={node} onChange={onChange} />
       )}
       {!spec && (
         <p className="error small">

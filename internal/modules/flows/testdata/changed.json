@@ -1,0 +1,107 @@
+{
+  "_about": "Changed-node cases, run by both changed_test.go and web/src/modules/flows/builder/changed.test.ts so the Builder and the server agree.",
+  "base": {
+    "nodes": [
+      { "id": "start", "name": "Start", "type": "trigger.manual", "position": [0, 0], "settings": {} },
+      { "id": "list", "name": "List Stacks", "type": "wmi.stacks", "position": [240, 0], "parameters": { "filter": "web", "limit": 10 }, "settings": { "onError": "stop" } },
+      { "id": "edit", "name": "Edit Fields", "type": "core.set", "position": [480, 0], "parameters": { "fields": [{ "name": "a", "value": "{{ $json.name }}" }] }, "settings": {} },
+      { "id": "check", "name": "Is Unhealthy?", "type": "core.if", "position": [720, 0], "parameters": { "condition": "{{ $json.a }}" }, "settings": {} },
+      { "id": "post", "name": "Post to Slack", "type": "core.http", "position": [960, 0], "parameters": { "url": "https://example.com" }, "settings": {} },
+      { "id": "other", "name": "Other", "type": "core.noop", "position": [240, 200], "settings": {} },
+      { "id": "agent", "name": "Agent", "type": "ai.agent", "position": [480, 200], "parameters": { "prompt": "hi" }, "settings": {} },
+      { "id": "tool", "name": "Tool", "type": "core.http", "position": [480, 400], "parameters": { "url": "https://tool.example.com" }, "settings": {} }
+    ],
+    "edges": [
+      { "id": "e1", "source": "start", "target": "list" },
+      { "id": "e2", "source": "list", "target": "edit" },
+      { "id": "e3", "source": "edit", "target": "check" },
+      { "id": "e4", "source": "check", "sourceHandle": "true", "target": "post" },
+      { "id": "e5", "source": "start", "target": "other" },
+      { "id": "e6", "source": "other", "target": "agent" },
+      { "id": "e7", "source": "agent", "sourceHandle": "tools", "target": "tool", "targetHandle": "tool" }
+    ],
+    "settings": {},
+    "pinData": { "list": [{ "json": { "name": "pangolin" } }] }
+  },
+  "cases": [
+    { "name": "nothing changed", "edits": [], "changed": [], "stale": [] },
+    {
+      "name": "moving, renaming and notes change nothing",
+      "edits": [
+        { "op": "set", "node": "edit", "path": ["position"], "value": [500, 40] },
+        { "op": "set", "node": "edit", "path": ["name"], "value": "Set Fields" },
+        { "op": "graph", "path": ["notes"], "value": [{ "id": "n1", "text": "hello", "position": [0, 0] }] }
+      ],
+      "changed": [],
+      "stale": []
+    },
+    {
+      "name": "a parameter change marks the node and the ones after it",
+      "edits": [{ "op": "set", "node": "edit", "path": ["parameters", "fields", 0, "value"], "value": "{{ $json.id }}" }],
+      "changed": ["edit"],
+      "stale": ["check", "post"]
+    },
+    {
+      "name": "an empty value matches one never set",
+      "edits": [
+        { "op": "set", "node": "post", "path": ["settings", "onError"], "value": "" },
+        { "op": "set", "node": "post", "path": ["settings", "disabled"], "value": false },
+        { "op": "set", "node": "post", "path": ["parameters", "headers"], "value": [] },
+        { "op": "set", "node": "post", "path": ["credentials"], "value": {} }
+      ],
+      "changed": [],
+      "stale": []
+    },
+    {
+      "name": "disabling a node is a change",
+      "edits": [{ "op": "set", "node": "check", "path": ["settings", "disabled"], "value": true }],
+      "changed": ["check"],
+      "stale": ["post"]
+    },
+    {
+      "name": "editing pinned data changes that node",
+      "edits": [{ "op": "graph", "path": ["pinData", "list"], "value": [{ "json": { "name": "mailcow" } }] }],
+      "changed": ["list"],
+      "stale": ["check", "edit", "post"]
+    },
+    {
+      "name": "unpinning changes that node",
+      "edits": [{ "op": "graph", "path": ["pinData"], "value": {} }],
+      "changed": ["list"],
+      "stale": ["check", "edit", "post"]
+    },
+    {
+      "name": "re-plugging a connection changes its target",
+      "edits": [{ "op": "edge", "id": "e4", "path": ["sourceHandle"], "value": "false" }],
+      "changed": ["post"],
+      "stale": []
+    },
+    {
+      "name": "a removed connection changes its target",
+      "edits": [{ "op": "removeEdge", "id": "e5" }],
+      "changed": ["other"],
+      "stale": ["agent"]
+    },
+    {
+      "name": "a new node is changed",
+      "edits": [
+        { "op": "addNode", "value": { "id": "log", "name": "Log", "type": "core.noop", "position": [1200, 0], "settings": {} } },
+        { "op": "addEdge", "value": { "id": "e8", "source": "post", "target": "log" } }
+      ],
+      "changed": ["log"],
+      "stale": []
+    },
+    {
+      "name": "a changed tool makes its agent stale",
+      "edits": [{ "op": "set", "node": "tool", "path": ["parameters", "url"], "value": "https://tool2.example.com" }],
+      "changed": ["tool"],
+      "stale": ["agent"]
+    },
+    {
+      "name": "a changed node type",
+      "edits": [{ "op": "set", "node": "other", "path": ["type"], "value": "core.code" }],
+      "changed": ["other"],
+      "stale": ["agent"]
+    }
+  ]
+}

@@ -64,6 +64,10 @@ A public chat's requests send the token as the `X-Chat-Token` header (or `?token
 
 The reply is what a [Respond to Webhook](respond-to-webhook.md) node sends, if one does, else the run's result: an agent's `output`, or the first item's `text`, `message` or `reply` field. A chat stream carries only these events, never the run's output or step records.
 
+## Test Chat
+
+In the Builder, **Test Chat** opens a chat with the saved Flow beside the canvas ([Test Events and Test Chat](../FLOWS.md#test-events-and-test-chat)). Messages go to `POST /api/flows/{id}/nodes/{node}/test-chat` as you, whatever the node's **Who can chat** says, and need run access to the Flow. The stream is the one above, with a first `run` event, `{"jobId"}`, naming the test run each message starts. Test messages count toward their own limits, per Flow and person.
+
 ## Limits
 
 - 32 KiB per message.

@@ -75,6 +75,7 @@ import {
   ungroup,
   updateGroup,
   updateNode,
+  renameProblem,
   updateNote,
   type Clip,
   type Connection,
@@ -91,6 +92,7 @@ import { NodeIcon } from "./icons";
 import NodePalette, { DRAG_OPERATION, DRAG_TYPE } from "./NodePalette";
 import { tidy } from "./tidy";
 import { SCHEDULE, scheduleSummary } from "./schedule";
+import { left } from "./listen";
 
 export const NODE_W = 220;
 export const nodeHeight = (inputs: number, outputs: number) =>
@@ -147,13 +149,53 @@ type Actions = {
   note: (id: string, change: Partial<GraphNote>, key?: string) => void;
   group: (id: string, change: Partial<GraphGroup>, key?: string) => void;
   removeEdge: (id: string) => void;
+  // renaming is the node being renamed in place (F2); rename ends it with
+  // the new name, or null to keep the old one.
+  renaming: string;
+  rename: (id: string, name: string | null) => void;
+  nameProblem: (id: string, name: string) => string;
 };
 const BuilderActions = createContext<Actions>({
   readOnly: true,
   note: () => {},
   group: () => {},
   removeEdge: () => {},
+  renaming: "",
+  rename: () => {},
+  nameProblem: () => "",
 });
+
+// RenameField renames a node in place on the canvas.
+function RenameField({ id, name }: { id: string; name: string }) {
+  const actions = useContext(BuilderActions);
+  const [value, setValue] = useState(name);
+  const problem = actions.nameProblem(id, value);
+  const done = useRef(false);
+  const end = (v: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    actions.rename(id, v);
+  };
+  return (
+    <input
+      className="nodrag nowheel bn-rename"
+      aria-label="Node name"
+      autoFocus
+      value={value}
+      maxLength={80}
+      aria-invalid={!!problem}
+      title={problem || "Enter keeps the name; Esc cancels"}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => end(problem ? null : value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter" && !problem) end(value);
+        if (e.key === "Escape") end(null);
+      }}
+    />
+  );
+}
 
 type NodeData = {
   node: GraphNode;
@@ -175,6 +217,11 @@ type NodeData = {
   diff?: Status;
   // mark is what a Build With AI proposal does to the node.
   mark?: "added" | "changed" | "removed";
+  // change: the node changed since the shown test run, or comes after one
+  // that did (changed.ts).
+  change?: "changed" | "stale";
+  // listening: until when the node listens for a test event (listen.ts).
+  listening?: number;
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -192,6 +239,7 @@ const runIcon = (state: string) =>
 function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
   const { node, spec, inputs, outputs, linked, run, pinned, peers, diff } =
     data;
+  const { renaming } = useContext(BuilderActions);
   const failed = run?.state === "failed";
   const names = peers?.map((p) => p.name).join(", ");
   return (
@@ -205,7 +253,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         (!spec && node.type.startsWith("plugin:") ? " missing" : "") +
         (peers?.length ? " peer" : "") +
         (diff ? " diff-" + diff : "") +
-        (data.mark ? " ai-" + data.mark : "")
+        (data.mark ? " ai-" + data.mark : "") +
+        (data.change ? " change-" + data.change : "")
       }
       style={
         {
@@ -246,6 +295,19 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
               : "Changed"}
         </span>
       )}
+      {data.listening !== undefined && <ListeningTag until={data.listening} />}
+      {data.change && !diff && data.listening === undefined && (
+        <span
+          className={"bn-change-tag " + data.change}
+          title={
+            data.change === "changed"
+              ? "Changed since the shown test run; partial runs run it again"
+              : "After a changed node; partial runs run it again"
+          }
+        >
+          {data.change === "changed" ? "Changed" : "Stale"}
+        </span>
+      )}
       {inputs.map((p, i) => (
         <Fragment key={p}>
           <Handle
@@ -266,7 +328,11 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
       ))}
       <NodeIcon type={node.type} group={spec?.group} icon={spec?.icon} />
       <span className="bn-node-text">
-        <strong>{node.name}</strong>
+        {renaming === node.id ? (
+          <RenameField id={node.id} name={node.name} />
+        ) : (
+          <strong>{node.name}</strong>
+        )}
         <small>
           {data.asTool ? (
             <>
@@ -323,6 +389,21 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         </span>
       )}
     </div>
+  );
+}
+
+// ListeningTag counts down a node's listen for a test event.
+function ListeningTag({ until }: { until: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="bn-listen-tag" title="Listening for a test event">
+      <span className="nd-pulse" aria-hidden="true" />
+      Listening {left(until, now)}
+    </span>
   );
 }
 
@@ -560,6 +641,23 @@ export type BuilderProps = {
   focus?: { id: string; at: number };
   // marks show a Build With AI proposal: what it adds, changes and removes.
   marks?: Record<string, "added" | "changed" | "removed">;
+  // changes mark the nodes changed since the shown test run, and the
+  // stale ones after them.
+  changes?: Record<string, "changed" | "stale">;
+  // listens: the nodes listening for a test event, until when.
+  listens?: Record<string, number>;
+  // onPin pins the node's output from the shown run, or unpins it (P).
+  onPin?: (id: string) => void;
+  // request asks the canvas to do something from outside, such as the
+  // command bar; at changes with each request.
+  request?: CanvasRequest;
+};
+
+export type CanvasRequest = {
+  kind: "tidy" | "help" | "rename" | "add" | "focus";
+  id?: string;
+  spec?: NodeSpec;
+  at: number;
 };
 
 export default function Builder(props: BuilderProps) {
@@ -592,6 +690,10 @@ function Canvas({
   diff,
   focus,
   marks,
+  changes,
+  listens,
+  onPin,
+  request,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
@@ -637,6 +739,7 @@ function Canvas({
     connect?: { from: string; handle: string; at: [number, number] };
   }>(null);
   const [help, setHelp] = useState(false);
+  const [renaming, setRenaming] = useState("");
   const pointer = useRef<[number, number] | null>(null);
   const dragKey = useRef("");
   const drags = useRef(0);
@@ -851,6 +954,8 @@ function Canvas({
             peerKey(n.id),
             diff?.nodes[n.id],
             marks?.[n.id],
+            changes?.[n.id],
+            listens?.[n.id],
           ],
           () => {
             // A tool node runs only when its agent calls it.
@@ -876,6 +981,8 @@ function Canvas({
                 peers: peerSel.get(n.id),
                 diff: diff?.nodes[n.id],
                 mark: marks?.[n.id],
+                change: changes?.[n.id],
+                listening: listens?.[n.id],
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -899,6 +1006,8 @@ function Canvas({
     peerSel,
     diff,
     marks,
+    changes,
+    listens,
   ]);
 
   const rfEdges = useMemo(() => {
@@ -1382,6 +1491,9 @@ function Canvas({
       return;
     }
     if (e.key === "Delete" || e.key === "Backspace") return run(remove);
+    if (e.key === "F2" && one) return run(() => setRenaming(one));
+    if (k === "p" && one && onPin && !mod && !e.altKey)
+      return run(() => onPin(one));
     if (e.shiftKey && e.altKey && k === "t") return run(() => void tidyUp());
     if (mod || e.altKey) return;
     if (k === "d") return run(toggleDisabled);
@@ -1404,9 +1516,45 @@ function Canvas({
           edges: selRef.current.edges.filter((x) => x !== id),
         });
       },
+      renaming,
+      rename: (id, name) => {
+        setRenaming("");
+        const t = name?.trim();
+        const g = graphRef.current;
+        if (
+          t &&
+          !renameProblem(g, id, t) &&
+          g.nodes.some((n) => n.id === id && n.name !== t)
+        )
+          change(
+            updateNode(g, id, (n) => ({ ...n, name: t })),
+            "name:" + id,
+          );
+        requestAnimationFrame(() => wrapper.current?.focus());
+      },
+      nameProblem: (id, name) => renameProblem(graphRef.current, id, name),
     }),
-    [readOnly, change, onSelection],
+    [readOnly, change, onSelection, renaming],
   );
+
+  // Requests from outside the canvas (the command bar).
+  useEffect(() => {
+    if (!request) return;
+    if (request.kind === "tidy" && !readOnly) void tidyUp();
+    else if (request.kind === "help") setHelp(true);
+    else if (request.kind === "rename" && request.id && !readOnly)
+      setRenaming(request.id);
+    else if (request.kind === "add" && request.spec && !readOnly)
+      place(request.spec);
+    else if (request.kind === "focus" && request.id) {
+      void flow.fitView({
+        nodes: [{ id: request.id }],
+        padding: 0.6,
+        maxZoom: 1.2,
+        duration: 250,
+      });
+    }
+  }, [request?.at]);
 
   const connectFrom =
     palette?.connect && graph.nodes.find((n) => n.id === palette.connect!.from);
@@ -1667,6 +1815,9 @@ const shortcutRows: [string, string][] = [
   ["Ctrl A", "Select all"],
   ["Ctrl G · Ctrl Shift G", "Group · Ungroup"],
   ["D", "Disable or enable the selected nodes"],
+  ["F2", "Rename the selected node"],
+  ["P", "Pin or unpin the selected node's output"],
+  ["Ctrl K", "Builder commands: actions, go to a node, add a node"],
   ["Shift Alt T", "Tidy Up"],
   ["1 · 0 · + and −", "Fit · 100% · Zoom"],
   ["Arrow keys", "Move the selection (Shift for bigger steps)"],

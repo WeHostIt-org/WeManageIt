@@ -41,7 +41,9 @@ import FlowGraph, { canonical, type ListKey } from "./FlowGraph";
 import StepEditor, { type Named } from "./StepEditor";
 import type { Contribution } from "../marketplace/types";
 import GraphEditor, { type Collab } from "./builder/GraphEditor";
+import type { Command } from "./builder/CommandBar";
 import { canon, FlowRoom, type FlowState } from "./builder/coedit";
+import { changedNodes } from "./builder/changed";
 import { FlowCompare, type Side } from "./builder/FlowCompare";
 import Builder, { noSelection, runStates } from "./builder/Builder";
 import { accessLabels, flowAccess, type Access } from "./access";
@@ -111,6 +113,8 @@ type Summary = {
 // (a graph).
 type Kind = "openflow" | "graph";
 type Flow = Summary & { definition?: OpenFlow; graph?: Graph };
+// PartialTest answers a test that reuses a run: the nodes that run again.
+type PartialTest = { id: string; changed?: string[]; stale?: string[] };
 type Run = RunInfo & {
   flowId: string;
   result: unknown;
@@ -367,8 +371,10 @@ export default function Flows({
       | "templates"
       | "importNew"
       | "saveTemplate"
+      | "saveNote"
       | null
     >(null),
+    [saveNote, setSaveNote] = useState(""),
     [values, setValues] = useState<Values>({}),
     [importText, setImportText] = useState(""),
     [problems, setProblems] = useState<string[]>([]),
@@ -810,13 +816,15 @@ export default function Flows({
         d.value.failure_module = next;
     });
   }
-  async function act(work: () => Promise<unknown>) {
+  async function act(work: () => Promise<unknown>): Promise<boolean> {
     try {
       await work();
       setError("");
+      return true;
     } catch (e) {
       setNotice("");
       setError(message(e));
+      return false;
     }
   }
   // problemsOf reads the list a 400 carries.
@@ -839,10 +847,16 @@ export default function Flows({
     setProblems([]);
     return data as T;
   }
-  function save(e?: FormEvent) {
+  // save saves the editor's Flow and gives its ID once saved.
+  // A note given with Save With Note… is kept with the version.
+  async function save(
+    e?: FormEvent | null,
+    note?: string,
+  ): Promise<string | undefined> {
     e?.preventDefault();
     if (!editing || !canWrite) return;
-    void act(async () => {
+    let saved: string | undefined;
+    const ok = await act(async () => {
       const body = {
         name: editing.name,
         description: editing.description,
@@ -851,9 +865,11 @@ export default function Flows({
           : { definition: editing.def }),
         version: editing.version,
         workspaceId: workspace,
-        ...(builtNote.length && editing.kind === "graph"
-          ? { note: "Built with AI: " + builtNote.join(" ") }
-          : {}),
+        ...(note?.trim()
+          ? { note: note.trim() }
+          : builtNote.length && editing.kind === "graph"
+            ? { note: "Built with AI: " + builtNote.join(" ") }
+            : {}),
       };
       const f = await send<Flow>(
         editing.id ? "/flows/" + editing.id : "/flows",
@@ -876,8 +892,92 @@ export default function Flows({
         setCompare(null);
       } else show(f);
       setNotice(editing.id ? `Saved version ${f.version}.` : "Flow saved.");
+      saved = f.id;
       await load();
     });
+    return ok ? saved : undefined;
+  }
+  // saveFirst saves unsaved changes before something that needs the saved
+  // Flow (listening for a test event, Test Chat) and gives its ID.
+  async function saveFirst(): Promise<string | undefined> {
+    if (editing?.id && !dirty) return editing.id;
+    return save();
+  }
+  // duplicate saves a copy of the editor's Flow, as it is in the editor,
+  // and opens it.
+  async function duplicateFlow() {
+    if (!editing || editing.kind !== "graph" || !canWrite) return;
+    await act(async () => {
+      const f = await send<Flow>("/flows", "POST", {
+        name: (editing.name + " (Copy)").slice(0, 80),
+        description: editing.description,
+        kind: "graph",
+        graph: editing.graph,
+        workspaceId: workspace,
+      });
+      show(f);
+      setNotice(`Saved a copy as ${f.name}.`);
+      await load();
+    });
+  }
+  // flowCommands are this page's commands for the Builder's command bar.
+  function flowCommands(): Command[] {
+    if (!editing) return [];
+    const out: Command[] = [];
+    const add = (c: Omit<Command, "group">) =>
+      out.push({ group: "Actions", ...c });
+    if (canWrite) {
+      add({
+        id: "save-note",
+        label: "Save With Note…",
+        keywords: "publish version",
+        icon: <BookmarkPlus size={15} />,
+        run: () => {
+          setSaveNote(
+            builtNote.length ? "Built with AI: " + builtNote.join(" ") : "",
+          );
+          setDialog("saveNote");
+        },
+      });
+      add({
+        id: "test",
+        label: "Test Flow",
+        keywords: "run execute",
+        icon: <FlaskConical size={15} />,
+        run: () => openRunDialog("test"),
+      });
+      add({
+        id: "duplicate",
+        label: "Duplicate Flow",
+        keywords: "copy clone",
+        icon: <Copy size={15} />,
+        run: () => void duplicateFlow(),
+      });
+      add({
+        id: "import",
+        label: "Import…",
+        hint: "A new Flow from JSON, n8n or OpenFlow",
+        icon: <Upload size={15} />,
+        run: () => {
+          setImportText("");
+          setDialog("importNew");
+        },
+      });
+    }
+    if (editing.id)
+      add({
+        id: "export",
+        label: "Export JSON",
+        keywords: "download",
+        icon: <Download size={15} />,
+        run: () => {
+          const a = document.createElement("a");
+          a.href = `/api/flows/${editing.id}/graph`;
+          a.download = "";
+          a.click();
+        },
+      });
+    return out;
   }
   function openRunDialog(mode: "test" | "run") {
     if (!editing) return;
@@ -889,12 +989,15 @@ export default function Flows({
     setTarget("");
     setDialog(mode);
   }
-  // runToNode tests the editor's graph up to a node. Run This Node
-  // (mode node) reuses the shown run's results for the nodes before it;
-  // without a run to reuse, a Flow with inputs asks for them first.
+  // runToNode tests the editor's graph up to a node. Run This Node (mode
+  // node) reuses the shown run of the saved Flow: only the node, the nodes
+  // that changed since that run and the ones after them run again
+  // (changed.ts). Run to Here, or no run to reuse, runs everything the
+  // node depends on; a Flow with inputs then asks for them first. Pinned
+  // data still stands in for its node.
   function runToNode(node: string, mode: "node" | "to") {
     if (!editing) return;
-    const reuse = mode === "node" ? canvasRun?.jobId : undefined;
+    const reuse = mode === "node" && editing.id ? canvasRun?.jobId : undefined;
     if (!reuse && Object.keys(schemaOf(editing)?.properties ?? {}).length) {
       setValues(defaults(schemaOf(editing), {}));
       setTarget(node);
@@ -902,7 +1005,7 @@ export default function Flows({
       return;
     }
     void act(async () => {
-      const j = await send<{ id: string }>("/flows/test", "POST", {
+      const j = await send<PartialTest>("/flows/test", "POST", {
         workspaceId: workspace,
         flowId: editing.id,
         name: editing.name,
@@ -912,8 +1015,41 @@ export default function Flows({
         destination: node,
         ...(reuse ? { reuse } : {}),
       });
+      checkChanged(j);
       await showRun(j.id);
     });
+  }
+  // runChanged runs the whole Flow again, but only the nodes that changed
+  // since the shown run and the ones after them.
+  function runChanged() {
+    if (!editing?.id || !canvasRun) return;
+    void act(async () => {
+      const j = await send<PartialTest>("/flows/test", "POST", {
+        workspaceId: workspace,
+        flowId: editing.id,
+        name: editing.name,
+        kind: "graph",
+        graph: editing.graph,
+        input: {},
+        reuse: canvasRun.jobId,
+        changedOnly: true,
+      });
+      checkChanged(j);
+      setFollow(true);
+      setDrawerOpen(true);
+      await showRun(j.id);
+    });
+  }
+  // The server decides what runs again; the Builder's markers use the
+  // same rules, so a difference is a bug worth hearing about.
+  function checkChanged(j: PartialTest) {
+    if (!j.changed || !changes) return;
+    const same = (a: string[], b: string[]) => a.join() === b.join();
+    if (
+      !same(j.changed, changes.changed) ||
+      !same(j.stale ?? [], changes.stale)
+    )
+      console.warn("Changed nodes differ from the server's", changes, j);
   }
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -1068,6 +1204,15 @@ export default function Flows({
       ? run
       : undefined;
   const canvasRuns = canvasRun ? runNodes : undefined;
+  // The nodes changed since the shown run, for the canvas markers and
+  // partial runs (changed.ts); only a saved Flow's runs can be reused.
+  const changes = useMemo(
+    () =>
+      canvasRun?.graph && editing?.kind === "graph" && editing.id
+        ? changedNodes(canvasRun.graph, editing.graph)
+        : null,
+    [canvasRun?.graph, editing?.graph, editing?.kind, editing?.id],
+  );
   const graphFlow = editing?.kind === "graph" ? editing.id : undefined;
   const runList = useRuns(graphFlow, runQuery, runFilter);
   // Latest shows each new run of the Flow as it starts.
@@ -1454,7 +1599,18 @@ export default function Flows({
                   )
                 }
                 onSave={() => save()}
+                flowCommands={flowCommands()}
                 onRunNode={canWrite ? runToNode : undefined}
+                changes={changes}
+                runNumber={canvasRun?.number}
+                onRunChanged={canWrite && changes ? runChanged : undefined}
+                dirty={dirty}
+                onSaveFirst={canWrite ? saveFirst : undefined}
+                onChatRun={(id) => {
+                  setFollow(true);
+                  setDrawerOpen(true);
+                  void showRun(id);
+                }}
                 readOnly={!canWrite}
                 onOpenRun={
                   canvasRun
@@ -2417,6 +2573,38 @@ export default function Flows({
           onOpenGraph={openImported}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog === "saveNote" && editing && (
+        <Modal title="Save With Note" onClose={() => setDialog(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setDialog(null);
+              void save(null, saveNote);
+            }}
+          >
+            <Field
+              label="Note"
+              hint="Kept with the version, in its history and when comparing versions."
+            >
+              <textarea
+                rows={3}
+                maxLength={500}
+                autoFocus
+                value={saveNote}
+                onChange={(e) => setSaveNote(e.target.value)}
+              />
+            </Field>
+            <div className="form-actions">
+              <button type="button" onClick={() => setDialog(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary">
+                <Save size={16} /> Save
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
       {dialog === "saveTemplate" && editing?.kind === "graph" && (
         <SaveTemplateDialog

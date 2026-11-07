@@ -9560,7 +9560,7 @@ impl Client {
 
     /// Test a Flow definition.
     ///
-    /// Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.
+    /// Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again, along with the nodes that changed since that run (type, parameters, credentials, settings, pinned data or incoming connections) and the ones after them. changedOnly, with reuse and no destination, runs the whole Flow that way. With reuse the response adds changed and stale: the node IDs that run again.
     ///
     /// `POST /api/flows/test` · requires administrator.
     ///
@@ -9733,21 +9733,21 @@ impl Client {
         self.call("PUT", "/api/flows/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Read a Webhook node's test event.
+    /// Read a Webhook or Form node's test event.
     ///
-    /// Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.
+    /// Whether the node listens for a test event, until when, its test URL (below /r/test for a Webhook, /form/<path>?test=1 for a Form) and the event's item once one arrived. 404 until the Flow is saved with the node; 400 for a Chat node.
     ///
     /// `GET /api/flows/{id}/nodes/{node}/listen` · requires administrator.
-    pub async fn read_webhook_node_s_test_event(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_webhook_or_form_node_s_test_event(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), query, None).await
     }
 
-    /// Listen for a Webhook node's test event.
+    /// Listen for a Webhook or Form node's test event.
     ///
-    /// For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.
+    /// For two minutes the first request to the test URL (or the first submission of the test form) is kept as the node's item, to pin, and starts no run. The route's authentication applies.
     ///
     /// `POST /api/flows/{id}/nodes/{node}/listen` · requires administrator.
-    pub async fn listen_for_webhook_node_s_test_event(&self, id: &str, node: &str) -> Result<Value> {
+    pub async fn listen_for_webhook_or_form_node_s_test_event(&self, id: &str, node: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/listen", &[("id", id), ("node", node)]), &[], None).await
     }
 

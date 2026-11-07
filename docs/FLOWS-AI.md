@@ -118,7 +118,7 @@ To let an agent answer from your own documents, connect [Vector Store Query](flo
 
 ## Not Included Yet
 
-- Files in chat messages, and listening for a test chat message in the Builder.
+- Files in chat messages. (To try a chat in the Builder, use [Test Chat](FLOWS.md#test-events-and-test-chat).)
 - Listing a provider's models when testing a Credential, and a usage chip on runs in Executions.
 - Plugin nodes as tools, MCP servers run as local processes, and OpenAI's Responses API.
 

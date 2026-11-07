@@ -69,6 +69,7 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flow-runs/{job}/cancel-retry":                               "run",
 	"GET /api/flows/{id}/nodes/{node}/chat":                                "read",
 	"POST /api/flows/{id}/nodes/{node}/chat-token":                         "write",
+	"POST /api/flows/{id}/nodes/{node}/test-chat":                          "run",
 	"GET /api/flows/{id}/ai-sessions":                                      "read",
 	"POST /api/flows/{id}/ai-sessions/clear":                               "write",
 	"GET /api/flows/ai/usage":                                              "workspace",

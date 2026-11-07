@@ -38990,6 +38990,9 @@
       "FlowTest": {
         "additionalProperties": false,
         "properties": {
+          "changedOnly": {
+            "type": "boolean"
+          },
           "definition": {
             "additionalProperties": false,
             "properties": {
@@ -204789,7 +204792,7 @@
     },
     "/api/flows/test": {
       "post": {
-        "description": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again.",
+        "description": "Runs a definition without saving it, as a test run: mocked steps, and graph nodes with pinned data, return their pinned results. flowId names the saved Flow it belongs to, if any. For a graph, destination runs only the nodes that node depends on, and it; reuse (an earlier run of flowId, with destination) gives the nodes before it that run's results, so only the ones without one run again, along with the nodes that changed since that run (type, parameters, credentials, settings, pinned data or incoming connections) and the ones after them. changedOnly, with reuse and no destination, runs the whole Flow that way. With reuse the response adds changed and stale: the node IDs that run again.",
         "operationId": "post_api_flows_test",
         "parameters": [
           {
@@ -209543,7 +209546,7 @@
     },
     "/api/flows/{id}/nodes/{node}/listen": {
       "get": {
-        "description": "Whether the node listens for a test event, until when, its test URL (below /r/test) and the event's item once one arrived. 404 until the Flow is saved with the node.",
+        "description": "Whether the node listens for a test event, until when, its test URL (below /r/test for a Webhook, /form/\u003cpath\u003e?test=1 for a Form) and the event's item once one arrived. 404 until the Flow is saved with the node; 400 for a Chat node.",
         "operationId": "get_api_flows_id_nodes_node_listen",
         "parameters": [
           {
@@ -209675,14 +209678,14 @@
             "apiKey": []
           }
         ],
-        "summary": "Read a Webhook node's test event",
+        "summary": "Read a Webhook or Form node's test event",
         "tags": [
           "flows"
         ],
         "x-access": "admin"
       },
       "post": {
-        "description": "For two minutes the first request to the test URL is kept as the node's item, to pin, and starts no run. The route's authentication applies.",
+        "description": "For two minutes the first request to the test URL (or the first submission of the test form) is kept as the node's item, to pin, and starts no run. The route's authentication applies.",
         "operationId": "post_api_flows_id_nodes_node_listen",
         "parameters": [
           {
@@ -209824,7 +209827,158 @@
             "apiKey": []
           }
         ],
-        "summary": "Listen for a Webhook node's test event",
+        "summary": "Listen for a Webhook or Form node's test event",
+        "tags": [
+          "flows"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/flows/{id}/nodes/{node}/test-chat": {
+      "post": {
+        "description": "The Builder's Test Chat: {message, sessionId} goes to the saved Flow's Chat node as the signed-in person, public chat or not, and starts a run. The reply streams as the chat page's server-sent events (token, tool, approval, done, error), after a run event with the run's jobId. One message at a time per person; run access to the Flow; audited as flow.chat.test.",
+        "operationId": "post_api_flows_id_nodes_node_test_chat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "node",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Send a test chat message",
         "tags": [
           "flows"
         ],
