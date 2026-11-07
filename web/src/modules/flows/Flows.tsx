@@ -1518,6 +1518,11 @@ export default function Flows({
                 onRunChanged={canWrite && changes ? runChanged : undefined}
                 dirty={dirty}
                 onSaveFirst={canWrite ? saveFirst : undefined}
+                onChatRun={(id) => {
+                  setFollow(true);
+                  setDrawerOpen(true);
+                  void showRun(id);
+                }}
                 readOnly={!canWrite}
                 onOpenRun={
                   canvasRun

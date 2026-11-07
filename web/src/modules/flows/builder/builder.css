@@ -2641,3 +2641,26 @@ fieldset.nd-readonly {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Test Chat (TestChat.tsx), in the side panel's place. */
+.tc-panel {
+  gap: 0;
+}
+.tc-panel .chat-log {
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+  padding: 10px 12px;
+  background: var(--canvas);
+}
+.tc-panel .chat-form {
+  padding: 10px 12px;
+  border-top: 1px solid var(--edge);
+}
+.tc-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.tc-note.warn {
+  color: var(--status-warn);
+}

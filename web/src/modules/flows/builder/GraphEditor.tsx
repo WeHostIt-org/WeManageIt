@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Copy,
+  MessagesSquare,
   Plus,
   Redo2,
   RotateCw,
@@ -32,6 +33,7 @@ import {
 import { NodeIcon } from "./icons";
 import { changeMarks, type ChangedNodes } from "./changed";
 import { onTestEvent, useListens, type Listen } from "./listen";
+import { CHAT_TYPE, TestChatPanel } from "./TestChat";
 import NodePalette from "./NodePalette";
 import NodeDetails, {
   FieldPeers,
@@ -92,6 +94,7 @@ export default function GraphEditor({
   onRunChanged,
   dirty = false,
   onSaveFirst,
+  onChatRun,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -126,7 +129,12 @@ export default function GraphEditor({
   // (listening for a test event needs the saved route).
   dirty?: boolean;
   onSaveFirst?: () => Promise<string | undefined>;
+  // onChatRun hears each run Test Chat starts.
+  onChatRun?: (jobId: string) => void;
 }) {
+  // Test Chat talks to the Flow's Chat node (TestChat.tsx).
+  const [chatting, setChatting] = useState(false);
+  const chatNode = graph.nodes.find((n) => n.type === CHAT_TYPE);
   const changeMap = useMemo(() => changeMarks(changes ?? null), [changes]);
   // Listening Webhook and Form nodes show it on the canvas; the event that
   // arrives is pinned on its node, as an edit to undo or save.
@@ -316,12 +324,27 @@ export default function GraphEditor({
               onClick={() => {
                 if (building) return closeBuild();
                 setBuilding(true);
+                setChatting(false);
                 setSelection(noSelection);
               }}
             >
               <Sparkles size={15} /> Build With AI
             </button>
           </>
+        )}
+        {chatNode && (flowId || !readOnly) && (
+          <button
+            type="button"
+            className={"bn-ai-button" + (chatting ? " active" : "")}
+            aria-pressed={chatting}
+            title="Chat with the saved Flow to test its Chat trigger"
+            onClick={() => {
+              setChatting((c) => !c);
+              closeBuild();
+            }}
+          >
+            <MessagesSquare size={15} /> Test Chat
+          </button>
         )}
         {!!changes?.changed.length && (
           <span className="bn-changed" role="status">
@@ -362,7 +385,10 @@ export default function GraphEditor({
         })}
       >
         <div
-          className={"bn-body" + (current || building ? " with-panel" : "")}
+          className={
+            "bn-body" +
+            (current || building || (chatting && chatNode) ? " with-panel" : "")
+          }
           onFocus={(e) => {
             const id = (e.target as HTMLElement).id;
             if (room && id.startsWith("nd-")) room.setPresence({ field: id });
@@ -431,7 +457,18 @@ export default function GraphEditor({
               onClose={closeBuild}
             />
           )}
-          {current && !building && view !== "json" && (
+          {chatting && chatNode && !building && (
+            <TestChatPanel
+              flowId={flowId}
+              flowName={flowName}
+              node={chatNode}
+              dirty={dirty}
+              onSaveFirst={onSaveFirst}
+              onRun={onChatRun}
+              onClose={() => setChatting(false)}
+            />
+          )}
+          {current && !building && !(chatting && chatNode) && view !== "json" && (
             <FieldPeers.Provider value={fieldPeers}>
               <NodeDetails
                 graph={graph}
