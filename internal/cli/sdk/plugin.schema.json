@@ -59,7 +59,7 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "oauth2-client-credentials", "session"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "oauth2-client-credentials", "session"] },
         "token": { "type": "string" },
         "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },
@@ -125,6 +125,73 @@
             "ttl": {
               "type": "string",
               "description": "How long to keep the token at most, 1m to 24h (1h by default)."
+            }
+          }
+        },
+        "sign": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "hmac and jwt: how WeManageIt signs each request. Templates read the credential's fields and {request.method}, {request.host}, {request.path}, {request.query}, {request.body}, {request.url}, {request.timestamp}, {request.timestampMs}, {request.date} and {request.nonce}.",
+          "properties": {
+            "algorithm": {
+              "type": "string",
+              "description": "hmac: sha256 (the default), sha1 or sha512. jwt: HS256 (the default), HS384, HS512, RS256, RS384, RS512, ES256 or ES384."
+            },
+            "key": {
+              "type": "string",
+              "description": "The secret field that holds the key, as {field}."
+            },
+            "keyEncoding": {
+              "enum": [
+                "utf8",
+                "hex",
+                "base64",
+                "pem"
+              ]
+            },
+            "split": {
+              "type": "string",
+              "description": "The key holds an ID and the key joined by this character (Ghost's id:secret); the ID becomes the JWT's kid."
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Headers set before signing, such as a timestamp."
+            },
+            "message": {
+              "type": "string",
+              "description": "hmac: what is signed, such as {request.query}."
+            },
+            "encoding": {
+              "enum": [
+                "base64",
+                "hex",
+                "base64url"
+              ]
+            },
+            "keyId": {
+              "type": "string"
+            },
+            "issuer": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "audience": {
+              "type": "string"
+            },
+            "claims": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "ttl": {
+              "type": "string",
+              "description": "jwt: how long each token lasts, 1m to 1h (5m by default)."
             }
           }
         },
@@ -343,7 +410,7 @@
               "required": ["verify"],
               "additionalProperties": false,
               "properties": {
-                "verify": { "enum": ["hmac-sha256", "timestamped-hmac-sha256", "token", "query"] },
+                "verify": { "enum": ["hmac-sha256", "hmac-sha1", "timestamped-hmac-sha256", "token", "query"] },
                 "header": { "type": "string" },
                 "prefix": { "type": "string" },
                 "encoding": { "enum": ["hex", "base64"] },

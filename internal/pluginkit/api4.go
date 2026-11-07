@@ -107,7 +107,7 @@ var OutputTypes = []string{"string", "number", "boolean", "object", "list"}
 var AlertLevels = []string{"info", "warning", "critical"}
 
 // Verifications are the ways Core authenticates a webhook.
-var Verifications = []string{"hmac-sha256", "token", "query", "timestamped-hmac-sha256"}
+var Verifications = []string{"hmac-sha256", "token", "query", "timestamped-hmac-sha256", "hmac-sha1"}
 
 var headerPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
@@ -283,12 +283,14 @@ func (m *Manifest) api4Problems(handler func(where, name, mode string), fields f
 				handler(w+" webhook", s.Webhook.Handler, "")
 			}
 			if !contains(Verifications, s.Webhook.Verify) {
-				bad("%s webhook: verify is hmac-sha256, token, query or timestamped-hmac-sha256", w)
+				bad("%s webhook: verify is hmac-sha256, hmac-sha1, token, query or timestamped-hmac-sha256", w)
 			}
 			switch {
 			case s.Webhook.Header != "" && !headerPattern.MatchString(s.Webhook.Header):
 				bad("%s webhook: header is a header name, such as X-Signature", w)
-			case (s.Webhook.Verify == "hmac-sha256" || s.Webhook.Verify == "timestamped-hmac-sha256") && s.Webhook.Header == "":
+			case s.Webhook.Verify == "hmac-sha1" && m.API < 7:
+				bad("%s webhook: hmac-sha1 needs api 7", w)
+			case (s.Webhook.Verify == "hmac-sha256" || s.Webhook.Verify == "hmac-sha1" || s.Webhook.Verify == "timestamped-hmac-sha256") && s.Webhook.Header == "":
 				bad("%s webhook: %s needs the header that carries the signature", w, s.Webhook.Verify)
 			case s.Webhook.Verify == "query" && s.Webhook.Header != "":
 				bad("%s webhook: query verification takes no header", w)

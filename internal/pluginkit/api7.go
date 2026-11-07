@@ -54,7 +54,7 @@ type OAuth2 struct {
 }
 
 // CredentialAuthTypes are the auth entries a credential type may use.
-var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body", "token-exchange"}
+var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt"}
 
 // Node is a Builder node: one entry in the node panel, with operations
 // grouped by resource, or a trigger.
@@ -1024,6 +1024,9 @@ func (m *Manifest) triggerProblems(w string, n Node, params map[string]NodeParam
 		}
 		if h.Header != "" && !headerPattern.MatchString(h.Header) {
 			bad("%s webhook: header is a header name", w)
+		}
+		if h.Verify == "hmac-sha1" && h.Header == "" {
+			bad("%s webhook: hmac-sha1 needs the header that carries the signature", w)
 		}
 		if h.Encoding != "" && h.Encoding != "hex" && h.Encoding != "base64" {
 			bad("%s webhook: encoding is hex or base64", w)

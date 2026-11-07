@@ -19,7 +19,7 @@ func credentialAuthProblems(w string, c CredentialType, f map[string]Field, bad 
 	if len(c.Auth) > 4 {
 		bad("%s: up to 4 auth entries, applied in order", w)
 	}
-	held := 0
+	held, signs := 0, 0
 	for i, a := range c.Auth {
 		aw := w + " auth"
 		if len(c.Auth) > 1 {
@@ -51,12 +51,20 @@ func credentialAuthProblems(w string, c CredentialType, f map[string]Field, bad 
 		if a.Host != "" || a.When != nil || a.TokenURL.URL != "" || a.TokenURL.Field != "" || a.Login != "" {
 			bad("%s: host, when, tokenUrl and login are for connection auth", aw)
 		}
-		if a.Type != "token-exchange" {
-			if a.Exchange != nil {
-				bad("%s: exchange is for token-exchange", aw)
-			}
-			if a.In != "" || a.Prefix != nil {
-				bad("%s: in and prefix say where a token-exchange token goes", aw)
+		signing := slices.Contains(SigningTypes, a.Type)
+		if a.Type != "token-exchange" && a.Exchange != nil {
+			bad("%s: exchange is for token-exchange", aw)
+		}
+		if !signing && a.Sign != nil {
+			bad("%s: sign is for %s", aw, strings.Join(SigningTypes, ", "))
+		}
+		if a.Type != "token-exchange" && !signing && (a.In != "" || a.Prefix != nil) {
+			bad("%s: in and prefix say where a token or a signature goes", aw)
+		}
+		if signing {
+			signs++
+			if i != len(c.Auth)-1 {
+				bad("%s: a signature comes last, so it covers what the other entries add", aw)
 			}
 		}
 		switch a.Type {
@@ -87,12 +95,115 @@ func credentialAuthProblems(w string, c CredentialType, f map[string]Field, bad 
 			}
 			exchangeProblems(aw, c, a.Exchange, f, names, bad)
 			heldTargetProblems(aw, a, bad)
+		case "hmac", "jwt":
+			if a.Sign == nil {
+				bad("%s: sign says how to sign each request", aw)
+				break
+			}
+			signProblems(aw, a, f, names, bad)
+			heldTargetProblems(aw, a, bad)
 		default:
 			bad("%s: type is %s; OAuth2 clients use oauth2", aw, strings.Join(CredentialAuthTypes, ", "))
 		}
 	}
 	if held > 1 {
 		bad("%s: one token-exchange entry", w)
+	}
+	if signs > 1 {
+		bad("%s: one signing entry", w)
+	}
+}
+
+// signProblems checks how an entry signs each request.
+func signProblems(aw string, a Auth, f map[string]Field, names func(string, string, bool), bad func(string, ...any)) {
+	s := a.Sign
+	// plain checks a template that is sent as it is: it may read the
+	// request's parts and fields, but no secret.
+	signed := func(name, v string, secretsToo bool) {
+		for _, sm := range signedTemplate.FindAllStringSubmatch(v, -1) {
+			if part, ok := strings.CutPrefix(sm[1], "request."); ok {
+				if !slices.Contains(RequestParts, part) {
+					bad("%s: %s names {request.%s}; the request's parts are %s", aw, name, part, strings.Join(RequestParts, ", "))
+				}
+				continue
+			}
+			x, ok := f[sm[1]]
+			switch {
+			case !ok:
+				bad("%s: %s names %q, which is not a field of the credential", aw, name, sm[1])
+			case !secretsToo && x.Type == "secret":
+				bad("%s: %s names %q, a secret; it would be sent as it is", aw, name, sm[1])
+			}
+		}
+	}
+	if s.Key == "" {
+		bad("%s: sign.key names the secret field that holds the key", aw)
+	} else {
+		names("sign.key", s.Key, true)
+	}
+	if len(s.Split) > 1 {
+		bad("%s: sign.split is one character", aw)
+	}
+	if len(s.Headers) > 10 {
+		bad("%s: sign.headers: up to 10", aw)
+	}
+	for k, v := range s.Headers {
+		if !headerPattern.MatchString(k) || slices.Contains([]string{"host", "cookie", "authorization", "content-length", "transfer-encoding"}, strings.ToLower(k)) {
+			bad("%s: sign.headers %q: a header name other than Host, Cookie, Authorization and lengths", aw, k)
+		}
+		signed("sign.headers "+k, v, false)
+	}
+	switch a.Type {
+	case "hmac":
+		if s.Algorithm != "" && !slices.Contains(HMACAlgorithms, s.Algorithm) {
+			bad("%s: sign.algorithm is %s", aw, strings.Join(HMACAlgorithms, ", "))
+		}
+		if s.KeyEncoding != "" && s.KeyEncoding != "utf8" && s.KeyEncoding != "hex" && s.KeyEncoding != "base64" {
+			bad("%s: sign.keyEncoding is utf8 (the default), hex or base64", aw)
+		}
+		if s.Message == "" {
+			bad("%s: sign.message is what is signed, such as {request.query}", aw)
+		}
+		signed("sign.message", s.Message, true)
+		if s.Encoding != "" && s.Encoding != "base64" && s.Encoding != "hex" && s.Encoding != "base64url" {
+			bad("%s: sign.encoding is base64 (the default), hex or base64url", aw)
+		}
+		if a.Name == "" {
+			bad("%s: name is the header or query parameter the signature goes in", aw)
+		}
+		if s.KeyID != "" || s.Issuer != "" || s.Subject != "" || s.Audience != "" || len(s.Claims) > 0 || s.TTL != "" {
+			bad("%s: keyId, issuer, subject, audience, claims and ttl are for jwt", aw)
+		}
+	case "jwt":
+		alg := orDefault(s.Algorithm, "HS256")
+		if !slices.Contains(JWTAlgorithms, alg) {
+			bad("%s: sign.algorithm is %s", aw, strings.Join(JWTAlgorithms, ", "))
+		}
+		hs := strings.HasPrefix(alg, "HS")
+		if hs && s.KeyEncoding != "" && s.KeyEncoding != "utf8" && s.KeyEncoding != "hex" && s.KeyEncoding != "base64" {
+			bad("%s: sign.keyEncoding is utf8 (the default), hex or base64", aw)
+		}
+		if !hs && s.KeyEncoding != "" && s.KeyEncoding != "pem" {
+			bad("%s: an %s key is a PEM private key", aw, alg)
+		}
+		if s.Message != "" || s.Encoding != "" {
+			bad("%s: message and encoding are for hmac", aw)
+		}
+		if len(s.Claims) > 20 {
+			bad("%s: sign.claims: up to 20", aw)
+		}
+		for k, v := range s.Claims {
+			if k == "" || len(k) > 64 || k == "iat" || k == "exp" {
+				bad("%s: sign.claims %q: a claim name; Core sets iat and exp", aw, k)
+			}
+			signed("sign.claims "+k, v, false)
+		}
+		for name, v := range map[string]string{"keyId": s.KeyID, "issuer": s.Issuer, "subject": s.Subject, "audience": s.Audience} {
+			signed("sign."+name, v, false)
+		}
+		if d, err := time.ParseDuration(s.TTL); s.TTL != "" && (err != nil || d < time.Minute || d > time.Hour) {
+			bad("%s: sign.ttl is a duration from 1m to 1h", aw)
+		}
 	}
 }
 

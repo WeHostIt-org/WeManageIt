@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -11,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"log"
 	"net/http"
@@ -390,6 +392,18 @@ func verifyWebhook(h *pluginkit.Webhook, secret string, r *http.Request, body []
 			got = strings.TrimPrefix(strings.TrimPrefix(got, "sha256="), "SHA256=")
 		}
 		return signatureMatches(h.Encoding, got, secret, body)
+	case "hmac-sha1":
+		// Taiga signs its webhooks with HMAC-SHA1.
+		got := strings.TrimSpace(r.Header.Get(h.Header))
+		if h.Prefix != "" {
+			if !strings.HasPrefix(got, h.Prefix) {
+				return false
+			}
+			got = strings.TrimPrefix(got, h.Prefix)
+		} else {
+			got = strings.TrimPrefix(strings.TrimPrefix(got, "sha1="), "SHA1=")
+		}
+		return macMatches(sha1.New, h.Encoding, got, secret, body)
 	case "timestamped-hmac-sha256":
 		return verifyTimestamped(h, secret, r.Header.Get(h.Header), body, time.Now())
 	case "token":
@@ -634,6 +648,11 @@ func (m *Module) CheckEvent(ctx context.Context, plugin, event string) error {
 // signatureMatches checks an HMAC-SHA256 signature of body, hex or (API 6)
 // base64.
 func signatureMatches(encoding, got, secret string, body []byte) bool {
+	return macMatches(sha256.New, encoding, got, secret, body)
+}
+
+// macMatches checks an HMAC signature of body made with hash.
+func macMatches(hash func() hash.Hash, encoding, got, secret string, body []byte) bool {
 	var sig []byte
 	var err error
 	if encoding == "base64" {
@@ -644,7 +663,7 @@ func signatureMatches(encoding, got, secret string, body []byte) bool {
 	if err != nil {
 		return false
 	}
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(hash, []byte(secret))
 	mac.Write(body)
 	return hmac.Equal(sig, mac.Sum(nil))
 }

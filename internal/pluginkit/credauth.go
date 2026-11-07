@@ -24,6 +24,8 @@ import (
 // token-exchange entry signed in for.
 type Held struct {
 	Token string
+	// Now is when signatures are made (time.Now when zero).
+	Now time.Time
 }
 
 // ApplyCredential adds a credential's auth entries to req. values are the
@@ -50,7 +52,15 @@ func ApplyCredential(req *http.Request, auths []Auth, values map[string]string, 
 			if held.Token == "" {
 				return errors.New("the credential has not signed in")
 			}
-			sendHeld(req, a, held.Token)
+			sendHeld(req, a, held.Token, true)
+		case "hmac", "jwt":
+			now := held.Now
+			if now.IsZero() {
+				now = time.Now()
+			}
+			if err := sign(req, a, values, now); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("%s is not a way to send a credential", a.Type)
 		}
@@ -251,15 +261,15 @@ func Exchanges(auths []Auth) bool {
 
 // sendHeld puts an exchanged token or a signature where an entry says:
 // in a header (Authorization by default) or a query parameter, after
-// Prefix ("Bearer " by default for Authorization).
-func sendHeld(req *http.Request, a Auth, value string) {
+// Prefix ("Bearer " by default for a token in Authorization).
+func sendHeld(req *http.Request, a Auth, value string, bearer bool) {
 	name, prefix := a.Name, ""
 	if name == "" {
 		name = "Authorization"
 	}
 	if a.Prefix != nil {
 		prefix = *a.Prefix
-	} else if a.In != "query" && strings.EqualFold(name, "Authorization") {
+	} else if bearer && a.In != "query" && strings.EqualFold(name, "Authorization") {
 		prefix = "Bearer "
 	}
 	if a.In == "query" {

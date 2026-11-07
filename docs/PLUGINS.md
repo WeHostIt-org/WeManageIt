@@ -805,7 +805,7 @@ skip every operation that isn't a `read`.
 - `poll`: a read handler that keeps its own state, or a request with `dedupe` or `since`. It runs every `every` (1m to
   24h, 5m by default). The first poll only records what is already there.
 - `webhook`: WeManageIt gives the saved node a public address, `/hooks/plugin-nodes/{flow}/{node}`, and verifies each
-  request with `hmac-sha256`, `timestamped-hmac-sha256`, `token` or `query`. The secret is shown once, when it is
+  request with `hmac-sha256`, `hmac-sha1`, `timestamped-hmac-sha256`, `token` or `query`. The secret is shown once, when it is
   made, after a recent sign-in. Optional `subscribe` and `unsubscribe` handlers register the address with the service.
 - `event`: one of the plugin's API 4 events.
 
@@ -832,6 +832,8 @@ field. Expressions never see secret fields, whichever way they are sent.
 | `basic` | `username` (may be left out for an empty one, as Lemlist wants), `password` | `Authorization: Basic …` |
 | `body` | `name`, `value` | that field in a form or JSON object body (a POST with no body gets a form body); never in a GET |
 | `token-exchange` | `exchange`, and optionally `in`, `name`, `prefix` | a short-lived token WeManageIt signs in for |
+| `hmac` | `sign`, `name`, and optionally `in`, `prefix` | an HMAC of each request, made as it is sent |
+| `jwt` | `sign`, and optionally `in`, `name`, `prefix` | a JWT signed for each request |
 
 A type may list up to 4 entries; WeManageIt applies them in order (a key ID header, then a signature, for example).
 
@@ -860,6 +862,41 @@ A type may list up to 4 entries; WeManageIt applies them in order (a key ID head
 - WeManageIt keeps the token sealed with the workspace key and signs in once for every replica. It signs in again when
   the token expires, after a 401 (and retries the request once), and whenever the Credential is saved. A failed
   sign-in shows on the Credential with its HTTP status, never the service's answer.
+
+**Signing** (`hmac`, `jwt`) happens as each request leaves WeManageIt, after the other entries, so a signing entry
+comes last and covers what they added. Unleashed signs its query string beside an ID header:
+
+```json
+"auth": [
+  { "type": "header", "name": "api-auth-id", "value": "{apiId}" },
+  { "type": "hmac", "name": "api-auth-signature", "sign": { "key": "{apiKey}", "message": "{request.query}" } }
+]
+```
+
+Ghost's Admin API takes a short JWT signed with its `id:secret` key:
+
+```json
+"auth": [{ "type": "jwt", "prefix": "Ghost ",
+  "sign": { "key": "{adminKey}", "keyEncoding": "hex", "split": ":", "audience": "/admin/" } }]
+```
+
+- `sign.key` names the secret field that holds the key. `keyEncoding` is `utf8` (the default), `hex` or `base64`;
+  RSA and EC keys are unencrypted PEM. `split` divides the key into an ID (the JWT's `kid`) and the key.
+- Templates in `sign` read the type's fields and the request's parts: `{request.method}`, `{request.host}`,
+  `{request.path}`, `{request.query}`, `{request.body}`, `{request.url}`, `{request.timestamp}` (Unix seconds),
+  `{request.timestampMs}`, `{request.date}` (an HTTP date) and `{request.nonce}`. A part is filled in once, so the
+  body's own text never fills in a field.
+- `sign.headers` are set before signing, such as `"X-Timestamp": "{request.timestamp}"`. Like JWT claims, they are
+  sent as they are, so they may not name secret fields.
+- `hmac`: `algorithm` is `sha256` (the default), `sha1` or `sha512`; `message` is what is signed; `encoding` is
+  `base64` (the default), `hex` or `base64url`. The signature goes in the header or query parameter `name`, after
+  `prefix` (empty by default).
+- `jwt`: `algorithm` is `HS256` (the default), `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256` or `ES384`.
+  WeManageIt sets `iat` and `exp` (`ttl` later, 5m by default, at most 1h), and `keyId`, `issuer`, `subject`,
+  `audience` and string `claims` as given. The token goes in `Authorization` after `"Bearer "` unless `name` and
+  `prefix` say otherwise.
+
+Webhook triggers may also verify `hmac-sha1` signatures (Taiga's), a hex HMAC-SHA1 of the body in the `header` given.
 
 `oauth2`, instead of `auth`, makes the type an OAuth2 client: the manifest fixes the provider's addresses and scopes,
 and the person creating the Credential brings a client ID and secret.

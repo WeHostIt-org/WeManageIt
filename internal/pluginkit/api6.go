@@ -61,8 +61,11 @@ type Auth struct {
 	// (Authorization by default) and Prefix ("Bearer " by default for
 	// Authorization) say where the token goes.
 	Exchange *TokenExchange `json:"exchange,omitempty"`
-	In       string         `json:"in,omitempty"`
-	Prefix   *string        `json:"prefix,omitempty"`
+	// Sign signs each request (hmac, jwt); In, Name and Prefix say where
+	// the signature goes.
+	Sign   *Signing `json:"sign,omitempty"`
+	In     string   `json:"in,omitempty"`
+	Prefix *string  `json:"prefix,omitempty"`
 }
 
 // AuthTypes are the credentials Core can hold.
@@ -868,8 +871,8 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		}
 		hosts[a.Host] = true
 		m.authWhenProblems(w, a.When, conn, bad)
-		if a.Exchange != nil || a.In != "" || a.Prefix != nil {
-			bad("%s: exchange, in and prefix are for credential types", w)
+		if a.Exchange != nil || a.Sign != nil || a.In != "" || a.Prefix != nil {
+			bad("%s: exchange, sign, in and prefix are for credential types", w)
 		}
 		field := func(name, v string, secret bool) {
 			if v == "" {
@@ -1098,7 +1101,7 @@ func (m *Manifest) webhookProblems6(w string, h *Webhook, bad func(string, ...an
 		bad("%s webhook: timestamped-hmac-sha256, prefix, encoding and format need api 6", w)
 		return
 	}
-	if h.Verify != "hmac-sha256" && h.Verify != "timestamped-hmac-sha256" && (h.Prefix != "" || h.Encoding != "") {
+	if h.Verify != "hmac-sha256" && h.Verify != "hmac-sha1" && h.Verify != "timestamped-hmac-sha256" && (h.Prefix != "" || h.Encoding != "") {
 		bad("%s webhook: prefix and encoding are for HMAC signatures", w)
 	}
 	if len(h.Prefix) > 20 || strings.ContainsAny(h.Prefix, " \t\r\n") {
