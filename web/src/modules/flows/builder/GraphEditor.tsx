@@ -31,6 +31,7 @@ import {
 } from "./graph";
 import { NodeIcon } from "./icons";
 import { changeMarks, type ChangedNodes } from "./changed";
+import { onTestEvent, useListens, type Listen } from "./listen";
 import NodePalette from "./NodePalette";
 import NodeDetails, {
   FieldPeers,
@@ -89,6 +90,8 @@ export default function GraphEditor({
   changes,
   runNumber,
   onRunChanged,
+  dirty = false,
+  onSaveFirst,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -119,8 +122,34 @@ export default function GraphEditor({
   changes?: ChangedNodes | null;
   runNumber?: number;
   onRunChanged?: () => void;
+  // dirty: unsaved changes; onSaveFirst saves them and gives the Flow's ID
+  // (listening for a test event needs the saved route).
+  dirty?: boolean;
+  onSaveFirst?: () => Promise<string | undefined>;
 }) {
   const changeMap = useMemo(() => changeMarks(changes ?? null), [changes]);
+  // Listening Webhook and Form nodes show it on the canvas; the event that
+  // arrives is pinned on its node, as an edit to undo or save.
+  const listens = useListens(flowId);
+  const listenTags = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const l of Object.values(listens))
+      if (l.state === "listening") out[l.nodeId] = l.expiresAt;
+    return out;
+  }, [listens]);
+  const pinEvent = useRef<(l: Listen) => void>(() => {});
+  pinEvent.current = (l) => {
+    if (l.flowId !== flowId || !l.item) return;
+    const g = graphRef.current;
+    if (!g.nodes.some((n) => n.id === l.nodeId)) return;
+    change(
+      { ...g, pinData: { ...(g.pinData ?? {}), [l.nodeId]: [{ json: l.item }] } },
+      "pin:" + l.nodeId,
+    );
+    setSelection({ ...noSelection, nodes: [l.nodeId] });
+    setDetailsTab("output");
+  };
+  useEffect(() => onTestEvent((l) => pinEvent.current(l)), []);
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
   );
@@ -354,6 +383,7 @@ export default function GraphEditor({
               }}
               runs={runs}
               changes={changeMap}
+              listens={listenTags}
               onUndo={() => step(undo)}
               onRedo={() => step(redo)}
               onSave={onSave}
@@ -437,6 +467,9 @@ export default function GraphEditor({
                 }
                 onOpenRun={onOpenRun}
                 readOnly={readOnly}
+                change={changeMap[current.id]}
+                dirty={dirty}
+                onSaveFirst={onSaveFirst}
               />
             </FieldPeers.Provider>
           )}

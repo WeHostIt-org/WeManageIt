@@ -90,6 +90,7 @@ import type { GraphDiff, Status } from "./diff";
 import { NodeIcon } from "./icons";
 import NodePalette, { DRAG_OPERATION, DRAG_TYPE } from "./NodePalette";
 import { tidy } from "./tidy";
+import { left } from "./listen";
 
 export const NODE_W = 220;
 export const nodeHeight = (inputs: number, outputs: number) =>
@@ -177,6 +178,8 @@ type NodeData = {
   // change: the node changed since the shown test run, or comes after one
   // that did (changed.ts).
   change?: "changed" | "stale";
+  // listening: until when the node listens for a test event (listen.ts).
+  listening?: number;
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -249,7 +252,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
               : "Changed"}
         </span>
       )}
-      {data.change && !diff && (
+      {data.listening !== undefined && <ListeningTag until={data.listening} />}
+      {data.change && !diff && data.listening === undefined && (
         <span
           className={"bn-change-tag " + data.change}
           title={
@@ -336,6 +340,21 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         </span>
       )}
     </div>
+  );
+}
+
+// ListeningTag counts down a node's listen for a test event.
+function ListeningTag({ until }: { until: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="bn-listen-tag" title="Listening for a test event">
+      <span className="nd-pulse" aria-hidden="true" />
+      Listening {left(until, now)}
+    </span>
   );
 }
 
@@ -576,6 +595,8 @@ export type BuilderProps = {
   // changes mark the nodes changed since the shown test run, and the
   // stale ones after them.
   changes?: Record<string, "changed" | "stale">;
+  // listens: the nodes listening for a test event, until when.
+  listens?: Record<string, number>;
 };
 
 export default function Builder(props: BuilderProps) {
@@ -609,6 +630,7 @@ function Canvas({
   focus,
   marks,
   changes,
+  listens,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
@@ -869,6 +891,7 @@ function Canvas({
             diff?.nodes[n.id],
             marks?.[n.id],
             changes?.[n.id],
+            listens?.[n.id],
           ],
           () => {
             // A tool node runs only when its agent calls it.
@@ -895,6 +918,7 @@ function Canvas({
                 diff: diff?.nodes[n.id],
                 mark: marks?.[n.id],
                 change: changes?.[n.id],
+                listening: listens?.[n.id],
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -919,6 +943,7 @@ function Canvas({
     diff,
     marks,
     changes,
+    listens,
   ]);
 
   const rfEdges = useMemo(() => {

@@ -2526,3 +2526,118 @@ fieldset.nd-readonly {
   border-radius: 50%;
   background: currentColor;
 }
+
+/* Listening for a test event (TestListen.tsx, listen.ts). */
+.nd-pulse {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--cyan);
+  flex: none;
+  animation: nd-pulse 1.6s infinite;
+}
+@keyframes nd-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cyan) 60%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nd-pulse {
+    animation: none;
+  }
+}
+.bn-listen-tag {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 0 7px;
+  border-radius: 9px;
+  border: 1px solid var(--cyan);
+  background: var(--panel);
+  color: var(--cyan);
+}
+.bn-listen-tag .nd-pulse {
+  width: 7px;
+  height: 7px;
+}
+.bn-change-tag.inline {
+  position: static;
+}
+.nd-listen-card {
+  margin: 8px 12px 0;
+  border: 1px solid var(--cyan);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: color-mix(in srgb, var(--cyan) 5%, var(--panel));
+  font-size: 0.875rem;
+}
+.nd-listen-card.done,
+.nd-listen-card.ended {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.nd-listen-card.ended {
+  border-color: var(--edge);
+  background: var(--panel);
+}
+.nd-listen-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nd-listen-head .muted {
+  margin-left: auto;
+}
+.nd-listen-meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.nd-listen-meter i {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+  transition: width 1s linear;
+}
+.nd-listen-url {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.nd-listen-url input {
+  flex: 1;
+  min-width: 0;
+}
+.nd-listen-curl {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--canvas);
+  font-size: 0.75rem;
+  white-space: pre;
+  overflow-x: auto;
+}
+.nd-listen-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

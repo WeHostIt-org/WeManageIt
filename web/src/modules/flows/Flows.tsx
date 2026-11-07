@@ -813,13 +813,15 @@ export default function Flows({
         d.value.failure_module = next;
     });
   }
-  async function act(work: () => Promise<unknown>) {
+  async function act(work: () => Promise<unknown>): Promise<boolean> {
     try {
       await work();
       setError("");
+      return true;
     } catch (e) {
       setNotice("");
       setError(message(e));
+      return false;
     }
   }
   // problemsOf reads the list a 400 carries.
@@ -842,10 +844,12 @@ export default function Flows({
     setProblems([]);
     return data as T;
   }
-  function save(e?: FormEvent) {
+  // save saves the editor's Flow and gives its ID once saved.
+  async function save(e?: FormEvent): Promise<string | undefined> {
     e?.preventDefault();
     if (!editing || !canWrite) return;
-    void act(async () => {
+    let saved: string | undefined;
+    const ok = await act(async () => {
       const body = {
         name: editing.name,
         description: editing.description,
@@ -879,8 +883,16 @@ export default function Flows({
         setCompare(null);
       } else show(f);
       setNotice(editing.id ? `Saved version ${f.version}.` : "Flow saved.");
+      saved = f.id;
       await load();
     });
+    return ok ? saved : undefined;
+  }
+  // saveFirst saves unsaved changes before something that needs the saved
+  // Flow (listening for a test event, Test Chat) and gives its ID.
+  async function saveFirst(): Promise<string | undefined> {
+    if (editing?.id && !dirty) return editing.id;
+    return save();
   }
   function openRunDialog(mode: "test" | "run") {
     if (!editing) return;
@@ -892,14 +904,16 @@ export default function Flows({
     setTarget("");
     setDialog(mode);
   }
-  // runToNode tests the editor's graph up to a node. With a shown run of
-  // the saved Flow to reuse, only the nodes that changed since it, the
-  // ones after them, and the node itself run again (changed.ts); without
-  // one, everything the node depends on runs, and a Flow with inputs asks
-  // for them first. Pinned data still stands in for its node.
-  function runToNode(node: string, _mode: "node" | "to") {
+  // runToNode tests the editor's graph up to a node. Run This Node (mode
+  // node) reuses the shown run of the saved Flow: only the node, the nodes
+  // that changed since that run and the ones after them run again
+  // (changed.ts). Run to Here, or no run to reuse, runs everything the
+  // node depends on; a Flow with inputs then asks for them first. Pinned
+  // data still stands in for its node.
+  function runToNode(node: string, mode: "node" | "to") {
     if (!editing) return;
-    const reuse = editing.id ? canvasRun?.jobId : undefined;
+    const reuse =
+      mode === "node" && editing.id ? canvasRun?.jobId : undefined;
     if (!reuse && Object.keys(schemaOf(editing)?.properties ?? {}).length) {
       setValues(defaults(schemaOf(editing), {}));
       setTarget(node);
@@ -1502,6 +1516,8 @@ export default function Flows({
                 changes={changes}
                 runNumber={canvasRun?.number}
                 onRunChanged={canWrite && changes ? runChanged : undefined}
+                dirty={dirty}
+                onSaveFirst={canWrite ? saveFirst : undefined}
                 readOnly={!canWrite}
                 onOpenRun={
                   canvasRun
