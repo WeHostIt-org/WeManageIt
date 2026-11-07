@@ -2473,3 +2473,56 @@ fieldset.nd-readonly {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Changed since the shown test run (changed.ts), and stale after a change. */
+.bn-node.change-changed {
+  border-color: var(--status-warn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warn) 22%, transparent);
+}
+.bn-node.change-stale {
+  border-color: var(--status-warn);
+  border-style: dashed;
+}
+.bn-node.change-changed .bn-run,
+.bn-node.change-stale .bn-run {
+  opacity: 0.6;
+}
+.bn-change-tag {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 9px;
+  border: 1px solid var(--status-warn);
+  background: var(--panel);
+  color: var(--status-warn);
+}
+.bn-change-tag.changed {
+  background: var(--status-warn);
+  color: var(--panel);
+}
+.bn-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bn-changed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8125rem;
+  padding: 1px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--status-warn);
+  color: var(--status-warn);
+}
+.bn-changed-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}

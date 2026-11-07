@@ -42,6 +42,7 @@ import StepEditor, { type Named } from "./StepEditor";
 import type { Contribution } from "../marketplace/types";
 import GraphEditor, { type Collab } from "./builder/GraphEditor";
 import { canon, FlowRoom, type FlowState } from "./builder/coedit";
+import { changedNodes } from "./builder/changed";
 import { FlowCompare, type Side } from "./builder/FlowCompare";
 import Builder, { noSelection, runStates } from "./builder/Builder";
 import { accessLabels, flowAccess, type Access } from "./access";
@@ -111,6 +112,8 @@ type Summary = {
 // (a graph).
 type Kind = "openflow" | "graph";
 type Flow = Summary & { definition?: OpenFlow; graph?: Graph };
+// PartialTest answers a test that reuses a run: the nodes that run again.
+type PartialTest = { id: string; changed?: string[]; stale?: string[] };
 type Run = RunInfo & {
   flowId: string;
   result: unknown;
@@ -889,12 +892,14 @@ export default function Flows({
     setTarget("");
     setDialog(mode);
   }
-  // runToNode tests the editor's graph up to a node. Run This Node
-  // (mode node) reuses the shown run's results for the nodes before it;
-  // without a run to reuse, a Flow with inputs asks for them first.
-  function runToNode(node: string, mode: "node" | "to") {
+  // runToNode tests the editor's graph up to a node. With a shown run of
+  // the saved Flow to reuse, only the nodes that changed since it, the
+  // ones after them, and the node itself run again (changed.ts); without
+  // one, everything the node depends on runs, and a Flow with inputs asks
+  // for them first. Pinned data still stands in for its node.
+  function runToNode(node: string, _mode: "node" | "to") {
     if (!editing) return;
-    const reuse = mode === "node" ? canvasRun?.jobId : undefined;
+    const reuse = editing.id ? canvasRun?.jobId : undefined;
     if (!reuse && Object.keys(schemaOf(editing)?.properties ?? {}).length) {
       setValues(defaults(schemaOf(editing), {}));
       setTarget(node);
@@ -902,7 +907,7 @@ export default function Flows({
       return;
     }
     void act(async () => {
-      const j = await send<{ id: string }>("/flows/test", "POST", {
+      const j = await send<PartialTest>("/flows/test", "POST", {
         workspaceId: workspace,
         flowId: editing.id,
         name: editing.name,
@@ -912,8 +917,38 @@ export default function Flows({
         destination: node,
         ...(reuse ? { reuse } : {}),
       });
+      checkChanged(j);
       await showRun(j.id);
     });
+  }
+  // runChanged runs the whole Flow again, but only the nodes that changed
+  // since the shown run and the ones after them.
+  function runChanged() {
+    if (!editing?.id || !canvasRun) return;
+    void act(async () => {
+      const j = await send<PartialTest>("/flows/test", "POST", {
+        workspaceId: workspace,
+        flowId: editing.id,
+        name: editing.name,
+        kind: "graph",
+        graph: editing.graph,
+        input: {},
+        reuse: canvasRun.jobId,
+        changedOnly: true,
+      });
+      checkChanged(j);
+      setFollow(true);
+      setDrawerOpen(true);
+      await showRun(j.id);
+    });
+  }
+  // The server decides what runs again; the Builder's markers use the
+  // same rules, so a difference is a bug worth hearing about.
+  function checkChanged(j: PartialTest) {
+    if (!j.changed || !changes) return;
+    const same = (a: string[], b: string[]) => a.join() === b.join();
+    if (!same(j.changed, changes.changed) || !same(j.stale ?? [], changes.stale))
+      console.warn("Changed nodes differ from the server's", changes, j);
   }
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -1068,6 +1103,15 @@ export default function Flows({
       ? run
       : undefined;
   const canvasRuns = canvasRun ? runNodes : undefined;
+  // The nodes changed since the shown run, for the canvas markers and
+  // partial runs (changed.ts); only a saved Flow's runs can be reused.
+  const changes = useMemo(
+    () =>
+      canvasRun?.graph && editing?.kind === "graph" && editing.id
+        ? changedNodes(canvasRun.graph, editing.graph)
+        : null,
+    [canvasRun?.graph, editing?.graph, editing?.kind, editing?.id],
+  );
   const graphFlow = editing?.kind === "graph" ? editing.id : undefined;
   const runList = useRuns(graphFlow, runQuery, runFilter);
   // Latest shows each new run of the Flow as it starts.
@@ -1455,6 +1499,9 @@ export default function Flows({
                 }
                 onSave={() => save()}
                 onRunNode={canWrite ? runToNode : undefined}
+                changes={changes}
+                runNumber={canvasRun?.number}
+                onRunChanged={canWrite && changes ? runChanged : undefined}
                 readOnly={!canWrite}
                 onOpenRun={
                   canvasRun

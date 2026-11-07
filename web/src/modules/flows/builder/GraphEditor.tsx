@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Copy, Plus, Redo2, Sparkles, Trash2, Undo2 } from "lucide-react";
+import {
+  Copy,
+  Plus,
+  Redo2,
+  RotateCw,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { Modal } from "../../../components/ui";
 import { BuildPanel, previewOf, type Proposal } from "./AIBuild";
 import Builder, { noSelection, type RunState, type Selection } from "./Builder";
@@ -22,6 +30,7 @@ import {
   type NodeSpec,
 } from "./graph";
 import { NodeIcon } from "./icons";
+import { changeMarks, type ChangedNodes } from "./changed";
 import NodePalette from "./NodePalette";
 import NodeDetails, {
   FieldPeers,
@@ -77,6 +86,9 @@ export default function GraphEditor({
   drawer,
   readOnly = false,
   collab,
+  changes,
+  runNumber,
+  onRunChanged,
 }: {
   graph: Graph;
   onGraph: (g: Graph) => void;
@@ -102,7 +114,13 @@ export default function GraphEditor({
   // or run it but not change it.
   readOnly?: boolean;
   collab?: Collab;
+  // changes are the nodes changed since the shown run (runNumber), and the
+  // stale ones after them; onRunChanged runs only those again.
+  changes?: ChangedNodes | null;
+  runNumber?: number;
+  onRunChanged?: () => void;
 }) {
+  const changeMap = useMemo(() => changeMarks(changes ?? null), [changes]);
   const [view, setView] = useState<View>(() =>
     narrow() ? "outline" : "builder",
   );
@@ -276,6 +294,27 @@ export default function GraphEditor({
             </button>
           </>
         )}
+        {!!changes?.changed.length && (
+          <span className="bn-changed" role="status">
+            <span className="bn-changed-pill">
+              {changes.changed.length + changes.stale.length}{" "}
+              {changes.changed.length + changes.stale.length === 1
+                ? "node"
+                : "nodes"}{" "}
+              changed since {runNumber ? `run #${runNumber}` : "the run"}
+            </span>
+            {onRunChanged && (
+              <button
+                type="button"
+                className="ghost"
+                title="Run the changed nodes and the ones after them; the others keep their results"
+                onClick={onRunChanged}
+              >
+                <RotateCw size={15} /> Run Changed
+              </button>
+            )}
+          </span>
+        )}
         <span className="muted small bn-count">
           {graph.nodes.length} {graph.nodes.length === 1 ? "node" : "nodes"}
           {selection.nodes.length > 1
@@ -314,6 +353,7 @@ export default function GraphEditor({
                 if (s.nodes.length && !proposal) setBuilding(false);
               }}
               runs={runs}
+              changes={changeMap}
               onUndo={() => step(undo)}
               onRedo={() => step(redo)}
               onSave={onSave}

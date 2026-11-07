@@ -174,6 +174,9 @@ type NodeData = {
   diff?: Status;
   // mark is what a Build With AI proposal does to the node.
   mark?: "added" | "changed" | "removed";
+  // change: the node changed since the shown test run, or comes after one
+  // that did (changed.ts).
+  change?: "changed" | "stale";
 };
 type NoteData = { note: GraphNote };
 type GroupData = { group: GraphGroup; count: number };
@@ -204,7 +207,8 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
         (!spec && node.type.startsWith("plugin:") ? " missing" : "") +
         (peers?.length ? " peer" : "") +
         (diff ? " diff-" + diff : "") +
-        (data.mark ? " ai-" + data.mark : "")
+        (data.mark ? " ai-" + data.mark : "") +
+        (data.change ? " change-" + data.change : "")
       }
       style={
         {
@@ -243,6 +247,18 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
             : diff === "removed"
               ? "Removed"
               : "Changed"}
+        </span>
+      )}
+      {data.change && !diff && (
+        <span
+          className={"bn-change-tag " + data.change}
+          title={
+            data.change === "changed"
+              ? "Changed since the shown test run; partial runs run it again"
+              : "After a changed node; partial runs run it again"
+          }
+        >
+          {data.change === "changed" ? "Changed" : "Stale"}
         </span>
       )}
       {inputs.map((p, i) => (
@@ -557,6 +573,9 @@ export type BuilderProps = {
   focus?: { id: string; at: number };
   // marks show a Build With AI proposal: what it adds, changes and removes.
   marks?: Record<string, "added" | "changed" | "removed">;
+  // changes mark the nodes changed since the shown test run, and the
+  // stale ones after them.
+  changes?: Record<string, "changed" | "stale">;
 };
 
 export default function Builder(props: BuilderProps) {
@@ -589,6 +608,7 @@ function Canvas({
   diff,
   focus,
   marks,
+  changes,
 }: BuilderProps) {
   const flow = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
@@ -848,6 +868,7 @@ function Canvas({
             peerKey(n.id),
             diff?.nodes[n.id],
             marks?.[n.id],
+            changes?.[n.id],
           ],
           () => {
             // A tool node runs only when its agent calls it.
@@ -873,6 +894,7 @@ function Canvas({
                 peers: peerSel.get(n.id),
                 diff: diff?.nodes[n.id],
                 mark: marks?.[n.id],
+                change: changes?.[n.id],
               },
               selected: sel.nodes.has(n.id),
               measured: m,
@@ -896,6 +918,7 @@ function Canvas({
     peerSel,
     diff,
     marks,
+    changes,
   ]);
 
   const rfEdges = useMemo(() => {
