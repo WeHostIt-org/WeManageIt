@@ -84,6 +84,26 @@ var CredentialTypes = []Type{
 			})},
 }
 
+// sshCredentialType is an SSH login for the SSH, SFTP and Git nodes,
+// which reach hosts that do not run the WeManageIt agent. Core connects
+// only to its allowed hosts, and only when the host shows one of its
+// pinned host keys.
+func sshCredentialType() Type {
+	return Type{Name: "ssh", Title: "SSH", Description: "An SSH login (private key or password) for the SSH, SFTP and Git nodes, with the hosts' pinned keys.",
+		Schema: object([]string{"user", "privateKey", "passphrase", "password", "hostKeys", "allowedHosts", "unattended"}, []string{"user", "hostKeys", "allowedHosts"}, map[string]*actions.Schema{
+			"user":       str("User", ""),
+			"privateKey": secret("Private key", "An OpenSSH or PEM private key. Give a private key, a password or both."),
+			"passphrase": secret("Key passphrase", "Only for an encrypted private key."),
+			"password":   secret("Password", ""),
+			"hostKeys": {Type: "string", Title: "Host keys", Format: "textarea",
+				Description: "The hosts' public keys, one per line as in known_hosts (host key-type key), or SHA256: fingerprints. Core connects only when the host shows one of them; a node that meets an unknown key says which line to add."},
+			"allowedHosts": {Type: "string", Title: "Allowed hosts",
+				Description: "Core uses this credential only for these hosts, separated by commas or spaces. *.example.com matches subdomains; host:port limits the port."},
+			"unattended": flag("Run without an Approval",
+				"SSH commands, SFTP changes and Git pushes with this credential run without asking for an Approval. Counts only when an administrator saved the credential last."),
+		})}
+}
+
 // aiCredentialTypes are a Credential type for each model provider the AI
 // nodes reach (flows/llm): a key Core adds at egress, and where to send
 // it.
@@ -148,7 +168,7 @@ func signingCredentialTypes() []Type {
 }
 
 func init() {
-	CredentialTypes = append(CredentialTypes, aiCredentialTypes()...)
+	CredentialTypes = append(append(CredentialTypes, sshCredentialType()), aiCredentialTypes()...)
 	CredentialTypes = append(CredentialTypes, signingCredentialTypes()...)
 	for i := range CredentialTypes {
 		CredentialTypes[i].Credential = true

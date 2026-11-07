@@ -124,7 +124,15 @@ type N8nNode struct {
 	// outputs maps the exported node's output indexes to handles when the
 	// order differs from the node type's (Loop Over Items).
 	outputs map[int]string
+	// becomes overrides the registered node type, for an exported type
+	// whose operations map to different nodes (SSH's file operations
+	// become SFTP).
+	becomes string
 }
+
+// Become converts the node into another node type than the registered
+// one.
+func (c *N8nNode) Become(nodeType string) { c.becomes = nodeType }
 
 // Note records something to check on the converted node.
 func (c *N8nNode) Note(format string, args ...any) {
@@ -245,6 +253,9 @@ func ImportN8n(data []byte) (N8nImport, error) {
 		if ok {
 			n.Type = imp.typ
 			n.Parameters = imp.convert(c)
+			if c.becomes != "" {
+				n.Type = c.becomes
+			}
 		}
 		if !ok || c.unconverted {
 			if !ok {

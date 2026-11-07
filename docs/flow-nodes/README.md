@@ -44,10 +44,13 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Extract from File | `core.extractFromFile` | Files | Reads each item's file into items: rows, entries, or its text or base64. | [extract-from-file.md](extract-from-file.md) |
 | Compress | `core.compress` | Files | Puts items' files in ZIP archives, or gzips each file. | [compress.md](compress.md) |
 | Decompress | `core.decompress` | Files | Unpacks ZIP, gzip, tar and tar.gz archives into files. | [decompress.md](decompress.md) |
+| SFTP | `core.sftp` | Files | Lists, downloads, uploads, deletes and renames files on a host over SFTP, with an SSH Credential. | [sftp.md](sftp.md) |
 | HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
 | Database | `core.database` | Core | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource: a query with bound parameters, or a select, insert, update, upsert or delete. | [database.md](database.md) |
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
 | Send Email | `core.sendEmail` | Core | Sends an email for each item through an SMTP server Connection Resource. | [send-email.md](send-email.md) |
+| SSH | `core.ssh` | Core | Runs a command on a host over SSH, without the WeManageIt agent, after an Approval unless the SSH Credential runs unattended. | [ssh.md](ssh.md) |
+| Git | `core.git` | Core | Clones or pulls a repository, reads its files, or commits and pushes items' files, over HTTPS or SSH. | [git.md](git.md) |
 | Run Action | `wmi.action` | WeManageIt | Runs an Action with inputs; an Action that makes changes asks for an Approval on every run. | [run-action.md](run-action.md) |
 | Run Procedure | `wmi.procedure` | WeManageIt | Runs a Procedure and waits for it, after an Approval. | [run-procedure.md](run-procedure.md) |
 | Stack | `wmi.stack` | WeManageIt | Deploys, pulls, starts, stops or takes down a Stack after an Approval, or reads its status. | [stack.md](stack.md) |
