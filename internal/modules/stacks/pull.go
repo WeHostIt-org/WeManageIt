@@ -44,7 +44,9 @@ type PulledImage struct {
 	After   ImageVersion `json:"after"`
 	// State is updated (a newer image was pulled), current, built (the
 	// service builds its image), pinned (pinned by digest), missing (not on
-	// the Server after the pull) or unknown (the image could not be read).
+	// the Server after the pull), skipped (Compose did not pull it, so it
+	// was not compared with its registry) or unknown (the image could not
+	// be read).
 	State string `json:"state"`
 	// Recreate reports containers running another image than the one their
 	// reference names now.
@@ -327,6 +329,13 @@ func (p *pullProgress) report(message string) {
 	fmt.Fprintf(p.w, "\nWMI_PROGRESS %s\n", raw)
 }
 
+// state is a service's state from Compose's output so far.
+func (p *pullProgress) state(service string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.states[service]
+}
+
 // finish settles every service still waiting or pulling.
 func (p *pullProgress) finish(services []PulledImage, failed bool) {
 	p.mu.Lock()
@@ -383,6 +392,13 @@ func (m *Module) pull(ctx context.Context, raw json.RawMessage, out io.Writer) e
 	if pullErr != nil {
 		result.Failed = pullErr.Error()
 	}
+	// An image Compose skipped was never compared with its registry, so it
+	// is not reported as the latest.
+	for i, s := range result.Services {
+		if s.State == "current" && progress.state(s.Service) == "skipped" {
+			result.Services[i].State = "skipped"
+		}
+	}
 	progress.finish(result.Services, pullErr != nil)
 	changed := []string{}
 	for _, s := range result.Services {
@@ -394,6 +410,8 @@ func (m *Module) pull(ctx context.Context, raw json.RawMessage, out io.Writer) e
 			fmt.Fprintf(out, "%s: pulled a newer %s (%s → %s).\n", s.Service, s.Image, shortImage(s.Before), shortImage(s.After))
 		case "current":
 			fmt.Fprintf(out, "%s: %s is already the latest.\n", s.Service, s.Image)
+		case "skipped":
+			fmt.Fprintf(out, "%s: Compose skipped %s, so it was not checked for a newer image.\n", s.Service, s.Image)
 		}
 	}
 	if len(changed) > 0 {

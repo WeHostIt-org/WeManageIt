@@ -179,6 +179,25 @@ func TestPullImagesThroughAgent(t *testing.T) {
 	if err := m.pull(context.Background(), raw, &failed); err == nil || !strings.Contains(failed.String(), "is already the latest") {
 		t.Fatalf("failed pull: %v %s", err, failed.String())
 	}
+	// An image Compose skipped was never compared with its registry, so it
+	// is reported as skipped, not as the latest.
+	pulled = false
+	m.Environments.AgentComposeV2 = func(_ context.Context, _, _, _, _ string, _ []byte, w io.Writer) error {
+		fmt.Fprint(w, " Image nginx:latest Skipped Image can be built\n db Pulling \n db Pulled \n")
+		return nil
+	}
+	var skipped jobs.Output
+	if err := m.pull(context.Background(), raw, &skipped); err != nil {
+		t.Fatal(err)
+	}
+	text = skipped.String()
+	if !strings.Contains(text, "web: Compose skipped nginx:latest, so it was not checked for a newer image.") || strings.Contains(text, "web: nginx:latest is already the latest") {
+		t.Fatalf("skipped pull: %s", text)
+	}
+	events = progressEvents(text)
+	if got := states(events[len(events)-1]); got != "db=current,web=skipped" {
+		t.Fatalf("skipped progress: %s", got)
+	}
 }
 
 // pullHelper stands in for docker and prints its arguments.
@@ -204,7 +223,7 @@ func TestComposePullPolicies(t *testing.T) {
 		{"deploy", ExecutionOptions{Pull: true}, "up|--pull|always|-d|--remove-orphans", "--pull|never"},
 		{"deploy", ExecutionOptions{Pull: true, Services: []string{"web"}}, "up|--pull|always|-d|--no-deps|web", "--remove-orphans"},
 		{"deploy", ExecutionOptions{Local: true, Services: []string{"web"}}, "up|--pull|never|-d|--no-deps|web", "--pull|always"},
-		{"pull", ExecutionOptions{Pull: true, Services: []string{"web"}}, "pull|--ignore-buildable|web", "--policy"},
+		{"pull", ExecutionOptions{Pull: true, Services: []string{"web"}}, "pull|web", "--ignore-buildable"},
 		{"pull", ExecutionOptions{}, "pull|--ignore-buildable|--policy|missing", "--pull"},
 	} {
 		var cmd *exec.Cmd
