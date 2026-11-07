@@ -54,7 +54,7 @@ type OAuth2 struct {
 }
 
 // CredentialAuthTypes are the auth entries a credential type may use.
-var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body"}
+var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body", "token-exchange"}
 
 // Node is a Builder node: one entry in the node panel, with operations
 // grouped by resource, or a trigger.
@@ -477,56 +477,7 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 	case c.OAuth2 == nil && len(c.Auth) == 0:
 		bad("%s: say how Core sends it, with auth or oauth2", w)
 	}
-	if len(c.Auth) > 1 {
-		bad("%s: one auth entry; it applies to every one of its hosts", w)
-	}
-	for _, a := range c.Auth {
-		aw := w + " auth"
-		field := func(name, v string, secret bool) {
-			if v == "" {
-				bad("%s: %s is required for %s", aw, name, a.Type)
-				return
-			}
-			for _, sm := range templateField.FindAllStringSubmatch(v, -1) {
-				x, ok := f[sm[1]]
-				switch {
-				case !ok:
-					bad("%s: %s names %q, which is not a field of the credential", aw, name, sm[1])
-				case secret && x.Type != "secret":
-					bad("%s: %s names %q, which must be a secret field", aw, name, sm[1])
-				}
-			}
-			if secret && !templateField.MatchString(v) {
-				bad("%s: %s must name a secret field, as {field}", aw, name)
-			}
-		}
-		if a.Host != "" || a.When != nil || a.TokenURL.URL != "" || a.TokenURL.Field != "" || a.Login != "" {
-			bad("%s: host, when, tokenUrl and login are for connection auth", aw)
-		}
-		switch a.Type {
-		case "bearer":
-			field("token", a.Token, true)
-		case "header":
-			if !headerPattern.MatchString(a.Name) || strings.EqualFold(a.Name, "host") || strings.EqualFold(a.Name, "cookie") {
-				bad("%s: name is a header name of letters, digits and hyphens, not Host or Cookie", aw)
-			}
-			field("value", a.Value, true)
-		case "query", "body":
-			if !paramNamePattern.MatchString(a.Name) {
-				bad("%s: name is a parameter name of letters, digits, hyphens and underscores", aw)
-			}
-			field("value", a.Value, true)
-		case "basic":
-			// An empty username is allowed: Lemlist takes the key as the password
-			// alone.
-			if a.Username != "" {
-				field("username", a.Username, false)
-			}
-			field("password", a.Password, true)
-		default:
-			bad("%s: type is %s; OAuth2 clients use oauth2", aw, strings.Join(CredentialAuthTypes, ", "))
-		}
-	}
+	credentialAuthProblems(w, c, f, bad)
 	if o := c.OAuth2; o != nil {
 		ow := w + " oauth2"
 		grant := o.Grant

@@ -150,7 +150,7 @@ func pluginValues(kind string, v map[string]any) map[string]any {
 }
 
 // applyPlugin adds a plugin credential's auth entries to a request.
-func applyPlugin(t Type, req *http.Request, v map[string]any) error {
+func applyPlugin(t Type, req *http.Request, v map[string]any, held pluginkit.Held) error {
 	if t.Auth == nil || len(t.Auth.Auth) == 0 {
 		return fmt.Errorf("%s has no way to be sent", t.Title)
 	}
@@ -165,7 +165,7 @@ func applyPlugin(t Type, req *http.Request, v map[string]any) error {
 			return fmt.Errorf("a credential cannot set the %s header", a.Name)
 		}
 	}
-	if err := pluginkit.ApplyCredential(req, t.Auth.Auth, values); err != nil {
+	if err := pluginkit.ApplyCredential(req, t.Auth.Auth, values, held); err != nil {
 		return fmt.Errorf("%s: %w", t.Title, err)
 	}
 	return nil

@@ -2,6 +2,7 @@ package pluginkit
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Credential auth (plugin API 7): how Core adds a plugin credential type's
@@ -18,9 +20,15 @@ import (
 // call ApplyCredential, so a plugin's local test sends what Core sends.
 // Entries apply in order.
 
+// Held is what Core keeps for a credential between requests: the token a
+// token-exchange entry signed in for.
+type Held struct {
+	Token string
+}
+
 // ApplyCredential adds a credential's auth entries to req. values are the
 // credential's fields, resolved.
-func ApplyCredential(req *http.Request, auths []Auth, values map[string]string) error {
+func ApplyCredential(req *http.Request, auths []Auth, values map[string]string, held Held) error {
 	x := func(s string) string { return Expand(s, values) }
 	for _, a := range auths {
 		switch a.Type {
@@ -38,6 +46,11 @@ func ApplyCredential(req *http.Request, auths []Auth, values map[string]string) 
 			if err := setBodyField(req, a.Name, x(a.Value)); err != nil {
 				return err
 			}
+		case "token-exchange":
+			if held.Token == "" {
+				return errors.New("the credential has not signed in")
+			}
+			sendHeld(req, a, held.Token)
 		default:
 			return fmt.Errorf("%s is not a way to send a credential", a.Type)
 		}
@@ -108,4 +121,152 @@ func setBodyField(req *http.Request, name, value string) error {
 		return fmt.Errorf("the credential goes in the body, which must be a form or a JSON object, not %s", strconv.Quote(media))
 	}
 	return nil
+}
+
+// TokenExchange signs in for a short-lived token (token-exchange): Core
+// sends the request URL names (with Body, Headers and Basic credentials
+// from Username and Password, all templates over the credential's
+// fields), reads the token at Token (a path into the JSON answer, such as
+// response.token), keeps it for ExpiresIn (a path to seconds) or TTL,
+// whichever is shorter, and signs in again on expiry or a 401.
+type TokenExchange struct {
+	URL      string            `json:"url"`
+	Method   string            `json:"method,omitempty"`
+	BodyType string            `json:"bodyType,omitempty"`
+	Body     map[string]string `json:"body,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+	Username string            `json:"username,omitempty"`
+	Password string            `json:"password,omitempty"`
+	Token    string            `json:"token"`
+	// ExpiresIn is a path to the token's lifetime in seconds; TTL (a Go
+	// duration, 1m to 24h, 1h by default) bounds it.
+	ExpiresIn string `json:"expiresIn,omitempty"`
+	TTL       string `json:"ttl,omitempty"`
+}
+
+// Request is the sign-in request for a credential's values.
+func (x *TokenExchange) Request(ctx context.Context, values map[string]string) (*http.Request, error) {
+	e := func(s string) string { return Expand(s, values) }
+	method := strings.ToUpper(x.Method)
+	if method == "" {
+		method = "POST"
+	}
+	var body io.Reader
+	contentType := ""
+	if method != "GET" {
+		switch x.BodyType {
+		case "form":
+			form := url.Values{}
+			for k, v := range x.Body {
+				form.Set(k, e(v))
+			}
+			body, contentType = strings.NewReader(form.Encode()), "application/x-www-form-urlencoded"
+		default:
+			obj := map[string]string{}
+			for k, v := range x.Body {
+				obj[k] = e(v)
+			}
+			b, _ := json.Marshal(obj)
+			body, contentType = bytes.NewReader(b), "application/json"
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, e(x.URL), body)
+	if err != nil || req.URL.Host == "" {
+		return nil, errors.New("the credential's sign-in address is not valid")
+	}
+	for k, v := range x.Headers {
+		req.Header.Set(k, e(v))
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	req.Header.Set("Accept", "application/json")
+	if x.Username != "" || x.Password != "" {
+		req.SetBasicAuth(e(x.Username), e(x.Password))
+	}
+	return req, nil
+}
+
+// Answer reads the token and how long to keep it from the sign-in's
+// answer. Errors never quote the answer, which may hold secrets.
+func (x *TokenExchange) Answer(status int, body []byte) (string, time.Duration, error) {
+	if status < 200 || status > 299 {
+		return "", 0, fmt.Errorf("signing in failed (HTTP %d)", status)
+	}
+	var v any
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	if d.Decode(&v) != nil {
+		return "", 0, errors.New("signing in answered with something other than JSON")
+	}
+	token, _ := lookup(v, x.Token).(string)
+	if token == "" {
+		return "", 0, fmt.Errorf("signing in answered without a token at %s", x.Token)
+	}
+	ttl := time.Hour
+	if t, err := time.ParseDuration(x.TTL); err == nil {
+		ttl = t
+	}
+	if x.ExpiresIn != "" {
+		if n, err := strconv.ParseFloat(fmt.Sprint(lookup(v, x.ExpiresIn)), 64); err == nil && n > 0 {
+			if left := time.Duration(n)*time.Second - time.Minute; left < ttl {
+				ttl = left
+			}
+		}
+	}
+	return token, max(ttl, time.Minute), nil
+}
+
+// lookup follows a dot path (a.b.0.c) into decoded JSON.
+func lookup(v any, path string) any {
+	for _, part := range strings.Split(path, ".") {
+		switch t := v.(type) {
+		case map[string]any:
+			v = t[part]
+		case []any:
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= len(t) {
+				return nil
+			}
+			v = t[i]
+		default:
+			return nil
+		}
+	}
+	if n, ok := v.(json.Number); ok {
+		return n.String()
+	}
+	return v
+}
+
+// Exchanges says whether a credential's auth signs in for a token.
+func Exchanges(auths []Auth) bool {
+	for _, a := range auths {
+		if a.Type == "token-exchange" {
+			return true
+		}
+	}
+	return false
+}
+
+// sendHeld puts an exchanged token or a signature where an entry says:
+// in a header (Authorization by default) or a query parameter, after
+// Prefix ("Bearer " by default for Authorization).
+func sendHeld(req *http.Request, a Auth, value string) {
+	name, prefix := a.Name, ""
+	if name == "" {
+		name = "Authorization"
+	}
+	if a.Prefix != nil {
+		prefix = *a.Prefix
+	} else if a.In != "query" && strings.EqualFold(name, "Authorization") {
+		prefix = "Bearer "
+	}
+	if a.In == "query" {
+		q := req.URL.Query()
+		q.Set(name, prefix+value)
+		req.URL.RawQuery = q.Encode()
+		return
+	}
+	req.Header.Set(name, prefix+value)
 }

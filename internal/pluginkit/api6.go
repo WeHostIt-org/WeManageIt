@@ -56,6 +56,13 @@ type Auth struct {
 	// When applies the entry only while connection fields have the values
 	// named, as a field's when does (such as one auth mode of several).
 	When map[string]Match `json:"when,omitempty"`
+	// Credential types only (API 7). Exchange signs in for a short-lived
+	// token (token-exchange). In (header, the default, or query), Name
+	// (Authorization by default) and Prefix ("Bearer " by default for
+	// Authorization) say where the token goes.
+	Exchange *TokenExchange `json:"exchange,omitempty"`
+	In       string         `json:"in,omitempty"`
+	Prefix   *string        `json:"prefix,omitempty"`
 }
 
 // AuthTypes are the credentials Core can hold.
@@ -861,6 +868,9 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		}
 		hosts[a.Host] = true
 		m.authWhenProblems(w, a.When, conn, bad)
+		if a.Exchange != nil || a.In != "" || a.Prefix != nil {
+			bad("%s: exchange, in and prefix are for credential types", w)
+		}
 		field := func(name, v string, secret bool) {
 			if v == "" {
 				bad("%s: %s is required for %s", w, name, a.Type)

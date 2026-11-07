@@ -426,7 +426,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && (IsCredentialType(in.Type) || IsCredentialType(previous.Type)) {
 		err = noteSaved(ctx, tx, id, u.Role == "admin" && !workspaces.Delegated(ctx),
-			previous.Type != in.Type || credentialKind(in.Type) == "oauth2" && oauthChanged(keep, value, in.Value))
+			previous.Type != in.Type || credentialKind(in.Type) == "oauth2" && oauthChanged(keep, value, in.Value) || exchanges(in.Type))
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the resource")

@@ -59,7 +59,7 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "body", "oauth2-client-credentials", "session"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "oauth2-client-credentials", "session"] },
         "token": { "type": "string" },
         "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },
@@ -69,7 +69,67 @@
         "clientId": { "type": "string" },
         "clientSecret": { "type": "string" },
         "scopes": {},
-        "style": { "type": "string" }
+        "style": { "type": "string" },
+        "exchange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "token"
+          ],
+          "description": "token-exchange: how WeManageIt signs in for a short-lived token.",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "An https address on one of the credential's hosts, or {urlField}/path."
+            },
+            "method": {
+              "enum": [
+                "POST",
+                "PUT",
+                "GET"
+              ]
+            },
+            "bodyType": {
+              "enum": [
+                "json",
+                "form"
+              ]
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string",
+              "description": "The path to the token in the JSON answer, such as response.token."
+            },
+            "expiresIn": {
+              "type": "string",
+              "description": "The path to the token's lifetime in seconds."
+            },
+            "ttl": {
+              "type": "string",
+              "description": "How long to keep the token at most, 1m to 24h (1h by default)."
+            }
+          }
+        },
+        "in": { "enum": ["header", "query"], "description": "Where a token-exchange token or a signature goes (header by default)." },
+        "prefix": { "type": "string", "description": "Text before the token or signature: \"Bearer \" by default for Authorization." }
       }
     },
     "field": {

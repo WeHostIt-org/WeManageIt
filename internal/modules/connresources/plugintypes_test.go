@@ -35,7 +35,7 @@ func TestPluginCredentialTypes(t *testing.T) {
 		t.Fatalf("parse hosts: %v %v", hosts, err)
 	}
 	req, _ := http.NewRequest("GET", "https://api.example.com/v1", nil)
-	if err := applyPlugin(key, req, v); err != nil || req.Header.Get("X-API-Key") != "Token s3cret" {
+	if err := applyPlugin(key, req, v, pluginkit.Held{}); err != nil || req.Header.Get("X-API-Key") != "Token s3cret" {
 		t.Fatalf("header: %v %q", err, req.Header.Get("X-API-Key"))
 	}
 	o := pluginValues(app.Name, map[string]any{"clientId": "id"})

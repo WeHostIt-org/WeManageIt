@@ -92,7 +92,7 @@ func TestApplyCredentialBody(t *testing.T) {
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
 		}
-		return req, ApplyCredential(req, auth, values)
+		return req, ApplyCredential(req, auth, values, Held{})
 	}
 	read := func(req *http.Request) string {
 		b, _ := ReadBody(req)

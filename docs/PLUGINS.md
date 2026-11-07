@@ -831,6 +831,35 @@ field. Expressions never see secret fields, whichever way they are sent.
 | `query` | `name` (letters, digits, hyphens and underscores, such as `auth_token`), `value` | that query parameter |
 | `basic` | `username` (may be left out for an empty one, as Lemlist wants), `password` | `Authorization: Basic …` |
 | `body` | `name`, `value` | that field in a form or JSON object body (a POST with no body gets a form body); never in a GET |
+| `token-exchange` | `exchange`, and optionally `in`, `name`, `prefix` | a short-lived token WeManageIt signs in for |
+
+A type may list up to 4 entries; WeManageIt applies them in order (a key ID header, then a signature, for example).
+
+**Token exchange** signs in at `exchange.url` and sends the token it gets back with every request:
+
+```json
+"auth": [{
+  "type": "token-exchange",
+  "exchange": {
+    "url": "{url}/api/v1/auth",
+    "body": { "type": "normal", "username": "{username}", "password": "{password}" },
+    "token": "auth_token"
+  }
+}]
+```
+
+- `url` is a fixed https address on one of the type's `hosts`, or starts with a url field that is one of them
+  (`{url}/api/v1/auth`). Other fields may fill in its path, never its host.
+- `method` is `POST` (the default), `PUT` or `GET`; `bodyType` is `json` (the default) or `form`. `body` and
+  `headers` are templates over the type's fields, secrets included. `username` and `password` sign in with Basic
+  auth (FileMaker).
+- `token` is the path to the token in the JSON answer (`access_token`, `response.token`, `data.0.token`).
+  `expiresIn` is the path to its lifetime in seconds; `ttl` (1m to 24h, 1h by default) bounds it.
+- The token goes in a header, `Authorization` by default, after `prefix`, which is `"Bearer "` by default for
+  `Authorization` and empty otherwise. `"in": "query"` with a `name` sends it as a query parameter instead.
+- WeManageIt keeps the token sealed with the workspace key and signs in once for every replica. It signs in again when
+  the token expires, after a 401 (and retries the request once), and whenever the Credential is saved. A failed
+  sign-in shows on the Credential with its HTTP status, never the service's answer.
 
 `oauth2`, instead of `auth`, makes the type an OAuth2 client: the manifest fixes the provider's addresses and scopes,
 and the person creating the Credential brings a client ID and secret.
