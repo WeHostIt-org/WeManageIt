@@ -246,11 +246,12 @@ Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collabora
 | Database | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource, with values bound as parameters; rows become items. |
 | Object Storage | Lists, reads, writes, copies and deletes objects in an S3 bucket (a Connection Resource or an S3 backup repository), and makes presigned URLs. |
 | Send Email | Sends an email for each item through an SMTP server Connection Resource. |
+| MongoDB | Finds, inserts, updates and deletes documents in a MongoDB collection, and runs aggregation pipelines. |
 | Redis | Gets, sets, deletes and increments keys of a Redis or Valkey server, lists keys, and publishes messages. |
 
 The WeManageIt nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks, the change calendar, Observe and Inventory) and the WeManageIt Event trigger are in [Flows: WeManageIt Nodes](FLOWS-WMI-NODES.md). Infrastructure nodes ask for an Approval on every run.
 
-Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage, Send Email and Redis take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3`, `smtp` or `redis`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
+Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage, Send Email, Redis and MongoDB take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3`, `smtp`, `redis` or `mongodb`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
 
 **Runs.** Each node's run is recorded with:
 
