@@ -25,6 +25,8 @@ COPY web/ ./
 COPY README.md /src/
 COPY docs/*.md /src/docs/
 COPY docs/flow-nodes/ /src/docs/flow-nodes/
+# tsc -b checks the unit tests too; this one shares its cases with the server.
+COPY internal/modules/flows/testdata/changed.json /src/internal/modules/flows/testdata/
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server

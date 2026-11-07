@@ -17,3 +17,5 @@ web/test-results
 web/playwright-report
 **/*_test.go
 **/testdata
+# Shared with web/src/modules/flows/builder/changed.test.ts.
+!internal/modules/flows/testdata/changed.json
