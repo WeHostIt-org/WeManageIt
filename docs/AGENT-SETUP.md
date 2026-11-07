@@ -162,7 +162,7 @@ ExecStart=
 ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME} -host-root /
 ```
 
-An administrator must also enable host management for the environment in **Hosts**. Access is read-only and confined to the host root. The unit's `ProtectHome=true` hides home directories from the agent. Upgrade agents with Core first, because older agents reject host requests. See [HOSTS.md](HOSTS.md).
+An administrator must also enable host management for the environment in **Hosts**. Access is confined to the host root and read-only unless **Allow File Changes** is turned on; changes are then limited by the unit's sandbox (`ProtectSystem=strict`, so only `ReadWritePaths` are writable). See [FILES.md](FILES.md#where-an-agent-can-write). The unit's `ProtectHome=true` hides home directories from the agent. Upgrade agents with Core first, because older agents reject host requests. See [HOSTS.md](HOSTS.md).
 
 ## Terminals
 

@@ -43,6 +43,7 @@ import (
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fail2ban"
+	"wemanageit/internal/modules/files"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -257,6 +258,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	env.AgentComposeTree = agentModule.ComposeTree
 	env.AgentComposeTreeV2 = agentModule.ComposeTreeV2
 	env.AgentHost = agentModule.Host
+	env.AgentHostChange = agentModule.HostChange
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
 	kubernetesModule, err := kubernetes.New(migrationCtx, db, env, queue)
@@ -1283,6 +1285,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	flowModule.Backups = flowBackups(policyModule)
 	connModule.Register(private)
 	connModule.RegisterPublic(public)
+	// Files: changing a server's files through its agent, and SSH Servers
+	// reached over SFTP with an SSH Credential.
+	filesModule, err := files.New(migrationCtx, db, env)
+	if err != nil {
+		return nil, err
+	}
+	filesModule.Resources, filesModule.Service, filesModule.StepUp = connModule, connModule, a.Recent
+	filesModule.Register(private)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
 	storageModule, err := storage.New(migrationCtx, db, connModule)

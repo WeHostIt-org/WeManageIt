@@ -161,6 +161,10 @@
           "pages": ["Hosts"]
         },
         {
+          "file": "FILES.md",
+          "label": "Files"
+        },
+        {
           "file": "MONITORING.md",
           "label": "Monitoring",
           "pages": ["Monitoring", "Infrastructure overview"]

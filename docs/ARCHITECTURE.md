@@ -48,7 +48,7 @@ Environment transport callbacks route container requests and immutable Compose/G
 
 ## Host management
 
-The hosts module reads engine details through the existing engine adapter. It sends opt-in host requests to agents as a read-only `host` task, gated by a per-environment switch in Core and the agent's `-host-root` flag. `internal/hostinfo` holds the agent-side readers and wire types, and confines file access with `os.Root`. See [HOSTS.md](HOSTS.md).
+The hosts module reads engine details through the existing engine adapter. It sends opt-in host requests to agents as a `host` task (read-only, except the file changes of the files module; see [FILES.md](FILES.md)), gated by a per-environment switch in Core and the agent's `-host-root` flag. `internal/hostinfo` holds the agent-side readers and wire types, and confines file access with `os.Root`. See [HOSTS.md](HOSTS.md).
 
 ## Host/server monitoring
 

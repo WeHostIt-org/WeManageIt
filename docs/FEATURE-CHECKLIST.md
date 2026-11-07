@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 333 | 0 |
+| Infrastructure | 337 | 0 |
 | Automation | 264 | 69 |
 | Git, GitOps and integrations | 120 | 0 |
 | Backup & recovery | 89 | 0 |
@@ -23,9 +23,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 4 | 0 |
 | Platform | 27 | 0 |
-| **Total** | **994** | **70** |
+| **Total** | **998** | **70** |
 
-Also: 75 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -71,6 +71,15 @@ Also: 75 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0410 — View PCI devices.
 - [x] WMI-0411 — View physical disks.
 - [x] WMI-0412 — Host-management features can be disabled for security (disabled by default per environment and per agent).
+
+#### Files
+
+[Files](FILES.md) · Live check: `FILES-LIVE`
+
+- [x] WMI-1303 — Upload, edit, rename, move, chmod and delete server files through the agent, behind a second switch (Allow File Changes) that needs step-up.
+- [x] WMI-1304 — Edits refuse to overwrite a file that changed since it was opened.
+- [x] WMI-1305 — SSH Servers: browse, download and change files over SFTP with an SSH Credential, without an agent.
+- [x] WMI-1306 — Every file change and download is recorded in Activity; deletes are permanent and folders need their name typed.
 
 #### Host monitoring
 
@@ -1732,6 +1741,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] DEPLOY-LIVE — Deploy Core from the Docker Swarm stack on a three-manager Swarm, from the plain Kubernetes manifests in a real cluster, and from the Fargate template in a real AWS account with RDS: first run, an update that stops the old Core first, a restart keeping `/data`, and HTTPS through the load balancer or ingress.
 - [ ] NATIVE-LIVE — Install Core from the native archives as a systemd service on Debian or Ubuntu, a Windows service on Windows Server 2022, and a launchd daemon on macOS: first run with PostgreSQL 18, a stop and restart keeping /data, an upgrade by replacing the files, and the service recovering after Core is killed.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
+- [ ] FILES-LIVE — Change files through a real Linux agent with `-host-root /` under systemd (`ReadWritePaths`) and in a container with a read-write mount, see an older agent's upgrade message, and use SSH Servers against a real OpenSSH server with key and password Credentials, an unpinned host key and an SSH user without write permission.
 - [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
 - [ ] IAM-LIVE — Verify representative real OIDC/SAML providers, LDAPS and SCIM, multiple tenants/providers, group removal and offboarding during active sessions, hardware passkeys, assurance claims, IdP outage, temporary elevation and recovery. Exercise supported Pangolin editions with shared-IdP, import/export ownership modes, role changes at login, network/application permission differences and measured revocation latency. Cross-reference existing authentication acceptance and PANGOLIN-LIVE; document unsupported provider/edition behavior without claiming fixture-only interoperability.
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.

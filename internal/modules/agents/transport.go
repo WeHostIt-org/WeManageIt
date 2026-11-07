@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
 )
 
@@ -470,8 +471,10 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 // status. Nothing carrying credentials or changing the server qualifies.
 func readOnlyTask(t agentprotocol.Task) bool {
 	switch t.Kind {
-	case "stats", "host", "os-check", agentprotocol.Fail2banStatusTask:
+	case "stats", "os-check", agentprotocol.Fail2banStatusTask:
 		return true
+	case "host":
+		return !hostinfo.IsChange(t.Action)
 	case "docker", "kubernetes":
 		return (t.Method == http.MethodGet || t.Method == http.MethodHead) && !t.Artifact && len(t.Body) == 0 && t.Header.Get("X-Registry-Auth") == ""
 	}
@@ -593,6 +596,20 @@ func (m *Module) Stats(ctx context.Context, id string) (*http.Response, error) {
 // and an HTTP status; agents predating host management reject the task kind.
 func (m *Module) Host(ctx context.Context, id, action, path string) (*http.Response, error) {
 	return m.stream(ctx, id, agentprotocol.Task{Kind: "host", Action: action, Path: path})
+}
+
+// HostChange changes a file below the agent's host root (hostinfo.Change).
+// content, for a write, is a local file the agent downloads from Core; it
+// must stay in place until HostChange returns.
+func (m *Module) HostChange(ctx context.Context, id, action, path string, change hostinfo.Change, content string) (*http.Response, error) {
+	body, err := json.Marshal(change)
+	if err != nil {
+		return nil, err
+	}
+	if content != "" {
+		ctx = context.WithValue(ctx, artifactKey{}, content)
+	}
+	return m.stream(ctx, id, agentprotocol.Task{Kind: "host", Action: action, Path: path, Body: body, Artifact: content != ""})
 }
 
 // Relay makes a plugin's HTTP request from a server, to a service only it

@@ -1,25 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { PackagePlans } from "./PackagePlans";
 import { ServerTeleport } from "../teleport/ServerTeleport";
-import {
-  ArrowUp,
-  Download,
-  File,
-  Folder,
-  HardDrive,
-  Link2,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import FileManager from "../files/FileManager";
+import { HardDrive, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import {
   api,
   message,
   type Disk,
   type Environment,
   type HostDetails,
-  type HostFile,
-  type HostListing,
   type PCIDevice,
 } from "../../lib/api";
 import {
@@ -32,7 +21,7 @@ import {
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
-  ["files", "Filesystem"],
+  ["files", "Files"],
   ["devices", "PCI Devices"],
   ["disks", "Physical Disks"],
 ];
@@ -45,8 +34,6 @@ export function bytes(n: number) {
   );
   return (n / 1024 ** i).toFixed(i ? 1 : 0) + " " + units[i];
 }
-const parent = (p: string) => p.replace(/\/[^/]+\/?$/, "") || "/";
-const join = (p: string, name: string) => (p === "/" ? "" : p) + "/" + name;
 function List({ items }: { items: string[] }) {
   return items.length ? (
     <div className="tags">
@@ -76,14 +63,12 @@ export default function Hosts({
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState(false),
     [tab, setTab] = useState<Tab>("files"),
-    [path, setPath] = useState("/"),
-    [listing, setListing] = useState<HostListing | null>(null),
     [devices, setDevices] = useState<PCIDevice[] | null>(null),
     [disks, setDisks] = useState<Disk[] | null>(null),
     [hostError, setHostError] = useState("");
   const base = "/environments/" + selected + "/host";
   const enabled = admin && !!details?.management.enabled;
-  // Responses for a previous environment, path or tab are discarded.
+  // Responses for a previous environment or tab are discarded.
   const detailRequest = useRef(0),
     hostRequest = useRef(0);
   async function load() {
@@ -107,12 +92,9 @@ export default function Hosts({
     const id = ++hostRequest.current;
     setHostError("");
     try {
-      if (tab === "files") {
-        const result = await api<HostListing>(
-          base + "/files?path=" + encodeURIComponent(path),
-        );
-        if (id === hostRequest.current) setListing(result);
-      } else if (tab === "devices") {
+      // The Files tab loads its own listing.
+      if (tab === "files") return;
+      if (tab === "devices") {
         const result = await api<PCIDevice[]>(base + "/devices");
         if (id === hostRequest.current) setDevices(result);
       } else {
@@ -125,23 +107,20 @@ export default function Hosts({
   }
   useEffect(() => {
     setDetails(null);
-    setListing(null);
     setDevices(null);
     setDisks(null);
-    setPath("/");
     setHostError("");
     void load();
   }, [selected]);
   useEffect(() => {
     if (enabled) void loadHost();
-  }, [enabled, tab, selected, path]);
+  }, [enabled, tab, selected]);
   async function setManagement(on: boolean) {
     setBusy(true);
     setError("");
     try {
       await api(base + "/settings", "PUT", { enabled: on });
       setConfirm(false);
-      setListing(null);
       setDevices(null);
       setDisks(null);
       await load();
@@ -149,29 +128,6 @@ export default function Hosts({
       setError(message(e));
     } finally {
       setBusy(false);
-    }
-  }
-  async function download(name: string) {
-    setHostError("");
-    try {
-      const file = await api<HostFile>(
-        base +
-          "/files/content?path=" +
-          encodeURIComponent(join(listing?.path || path, name)),
-      );
-      const raw = atob(file.content),
-        data = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
-      const url = URL.createObjectURL(
-        new Blob([data], { type: "application/octet-stream" }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) {
-      setHostError(message(e));
     }
   }
   const facts: [string, string][] = details
@@ -371,7 +327,7 @@ export default function Hosts({
                     )}
                     <p>
                       {details.management.available
-                        ? "Read-only access to this Server's filesystem, PCI devices and physical disks. Off by default; the agent must also run with -host-root. File downloads are recorded in Activity."
+                        ? "Browse and download this Server's files, and see its PCI devices and physical disks. Off by default; the agent must also run with -host-root. Changing files also needs Allow File Changes on the Files tab. Downloads and changes are recorded in Activity."
                         : details.management.reason + "."}
                     </p>
                     {details.management.available &&
@@ -406,107 +362,25 @@ export default function Hosts({
                             {label}
                           </button>
                         ))}
-                        <button
-                          className="icon-button"
-                          aria-label="Reload host data"
-                          onClick={loadHost}
-                        >
-                          <RefreshCw size={16} />
-                        </button>
+                        {tab !== "files" && (
+                          <button
+                            className="icon-button"
+                            aria-label="Reload host data"
+                            onClick={loadHost}
+                          >
+                            <RefreshCw size={16} />
+                          </button>
+                        )}
                       </div>
                       <ErrorBox error={hostError} />
-                      {tab === "files" && listing && (
-                        <>
-                          <div className="host-path">
-                            <button
-                              className="icon-button"
-                              aria-label="Parent directory"
-                              disabled={path === "/"}
-                              onClick={() => setPath(parent(path))}
-                            >
-                              <ArrowUp size={16} />
-                            </button>
-                            <code>{path}</code>
-                          </div>
-                          {listing.truncated && (
-                            <p className="notice">
-                              Showing the first {listing.entries.length}{" "}
-                              entries.
-                            </p>
-                          )}
-                          <div className="table-wrap">
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>NAME</th>
-                                  <th>SIZE</th>
-                                  <th>MODIFIED</th>
-                                  <th>MODE</th>
-                                  <th aria-label="Actions" />
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {listing.entries.map((e) => (
-                                  <tr key={e.name}>
-                                    <td>
-                                      {e.type === "directory" ? (
-                                        <button
-                                          className="host-entry"
-                                          onClick={() =>
-                                            setPath(join(listing.path, e.name))
-                                          }
-                                        >
-                                          <Folder size={16} />
-                                          {e.name}
-                                        </button>
-                                      ) : (
-                                        <span className="host-entry">
-                                          {e.type === "symlink" ? (
-                                            <Link2 size={16} />
-                                          ) : (
-                                            <File size={16} />
-                                          )}
-                                          {e.name}
-                                          {e.target && (
-                                            <small className="mono">
-                                              → {e.target}
-                                            </small>
-                                          )}
-                                        </span>
-                                      )}
-                                    </td>
-                                    <td>
-                                      {e.type === "file" ? bytes(e.size) : "—"}
-                                    </td>
-                                    <td>
-                                      {e.modified
-                                        ? new Date(e.modified).toLocaleString()
-                                        : "—"}
-                                    </td>
-                                    <td className="mono">{e.mode}</td>
-                                    <td>
-                                      {e.type === "file" && (
-                                        <button
-                                          className="icon-button"
-                                          aria-label={"Download " + e.name}
-                                          title="Download"
-                                          onClick={() => download(e.name)}
-                                        >
-                                          <Download size={16} />
-                                        </button>
-                                      )}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                            {listing.entries.length === 0 && (
-                              <p className="muted host-empty">
-                                This directory is empty.
-                              </p>
-                            )}
-                          </div>
-                        </>
+                      {tab === "files" && (
+                        <FileManager
+                          key={selected}
+                          environment={selected}
+                          environmentName={
+                            environments.find((e) => e.id === selected)?.name
+                          }
+                        />
                       )}
                       {tab === "devices" && devices && (
                         <div className="table-wrap">
@@ -620,8 +494,9 @@ export default function Hosts({
           <p>
             Administrators will be able to browse and download files from this
             Server's filesystem, and see its PCI devices and disks. Host files
-            can contain credentials. Access is read-only and downloads are
-            recorded in Activity.
+            can contain credentials. Browsing and downloads are read-only unless
+            Allow File Changes is turned on in the Files tab; downloads and
+            changes are recorded in Activity.
           </p>
           <div className="form-actions">
             <button onClick={() => setConfirm(false)}>Cancel</button>

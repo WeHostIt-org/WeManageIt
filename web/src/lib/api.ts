@@ -391,8 +391,10 @@ export async function api<T = unknown>(
   body?: unknown,
   proof = "",
 ): Promise<T> {
+  // A Blob body (a file upload) is sent as it is; anything else as JSON.
+  const raw = body instanceof Blob;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    "Content-Type": raw ? "application/octet-stream" : "application/json",
     "X-WMI-Request": "1",
   };
   if (proof) headers["X-WMI-Step-Up"] = proof;
@@ -400,7 +402,7 @@ export async function api<T = unknown>(
     method,
     credentials: "same-origin",
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });
   // A body that isn't JSON comes from something in front of Core (a reverse
   // proxy's error page, a sign-in page) rather than Core; say which status.

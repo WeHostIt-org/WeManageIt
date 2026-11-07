@@ -3475,11 +3475,142 @@ class Operations:
     def download_host_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Download a host file.
 
-        Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited.
+        Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.
 
         ``GET /api/environments/{id}/host/files/content`` · requires administrator.
         """
         return self.call("GET", self._path("/api/environments/{id}/host/files/content", {"id": id}), query, None)
+
+    def read_server_s_file_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a server's file settings.
+
+        Whether Host Management (browsing) and Allow File Changes are on, and who changed the latter last.
+
+        ``GET /api/environments/{id}/host/files/settings`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/host/files/settings", {"id": id}), query, None)
+
+    def allow_or_stop_file_changes(self, id: str, body: Any) -> Any:
+        """Allow or stop file changes.
+
+        Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
+
+        ``PUT /api/environments/{id}/host/files/settings`` · requires administrator.
+        Body schema: ``HostFileSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/host/files/settings", {"id": id}), None, body)
+
+    def upload_or_save_host_file(self, id: str, body: Any) -> Any:
+        """Upload or save a host file.
+
+        The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
+
+        ``PUT /api/environments/{id}/host/files/content`` · requires administrator.
+        Body schema: ``FileContent`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/host/files/content", {"id": id}), None, body)
+
+    def change_host_file_or_folder(self, id: str, body: Any) -> Any:
+        """Change a host file or folder.
+
+        action mkdir, rename (target, overwrite), delete (recursive for a folder with contents; links are removed, never followed) or chmod (mode). Never the root folder, /proc, /sys or /dev. Needs Host Management and Allow File Changes on. Audited (files.<action>).
+
+        ``POST /api/environments/{id}/host/files/change`` · requires administrator.
+        Body schema: ``FileChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/host/files/change", {"id": id}), None, body)
+
+    def list_s_s_h_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List SSH Servers.
+
+        Servers reached over SFTP with an SSH Credential. environment limits the list to those linked to one agent-managed server.
+
+        ``GET /api/ssh-servers`` · requires administrator.
+        """
+        return self.call("GET", "/api/ssh-servers", query, None)
+
+    def add_s_s_h_server(self, body: Any) -> Any:
+        """Add an SSH Server.
+
+        name, host (without a port), port (default 22), workspace and an SSH Credential from it, startPath (default /) and an optional linked environment. Nothing is checked on the server. Audited.
+
+        ``POST /api/ssh-servers`` · requires administrator.
+        Body schema: ``SSHServerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ssh-servers", None, body)
+
+    def read_s_s_h_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an SSH Server.
+
+        ``GET /api/ssh-servers/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/ssh-servers/{id}", {"id": id}), query, None)
+
+    def update_s_s_h_server(self, id: str, body: Any) -> Any:
+        """Update an SSH Server.
+
+        As when adding one. Audited.
+
+        ``PUT /api/ssh-servers/{id}`` · requires administrator.
+        Body schema: ``SSHServerInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ssh-servers/{id}", {"id": id}), None, body)
+
+    def remove_s_s_h_server(self, id: str) -> Any:
+        """Remove an SSH Server.
+
+        Removes it from WeManageIt only; nothing on the server changes. Audited.
+
+        ``DELETE /api/ssh-servers/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/ssh-servers/{id}", {"id": id}), None, None)
+
+    def browse_s_s_h_server_folder(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse an SSH Server folder.
+
+        Over SFTP as the SSH Credential's user; the caller needs use access to the Credential. At most 5000 entries. The Credential's pinned host keys and allowed hosts apply; cloud metadata addresses are refused.
+
+        ``GET /api/ssh-servers/{id}/files`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/ssh-servers/{id}/files", {"id": id}), query, None)
+
+    def open_s_s_h_server_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Open an SSH Server file.
+
+        For the editor: regular files up to 8 MiB, base64, with sha256. Audited (files.download).
+
+        ``GET /api/ssh-servers/{id}/files/content`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/ssh-servers/{id}/files/content", {"id": id}), query, None)
+
+    def download_s_s_h_server_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download an SSH Server file.
+
+        The file as an attachment (application/octet-stream), up to 64 MiB. Audited (files.download).
+
+        ``GET /api/ssh-servers/{id}/files/download`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/ssh-servers/{id}/files/download", {"id": id}), query, None)
+
+    def upload_or_save_s_s_h_server_file(self, id: str, body: Any) -> Any:
+        """Upload or save an SSH Server file.
+
+        As for a host file: the body is the file (at most 64 MiB), with path, create, expect and mode. Written to a temporary file and renamed into place. Audited.
+
+        ``PUT /api/ssh-servers/{id}/files/content`` · requires administrator.
+        Body schema: ``FileContent`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ssh-servers/{id}/files/content", {"id": id}), None, body)
+
+    def change_s_s_h_server_file_or_folder(self, id: str, body: Any) -> Any:
+        """Change an SSH Server file or folder.
+
+        As for a host file: mkdir, rename, delete or chmod; never the root folder. Audited.
+
+        ``POST /api/ssh-servers/{id}/files/change`` · requires administrator.
+        Body schema: ``FileChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ssh-servers/{id}/files/change", {"id": id}), None, body)
 
     def read_server_monitoring_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read server monitoring status.
