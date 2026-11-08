@@ -107,7 +107,11 @@ func BuildRequest(ctx context.Context, rq *Request, params []NodeParam, p map[st
 	}
 	var b []byte
 	if body != nil && method != "GET" && method != "HEAD" {
-		if rq.BodyType == "form" {
+		// A Content-Type the request's headers set wins (such as AWS's
+		// application/x-amz-json-1.1); otherwise the body type's is used.
+		contentType := "application/json"
+		switch rq.BodyType {
+		case "form":
 			form := url.Values{}
 			if obj, ok := body.(map[string]any); ok {
 				for k, v := range obj {
@@ -115,12 +119,18 @@ func BuildRequest(ctx context.Context, rq *Request, params []NodeParam, p map[st
 				}
 			}
 			b = []byte(form.Encode())
-			headers.Set("Content-Type", "application/x-www-form-urlencoded")
-		} else {
+			contentType = "application/x-www-form-urlencoded"
+		case "text":
+			// Sent as it is: a string unchanged, anything else as JSON text.
+			b = []byte(text(body))
+			contentType = "text/plain; charset=utf-8"
+		default:
 			if b, err = json.Marshal(body); err != nil {
 				return nil, err
 			}
-			headers.Set("Content-Type", "application/json")
+		}
+		if headers.Get("Content-Type") == "" {
+			headers.Set("Content-Type", contentType)
 		}
 	}
 	var req *http.Request
