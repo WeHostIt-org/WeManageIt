@@ -452,7 +452,19 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				bad("egress %q: via {field} must name an agent field of the connection", e)
 			}
 		}
-		if strings.HasPrefix(target, "{") {
+		if strings.HasPrefix(target, "*.") {
+			// API 7: every host under a domain, for the requests Core
+			// sends (declarative nodes and credential types), never a
+			// handler's own.
+			switch {
+			case m.API < 7:
+				bad("egress %q: *.domain needs api 7", e)
+			case e != target:
+				bad("egress %q: *.domain takes no pin or via", e)
+			case !WildcardHost(target):
+				bad("egress %q: *.domain names a domain under a top-level domain, such as *.amazonaws.com, without a port", e)
+			}
+		} else if strings.HasPrefix(target, "{") {
 			f, ok := conn[strings.Trim(target, "{}")]
 			if !strings.HasSuffix(target, "}") || !ok || f.Type != "url" {
 				bad("egress %q: {field} must name a url field of the connection", e)
@@ -589,6 +601,23 @@ func validFile(name string) bool {
 		return false
 	}
 	return strings.HasSuffix(name, ".ts") || strings.HasSuffix(name, ".js")
+}
+
+// WildcardHost says whether h is a *.domain egress entry: a domain of at
+// least two labels after "*.", with no port.
+func WildcardHost(h string) bool {
+	d, ok := strings.CutPrefix(h, "*.")
+	return ok && strings.Contains(d, ".") && !strings.Contains(d, ":") && validHost(d)
+}
+
+// HostMatches says whether host is pattern, or under it when pattern is
+// *.domain (at any depth, as credentials' allowed hosts are).
+func HostMatches(pattern, host string) bool {
+	pattern, host = strings.ToLower(pattern), strings.ToLower(host)
+	if d, ok := strings.CutPrefix(pattern, "*."); ok {
+		return strings.HasSuffix(host, "."+d)
+	}
+	return pattern == host
 }
 
 func validHost(h string) bool {

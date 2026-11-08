@@ -189,6 +189,7 @@ func (c *CLI) pluginNode(ctx context.Context, dir, node, operation, input string
 		}
 		return s
 	}
+	var held pluginkit.Held
 	for i, item := range in.Items {
 		vars := map[string]any{"$json": item, "$item": item, "$credential": public}
 		p := map[string]any{}
@@ -205,7 +206,15 @@ func (c *CLI) pluginNode(ctx context.Context, dir, node, operation, input string
 			return fmt.Errorf("item %d: %w", i, err)
 		}
 		if cred != nil && len(cred.Auth) > 0 {
-			if err := applyCredential(req, cred.Auth[0], in.Credential); err != nil {
+			if held.Token == "" {
+				if held, err = signIn(ctx, m, cred, public, in.Credential, send); err != nil {
+					return errors.New(redact(err.Error()))
+				}
+				if send {
+					secrets = append(secrets, held.Token)
+				}
+			}
+			if err := applyCredential(req, cred.Auth, in.Credential, held); err != nil {
 				return err
 			}
 		}
@@ -272,27 +281,51 @@ func (c *CLI) pluginNode(ctx context.Context, dir, node, operation, input string
 }
 
 // applyCredential adds a plugin credential to a request, as Core does.
-func applyCredential(req *http.Request, a pluginkit.Auth, v map[string]any) error {
+func applyCredential(req *http.Request, auths []pluginkit.Auth, v map[string]any, held pluginkit.Held) error {
+	return pluginkit.ApplyCredential(req, auths, stringValues(v), held)
+}
+
+func stringValues(v map[string]any) map[string]string {
 	values := map[string]string{}
 	for k, x := range v {
-		values[k] = fmt.Sprint(x)
+		if x != nil {
+			values[k] = fmt.Sprint(x)
+		}
 	}
-	x := func(s string) string { return pluginkit.Expand(s, values) }
-	switch a.Type {
-	case "bearer":
-		req.Header.Set("Authorization", "Bearer "+x(a.Token))
-	case "header":
-		req.Header.Set(a.Name, x(a.Value))
-	case "basic":
-		req.SetBasicAuth(x(a.Username), x(a.Password))
-	case "query":
-		q := req.URL.Query()
-		q.Set(a.Name, x(a.Value))
-		req.URL.RawQuery = q.Encode()
-	default:
-		return fmt.Errorf("%s credentials are not sent locally; Core sends them", a.Type)
+	return values
+}
+
+// signIn signs in for a token-exchange credential's token, as Core does;
+// without send it only shows where the token would go.
+func signIn(ctx context.Context, m *pluginkit.Manifest, cred *pluginkit.CredentialType, public, v map[string]any, send bool) (pluginkit.Held, error) {
+	var x *pluginkit.TokenExchange
+	for _, a := range cred.Auth {
+		if a.Type == "token-exchange" {
+			x = a.Exchange
+		}
 	}
-	return nil
+	if x == nil {
+		return pluginkit.Held{}, nil
+	}
+	if !send {
+		return pluginkit.Held{Token: "[token from signing in]"}, nil
+	}
+	req, err := x.Request(ctx, stringValues(v))
+	if err != nil {
+		return pluginkit.Held{}, err
+	}
+	if req.URL.Scheme != "https" || !hostAllowed(m, cred, public, req.URL.Hostname()) {
+		return pluginkit.Held{}, fmt.Errorf("%s may not sign in at %s", m.Name, req.URL.Host)
+	}
+	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return pluginkit.Held{}, err
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	token, _, err := x.Answer(res.StatusCode, body)
+	return pluginkit.Held{Token: token}, err
 }
 
 // hostAllowed says whether a host is in the plugin's egress or the
@@ -304,7 +337,15 @@ func hostAllowed(m *pluginkit.Manifest, cred *pluginkit.CredentialType, public m
 	}
 	hosts := m.Hosts(values)
 	if cred != nil {
-		hosts = append(hosts, cred.Hosts...)
+		// The credential's own hosts, filled in from its values ({url},
+		// www.zohoapis.{dc}).
+		for _, h := range cred.Hosts {
+			x := pluginkit.Expand(h, values)
+			if strings.Contains(x, "://") {
+				x = pluginkit.URLHost(x)
+			}
+			hosts = append(hosts, x)
+		}
 	}
 	for _, h := range hosts {
 		h = strings.ToLower(h)

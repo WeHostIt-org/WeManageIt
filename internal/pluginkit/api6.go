@@ -33,9 +33,9 @@ type Scopes struct {
 type Auth struct {
 	Host string `json:"host"`
 	// Type is bearer, header, basic, query, oauth2-client-credentials or
-	// session.
+	// session; a credential type (API 7) may also use body.
 	Type string `json:"type"`
-	// Token (bearer); Name and Value (header and query; Value is a
+	// Token (bearer); Name and Value (header, query and body; Value is a
 	// template such as "Token {token}"); Username and Password (basic).
 	Token    string `json:"token,omitempty"`
 	Name     string `json:"name,omitempty"`
@@ -56,6 +56,16 @@ type Auth struct {
 	// When applies the entry only while connection fields have the values
 	// named, as a field's when does (such as one auth mode of several).
 	When map[string]Match `json:"when,omitempty"`
+	// Credential types only (API 7). Exchange signs in for a short-lived
+	// token (token-exchange). In (header, the default, or query), Name
+	// (Authorization by default) and Prefix ("Bearer " by default for
+	// Authorization) say where the token goes.
+	Exchange *TokenExchange `json:"exchange,omitempty"`
+	// Sign signs each request (hmac, jwt); In, Name and Prefix say where
+	// the signature goes.
+	Sign   *Signing `json:"sign,omitempty"`
+	In     string   `json:"in,omitempty"`
+	Prefix *string  `json:"prefix,omitempty"`
 }
 
 // AuthTypes are the credentials Core can hold.
@@ -848,8 +858,8 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		if !egress[a.Host] {
 			bad("%s: host %q must be an egress target as written there ({field} or a host)", w, a.Host)
 		}
-		if strings.Contains(a.Host, "[].") || (strings.Contains(a.Host, "{") && !strings.HasPrefix(a.Host, "{")) {
-			bad("%s: credentials are for a url field's host or a fixed host, not a list or pattern", w)
+		if strings.Contains(a.Host, "[].") || strings.HasPrefix(a.Host, "*.") || (strings.Contains(a.Host, "{") && !strings.HasPrefix(a.Host, "{")) {
+			bad("%s: credentials are for a url field's host or a fixed host, not a list, pattern or *.domain (use a credential type)", w)
 		}
 		if hosts[a.Host] && (a.When == nil || !whenAll[a.Host]) {
 			bad("%s: %s has one credential, unless every entry for it has a when", w, a.Host)
@@ -861,6 +871,9 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		}
 		hosts[a.Host] = true
 		m.authWhenProblems(w, a.When, conn, bad)
+		if a.Exchange != nil || a.Sign != nil || a.In != "" || a.Prefix != nil {
+			bad("%s: exchange, sign, in and prefix are for credential types", w)
+		}
 		field := func(name, v string, secret bool) {
 			if v == "" {
 				bad("%s: %s is required for %s", w, name, a.Type)
@@ -890,15 +903,22 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 			field("token", a.Token, true)
 			plain("value", a.Value)
 		case "header", "query":
-			if !headerPattern.MatchString(a.Name) {
-				bad("%s: name is a header or parameter name of letters, digits and hyphens", w)
+			if a.Type == "header" && !headerPattern.MatchString(a.Name) {
+				bad("%s: name is a header name of letters, digits and hyphens", w)
+			}
+			if a.Type == "query" && !paramNamePattern.MatchString(a.Name) {
+				bad("%s: name is a parameter name of letters, digits, hyphens and underscores", w)
 			}
 			if strings.EqualFold(a.Name, "host") || strings.EqualFold(a.Name, "cookie") {
 				bad("%s: Core does not set %s", w, a.Name)
 			}
 			field("value", a.Value, true)
 		case "basic":
-			field("username", a.Username, false)
+			// An empty username is allowed: Lemlist takes the key as the password
+			// alone.
+			if a.Username != "" {
+				field("username", a.Username, false)
+			}
 			field("password", a.Password, true)
 		case "oauth2-client-credentials":
 			m.tokenURLProblems(w, a.TokenURL, conn, egress, bad)
@@ -1081,7 +1101,7 @@ func (m *Manifest) webhookProblems6(w string, h *Webhook, bad func(string, ...an
 		bad("%s webhook: timestamped-hmac-sha256, prefix, encoding and format need api 6", w)
 		return
 	}
-	if h.Verify != "hmac-sha256" && h.Verify != "timestamped-hmac-sha256" && (h.Prefix != "" || h.Encoding != "") {
+	if h.Verify != "hmac-sha256" && h.Verify != "hmac-sha1" && h.Verify != "timestamped-hmac-sha256" && (h.Prefix != "" || h.Encoding != "") {
 		bad("%s webhook: prefix and encoding are for HMAC signatures", w)
 	}
 	if len(h.Prefix) > 20 || strings.ContainsAny(h.Prefix, " \t\r\n") {

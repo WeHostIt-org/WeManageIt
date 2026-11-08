@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/probe"
 )
 
@@ -161,7 +162,7 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 		return res, access, err
 	}
 	res, access, err := send("")
-	if err == nil && res.StatusCode == http.StatusUnauthorized && credentialKind(s.Type) == "oauth2" && retry {
+	if err == nil && res.StatusCode == http.StatusUnauthorized && (credentialKind(s.Type) == "oauth2" || exchanges(s.Type)) && retry {
 		// One fresh token and one more try.
 		res.Body.Close()
 		res, access, err = send(access)
@@ -210,9 +211,21 @@ func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[s
 		}
 	case "plugin":
 		t, _ := pluginType(s.Type)
-		if err := applyPlugin(t, req, v); err != nil {
-			return "", fmt.Errorf("Credential %s: %w", s.Name, err)
+		var held pluginkit.Held
+		if exchangeEntry(t) != nil {
+			token, err := m.exchangeToken(ctx, s, t, v, u, job, stale, adminSaved)
+			if err != nil {
+				return "", err
+			}
+			if m.Jobs != nil {
+				m.Jobs.Mask(ctx, job, token)
+			}
+			held.Token = token
 		}
+		if err := applyPlugin(t, req, v, held); err != nil {
+			return held.Token, fmt.Errorf("Credential %s: %w", s.Name, err)
+		}
+		return held.Token, nil
 	case "oauth2":
 		access, err := m.token(ctx, s, v, u, job, stale, adminSaved)
 		if err != nil {
@@ -221,7 +234,16 @@ func (m *Module) apply(ctx context.Context, req *http.Request, s stored, v map[s
 		if m.Jobs != nil {
 			m.Jobs.Mask(ctx, job, access)
 		}
-		req.Header.Set("Authorization", "Bearer "+access)
+		name, prefix := text(v, "tokenHeader"), text(v, "tokenPrefix")
+		switch {
+		case name == "" && prefix == "":
+			name, prefix = "Authorization", "Bearer "
+		case name == "":
+			name, prefix = "Authorization", prefix+" "
+		case prefix != "":
+			prefix += " "
+		}
+		req.Header.Set(name, prefix+access)
 		return access, nil
 	case "jwt_key", "totp":
 		return "", fmt.Errorf("Credential %s is a signing key for the JWT and TOTP nodes; Core never sends it in a request", s.Name)

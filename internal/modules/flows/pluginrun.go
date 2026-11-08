@@ -528,7 +528,11 @@ func sendValue(req *http.Request, s *pluginkit.Send, v any) error {
 		}
 		req.Body, req.ContentLength = readCloser(b), int64(len(b))
 		req.GetBody = func() (rc io.ReadCloser, err error) { return readCloser(b), nil }
-		req.Header.Set("Content-Type", "application/json")
+		// A JSON Content-Type the request set stays (AWS's
+		// application/x-amz-json-1.0 and 1.1), as BuildRequest keeps it.
+		if ct := strings.ToLower(req.Header.Get("Content-Type")); !strings.Contains(ct, "json") {
+			req.Header.Set("Content-Type", "application/json")
+		}
 	default:
 		return fmt.Errorf("pagination cannot send in %s", s.In)
 	}

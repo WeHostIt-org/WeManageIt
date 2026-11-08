@@ -20,7 +20,7 @@
     "api": { "type": "integer", "minimum": 1, "maximum": 7, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7." },
     "icon": { "$ref": "#/$defs/icon" },
     "connection": { "type": "object" },
-    "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, *.domain or {field}, optionally with via and pin." },
+    "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, {field}, or (API 7) *.domain for the requests Core sends, never a handler's; a host or {field} may add via and pin." },
     "permissions": { "type": "object" },
     "page": { "type": "object" },
     "handlers": {
@@ -59,9 +59,9 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "oauth2-client-credentials"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt", "oauth2-client-credentials", "session"] },
         "token": { "type": "string" },
-        "name": { "type": "string" },
+        "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },
         "username": { "type": "string" },
         "password": { "type": "string" },
@@ -69,7 +69,142 @@
         "clientId": { "type": "string" },
         "clientSecret": { "type": "string" },
         "scopes": {},
-        "style": { "type": "string" }
+        "style": { "type": "string" },
+        "exchange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "token"
+          ],
+          "description": "token-exchange: how WeManageIt signs in for a short-lived token.",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "An https address on one of the credential's hosts, or {urlField}/path."
+            },
+            "method": {
+              "enum": [
+                "POST",
+                "PUT",
+                "GET"
+              ]
+            },
+            "bodyType": {
+              "enum": [
+                "json",
+                "form"
+              ]
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string",
+              "description": "The path to the token in the JSON answer, such as response.token."
+            },
+            "expiresIn": {
+              "type": "string",
+              "description": "The path to the token's lifetime in seconds."
+            },
+            "ttl": {
+              "type": "string",
+              "description": "How long to keep the token at most, 1m to 24h (1h by default)."
+            }
+          }
+        },
+        "sign": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "hmac, jwt, aws-sigv4, azure-shared-key and snowflake-jwt: how WeManageIt signs each request. Templates read the credential's fields and {request.method}, {request.host}, {request.path}, {request.query}, {request.body}, {request.url}, {request.timestamp}, {request.timestampMs}, {request.date} and {request.nonce}.",
+          "properties": {
+            "algorithm": {
+              "type": "string",
+              "description": "hmac: sha256 (the default), sha1 or sha512. jwt: HS256 (the default), HS384, HS512, RS256, RS384, RS512, ES256 or ES384."
+            },
+            "key": {
+              "type": "string",
+              "description": "The secret field that holds the key, as {field}."
+            },
+            "keyEncoding": {
+              "enum": [
+                "utf8",
+                "hex",
+                "base64",
+                "pem"
+              ]
+            },
+            "split": {
+              "type": "string",
+              "description": "The key holds an ID and the key joined by this character (Ghost's id:secret); the ID becomes the JWT's kid."
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Headers set before signing, such as a timestamp."
+            },
+            "message": {
+              "type": "string",
+              "description": "hmac: what is signed, such as {request.query}."
+            },
+            "encoding": {
+              "enum": [
+                "base64",
+                "hex",
+                "base64url"
+              ]
+            },
+            "keyId": {
+              "type": "string"
+            },
+            "issuer": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "audience": {
+              "type": "string"
+            },
+            "claims": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "ttl": {
+              "type": "string",
+              "description": "jwt and snowflake-jwt: how long each token lasts, 1m to 1h (5m by default)."
+            },
+            "accessKeyId": { "type": "string", "description": "aws-sigv4: the field holding the access key ID." },
+            "sessionToken": { "type": "string", "description": "aws-sigv4: the secret field holding a session token." },
+            "region": { "type": "string", "description": "aws-sigv4: the region; read from an AWS host when left out." },
+            "service": { "type": "string", "description": "aws-sigv4: the signing service; read from an AWS host when left out." },
+            "account": { "type": "string", "description": "azure-shared-key and snowflake-jwt: the account." },
+            "user": { "type": "string", "description": "snowflake-jwt: the user." },
+            "variant": { "enum": ["storage", "table", "cosmos"] },
+            "version": { "type": "string", "description": "azure-shared-key: the x-ms-version sent when a request gives none." }
+          }
+        },
+        "in": { "enum": ["header", "query"], "description": "Where a token-exchange token or a signature goes (header by default)." },
+        "prefix": { "type": "string", "description": "Text before the token or signature: \"Bearer \" by default for Authorization." }
       }
     },
     "field": {
@@ -95,19 +230,22 @@
         "title": { "type": "string", "description": "Title Case, such as Example API Key." },
         "description": { "type": "string" },
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
-        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hosts the credential is sent to; each must be in egress." },
+        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hosts the credential is sent to: a host, *.domain, {urlField}, or a host built from select fields (www.zohoapis.{dc}); each, and each choice, must be in egress." },
         "auth": { "type": "array", "items": { "$ref": "#/$defs/auth" } },
         "oauth2": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "grant": { "enum": ["authorization_code", "client_credentials"] },
-            "authUrl": { "type": "string" },
-            "tokenUrl": { "type": "string" },
-            "scopes": { "type": "array", "items": { "type": "string" } },
+            "authUrl": { "type": "string", "description": "An https address; may start with a url field ({url}/oauth/authorize) or name text and select fields (https://{shop}.myshopify.com/...)." },
+            "tokenUrl": { "type": "string", "description": "As authUrl." },
+            "scopes": { "type": "array", "items": { "type": "string" }, "description": "Each may name fields as authUrl does, such as {url}/user_impersonation." },
             "authParams": { "type": "string", "description": "Extra query parameters for the authorization address, as a query string." },
             "clientAuth": { "enum": ["header", "body"] },
-            "pkce": { "type": "boolean" }
+            "pkce": { "type": "boolean" },
+            "tokenPrefix": { "type": "string", "description": "What Authorization says before the token: Bearer by default, such as Zoho-oauthtoken." },
+            "tokenHeader": { "type": "string", "description": "Send the token in this header instead of Authorization, with no prefix unless tokenPrefix gives one, such as X-Shopify-Access-Token." },
+            "tokenParams": { "type": "object", "maxProperties": 10, "additionalProperties": { "type": "string", "maxLength": 200 }, "description": "Fixed fields added to every token request, such as {\"expiring\": \"1\"}; never {field}s or fields Core sets." }
           }
         },
         "test": { "$ref": "#/$defs/request" }
@@ -283,7 +421,7 @@
               "required": ["verify"],
               "additionalProperties": false,
               "properties": {
-                "verify": { "enum": ["hmac-sha256", "timestamped-hmac-sha256", "token", "query"] },
+                "verify": { "enum": ["hmac-sha256", "hmac-sha1", "timestamped-hmac-sha256", "token", "query"] },
                 "header": { "type": "string" },
                 "prefix": { "type": "string" },
                 "encoding": { "enum": ["hex", "base64"] },

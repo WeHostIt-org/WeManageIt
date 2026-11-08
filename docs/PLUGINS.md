@@ -243,7 +243,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6. |
 | `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
-| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
+| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
@@ -765,7 +765,7 @@ API 7 adds three manifest keys:
   checks icons when it loads a bundle and serves them as sandboxed images.
 - **`credentials`:** credential types the plugin adds to [Credentials](CREDENTIALS.md) as `plugin:<plugin>:<id>`.
   - `fields` is the form.
-  - `hosts` lists the only hosts the credential is sent to, each also in `egress`.
+  - `hosts` lists the only hosts the credential is sent to, each also in `egress` (or under a `*.domain` entry there).
   - `auth` (`bearer`, `header`, `basic` or `query`) or `oauth2` says how WeManageIt adds the credential.
   - Secret fields never reach expressions or handlers.
 - **`nodes`:** up to 50 nodes. Each has:
@@ -805,7 +805,7 @@ skip every operation that isn't a `read`.
 - `poll`: a read handler that keeps its own state, or a request with `dedupe` or `since`. It runs every `every` (1m to
   24h, 5m by default). The first poll only records what is already there.
 - `webhook`: WeManageIt gives the saved node a public address, `/hooks/plugin-nodes/{flow}/{node}`, and verifies each
-  request with `hmac-sha256`, `timestamped-hmac-sha256`, `token` or `query`. The secret is shown once, when it is
+  request with `hmac-sha256`, `hmac-sha1`, `timestamped-hmac-sha256`, `token` or `query`. The secret is shown once, when it is
   made, after a recent sign-in. Optional `subscribe` and `unsubscribe` handlers register the address with the service.
 - `event`: one of the plugin's API 4 events.
 
@@ -817,6 +817,131 @@ events appear as a trigger node (`plugin:<id>:events`).
 `wmi plugin init --template node|node-handler|trigger` starts a node plugin with `plugin.schema.json` and the handler
 types. `wmi plugin node <dir> <node> [operation] --input FILE` prints the request an operation would send, with
 secrets redacted; `--send` sends it.
+
+### How a credential type is sent
+
+A credential type's `auth` entries say how WeManageIt adds it to each request to one of its `hosts`. Values are
+templates over the credential's fields, such as `"Token {key}"`; a value that carries a secret must name a secret
+field. Expressions never see secret fields, whichever way they are sent.
+
+| `type` | Takes | WeManageIt adds |
+| --- | --- | --- |
+| `bearer` | `token` | `Authorization: Bearer …` |
+| `header` | `name` (letters, digits and hyphens), `value` | that header |
+| `query` | `name` (letters, digits, hyphens and underscores, such as `auth_token`), `value` | that query parameter |
+| `basic` | `username` (may be left out for an empty one, as Lemlist wants), `password` | `Authorization: Basic …` |
+| `body` | `name`, `value` | that field in a form or JSON object body (a POST with no body gets a form body); never in a GET |
+| `token-exchange` | `exchange`, and optionally `in`, `name`, `prefix` | a short-lived token WeManageIt signs in for |
+| `hmac` | `sign`, `name`, and optionally `in`, `prefix` | an HMAC of each request, made as it is sent |
+| `jwt` | `sign`, and optionally `in`, `name`, `prefix` | a JWT signed for each request |
+| `aws-sigv4` | `sign` | AWS Signature Version 4 |
+| `azure-shared-key` | `sign` | Azure Storage, Table or Cosmos DB Shared Key |
+| `snowflake-jwt` | `sign` | Snowflake's key-pair JWT |
+
+A type may list up to 4 entries; WeManageIt applies them in order (a key ID header, then a signature, for example).
+
+**Token exchange** signs in at `exchange.url` and sends the token it gets back with every request:
+
+```json
+"auth": [{
+  "type": "token-exchange",
+  "exchange": {
+    "url": "{url}/api/v1/auth",
+    "body": { "type": "normal", "username": "{username}", "password": "{password}" },
+    "token": "auth_token"
+  }
+}]
+```
+
+- `url` is a fixed https address on one of the type's `hosts`, or starts with a url field that is one of them
+  (`{url}/api/v1/auth`). Other fields may fill in its path, never its host.
+- `method` is `POST` (the default), `PUT` or `GET`; `bodyType` is `json` (the default) or `form`. `body` and
+  `headers` are templates over the type's fields, secrets included. `username` and `password` sign in with Basic
+  auth (FileMaker).
+- `token` is the path to the token in the JSON answer (`access_token`, `response.token`, `data.0.token`).
+  `expiresIn` is the path to its lifetime in seconds; `ttl` (1m to 24h, 1h by default) bounds it.
+- The token goes in a header, `Authorization` by default, after `prefix`, which is `"Bearer "` by default for
+  `Authorization` and empty otherwise. `"in": "query"` with a `name` sends it as a query parameter instead.
+- WeManageIt keeps the token sealed with the workspace key and signs in once for every replica. It signs in again when
+  the token expires, after a 401 (and retries the request once), and whenever the Credential is saved. A failed
+  sign-in shows on the Credential with its HTTP status, never the service's answer.
+
+**Signing** (`hmac`, `jwt`) happens as each request leaves WeManageIt, after the other entries, so a signing entry
+comes last and covers what they added. Unleashed signs its query string beside an ID header:
+
+```json
+"auth": [
+  { "type": "header", "name": "api-auth-id", "value": "{apiId}" },
+  { "type": "hmac", "name": "api-auth-signature", "sign": { "key": "{apiKey}", "message": "{request.query}" } }
+]
+```
+
+Ghost's Admin API takes a short JWT signed with its `id:secret` key:
+
+```json
+"auth": [{ "type": "jwt", "prefix": "Ghost ",
+  "sign": { "key": "{adminKey}", "keyEncoding": "hex", "split": ":", "audience": "/admin/" } }]
+```
+
+- `sign.key` names the secret field that holds the key. `keyEncoding` is `utf8` (the default), `hex` or `base64`;
+  RSA and EC keys are unencrypted PEM. `split` divides the key into an ID (the JWT's `kid`) and the key.
+- Templates in `sign` read the type's fields and the request's parts: `{request.method}`, `{request.host}`,
+  `{request.path}`, `{request.query}`, `{request.body}`, `{request.url}`, `{request.timestamp}` (Unix seconds),
+  `{request.timestampMs}`, `{request.date}` (an HTTP date) and `{request.nonce}`. A part is filled in once, so the
+  body's own text never fills in a field.
+- `sign.headers` are set before signing, such as `"X-Timestamp": "{request.timestamp}"`. Like JWT claims, they are
+  sent as they are, so they may not name secret fields.
+- `hmac`: `algorithm` is `sha256` (the default), `sha1` or `sha512`; `message` is what is signed; `encoding` is
+  `base64` (the default), `hex` or `base64url`. The signature goes in the header or query parameter `name`, after
+  `prefix` (empty by default).
+- `jwt`: `algorithm` is `HS256` (the default), `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256` or `ES384`.
+  WeManageIt sets `iat` and `exp` (`ttl` later, 5m by default, at most 1h), and `keyId`, `issuer`, `subject`,
+  `audience` and string `claims` as given. The token goes in `Authorization` after `"Bearer "` unless `name` and
+  `prefix` say otherwise.
+
+**Cloud signing** lets a plugin reach AWS, Azure Storage and Cosmos DB, and Snowflake without a Core node. These
+entries set `Authorization` and their date headers themselves, so they take no `name`, `in` or `prefix`.
+
+- `aws-sigv4`: `sign.accessKeyId`, `sign.key` (the secret access key) and optionally `sign.sessionToken`.
+  `sign.region` and `sign.service` may be fixed, read a field (`{region}`), or be left out, when WeManageIt reads them
+  from an AWS host (`dynamodb.eu-west-1.amazonaws.com`, `bucket.s3.us-east-2.amazonaws.com`; a global endpoint is
+  `us-east-1`), so a node picks its region by the address it calls. The body is hashed and signed, and the path and
+  query are sent in AWS's encoding, exactly as signed.
+- `azure-shared-key`: `sign.account` and `sign.key` (the base64 account key). `sign.variant` is `storage` (the default:
+  blobs, queues, files and Data Lake), `table` or `cosmos` (a Cosmos DB master key, which needs no account).
+  `x-ms-version` is sent when the request gives none: `sign.version`, or 2023-11-03, 2019-02-02 and 2018-12-31.
+- `snowflake-jwt`: `sign.account`, `sign.user` and `sign.key` (an unencrypted PEM private key). The token is issued
+  by `ACCOUNT.USER.SHA256:<public key fingerprint>`, upper case and without an account locator's region, for 5
+  minutes (`sign.ttl`, at most 1h), with `X-Snowflake-Authorization-Token-Type: KEYPAIR_JWT`.
+
+```json
+"auth": [{ "type": "aws-sigv4", "sign": { "accessKeyId": "{accessKeyId}", "key": "{secretAccessKey}", "region": "{region}" } }]
+```
+
+Webhook triggers may also verify `hmac-sha1` signatures (Taiga's), a hex HMAC-SHA1 of the body in the `header` given.
+
+`oauth2`, instead of `auth`, makes the type an OAuth2 client: the manifest fixes the provider's addresses and scopes,
+and the person creating the Credential brings a client ID and secret.
+
+A provider whose addresses differ per tenant takes them from the type's fields. `authUrl` and `tokenUrl` may start
+with a url field (HaloPSA's `{url}/auth/token`) or name text and select fields (Shopify's
+`https://{shop}.myshopify.com/admin/oauth/access_token`). A text or select field must hold a host name or a part of
+one, such as `acme`; anything else is refused when the Credential is saved, so a field can never point an address
+somewhere its template does not. Secret fields may not fill in addresses. Changing a field that fills one in means
+connecting the Credential again.
+
+`scopes` may name fields the same way, each scope on its own: Microsoft Dataverse asks for
+`"scopes": ["offline_access", "{url}/user_impersonation"]`, where `{url}` is the environment's address.
+
+`tokenPrefix` replaces `Bearer` before the token in `Authorization` (Zoho's `Zoho-oauthtoken`). `tokenHeader` sends the
+token in another header instead, with no prefix unless `tokenPrefix` gives one: Shopify's Admin API takes
+`"tokenHeader": "X-Shopify-Access-Token"`. `tokenParams` adds up to 10 fixed fields to every token request, such as
+Shopify's `{"expiring": "1"}`. They are plain text, never `{field}`s, and cannot replace a field Core sets (`grant_type`,
+`code`, `redirect_uri`, `refresh_token`, `client_id`, `client_secret`, `code_verifier` or `scope`).
+
+A service with several data centres names them with a select field. A host in `hosts` may be built from select
+fields, such as `www.zohoapis.{dc}`; every choice must also be in `egress`, and a Credential is only sent to the host its
+choice makes. The OAuth2 addresses take the same field: `https://accounts.zoho.{dc}/oauth/v2/token`.
 
 ## API
 
