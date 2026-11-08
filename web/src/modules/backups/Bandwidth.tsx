@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
+import { useLive } from "../../lib/live";
 
 type Limit = {
   scope: "server" | "policy" | "repository";
@@ -50,11 +51,12 @@ export function Bandwidth() {
       );
       setLimits(res.limits);
       setEffective(res.effective);
+      setError("");
     } catch (e) {
       setError(message(e));
     }
   }
-  useEffect(() => {
+  function loadChoices() {
     void api<Environment[]>("/environments")
       .then(setServers)
       .catch(() => {});
@@ -64,10 +66,25 @@ export function Bandwidth() {
     void api<Named[]>("/backup-repositories")
       .then(setRepositories)
       .catch(() => {});
-  }, []);
+  }
+  useEffect(loadChoices, []);
   useEffect(() => {
     void load();
   }, [preview]);
+  // Limits, and the Servers, policies and repositories they name, follow
+  // changes made elsewhere; the new-limit form keeps its input.
+  useLive(
+    [
+      "api:/backup-limits",
+      "api:/backup-policies",
+      "api:/backup-repositories",
+      "api:/environments",
+    ],
+    () => {
+      loadChoices();
+      return load();
+    },
+  );
   const targets: Named[] =
     form.scope === "server"
       ? servers
@@ -137,60 +154,70 @@ export function Bandwidth() {
           </table>
         </div>
       )}
-      <div className="form-grid">
-        <Field label="Limit for">
-          <select
-            value={form.scope}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                scope: e.target.value as Limit["scope"],
-                target: "",
-              })
-            }
-          >
-            <option value="server">A Server</option>
-            <option value="policy">A policy</option>
-            <option value="repository">A repository</option>
-          </select>
-        </Field>
-        <Field label="Which">
-          <select
-            value={form.target}
-            onChange={(e) => setForm({ ...form, target: e.target.value })}
-          >
-            <option value="">Choose…</option>
-            {targets.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Upload (KiB/s)" hint="0 is no limit.">
-          <input
-            type="number"
-            min={0}
-            value={form.uploadKiB}
-            onChange={(e) =>
-              setForm({ ...form, uploadKiB: Number(e.target.value) })
-            }
-          />
-        </Field>
-        <Field label="Download (KiB/s)" hint="0 is no limit.">
-          <input
-            type="number"
-            min={0}
-            value={form.downloadKiB}
-            onChange={(e) =>
-              setForm({ ...form, downloadKiB: Number(e.target.value) })
-            }
-          />
-        </Field>
-      </div>
-      <button disabled={!form.target} onClick={() => void save(form)}>
-        Save Limit
-      </button>
+      <form
+        aria-label="Set a limit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(form);
+        }}
+      >
+        <div className="form-grid">
+          <Field label="Limit for">
+            <select
+              value={form.scope}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  scope: e.target.value as Limit["scope"],
+                  target: "",
+                })
+              }
+            >
+              <option value="server">A Server</option>
+              <option value="policy">A policy</option>
+              <option value="repository">A repository</option>
+            </select>
+          </Field>
+          <Field label="Which">
+            <select
+              value={form.target}
+              onChange={(e) => setForm({ ...form, target: e.target.value })}
+            >
+              <option value="">Choose…</option>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Upload (KiB/s)" hint="0 is no limit.">
+            <input
+              type="number"
+              min={0}
+              value={form.uploadKiB}
+              onChange={(e) =>
+                setForm({ ...form, uploadKiB: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <Field label="Download (KiB/s)" hint="0 is no limit.">
+            <input
+              type="number"
+              min={0}
+              value={form.downloadKiB}
+              onChange={(e) =>
+                setForm({ ...form, downloadKiB: Number(e.target.value) })
+              }
+            />
+          </Field>
+        </div>
+        <div className="form-actions">
+          <button className="primary" type="submit" disabled={!form.target}>
+            Save Limit
+          </button>
+        </div>
+      </form>
       <h4>Effective Limits</h4>
       <div className="form-grid">
         <Field label="Server">
