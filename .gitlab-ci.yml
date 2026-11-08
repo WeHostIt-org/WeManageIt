@@ -425,7 +425,11 @@ release:
     # Emulation for the other architectures' package installs; Go and the
     # web app cross-compile without it.
     - docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install all
-    - docker buildx create --use --name wmi --driver docker-container
+    # One build step at a time: run side by side, the web bundle, the server
+    # and the three agent builds ran the runner out of memory and BuildKit
+    # killed the web build. Cached steps are still reused across platforms.
+    - printf '[worker.oci]\n  max-parallelism = 1\n' > /tmp/buildkitd.toml
+    - docker buildx create --use --name wmi --driver docker-container --buildkitd-config /tmp/buildkitd.toml
     - |
       for image in server agent; do
         if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
