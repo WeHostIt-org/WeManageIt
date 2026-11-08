@@ -246,10 +246,16 @@ Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collabora
 | Database | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource, with values bound as parameters; rows become items. |
 | Object Storage | Lists, reads, writes, copies and deletes objects in an S3 bucket (a Connection Resource or an S3 backup repository), and makes presigned URLs. |
 | Send Email | Sends an email for each item through an SMTP server Connection Resource. |
+| Oracle Database | Runs SQL or PL/SQL on an Oracle Database Connection Resource, with values bound as parameters. |
+| MongoDB | Finds, inserts, updates and deletes documents in a MongoDB collection, and runs aggregation pipelines. |
+| Redis | Gets, sets, deletes and increments keys of a Redis or Valkey server, lists keys, and publishes messages. |
+| Kafka | Sends each item as a record to a Kafka topic, with a key and headers. |
+| RabbitMQ | Publishes each item as a message to a RabbitMQ or other AMQP 0-9-1 exchange, with publisher confirms. |
+| MQTT | Publishes each item as a message to an MQTT topic. |
 
 The WeManageIt nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks, the change calendar, Observe and Inventory) and the WeManageIt Event trigger are in [Flows: WeManageIt Nodes](FLOWS-WMI-NODES.md). Infrastructure nodes ask for an Approval on every run.
 
-Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage and Send Email take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3` or `smtp`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
+Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage, Send Email, Redis, MongoDB, Oracle Database, Kafka, RabbitMQ and MQTT take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3`, `smtp`, `redis`, `mongodb`, `oracledb`, `kafka`, `amqp` or `mqtt`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
 
 **Runs.** Each node's run is recorded with:
 
@@ -263,6 +269,17 @@ Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resol
 **Pinned data.** `pinData` maps a node's ID to items the node outputs instead of running. It applies to test runs only.
 
 **Concurrency.** A graph Flow allows up to `settings.concurrency` runs at once (default 10, at most 100). Starting another while that many are running is refused with 409. Schedules still run a Flow one at a time, and test runs don't count.
+
+#### Listener Triggers
+
+Some triggers keep a connection open and start a run for each message: [Postgres Trigger](flow-nodes/postgres-trigger.md), [Redis Trigger](flow-nodes/redis-trigger.md), [Kafka Trigger](flow-nodes/kafka-trigger.md), [RabbitMQ Trigger](flow-nodes/rabbitmq-trigger.md) and [MQTT Trigger](flow-nodes/mqtt-trigger.md). Once a Flow with one is saved, the active Core connects within a few seconds, and an edit to the trigger node, its resource or who saved the Flow reconnects it; other edits take effect on the next message. Removing or disabling the node, or deleting the Flow, closes the connection.
+
+- **Who connects.** The listener connects as whoever last saved the Flow, with the node's Connection Resource, which they need use access to, and starts runs as them, as other triggers do. Each connection's use of the resource is audited once, as `credential.use`, and each run writes `flow.run.start`.
+- **Back-pressure.** A listener takes a message only when the Flow can run it: while all of its run slots (**Concurrency**) are taken, it waits, and the broker keeps the message. It starts at most 20 runs a second.
+- **Delivery.** Where the broker supports it, a message is acknowledged or committed only once its run is queued, so none is lost, though one may start two runs if Core stops in between. Each trigger's page says how its broker delivers.
+- **Reconnecting.** A failed connection is opened again after a pause that doubles from one second to five minutes, and resets once a connection stays up for a minute. A Core runs at most 200 listeners; past that, the others wait.
+- **State.** `GET /api/flows/{id}/nodes/{node}/listener`, for whoever may edit the Flow, gives the listener's `status` (`connecting`, `connected`, `retrying` or `stopped`), its last `error`, how many `messages` started runs, and when it connected and last took a message. Failures are also written to Core's log.
+- **Test runs.** A test run from the Builder does not wait for a message; it gives the trigger one empty item. Pin a sample message on the trigger to test the nodes after it.
 
 **Versions.** Every save of either kind keeps a version. `GET /api/flows/{id}/versions` lists them, and restoring one saves it as a new version.
 
@@ -532,6 +549,7 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 | `POST /api/flows/{id}/run` | Runs the saved version (202). |
 | `POST /api/flows/test` | Runs a definition without saving it (202). A graph test can stop at a node (`destination`) and reuse an earlier run of the same Flow for the nodes before it (`reuse`); with `reuse`, `changedOnly: true` runs only the nodes changed since that run and the ones after them ([Changed Nodes](#changed-nodes)). The answer names them in `changed` and `stale`. |
 | `POST/GET /api/flows/{id}/nodes/{node}/listen` | Listens for a Webhook or Form node's test event, and reads what arrived ([Test Events and Test Chat](#test-events-and-test-chat)). |
+| `GET /api/flows/{id}/nodes/{node}/listener` | A saved listener trigger's state: `status`, `error`, `messages`, `connectedAt`, `lastMessageAt` ([Listener Triggers](#listener-triggers)). Needs edit access. |
 | `POST /api/flows/{id}/nodes/{node}/test-chat` | Sends a Test Chat message to the saved Flow's Chat node as you: `{message, sessionId}`, answered as a stream of events that starts with `run {jobId}` ([Chat](flow-nodes/chat-trigger.md#test-chat)). Needs run access. |
 | `POST /api/flows/{id}/call` | Runs and waits up to 300 seconds for the result or early result. |
 | `GET /api/flows/{id}/runs`, `GET /api/flow-runs/{job}` | Runs, and one run with its steps, its state (`waiting` while it waits for an approval) and `currentJob`. |

@@ -93,7 +93,9 @@ type Module struct {
 	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
 	WMI    *WMI
 	events eventIndex
-	mem    aiMem
+	// listeners are the running listener triggers (listeners.go).
+	listeners listenerSet
+	mem       aiMem
 	// Saved and Deleted tell people co-editing a Flow about a new version
 	// (saved, restored or converted) and about a move to the trash; nil
 	// skips that.
@@ -193,7 +195,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary+schemaEvals+schemaRAG); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+schemaListeners+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary+schemaEvals+schemaRAG); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

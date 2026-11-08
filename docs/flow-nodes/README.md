@@ -13,6 +13,11 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
 | Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |
 | WeManageIt Event | `trigger.wmi` | Trigger | Starts a run when an incident, alert, Stack, Procedure, Runbook or approval event happens. | [wemanageit-event.md](wemanageit-event.md) |
+| Postgres Trigger | `trigger.postgres` | Trigger | Starts a run for each NOTIFY on PostgreSQL channels, through LISTEN on a PostgreSQL Connection Resource. | [postgres-trigger.md](postgres-trigger.md) |
+| Redis Trigger | `trigger.redis` | Trigger | Starts a run for each message published on Redis or Valkey channels. | [redis-trigger.md](redis-trigger.md) |
+| Kafka Trigger | `trigger.kafka` | Trigger | Starts a run for each record on Kafka topics, read as a consumer group, committing each once its run is queued. | [kafka-trigger.md](kafka-trigger.md) |
+| RabbitMQ Trigger | `trigger.rabbitmq` | Trigger | Starts a run for each message on a RabbitMQ or other AMQP 0-9-1 queue, acknowledging each once its run is queued. | [rabbitmq-trigger.md](rabbitmq-trigger.md) |
+| MQTT Trigger | `trigger.mqtt` | Trigger | Starts a run for each message on MQTT topic filters, with a persistent session, acknowledging each once its run is queued. | [mqtt-trigger.md](mqtt-trigger.md) |
 | No Operation | `core.noop` | Flow | Passes its items on unchanged. | [no-operation.md](no-operation.md) |
 | Merge | `core.merge` | Flow | Joins the items of 2 to 10 inputs. | [merge.md](merge.md) |
 | If | `core.if` | Flow | Sends each item to its true or false output. | [if.md](if.md) |
@@ -51,6 +56,12 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
 | Send Email | `core.sendEmail` | Core | Sends an email for each item through an SMTP server Connection Resource. | [send-email.md](send-email.md) |
 | SSH | `core.ssh` | Core | Runs a command on a host over SSH, without the WeManageIt agent, after an Approval unless the SSH Credential runs unattended. | [ssh.md](ssh.md) |
+| Oracle Database | `core.oracle` | Core | Runs SQL or PL/SQL on an Oracle Database Connection Resource, with values bound as parameters. | [oracle-database.md](oracle-database.md) |
+| MongoDB | `core.mongodb` | Core | Finds, inserts, updates and deletes documents in a MongoDB collection, and runs aggregation pipelines. | [mongodb.md](mongodb.md) |
+| Redis | `core.redis` | Core | Gets, sets, deletes and increments keys of a Redis or Valkey server, lists keys by pattern, and publishes messages. | [redis.md](redis.md) |
+| Kafka | `core.kafka` | Core | Sends each item as a record to a Kafka topic, with a key and headers. | [kafka.md](kafka.md) |
+| RabbitMQ | `core.rabbitmq` | Core | Publishes each item as a message to a RabbitMQ or other AMQP 0-9-1 exchange, with publisher confirms. | [rabbitmq.md](rabbitmq.md) |
+| MQTT | `core.mqtt` | Core | Publishes each item as a message to an MQTT topic, at QoS 0, 1 or 2. | [mqtt.md](mqtt.md) |
 | Git | `core.git` | Core | Clones or pulls a repository, reads its files, or commits and pushes items' files, over HTTPS or SSH. | [git.md](git.md) |
 | Run Action | `wmi.action` | WeManageIt | Runs an Action with inputs; an Action that makes changes asks for an Approval on every run. | [run-action.md](run-action.md) |
 | Run Procedure | `wmi.procedure` | WeManageIt | Runs a Procedure and waits for it, after an Approval. | [run-procedure.md](run-procedure.md) |
