@@ -335,6 +335,11 @@ func redirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
+// maxIndex is the largest catalog index read. Each entry carries its
+// plugin's whole manifest, and the official catalog passed the earlier
+// 4 MiB as it grew past 200 plugins.
+const maxIndex = 32 << 20
+
 // fetch reads up to limit bytes from an address.
 func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) ([]byte, error) {
 	u, err := checkURL(raw)
@@ -396,7 +401,7 @@ func (m *Module) load(ctx context.Context, a access, key string) (*pluginkit.Ind
 	if err != nil {
 		return nil, err
 	}
-	index, err := m.fetch(ctx, a.url, 4<<20, a)
+	index, err := m.fetch(ctx, a.url, maxIndex, a)
 	if err != nil {
 		return nil, err
 	}
