@@ -13578,6 +13578,21 @@
     "Status": 200
   },
   {
+    "Name": "readListenerTriggerNodeSState",
+    "Method": "GET",
+    "Path": "/api/flows/{id}/nodes/{node}/listener",
+    "Title": "Read a listener trigger node's state",
+    "Note": "A saved Kafka, RabbitMQ or MQTT trigger node's listener: its status (connecting, connected, retrying or stopped), last error, how many messages started runs, and when it connected and last took a message. Needs edit access to the Flow; 404 until the Flow is saved with the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowNodeListener",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "makeWebhookTriggerNodeSSecret",
     "Method": "POST",
     "Path": "/api/flows/{id}/nodes/{node}/hook/secret",

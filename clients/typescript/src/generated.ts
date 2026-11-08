@@ -407,6 +407,7 @@ export type FlowN8nImportInput = { text: string; workspaceId?: string; };
 export type FlowNodeHook = { error: string; secret: string; state: string; url: string; };
 export type FlowNodeItems = { handle: string; handles: string[] | null; items: ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null; offset: number; path: string; side: string; total: number; };
 export type FlowNodeListen = { expiresAt: string | null; item: Record<string, unknown> | null; listening: boolean; testUrl: string; };
+export type FlowNodeListener = { connectedAt: string | null; error: string; lastMessageAt: string | null; messages: number; status: string; updatedAt: string; };
 export type FlowNodeOptions = { cursor: string; options: ({ description: string; group: string; label: string; value: string; })[] | null; };
 export type FlowNodeOptionsInput = { credentials?: Record<string, string> | null; cursor?: string; flowId?: string; parameter: string; parameters?: Record<string, unknown> | null; search?: string; type: string; workspaceId?: string; };
 export type FlowNodeType = { childJob: boolean; credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; docs: string; group: string; icon: string; mode: string; operations: ({ action: string; description: string; id: string; resource: string; title: string; })[] | null; parameters: (Record<string, unknown>)[] | null; perItem: boolean; plugin: { id: string; installed: boolean; name: string; version: string; } | null; subgroup: string; title: string; trigger: boolean; type: string; version: number; };
@@ -7244,6 +7245,12 @@ export interface Operations {
    */
   readWebhookTriggerNodeSAddress(id: string, node: string, query?: Query): Promise<FlowNodeHook>;
   /**
+   * Read a listener trigger node's state.
+   * A saved Kafka, RabbitMQ or MQTT trigger node's listener: its status (connecting, connected, retrying or stopped), last error, how many messages started runs, and when it connected and last took a message. Needs edit access to the Flow; 404 until the Flow is saved with the node.
+   * `GET /api/flows/{id}/nodes/{node}/listener` · requires administrator.
+   */
+  readListenerTriggerNodeSState(id: string, node: string, query?: Query): Promise<FlowNodeListener>;
+  /**
    * Make a webhook trigger node's secret.
    * Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.
    * `POST /api/flows/{id}/nodes/{node}/hook/secret` · requires administrator.
@@ -11439,6 +11446,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readLastSavedResponse: ["GET","/api/uptime/monitors/{id}/response",["id"],false],
   readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
   readLibraryPanel: ["GET","/api/dashboard-library-panels/{uid}",["uid"],false],
+  readListenerTriggerNodeSState: ["GET","/api/flows/{id}/nodes/{node}/listener",["id","node"],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
   readMigration: ["GET","/api/observe/migrations/{id}",["id"],false],
