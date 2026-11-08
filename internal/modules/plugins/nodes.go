@@ -210,7 +210,7 @@ func (m *Module) NodeRequest(ctx context.Context, a NodeAccess, req *http.Reques
 	}
 	var route *pluginkit.Route
 	for _, r := range p.Manifest.Routes(values) {
-		if strings.EqualFold(r.Host, req.URL.Host) || strings.EqualFold(r.Host, req.URL.Hostname()) {
+		if strings.EqualFold(r.Host, req.URL.Host) || pluginkit.HostMatches(r.Host, req.URL.Hostname()) {
 			r := r
 			route = &r
 			break

@@ -120,6 +120,14 @@ func (m *Module) exchange(ctx context.Context, v map[string]any, form url.Values
 	if err := checkEndpoint("Token URL", tokenURL, allowPrivate); err != nil {
 		return out, err
 	}
+	if extra, err := url.ParseQuery(text(v, "tokenParams")); err == nil {
+		// A plugin type's fixed token fields; never one Core sets.
+		for k, vals := range extra {
+			if form.Get(k) == "" && len(vals) > 0 {
+				form.Set(k, vals[0])
+			}
+		}
+	}
 	id, secret := text(v, "clientId"), fmt.Sprint(v["clientSecret"])
 	if v["clientSecret"] == nil {
 		secret = ""

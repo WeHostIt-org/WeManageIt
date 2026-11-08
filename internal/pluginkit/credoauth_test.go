@@ -115,3 +115,27 @@ func TestDataCentreHostsAndTokenPrefix(t *testing.T) {
 		t.Fatal("a text field has no choices")
 	}
 }
+
+func TestOAuth2TokenHeaderAndParams(t *testing.T) {
+	shop := oauthWith([]any{textField("shop")}, map[string]any{"authUrl": "https://{shop}.myshopify.com/admin/oauth/authorize",
+		"tokenUrl": "https://{shop}.myshopify.com/admin/oauth/access_token", "tokenHeader": "X-Shopify-Access-Token",
+		"tokenParams": map[string]any{"expiring": "1"}})
+	if p := credProblems(t, shop); p != "" {
+		t.Fatalf("shopify: %s", p)
+	}
+	for want, extra := range map[string]map[string]any{
+		"tokenHeader is a header name": {"tokenHeader": "Cookie"},
+		"a header name of letters":     {"tokenHeader": "X Token"},
+		"Core sets this field":         {"tokenParams": map[string]any{"grant_type": "password"}},
+		"without {field}s":             {"tokenParams": map[string]any{"shop": "{shop}"}},
+		"of letters, digits, hyphens":  {"tokenParams": map[string]any{"a b": "1"}},
+	} {
+		oauth := map[string]any{"authUrl": "https://a.example.com/a", "tokenUrl": "https://a.example.com/t"}
+		for k, v := range extra {
+			oauth[k] = v
+		}
+		if p := credProblems(t, oauthWith([]any{textField("shop")}, oauth)); !strings.Contains(p, want) {
+			t.Errorf("%s: %s", want, p)
+		}
+	}
+}

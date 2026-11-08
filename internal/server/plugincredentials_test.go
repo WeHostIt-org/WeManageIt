@@ -190,7 +190,7 @@ func TestPluginOAuth2FromFields(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	var mu sync.Mutex
-	var issued, seen []string
+	var issued, seen, shop []string
 	tenant := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -204,6 +204,17 @@ func TestPluginOAuth2FromFields(t *testing.T) {
 			}
 			issued = append(issued, fmt.Sprintf("tenant-token-%d-xxxxxxxx", len(issued)+1))
 			json.NewEncoder(w).Encode(map[string]any{"access_token": issued[len(issued)-1], "expires_in": 3600})
+		case "/shop/token":
+			// Shopify asks for expiring=1; grant_type stays Core's.
+			r.ParseForm()
+			if r.PostForm.Get("expiring") != "1" || r.PostForm.Get("grant_type") != "client_credentials" {
+				w.WriteHeader(400)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"access_token": "shop-token-xxxxxxxx", "expires_in": 3600})
+		case "/admin/products":
+			shop = append(shop, r.Header.Get("X-Shopify-Access-Token")+"|"+r.Header.Get("Authorization"))
+			w.Write([]byte(`[]`))
 		case "/api/tickets":
 			seen = append(seen, r.Header.Get("Authorization"))
 			w.Write([]byte(`[]`))
@@ -239,6 +250,26 @@ func TestPluginOAuth2FromFields(t *testing.T) {
 	defer mu.Unlock()
 	if len(issued) != 1 || len(seen) != 2 || seen[1] != "Zoho-oauthtoken "+issued[0] {
 		t.Fatalf("issued %v, seen %v", issued, seen)
+	}
+	// A token in its own header, with no prefix, and fixed token fields
+	// (Shopify's X-Shopify-Access-Token and expiring=1).
+	shopType := connresources.PluginCredentialType("dev.example.shop", pluginkit.CredentialType{ID: "app", Title: "Shop App",
+		Fields: []pluginkit.Field{{ID: "url", Label: "Address", Type: "url", Required: true}}, Hosts: []string{"{url}"},
+		OAuth2: &pluginkit.OAuth2{Grant: "client_credentials", TokenURL: "{url}/shop/token", TokenHeader: "X-Shopify-Access-Token",
+			TokenParams: map[string]string{"expiring": "1"}}})
+	connresources.SetPluginTypes([]connresources.Type{halo, shopType})
+	shopID := idOf(call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "shop", "type": shopType.Name,
+		"value": map[string]any{"url": tenant.URL + "/", "clientId": "client-1", "clientSecret": "shop-secret-value"}}, 200))
+	mu.Unlock()
+	req, _ := http.NewRequestWithContext(ctx, "GET", tenant.URL+"/admin/products", nil)
+	res, err := core.app.Credentials.Do(ctx, credentials.Use{Workspace: ws, UserID: rootID, Credential: shopID}, req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("shop: %v %v", res, err)
+	}
+	res.Body.Close()
+	mu.Lock()
+	if len(shop) != 1 || shop[0] != "shop-token-xxxxxxxx|" {
+		t.Fatalf("shop sent %v", shop)
 	}
 	// A tenant address that is not one is refused when saved.
 	call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "halo2", "type": halo.Name,

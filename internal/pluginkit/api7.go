@@ -54,7 +54,17 @@ type OAuth2 struct {
 	// TokenPrefix is what Authorization says before the token: Bearer by
 	// default (Zoho wants Zoho-oauthtoken).
 	TokenPrefix string `json:"tokenPrefix,omitempty"`
+	// TokenHeader sends the token in another header, with no prefix
+	// unless TokenPrefix gives one (Shopify's X-Shopify-Access-Token).
+	TokenHeader string `json:"tokenHeader,omitempty"`
+	// TokenParams are fixed fields added to each token request (Shopify's
+	// expiring=1). They are plain text, never templates.
+	TokenParams map[string]string `json:"tokenParams,omitempty"`
 }
+
+// reservedTokenParams are token request fields Core sets.
+var reservedTokenParams = map[string]bool{"grant_type": true, "code": true, "redirect_uri": true, "refresh_token": true,
+	"client_id": true, "client_secret": true, "code_verifier": true, "scope": true}
 
 // CredentialAuthTypes are the auth entries a credential type may use.
 var CredentialAuthTypes = []string{"bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt"}
@@ -489,6 +499,22 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 		if o.TokenPrefix != "" && !tokenPrefixPattern.MatchString(o.TokenPrefix) {
 			bad("%s: tokenPrefix is a word of up to 40 letters, digits, dots, hyphens and underscores, such as Zoho-oauthtoken", ow)
 		}
+		if h := o.TokenHeader; h != "" && (!headerPattern.MatchString(h) || slices.ContainsFunc([]string{"host", "cookie", "content-length", "content-type", "transfer-encoding", "connection"}, func(r string) bool { return strings.EqualFold(r, h) })) {
+			bad("%s: tokenHeader is a header name of letters, digits and hyphens, such as X-Shopify-Access-Token", ow)
+		}
+		if len(o.TokenParams) > 10 {
+			bad("%s: up to 10 tokenParams", ow)
+		}
+		for k, v := range o.TokenParams {
+			switch {
+			case !paramNamePattern.MatchString(k):
+				bad("%s: tokenParams %q: a name of letters, digits, hyphens and underscores", ow, k)
+			case reservedTokenParams[k]:
+				bad("%s: tokenParams %q: Core sets this field", ow, k)
+			case len(v) > 200 || strings.ContainsAny(v, "{}\r\n"):
+				bad("%s: tokenParams %q: a fixed value of up to 200 characters, without {field}s", ow, k)
+			}
+		}
 		if o.ClientAuth != "" && o.ClientAuth != "header" && o.ClientAuth != "body" {
 			bad("%s: clientAuth is header or body", ow)
 		}
@@ -504,7 +530,17 @@ func (m *Manifest) credentialProblems(w string, c CredentialType, egress map[str
 // egressCovers reports whether a fixed host is an egress target; a
 // *.domain host needs the same in egress.
 func egressCovers(egress map[string]bool, host string) bool {
-	return egress[host]
+	if egress[host] {
+		return true
+	}
+	// A *.domain entry covers the hosts under it, and narrower wildcards
+	// (*.s3.amazonaws.com under *.amazonaws.com).
+	for e := range egress {
+		if WildcardHost(e) && HostMatches(e, host) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Manifest) nodeProblems(w string, n Node, creds map[string]CredentialType, egress map[string]bool, files map[string]bool, handler func(where, name, mode string), bad func(string, ...any)) {

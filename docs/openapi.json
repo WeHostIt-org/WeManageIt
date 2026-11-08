@@ -62397,6 +62397,22 @@
                                               }
                                             ]
                                           },
+                                          "tokenHeader": {
+                                            "type": "string"
+                                          },
+                                          "tokenParams": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "tokenPrefix": {
                                             "type": "string"
                                           },
@@ -65586,6 +65602,22 @@
                                                   "type": "string"
                                                 },
                                                 "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "tokenHeader": {
+                                            "type": "string"
+                                          },
+                                          "tokenParams": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
                                               },
                                               {
                                                 "type": "null"
@@ -77838,6 +77870,22 @@
                                     }
                                   ]
                                 },
+                                "tokenHeader": {
+                                  "type": "string"
+                                },
+                                "tokenParams": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "tokenPrefix": {
                                   "type": "string"
                                 },
@@ -82193,6 +82241,22 @@
                                         "type": "string"
                                       },
                                       "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tokenHeader": {
+                                  "type": "string"
+                                },
+                                "tokenParams": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
                                     },
                                     {
                                       "type": "null"

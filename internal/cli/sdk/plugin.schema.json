@@ -20,7 +20,7 @@
     "api": { "type": "integer", "minimum": 1, "maximum": 7, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7." },
     "icon": { "$ref": "#/$defs/icon" },
     "connection": { "type": "object" },
-    "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, *.domain or {field}, optionally with via and pin." },
+    "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, {field}, or (API 7) *.domain for the requests Core sends, never a handler's; a host or {field} may add via and pin." },
     "permissions": { "type": "object" },
     "page": { "type": "object" },
     "handlers": {
@@ -243,7 +243,9 @@
             "authParams": { "type": "string", "description": "Extra query parameters for the authorization address, as a query string." },
             "clientAuth": { "enum": ["header", "body"] },
             "pkce": { "type": "boolean" },
-            "tokenPrefix": { "type": "string", "description": "What Authorization says before the token: Bearer by default, such as Zoho-oauthtoken." }
+            "tokenPrefix": { "type": "string", "description": "What Authorization says before the token: Bearer by default, such as Zoho-oauthtoken." },
+            "tokenHeader": { "type": "string", "description": "Send the token in this header instead of Authorization, with no prefix unless tokenPrefix gives one, such as X-Shopify-Access-Token." },
+            "tokenParams": { "type": "object", "maxProperties": 10, "additionalProperties": { "type": "string", "maxLength": 200 }, "description": "Fixed fields added to every token request, such as {\"expiring\": \"1\"}; never {field}s or fields Core sets." }
           }
         },
         "test": { "$ref": "#/$defs/request" }

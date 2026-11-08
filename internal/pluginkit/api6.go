@@ -858,8 +858,8 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		if !egress[a.Host] {
 			bad("%s: host %q must be an egress target as written there ({field} or a host)", w, a.Host)
 		}
-		if strings.Contains(a.Host, "[].") || (strings.Contains(a.Host, "{") && !strings.HasPrefix(a.Host, "{")) {
-			bad("%s: credentials are for a url field's host or a fixed host, not a list or pattern", w)
+		if strings.Contains(a.Host, "[].") || strings.HasPrefix(a.Host, "*.") || (strings.Contains(a.Host, "{") && !strings.HasPrefix(a.Host, "{")) {
+			bad("%s: credentials are for a url field's host or a fixed host, not a list, pattern or *.domain (use a credential type)", w)
 		}
 		if hosts[a.Host] && (a.When == nil || !whenAll[a.Host]) {
 			bad("%s: %s has one credential, unless every entry for it has a when", w, a.Host)

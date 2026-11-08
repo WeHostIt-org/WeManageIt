@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -132,7 +133,8 @@ func PluginCredentialType(plugin string, c pluginkit.CredentialType) Type {
 			clientAuth = "header"
 		}
 		auth.OAuth2 = map[string]any{"grant": grant, "authUrl": o.AuthURL, "tokenUrl": o.TokenURL, "scopes": strings.Join(o.Scopes, " "),
-			"authParams": o.AuthParams, "clientAuth": clientAuth, "pkce": pkce, "tokenPrefix": o.TokenPrefix}
+			"authParams": o.AuthParams, "clientAuth": clientAuth, "pkce": pkce, "tokenPrefix": o.TokenPrefix,
+			"tokenHeader": o.TokenHeader, "tokenParams": tokenParams(o.TokenParams)}
 		order = append(order, "clientId", "clientSecret")
 		props["clientId"] = str("Client ID", "")
 		props["clientSecret"] = secret("Client secret", "Leave empty for public clients that use PKCE.")
@@ -257,4 +259,14 @@ func applyPlugin(t Type, req *http.Request, v map[string]any, held pluginkit.Hel
 		return fmt.Errorf("%s: %w", t.Title, err)
 	}
 	return nil
+}
+
+// tokenParams writes a plugin type's fixed token request fields as a
+// query string, read back by exchange.
+func tokenParams(p map[string]string) string {
+	q := url.Values{}
+	for k, v := range p {
+		q.Set(k, v)
+	}
+	return q.Encode()
 }

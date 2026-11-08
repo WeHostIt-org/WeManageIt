@@ -171,6 +171,12 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	}
 	named := mf.NamedURLs(values)
 	for _, r := range mf.Routes(values) {
+		if strings.HasPrefix(r.Host, "*.") {
+			// A *.domain entry (API 7) is for the requests Core sends:
+			// declarative nodes and credential types. A handler never
+			// reaches it.
+			continue
+		}
 		if r.Pin != "" {
 			// Core makes the requests to a pinned host (pinned.go); the
 			// handler cannot reach it directly.

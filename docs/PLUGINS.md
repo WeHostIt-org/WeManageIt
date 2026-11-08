@@ -243,7 +243,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6. |
 | `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
-| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
+| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
@@ -765,7 +765,7 @@ API 7 adds three manifest keys:
   checks icons when it loads a bundle and serves them as sandboxed images.
 - **`credentials`:** credential types the plugin adds to [Credentials](CREDENTIALS.md) as `plugin:<plugin>:<id>`.
   - `fields` is the form.
-  - `hosts` lists the only hosts the credential is sent to, each also in `egress`.
+  - `hosts` lists the only hosts the credential is sent to, each also in `egress` (or under a `*.domain` entry there).
   - `auth` (`bearer`, `header`, `basic` or `query`) or `oauth2` says how WeManageIt adds the credential.
   - Secret fields never reach expressions or handlers.
 - **`nodes`:** up to 50 nodes. Each has:
@@ -933,7 +933,11 @@ connecting the Credential again.
 `scopes` may name fields the same way, each scope on its own: Microsoft Dataverse asks for
 `"scopes": ["offline_access", "{url}/user_impersonation"]`, where `{url}` is the environment's address.
 
-`tokenPrefix` replaces `Bearer` before the token in `Authorization` (Zoho's `Zoho-oauthtoken`).
+`tokenPrefix` replaces `Bearer` before the token in `Authorization` (Zoho's `Zoho-oauthtoken`). `tokenHeader` sends the
+token in another header instead, with no prefix unless `tokenPrefix` gives one: Shopify's Admin API takes
+`"tokenHeader": "X-Shopify-Access-Token"`. `tokenParams` adds up to 10 fixed fields to every token request, such as
+Shopify's `{"expiring": "1"}`. They are plain text, never `{field}`s, and cannot replace a field Core sets (`grant_type`,
+`code`, `redirect_uri`, `refresh_token`, `client_id`, `client_secret`, `code_verifier` or `scope`).
 
 A service with several data centres names them with a select field. A host in `hosts` may be built from select
 fields, such as `www.zohoapis.{dc}`; every choice must also be in `egress`, and a Credential is only sent to the host its
