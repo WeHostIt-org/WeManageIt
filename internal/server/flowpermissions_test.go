@@ -86,6 +86,7 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flows/node-options":                                         "developer",
 	"GET /api/flows/{id}/nodes/{node}/hook":                                "write",
 	"POST /api/flows/{id}/nodes/{node}/hook/secret":                        "write",
+	"GET /api/flows/{id}/nodes/{node}/listener":                            "write",
 	"POST /api/flows/ai/build":                                             "developer",
 	"GET /api/flows/{id}/evaluations":                                      "read",
 	"POST /api/flows/{id}/evaluations":                                     "write",
