@@ -689,7 +689,6 @@ function AddRule({
                 account: rules never lower a role set by hand.{" "}
                 <button
                   type="button"
-                  className="text-button"
                   onClick={() => setAccess("instance:operator")}
                 >
                   Map to Operator Instead

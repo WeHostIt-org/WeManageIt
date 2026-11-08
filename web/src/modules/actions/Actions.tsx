@@ -806,7 +806,6 @@ export default function Actions({
               {draft.id && (
                 <button
                   type="button"
-                  className="text-button"
                   onClick={() => {
                     setTab("versions");
                     setView("code");
@@ -1342,11 +1341,7 @@ export default function Actions({
                           Copy in Another Language
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => setMatrix(true)}
-                      >
+                      <button type="button" onClick={() => setMatrix(true)}>
                         Compare Languages
                       </button>
                     </div>
@@ -1823,7 +1818,7 @@ function NewScript({
         <RuntimeHint runtime={e.runtime} />
         <LanguageSummary language={languages.find((l) => l.id === e.runtime)} />
         {languages.length > 0 && (
-          <button type="button" className="text-button" onClick={onCompare}>
+          <button type="button" onClick={onCompare}>
             Compare Languages
           </button>
         )}

@@ -68,11 +68,7 @@ export default function Groups({
           <Users size={17} /> Groups
         </h3>
         {manage && (
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => open(null)}
-          >
+          <button type="button" onClick={() => open(null)}>
             <Plus size={16} /> New Group
           </button>
         )}

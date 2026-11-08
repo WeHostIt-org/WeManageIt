@@ -1554,11 +1554,7 @@ function MigrationPanel({
                   {h.rolledBackAt && ` · rolled back by ${h.rolledBackBy}`}
                 </small>{" "}
                 {!h.rolledBackAt && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => setRollback(h)}
-                  >
+                  <button type="button" onClick={() => setRollback(h)}>
                     Roll Back
                   </button>
                 )}

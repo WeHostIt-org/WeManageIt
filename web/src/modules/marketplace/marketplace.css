@@ -640,16 +640,6 @@
   color: var(--secondary);
   font-size: var(--text-data);
 }
-.shelf .text-button {
-  gap: 0.375rem;
-  min-height: 0;
-  padding: 0.25rem 0;
-  font-size: var(--text-data);
-}
-.shelf .text-button:hover:not(:disabled) {
-  background: none;
-  text-decoration: underline;
-}
 .market-sort {
   display: inline-flex;
   white-space: nowrap;
@@ -1594,18 +1584,6 @@ th code,
   background: var(--canvas);
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
-}
-.plugin-list-item-head .text-button,
-.plugin-multi-foot .text-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2rem;
-  padding: 0 0.25rem;
-}
-.plugin-list-item-head .text-button:disabled {
-  color: var(--secondary);
-  opacity: 0.6;
 }
 .plugin-list-add {
   display: flex;

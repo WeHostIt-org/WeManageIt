@@ -1087,11 +1087,7 @@ export function ItemSchedules({
       <div className="panel-heading">
         <h3>Schedules</h3>
         {canEdit && (
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setEditing(null)}
-          >
+          <button type="button" onClick={() => setEditing(null)}>
             <Plus size={16} /> Add Schedule
           </button>
         )}
@@ -1114,11 +1110,7 @@ export function ItemSchedules({
                 ·{" "}
                 {x.enabled ? "next " + date(x.nextRun, x.timezone) : "disabled"}
               </span>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setSelected(x)}
-              >
+              <button type="button" onClick={() => setSelected(x)}>
                 History
               </button>
               {x.nodeId ? (
@@ -1126,18 +1118,10 @@ export function ItemSchedules({
               ) : (
                 canEdit && (
                   <>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setEditing(x)}
-                    >
+                    <button type="button" onClick={() => setEditing(x)}>
                       Edit
                     </button>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setRemoving(x)}
-                    >
+                    <button type="button" onClick={() => setRemoving(x)}>
                       Delete
                     </button>
                   </>

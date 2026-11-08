@@ -708,7 +708,6 @@ export default function Compare({
               </button>
               <button
                 type="button"
-                className="text-button"
                 disabled={
                   running ||
                   (!lastSnapshot.current.left && !lastSnapshot.current.right)
@@ -744,7 +743,6 @@ export default function Compare({
                     {r.lines.length > 0 && (
                       <button
                         type="button"
-                        className="text-button"
                         aria-expanded={openResult === r.path}
                         onClick={() =>
                           setOpenResult(openResult === r.path ? "" : r.path)

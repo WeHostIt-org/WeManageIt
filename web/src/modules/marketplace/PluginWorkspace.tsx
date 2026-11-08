@@ -244,7 +244,7 @@ export default function PluginWorkspace({
         />
         <ErrorBox error={error} />
         <p>
-          <button type="button" className="text-button" onClick={onMarketplace}>
+          <button type="button" onClick={onMarketplace}>
             Open the Marketplace
           </button>
         </p>

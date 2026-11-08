@@ -154,8 +154,8 @@ export function Details({
             </a>
           ))}
           {onEdit && (
-            <button className="text-button" onClick={onEdit}>
-              <Pencil size={13} />
+            <button type="button" onClick={onEdit}>
+              <Pencil size={16} aria-hidden="true" />
               {empty ? "Add Details" : "Edit Details"}
             </button>
           )}
@@ -281,7 +281,6 @@ export function DetailsEditor({
           {links.length < 10 && (
             <button
               type="button"
-              className="text-button"
               onClick={() => setLinks([...links, { title: "", url: "" }])}
             >
               <Plus size={15} />

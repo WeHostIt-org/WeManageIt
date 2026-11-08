@@ -377,7 +377,6 @@ function StepNode(props: GraphProps & { step: Step; path: string }) {
           <span className="flow-node-actions">
             <button
               type="button"
-              className="link-button"
               aria-expanded={!!sub}
               onClick={() => props.onExpand!(s)}
             >
@@ -386,7 +385,6 @@ function StepNode(props: GraphProps & { step: Step; path: string }) {
             {props.onOpenFlow && (
               <button
                 type="button"
-                className="link-button"
                 onClick={() => props.onOpenFlow!(s.value.path!)}
               >
                 <ExternalLink size={13} /> Open
@@ -503,7 +501,6 @@ function NoteCard({
           <span className="flow-note-tools">
             <button
               type="button"
-              className="link-button"
               onClick={() =>
                 editing
                   ? (onChange({ ...note, text }), setEditing(false))

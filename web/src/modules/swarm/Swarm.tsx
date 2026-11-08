@@ -792,7 +792,6 @@ function ConnectSwarm({
                   <span>{s.name}</span>
                   <button
                     type="button"
-                    className="text-button"
                     disabled={i === 0}
                     onClick={() => move(s.id, -1)}
                     aria-label={`Try ${s.name} earlier`}
@@ -801,7 +800,6 @@ function ConnectSwarm({
                   </button>
                   <button
                     type="button"
-                    className="text-button"
                     disabled={i === chosen.length - 1}
                     onClick={() => move(s.id, 1)}
                     aria-label={`Try ${s.name} later`}

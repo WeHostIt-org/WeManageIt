@@ -259,7 +259,6 @@ export function OpenTelemetry() {
           ))}
           <button
             type="button"
-            className="text-button"
             onClick={() =>
               setHeaders([...headers, { name: "", value: "", stored: false }])
             }

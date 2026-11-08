@@ -459,10 +459,7 @@ export default function Content({
                     {site.contentDir}/{current.path}
                   </code>
                   {changedPaths[current.path] ? (
-                    <button
-                      className="text-button"
-                      onClick={() => void discardFile(current.path)}
-                    >
+                    <button onClick={() => void discardFile(current.path)}>
                       <RotateCcw size={16} />
                       Discard Changes to This File
                     </button>
@@ -761,7 +758,6 @@ function ScalarList({ field, pointer, value, onChange, changed }: EditorProps) {
         </div>
       ))}
       <button
-        className="text-button"
         disabled={field.readOnly}
         onClick={() =>
           onChange({

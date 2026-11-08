@@ -1460,9 +1460,6 @@ td.mono {
   font-size: var(--text-detail);
   color: var(--secondary);
 }
-.filter-bar-summary .text-button {
-  padding: 0;
-}
 .editor-panel {
   background: var(--surface-ffffff);
   border: 1px solid var(--line);
@@ -2936,7 +2933,7 @@ button.host-entry:hover:not(:disabled) {
   background: var(--surface-4f5d57);
   opacity: 0.45;
 }
-.monitor-server .text-button {
+.monitor-server a.button {
   justify-self: start;
 }
 .monitor-settings {
@@ -3586,9 +3583,6 @@ td .resource-details {
 .quick-link:hover {
   text-decoration: underline;
 }
-.resource-chips .text-button {
-  font-size: 0.875rem;
-}
 .details-form textarea {
   width: 100%;
   resize: vertical;
@@ -4021,7 +4015,7 @@ td .resource-details {
 .step-exclusion small {
   flex-basis: 100%;
 }
-.step-exclusions > .link-button {
+.step-exclusions > button {
   justify-self: start;
 }
 .exclude-form input:not([type="checkbox"]) {

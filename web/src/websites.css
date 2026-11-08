@@ -179,7 +179,7 @@
 .content-form .panel-heading code {
   font-size: var(--text-detail);
 }
-.content-form .panel-heading .text-button {
+.content-form .panel-heading > button {
   margin-left: auto;
 }
 .content-fields {
@@ -916,7 +916,7 @@
   .extraction-file {
     grid-template-columns: auto 1fr;
   }
-  .extraction-file .text-button {
+  .extraction-file button {
     grid-column: 2;
     justify-self: start;
   }

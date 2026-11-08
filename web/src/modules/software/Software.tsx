@@ -271,11 +271,7 @@ export default function Software({
         </div>
       )}
       {page && page.items.length < page.total && (
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => setLimit((l) => l + pageSize)}
-        >
+        <button type="button" onClick={() => setLimit((l) => l + pageSize)}>
           Show More ({(page.total - page.items.length).toLocaleString()} more)
         </button>
       )}

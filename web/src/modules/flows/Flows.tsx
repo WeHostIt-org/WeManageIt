@@ -167,7 +167,6 @@ function RestartRun({
       </label>{" "}
       <button
         type="button"
-        className="link-button"
         onClick={() =>
           void api<{ id: string }>(`/flow-runs/${run.jobId}/restart`, "POST", {
             from,
@@ -2239,11 +2238,7 @@ export default function Flows({
                         {run.skipped ? "skipped" : run.state}
                       </Badge>{" "}
                       {run.test && <Badge tone="warn">test run</Badge>}{" "}
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => setJob(run.jobId)}
-                      >
+                      <button type="button" onClick={() => setJob(run.jobId)}>
                         View Output
                       </button>
                       {run.currentJob && run.currentJob !== run.jobId && (
@@ -2251,7 +2246,6 @@ export default function Flows({
                           {" · "}
                           <button
                             type="button"
-                            className="link-button"
                             onClick={() => setJob(run.currentJob!)}
                           >
                             Latest Execution
@@ -2377,7 +2371,6 @@ export default function Flows({
                                     <button
                                       key={j}
                                       type="button"
-                                      className="link-button"
                                       onClick={() => setJob(j)}
                                     >
                                       View Execution{" "}

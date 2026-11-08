@@ -282,12 +282,7 @@ export function GuestUpdates({
                       !r.report.healthy &&
                       ` (${r.report.health!.join("; ")})`}
                     {r.jobId && (
-                      <button
-                        className="text-button"
-                        onClick={() => setJob(r.jobId)}
-                      >
-                        Execution
-                      </button>
+                      <button onClick={() => setJob(r.jobId)}>Execution</button>
                     )}
                   </span>
                 ))}

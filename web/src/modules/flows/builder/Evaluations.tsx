@@ -1208,7 +1208,6 @@ function EvaluationEditor({
               />
               <button
                 type="button"
-                className="link-button"
                 onClick={() => setChecks((l) => l.filter((_, j) => j !== i))}
               >
                 Remove

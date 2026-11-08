@@ -173,7 +173,7 @@
 .bk-legacy strong {
   color: var(--foreground);
 }
-.bk-legacy .text-button {
+.bk-legacy a.button {
   white-space: nowrap;
 }
 
@@ -198,7 +198,7 @@
   .bk-legacy {
     grid-template-columns: auto 1fr;
   }
-  .bk-legacy .text-button {
+  .bk-legacy a.button {
     grid-column: 2;
     justify-self: start;
   }

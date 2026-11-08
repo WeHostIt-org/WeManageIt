@@ -553,7 +553,7 @@ export default function ContainerActions({
               ? "Environment values are shown. This view was recorded in Activity."
               : "Environment values are masked."}{" "}
             {canReveal && !inspect.revealed && (
-              <button className="text-button" onClick={() => view(true)}>
+              <button onClick={() => view(true)}>
                 <Eye size={14} /> Reveal Values
               </button>
             )}

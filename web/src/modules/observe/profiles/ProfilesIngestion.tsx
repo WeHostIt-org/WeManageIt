@@ -61,7 +61,7 @@ function ProfilesStatusBlock() {
                 ) : (
                   <>
                     <Status tone="warn">Not installed</Status>{" "}
-                    <a className="text-button" href="#Marketplace">
+                    <a className="button" href="#Marketplace">
                       Install the Pyroscope Add-on
                     </a>
                   </>

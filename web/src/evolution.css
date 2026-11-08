@@ -658,7 +658,6 @@ td {
 }
 .open-stack {
   justify-self: start;
-  padding-left: 0;
 }
 
 /* Stack settings: General and Advanced cards of setting rows, with an index
@@ -1702,7 +1701,7 @@ tbody th[scope="row"] {
   font-size: var(--text-detail);
   color: var(--secondary);
 }
-.identity-conditions > .text-button {
+.identity-conditions > button {
   justify-self: start;
 }
 .identity-condition {

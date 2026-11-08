@@ -135,11 +135,7 @@ export default function AppHost() {
             Sign In with {p.name}
           </button>
         ))}
-        <button
-          className="text-button"
-          type="button"
-          onClick={() => setMemberSignIn(true)}
-        >
+        <button type="button" onClick={() => setMemberSignIn(true)}>
           Members of This Organization: Sign In Here
         </button>
       </div>

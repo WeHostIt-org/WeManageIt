@@ -902,7 +902,7 @@ function ReviewDetail({
   return (
     <div className="identity-detail">
       <p>
-        <button type="button" className="text-button" onClick={onBack}>
+        <button type="button" onClick={onBack}>
           All Reviews
         </button>
       </p>

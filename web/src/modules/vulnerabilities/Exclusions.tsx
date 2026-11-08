@@ -139,7 +139,6 @@ export function StepExclusions({
           </small>
           {editable && !x.auto && (
             <button
-              className="link-button"
               disabled={busy}
               onClick={() => void include(n)}
               title="Running it widens the plan, so it is reviewed again"
@@ -153,7 +152,7 @@ export function StepExclusions({
       {editable && runs.includes(item.action) && !wholeStep(plan, index) && (
         <>
           {!open && (
-            <button className="link-button" onClick={() => setOpen(true)}>
+            <button onClick={() => setOpen(true)}>
               <Ban size={14} />
               Exclude Step
             </button>

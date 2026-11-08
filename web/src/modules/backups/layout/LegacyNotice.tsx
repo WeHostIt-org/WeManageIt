@@ -34,7 +34,7 @@ export function LegacyNotice() {
           {pbs.connections === 1 ? "" : "s"}, including the server
           {n === 1 ? "" : "s"} saved here before.
         </p>
-        <a className="text-button" href={pluginHash(PBS)}>
+        <a className="button" href={pluginHash(PBS)}>
           Open Proxmox Backup Server
         </a>
       </aside>
@@ -53,7 +53,7 @@ export function LegacyNotice() {
           ? "the server's address, token and pinned fingerprint are kept, and installing the plugin carries it over as a read-only connection."
           : "each server's address, token and pinned fingerprint are kept, and installing the plugin carries them over as read-only connections."}
       </p>
-      <a className="text-button" href="#Marketplace">
+      <a className="button" href="#Marketplace">
         Install from Marketplace
       </a>
     </aside>

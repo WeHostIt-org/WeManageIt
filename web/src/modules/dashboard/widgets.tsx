@@ -221,7 +221,6 @@ function AttentionList(ctx: Context) {
               </div>
               <button
                 type="button"
-                className="text-button"
                 aria-label={`Review: ${i.title}`}
                 onClick={() => open(i.page)}
               >
@@ -349,11 +348,7 @@ function Approvals(ctx: Context) {
                 </span>
                 {!a.canRespond && a.why && <small>{a.why}</small>}
               </div>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => open("Approvals")}
-              >
+              <button type="button" onClick={() => open("Approvals")}>
                 {a.canRespond ? "Answer" : "View"}{" "}
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
@@ -698,11 +693,7 @@ function Notes(ctx: Context) {
           <button type="submit" disabled={saving}>
             Save Notes
           </button>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setDraft(null)}
-          >
+          <button type="button" onClick={() => setDraft(null)}>
             Cancel
           </button>
         </div>
@@ -716,11 +707,7 @@ function Notes(ctx: Context) {
         <p className="dg-note">No notes yet.</p>
       )}
       {ctx.canEdit && !ctx.editing && (
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => setDraft(text)}
-        >
+        <button type="button" onClick={() => setDraft(text)}>
           <Pencil size={15} aria-hidden="true" /> Edit Notes
         </button>
       )}

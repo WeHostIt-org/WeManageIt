@@ -132,7 +132,7 @@ export default function FilterBar({
           {narrowed ? `${shown} of ${total} ${noun}` : `${total} ${noun}`}
         </span>
         {narrowed && (
-          <button type="button" className="text-button" onClick={onClear}>
+          <button type="button" onClick={onClear}>
             Clear Filters
           </button>
         )}

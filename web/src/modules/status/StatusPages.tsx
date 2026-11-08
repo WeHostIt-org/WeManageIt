@@ -197,7 +197,7 @@ export default function StatusPages({ role }: { role: Role }) {
                           <code>{publicPath(p.slug)}</code>
                           {p.published && (
                             <a
-                              className="text-button"
+                              className="button"
                               href={publicPath(p.slug)}
                               target="_blank"
                               rel="noopener"

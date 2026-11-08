@@ -262,7 +262,6 @@ function HostRows({
                 {" · "}
                 <button
                   type="button"
-                  className="text-button"
                   aria-expanded={open}
                   aria-controls={detailsId}
                   onClick={onToggle}
@@ -338,7 +337,7 @@ function Snippet({ label, text }: { label: string; text: string }) {
     <div className="st-snippet">
       <div className="st-snippet-head">
         <span>{label}</span>
-        <button type="button" className="text-button" onClick={copy}>
+        <button type="button" onClick={copy}>
           <Copy size={14} aria-hidden="true" />
           {copied || "Copy"}
           <span className="sr-only"> {label}</span>

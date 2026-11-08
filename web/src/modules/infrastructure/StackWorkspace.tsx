@@ -421,7 +421,6 @@ export default function StackWorkspace({
                     </p>
                     <button
                       type="button"
-                      className="text-button"
                       onClick={() =>
                         onPage(
                           source.owner!.kind === "sync"

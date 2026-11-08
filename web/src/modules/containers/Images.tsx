@@ -310,10 +310,7 @@ export default function Images({
                               </span>
                             )}
                             {admin && updates[t]?.status === "available" && (
-                              <button
-                                className="text-button"
-                                onClick={() => setPull(t)}
-                              >
+                              <button onClick={() => setPull(t)}>
                                 Pull Update
                               </button>
                             )}

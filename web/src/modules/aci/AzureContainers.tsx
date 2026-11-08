@@ -425,7 +425,6 @@ function GroupForm({
             {containers.length > 1 && (
               <button
                 type="button"
-                className="text-button"
                 onClick={() =>
                   setContainers(containers.filter((_, j) => j !== i))
                 }
@@ -820,7 +819,6 @@ export default function AzureContainers({ user }: { user: User }) {
                 )}
                 <button
                   type="button"
-                  className="text-button"
                   onClick={() => void showLogs(detail, c.name)}
                 >
                   Logs

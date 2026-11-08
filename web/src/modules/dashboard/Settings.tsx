@@ -212,7 +212,6 @@ function BookmarksForm({
             </button>
             <button
               type="button"
-              className="text-button"
               onClick={() => update(folders.filter((_, j) => j !== i))}
             >
               Remove Folder

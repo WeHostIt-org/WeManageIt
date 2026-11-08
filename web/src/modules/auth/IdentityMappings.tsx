@@ -434,11 +434,7 @@ export function Mappings({
                     {(v.rules ?? []).length} rules
                   </small>{" "}
                   {i > 0 && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setRestoring(v)}
-                    >
+                    <button type="button" onClick={() => setRestoring(v)}>
                       Restore This Version
                     </button>
                   )}
@@ -590,7 +586,6 @@ export function Mappings({
               {form.conditions.length < 5 && (
                 <button
                   type="button"
-                  className="text-button"
                   onClick={() =>
                     setForm({
                       ...form,

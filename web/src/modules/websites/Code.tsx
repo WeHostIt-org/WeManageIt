@@ -260,10 +260,7 @@ export default function Code({
                   </button>
                 </div>
                 {source.draft !== null && (
-                  <button
-                    className="text-button"
-                    onClick={() => void discard()}
-                  >
+                  <button onClick={() => void discard()}>
                     <RotateCcw size={16} />
                     Discard Changes to This File
                   </button>

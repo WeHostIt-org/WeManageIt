@@ -385,7 +385,6 @@ function DomainRow({
         </button>
         <button
           type="button"
-          className="text-button"
           aria-expanded={open}
           aria-controls={detailsId}
           onClick={onToggle}
@@ -629,7 +628,7 @@ function CheckResults({ d, check }: { d: Domain; check: DomainCheck }) {
             <code>
               {txtName} TXT {d.token}
             </code>
-            <button type="button" className="text-button" onClick={copy}>
+            <button type="button" onClick={copy}>
               <Copy size={14} aria-hidden="true" />
               {copied ? "Copied" : "Copy"}
               <span className="sr-only"> the TXT Value for {d.hostname}</span>

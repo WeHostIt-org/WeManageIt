@@ -256,11 +256,7 @@ export default function WorkflowRunView({
                     <ResultView result={call.result} />
                   )}
                   {call.jobId && (
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => onJob(call.jobId!)}
-                    >
+                    <button type="button" onClick={() => onJob(call.jobId!)}>
                       View Execution
                     </button>
                   )}

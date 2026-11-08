@@ -255,7 +255,7 @@ export default function AddPage({
               ))}
             </select>
           )}
-          <button type="button" className="text-button" onClick={rescan}>
+          <button type="button" onClick={rescan}>
             <RefreshCw size={15} aria-hidden="true" />
             Search Again
           </button>

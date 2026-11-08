@@ -610,7 +610,6 @@ export default function PageEditor({
                                   <code>assets/{a.id}</code>
                                   <button
                                     type="button"
-                                    className="text-button"
                                     onClick={() => copyPath(a)}
                                   >
                                     <Copy size={14} aria-hidden="true" />
@@ -1389,7 +1388,7 @@ function AddMonitors({
           </li>
         )}
       </ul>
-      <button type="button" className="text-button" onClick={onDone}>
+      <button type="button" onClick={onDone}>
         Done Adding
       </button>
     </div>
