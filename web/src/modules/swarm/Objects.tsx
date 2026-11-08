@@ -202,7 +202,6 @@ export function ObjectsTab({
                           {!o.driver && (
                             <button
                               type="button"
-                              className="text-button"
                               onClick={() => setRotating(o)}
                               aria-label={`Rotate ${o.name}`}
                             >
@@ -211,7 +210,6 @@ export function ObjectsTab({
                           )}
                           <button
                             type="button"
-                            className="text-button"
                             disabled={o.usedBy.length > 0}
                             title={
                               o.usedBy.length
@@ -702,11 +700,7 @@ export function FileReferences({
           <option key={o} value={o} />
         ))}
       </datalist>
-      <button
-        type="button"
-        className="text-button"
-        onClick={() => onChange([...value, { name: "" }])}
-      >
+      <button type="button" onClick={() => onChange([...value, { name: "" }])}>
         <Plus size={16} aria-hidden="true" /> Attach {word(kind)}
       </button>
     </>

@@ -695,7 +695,7 @@ function VariableForm({
     v.type === "query" || v.type === "custom" || v.type === "datasource";
   return (
     <div className="dg-var-form">
-      <button type="button" className="text-button" onClick={onDone}>
+      <button type="button" onClick={onDone}>
         ← All Variables
       </button>
       <h3>

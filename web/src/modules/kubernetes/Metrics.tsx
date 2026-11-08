@@ -332,7 +332,6 @@ export function MetricsTab({
                 {scope.scope !== "cluster" && wide && (
                   <button
                     type="button"
-                    className="text-button"
                     onClick={() => setFocus({ scope: "cluster", name: "" })}
                   >
                     Whole Cluster

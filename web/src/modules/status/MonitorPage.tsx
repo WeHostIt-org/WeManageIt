@@ -351,11 +351,7 @@ export default function MonitorPage({
                 </p>
                 {operator && m.state.status === "down" && (
                   <p className="st-latest">
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setIncident(true)}
-                    >
+                    <button type="button" onClick={() => setIncident(true)}>
                       <Megaphone size={16} aria-hidden="true" /> Open an
                       Incident
                     </button>

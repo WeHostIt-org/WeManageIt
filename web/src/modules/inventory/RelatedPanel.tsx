@@ -144,11 +144,11 @@ export default function RelatedPanel({ assetKey }: { assetKey: string }) {
       className="related-panel"
       action={
         <div className="related-actions">
-          <a className="text-button" href={assetHash(rels.asset)}>
+          <a className="button" href={assetHash(rels.asset)}>
             Open in Inventory
             <ArrowUpRight size={16} aria-hidden="true" />
           </a>
-          <a className="text-button" href={mapHash(rels.asset)}>
+          <a className="button" href={mapHash(rels.asset)}>
             Show on Service Map
             <ArrowUpRight size={16} aria-hidden="true" />
           </a>

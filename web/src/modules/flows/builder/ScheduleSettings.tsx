@@ -393,11 +393,7 @@ export function ScheduleSettings({
             onChange={(e) => setParam("endAt", e.target.value)}
           />
           {!!params.endAt && !readOnly && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setParam("endAt", undefined)}
-            >
+            <button type="button" onClick={() => setParam("endAt", undefined)}>
               Clear
             </button>
           )}

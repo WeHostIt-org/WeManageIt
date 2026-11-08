@@ -550,11 +550,7 @@ function MultiSelect({
             {value.length === 0 ? "None chosen" : `${value.length} chosen`}
           </span>
           {value.length > 0 && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => onChange([])}
-            >
+            <button type="button" onClick={() => onChange([])}>
               Clear
             </button>
           )}
@@ -604,7 +600,6 @@ function ListInput({
                 </span>
                 <button
                   type="button"
-                  className="text-button"
                   disabled={items.length <= fewest}
                   aria-label={`Remove ${f.label} ${i + 1}`}
                   onClick={() => onChange(items.filter((_, j) => j !== i))}

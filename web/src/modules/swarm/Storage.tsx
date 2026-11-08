@@ -494,7 +494,6 @@ export function VolumesTab({
                           </select>
                           <button
                             type="button"
-                            className="text-button"
                             onClick={() => setRemoving(v)}
                             aria-label={`Remove ${v.name}`}
                           >

@@ -624,7 +624,6 @@ export default function Environments({
               )}
               <div className="card-bottom">
                 <button
-                  className="text-button"
                   onClick={() =>
                     e.kind === "kubernetes" ? onCluster(e.id) : onSelect(e.id)
                   }

@@ -165,10 +165,7 @@ export default function Report({
                         )}
                       </div>
                       {f.file && (
-                        <button
-                          className="text-button"
-                          onClick={() => onContent(f.file!)}
-                        >
+                        <button onClick={() => onContent(f.file!)}>
                           Open in Content
                         </button>
                       )}

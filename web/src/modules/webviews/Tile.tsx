@@ -133,16 +133,11 @@ export function Frame({
           </a>
           {stop.kind === "refused" && (
             <>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setForced(true)}
-              >
+              <button type="button" onClick={() => setForced(true)}>
                 Try Embedding Anyway
               </button>
               <button
                 type="button"
-                className="text-button"
                 disabled={checking}
                 onClick={() => {
                   setChecking(true);

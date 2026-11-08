@@ -392,7 +392,6 @@ export default function Servers({
               </dl>
               <div className="card-bottom">
                 <button
-                  className="text-button"
                   onClick={() =>
                     h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id)
                   }

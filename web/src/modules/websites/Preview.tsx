@@ -251,7 +251,7 @@ function Lane({
             </button>
           )}
           {(ready || active) && (
-            <button className="text-button" onClick={() => onStop(preview!)}>
+            <button onClick={() => onStop(preview!)}>
               <CircleStop size={16} aria-hidden="true" />
               Stop
             </button>

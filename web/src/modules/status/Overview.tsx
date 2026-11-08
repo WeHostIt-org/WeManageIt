@@ -154,11 +154,7 @@ export default function StatusOverview({
               flush
               meta={o.attention.length ? String(o.attention.length) : undefined}
               action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={onMonitors}
-                >
+                <button type="button" onClick={onMonitors}>
                   All Monitors
                 </button>
               }
@@ -191,11 +187,7 @@ export default function StatusOverview({
                           )}
                         </small>
                       </div>
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => open(a.monitorId)}
-                      >
+                      <button type="button" onClick={() => open(a.monitorId)}>
                         Open
                       </button>
                     </li>
@@ -207,11 +199,7 @@ export default function StatusOverview({
               title="Maintenance"
               flush
               action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={onMaintenance}
-                >
+                <button type="button" onClick={onMaintenance}>
                   All Windows
                 </button>
               }

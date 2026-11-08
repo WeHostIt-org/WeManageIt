@@ -169,7 +169,6 @@ export function ExtractionPanel({
                     <small className="block muted">{f.reason}</small>
                   </span>
                   <button
-                    className="text-button"
                     aria-expanded={open === f.path}
                     onClick={() => setOpen(open === f.path ? "" : f.path)}
                   >

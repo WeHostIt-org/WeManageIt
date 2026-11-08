@@ -172,7 +172,7 @@ export default function Overview({
       <Status tone="unknown">
         Could not load {what}: {errors[source]}
       </Status>
-      <button type="button" className="text-button" onClick={load}>
+      <button type="button" onClick={load}>
         Retry
       </button>
     </div>
@@ -333,11 +333,7 @@ export default function Overview({
                     {p.nextRun && <Ago at={p.nextRun} prefix="due " />}
                   </small>
                 </div>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={onPolicies}
-                >
+                <button type="button" onClick={onPolicies}>
                   Open Policies
                 </button>
               </li>
@@ -359,11 +355,7 @@ export default function Overview({
                     {a.lastRun && <Ago at={a.lastRun} prefix="last run " />}
                   </small>
                 </div>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={onPolicies}
-                >
+                <button type="button" onClick={onPolicies}>
                   Open Policies
                 </button>
               </li>
@@ -377,11 +369,7 @@ export default function Overview({
         flush
         meta="Run history, then each destination as a separate copy with its own freshness"
         action={
-          <button
-            type="button"
-            className="text-button"
-            onClick={onRepositories}
-          >
+          <button type="button" onClick={onRepositories}>
             Repositories
           </button>
         }
@@ -517,11 +505,7 @@ export default function Overview({
               : "Not measured"
           }
           action={
-            <button
-              type="button"
-              className="text-button"
-              onClick={onRepositories}
-            >
+            <button type="button" onClick={onRepositories}>
               Manage
             </button>
           }
@@ -634,18 +618,14 @@ export default function Overview({
                     </Status>
                     <Ago at={t.startedAt} />
                     <a
-                      className="text-button"
+                      className="button"
                       href={`/api/backup-restore-tests/${t.id}/evidence`}
                       download
                     >
                       Evidence
                     </a>
                     {t.jobId && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => setJob(t.jobId)}
-                      >
+                      <button type="button" onClick={() => setJob(t.jobId)}>
                         Output
                       </button>
                     )}

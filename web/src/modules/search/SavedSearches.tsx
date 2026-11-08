@@ -274,7 +274,6 @@ export default function SavedSearches({
                           </button>
                           <button
                             type="button"
-                            className="text-button"
                             onClick={() => {
                               setEditing(s);
                               setName(s.name);

@@ -426,7 +426,6 @@ export default function ServiceEditor({
             </div>
             <button
               type="button"
-              className="text-button"
               onClick={() =>
                 set({
                   ports: [
@@ -494,7 +493,6 @@ export default function ServiceEditor({
             </div>
             <button
               type="button"
-              className="text-button"
               onClick={() =>
                 set({ networks: [...v.networks, { target: "", aliases: [] }] })
               }
@@ -591,7 +589,6 @@ export default function ServiceEditor({
             )}
             <button
               type="button"
-              className="text-button"
               onClick={() =>
                 set({
                   mounts: [

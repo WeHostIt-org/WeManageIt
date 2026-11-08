@@ -653,11 +653,7 @@ export default function Executions({
                   Mark {resolvable.length} Resolved
                 </button>
               )}
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setSelected(new Set())}
-              >
+              <button type="button" onClick={() => setSelected(new Set())}>
                 Clear Selection
               </button>
             </div>

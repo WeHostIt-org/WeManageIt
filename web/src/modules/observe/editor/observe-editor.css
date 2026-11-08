@@ -574,7 +574,7 @@
   display: grid;
   gap: 0.25rem;
 }
-.oe-unit .text-button {
+.oe-unit button {
   justify-self: start;
 }
 .oe-property {

@@ -399,7 +399,6 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                             </label>
                             {admin && s.state === "available" && (
                               <button
-                                className="text-button"
                                 disabled={busy}
                                 onClick={() =>
                                   void queue("/image-updates/apply", {
@@ -599,12 +598,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                     </span>
                     <time>{new Date(e.at).toLocaleString()}</time>
                     {e.jobId && admin && (
-                      <button
-                        className="text-button"
-                        onClick={() => setJob(e.jobId)}
-                      >
-                        Execution
-                      </button>
+                      <button onClick={() => setJob(e.jobId)}>Execution</button>
                     )}
                   </li>
                 ))}
@@ -671,9 +665,7 @@ function DataDecisions({
             </span>
             <time>{new Date(d.at).toLocaleString()}</time>
             {d.jobId && admin && (
-              <button className="text-button" onClick={() => onJob(d.jobId)}>
-                Execution
-              </button>
+              <button onClick={() => onJob(d.jobId)}>Execution</button>
             )}
             {!d.decision && admin && (
               <div className="row">

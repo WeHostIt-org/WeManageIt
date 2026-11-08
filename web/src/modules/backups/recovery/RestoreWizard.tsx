@@ -708,7 +708,7 @@ function RunProgress({
       title="Restore"
       meta={<Status tone={tone}>{words}</Status>}
       action={
-        <button type="button" className="text-button" onClick={onOpen}>
+        <button type="button" onClick={onOpen}>
           Open the Execution
         </button>
       }

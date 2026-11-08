@@ -356,9 +356,7 @@ export default function Changes({
               <h2 id="draft-changes">
                 {total} Change{total === 1 ? "" : "s"}
               </h2>
-              <button className="text-button" onClick={onEdit}>
-                Edit in Content
-              </button>
+              <button onClick={onEdit}>Edit in Content</button>
             </div>
             {images.length > 0 && (
               <div className="change-file">

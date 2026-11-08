@@ -137,7 +137,6 @@ export default function WebApps({
               admin && d ? (
                 <button
                   type="button"
-                  className="text-button"
                   onClick={() =>
                     setEditing(
                       editing === scan.environment.id

@@ -266,14 +266,6 @@
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
 }
-.related-actions .text-button {
-  font-size: var(--text-detail);
-  font-weight: 600;
-  text-decoration: none;
-}
-.related-actions .text-button:hover {
-  text-decoration: underline;
-}
 .related-group {
   padding: 0.875rem var(--panel-pad);
 }

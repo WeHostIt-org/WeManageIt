@@ -194,12 +194,7 @@ export function Protection({
                   </span>
                   <time>{new Date(r.createdAt).toLocaleString()}</time>
                   {r.jobId && (
-                    <button
-                      className="text-button"
-                      onClick={() => setJob(r.jobId)}
-                    >
-                      Execution
-                    </button>
+                    <button onClick={() => setJob(r.jobId)}>Execution</button>
                   )}
                 </li>
               ))}

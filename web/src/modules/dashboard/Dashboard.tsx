@@ -1479,11 +1479,7 @@ function DashboardView({
         <p className="inline-error" role="alert">
           {error}
           {conflict && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setNonce((n) => n + 1)}
-            >
+            <button type="button" onClick={() => setNonce((n) => n + 1)}>
               Reload
             </button>
           )}

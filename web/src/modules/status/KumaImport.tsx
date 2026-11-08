@@ -578,7 +578,7 @@ function Plan({
   return (
     <>
       <p>
-        <button type="button" className="text-button" onClick={onBack}>
+        <button type="button" onClick={onBack}>
           <ArrowLeft size={16} aria-hidden="true" /> All Imports
         </button>
       </p>

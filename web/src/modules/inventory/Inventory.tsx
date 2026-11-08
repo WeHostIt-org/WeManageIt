@@ -1493,7 +1493,6 @@ function SettingsTab() {
             </span>
             <button
               type="button"
-              className="text-button"
               onClick={() =>
                 setBackstage({
                   repositories: backstage.repositories.filter(

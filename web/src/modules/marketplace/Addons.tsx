@@ -438,7 +438,6 @@ export function AddonDetail({
             action={
               <button
                 type="button"
-                className="text-button"
                 aria-expanded={showDefinition}
                 onClick={() => setShowDefinition(!showDefinition)}
               >

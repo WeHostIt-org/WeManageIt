@@ -603,7 +603,6 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                       )}
                       {admin && (
                         <button
-                          className="text-button"
                           onClick={() => setEdit(s)}
                           aria-label={"Edit thresholds for " + s.name}
                         >

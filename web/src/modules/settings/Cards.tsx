@@ -332,11 +332,7 @@ export function People({ user }: { user: User }) {
             <Badge>{u.role}</Badge>
             {(u as { mfa?: boolean }).mfa && <Badge tone="good">MFA</Badge>}
             {(u as { mfa?: boolean }).mfa && u.id !== user.id && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setResetting(u)}
-              >
+              <button type="button" onClick={() => setResetting(u)}>
                 Reset Second Factors
               </button>
             )}

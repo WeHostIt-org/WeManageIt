@@ -581,7 +581,6 @@ function Listing({
                 {all.length > 3 && c.id && (
                   <button
                     type="button"
-                    className="text-button"
                     onClick={() => onView({ kind: "category", id: c.id! })}
                   >
                     See All {all.length}

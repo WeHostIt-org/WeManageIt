@@ -275,7 +275,6 @@ export default function Overview({
                   </div>
                   <button
                     type="button"
-                    className="text-button"
                     aria-label={`Review: ${e.name} is unreachable`}
                     onClick={() => onEnvironment(e)}
                   >
@@ -303,7 +302,6 @@ export default function Overview({
                     </div>
                     <button
                       type="button"
-                      className="text-button"
                       aria-label={`Review: ${i.title}`}
                       onClick={() => onAttention(i)}
                     >

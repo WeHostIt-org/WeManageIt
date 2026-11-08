@@ -582,11 +582,7 @@ export default function ContainerWorkspace({
             }
             action={
               canReveal && inspect && !inspect.revealed ? (
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => view(true)}
-                >
+                <button type="button" onClick={() => view(true)}>
                   <Eye size={14} aria-hidden="true" /> Reveal Values
                 </button>
               ) : undefined

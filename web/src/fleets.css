@@ -106,7 +106,7 @@
   align-items: center;
   gap: 0.25rem 1rem;
 }
-.edge-run-head .text-button {
+.edge-run-head button {
   margin-left: auto;
 }
 .edge-runs ul {

@@ -236,7 +236,7 @@ function RunBody({
       <header className="ex-inspector-head">
         <div className="ex-inspector-title">
           {parent && (
-            <button type="button" className="text-button" onClick={onBack}>
+            <button type="button" onClick={onBack}>
               <ArrowLeft size={16} aria-hidden="true" />
               Back to the Run
             </button>

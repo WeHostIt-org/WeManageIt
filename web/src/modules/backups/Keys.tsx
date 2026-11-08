@@ -165,7 +165,6 @@ export function KeysDialog({
                 <time>{k.created && new Date(k.created).toLocaleString()}</time>
                 {!k.current && (
                   <button
-                    className="text-button"
                     disabled={busy}
                     onClick={() =>
                       void act(

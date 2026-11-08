@@ -63,7 +63,7 @@ export default function AssetPage({
   if (!asset)
     return (
       <>
-        <button className="text-button" onClick={onBack}>
+        <button onClick={onBack}>
           <ArrowLeft size={15} /> Inventory
         </button>
         <ErrorBox error={error} />
@@ -85,7 +85,7 @@ export default function AssetPage({
   ];
   return (
     <>
-      <button className="text-button" onClick={onBack}>
+      <button onClick={onBack}>
         <ArrowLeft size={15} /> Inventory
       </button>
       <div className="section-title">
@@ -246,11 +246,7 @@ function Overview({
             {asset.facets.length > 1 ? f.name : "Facts"}{" "}
             <span className="muted small">{f.source}</span>
             {asset.facets.length > 1 && f.id !== asset.id && (
-              <button
-                className="text-button"
-                onClick={() => split(f.id)}
-                disabled={splitting}
-              >
+              <button onClick={() => split(f.id)} disabled={splitting}>
                 <Scissors size={14} /> Split Off
               </button>
             )}
@@ -443,16 +439,10 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
                 </span>{" "}
                 {asset.canEdit && (
                   <>
-                    <button
-                      className="text-button"
-                      onClick={() => decide(e.id, "confirm")}
-                    >
+                    <button onClick={() => decide(e.id, "confirm")}>
                       Confirm
                     </button>
-                    <button
-                      className="text-button"
-                      onClick={() => decide(e.id, "reject")}
-                    >
+                    <button onClick={() => decide(e.id, "reject")}>
                       Reject
                     </button>
                   </>

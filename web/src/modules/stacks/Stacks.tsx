@@ -18,6 +18,7 @@ import {
   ScrollText,
   ArrowRightLeft,
   Download,
+  ArrowUpRight,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -786,9 +787,10 @@ export default function Stacks({
             {selected && onOpen && !only && (
               <button
                 type="button"
-                className="text-button open-stack"
+                className="open-stack"
                 onClick={() => onOpen(selected)}
               >
+                <ArrowUpRight size={16} aria-hidden="true" />
                 Open {name}'s Page
               </button>
             )}

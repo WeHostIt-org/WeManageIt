@@ -410,11 +410,7 @@ export function UnitPicker({
               ))}
             </select>
           )}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setCustom((c) => !c)}
-          >
+          <button type="button" onClick={() => setCustom((c) => !c)}>
             {custom ? "Choose From the List" : "Type a Unit"}
           </button>
         </div>

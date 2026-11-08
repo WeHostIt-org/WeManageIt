@@ -166,16 +166,12 @@ export default function RunPanel({
           <div className="drawer-status">
             <StateLine job={job} run={run} />
             {active(job?.state ?? run.state) && !job?.cancelRequested && (
-              <button type="button" className="text-button" onClick={cancel}>
+              <button type="button" onClick={cancel}>
                 <Square size={14} />
                 Cancel
               </button>
             )}
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => onOpenJob(run.id)}
-            >
+            <button type="button" onClick={() => onOpenJob(run.id)}>
               <ExternalLink size={14} />
               Execution Details
             </button>

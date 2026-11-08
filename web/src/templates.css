@@ -140,9 +140,8 @@
   display: grid;
   gap: 0.75rem;
 }
-.runtime-sandbox > .text-button {
+.runtime-sandbox > button {
   justify-self: start;
-  padding: 0;
 }
 .sandbox-fields {
   display: grid;

@@ -643,11 +643,7 @@ function Tokens({
         <h2>
           <KeyRound size={18} /> Webhook Tokens
         </h2>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => setCreating(true)}
-        >
+        <button type="button" onClick={() => setCreating(true)}>
           <Plus size={16} /> New Token
         </button>
       </div>
@@ -681,7 +677,6 @@ function Tokens({
               </small>
               <button
                 type="button"
-                className="text-button"
                 onClick={() =>
                   void api(`/webhook-tokens/${t.id}`, "DELETE")
                     .then(load)

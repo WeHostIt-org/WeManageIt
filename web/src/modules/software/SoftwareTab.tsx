@@ -289,7 +289,6 @@ export default function SoftwareTab({
             {inv && inv.packages.length < inv.total && (
               <button
                 type="button"
-                className="link-button"
                 onClick={() => setLimit((l) => l + pageSize)}
               >
                 Show More ({(inv.total - inv.packages.length).toLocaleString()}{" "}

@@ -321,11 +321,7 @@ export function RuntimeFields({
               </Field>
             </div>
           )}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setDefaults(true)}
-          >
+          <button type="button" onClick={() => setDefaults(true)}>
             Instance Defaults and Requirement…
           </button>
           {defaults &&

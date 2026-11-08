@@ -134,7 +134,7 @@ function Item({ i, admin }: { i: InfrastructureItem; admin: boolean }) {
         </small>
       </div>
       <a
-        className="text-button"
+        className="button"
         href={itemHref(i, admin)}
         aria-label={`Review: ${i.title}`}
       >
@@ -233,7 +233,7 @@ function ServerCard({
       )}
       {admin && s.supported && (
         <a
-          className="text-button"
+          className="button"
           href={pageHash("Monitoring")}
           aria-label={"Edit thresholds for " + s.name}
         >
@@ -337,11 +337,7 @@ export default function InfrastructureOverview({ admin }: { admin: boolean }) {
         )}
         {data && data.items.length > shown && (
           <p className="panel-note">
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setAll(!all)}
-            >
+            <button type="button" onClick={() => setAll(!all)}>
               {all ? "Show Fewer" : `Show All ${data.items.length}`}
             </button>
           </p>

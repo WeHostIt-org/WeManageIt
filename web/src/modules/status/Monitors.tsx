@@ -311,11 +311,7 @@ export default function Monitors({
                     <Trash2 size={16} aria-hidden="true" /> Delete
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => setPicked(new Set())}
-                >
+                <button type="button" onClick={() => setPicked(new Set())}>
                   Clear Selection
                 </button>
               </div>

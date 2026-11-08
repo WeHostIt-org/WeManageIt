@@ -305,16 +305,10 @@ export function PackagePlans({
                 </span>
                 <time>{new Date(r.createdAt).toLocaleString()}</time>
                 {r.jobId && (
-                  <button
-                    className="text-button"
-                    onClick={() => setJob(r.jobId)}
-                  >
-                    Execution
-                  </button>
+                  <button onClick={() => setJob(r.jobId)}>Execution</button>
                 )}
                 {r.status === "scheduled" && (
                   <button
-                    className="text-button"
                     disabled={busy}
                     onClick={() =>
                       void act(

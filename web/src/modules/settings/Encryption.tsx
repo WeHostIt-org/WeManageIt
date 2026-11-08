@@ -70,12 +70,7 @@ export function Encryption() {
           <ShieldCheck size={20} />
           Encryption
         </h3>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => void load()}
-          disabled={busy}
-        >
+        <button type="button" onClick={() => void load()} disabled={busy}>
           <RefreshCw size={16} aria-hidden="true" />
           {busy ? "Checking…" : "Check Again"}
         </button>

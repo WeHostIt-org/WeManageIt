@@ -203,7 +203,7 @@ export function LinkButton({
   onClick: () => void;
 }) {
   return (
-    <button className="text-button" onClick={onClick}>
+    <button onClick={onClick}>
       {children}
       <ArrowUpRight size={16} />
     </button>

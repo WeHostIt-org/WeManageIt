@@ -248,10 +248,7 @@ export default function EdgeJobs({
                     {r.targets.some(
                       (t) => t.state === "pending" || t.state === "running",
                     ) && (
-                      <button
-                        className="text-button"
-                        onClick={() => void cancel(r.id)}
-                      >
+                      <button onClick={() => void cancel(r.id)}>
                         <Square size={14} aria-hidden />
                         Cancel Unfinished
                       </button>

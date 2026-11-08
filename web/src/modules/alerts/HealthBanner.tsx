@@ -63,7 +63,7 @@ export function HealthBanner({ onAlerts }: { onAlerts: () => void }) {
         {error && <span>{error}</span>}
       </div>
       <div className="health-banner-actions">
-        <button type="button" className="text-button" onClick={onAlerts}>
+        <button type="button" onClick={onAlerts}>
           Open Alerts
         </button>
         <button

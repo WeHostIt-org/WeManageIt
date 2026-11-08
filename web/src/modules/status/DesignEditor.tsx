@@ -511,7 +511,6 @@ export default function DesignEditor({
     <>
       <button
         type="button"
-        className="text-button"
         disabled={busy || (!draft && !dirty)}
         onClick={discard}
       >

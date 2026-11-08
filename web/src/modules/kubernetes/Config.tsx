@@ -722,7 +722,6 @@ function ConfigDetailDialog({
                       ) : secret && !shown[k] ? (
                         <button
                           type="button"
-                          className="text-button"
                           onClick={() => setShown({ ...shown, [k]: true })}
                         >
                           Show Value
