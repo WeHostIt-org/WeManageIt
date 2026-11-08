@@ -80,8 +80,11 @@ type listenCall struct {
 	// is up.
 	start     func(ctx context.Context, item map[string]any) error
 	connected func()
-	last      time.Time
-	messages  int64
+	// key names the listener, flowID/nodeID, for a broker session that
+	// outlives a connection.
+	key      string
+	last     time.Time
+	messages int64
 }
 
 // emit starts a run with one message as its item. While the Flow's run
@@ -333,7 +336,7 @@ func (m *Module) listenOnce(ctx context.Context, f Flow, n Node, connected func(
 	run.p.Name = f.Name
 	c := &NodeCall{r: run, Node: &n, Path: n.ID, creds: &nodeCreds{}}
 	defer func() { run.credentialsDone(context.WithoutCancel(ctx), c.creds, err) }()
-	l := &listenCall{NodeCall: c, connected: connected, start: func(ctx context.Context, item map[string]any) error {
+	l := &listenCall{NodeCall: c, key: f.ID + "/" + n.ID, connected: connected, start: func(ctx context.Context, item map[string]any) error {
 		if err := m.startPluginRun(ctx, m.latestFlow(f), n, "message", []any{item}); err != nil {
 			return err
 		}

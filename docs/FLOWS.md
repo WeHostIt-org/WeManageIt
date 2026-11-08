@@ -251,10 +251,11 @@ Co-editing uses Core's `wmi.collab.v1` WebSocket (`GET /api/flows/{id}/collabora
 | Redis | Gets, sets, deletes and increments keys of a Redis or Valkey server, lists keys, and publishes messages. |
 | Kafka | Sends each item as a record to a Kafka topic, with a key and headers. |
 | RabbitMQ | Publishes each item as a message to a RabbitMQ or other AMQP 0-9-1 exchange, with publisher confirms. |
+| MQTT | Publishes each item as a message to an MQTT topic. |
 
 The WeManageIt nodes (Procedures, Stacks, commands on Servers, incidents, alerts, Runbooks, the change calendar, Observe and Inventory) and the WeManageIt Event trigger are in [Flows: WeManageIt Nodes](FLOWS-WMI-NODES.md). Infrastructure nodes ask for an Approval on every run.
 
-Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage, Send Email, Redis, MongoDB, Oracle Database, Kafka and RabbitMQ take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3`, `smtp`, `redis`, `mongodb`, `oracledb`, `kafka` or `amqp`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
+Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resolves them, and their values are masked in records and logs. Database, Object Storage, Send Email, Redis, MongoDB, Oracle Database, Kafka, RabbitMQ and MQTT take a Connection Resource of their type (`postgresql`, `mysql`, `mssql`, `s3`, `smtp`, `redis`, `mongodb`, `oracledb`, `kafka`, `amqp` or `mqtt`) in their slot instead of a Credential: Core opens it as whoever the run acts as, who needs use access to it, and its secrets reach only Core's own driver. See [Flow Nodes](flow-nodes/README.md).
 
 **Runs.** Each node's run is recorded with:
 
@@ -271,7 +272,7 @@ Nodes name credentials by slot (`credentials: {slot: id}`). Credentials v2 resol
 
 #### Listener Triggers
 
-Some triggers keep a connection open and start a run for each message: [Postgres Trigger](flow-nodes/postgres-trigger.md), [Redis Trigger](flow-nodes/redis-trigger.md), [Kafka Trigger](flow-nodes/kafka-trigger.md) and [RabbitMQ Trigger](flow-nodes/rabbitmq-trigger.md). Once a Flow with one is saved, the active Core connects within a few seconds, and an edit to the trigger node, its resource or who saved the Flow reconnects it; other edits take effect on the next message. Removing or disabling the node, or deleting the Flow, closes the connection.
+Some triggers keep a connection open and start a run for each message: [Postgres Trigger](flow-nodes/postgres-trigger.md), [Redis Trigger](flow-nodes/redis-trigger.md), [Kafka Trigger](flow-nodes/kafka-trigger.md), [RabbitMQ Trigger](flow-nodes/rabbitmq-trigger.md) and [MQTT Trigger](flow-nodes/mqtt-trigger.md). Once a Flow with one is saved, the active Core connects within a few seconds, and an edit to the trigger node, its resource or who saved the Flow reconnects it; other edits take effect on the next message. Removing or disabling the node, or deleting the Flow, closes the connection.
 
 - **Who connects.** The listener connects as whoever last saved the Flow, with the node's Connection Resource, which they need use access to, and starts runs as them, as other triggers do. Each connection's use of the resource is audited once, as `credential.use`, and each run writes `flow.run.start`.
 - **Back-pressure.** A listener takes a message only when the Flow can run it: while all of its run slots (**Concurrency**) are taken, it waits, and the broker keeps the message. It starts at most 20 runs a second.

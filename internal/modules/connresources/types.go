@@ -163,6 +163,11 @@ var Builtins = []Type{
 			"host": str("Host", ""), "port": num("Port", 5672), "vhost": str("Virtual host", "Empty is /."),
 			"user": str("User", ""), "password": secret("Password", ""), "tls": flag("TLS", "Connect over TLS (usually port 5671), checking the broker's certificate."),
 		})},
+	{Name: "mqtt", Title: "MQTT broker", Description: "An MQTT 3.1.1 broker, such as Mosquitto, EMQX or HiveMQ.",
+		Schema: object([]string{"host", "port", "user", "password", "tls"}, []string{"host"}, map[string]*actions.Schema{
+			"host": str("Host", ""), "port": num("Port", 1883), "user": str("User", ""), "password": secret("Password", ""),
+			"tls": flag("TLS", "Connect over TLS (usually port 8883), checking the broker's certificate."),
+		})},
 	{Name: "oracledb", Title: "Oracle Database", Description: "An Oracle Database, by host and service name.",
 		Schema: object([]string{"host", "port", "service", "user", "password", "tls"}, []string{"host", "service", "user"}, map[string]*actions.Schema{
 			"host": str("Host", ""), "port": num("Port", 1521), "service": str("Service name", "Such as ORCLPDB1 or FREEPDB1."),
