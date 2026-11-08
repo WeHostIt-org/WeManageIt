@@ -9831,6 +9831,15 @@ impl Client {
         self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/hook", &[("id", id), ("node", node)]), query, None).await
     }
 
+    /// Read a listener trigger node's state.
+    ///
+    /// A saved Kafka, RabbitMQ or MQTT trigger node's listener: its status (connecting, connected, retrying or stopped), last error, how many messages started runs, and when it connected and last took a message. Needs edit access to the Flow; 404 until the Flow is saved with the node.
+    ///
+    /// `GET /api/flows/{id}/nodes/{node}/listener` · requires administrator.
+    pub async fn read_listener_trigger_node_s_state(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/nodes/{node}/listener", &[("id", id), ("node", node)]), query, None).await
+    }
+
     /// Make a webhook trigger node's secret.
     ///
     /// Plugin API 7: replaces the node's webhook secret at once and returns it once, with the address; a subscribed node subscribes again with it. Needs a recent sign-in. Audited as flow.hook.rotate.

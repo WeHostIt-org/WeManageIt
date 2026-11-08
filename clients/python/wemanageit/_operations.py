@@ -9426,6 +9426,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/hook", {"id": id, "node": node}), query, None)
 
+    def read_listener_trigger_node_s_state(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a listener trigger node's state.
+
+        A saved Kafka, RabbitMQ or MQTT trigger node's listener: its status (connecting, connected, retrying or stopped), last error, how many messages started runs, and when it connected and last took a message. Needs edit access to the Flow; 404 until the Flow is saved with the node.
+
+        ``GET /api/flows/{id}/nodes/{node}/listener`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/flows/{id}/nodes/{node}/listener", {"id": id, "node": node}), query, None)
+
     def make_webhook_trigger_node_s_secret(self, id: str, node: str) -> Any:
         """Make a webhook trigger node's secret.
 
