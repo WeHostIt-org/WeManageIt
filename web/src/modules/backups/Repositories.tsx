@@ -14,7 +14,15 @@ import {
   Copy,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  LiveNotice,
+  Modal,
+} from "../../components/ui";
+import { useLive } from "../../lib/live";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
@@ -623,12 +631,12 @@ function Editor({
           their runs)
         </label>
         {servers.length > 0 && (
-          <div className="inline-form" aria-label="Test the repository">
-            <Field
-              label="Test from"
-              hint="Opens the repository from this Server without changing it."
-            >
+          <div className="field" role="group" aria-label="Test the repository">
+            <label htmlFor="repository-test-from">Test from</label>
+            <div className="credential">
               <select
+                id="repository-test-from"
+                aria-describedby="repository-test-from-hint"
                 value={server}
                 onChange={(e) => setServer(e.target.value)}
               >
@@ -638,12 +646,15 @@ function Editor({
                   </option>
                 ))}
               </select>
-            </Field>
-            <button type="button" disabled={busy} onClick={test}>
-              <PlugZap size={16} />
-              Test Connection
-            </button>
-            {tested && <CheckBadge check={tested} />}
+              <button type="button" disabled={busy} onClick={test}>
+                <PlugZap size={16} />
+                Test Connection
+              </button>
+              {tested && <CheckBadge check={tested} />}
+            </div>
+            <small id="repository-test-from-hint">
+              Opens the repository from this Server without changing it.
+            </small>
           </div>
         )}
         <div className="form-actions">
@@ -693,6 +704,7 @@ export default function Repositories({
   useEffect(() => {
     void load();
   }, []);
+  useLive(["api:/backup-repositories"], load);
   return (
     <>
       <div className="toolbar">
@@ -1482,15 +1494,29 @@ function QueueSettings() {
     [hours, setHours] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
+  function show(s: QueueSettingsData) {
+    setSettings(s);
+    setMinutes(String(Math.round(s.deadlineSeconds / 60)));
+    setHours(String(s.syncHours));
+  }
+  async function load() {
+    try {
+      show(await api<QueueSettingsData>("/backup-repositories/settings"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   useEffect(() => {
-    void api<QueueSettingsData>("/backup-repositories/settings")
-      .then((s) => {
-        setSettings(s);
-        setMinutes(String(Math.round(s.deadlineSeconds / 60)));
-        setHours(String(s.syncHours));
-      })
-      .catch((e) => setError(message(e)));
+    void load();
   }, []);
+  // A change saved elsewhere reloads, unless it would replace unsaved input.
+  const live = useLive(["api:/backup-repositories/settings"], load, {
+    dirty: () =>
+      !!settings &&
+      (minutes !== String(Math.round(settings.deadlineSeconds / 60)) ||
+        hours !== String(settings.syncHours)),
+  });
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!settings) return;
@@ -1504,49 +1530,63 @@ function QueueSettings() {
           version: settings.version,
         },
       );
-      setSettings(saved);
+      show(saved);
       setError("");
       setNotice("Saved. Work already waiting keeps its deadline.");
+      // Nothing is unsaved now: clear any "Updated elsewhere" offer.
+      void live.reload();
     } catch (e) {
       setError(message(e));
     }
   }
-  if (!settings) return <ErrorBox error={error} />;
   return (
-    <form className="inline-form" aria-label="Repository queue" onSubmit={save}>
-      <ErrorBox error={error} />
-      <Field
-        label="Wait for a busy repository (minutes)"
-        hint="Backups, retention, checks, measurements and restores of one repository run one at a time. Work waiting longer than this fails, and says what held the repository."
-      >
-        <input
-          type="number"
-          min={1}
-          max={10080}
-          value={minutes}
-          onChange={(e) => setMinutes(e.target.value)}
-          required
-        />
-      </Field>
-      <Field
-        label="Sync catalogs every (hours)"
-        hint="Synchronizes the catalog of every enabled repository, from a Server of a policy using it, as you. 0: only after backups and when asked."
-      >
-        <input
-          type="number"
-          min={0}
-          max={168}
-          value={hours}
-          onChange={(e) => setHours(e.target.value)}
-          required
-        />
-      </Field>
-      <button type="submit">Save</button>
-      {settings.syncError && (
-        <small className="error-text">{settings.syncError}</small>
+    <section className="panel" aria-label="Queue and catalog sync">
+      <h3>Queue and Catalog Sync</h3>
+      <LiveNotice stale={live.stale} onReload={live.reload} />
+      {!settings && <ErrorBox error={error} />}
+      {settings && (
+        <form aria-label="Repository queue" onSubmit={save}>
+          <ErrorBox error={error} />
+          {settings.syncError && (
+            <p className="error-text">{settings.syncError}</p>
+          )}
+          {notice && <p role="status">{notice}</p>}
+          <div className="form-grid">
+            <Field
+              label="Wait for a busy repository (minutes)"
+              hint="Backups, retention, checks, measurements and restores of one repository run one at a time. Work waiting longer than this fails, and says what held the repository."
+            >
+              <input
+                type="number"
+                min={1}
+                max={10080}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                required
+              />
+            </Field>
+            <Field
+              label="Sync catalogs every (hours)"
+              hint="Synchronizes the catalog of every enabled repository, from a Server of a policy using it, as you. 0: only after backups and when asked."
+            >
+              <input
+                type="number"
+                min={0}
+                max={168}
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
+                required
+              />
+            </Field>
+          </div>
+          <div className="form-actions">
+            <button className="primary" type="submit">
+              Save
+            </button>
+          </div>
+        </form>
       )}
-      {notice && <small role="status">{notice}</small>}
-    </form>
+    </section>
   );
 }
 
