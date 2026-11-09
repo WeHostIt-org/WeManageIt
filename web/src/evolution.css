@@ -221,6 +221,13 @@ td {
 .rpanel-body.flush {
   padding: 0;
 }
+/* A filter bar in a flush panel keeps the heading's inset, ruled off from
+   the table below it like .cn-filters. */
+.rpanel-body.flush > .toolbar {
+  margin: 0;
+  padding: 0.75rem var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
 .panel-note {
   margin: 0;
   padding: 0.875rem var(--panel-pad);
@@ -2362,10 +2369,26 @@ a.button:hover {
 /* Spacing audit (October 2026). Framed blocks never touch: stacked page
    blocks keep the page gap, grid rows stay level, and headings after a
    table or form get room to breathe. Card grids, resource panels and empty
-   states stack the same way (Environments: cards, then the Omni panel). */
-.page-layer
-  > :is(.panel, .rpanel, .table-wrap, .card-grid, .empty, form, .settings-grid)
-  + :is(.panel, .rpanel, .table-wrap, .card-grid, .empty) {
+   states stack the same way (Environments: cards, then the Omni panel).
+   A row of panels side by side counts as one block, and a note under the
+   last block keeps the gap too (Fail2ban: panels, then the alerts note). */
+:is(.page-layer, .scoped-module)
+  > :is(
+    .panel,
+    .rpanel,
+    .workspace-columns,
+    .table-wrap,
+    .card-grid,
+    .empty,
+    form,
+    .settings-grid
+  )
+  + :is(.panel, .rpanel, .workspace-columns, .table-wrap, .card-grid, .empty) {
+  margin-top: var(--gap);
+}
+:is(.page-layer, .scoped-module)
+  > :is(.panel, .rpanel, .workspace-columns, .table-wrap)
+  + p.muted {
   margin-top: var(--gap);
 }
 .card-grid {
