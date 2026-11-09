@@ -198,6 +198,20 @@
   text-decoration-color: var(--secondary);
   overflow-wrap: anywhere;
 }
+.tag-read-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  vertical-align: 0.1em;
+  white-space: nowrap;
+}
 .tag-changed {
   display: inline-flex;
   margin-left: 0.5rem;
