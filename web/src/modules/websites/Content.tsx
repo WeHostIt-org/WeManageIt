@@ -10,6 +10,7 @@ import {
   ArrowDown,
   ArrowUp,
   FileJson,
+  Lock,
   Plus,
   RotateCcw,
   Search,
@@ -584,6 +585,14 @@ function FieldEditor(props: EditorProps) {
 function ChangedTag() {
   return <span className="tag-changed">Changed</span>;
 }
+function ReadOnlyTag() {
+  return (
+    <span className="tag-read-only">
+      <Lock size={12} aria-hidden />
+      Read-Only
+    </span>
+  );
+}
 
 function Scalar({
   field,
@@ -705,6 +714,7 @@ function Scalar({
     <div className={"field content-field" + (dirty ? " is-changed" : "")}>
       <label htmlFor={id}>
         {field.label}
+        {field.readOnly && <ReadOnlyTag />}
         {dirty && <ChangedTag />}
       </label>
       {input}

@@ -106,6 +106,30 @@ select:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* A text box that cannot be changed reads as text in an outline, not as a
+   field: no fill, a dashed border and secondary ink, so it is not mistaken
+   for one that takes typing. Its value stays readable and selectable. */
+input:is(
+    :not([type]),
+    [type="text"],
+    [type="search"],
+    [type="email"],
+    [type="url"],
+    [type="tel"],
+    [type="number"],
+    [type="password"],
+    [type="date"],
+    [type="time"],
+    [type="datetime-local"]
+  ):disabled,
+textarea:disabled {
+  background: transparent;
+  border-style: dashed;
+  color: var(--secondary);
+  -webkit-text-fill-color: var(--secondary);
+  opacity: 1;
+  cursor: not-allowed;
+}
 select:is([multiple], [size]:not([size="1"])) {
   padding: 0.25rem;
   background-image: none;
