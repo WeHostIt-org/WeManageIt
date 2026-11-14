@@ -473,6 +473,10 @@ nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* Only the sidebar's lists sit a little below their label; other navs
+   (breadcrumbs, rails, section indexes) line up with what is beside them. */
+.sidebar nav {
   margin-top: 7px;
 }
 nav button {
@@ -605,7 +609,8 @@ main {
   font-size: 0.875rem;
 }
 .section-title > button,
-.section-title > .button-row {
+.section-title > .button-row,
+.section-title > .toolbar {
   flex-shrink: 0;
 }
 .welcome-strip {
@@ -694,7 +699,7 @@ main {
 .panel {
   border: 1px solid var(--line);
   border-radius: 9px;
-  padding: 25px;
+  padding: var(--panel-pad);
   background: var(--surface-ffffff);
 }
 .panel-heading {
@@ -745,6 +750,11 @@ main {
 }
 .empty > button {
   font-size: 0.875rem;
+}
+/* The text's bottom margin sets off a button below it; when the text ends
+   the empty state, the padding alone frames it, top and bottom alike. */
+.empty > :last-child {
+  margin-bottom: 0;
 }
 .getting-started {
   background: var(--surface-eaece3);
@@ -1062,7 +1072,7 @@ td.mono {
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 17px;
+  gap: var(--gap);
 }
 .modal {
   border: 1px solid var(--line);
@@ -1845,7 +1855,6 @@ td.mono {
   }
   .form-grid {
     grid-template-columns: 1fr;
-    gap: 0;
   }
   main {
     padding: 25px 18px 0;
@@ -3274,7 +3283,8 @@ dialog .form-actions {
 }
 @media (max-width: 800px) {
   /* Pages with several header actions wrap them instead of overflowing. */
-  .section-title > .button-row {
+  .section-title > .button-row,
+  .section-title > .toolbar {
     flex-wrap: wrap;
     flex-shrink: 1;
   }
