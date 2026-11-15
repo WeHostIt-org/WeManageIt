@@ -13167,7 +13167,7 @@ class Operations:
     def create_notification_route(self, body: Any) -> Any:
         """Create a notification route.
 
-        name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
+        name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
 
         ``POST /api/notify/routes`` · requires administrator.
         Body schema: ``NotifyRouteInput`` in the OpenAPI contract.
@@ -13240,6 +13240,72 @@ class Operations:
         Body schema: ``NotifySimulateInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/notify/routes/{id}/simulate", {"id": id}), None, body)
+
+    def list_notification_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List notification templates.
+
+        By event type and format; trash=true lists those in Trash. Also the Notifications reading right.
+
+        ``GET /api/notify/templates`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/templates", query, None)
+
+    def create_notification_template(self, body: Any) -> Any:
+        """Create a notification template.
+
+        eventType (an event type, or a glob such as alert.* or *), format (text, markdown, html, discord, slack, webhook or inbox), subject (up to 1000 characters) and body (up to 20000); at least one of them. Templates read what route templates read, plus .receivedAt, with the functions markdownEscape, severityIcon, ago, list and table. A route send uses the Send step's own text, else the template for the Channel's format (exact event type, then the most specific glob), else the text template the same way, else the standard text; a part left empty keeps the standard one. One live template per event type and format (409). Also the Notifications managing right. Audited.
+
+        ``POST /api/notify/templates`` · requires administrator.
+        Body schema: ``NotifyTemplateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/notify/templates", None, body)
+
+    def preview_notification_template(self, body: Any) -> Any:
+        """Preview a notification template.
+
+        What a Channel of the format would receive for a recorded event (eventId) or a made-up one (event): with a Send step's text (stepSubject, stepBody), the template being edited (subject, body), or else the saved template that applies or the standard text. Gives characters, SMS segments, warnings about provider limits, and the error when the template fails (the standard text is then shown, as it would be sent). Nothing is sent. Also the Notifications reading right.
+
+        ``POST /api/notify/templates/preview`` · requires operator or administrator.
+        Body schema: ``NotifyTemplatePreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/notify/templates/preview", None, body)
+
+    def read_notification_template(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a notification template.
+
+        Also the Notifications reading right.
+
+        ``GET /api/notify/templates/{id}`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/notify/templates/{id}", {"id": id}), query, None)
+
+    def change_notification_template(self, id: str, body: Any) -> Any:
+        """Change a notification template.
+
+        As creating, with the current version (409 when it changed). Also the Notifications managing right. Audited.
+
+        ``PUT /api/notify/templates/{id}`` · requires administrator.
+        Body schema: ``NotifyTemplateInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/notify/templates/{id}", {"id": id}), None, body)
+
+    def move_notification_template_to_trash(self, id: str) -> Any:
+        """Move a notification template to Trash.
+
+        Channels receive the next template that applies, or the standard text. Also the Notifications managing right. Audited.
+
+        ``DELETE /api/notify/templates/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/notify/templates/{id}", {"id": id}), None, None)
+
+    def restore_notification_template_from_trash(self, id: str) -> Any:
+        """Restore a notification template from Trash.
+
+        409 while another live template has its event type and format. Also the Notifications managing right. Audited.
+
+        ``POST /api/notify/templates/{id}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/notify/templates/{id}/restore", {"id": id}), None, None)
 
     def cancel_route_run(self, id: str) -> Any:
         """Cancel a route run.

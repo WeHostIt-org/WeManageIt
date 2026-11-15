@@ -70,27 +70,33 @@ type EventDetail struct {
 // ---- templates over events ------------------------------------------------------
 
 func compileExpr(name, src string) (*template.Template, error) {
-	if len(src) > 4000 {
-		return nil, fmt.Errorf("%s must be under 4000 characters", name)
+	return compileLimited(name, src, 4000)
+}
+
+// compileLimited compiles a route or template text of at most limit
+// characters.
+func compileLimited(name, src string, limit int) (*template.Template, error) {
+	if len(src) > limit {
+		return nil, fmt.Errorf("%s must be under %d characters", name, limit)
 	}
 	return alerts.CompileTemplate(name, src)
 }
 
 // eventData is what route templates read: .type, .severity, .action,
 // .title, .body, .link, .dedupKey, .subject (kind, id, name,
-// environmentId), .fields and .source (id, name).
+// environmentId), .fields, .source (id, name) and .receivedAt.
 func eventData(e Event) map[string]any {
 	fields := map[string]any{}
 	for k, v := range e.Fields {
 		fields[k] = v
 	}
 	return map[string]any{"id": e.ID, "type": e.Type, "severity": e.Severity, "action": e.Action, "title": e.Title, "body": e.Body, "link": e.Link,
-		"dedupKey": e.DedupKey, "fields": fields, "source": map[string]any{"id": e.SourceID, "name": e.Source},
+		"dedupKey": e.DedupKey, "receivedAt": e.ReceivedAt.UTC().Format(time.RFC3339), "fields": fields, "source": map[string]any{"id": e.SourceID, "name": e.Source},
 		"subject": map[string]any{"kind": e.Subject.Kind, "id": e.Subject.ID, "name": e.Subject.Name, "environmentId": e.Subject.EnvironmentID}}
 }
 
 func renderExpr(name, src string, e Event) (string, error) {
-	t, err := compileExpr(name, src)
+	t, err := compileLimited(name, src, 20000)
 	if err != nil {
 		return "", err
 	}
@@ -389,27 +395,65 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 			}
 		case "send":
 			names := map[string]string{}
+			kinds := map[string]string{}
 			enabled := map[string]bool{}
-			rows, err := q.Query(ctx, `SELECT id::text,name,enabled AND deleted_at IS NULL FROM alerters WHERE id::text=ANY($1)`, s.Channels)
+			rows, err := q.Query(ctx, `SELECT id::text,name,kind,enabled AND deleted_at IS NULL FROM alerters WHERE id::text=ANY($1)`, s.Channels)
 			if err != nil {
 				return err
 			}
 			for rows.Next() {
-				var id, name string
+				var id, name, kind string
 				var on bool
-				if err := rows.Scan(&id, &name, &on); err != nil {
+				if err := rows.Scan(&id, &name, &kind, &on); err != nil {
 					rows.Close()
 					return err
 				}
-				names[id], enabled[id] = name, on
+				names[id], kinds[id], enabled[id] = name, kind, on
 			}
 			rows.Close()
+			base, err := m.notificationFor(ctx, q, e)
+			if err != nil {
+				return err
+			}
+			var templates []Template
+			if s.Subject == "" && s.Body == "" {
+				if templates, err = m.liveTemplates(ctx, q); err != nil {
+					return err
+				}
+			}
+			// One rendering per format, so a broken template is noted once.
+			renderedBy := map[string]*alerts.Notification{}
+			message := func(kind string) alerts.Notification {
+				format := formatOf(kind)
+				if n, ok := renderedBy[format]; ok {
+					return *n
+				}
+				n := base
+				subject, body, from := s.Subject, s.Body, "the Send step's text"
+				if subject == "" && body == "" {
+					t := pick(templates, e.Type, format)
+					if t == nil {
+						renderedBy[format] = &n
+						return n
+					}
+					subject, body, from = t.Subject, t.Body, "the "+t.EventType+" "+t.Format+" template"
+				}
+				out, err := render(subject, body, e)
+				if err != nil {
+					add(s, "template-failed", "Sent the standard text instead of "+from+": "+err.Error())
+				} else {
+					n.Title, n.Body = out.Subject, out.Body
+				}
+				renderedBy[format] = &n
+				return n
+			}
 			for _, c := range s.Channels {
 				name := names[c]
 				if name == "" {
 					add(s, "skipped", "A Channel that no longer exists")
 					continue
 				}
+				n := message(kinds[c])
 				if dry {
 					if enabled[c] {
 						add(s, "would-send", "Would send to "+name)
@@ -418,7 +462,7 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 					}
 					continue
 				}
-				err := m.Channels.QueueEvent(ctx, tx, alerts.EventDelivery{EventID: e.ID, RunID: run.ID, StepID: s.ID, AlerterID: c, Notification: notification(e)})
+				err := m.Channels.QueueEvent(ctx, tx, alerts.EventDelivery{EventID: e.ID, RunID: run.ID, StepID: s.ID, AlerterID: c, Notification: n})
 				if errors.Is(err, alerts.ErrChannelUnavailable) {
 					add(s, "skipped", name+" is disabled or in Trash")
 					continue
@@ -494,6 +538,28 @@ func notification(e Event) alerts.Notification {
 		n.Links = []alerts.Link{{Kind: "open", Label: "Open", URL: e.Link}}
 	}
 	return n
+}
+
+// notificationFor is notification(e) with the server's name, which the
+// standard text shows. For alert events it carries the alert's ID and
+// type, so the standard text matches the alert's own deliveries.
+func (m *Module) notificationFor(ctx context.Context, q queryer, e Event) (alerts.Notification, error) {
+	n := notification(e)
+	if e.AlertID != nil {
+		n.Alert.ID, n.Alert.Type = *e.AlertID, strings.TrimPrefix(e.Type, "alert.")
+		// When the alert started, which the text of a resolution shows.
+		err := q.QueryRow(ctx, `SELECT started_at FROM alerts WHERE id=$1`, *e.AlertID).Scan(&n.Alert.StartedAt)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return n, err
+		}
+	}
+	if e.Subject.EnvironmentID != "" {
+		err := q.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1`, e.Subject.EnvironmentID).Scan(&n.Alert.Environment)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return n, err
+		}
+	}
+	return n, nil
 }
 
 // ---- simulation -----------------------------------------------------------------

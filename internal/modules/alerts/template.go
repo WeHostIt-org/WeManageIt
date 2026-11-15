@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"mime/multipart"
 	"net/http"
@@ -160,6 +161,55 @@ func tmplFuncMap(g *tmplGuard) template.FuncMap {
 		// snake lowercases a value and joins its words with underscores:
 		// "Pipeline Hook" becomes pipeline_hook.
 		"snake": str1(tmplSnake),
+		// markdownEscape escapes Markdown's special characters.
+		"markdownEscape": str1(func(s string) string {
+			var b strings.Builder
+			for _, r := range s {
+				if strings.ContainsRune("\\`*_{}[]()#+-.!|>~", r) {
+					b.WriteByte('\\')
+				}
+				b.WriteRune(r)
+			}
+			return b.String()
+		}),
+		// severityIcon is the icon notifications put before a level.
+		"severityIcon": str1(func(s string) string {
+			return map[string]string{"info": "ℹ️", "warning": "⚠️", "critical": "🔴"}[strings.ToLower(s)]
+		}),
+		// ago is how long before now an RFC 3339 time was: 5m, 3h, 2d.
+		"ago": func(v any) (string, error) {
+			t, err := time.Parse(time.RFC3339, tmplString(v))
+			if err != nil {
+				return "", err
+			}
+			d := time.Since(t)
+			switch {
+			case d < time.Minute:
+				return "just now", nil
+			case d < time.Hour:
+				return fmt.Sprintf("%dm", int(d.Minutes())), nil
+			case d < 48*time.Hour:
+				return fmt.Sprintf("%dh", int(d.Hours())), nil
+			}
+			return fmt.Sprintf("%dd", int(d.Hours()/24)), nil
+		},
+		// list makes a list of its arguments, to range over or join.
+		"list": func(items ...any) []any { return items },
+		// table writes a map as sorted "key: value" lines.
+		"table": func(v any) (string, error) {
+			lines := []string{}
+			switch m := v.(type) {
+			case map[string]string:
+				for _, k := range slices.Sorted(maps.Keys(m)) {
+					lines = append(lines, k+": "+m[k])
+				}
+			case map[string]any:
+				for _, k := range slices.Sorted(maps.Keys(m)) {
+					lines = append(lines, k+": "+tmplString(m[k]))
+				}
+			}
+			return g.str(strings.Join(lines, "\n"))
+		},
 		// ascii drops characters SMS gateways without Unicode cannot send.
 		"ascii": str1(func(s string) string {
 			return strings.Map(func(r rune) rune {
@@ -375,7 +425,7 @@ func tmplCheck(n parse.Node, depth int) error {
 			return errors.New("ranges can nest at most two deep")
 		}
 		if !tmplRangeable(n.Pipe) {
-			return errors.New("range only over .Details or .Fields")
+			return errors.New("range only over .Details, .Fields or list")
 		}
 		return errors.Join(tmplCheckPipe(n.Pipe), tmplCheck(n.List, depth+1), tmplCheck(n.ElseList, depth))
 	case *parse.TemplateNode:
@@ -414,7 +464,14 @@ func tmplCheckPipe(p *parse.PipeNode) error {
 }
 
 func tmplRangeable(p *parse.PipeNode) bool {
-	if p == nil || len(p.Cmds) != 1 || len(p.Cmds[0].Args) != 1 {
+	if p == nil || len(p.Cmds) != 1 || len(p.Cmds[0].Args) == 0 {
+		return false
+	}
+	// list's length is fixed by the template itself.
+	if id, ok := p.Cmds[0].Args[0].(*parse.IdentifierNode); ok && id.Ident == "list" {
+		return true
+	}
+	if len(p.Cmds[0].Args) != 1 {
 		return false
 	}
 	var ident []string
@@ -429,7 +486,8 @@ func tmplRangeable(p *parse.PipeNode) bool {
 	default:
 		return false
 	}
-	return len(ident) == 1 && (ident[0] == "Details" || ident[0] == "Fields")
+	// Notifications templates name them in lower case.
+	return len(ident) == 1 && slices.Contains([]string{"Details", "Fields", "details", "fields"}, ident[0])
 }
 
 type tmplWriter struct {

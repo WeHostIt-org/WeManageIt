@@ -116,7 +116,7 @@ A mapping turns a payload into an event. Each setting is a Go template, run by t
 | **Fields From** | A flat object to copy into the fields, such as `body.fields` |
 | **Fields** | Up to 30 named values |
 
-A missing value renders empty; use `default` where a function needs a value. Templates cannot define other templates, range only over `.Details` and `.Fields`, and stop after 1 second or 64 KiB.
+A missing value renders empty; use `default` where a function needs a value. Templates cannot define other templates, range only over `list` (route templates and [templates](#templates) also over `.fields`), and stop after 1 second or 64 KiB.
 
 The **latest 5 payloads** a source accepted are kept as **samples**, with values whose keys look secret (passwords, tokens, API keys, signatures, cookies) and the source's own proof header masked. **Map Preview** runs a mapping, saved or being edited, on a sample or a pasted payload without recording anything; **Test** records the event as a delivery would. When a payload cannot be mapped, the sender still gets `200` (status `failed`), since it cannot fix the mapping, and the source's **last error** says why.
 
@@ -149,26 +149,58 @@ Route templates read `.type`, `.severity`, `.action`, `.title`, `.body`, `.link`
 | **Delay** | Waits 5 seconds to 24 hours. With **Cancel If Resolved**, an event with the same deduplication key that resolves it during the wait ends the run, so flapping pages nobody. |
 | **Throttle** | Lets at most **Limit** events through per **Window** (1 minute to 24 hours) for each group: by default the event type and subject, or a **Group By** template. The rest stop here. |
 | **Quiet Hours** | Holds events during a schedule (time zone, days, start and end; an end before the start crosses midnight) and lets them through when it ends. **Critical Overrides Quiet Hours** is on by default. |
-| **Send** | Queues the event for up to 20 Channels. A Channel that is disabled, in Trash or gone is skipped, and the trace says so. |
+| **Send** | Queues the event for up to 20 Channels. A Channel that is disabled, in Trash or gone is skipped, and the trace says so. Its optional **Subject** and **Body** replace any [template](#templates) for these Channels. |
 
-Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link. Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise. Digest, Escalate, Run Flow and sending to subscribers are later steps.
+Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link, in the standard text or a [template](#templates). Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise. Digest, Escalate, Run Flow and sending to subscribers are later steps.
 
 ### Runs and traces
 
-Core routes new events within about 2 seconds, on the leader. Each matching route starts a **run**, which records every decision in its **trace**: matched, passed, stopped, waiting, held, throttled, sent, skipped, cancelled or failed. Opening an event (`/api/notify/events/{id}`) shows its runs, its deliveries, and the enabled routes that do not take it, with why. Events recorded before routes existed are not routed.
+Core routes new events within about 2 seconds, on the leader. Each matching route starts a **run**, which records every decision in its **trace**: matched, passed, stopped, waiting, held, throttled, sent, skipped, template-failed, cancelled or failed. Opening an event (`/api/notify/events/{id}`) shows its runs, its deliveries, and the enabled routes that do not take it, with why. Events recorded before routes existed are not routed.
 
 A run waiting in a route that is changed, disabled or moved to Trash is **cancelled** when it resumes, rather than carried on with steps it did not start with. Operators can cancel a waiting run; deliveries it already queued still go out. Runs are kept with their event, for 30 days.
 
 **Simulate** shows what the routes, or one route, saved or being edited, would do with a recorded or made-up event, without sending or recording anything. Waits are noted and passed over.
 
+## Templates
+
+A **template** sets the title (**Subject**) and text (**Body**) Channels receive for an event type, in one **format**. Without templates, Channels receive the standard text, exactly as they receive alerts. The Templates page is a later step; for now they are managed through the [API](#api).
+
+| Format | Channels |
+|---|---|
+| `slack`, `discord`, `webhook` | Those kinds |
+| `html` | Email |
+| `markdown` | Chat services such as Telegram, Teams and Mattermost |
+| `webhook` | Also automation kinds |
+| `text` | Every other kind, and the fallback for every format |
+| `inbox` | Kept for the in-app inbox, which receives events in a later step |
+
+**Event Type** is a type such as `alert.backup_run` or a glob such as `alert.*` or `*`, and each type and format has one live template. For each Channel a Send step uses the first of:
+
+1. the Send step's own **Subject** and **Body**;
+2. the template for the Channel's format: the exact event type, then the most specific glob (the one with the most literal characters);
+3. the `text` template, chosen the same way;
+4. the standard text.
+
+A part left empty keeps the standard one, so a template can change only the subject. Templates read what [route templates](#match) read, plus `.receivedAt`, with the [mapping](#mapping) functions and these:
+
+| Function | Gives |
+|---|---|
+| `markdownEscape` | Text with Markdown characters escaped |
+| `severityIcon` | 🔵, 🟡 or 🔴 for info, warning and critical |
+| `ago` | How long ago a time was, such as `5m`, `3h` or `2d`: `{{ago .receivedAt}}` |
+| `list` | A list to range over: `{{range list "a" "b"}}` |
+| `table` | Fields as sorted `name: value` lines |
+
+A template that fails when it runs does not stop the send: the Channel receives the standard text, and the run's trace says **template-failed** with the error. **Preview** shows what a Channel of a format would receive for a recorded or made-up event: with the template being edited, a Send step's text, or the template that applies. It counts characters and SMS segments, and warns past Discord's 2000 characters, Telegram's 4096 and a Slack block's 3000. Some structured kinds (Teams cards and the incident tools) still build their own message from the title and text.
+
 ## Who can see it
 
 | Who | Access |
 |---|---|
-| Operators and administrators | The overview, event types, events with their runs and deliveries, sources, their samples and refused requests (never secrets), routes, and simulating routes. Operators can also cancel waiting runs. |
+| Operators and administrators | The overview, event types, events with their runs and deliveries, sources, their samples and refused requests (never secrets), routes and templates, simulating routes and previewing templates. Operators can also cancel waiting runs. |
 | Anyone with the **Read notifications** right | The same, without the operator role, except cancelling runs |
 | Anyone with the **Retry notifications** right | Cancelling waiting runs |
-| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources and routes, rotating secrets, previewing mappings and ordering routes |
+| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, routes and templates, rotating secrets, previewing mappings and ordering routes |
 | Everyone | Their own inbox under the bell (see [Alerts](ALERTS.md#notification-inbox)) |
 
 Events about a server, stack, Swarm or uptime monitor are shown only to people who can read it. Events about no resource (Core itself) are shown to everyone who can open the workspace.
@@ -191,6 +223,10 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | POST | `/api/notify/routes/simulate`, `/api/notify/routes/{id}/simulate` | operator, or Read notifications |
 | POST | `/api/notify/routes`, `/api/notify/routes/order`, `/api/notify/routes/{id}/restore` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/routes/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
+| GET | `/api/notify/templates` (`trash=true` for Trash), `/api/notify/templates/{id}` | operator, or Read notifications |
+| POST | `/api/notify/templates/preview` | operator, or Read notifications |
+| POST | `/api/notify/templates`, `/api/notify/templates/{id}/restore` | administrator, or Manage notifications |
+| PUT, DELETE | `/api/notify/templates/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
 | POST | `/api/notify/runs/{id}/cancel` | operator, or Retry notifications |
 | POST | `/hooks/notify/{slug}`, `/hooks/notify/{slug}/{token}` | the sender, verified as the source requires |
 

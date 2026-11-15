@@ -39,6 +39,10 @@ type Notification struct {
 	// Key, when set, replaces wmi-<alert ID> as the deduplication key
 	// providers receive: Notifications events use their own.
 	Key string `json:"key,omitempty"`
+	// Title and Body, when set, replace the standard title and text: a
+	// Notifications template rendered for the Channel's format.
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
 }
 
 // Link is an action in a notification. Kind is acknowledge, open or
@@ -50,6 +54,9 @@ type Link struct {
 }
 
 func (n Notification) title() string {
+	if n.Title != "" {
+		return n.Title
+	}
 	prefix := map[string]string{"info": "ℹ️", "warning": "⚠️", "critical": "🔴"}[n.Alert.Level]
 	switch n.Event {
 	case "resolve":
@@ -60,7 +67,13 @@ func (n Notification) title() string {
 	return prefix + " " + strings.ToUpper(n.Alert.Level) + ": " + n.Alert.Title
 }
 
+// Preview is the title and text a Channel would receive for n.
+func Preview(n Notification) (title, body string) { return n.title(), n.body() }
+
 func (n Notification) body() string {
+	if n.Body != "" {
+		return n.Body
+	}
 	lines := []string{}
 	if n.Alert.Message != "" {
 		lines = append(lines, n.Alert.Message)

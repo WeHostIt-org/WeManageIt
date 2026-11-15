@@ -86,6 +86,10 @@ type Step struct {
 	End               string   `json:"end,omitempty"`
 	CriticalOverrides *bool    `json:"criticalOverrides,omitempty"`
 	Channels          []string `json:"channels,omitempty"`
+	// Subject and Body, on a Send step, replace any template for these
+	// Channels.
+	Subject string `json:"subject,omitempty"`
+	Body    string `json:"body,omitempty"`
 }
 
 // RouteInput creates or changes a route.
@@ -267,7 +271,16 @@ func validStep(s *Step) error {
 				return errors.New("channels holds Channel IDs")
 			}
 		}
-		keep.Channels = s.Channels
+		if len(s.Subject) > 1000 || len(s.Body) > 20000 {
+			return errors.New("subject is at most 1000 characters and body 20000")
+		}
+		if _, err := compileLimited("subject", s.Subject, 1000); err != nil {
+			return err
+		}
+		if _, err := compileLimited("body", s.Body, 20000); err != nil {
+			return err
+		}
+		keep.Channels, keep.Subject, keep.Body = s.Channels, s.Subject, s.Body
 	}
 	*s = keep
 	return nil

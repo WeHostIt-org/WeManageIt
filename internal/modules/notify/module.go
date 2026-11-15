@@ -97,6 +97,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notify/events/{id}", m.event)
 	m.registerSources(mux)
 	m.registerRoutes(mux)
+	m.registerTemplates(mux)
 }
 
 // Start prunes events older than Retention every hour, and routes events
