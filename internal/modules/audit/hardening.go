@@ -24,7 +24,10 @@ import (
 //	   integration keys by name.
 //	2: every field of a contact method (Apprise and webhook addresses,
 //	   Apprise URLs, tokens, email addresses and numbers).
-const RedactionVersion = 2
+//	3: connection resources' password-format fields by type, paging
+//	   providers' destination fields, cluster credentials (GKE service
+//	   account keys) and more key names (audit 2026-11 M-3).
+const RedactionVersion = 3
 
 // Reredact applies the current redaction rules to stored entries, once
 // per RedactionVersion.

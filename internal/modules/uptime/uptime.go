@@ -49,6 +49,9 @@ type Module struct {
 	OnPageChanged func(pageID string)
 	// Now replaces time.Now in tests.
 	Now func() time.Time
+	// StepUp asks for a recent browser sign-in (the auth module's Recent)
+	// before an export that includes secrets; API keys are refused.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
 
 	// SetTLSNames gives the certificates module every verified status
 	// domain with its certificate mode.

@@ -24,6 +24,8 @@ left for later.
 | 14 | [Robustness and remaining fixes](14-robustness.md) | Merged (!160) |
 | 15 | [Workspace and workflow authorization](15-workspace-authorization.md) | Merged (!161) |
 | 19 | [Core isolation from workspace scripts and resources](19-core-isolation.md) (review 2026-11: C-1, C-2, M-4) | In progress |
+| 20 | [Sign-in and session hardening](20-auth-hardening.md) (review 2026-11: M-6, M-7, L-1, L-3, L-4, L-22) | In progress |
+| 21 | [Secrets, outbound requests and dependencies](21-secrets-ssrf-deps.md) (review 2026-11: M-3, M-13, M-17, L-12, L-13, L-14, L-16, L-21, I-5, I-6) | In progress |
 
 Generated files (`docs/openapi.json`, `clients/`, `internal/cli/operations.json`) were
 regenerated once on the integration branch after the workstreams merged, not in each merge request.

@@ -542,9 +542,19 @@ func (m *Module) sendContact(ctx context.Context, userID, incidentID, kind strin
 			}
 			return m.SendMail(ctx, recipient, n.Alert.Title, bodyOf(n))
 		}
-		err = alerts.Send(ctx, client, alerts.Alerter{Name: p.Name, Kind: p.Kind, Destination: d}, n)
+		err = alerts.Send(m.providerContext(ctx, p), client, alerts.Alerter{Name: p.Name, Kind: p.Kind, Destination: d}, n)
 		m.providerResult(ctx, p.ID, err)
 		return err
+	}
+	if kind == "apprise" {
+		// The Apprise API connects to these hosts itself, beyond the guarded
+		// client: check them again now, not only when saved, so a name that
+		// has since moved to a private address is refused (audit 2026-11
+		// L-12; Apprise still resolves on its own, so this narrows the
+		// window rather than closing it).
+		if err := m.guardTargets(ctx, f["targets"]); err != nil {
+			return err
+		}
 	}
 	return alerts.Send(ctx, client, alerts.Alerter{Name: "contact", Kind: kind, Destination: destinationOf(kind, f)}, n)
 }

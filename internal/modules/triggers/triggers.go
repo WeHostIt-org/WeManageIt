@@ -144,7 +144,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = migrateEvents(ctx, tx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, Interval: time.Minute, Reconcile: 3 * time.Second, running: map[string]*runner{}, limits: map[string]*bucket{}}, tx.Commit(ctx)
+	m := &Module{DB: db, Vault: vault, Interval: time.Minute, Reconcile: 3 * time.Second, running: map[string]*runner{}, limits: map[string]*bucket{}}
+	if err = m.sealPlainTokens(ctx, tx); err != nil {
+		return nil, err
+	}
+	return m, tx.Commit(ctx)
 }
 
 func (m *Module) Register(private, public *http.ServeMux) {
@@ -183,9 +187,9 @@ func (m *Module) public(ctx context.Context, t Trigger) Trigger {
 		if domain == "" {
 			domain = "localhost"
 		}
-		t.Address = str(t.Config, "address") + "+" + t.token + "@" + domain
+		t.Address = str(t.Config, "address") + "+" + m.tokenOf(t) + "@" + domain
 	case t.Kind == "eventgrid" && m.Base != nil:
-		t.Endpoint = strings.TrimRight(m.Base(ctx), "/") + "/hooks/triggers/" + t.ID + "?token=" + t.token
+		t.Endpoint = strings.TrimRight(m.Base(ctx), "/") + "/hooks/triggers/" + t.ID + "?token=" + m.tokenOf(t)
 	}
 	return t
 }
@@ -374,7 +378,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		id = platform.ID()
 		_, err = m.DB.Exec(r.Context(), `INSERT INTO event_triggers(workspace_id,name,description,kind,config,secret,action_id,flow_id,argument,enabled,owner_id,id,token)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, append(values, id, token())...)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, append(values, id, m.sealToken(id, token()))...)
 	} else {
 		var tag interface{ RowsAffected() int64 }
 		// A changed source starts over: its cursors are reset.

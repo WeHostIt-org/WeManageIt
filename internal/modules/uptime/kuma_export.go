@@ -28,6 +28,14 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	withSecrets := r.URL.Query().Get("secrets") == "true" || r.URL.Query().Get("secrets") == "1"
+	// Every alerter, monitor and proxy secret at once needs a recent
+	// browser sign-in, as revealing a backup key does (audit 2026-11 L-14).
+	if withSecrets && (m.StepUp == nil || !m.StepUp(w, r)) {
+		if m.StepUp == nil {
+			platform.Error(w, 403, "Exports with secrets are unavailable")
+		}
+		return
+	}
 	ctx := r.Context()
 	monitors, err := m.load(ctx, "")
 	if err != nil {
