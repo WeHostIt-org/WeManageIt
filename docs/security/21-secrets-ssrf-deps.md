@@ -1,6 +1,6 @@
 # 21. Secrets, outbound requests and dependencies
 
-Fixes from the November 2026 security review for stored secrets, requests Core makes on someone's behalf, and dependencies: M-3, M-13, M-17, L-12, L-13, L-14, L-16, L-21, I-5 and I-6. The release-path items (L-19, L-20, I-13, I-14) are deferred, as described at the end.
+Fixes from the November 2026 security review for stored secrets, requests Core makes on someone's behalf, and dependencies: M-3, M-13, M-17, L-12, L-13, L-14, L-16, L-21, I-5 and I-6. I-13 followed in a separate commit. The release-path items (L-19, L-20, I-14) are deferred, as described at the end.
 
 ## Audit-trail redaction gaps (M-3)
 
@@ -86,4 +86,7 @@ Event Grid and SMTP trigger tokens are sealed with the vault, bound to their tri
 
 - **L-19, I-14:** pin the release path's images (`golang:1.26`, the BuildKit builder, `node:24-alpine`) and the Compose tags by digest. This needs the current digests from the registries.
 - **L-20:** sign the digests the build produced rather than what the tag points to after the push. Each per-platform push carries an attestation manifest, so the index's entries are not the digests `buildx build` reports. The check has to be built and tried in the release pipeline.
-- **I-13:** raise vite to 7.3.7 or later (dev dependencies only). This needs `npm install` to refresh `web/package-lock.json`.
+
+## Web dev dependencies (I-13)
+
+vite is 7.3.8, and `npm audit fix` raised source-map-js and fast-uri. `npm audit` in `web/` reports none.
