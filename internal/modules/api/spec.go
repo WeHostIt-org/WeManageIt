@@ -53,6 +53,7 @@ import (
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
 	"wemanageit/internal/modules/pipelines"
@@ -1767,6 +1768,11 @@ var catalog = []route{
 	{"POST", "/api/notifications/read", "Mark all your notifications read", "", "ReadCount", "user", 200, ""},
 	{"GET", "/api/notifications/settings", "Read your notification settings", "", "InboxSettings", "user", 200, "minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox."},
 	{"PUT", "/api/notifications/settings", "Save your notification settings", "InboxSettings", "InboxSettings", "user", 200, "minLevel info, warning or critical; types from the alert types."},
+	// notify (docs/NOTIFICATIONS.md): the Notifications workspace; operators and the Notifications reading right
+	{"GET", "/api/notify/overview", "Read the Notifications overview", "", "NotifyOverview", "operator", 200, "Events in the last 24 hours by severity, source and event type counts, and the 10 newest events you may read. Also the Notifications reading right."},
+	{"GET", "/api/notify/event-types", "List event types", "", "NotifyEventType[]", "operator", 200, "Every event type routes and templates can select: WeManageIt's own (alert.<type>), plugins', and later sources'. Also the Notifications reading right."},
+	{"GET", "/api/notify/events", "List notification events", "", "NotifyEventPage", "operator", 200, "Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right."},
+	{"GET", "/api/notify/events/{id}", "Read a notification event", "", "NotifyEvent", "operator", 200, "404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right."},
 	{"GET", "/api/alerts", "List alerts", "", "Alert[]", "user", 200, "Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved."},
 	{"GET", "/api/health/instance", "Read instance health", "", "InstanceHealth", "admin", 200, "Critical failures of Core and its workers as this Core last checked them (every 30 seconds): the database pool, the execution dispatcher, the data volume, each worker group, and tags no pool runs; with the open Instance health alerts, whether the caller acknowledged each and who did."},
 	{"POST", "/api/health/instance/alerts/{id}/acknowledge", "Acknowledge an instance health alert", "", "InstanceHealth", "admin", 200, "Hides an open Instance health alert from the caller's banner. It stays open, and in Alerts, until its condition clears. 404 when it is resolved or not an Instance health alert. Audited."},
@@ -2335,6 +2341,7 @@ func schemas() schema {
 		"Freeze": typed(changes.Freeze{}), "FreezeInput": required(typed(changes.FreezeInput{}), "title", "schedule", "scope"), "ChangeCheck": typed(changes.CheckInput{}), "ChangeDecision": typed(changes.Decision{}),
 		"ChangeCalendar": typed(changes.Calendar{}), "ChangeEvent": typed(changes.Event{}), "ChangeRequest": typed(changes.ChangeRequest{}), "ChangeRequestInput": required(typed(changes.RequestInput{}), "kind", "reason"),
 		"ChangeOverride": typed(changes.Override{}), "ChangeOverrideInput": required(typed(changes.OverrideInput{}), "reason"), "ChangeAction": required(typed(changes.ActionInput{}), "makesChanges"),
+		"NotifyOverview": typed(notify.Overview{}), "NotifyEventType": typed(notify.EventType{}), "NotifyEventPage": typed(notify.EventPage{}), "NotifyEvent": typed(notify.Event{}),
 		"Runbook": typed(runbooks.Runbook{}), "RunbookInput": required(typed(runbooks.Input{}), "name"), "RunbookVersionRef": required(typed(runbooks.VersionRef{}), "version"),
 		"RunbookPublish": required(typed(runbooks.PublishInput{}), "version"), "RunbookVersion": typed(runbooks.Version{}), "RunbookLinks": required(typed(runbooks.LinkList{}), "links"),
 		"RunbookSuggestions": typed(runbooks.Suggestions{}), "RunbookStart": typed(runbooks.StartInput{}), "RunbookRun": typed(runbooks.Run{}), "RunbookRunList": typed(runbooks.RunList{}),

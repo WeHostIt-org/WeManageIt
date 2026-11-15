@@ -1,0 +1,110 @@
+package notify
+
+import (
+	"context"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/modules/alerts"
+)
+
+// EventType is a named kind of event that routes and templates select.
+type EventType struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	// Origin is core (WeManageIt's own), source (a source's preset),
+	// plugin (an installed plugin) or learned (first seen from a source,
+	// waiting for an operator to confirm it).
+	Origin          string `json:"origin"`
+	SourceID        string `json:"sourceId"`
+	DefaultSeverity string `json:"defaultSeverity"`
+	Confirmed       bool   `json:"confirmed"`
+}
+
+// alertLabels names WeManageIt's alert types as the Alerts page does, in
+// Title Case.
+var alertLabels = map[string]string{
+	alerts.ServerUsage:             "Server Resource Usage",
+	alerts.ServerUnreachable:       "Server Offline or Unreachable",
+	alerts.ContainerState:          "Container Stopped or Unhealthy",
+	alerts.StackState:              "Stack Unhealthy or Down",
+	alerts.ImageUpdate:             "Image Update Found",
+	alerts.VulnerabilityReport:     "Vulnerability Report",
+	alerts.BackupRun:               "Backup Run",
+	alerts.BackupMaintenance:       "Repository Maintenance",
+	alerts.Identity:                "Account Security",
+	alerts.SwarmHealth:             "Swarm Degraded or Down",
+	alerts.ProxmoxHealth:           "Proxmox Cluster, Node or Storage Problem",
+	alerts.UptimeMonitor:           "Uptime Monitor Down",
+	alerts.UptimeCertificate:       "Certificate or Domain Expiring",
+	alerts.UptimePath:              "Service Unreachable From WeManageIt",
+	alerts.UptimeCore:              "WeManageIt Network Degraded",
+	alerts.InstanceHealth:          "Core or Worker Failure",
+	alerts.Compliance:              "Critical Compliance Findings",
+	alerts.IncidentUnrouted:        "Incident Nobody Could Be Paged For",
+	alerts.ObservabilityRule:       "Observe Alert Rule",
+	alerts.ObservabilityDatasource: "Observe Data Source Failing",
+	alerts.ObservabilityReport:     "Scheduled Dashboard Report",
+	alerts.SecretBackend:           "OpenBao Sealed or Unreachable",
+	alerts.Fail2ban:                "Fail2ban Ban Spike or Stopped",
+	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
+	alerts.CostBudget:              "Cost Budget or Cost Source",
+	alerts.AIUsage:                 "AI Usage Limit",
+}
+
+// AlertType is the event type of an alert type: alert.<type>.
+func AlertType(alertType string) string { return "alert." + alertType }
+
+// CoreTypes are the event types WeManageIt raises itself: one per alert
+// type. Other internal events (jobs, Flow events) join when they are
+// recorded as notification events.
+func CoreTypes() []EventType {
+	out := make([]EventType, 0, len(alerts.Types))
+	for _, t := range alerts.Types {
+		label := alertLabels[t]
+		if label == "" {
+			label = titleOf(t)
+		}
+		out = append(out, EventType{Key: AlertType(t), Label: label, Description: "WeManageIt alert: " + label + ".", Origin: "core", SourceID: InternalSource, DefaultSeverity: "warning", Confirmed: true})
+	}
+	return out
+}
+
+// titleOf turns a key such as backup_run into Backup Run.
+func titleOf(key string) string {
+	words := strings.FieldsFunc(key, func(r rune) bool { return r == '_' || r == '.' || r == '-' || r == ':' })
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+// syncCore keeps Core's own event types current: new ones are added and
+// labels follow the code. Event types are never removed; one Core no longer
+// raises simply stops receiving events.
+func syncCore(ctx context.Context, tx pgx.Tx) error {
+	for _, t := range CoreTypes() {
+		if _, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,description,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,$4,'core',$5,true)
+ ON CONFLICT(key) DO UPDATE SET label=EXCLUDED.label,description=EXCLUDED.description WHERE notify_event_types.origin='core'`,
+			t.Key, t.Label, t.Description, t.SourceID, t.DefaultSeverity); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureType adds an event type seen for the first time, such as a plugin's
+// alert type (plugin:<plugin>:<type>).
+func ensureType(ctx context.Context, tx pgx.Tx, key, origin, severity string) error {
+	label := titleOf(key)
+	if rest, ok := strings.CutPrefix(key, "alert.plugin:"); ok {
+		if _, kind, found := strings.Cut(rest, ":"); found {
+			label = titleOf(kind)
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(key) DO NOTHING`,
+		key, label, InternalSource, origin, severity)
+	return err
+}

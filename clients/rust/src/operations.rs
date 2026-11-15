@@ -13566,6 +13566,42 @@ impl Client {
         self.call("PUT", "/api/notifications/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the Notifications overview.
+    ///
+    /// Events in the last 24 hours by severity, source and event type counts, and the 10 newest events you may read. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/overview` · requires operator or administrator.
+    pub async fn read_notifications_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/overview", query, None).await
+    }
+
+    /// List event types.
+    ///
+    /// Every event type routes and templates can select: WeManageIt's own (alert.<type>), plugins', and later sources'. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/event-types` · requires operator or administrator.
+    pub async fn list_event_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/event-types", query, None).await
+    }
+
+    /// List notification events.
+    ///
+    /// Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/events` · requires operator or administrator.
+    pub async fn list_notification_events(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/events", query, None).await
+    }
+
+    /// Read a notification event.
+    ///
+    /// 404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/events/{id}` · requires operator or administrator.
+    pub async fn read_notification_event(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/events/{id}", &[("id", id)]), query, None).await
+    }
+
     /// List alerts.
     ///
     /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.

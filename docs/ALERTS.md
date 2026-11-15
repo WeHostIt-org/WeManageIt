@@ -1,6 +1,6 @@
 # Alerting
 
-**Alerts** (in the Overview area) lists problems with servers, containers, stacks, monitors and everything else below. **Alerters** deliver them to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or your own webhook, each with its own rules.
+**Alerts** (in the Overview area) lists problems with servers, containers, stacks, monitors and everything else below. **Alerters** deliver them to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or your own webhook, each with its own rules. Every alert change is also recorded as an event in the [Notifications](NOTIFICATIONS.md) workspace.
 
 ## What raises an alert
 

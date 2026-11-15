@@ -13007,6 +13007,42 @@ class Operations:
         """
         return self.call("PUT", "/api/notifications/settings", None, body)
 
+    def read_notifications_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Notifications overview.
+
+        Events in the last 24 hours by severity, source and event type counts, and the 10 newest events you may read. Also the Notifications reading right.
+
+        ``GET /api/notify/overview`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/overview", query, None)
+
+    def list_event_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List event types.
+
+        Every event type routes and templates can select: WeManageIt's own (alert.<type>), plugins', and later sources'. Also the Notifications reading right.
+
+        ``GET /api/notify/event-types`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/event-types", query, None)
+
+    def list_notification_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List notification events.
+
+        Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
+
+        ``GET /api/notify/events`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/events", query, None)
+
+    def read_notification_event(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a notification event.
+
+        404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
+
+        ``GET /api/notify/events/{id}`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/notify/events/{id}", {"id": id}), query, None)
+
     def list_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alerts.
 
