@@ -180,10 +180,14 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
-	// Failures are counted per name as typed, across every address and
-	// replica: a known name and an unknown one lock alike.
+	// Failures are counted per name as typed, from this network and across
+	// every network and replica: a known name and an unknown one lock
+	// alike. A few failures lock the name from this network only; many
+	// from many networks lock it everywhere.
 	subject := passwordSubject(c.Username)
-	if left := m.accountLocked(r.Context(), subject, factorPassword); left > 0 {
+	local := networkSubject(c.Username, m.limitKey(r))
+	left := max(m.accountLocked(r.Context(), subject, factorPassword), m.accountLocked(r.Context(), local, factorPassword))
+	if left > 0 {
 		platform.Audit(m.DB, r, "auth.login", "local", "refused: account locked")
 		lockedError(w, left)
 		return
@@ -210,12 +214,15 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 		hash = dummyHash()
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || !found {
-		m.accountFailed(r.Context(), subject, factorPassword, u.ID, "Password sign-in for "+truncate(strings.TrimSpace(c.Username), 64))
+		label := "Password sign-in for " + truncate(strings.TrimSpace(c.Username), 64)
+		m.accountFailed(r.Context(), local, factorPassword, u.ID, label+" from "+m.limitKey(r))
+		m.accountFailedAt(r.Context(), subject, factorPassword, u.ID, label, lockAccountAfter)
 		platform.Audit(m.DB, r, "auth.login", "local", "failed")
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
 	m.accountSucceeded(r.Context(), subject, factorPassword)
+	m.accountSucceeded(r.Context(), local, factorPassword)
 	r = r.WithContext(platform.WithUser(r.Context(), u))
 	m.primary(w, r.WithContext(withAMR(context.WithValue(r.Context(), epochProof{}, epoch), "pwd")), u, false)
 }

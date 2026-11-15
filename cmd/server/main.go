@@ -168,6 +168,13 @@ func main() {
 	if err := maintainDatabase(db, vault, tlsOn, certOptions, listen, local, ha); err != nil {
 		log.Fatal("Database maintenance failed: ", err)
 	}
+	// Behind an HTTPS reverse proxy, cookies need SECURE_COOKIES=true;
+	// without it they lack Secure and the __Host- prefix (audit 2026-11
+	// L-22). Core cannot tell a proxy from plain HTTP, so it says so.
+	if !tlsOn && os.Getenv("SECURE_COOKIES") == "" {
+		log.Print("WARNING: TLS=off and SECURE_COOKIES is not set, so session cookies are sent without Secure. " +
+			"Behind an HTTPS reverse proxy set SECURE_COOKIES=true; set SECURE_COOKIES=false to silence this on plain HTTP.")
+	}
 	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
 	if err != nil {
 		log.Fatal(err)

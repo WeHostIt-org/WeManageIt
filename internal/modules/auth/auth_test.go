@@ -329,3 +329,21 @@ func TestAPIKeyCreationRechecksRevokedSession(t *testing.T) {
 		t.Fatalf("unexpected key count %d: %v", count, err)
 	}
 }
+
+// Audit 2026-11 M-7 and L-3: changing the password ends personal API keys
+// (a key minted from a stolen session does not outlive the recovery), and
+// wrong current passwords lock like sign-in does.
+func TestPasswordChangeRevokesKeysAndCurrentPasswordLocks(t *testing.T) {
+	f := fixture(t)
+	key := decode[map[string]string](t, f.call(t, "POST", "/api/me/api-keys", map[string]any{"name": "laptop", "days": 1, "role": "viewer"}, f.admin, 201))
+	for i := 0; i < lockAfter; i++ {
+		f.call(t, "POST", "/api/me/password", map[string]string{"current": "wrong-password-xyz", "password": "a-new-long-password-value"}, f.admin, 403)
+	}
+	f.call(t, "POST", "/api/me/password", map[string]string{"current": testPassword, "password": "a-new-long-password-value"}, f.admin, 429)
+	f.m.DB.Exec(context.Background(), `UPDATE auth_failures SET locked_until=now()-interval '1 second'`)
+	f.call(t, "POST", "/api/me/password", map[string]string{"current": testPassword, "password": "a-new-long-password-value"}, f.admin, 200)
+	var left int
+	if err := f.m.DB.QueryRow(context.Background(), `SELECT count(*) FROM auth_api_keys WHERE id=$1`, key["id"]).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("personal API key survived a password change: %d %v", left, err)
+	}
+}

@@ -1748,8 +1748,15 @@ func (m *Module) revokeUserSessions(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not revoke sessions")
 		return
 	}
-	platform.Audit(m.DB, r, "auth.session.revoke-all", id, fmt.Sprintf("%d sessions", tag.RowsAffected()))
-	platform.JSON(w, 200, map[string]int64{"revoked": tag.RowsAffected()})
+	// Signing someone out everywhere ends their personal API keys too: a
+	// key minted from a stolen session would otherwise outlive it.
+	keys, err := m.DB.Exec(r.Context(), revokeKeysSQL, id)
+	if err != nil {
+		platform.Error(w, 500, "Could not revoke API keys")
+		return
+	}
+	platform.Audit(m.DB, r, "auth.session.revoke-all", id, fmt.Sprintf("%d sessions, %d API keys", tag.RowsAffected(), keys.RowsAffected()))
+	platform.JSON(w, 200, map[string]int64{"revoked": tag.RowsAffected(), "apiKeys": keys.RowsAffected()})
 }
 
 // claimGroups reads a groups claim: a list of strings or one string.

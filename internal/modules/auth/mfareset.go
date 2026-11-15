@@ -62,7 +62,7 @@ func (m *Module) resetMFA(w http.ResponseWriter, r *http.Request) {
 		removed += int(tag.RowsAffected())
 	}
 	// Everything signed in with the old factors ends.
-	for _, q := range []string{`UPDATE users SET auth_epoch=auth_epoch+1 WHERE id::text=$1`, `DELETE FROM sessions WHERE user_id::text=$1`, `DELETE FROM auth_challenges WHERE user_id::text=$1`} {
+	for _, q := range []string{`UPDATE users SET auth_epoch=auth_epoch+1 WHERE id::text=$1`, `DELETE FROM sessions WHERE user_id::text=$1`, `DELETE FROM auth_challenges WHERE user_id::text=$1`, revokeKeysSQL} {
 		if _, err = tx.Exec(ctx, q, id); err != nil {
 			platform.Error(w, 500, "Could not reset second factors")
 			return
