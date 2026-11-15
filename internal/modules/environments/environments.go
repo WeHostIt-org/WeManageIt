@@ -86,8 +86,9 @@ type Module struct {
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
 	// AgentComposeTree runs Compose on an agent in a project directory
 	// holding a commit's files: id, action, project, Compose file, commit,
-	// local archive path and registry config.
-	AgentComposeTree func(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig []byte, out io.Writer) error
+	// local archive path, registry config and the environment's
+	// restrictions (Security as JSON, nil without any).
+	AgentComposeTree func(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig, security []byte, out io.Writer) error
 	// AgentComposeTreeV2 runs a Git Stack on an agent: as AgentComposeTree,
 	// with the Stack's settings (stacks.ExecutionOptions) in the task.
 	AgentComposeTreeV2 func(ctx context.Context, id, action, project, file, commit, archive string, options []byte, out io.Writer) error

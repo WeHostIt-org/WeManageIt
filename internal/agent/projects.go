@@ -40,8 +40,12 @@ func (c *Client) composeTree(ctx context.Context, task agentprotocol.Task, out i
 	if err != nil {
 		return err
 	}
+	env := environments.Environment{Endpoint: "unix://" + c.config.Socket}
+	if len(body.Security) > 0 && json.Unmarshal(body.Security, &env.Security) != nil {
+		return errors.New("Invalid environment restrictions")
+	}
 	m := &stacks.Module{ProjectsDir: c.config.Projects}
-	return m.ExecuteAgentTree(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.DockerConfig, environments.Environment{Endpoint: "unix://" + c.config.Socket}, out)
+	return m.ExecuteAgentTree(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.DockerConfig, env, out)
 }
 
 // projectName accepts Compose project names as Core validates them.

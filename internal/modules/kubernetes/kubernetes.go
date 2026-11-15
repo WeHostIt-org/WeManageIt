@@ -52,6 +52,9 @@ type Module struct {
 	// HTTP fetches chart repositories; HelmBin is the helm program.
 	HTTP    *http.Client
 	HelmBin string
+	// PostRenderer is the program Helm runs as its post-renderer with
+	// PostRenderCommand (Core's own binary when empty).
+	PostRenderer string
 	// KubectlBin is the kubectl program for the browser kubectl shell.
 	KubectlBin string
 	// GatekeeperURL and GatekeeperSHA256 replace the pinned Gatekeeper

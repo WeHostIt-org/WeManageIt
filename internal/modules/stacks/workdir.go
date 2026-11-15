@@ -200,7 +200,7 @@ func (m *Module) materializeInPlace(in execution, out io.Writer) (string, error)
 		if b, err := tree.ReadFile(path.Join(path.Dir(clean), ".env")); err == nil {
 			values = parseEnv(string(b))
 		}
-		if err := in.Environment.Security.CheckCompose(in.Environment.Name, []string{in.Definition}, values); err != nil {
+		if err := in.Environment.Security.CheckComposeProject(in.Environment.Name, in.Name, []string{in.Definition}, values); err != nil {
 			return "", err
 		}
 	}

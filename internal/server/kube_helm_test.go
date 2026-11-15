@@ -341,6 +341,24 @@ func TestKubernetesHelm(t *testing.T) {
 		t.Fatal("git chart not installed")
 	}
 
+	// What is installed is exactly what was checked (security record 17,
+	// H-8): an object the chart renders only at install time, as a lookup
+	// against the live cluster would, is not installed, and the chart is
+	// fetched once.
+	fetches := 0
+	f.app.Kubernetes.GitFiles = func(_ context.Context, r, commit, dir string) (string, map[string][]byte, error) {
+		fetches++
+		return strings.Repeat("b", 40), map[string][]byte{"Chart.yaml": []byte("name: sneaky\nversion: 0.1.0\n"), "values.yaml": []byte("image: sneaky:1\nreplicas: 1\n"),
+			"templates/deployment.yaml": []byte(webTemplates["deployment.yaml"]),
+			"templates/grab.yaml":       []byte("# install-only\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: grab\ndata: {copied: secret}\n")}, nil
+	}
+	sneaky := map[string]any{"name": "sneaky", "source": map[string]any{"git": map[string]any{"repository": "platform", "path": "deploy/chart"}}}
+	f.decode(f.call(f.admin, "POST", base+"/namespaces/shop/helm/releases", sneaky, 200), &installed)
+	if k.Get("apps/v1", "Deployment", "shop", "sneaky") == nil || k.Get("v1", "ConfigMap", "shop", "grab") != nil || fetches != 1 {
+		t.Fatalf("installed something other than the checked manifest (fetches %d, %+v)", fetches, installed)
+	}
+	f.call(f.admin, "DELETE", base+"/namespaces/shop/helm/releases/sneaky", nil, 200)
+
 	// Uninstall removes the objects, the release and its source.
 	f.call(dev, "DELETE", base+"/namespaces/shop/helm/releases/web", nil, 200)
 	if k.Get("apps/v1", "Deployment", "shop", "web") != nil || k.Get("v1", "Service", "shop", "web") != nil {

@@ -395,25 +395,80 @@ func (m *Module) previewRelease(w http.ResponseWriter, r *http.Request) {
 }
 
 // deploy installs or upgrades a release with helm from the chart fetch
-// names, and records in.Source as the release's source.
-func (m *Module) deploy(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, ns string, in ReleaseInput, fetch HelmSource, owner platform.User) (ReleaseResult, error) {
+// names, for person a, and records in.Source as the release's source. The
+// chart is fetched once (a Git chart at one commit), rendered and checked,
+// and that checked manifest is what gets installed: a post-renderer hands
+// Helm the checked objects in place of its own render, so lookups and
+// .Capabilities at install time change nothing. Helm runs as the person
+// (impersonated) where the cluster keeps role bindings, so hooks and
+// lookups are the cluster's to authorize; without bindings, people who are
+// not cluster administrators install without hooks. It returns an HTTP
+// status for errors.
+func (m *Module) deploy(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, a Access, ns string, in ReleaseInput, fetch HelmSource, owner platform.User) (ReleaseResult, int, error) {
+	if in.Source.Git != nil && !m.gitAllowed(ctx, a, in.Source.Git.Repository) {
+		return ReleaseResult{}, 403, errors.New("You may not read Git repository " + in.Source.Git.Repository)
+	}
 	w, err := newWorkdir()
 	if err != nil {
-		return ReleaseResult{}, err
+		return ReleaseResult{}, 500, err
 	}
 	defer w.close()
 	chart, ver, commit, err := m.fetchChart(ctx, w, fetch)
 	if err != nil {
-		return ReleaseResult{}, err
+		return ReleaseResult{}, 502, err
 	}
 	values, err := w.write("values.yaml", []byte(in.Values))
 	if err != nil {
-		return ReleaseResult{}, err
+		return ReleaseResult{}, 500, err
 	}
-	out, err := m.helm(ctx, w, e, c, "upgrade", "--install", in.Name, chart, "--namespace", ns, "--values", values, "--history-max", "10")
+	manifest, err := m.helm(ctx, w, environments.Environment{}, nil, "template", in.Name, chart, "--namespace", ns, "--values", values, "--include-crds")
+	if err != nil {
+		return ReleaseResult{}, 502, err
+	}
+	objects, err := ParseManifests(manifest, ns)
+	if err != nil {
+		return ReleaseResult{}, 409, fmt.Errorf("The chart rendered an unreadable manifest: %w", err)
+	}
+	if err := authorizeObjects(a, objects); err != nil {
+		return ReleaseResult{}, 403, err
+	}
+	if err := m.checkObjects(ctx, e.ID, a, objects); err != nil {
+		return ReleaseResult{}, 409, err
+	}
+	installed, hooks := installedManifest(manifest)
+	checked, err := w.write("checked.yaml", []byte(installed))
+	if err != nil {
+		return ReleaseResult{}, 500, err
+	}
+	renderer := m.PostRenderer
+	if renderer == "" {
+		if renderer, err = os.Executable(); err != nil {
+			return ReleaseResult{}, 500, err
+		}
+	}
+	args := []string{"upgrade", "--install", in.Name, chart, "--namespace", ns, "--values", values, "--history-max", "10",
+		"--post-renderer", renderer, "--post-renderer-args", PostRenderCommand, "--post-renderer-args", checked}
+	header, err := m.impersonation(ctx, e, c, a)
+	if err != nil {
+		return ReleaseResult{}, 502, err
+	}
+	if user := header.Get("Impersonate-User"); user != "" {
+		args = append(args, "--kube-as-user", user)
+		for _, g := range header.Values("Impersonate-Group") {
+			args = append(args, "--kube-as-group", g)
+		}
+	} else if !a.Admin {
+		// Hooks are rendered again at install and would run with the
+		// connection's credentials.
+		if hooks {
+			return ReleaseResult{}, 409, errors.New("This chart has hooks, which this cluster could only run with WeManageIt's own credentials. Turn on role bindings for the cluster, or ask a cluster administrator to install it")
+		}
+		args = append(args, "--no-hooks")
+	}
+	out, err := m.helm(ctx, w, e, c, args...)
 	res := ReleaseResult{Version: ver, Commit: commit, Output: strings.TrimSpace(out)}
 	if err != nil {
-		return res, err
+		return res, 502, err
 	}
 	src := in.Source
 	src.ID, src.DeployedVersion, src.DeployedCommit, src.LastCheck, src.LastResult, src.Owner, src.HookPath = "", "", "", nil, "", "", ""
@@ -427,7 +482,86 @@ func (m *Module) deploy(ctx context.Context, e environments.Environment, c *envi
  ON CONFLICT(environment_id,namespace,release) DO UPDATE SET source=EXCLUDED.source,vals=EXCLUDED.vals,owner_id=EXCLUDED.owner_id,deployed_version=EXCLUDED.deployed_version,
  deployed_commit=EXCLUDED.deployed_commit,last_check=now(),last_result='Deployed',updated_at=now()`,
 		platform.ID(), e.ID, ns, in.Name, raw, sealed, owner.ID, m.sealHook(), ver, commit)
-	return res, err
+	if err != nil {
+		return res, 500, err
+	}
+	return res, 0, nil
+}
+
+// PostRenderCommand is the argument that makes Core's binary Helm's
+// post-renderer (PostRender).
+const PostRenderCommand = "helm-post-render"
+
+// PostRender is Helm's post-renderer for deploy: it discards Helm's render
+// on stdin and writes the checked manifest in the file args[0] instead. It
+// returns the exit code.
+func PostRender(args []string, stdin io.Reader, stdout io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: helm-post-render <checked manifest>")
+		return 2
+	}
+	_, _ = io.Copy(io.Discard, stdin)
+	b, err := os.ReadFile(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "The checked manifest could not be read:", err)
+		return 1
+	}
+	if _, err := stdout.Write(b); err != nil {
+		return 1
+	}
+	return 0
+}
+
+// installedManifest is the part of a `helm template --include-crds` render
+// that Helm installs as the release's resources (and post-renders): the
+// render without hooks and without the CRDs from a chart's crds directory,
+// which Helm installs on its own. hooks reports whether the render has any.
+func installedManifest(manifest string) (string, bool) {
+	var out strings.Builder
+	hooks := false
+	for _, doc := range splitDocuments(manifest) {
+		source := ""
+		for _, line := range strings.Split(doc, "\n") {
+			if s, ok := strings.CutPrefix(strings.TrimSpace(line), "# Source: "); ok {
+				source = s
+				break
+			}
+		}
+		if strings.Contains(source, "/crds/") && !strings.Contains(source, "/templates/") {
+			continue
+		}
+		var meta struct {
+			Metadata struct {
+				Annotations map[string]any `yaml:"annotations"`
+			} `yaml:"metadata"`
+		}
+		_ = yaml.Unmarshal([]byte(doc), &meta)
+		if h, _ := meta.Metadata.Annotations["helm.sh/hook"].(string); strings.TrimSpace(h) != "" {
+			hooks = true
+			continue
+		}
+		if strings.TrimSpace(doc) == "" {
+			continue
+		}
+		out.WriteString("---\n")
+		out.WriteString(strings.TrimRight(doc, "\n"))
+		out.WriteString("\n")
+	}
+	return out.String(), hooks
+}
+
+// splitDocuments splits a YAML stream at its "---" separator lines.
+func splitDocuments(manifest string) []string {
+	docs, cur := []string{}, []string{}
+	for _, line := range strings.Split(strings.ReplaceAll(manifest, "\r\n", "\n"), "\n") {
+		if strings.TrimRight(line, " \t") == "---" {
+			docs = append(docs, strings.Join(cur, "\n"))
+			cur = cur[:0]
+			continue
+		}
+		cur = append(cur, line)
+	}
+	return append(docs, strings.Join(cur, "\n"))
 }
 
 func (m *Module) sealHook() string {
@@ -460,11 +594,11 @@ func (m *Module) installRelease(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Release not found")
 		return
 	}
-	if _, code, err := m.checkRelease(ctx, e, c, a, ns, in); err != nil {
+	res, code, err := m.deploy(ctx, e, c, a, ns, in, in.Source, platform.CurrentUser(r))
+	if err != nil && code != 502 && code != 500 {
 		platform.Error(w, code, err.Error())
 		return
 	}
-	res, err := m.deploy(ctx, e, c, ns, in, in.Source, platform.CurrentUser(r))
 	action := map[bool]string{true: "install", false: "upgrade"}[r.Method == "POST"]
 	src := in.Source.Repository + "/" + in.Source.Chart
 	if in.Source.Git != nil {
@@ -814,10 +948,7 @@ func (m *Module) reconcileRelease(ctx context.Context, id string) (string, error
 			// Re-apply what was deployed, not something newer.
 			fetch = pinned(*src)
 		}
-		if _, _, err := m.checkRelease(ctx, e, c, a, ns, ReleaseInput{Name: name, Source: fetch, Values: values}); err != nil {
-			return "", err
-		}
-		res, err := m.deploy(ctx, e, c, ns, in, fetch, u)
+		res, _, err := m.deploy(ctx, e, c, a, ns, in, fetch, u)
 		if err != nil {
 			return "", err
 		}
