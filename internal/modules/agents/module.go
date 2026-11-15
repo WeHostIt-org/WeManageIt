@@ -35,10 +35,13 @@ type Module struct {
 	taskKey ed25519.PrivateKey
 	// enrollments limits enrolment attempts per client address.
 	enrollments *limiter
-	mu          sync.Mutex
-	controlMu   sync.Mutex // Serializes revocation with new request registration.
-	tasks       map[string]*pending
-	Vault       *platform.Vault
+	// transport limits agents' check-ins, long polls and large bodies (limits.go).
+	transport     *transportLimits
+	transportOnce sync.Once
+	mu            sync.Mutex
+	controlMu     sync.Mutex // Serializes revocation with new request registration.
+	tasks         map[string]*pending
+	Vault         *platform.Vault
 	// polls and activity track asynchronous agents: the last long poll and
 	// the last time Core had work for them.
 	polls, activity map[string]time.Time

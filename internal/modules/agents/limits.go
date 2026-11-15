@@ -52,3 +52,53 @@ func (l *limiter) allow(key string, now time.Time) bool {
 	l.seen[key] = append(recent, now)
 	return true
 }
+
+// Limits on what one agent, or anyone reaching Core, can make it do
+// (Security 18): an enrolled agent, even one waiting for approval, could
+// otherwise send 16 MiB check-ins in a loop or hold thousands of long polls.
+const (
+	// checkinsPerMinute allows asynchronous check-ins (30 s apart at the
+	// shortest) with room for retries.
+	checkinsPerMinute = 6
+	// pollsPerAgent is above the agent's own task slots (4).
+	pollsPerAgent = 8
+	// largeBodies is how many check-in or telemetry bodies Core reads at
+	// once, from all agents.
+	largeBodies = 32
+)
+
+type transportLimits struct {
+	checkins *limiter
+	bodies   chan struct{}
+	mu       sync.Mutex
+	polls    map[string]int
+}
+
+func (m *Module) limits() *transportLimits {
+	m.transportOnce.Do(func() {
+		if m.transport == nil {
+			m.transport = &transportLimits{checkins: newLimiter(checkinsPerMinute, time.Minute), bodies: make(chan struct{}, largeBodies), polls: map[string]int{}}
+		}
+	})
+	return m.transport
+}
+
+// pollStart counts a long poll for an agent and reports whether it is
+// within the limit; pollEnd ends one that started.
+func (l *transportLimits) pollStart(id string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.polls[id] >= pollsPerAgent {
+		return false
+	}
+	l.polls[id]++
+	return true
+}
+
+func (l *transportLimits) pollEnd(id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.polls[id]--; l.polls[id] <= 0 {
+		delete(l.polls, id)
+	}
+}

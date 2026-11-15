@@ -19,6 +19,10 @@ type UptimeHandler func(ctx context.Context, agentID, action string, body []byte
 // -uptime; the uptime module answers through Module.Uptime.
 func (m *Module) uptimePost(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if _, err := m.preverify(r); err != nil {
+		platform.Error(w, 401, err.Error())
+		return
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
 	if err != nil {
 		platform.Error(w, 413, "Agent request too large")
