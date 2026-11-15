@@ -115,11 +115,15 @@ const (
 	// (critical) of its monthly limit for a model provider (key
 	// ai_usage:<workspace>:<provider>:<month>).
 	AIUsage = "ai_usage"
-	Test    = "test"
+	// NotifySource is a Notifications source rejecting 10 or more requests in
+	// 15 minutes (warning, key notify_source:<source>); its next accepted
+	// request resolves it.
+	NotifySource = "notify_source"
+	Test         = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, NotifySource}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

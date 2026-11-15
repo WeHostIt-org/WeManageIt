@@ -18668,6 +18668,168 @@
     "Status": 200
   },
   {
+    "Name": "listSourcePresets",
+    "Method": "GET",
+    "Path": "/api/notify/source-presets",
+    "Title": "List source presets",
+    "Note": "Generic Webhook and WeHostIt Website, with the verification and mapping each fills in. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySourcePreset[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listNotificationSources",
+    "Method": "GET",
+    "Path": "/api/notify/sources",
+    "Title": "List notification sources",
+    "Note": "WeManageIt's own source first, then webhook sources by name; trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createWebhookSource",
+    "Method": "POST",
+    "Path": "/api/notify/sources",
+    "Title": "Create a webhook source",
+    "Note": "name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic or wehostit-website) fills in verification and mapping left out. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp \".\" body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifySourceInput",
+    "Output": "NotifySourceSecret",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readNotificationSource",
+    "Method": "GET",
+    "Path": "/api/notify/sources/{id}",
+    "Title": "Read a notification source",
+    "Note": "Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeWebhookSource",
+    "Method": "PUT",
+    "Path": "/api/notify/sources/{id}",
+    "Title": "Change a webhook source",
+    "Note": "As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifySourceInput",
+    "Output": "NotifySource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveWebhookSourceToTrash",
+    "Method": "DELETE",
+    "Path": "/api/notify/sources/{id}",
+    "Title": "Move a webhook source to Trash",
+    "Note": "Its endpoint stops accepting requests; its events stay, and it keeps its slug until restored. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifySource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreWebhookSourceFromTrash",
+    "Method": "POST",
+    "Path": "/api/notify/sources/{id}/restore",
+    "Title": "Restore a webhook source from Trash",
+    "Note": "Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifySource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSourceSSecret",
+    "Method": "POST",
+    "Path": "/api/notify/sources/{id}/rotate-secret",
+    "Title": "Rotate a source's secret",
+    "Note": "Returns the new secret once. The previous one is still accepted for 24 hours (previousSecretUntil). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifySourceSecret",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSourceSCapturedPayloads",
+    "Method": "GET",
+    "Path": "/api/notify/sources/{id}/samples",
+    "Title": "List a source's captured payloads",
+    "Note": "The latest 5 payloads it accepted, with values of secret-looking keys and headers masked. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySample[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSourceSRejectedRequests",
+    "Method": "GET",
+    "Path": "/api/notify/sources/{id}/rejects",
+    "Title": "List a source's rejected requests",
+    "Note": "The latest 50: when, why and the sender's address, never the body. 10 within 15 minutes raise a notify_source warning alert, resolved by the next accepted request. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyReject[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewSourceSMapping",
+    "Method": "POST",
+    "Path": "/api/notify/sources/{id}/map-preview",
+    "Title": "Preview a source's mapping",
+    "Note": "Maps a captured sample (sampleId) or a pasted JSON body (with optional headers) with the saved mapping, or with mapping to try one, without recording anything. Template errors come back in error. Also the Notifications managing right.",
+    "Access": "admin",
+    "Input": "NotifyMapPreviewInput",
+    "Output": "NotifyMapPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestPayloadThroughSource",
+    "Method": "POST",
+    "Path": "/api/notify/sources/{id}/test",
+    "Title": "Send a test payload through a source",
+    "Note": "Maps a sample or pasted body with the saved mapping and records the event, as a delivery would: status accepted (eventId), dropped or failed (error). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyMapPreviewInput",
+    "Output": "NotifySourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listAlerts",
     "Method": "GET",
     "Path": "/api/alerts",

@@ -22,6 +22,7 @@ import (
 	"text/template"
 	"text/template/parse"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -125,8 +126,10 @@ func (g *tmplGuard) str(s string) (string, error) {
 // (for parsing) checks sizes only. It also replaces the builtins that make
 // strings (print, println, html, js) with checked versions.
 func tmplFuncMap(g *tmplGuard) template.FuncMap {
-	str1 := func(f func(string) string) func(string) (string, error) {
-		return func(s string) (string, error) { return g.str(f(s)) }
+	// String functions also take numbers, booleans and missing values (as
+	// ""), which Notifications' source mappings read from JSON payloads.
+	str1 := func(f func(string) string) func(any) (string, error) {
+		return func(v any) (string, error) { return g.str(f(tmplString(v))) }
 	}
 	return template.FuncMap{
 		// json encodes a value, quotes included: {"text": {{json .Text}}}.
@@ -148,12 +151,15 @@ func tmplFuncMap(g *tmplGuard) template.FuncMap {
 		"lower": str1(strings.ToLower),
 		"trim":  str1(strings.TrimSpace),
 		// default returns def when v is empty: {{.Fields.from | default "WeManageIt"}}.
-		"default": func(def, v string) (string, error) {
-			if strings.TrimSpace(v) == "" {
-				return g.str(def)
+		"default": func(def string, v any) (string, error) {
+			if s := tmplString(v); strings.TrimSpace(s) != "" {
+				return g.str(s)
 			}
-			return g.str(v)
+			return g.str(def)
 		},
+		// snake lowercases a value and joins its words with underscores:
+		// "Pipeline Hook" becomes pipeline_hook.
+		"snake": str1(tmplSnake),
 		// ascii drops characters SMS gateways without Unicode cannot send.
 		"ascii": str1(func(s string) string {
 			return strings.Map(func(r rune) rune {
@@ -260,6 +266,39 @@ func tmplFuncMap(g *tmplGuard) template.FuncMap {
 }
 
 var tmplFuncs = tmplFuncMap(nil)
+
+// tmplString is a value as text: "" for nil, and JSON numbers without an
+// exponent.
+func tmplString(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case fmt.Stringer:
+		return v.String()
+	}
+	return fmt.Sprint(v)
+}
+
+func tmplSnake(s string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if gap && b.Len() > 0 {
+				b.WriteByte('_')
+			}
+			gap = false
+			b.WriteRune(r)
+		} else {
+			gap = true
+		}
+	}
+	return b.String()
+}
 
 func tmplZone(zone string) *time.Location {
 	if zone == "" || strings.EqualFold(zone, "UTC") {
@@ -411,7 +450,7 @@ func (w *tmplWriter) Write(p []byte) (int, error) {
 // tmplRun renders a template within the time and size limits. Execution
 // runs on its own goroutine so the deadline returns at once; past it every
 // write and function call fails, so the goroutine stops soon after.
-func tmplRun(t *template.Template, data *tmplData) (string, error) {
+func tmplRun(t *template.Template, data any) (string, error) {
 	g := &tmplGuard{deadline: time.Now().Add(tmplMaxTime)}
 	run, err := t.Clone()
 	if err != nil {
@@ -443,6 +482,18 @@ func tmplRun(t *template.Template, data *tmplData) (string, error) {
 	case <-timer.C:
 		return "", fmt.Errorf("%s: took longer than a second", t.Name())
 	}
+}
+
+// CompileTemplate parses a template with the same functions and limits as
+// Alerter templates, for other modules (Notifications' source mappings).
+func CompileTemplate(name, src string) (*template.Template, error) {
+	return tmplCompile(name, src)
+}
+
+// RunTemplate renders a template from CompileTemplate within a second and
+// 64 KiB of output.
+func RunTemplate(t *template.Template, data any) (string, error) {
+	return tmplRun(t, data)
 }
 
 // tmplCache keeps parsed templates of saved destinations by source.

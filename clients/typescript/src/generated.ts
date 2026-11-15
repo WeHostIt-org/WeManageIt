@@ -61,7 +61,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze" | "cost_budget" | "ai_usage" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze" | "cost_budget" | "ai_usage" | "notify_source" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -703,7 +703,16 @@ export type NotificationRules = { high?: ({ contactMethodId?: string; delayMinut
 export type NotifyEvent = { action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; };
 export type NotifyEventPage = { events: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; nextBefore: number; };
 export type NotifyEventType = { confirmed: boolean; defaultSeverity: string; description: string; key: string; label: string; origin: string; sourceId: string; };
+export type NotifyMapPreview = { dropped: boolean; error: string; event: { body: string; dedupKey: string; fields: Record<string, string> | null; link: string; resolve: boolean; severity: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; } | null; };
+export type NotifyMapPreviewInput = { body?: unknown; headers?: Record<string, string> | null; mapping?: { body?: string; dedupKey?: string; dropWhen?: string; fields?: Record<string, string> | null; fieldsFrom?: string; link?: string; resolveWhen?: string; severity?: string; subjectId?: string; subjectKind?: string; subjectName?: string; title?: string; type?: string; } | null; sampleId?: number; };
 export type NotifyOverview = { bySeverity: Record<string, number> | null; eventTypes: number; events24h: number; recent: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; sources: number; };
+export type NotifyReject = { address: string; at: string; reason: string; };
+export type NotifySample = { body: unknown; headers: Record<string, unknown> | null; id: number; receivedAt: string; };
+export type NotifySource = { allowCidrs: string[] | null; createdAt: string; deletedAt: string | null; description: string; enabled: boolean; endpoint: string; hasSecret: boolean; id: string; kind: string; lastError: string; lastEventAt: string | null; mapping: { body: string; dedupKey: string; dropWhen: string; fields: Record<string, string> | null; fieldsFrom: string; link: string; resolveWhen: string; severity: string; subjectId: string; subjectKind: string; subjectName: string; title: string; type: string; }; mode: string; name: string; previousSecretUntil: string | null; ratePerMin: number; rejectedCount: number; slug: string; updatedAt: string; verification: { deliveryHeader: string; encoding: string; header: string; method: string; prefix: string; timestampHeader: string; toleranceSeconds: number; username: string; }; version: number; };
+export type NotifySourceInput = { allowCidrs?: string[] | null; description?: string; enabled?: boolean | null; mapping?: { body?: string; dedupKey?: string; dropWhen?: string; fields?: Record<string, string> | null; fieldsFrom?: string; link?: string; resolveWhen?: string; severity?: string; subjectId?: string; subjectKind?: string; subjectName?: string; title?: string; type?: string; } | null; name: string; preset?: string; ratePerMin?: number; secret?: string; slug?: string; verification?: { deliveryHeader?: string; encoding?: string; header?: string; method?: string; prefix?: string; timestampHeader?: string; toleranceSeconds?: number; username?: string; } | null; version?: number; };
+export type NotifySourcePreset = { description: string; key: string; mapping: { body: string; dedupKey: string; dropWhen: string; fields: Record<string, string> | null; fieldsFrom: string; link: string; resolveWhen: string; severity: string; subjectId: string; subjectKind: string; subjectName: string; title: string; type: string; }; name: string; payload: string; verification: { deliveryHeader: string; encoding: string; header: string; method: string; prefix: string; timestampHeader: string; toleranceSeconds: number; username: string; }; };
+export type NotifySourceSecret = { endpoint: string; secret: string; source: { allowCidrs: string[] | null; createdAt: string; deletedAt: string | null; description: string; enabled: boolean; endpoint: string; hasSecret: boolean; id: string; kind: string; lastError: string; lastEventAt: string | null; mapping: { body: string; dedupKey: string; dropWhen: string; fields: Record<string, string> | null; fieldsFrom: string; link: string; resolveWhen: string; severity: string; subjectId: string; subjectKind: string; subjectName: string; title: string; type: string; }; mode: string; name: string; previousSecretUntil: string | null; ratePerMin: number; rejectedCount: number; slug: string; updatedAt: string; verification: { deliveryHeader: string; encoding: string; header: string; method: string; prefix: string; timestampHeader: string; toleranceSeconds: number; username: string; }; version: number; }; };
+export type NotifySourceTest = { error: string; eventId: number; status: string; };
 export type OAuthStart = { url: string; };
 export type OK = { ok: boolean; };
 export type ObserveAgentLogs = { allowPaths?: string[] | null; default?: boolean; environmentId?: string; metricsIntervalSeconds?: number; mode?: string; name?: string; redact?: boolean; sources?: ({ kind?: string; labels?: string[] | null; mode?: string; multilineStart?: string; paths?: string[] | null; units?: string[] | null; })[] | null; version?: number; };
@@ -9544,6 +9553,78 @@ export interface Operations {
    */
   readNotificationEvent(id: string, query?: Query): Promise<NotifyEvent>;
   /**
+   * List source presets.
+   * Generic Webhook and WeHostIt Website, with the verification and mapping each fills in. Also the Notifications reading right.
+   * `GET /api/notify/source-presets` · requires operator or administrator.
+   */
+  listSourcePresets(query?: Query): Promise<NotifySourcePreset[]>;
+  /**
+   * List notification sources.
+   * WeManageIt's own source first, then webhook sources by name; trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.
+   * `GET /api/notify/sources` · requires operator or administrator.
+   */
+  listNotificationSources(query?: Query): Promise<NotifySource[]>;
+  /**
+   * Create a webhook source.
+   * name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic or wehostit-website) fills in verification and mapping left out. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp "." body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.
+   * `POST /api/notify/sources` · requires administrator.
+   */
+  createWebhookSource(body: NotifySourceInput): Promise<NotifySourceSecret>;
+  /**
+   * Read a notification source.
+   * Also the Notifications reading right.
+   * `GET /api/notify/sources/{id}` · requires operator or administrator.
+   */
+  readNotificationSource(id: string, query?: Query): Promise<NotifySource>;
+  /**
+   * Change a webhook source.
+   * As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.
+   * `PUT /api/notify/sources/{id}` · requires administrator.
+   */
+  changeWebhookSource(id: string, body: NotifySourceInput): Promise<NotifySource>;
+  /**
+   * Move a webhook source to Trash.
+   * Its endpoint stops accepting requests; its events stay, and it keeps its slug until restored. Also the Notifications managing right. Audited.
+   * `DELETE /api/notify/sources/{id}` · requires administrator.
+   */
+  moveWebhookSourceToTrash(id: string): Promise<NotifySource>;
+  /**
+   * Restore a webhook source from Trash.
+   * Also the Notifications managing right. Audited.
+   * `POST /api/notify/sources/{id}/restore` · requires administrator.
+   */
+  restoreWebhookSourceFromTrash(id: string): Promise<NotifySource>;
+  /**
+   * Rotate a source's secret.
+   * Returns the new secret once. The previous one is still accepted for 24 hours (previousSecretUntil). Also the Notifications managing right. Audited.
+   * `POST /api/notify/sources/{id}/rotate-secret` · requires administrator.
+   */
+  rotateSourceSSecret(id: string): Promise<NotifySourceSecret>;
+  /**
+   * List a source's captured payloads.
+   * The latest 5 payloads it accepted, with values of secret-looking keys and headers masked. Also the Notifications reading right.
+   * `GET /api/notify/sources/{id}/samples` · requires operator or administrator.
+   */
+  listSourceSCapturedPayloads(id: string, query?: Query): Promise<NotifySample[]>;
+  /**
+   * List a source's rejected requests.
+   * The latest 50: when, why and the sender's address, never the body. 10 within 15 minutes raise a notify_source warning alert, resolved by the next accepted request. Also the Notifications reading right.
+   * `GET /api/notify/sources/{id}/rejects` · requires operator or administrator.
+   */
+  listSourceSRejectedRequests(id: string, query?: Query): Promise<NotifyReject[]>;
+  /**
+   * Preview a source's mapping.
+   * Maps a captured sample (sampleId) or a pasted JSON body (with optional headers) with the saved mapping, or with mapping to try one, without recording anything. Template errors come back in error. Also the Notifications managing right.
+   * `POST /api/notify/sources/{id}/map-preview` · requires administrator.
+   */
+  previewSourceSMapping(id: string, body: NotifyMapPreviewInput): Promise<NotifyMapPreview>;
+  /**
+   * Send a test payload through a source.
+   * Maps a sample or pasted body with the saved mapping and records the event, as a delivery would: status accepted (eventId), dropped or failed (error). Also the Notifications managing right. Audited.
+   * `POST /api/notify/sources/{id}/test` · requires administrator.
+   */
+  sendTestPayloadThroughSource(id: string, body: NotifyMapPreviewInput): Promise<NotifySourceTest>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -10607,6 +10688,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSwarmService: ["PUT","/api/swarms/{id}/services/{service}",["id","service"],true],
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
+  changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
@@ -10747,6 +10829,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createVolumeClaim: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/claims",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
   createWebViewBoard: ["POST","/api/web-views/boards",[],true],
+  createWebhookSource: ["POST","/api/notify/sources",[],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
@@ -11119,6 +11202,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
   listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
   listNotificationEvents: ["GET","/api/notify/events",[],false],
+  listNotificationSources: ["GET","/api/notify/sources",[],false],
   listOnCallSchedules: ["GET","/api/oncall/schedules",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listOverrides: ["GET","/api/oncall/schedules/{id}/overrides",["id"],false],
@@ -11190,6 +11274,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listShifts: ["GET","/api/oncall/schedules/{id}/shifts",["id"],false],
   listSilences: ["GET","/api/observe/silences",[],false],
   listSnapshots: ["GET","/api/observe/snapshots",[],false],
+  listSourcePresets: ["GET","/api/notify/source-presets",[],false],
+  listSourceSCapturedPayloads: ["GET","/api/notify/sources/{id}/samples",["id"],false],
+  listSourceSRejectedRequests: ["GET","/api/notify/sources/{id}/rejects",["id"],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
@@ -11265,6 +11352,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   modelContextProtocol: ["POST","/api/mcp",[],true],
   moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
+  moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
   moveWorkload: ["POST","/api/moves",[],true],
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
@@ -11301,6 +11389,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewRenderedTemplate: ["POST","/api/templates/{id}/preview",["id"],true],
   previewRule: ["POST","/api/observe/rules/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  previewSourceSMapping: ["POST","/api/notify/sources/{id}/map-preview",["id"],true],
   previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   previewWebsite: ["POST","/api/websites/sites/{id}/previews",["id"],true],
@@ -11485,6 +11574,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
   readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
+  readNotificationSource: ["GET","/api/notify/sources/{id}",["id"],false],
   readNotificationsOverview: ["GET","/api/notify/overview",[],false],
   readObservabilitySettings: ["GET","/api/observe/settings",[],false],
   readOnCallSchedule: ["GET","/api/oncall/schedules/{id}",["id"],false],
@@ -11709,6 +11799,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreRunbook: ["POST","/api/runbooks/{id}/restore",["id"],true],
   restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
   restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
+  restoreWebhookSourceFromTrash: ["POST","/api/notify/sources/{id}/restore",["id"],false],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
@@ -11740,6 +11831,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
+  rotateSourceSSecret: ["POST","/api/notify/sources/{id}/rotate-secret",["id"],false],
   rotateSwarmConfig: ["POST","/api/swarms/{id}/configs/{object}/rotate",["id","object"],true],
   rotateSwarmSecret: ["POST","/api/swarms/{id}/secrets/{object}/rotate",["id","object"],true],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
@@ -11825,6 +11917,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendTestEntry: ["POST","/api/audit/destinations/{id}/test",["id"],false],
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
+  sendTestPayloadThroughSource: ["POST","/api/notify/sources/{id}/test",["id"],true],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
   sendTestTraceAndLog: ["POST","/api/opentelemetry/test",[],false],
   setAgentRenewalGracePeriod: ["PUT","/api/agents/renew-grace",[],true],

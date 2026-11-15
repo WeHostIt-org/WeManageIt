@@ -1427,13 +1427,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	runbookModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
 	// Notifications: every alert change is also recorded as a notification
-	// event, in the alert's own transaction (docs/NOTIFICATIONS.md).
+	// event, in the alert's own transaction, and webhook sources post events
+	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
 	notifyModule, err := notify.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
 	}
+	notifyModule.Vault = vault
+	notifyModule.Alerts = alertModule
+	notifyModule.Base = actionModule.PublicURL
 	alertModule.OnEvent = notifyModule.RecordAlert
 	notifyModule.Register(private)
+	notifyModule.RegisterPublic(public)
 	leader = append(leader, func(ctx context.Context) error { notifyModule.Start(ctx); return nil })
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")

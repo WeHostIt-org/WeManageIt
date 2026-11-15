@@ -3,9 +3,10 @@
 // routed to channels and subscribers. Delivery reuses the alerts module's
 // Alerters (shown as Channels) and its delivery queue.
 //
-// This first piece records every alert change as a notification event and
-// serves the event-type catalogue and the event stream. Routing, sources,
-// templates and subscribers are added on the same tables.
+// It records every alert change as a notification event, accepts events
+// from inbound webhook sources (verified, rate limited and mapped by Go
+// templates), and serves the event-type catalogue and the event stream.
+// Routing, templates and subscribers are added on the same tables.
 package notify
 
 import (
@@ -33,8 +34,14 @@ const ReadRight = "notifications.read"
 
 // Module stores notification events and serves the workspace API.
 type Module struct {
-	DB  *pgxpool.Pool
-	Now func() time.Time
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Alerts raises the alert for a source rejecting requests.
+	Alerts Alerter
+	// Base is Core's public address, for sources' endpoints.
+	Base   func(context.Context) string
+	Now    func() time.Time
+	limits limiter
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -77,6 +84,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notify/event-types", m.eventTypes)
 	mux.HandleFunc("GET /api/notify/events", m.events)
 	mux.HandleFunc("GET /api/notify/events/{id}", m.event)
+	m.registerSources(mux)
 }
 
 // Start prunes events older than Retention every hour. Run it on the leader.
@@ -99,6 +107,9 @@ func (m *Module) Start(ctx context.Context) {
 
 func (m *Module) prune(ctx context.Context) error {
 	_, err := m.DB.Exec(ctx, `DELETE FROM notify_events WHERE received_at < $1`, m.now().Add(-Retention))
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `DELETE FROM notify_seen WHERE seen_at < $1`, m.now().Add(-SeenWindow))
+	}
 	return err
 }
 

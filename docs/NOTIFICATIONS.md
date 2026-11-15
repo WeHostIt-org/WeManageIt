@@ -47,16 +47,88 @@ Recording events changes nothing about delivery. Alerters, the inbox, incident r
 The catalogue lists every event type routes and templates can select. It holds:
 
 - **WeManageIt's own**: one per alert type, labelled as on the Alerts page;
-- **plugins'**: added the first time a plugin raises an alert of a new type.
+- **plugins'**: added the first time a plugin raises an alert of a new type;
+- **learned** ones: added, unconfirmed, the first time a webhook source sends a type nobody has listed (see [Sources](#sources)). An operator will confirm them on the Event Types page.
 
 Event types are never removed. One that stops being raised simply receives no more events.
+
+## Sources
+
+A **source** is where events come from. **WeManageIt** is built in and cannot be changed or removed. Every other source is a **webhook**: senders post to `https://<Core>/hooks/notify/<slug>`, and Core checks the request, maps the payload to an event and records it. The Sources page that manages them is a later step; for now they are managed through the [API](#api).
+
+### Creating a source
+
+Pick a **preset**, which fills in how the sender proves itself and how its payload maps to an event:
+
+| Preset | For | Verification | Event types |
+|---|---|---|---|
+| **Generic Webhook** | Any sender | HMAC-SHA256 of the body in `X-Signature: sha256=<hex>`; change it to suit the sender | The payload's `type`, or `webhook.received` |
+| **WeHostIt Website** | Orders, contact forms and payment problems from the website | HMAC-SHA256 of `timestamp.body` in `X-WHI-Signature: sha256=<hex>`, with `X-WHI-Timestamp` within 5 minutes and `X-WHI-Delivery` against replays | Whatever `type` the site sends, such as `website.order.created` |
+
+The WeHostIt website posts:
+
+```json
+{"type": "website.order.created", "title": "New order #1042", "message": "Two items", "severity": "info",
+ "url": "https://wehostit.example/orders/1042", "key": "optional deduplication key", "fields": {"order": "1042", "total": "49.00"}}
+```
+
+Creating a source returns its **secret** and endpoint **once**. Copy them into the sender; afterwards only "a secret is set" is shown. **Rotate Secret** makes a new one, and the old one keeps working for **24 hours** so the sender can be updated without losing events. The slug comes from the name (a second "Shop" becomes `shop-2`) and can be changed, which changes the endpoint.
+
+### How senders prove themselves
+
+| Method | The request carries |
+|---|---|
+| `hmac` | A header (default `X-Signature`) with an optional prefix (such as `sha256=`) and the HMAC-SHA256 of the raw body with the secret, as hex or base64. With a **timestamp header**, the HMAC covers `<timestamp>.<body>` and the timestamp (unix seconds or milliseconds, or RFC 3339) must be within the tolerance, 5 minutes by default. |
+| `token` | The secret itself in a header (default `X-Webhook-Token`), as GitLab's `X-Gitlab-Token` does |
+| `bearer` | `Authorization: Bearer <secret>` |
+| `basic` | `Authorization: Basic` with the source's username and the secret as password |
+| `path` | The secret as the last part of the address, `/hooks/notify/<slug>/<secret>`, for senders that cannot set headers. It is weaker: addresses end up in logs. |
+
+Every source also has:
+
+- **Allowed addresses**: optional CIDR ranges or single addresses; others are refused.
+- **Replay protection**: name a **delivery header** (such as `X-Gitlab-Event-UUID`) and a delivery ID seen in the last 24 hours is answered `duplicate` without being recorded again.
+- **A rate limit**: 60 requests a minute by default (1–6000), per Core replica. Requests over it get `429` with `Retry-After`.
+- **A 1 MiB body limit**.
+
+Refused requests are answered `401`, `403`, `404`, `413` or `429`. Each is recorded with its time, reason and the sender's address, never the body; the last 50 are kept. **Ten refusals within 15 minutes** raise a `notify_source` warning alert ("Notification source … is rejecting requests"), which the next accepted request resolves. Refusals of verification are also audited as `notify.hook.reject`.
+
+### Mapping
+
+A mapping turns a payload into an event. Each setting is a Go template, run by the same engine as [Template webhook](ALERTS.md) Channels, with `json`, `urlquery`, `pathescape`, `truncate`, `upper`, `lower`, `trim`, `default`, `snake` (`"Pipeline Hook"` → `pipeline_hook`), `replace`, `hasPrefix`, `trimSuffix`, `split`, `submatch`, `formatTime`, `unix`, `printf` and `eq`. Templates read:
+
+| Value | Holds |
+|---|---|
+| `.body` | The payload: parsed JSON, form fields, or `{"text": ...}` for anything else |
+| `.headers` | Request headers, lowercased with `-` as `_`: `{{.headers.x_gitlab_event}}` |
+| `.query` | Query parameters |
+| `.source` | The source's `slug` and `name` |
+
+| Setting | Gives |
+|---|---|
+| **Type** (required) | The event type, such as `website.{{.body.kind}}`: lowercase letters, digits and `. _ : -` |
+| **Title**, **Body**, **Link** | The event's text and an http(s) link. An empty title becomes the type. |
+| **Severity** | `info`, `warning` or `critical`; `error`, `high` and `fatal` read as critical, `warn` and `medium` as warning. Empty takes the event type's default. |
+| **Subject Kind**, **ID**, **Name** | What the event is about, for allow and block lists |
+| **Deduplication Key** | Events with the same key are one story: the first is recorded as `open`, later ones as `update`, until one resolves it |
+| **Resolve When** | A template that renders `true` for a resolution, such as `{{eq (.body.status \| default "") "paid"}}` |
+| **Drop When** | A template that renders `true` for noise to ignore |
+| **Fields From** | A flat object to copy into the fields, such as `body.fields` |
+| **Fields** | Up to 30 named values |
+
+A missing value renders empty; use `default` where a function needs a value. Templates cannot define other templates, range only over `.Details` and `.Fields`, and stop after 1 second or 64 KiB.
+
+The **latest 5 payloads** a source accepted are kept as **samples**, with values whose keys look secret (passwords, tokens, API keys, signatures, cookies) and the source's own proof header masked. **Map Preview** runs a mapping, saved or being edited, on a sample or a pasted payload without recording anything; **Test** records the event as a delivery would. When a payload cannot be mapped, the sender still gets `200` (status `failed`), since it cannot fix the mapping, and the source's **last error** says why.
+
+Moving a source to **Trash** stops its endpoint; its events stay, and it keeps its slug until it is restored.
 
 ## Who can see it
 
 | Who | Access |
 |---|---|
-| Operators and administrators | The overview, event types and events |
+| Operators and administrators | The overview, event types, events, sources, their samples and refused requests (never secrets) |
 | Anyone with the **Read notifications** right | The same, without the operator role |
+| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, rotating secrets and previewing mappings |
 | Everyone | Their own inbox under the bell (see [Alerts](ALERTS.md#notification-inbox)) |
 
 Events about a server, stack, Swarm or uptime monitor are shown only to people who can read it. Events about no resource (Core itself) are shown to everyone who can open the workspace.
@@ -69,6 +141,13 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | GET | `/api/notify/event-types` | operator, or Read notifications |
 | GET | `/api/notify/events?type=&source=&severity=&limit=&before=` (`type` may be a prefix glob such as `alert.*`; continue with `before=nextBefore`) | operator, or Read notifications |
 | GET | `/api/notify/events/{id}` | operator, or Read notifications |
+| GET | `/api/notify/source-presets` | operator, or Read notifications |
+| GET | `/api/notify/sources` (`trash=true` for Trash), `/api/notify/sources/{id}` | operator, or Read notifications |
+| GET | `/api/notify/sources/{id}/samples`, `/api/notify/sources/{id}/rejects` | operator, or Read notifications |
+| POST | `/api/notify/sources` (returns the secret once) | administrator, or Manage notifications |
+| PUT, DELETE | `/api/notify/sources/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
+| POST | `/api/notify/sources/{id}/restore`, `/rotate-secret`, `/map-preview`, `/test` | administrator, or Manage notifications |
+| POST | `/hooks/notify/{slug}`, `/hooks/notify/{slug}/{token}` | the sender, verified as the source requires |
 
 `/api/notifications` remains your inbox (see [Alerts](ALERTS.md#api)).
 
@@ -82,5 +161,12 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 - refusing viewers;
 - the overview;
 - pruning after 30 days, which leaves alerts in place.
+
+Sources are covered on PostgreSQL by:
+
+- `TestWebsiteSource`: the WeHostIt Website preset end to end, including slugs, secrets never listed, signed deliveries, learned types, replays, stale timestamps, wrong secrets, recorded refusals, masked samples, rotation with its 24-hour overlap, deduplication (open, update, dropped, resolve), a failing mapping, Map Preview with the template guard, Trash and restore, and the built-in source refusing changes.
+- `TestSourceVerificationMethods`: token, bearer, basic, base64 HMAC and path verification, each with a right and a wrong secret.
+- `TestSourceLimits`: allowed addresses, the 1 MiB limit, the rate limit with `Retry-After`, the failure alert and its resolution, and refused settings.
+- `internal/server` `TestNotifySourceHook`: the public endpoint through the whole server, and who may read and change sources.
 
 `internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.

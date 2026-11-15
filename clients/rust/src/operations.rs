@@ -13602,6 +13602,122 @@ impl Client {
         self.call("GET", &crate::path("/api/notify/events/{id}", &[("id", id)]), query, None).await
     }
 
+    /// List source presets.
+    ///
+    /// Generic Webhook and WeHostIt Website, with the verification and mapping each fills in. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/source-presets` · requires operator or administrator.
+    pub async fn list_source_presets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/source-presets", query, None).await
+    }
+
+    /// List notification sources.
+    ///
+    /// WeManageIt's own source first, then webhook sources by name; trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/sources` · requires operator or administrator.
+    pub async fn list_notification_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/sources", query, None).await
+    }
+
+    /// Create a webhook source.
+    ///
+    /// name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic or wehostit-website) fills in verification and mapping left out. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp "." body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/sources` · requires administrator.
+    ///
+    /// Body schema: `NotifySourceInput` in the OpenAPI contract.
+    pub async fn create_webhook_source<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/notify/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a notification source.
+    ///
+    /// Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/sources/{id}` · requires operator or administrator.
+    pub async fn read_notification_source(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/sources/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a webhook source.
+    ///
+    /// As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.
+    ///
+    /// `PUT /api/notify/sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `NotifySourceInput` in the OpenAPI contract.
+    pub async fn change_webhook_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/notify/sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a webhook source to Trash.
+    ///
+    /// Its endpoint stops accepting requests; its events stay, and it keeps its slug until restored. Also the Notifications managing right. Audited.
+    ///
+    /// `DELETE /api/notify/sources/{id}` · requires administrator.
+    pub async fn move_webhook_source_to_trash(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/notify/sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore a webhook source from Trash.
+    ///
+    /// Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/sources/{id}/restore` · requires administrator.
+    pub async fn restore_webhook_source_from_trash(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/sources/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
+    /// Rotate a source's secret.
+    ///
+    /// Returns the new secret once. The previous one is still accepted for 24 hours (previousSecretUntil). Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/sources/{id}/rotate-secret` · requires administrator.
+    pub async fn rotate_source_s_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/sources/{id}/rotate-secret", &[("id", id)]), &[], None).await
+    }
+
+    /// List a source's captured payloads.
+    ///
+    /// The latest 5 payloads it accepted, with values of secret-looking keys and headers masked. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/sources/{id}/samples` · requires operator or administrator.
+    pub async fn list_source_s_captured_payloads(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/sources/{id}/samples", &[("id", id)]), query, None).await
+    }
+
+    /// List a source's rejected requests.
+    ///
+    /// The latest 50: when, why and the sender's address, never the body. 10 within 15 minutes raise a notify_source warning alert, resolved by the next accepted request. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/sources/{id}/rejects` · requires operator or administrator.
+    pub async fn list_source_s_rejected_requests(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/sources/{id}/rejects", &[("id", id)]), query, None).await
+    }
+
+    /// Preview a source's mapping.
+    ///
+    /// Maps a captured sample (sampleId) or a pasted JSON body (with optional headers) with the saved mapping, or with mapping to try one, without recording anything. Template errors come back in error. Also the Notifications managing right.
+    ///
+    /// `POST /api/notify/sources/{id}/map-preview` · requires administrator.
+    ///
+    /// Body schema: `NotifyMapPreviewInput` in the OpenAPI contract.
+    pub async fn preview_source_s_mapping<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/sources/{id}/map-preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Send a test payload through a source.
+    ///
+    /// Maps a sample or pasted body with the saved mapping and records the event, as a delivery would: status accepted (eventId), dropped or failed (error). Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/sources/{id}/test` · requires administrator.
+    ///
+    /// Body schema: `NotifyMapPreviewInput` in the OpenAPI contract.
+    pub async fn send_test_payload_through_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/sources/{id}/test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List alerts.
     ///
     /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.

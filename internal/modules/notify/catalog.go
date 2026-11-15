@@ -52,6 +52,7 @@ var alertLabels = map[string]string{
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
 	alerts.CostBudget:              "Cost Budget or Cost Source",
 	alerts.AIUsage:                 "AI Usage Limit",
+	alerts.NotifySource:            "Notification Source Rejecting Requests",
 }
 
 // AlertType is the event type of an alert type: alert.<type>.
