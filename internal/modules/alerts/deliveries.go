@@ -32,8 +32,10 @@ INSERT INTO module_migrations VALUES('alerts',4);`
 // administrators: pending (not tried yet), failed (retrying after
 // NextAttempt), exhausted (gave up) or sent.
 type DeliveryRecord struct {
-	ID          int64      `json:"id"`
+	ID int64 `json:"id"`
+	// AlertID is 0 for a Notifications event's delivery, which has EventID.
 	AlertID     int64      `json:"alertId"`
+	EventID     int64      `json:"eventId"`
 	AlertTitle  string     `json:"alertTitle"`
 	Level       string     `json:"level"`
 	Alerter     string     `json:"alerter"`
@@ -76,8 +78,8 @@ func (m *Module) listDeliveries(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load deliveries")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT d.id,a.id,a.title,a.level,x.name,x.id::text,d.event,d.state,d.attempts,CASE WHEN d.state IN ('pending','failed') THEN d.next_attempt END,d.last_error,d.created_at,d.sent_at
- FROM alert_deliveries d JOIN alerts a ON a.id=d.alert_id JOIN alerters x ON x.id=d.alerter_id
+	rows, err := m.DB.Query(ctx, `SELECT d.id,coalesce(a.id,0),coalesce(d.event_id,0),coalesce(a.title,d.rendered->'alert'->>'title',''),coalesce(a.level,d.rendered->'alert'->>'level','info'),x.name,x.id::text,d.event,d.state,d.attempts,CASE WHEN d.state IN ('pending','failed') THEN d.next_attempt END,d.last_error,d.created_at,d.sent_at
+ FROM alert_deliveries d LEFT JOIN alerts a ON a.id=d.alert_id JOIN alerters x ON x.id=d.alerter_id
  WHERE ($1='unsent' AND d.state<>'sent') OR d.state=$1 ORDER BY d.created_at DESC,d.id DESC LIMIT 200`, state)
 	if err != nil {
 		platform.Error(w, 500, "Could not load deliveries")
@@ -86,7 +88,7 @@ func (m *Module) listDeliveries(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		d := DeliveryRecord{MaxAttempts: MaxAttempts}
-		if err = rows.Scan(&d.ID, &d.AlertID, &d.AlertTitle, &d.Level, &d.Alerter, &d.AlerterID, &d.Event, &d.State, &d.Attempts, &d.NextAttempt, &d.LastError, &d.CreatedAt, &d.SentAt); err != nil {
+		if err = rows.Scan(&d.ID, &d.AlertID, &d.EventID, &d.AlertTitle, &d.Level, &d.Alerter, &d.AlerterID, &d.Event, &d.State, &d.Attempts, &d.NextAttempt, &d.LastError, &d.CreatedAt, &d.SentAt); err != nil {
 			platform.Error(w, 500, "Could not load deliveries")
 			return
 		}

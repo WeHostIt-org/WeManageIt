@@ -36,6 +36,9 @@ type Notification struct {
 	Links []Link `json:"links,omitempty"`
 	// Attachments are files only email carries (see Attachment).
 	Attachments []Attachment `json:"-"`
+	// Key, when set, replaces wmi-<alert ID> as the deduplication key
+	// providers receive: Notifications events use their own.
+	Key string `json:"key,omitempty"`
 }
 
 // Link is an action in a notification. Kind is acknowledge, open or
@@ -91,7 +94,7 @@ func (m *Module) Deliver(ctx context.Context) error {
 	for {
 		rows, err := m.DB.Query(ctx, `UPDATE alert_deliveries SET next_attempt=now()+interval '5 minutes' WHERE id IN (
  SELECT id FROM alert_deliveries WHERE state IN ('pending','failed') AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
- RETURNING id,alert_id,alerter_id,event,attempts`)
+ RETURNING id,coalesce(alert_id,0),coalesce(alerter_id::text,''),event,attempts,rendered`)
 		if err != nil {
 			return err
 		}
@@ -99,11 +102,13 @@ func (m *Module) Deliver(ctx context.Context) error {
 			id, alert      int64
 			alerter, event string
 			attempts       int
+			// rendered is a Notifications event's notification (alert 0).
+			rendered []byte
 		}
 		batch := []due{}
 		for rows.Next() {
 			var d due
-			if err = rows.Scan(&d.id, &d.alert, &d.alerter, &d.event, &d.attempts); err != nil {
+			if err = rows.Scan(&d.id, &d.alert, &d.alerter, &d.event, &d.attempts, &d.rendered); err != nil {
 				rows.Close()
 				return err
 			}
@@ -125,15 +130,27 @@ func (m *Module) Deliver(ctx context.Context) error {
 			byID[a.ID] = a
 		}
 		for _, d := range batch {
-			var a Alert
-			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details
+			var n Notification
+			if d.alert == 0 {
+				// A Notifications event, sent as the route decided.
+				if err = json.Unmarshal(d.rendered, &n); err == nil {
+					n.Event = d.event
+					n.Links = append(n.Links, m.links(ctx)...)
+				} else {
+					err = errors.New("the stored notification could not be read")
+				}
+			} else {
+				var a Alert
+				err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details
  FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details)
+				n = Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
+			}
+			a := n.Alert
 			alerter, ok := byID[d.alerter]
 			if err == nil && !ok {
 				err = errors.New("the Alerter was removed")
 			}
-			n := Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
-			if err == nil && alerter.Kind == "email" {
+			if err == nil && alerter.Kind == "email" && d.alert != 0 {
 				n.Attachments, err = m.attachments(ctx, a.ID)
 			}
 			if err == nil {

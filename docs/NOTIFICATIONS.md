@@ -40,7 +40,7 @@ An event has:
 
 Alert test notifications are not recorded. Events are kept for **30 days**; the alerts themselves keep their own 90-day history.
 
-Recording events changes nothing about delivery. Alerters, the inbox, incident rules and Flow triggers work exactly as before.
+Recording events changes nothing about how alerts were already delivered. Alerters, the inbox, incident rules and Flow triggers work exactly as before; [routes](#routes) add to them.
 
 ## Event types
 
@@ -122,13 +122,53 @@ The **latest 5 payloads** a source accepted are kept as **samples**, with values
 
 Moving a source to **Trash** stops its endpoint; its events stay, and it keeps its slug until it is restored.
 
+## Routes
+
+A **route** decides what happens to events: which ones it takes, and the steps they go through before reaching Channels. Routes are tried in **priority** order (lowest first). **Every route that matches runs**, unless an earlier matching route is marked **Stop Here**. The Routes page that edits them is a later step; for now they are managed through the [API](#api).
+
+Routes add to Channels' **Direct Rules**, which keep working as before. A Channel whose direct rules select an alert still receives it directly, and also from any route that sends it there. Give a Channel direct rules that select nothing it should only hear about from routes.
+
+### Match
+
+| Setting | Selects |
+|---|---|
+| **Event Types** | Types or globs: `alert.backup_run`, `gitlab.pipeline.*`, `*`. Empty selects every type. |
+| **Sources** | Sources by ID. Empty selects every source. |
+| **Minimum Level** | `info` (default), `warning` or `critical` |
+| **Actions** | `open`, `update`, `resolve` and `event`. Empty selects all, so resolutions are sent too. |
+| **Allow** and **Block** | Subjects as `{kind, id}`: `environment` matches the event's server, other kinds (`stack`, `container`, `monitor`, or a kind a source maps) match the subject |
+| **Filter** | A template that must render `true`, such as `{{eq .fields.branch "main"}}` |
+
+Route templates read `.type`, `.severity`, `.action`, `.title`, `.body`, `.link`, `.dedupKey`, `.subject` (`kind`, `id`, `name`, `environmentId`), `.fields` and `.source` (`id`, `name`), with the same functions and limits as [mappings](#mapping).
+
+### Steps
+
+| Step | What it does |
+|---|---|
+| **Filter** | Goes on only if its expression renders `true`. After a delay it can ask "is this still a problem?" |
+| **Delay** | Waits 5 seconds to 24 hours. With **Cancel If Resolved**, an event with the same deduplication key that resolves it during the wait ends the run, so flapping pages nobody. |
+| **Throttle** | Lets at most **Limit** events through per **Window** (1 minute to 24 hours) for each group: by default the event type and subject, or a **Group By** template. The rest stop here. |
+| **Quiet Hours** | Holds events during a schedule (time zone, days, start and end; an end before the start crosses midnight) and lets them through when it ends. **Critical Overrides Quiet Hours** is on by default. |
+| **Send** | Queues the event for up to 20 Channels. A Channel that is disabled, in Trash or gone is skipped, and the trace says so. |
+
+Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link. Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise. Digest, Escalate, Run Flow and sending to subscribers are later steps.
+
+### Runs and traces
+
+Core routes new events within about 2 seconds, on the leader. Each matching route starts a **run**, which records every decision in its **trace**: matched, passed, stopped, waiting, held, throttled, sent, skipped, cancelled or failed. Opening an event (`/api/notify/events/{id}`) shows its runs, its deliveries, and the enabled routes that do not take it, with why. Events recorded before routes existed are not routed.
+
+A run waiting in a route that is changed, disabled or moved to Trash is **cancelled** when it resumes, rather than carried on with steps it did not start with. Operators can cancel a waiting run; deliveries it already queued still go out. Runs are kept with their event, for 30 days.
+
+**Simulate** shows what the routes, or one route, saved or being edited, would do with a recorded or made-up event, without sending or recording anything. Waits are noted and passed over.
+
 ## Who can see it
 
 | Who | Access |
 |---|---|
-| Operators and administrators | The overview, event types, events, sources, their samples and refused requests (never secrets) |
-| Anyone with the **Read notifications** right | The same, without the operator role |
-| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, rotating secrets and previewing mappings |
+| Operators and administrators | The overview, event types, events with their runs and deliveries, sources, their samples and refused requests (never secrets), routes, and simulating routes. Operators can also cancel waiting runs. |
+| Anyone with the **Read notifications** right | The same, without the operator role, except cancelling runs |
+| Anyone with the **Retry notifications** right | Cancelling waiting runs |
+| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources and routes, rotating secrets, previewing mappings and ordering routes |
 | Everyone | Their own inbox under the bell (see [Alerts](ALERTS.md#notification-inbox)) |
 
 Events about a server, stack, Swarm or uptime monitor are shown only to people who can read it. Events about no resource (Core itself) are shown to everyone who can open the workspace.
@@ -140,13 +180,18 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | GET | `/api/notify/overview`: events in the last 24 hours by severity, counts, the 10 newest events | operator, or Read notifications |
 | GET | `/api/notify/event-types` | operator, or Read notifications |
 | GET | `/api/notify/events?type=&source=&severity=&limit=&before=` (`type` may be a prefix glob such as `alert.*`; continue with `before=nextBefore`) | operator, or Read notifications |
-| GET | `/api/notify/events/{id}` | operator, or Read notifications |
+| GET | `/api/notify/events/{id}` (with runs, deliveries and the routes that do not take it) | operator, or Read notifications |
 | GET | `/api/notify/source-presets` | operator, or Read notifications |
 | GET | `/api/notify/sources` (`trash=true` for Trash), `/api/notify/sources/{id}` | operator, or Read notifications |
 | GET | `/api/notify/sources/{id}/samples`, `/api/notify/sources/{id}/rejects` | operator, or Read notifications |
 | POST | `/api/notify/sources` (returns the secret once) | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/sources/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
 | POST | `/api/notify/sources/{id}/restore`, `/rotate-secret`, `/map-preview`, `/test` | administrator, or Manage notifications |
+| GET | `/api/notify/routes` (`trash=true` for Trash), `/api/notify/routes/{id}` | operator, or Read notifications |
+| POST | `/api/notify/routes/simulate`, `/api/notify/routes/{id}/simulate` | operator, or Read notifications |
+| POST | `/api/notify/routes`, `/api/notify/routes/order`, `/api/notify/routes/{id}/restore` | administrator, or Manage notifications |
+| PUT, DELETE | `/api/notify/routes/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
+| POST | `/api/notify/runs/{id}/cancel` | operator, or Retry notifications |
 | POST | `/hooks/notify/{slug}`, `/hooks/notify/{slug}/{token}` | the sender, verified as the source requires |
 
 `/api/notifications` remains your inbox (see [Alerts](ALERTS.md#api)).
@@ -168,5 +213,17 @@ Sources are covered on PostgreSQL by:
 - `TestSourceVerificationMethods`: token, bearer, basic, base64 HMAC and path verification, each with a right and a wrong secret.
 - `TestSourceLimits`: allowed addresses, the 1 MiB limit, the rate limit with `Retry-After`, the failure alert and its resolution, and refused settings.
 - `internal/server` `TestNotifySourceHook`: the public endpoint through the whole server, and who may read and change sources.
+
+Routes are covered on PostgreSQL by `TestRoutes`, which sends events from a webhook source through real routes to local webhook Channels and delivers them:
+
+- priority order, Stop Here, a filter step, and a disabled Channel skipped;
+- the event's runs, deliveries and unmatched routes, and route sends on the Deliveries page;
+- a delay cancelled by a resolution, and one that sends after it;
+- throttling;
+- quiet hours holding a warning until they end, while a critical event passes;
+- simulating saved and unsaved routes, which sends nothing;
+- cancelling a waiting run, a run cancelled because its route changed, ordering, Trash, and refused settings.
+
+`TestQuietUntil` checks schedules that cross midnight and skip days.
 
 `internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.

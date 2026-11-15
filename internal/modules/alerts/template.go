@@ -63,7 +63,7 @@ type tmplData struct {
 
 func newTmplData(now time.Time, f map[string]string, n Notification) *tmplData {
 	title, body := n.title(), n.body()
-	d := &tmplData{ID: n.Alert.ID, Key: fmt.Sprintf("wmi-%d", n.Alert.ID), Title: title, Body: body, Text: title + "\n" + body,
+	d := &tmplData{ID: n.Alert.ID, Key: n.key(), Title: title, Body: body, Text: title + "\n" + body,
 		Event: n.Event, Level: n.Alert.Level, Type: n.Alert.Type, Message: n.Alert.Message, Environment: n.Alert.Environment,
 		Resource: n.Alert.ResourceName, Details: map[string]string{}, StartedAt: n.Alert.StartedAt.UTC().Format(time.RFC3339),
 		SentAt: now.UTC().Format(time.RFC3339), Nonce: strconv.Itoa(int(rand.Int32())), Fields: map[string]string{}}

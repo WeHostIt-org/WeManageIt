@@ -1435,6 +1435,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	notifyModule.Vault = vault
 	notifyModule.Alerts = alertModule
+	notifyModule.Channels = alertModule
 	notifyModule.Base = actionModule.PublicURL
 	alertModule.OnEvent = notifyModule.RecordAlert
 	notifyModule.Register(private)

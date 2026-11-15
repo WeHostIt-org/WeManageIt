@@ -38,10 +38,13 @@ type Module struct {
 	Vault *platform.Vault
 	// Alerts raises the alert for a source rejecting requests.
 	Alerts Alerter
+	// Channels queues what routes send (the alerts module).
+	Channels Channels
 	// Base is Core's public address, for sources' endpoints.
 	Base   func(context.Context) string
 	Now    func() time.Time
 	limits limiter
+	wake   chan struct{}
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -62,13 +65,21 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaRouting); err != nil {
+			return nil, err
+		}
+	}
 	if err = syncCore(ctx, tx); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db}, nil
+	return &Module{DB: db, wake: make(chan struct{}, 1)}, nil
 }
 
 func (m *Module) now() time.Time {
@@ -85,10 +96,28 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notify/events", m.events)
 	mux.HandleFunc("GET /api/notify/events/{id}", m.event)
 	m.registerSources(mux)
+	m.registerRoutes(mux)
 }
 
-// Start prunes events older than Retention every hour. Run it on the leader.
+// Start prunes events older than Retention every hour, and routes events
+// and advances route runs every 2 seconds or when woken. Run it on the
+// leader.
 func (m *Module) Start(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			if err := m.work(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("Notifications: routes: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			case <-m.wake:
+			}
+		}
+	}()
 	go func() {
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
@@ -297,7 +326,12 @@ func (m *Module) event(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the event")
 		return
 	}
-	platform.JSON(w, 200, e)
+	d, err := m.detail(r.Context(), e)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the event")
+		return
+	}
+	platform.JSON(w, 200, d)
 }
 
 func (m *Module) eventTypes(w http.ResponseWriter, r *http.Request) {

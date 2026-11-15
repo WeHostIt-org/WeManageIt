@@ -13595,7 +13595,7 @@ impl Client {
 
     /// Read a notification event.
     ///
-    /// 404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
+    /// With its route runs (each decision in trace), its deliveries to Channels, and the enabled routes that do not take it with why (as the routes are now). 404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
     ///
     /// `GET /api/notify/events/{id}` · requires operator or administrator.
     pub async fn read_notification_event(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -13716,6 +13716,106 @@ impl Client {
     /// Body schema: `NotifyMapPreviewInput` in the OpenAPI contract.
     pub async fn send_test_payload_through_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/notify/sources/{id}/test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List notification routes.
+    ///
+    /// In the order they are tried (priority, lowest first); trash=true lists those in Trash. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/routes` · requires operator or administrator.
+    pub async fn list_notification_routes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/routes", query, None).await
+    }
+
+    /// Create a notification route.
+    ///
+    /// name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/routes` · requires administrator.
+    ///
+    /// Body schema: `NotifyRouteInput` in the OpenAPI contract.
+    pub async fn create_notification_route<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/notify/routes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Order notification routes.
+    ///
+    /// ids in the order to try them: priorities become 10, 20, 30 and so on. Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/routes/order` · requires administrator.
+    ///
+    /// Body schema: `NotifyRouteOrder` in the OpenAPI contract.
+    pub async fn order_notification_routes<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/notify/routes/order", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Simulate the routes.
+    ///
+    /// What every enabled route (or route, an unsaved one) would do with a recorded event (eventId) or a made-up one (event: type, severity, action, title, subject, fields, sourceId), without sending or recording anything: which match and why not, and each step's decision. Waits are noted and passed over. Also the Notifications reading right.
+    ///
+    /// `POST /api/notify/routes/simulate` · requires operator or administrator.
+    ///
+    /// Body schema: `NotifySimulateInput` in the OpenAPI contract.
+    pub async fn simulate_routes<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/notify/routes/simulate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a notification route.
+    ///
+    /// Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/routes/{id}` · requires operator or administrator.
+    pub async fn read_notification_route(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/routes/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a notification route.
+    ///
+    /// As creating, with the current version (409 when it changed); priority left out is kept. Runs waiting in it when it changes are cancelled when they resume. Also the Notifications managing right. Audited.
+    ///
+    /// `PUT /api/notify/routes/{id}` · requires administrator.
+    ///
+    /// Body schema: `NotifyRouteInput` in the OpenAPI contract.
+    pub async fn change_notification_route<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/notify/routes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a notification route to Trash.
+    ///
+    /// It takes no new events; its waiting runs are cancelled when they resume. Also the Notifications managing right. Audited.
+    ///
+    /// `DELETE /api/notify/routes/{id}` · requires administrator.
+    pub async fn move_notification_route_to_trash(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/notify/routes/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore a notification route from Trash.
+    ///
+    /// Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/routes/{id}/restore` · requires administrator.
+    pub async fn restore_notification_route_from_trash(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/routes/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
+    /// Simulate a notification route.
+    ///
+    /// As simulating the routes, for this route (or route, its unsaved version) alone. Also the Notifications reading right.
+    ///
+    /// `POST /api/notify/routes/{id}/simulate` · requires operator or administrator.
+    ///
+    /// Body schema: `NotifySimulateInput` in the OpenAPI contract.
+    pub async fn simulate_notification_route<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/routes/{id}/simulate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a route run.
+    ///
+    /// Stops a run that is waiting; deliveries it already queued still go out. 409 when it has finished. Also the Notifications retry right. Audited.
+    ///
+    /// `POST /api/notify/runs/{id}/cancel` · requires operator or administrator.
+    pub async fn cancel_route_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/runs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
     /// List alerts.

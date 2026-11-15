@@ -242,6 +242,9 @@ func (m *Module) ingest(ctx context.Context, s Source, d delivery) (HookResult, 
 	if mapErr != nil {
 		res.Error = mapErr.Error()
 	}
+	if res.Status == "accepted" {
+		m.signal()
+	}
 	if res.Status != "duplicate" && m.Alerts != nil {
 		if err := m.Alerts.Resolve(ctx, failureKey(s.ID), "The source accepted a request again"); err != nil {
 			log.Printf("Notifications: resolve source alert: %v", err)

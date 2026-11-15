@@ -18658,10 +18658,10 @@
     "Method": "GET",
     "Path": "/api/notify/events/{id}",
     "Title": "Read a notification event",
-    "Note": "404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.",
+    "Note": "With its route runs (each decision in trace), its deliveries to Channels, and the enabled routes that do not take it with why (as the routes are now). 404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.",
     "Access": "operator",
     "Input": "",
-    "Output": "NotifyEvent",
+    "Output": "NotifyEventDetail",
     "Params": [
       "id"
     ],
@@ -18824,6 +18824,138 @@
     "Access": "admin",
     "Input": "NotifyMapPreviewInput",
     "Output": "NotifySourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listNotificationRoutes",
+    "Method": "GET",
+    "Path": "/api/notify/routes",
+    "Title": "List notification routes",
+    "Note": "In the order they are tried (priority, lowest first); trash=true lists those in Trash. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyRoute[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createNotificationRoute",
+    "Method": "POST",
+    "Path": "/api/notify/routes",
+    "Title": "Create a notification route",
+    "Note": "name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyRouteInput",
+    "Output": "NotifyRoute",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "orderNotificationRoutes",
+    "Method": "POST",
+    "Path": "/api/notify/routes/order",
+    "Title": "Order notification routes",
+    "Note": "ids in the order to try them: priorities become 10, 20, 30 and so on. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyRouteOrder",
+    "Output": "NotifyRoute[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "simulateRoutes",
+    "Method": "POST",
+    "Path": "/api/notify/routes/simulate",
+    "Title": "Simulate the routes",
+    "Note": "What every enabled route (or route, an unsaved one) would do with a recorded event (eventId) or a made-up one (event: type, severity, action, title, subject, fields, sourceId), without sending or recording anything: which match and why not, and each step's decision. Waits are noted and passed over. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "NotifySimulateInput",
+    "Output": "NotifySimulation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNotificationRoute",
+    "Method": "GET",
+    "Path": "/api/notify/routes/{id}",
+    "Title": "Read a notification route",
+    "Note": "Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyRoute",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeNotificationRoute",
+    "Method": "PUT",
+    "Path": "/api/notify/routes/{id}",
+    "Title": "Change a notification route",
+    "Note": "As creating, with the current version (409 when it changed); priority left out is kept. Runs waiting in it when it changes are cancelled when they resume. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyRouteInput",
+    "Output": "NotifyRoute",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveNotificationRouteToTrash",
+    "Method": "DELETE",
+    "Path": "/api/notify/routes/{id}",
+    "Title": "Move a notification route to Trash",
+    "Note": "It takes no new events; its waiting runs are cancelled when they resume. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifyRoute",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreNotificationRouteFromTrash",
+    "Method": "POST",
+    "Path": "/api/notify/routes/{id}/restore",
+    "Title": "Restore a notification route from Trash",
+    "Note": "Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifyRoute",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "simulateNotificationRoute",
+    "Method": "POST",
+    "Path": "/api/notify/routes/{id}/simulate",
+    "Title": "Simulate a notification route",
+    "Note": "As simulating the routes, for this route (or route, its unsaved version) alone. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "NotifySimulateInput",
+    "Output": "NotifySimulation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelRouteRun",
+    "Method": "POST",
+    "Path": "/api/notify/runs/{id}/cancel",
+    "Title": "Cancel a route run",
+    "Note": "Stops a run that is waiting; deliveries it already queued still go out. 409 when it has finished. Also the Notifications retry right. Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyRun",
     "Params": [
       "id"
     ],

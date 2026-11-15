@@ -13037,7 +13037,7 @@ class Operations:
     def read_notification_event(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a notification event.
 
-        404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
+        With its route runs (each decision in trace), its deliveries to Channels, and the enabled routes that do not take it with why (as the routes are now). 404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
 
         ``GET /api/notify/events/{id}`` · requires operator or administrator.
         """
@@ -13154,6 +13154,101 @@ class Operations:
         Body schema: ``NotifyMapPreviewInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/notify/sources/{id}/test", {"id": id}), None, body)
+
+    def list_notification_routes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List notification routes.
+
+        In the order they are tried (priority, lowest first); trash=true lists those in Trash. Also the Notifications reading right.
+
+        ``GET /api/notify/routes`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/routes", query, None)
+
+    def create_notification_route(self, body: Any) -> Any:
+        """Create a notification route.
+
+        name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
+
+        ``POST /api/notify/routes`` · requires administrator.
+        Body schema: ``NotifyRouteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/notify/routes", None, body)
+
+    def order_notification_routes(self, body: Any) -> Any:
+        """Order notification routes.
+
+        ids in the order to try them: priorities become 10, 20, 30 and so on. Also the Notifications managing right. Audited.
+
+        ``POST /api/notify/routes/order`` · requires administrator.
+        Body schema: ``NotifyRouteOrder`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/notify/routes/order", None, body)
+
+    def simulate_routes(self, body: Any) -> Any:
+        """Simulate the routes.
+
+        What every enabled route (or route, an unsaved one) would do with a recorded event (eventId) or a made-up one (event: type, severity, action, title, subject, fields, sourceId), without sending or recording anything: which match and why not, and each step's decision. Waits are noted and passed over. Also the Notifications reading right.
+
+        ``POST /api/notify/routes/simulate`` · requires operator or administrator.
+        Body schema: ``NotifySimulateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/notify/routes/simulate", None, body)
+
+    def read_notification_route(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a notification route.
+
+        Also the Notifications reading right.
+
+        ``GET /api/notify/routes/{id}`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/notify/routes/{id}", {"id": id}), query, None)
+
+    def change_notification_route(self, id: str, body: Any) -> Any:
+        """Change a notification route.
+
+        As creating, with the current version (409 when it changed); priority left out is kept. Runs waiting in it when it changes are cancelled when they resume. Also the Notifications managing right. Audited.
+
+        ``PUT /api/notify/routes/{id}`` · requires administrator.
+        Body schema: ``NotifyRouteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/notify/routes/{id}", {"id": id}), None, body)
+
+    def move_notification_route_to_trash(self, id: str) -> Any:
+        """Move a notification route to Trash.
+
+        It takes no new events; its waiting runs are cancelled when they resume. Also the Notifications managing right. Audited.
+
+        ``DELETE /api/notify/routes/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/notify/routes/{id}", {"id": id}), None, None)
+
+    def restore_notification_route_from_trash(self, id: str) -> Any:
+        """Restore a notification route from Trash.
+
+        Also the Notifications managing right. Audited.
+
+        ``POST /api/notify/routes/{id}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/notify/routes/{id}/restore", {"id": id}), None, None)
+
+    def simulate_notification_route(self, id: str, body: Any) -> Any:
+        """Simulate a notification route.
+
+        As simulating the routes, for this route (or route, its unsaved version) alone. Also the Notifications reading right.
+
+        ``POST /api/notify/routes/{id}/simulate`` · requires operator or administrator.
+        Body schema: ``NotifySimulateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/notify/routes/{id}/simulate", {"id": id}), None, body)
+
+    def cancel_route_run(self, id: str) -> Any:
+        """Cancel a route run.
+
+        Stops a run that is waiting; deliveries it already queued still go out. 409 when it has finished. Also the Notifications retry right. Audited.
+
+        ``POST /api/notify/runs/{id}/cancel`` · requires operator or administrator.
+        """
+        return self.call("POST", self._path("/api/notify/runs/{id}/cancel", {"id": id}), None, None)
 
     def list_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alerts.
