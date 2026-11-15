@@ -249,6 +249,9 @@ impl App {
         } else {
             self.poll.stop();
         }
+        if section == Section::About {
+            return;
+        }
         if section == Section::Later {
             self.open_browser("");
             return;

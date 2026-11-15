@@ -121,6 +121,7 @@ fn main() {
 
     let settings_file = wmi_desktop_platform::config_dir().map(|d| settings_path(&d));
     let settings = settings_file.as_deref().map(Settings::load).unwrap_or_default();
+    state.set_settings_location(settings_file.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not saved: no config folder was found.".into()).into());
     let app = Rc::new(App {
         ui: ui.as_weak(),
         rt: tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime"),

@@ -34,7 +34,7 @@ export struct Stat {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, servers, containers, stacks, terminals, executions, alerts, notifications, later }
+export enum Section { overview, servers, containers, stacks, terminals, executions, alerts, notifications, about, later }
 
 export global AppState {
     in-out property <Page> page: Page.connect;
@@ -77,6 +77,8 @@ export global AppState {
     // 0 connecting, 1 live, 2 reconnecting.
     in property <int> live-state;
     in property <string> server-version-text;
+    // Where the settings file lives, for About.
+    in property <string> settings-location;
     in property <int> server-count;
     in property <int> open-alerts;
     in property <int> unread-count;

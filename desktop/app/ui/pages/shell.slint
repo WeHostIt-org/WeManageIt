@@ -214,9 +214,26 @@ component StatusBar inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
         }
-        Small {
-            vertical-alignment: center;
-            text: "Desktop " + AppState.app-version;
+        Rectangle {
+            width: version.preferred-width;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "About WeManageIt Desktop " + AppState.app-version;
+            accessible-action-default => {
+                AppState.choose-section(Section.about);
+            }
+            version := Small {
+                height: parent.height;
+                vertical-alignment: center;
+                text: "Desktop " + AppState.app-version;
+                color: version-touch.has-hover ? Graphite.cyan : Graphite.muted;
+                accessible-role: AccessibleRole.none;
+            }
+            version-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.choose-section(Section.about);
+                }
+            }
         }
     }
 }
@@ -239,6 +256,66 @@ component Placeholder inherits VerticalLayout {
             primary: true;
             clicked => {
                 AppState.open-in-browser();
+            }
+        }
+    }
+}
+
+// About: versions, where settings live, and licenses.
+component AboutRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 16px;
+    Text {
+        width: 180px;
+        text: root.label;
+        color: Graphite.muted;
+        font-size: 14px;
+        accessible-role: AccessibleRole.none;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.value;
+        color: Graphite.foreground;
+        font-size: 14px;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.label + ": " + root.value;
+    }
+}
+
+component AboutPage inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Heading {
+        text: "About WeManageIt Desktop";
+    }
+    Body {
+        text: "The native WeManageIt client. It talks to WeManageIt Core through the same API as the web app and keeps sign-ins only in " + AppState.keychain-name + ".";
+    }
+    Panel {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            AboutRow {
+                label: "Desktop Version";
+                value: AppState.app-version;
+            }
+            AboutRow {
+                label: "Server";
+                value: AppState.server-label + " (" + AppState.server-host + ") · " + AppState.server-version-text;
+            }
+            AboutRow {
+                label: "Settings File";
+                value: AppState.settings-location;
+            }
+            AboutRow {
+                label: "License";
+                value: "GNU Affero General Public License 3.0";
+            }
+            AboutRow {
+                label: "Built With";
+                value: "Slint (GNU GPL 3.0) and open-source Rust libraries under the MIT, Apache 2.0 and similar licenses.";
             }
         }
     }
@@ -309,6 +386,9 @@ export component ShellPage inherits VerticalLayout {
                 vertical-stretch: 1;
             }
             if (AppState.section == Section.overview || AppState.section == Section.servers || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                vertical-stretch: 1;
+            }
+            if AppState.section == Section.about: AboutPage {
                 vertical-stretch: 1;
             }
             if AppState.section == Section.later: Placeholder {
