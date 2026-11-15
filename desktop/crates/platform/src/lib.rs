@@ -2,6 +2,7 @@
 
 pub mod keychain;
 pub mod loopback;
+pub mod notify;
 pub mod updater;
 
 /// This computer's name, as the sessions list and the authorize page show

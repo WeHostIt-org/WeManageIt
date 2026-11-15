@@ -73,6 +73,9 @@ struct App {
     term: RefCell<Option<term::Session>>,
     reload: slint::Timer,
     poll: slint::Timer,
+    // Inbox items already seen, so only new ones raise an OS notification.
+    // None until the first fetch after connecting.
+    seen: RefCell<Option<std::collections::HashSet<i64>>>,
 }
 
 thread_local! {
@@ -132,6 +135,7 @@ fn main() {
         term: RefCell::new(None),
         reload: slint::Timer::default(),
         poll: slint::Timer::default(),
+        seen: RefCell::new(None),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
@@ -588,6 +592,7 @@ impl App {
         s.set_server_count(0);
         s.set_open_alerts(0);
         s.set_unread_count(0);
+        *self.seen.borrow_mut() = None;
         s.set_term_open(false);
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });

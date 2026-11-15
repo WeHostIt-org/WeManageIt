@@ -643,22 +643,50 @@ impl App {
         }
     }
 
-    /// The open-alert and unread counts in the sidebar.
+    /// The open-alert and unread counts in the sidebar, and an OS
+    /// notification for each inbox item that arrived since the last look.
+    /// The server already applies the person's inbox settings (minimum level
+    /// and alert types), so whatever reaches the inbox is worth showing.
     pub fn refresh_counts(&self) {
         let Some(client) = self.client() else { return };
         self.rt.spawn(async move {
             let alerts: wemanageit::Result<Vec<Alert>> = client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "1000")], None).await;
-            let inbox: wemanageit::Result<Inbox> = client.call_as("GET", "/api/notifications", &[("unread", "true"), ("limit", "0")], None).await;
-            on_ui(move |_, ui| {
+            let inbox: wemanageit::Result<Inbox> = client.call_as("GET", "/api/notifications", &[("unread", "true"), ("limit", "20")], None).await;
+            on_ui(move |app, ui| {
                 let s = ui.global::<AppState>();
                 if let Ok(a) = alerts {
                     s.set_open_alerts(a.len() as i32);
                 }
                 if let Ok(i) = inbox {
                     s.set_unread_count(i.unread as i32);
+                    app.notify_new(i.items.unwrap_or_default());
                 }
             });
         });
+    }
+
+    /// Raises OS notifications for unread inbox items not seen before. The
+    /// first look after connecting only remembers what is there.
+    fn notify_new(&self, items: Vec<InboxItem>) {
+        let mut seen = self.seen.borrow_mut();
+        let first = seen.is_none();
+        let seen = seen.get_or_insert_with(Default::default);
+        let fresh = new_items(seen, items);
+        if first || fresh.is_empty() {
+            return;
+        }
+        let Some(address) = self.conn.borrow().as_ref().map(|c| c.address.clone()) else { return };
+        let open = move || {
+            let _ = wmi_desktop_platform::open_url(&address);
+        };
+        for n in fresh.iter().take(3) {
+            let body = if n.environment.is_empty() { n.message.clone() } else { format!("{} · {}", n.environment, n.message) };
+            wmi_desktop_platform::notify::show(&n.title, &body, Some(Box::new(open.clone())));
+        }
+        if fresh.len() > 3 {
+            let more = fresh.len() - 3;
+            wmi_desktop_platform::notify::show(&format!("{more} More Notifications"), "Open WeManageIt to see the rest of your inbox.", Some(Box::new(open)));
+        }
     }
 
     /// A live-update key changed: refresh the counts, and the list when it
@@ -946,6 +974,14 @@ pub fn stats(s: &Summary) -> Vec<Stat> {
     out
 }
 
+/// The items not in `seen`, which now remembers them all. `seen` is cut
+/// back to the current unread items so it does not grow forever.
+fn new_items(seen: &mut std::collections::HashSet<i64>, items: Vec<InboxItem>) -> Vec<InboxItem> {
+    let fresh: Vec<InboxItem> = items.iter().filter(|n| !seen.contains(&n.id)).cloned().collect();
+    *seen = items.iter().map(|n| n.id).collect();
+    fresh
+}
+
 fn job_actions(active: bool) -> Vec<ActionItem> {
     let mut actions = vec![action("copy", "Copy Output", false, false)];
     if active {
@@ -1048,5 +1084,22 @@ mod tests {
         assert_eq!(live_key(Section::Overview), "api:/alerts");
         assert_eq!(live_key(Section::Containers), "api:/environments");
         assert!(LIVE_KEYS.contains(&live_key(Section::Stacks)));
+    }
+}
+
+#[cfg(test)]
+mod notify_tests {
+    use super::*;
+
+    #[test]
+    fn notifies_only_new_items() {
+        let item = |id| InboxItem { id, title: format!("Alert {id}"), ..Default::default() };
+        let mut seen = std::collections::HashSet::new();
+        assert_eq!(new_items(&mut seen, vec![item(1), item(2)]).len(), 2);
+        let fresh = new_items(&mut seen, vec![item(3), item(1), item(2)]);
+        assert_eq!(fresh.iter().map(|n| n.id).collect::<Vec<_>>(), [3]);
+        // Read items drop out of the set.
+        new_items(&mut seen, vec![item(3)]);
+        assert_eq!(seen.len(), 1);
     }
 }

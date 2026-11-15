@@ -25,3 +25,11 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies.notify-rust]
+version = "4"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.notify-rust]
+version = "4"
+default-features = false
+features = ["d"]

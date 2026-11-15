@@ -50,3 +50,10 @@ The `desktop-*` jobs in `.gitlab-ci.yml` build everything on Linux runners:
 - `desktop-check`: rustfmt, clippy and the tests.
 
 Linux builds need glibc 2.36 or newer. Installers are not signed yet.
+
+## Notifications
+
+New items in your notification inbox also appear as OS notifications. The
+server decides what reaches the inbox (Settings › Notifications in the web
+app), so the app shows everything that arrives there. On Linux, clicking one
+opens WeManageIt in the browser.
