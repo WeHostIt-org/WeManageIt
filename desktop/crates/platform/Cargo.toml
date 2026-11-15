@@ -1,0 +1,27 @@
+[package]
+name = "wmi-desktop-platform"
+description = "WeManageIt Desktop: keychain, loopback listener, opening links and updates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+base64.workspace = true
+open = "5"
+gethostname = "0.5"
+# ECDSA P-256, the cosign key that signs release manifests.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pem", "std"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }

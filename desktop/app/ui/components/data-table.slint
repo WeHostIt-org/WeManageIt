@@ -1,0 +1,150 @@
+// A keyboard-first table: arrow keys move the selection, Enter opens the
+// row. ListView draws only the visible rows, so 10,000 rows scroll smoothly.
+import { ListView } from "std-widgets.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Tag } from "basics.slint";
+
+export struct TableColumn {
+    title: string,
+    width: length,
+}
+
+// tone 0 is plain text; 1–4 draw the cell as a Tag (good, warning, bad,
+// accent). sub is a second, smaller line.
+export struct TableCell {
+    text: string,
+    sub: string,
+    tone: int,
+}
+
+export struct TableRow {
+    id: string,
+    cells: [TableCell],
+}
+
+export component DataTable inherits Rectangle {
+    in property <[TableColumn]> columns;
+    in property <[TableRow]> rows;
+    in property <string> empty-text: "Nothing to show.";
+    in-out property <int> selected: -1;
+    callback activated(int);
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    accessible-role: list;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                root.selected = min(root.rows.length - 1, root.selected + 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.selected = max(0, root.selected - 1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.selected = 0;
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.selected = root.rows.length - 1;
+                return accept;
+            }
+            if (event.text == Key.Return && root.selected >= 0) {
+                root.activated(root.selected);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        Rectangle {
+            height: 38px;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                for col in root.columns: Text {
+                    width: col.width;
+                    text: col.title;
+                    color: Graphite.muted;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    accessible-role: text;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Tokens.divider;
+            }
+        }
+        if root.rows.length == 0: Text {
+            height: 64px;
+            text: root.empty-text;
+            color: Graphite.muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        ListView {
+            vertical-stretch: 1;
+            for row[i] in root.rows: Rectangle {
+                height: 52px;
+                background: i == root.selected ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+                accessible-role: list-item;
+                accessible-label: row.cells.length > 0 ? row.cells[0].text : "";
+                touch := TouchArea {
+                    clicked => {
+                        root.selected = i;
+                        keys.focus();
+                    }
+                    double-clicked => {
+                        root.selected = i;
+                        root.activated(i);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    for cell[j] in row.cells: Rectangle {
+                        width: j < root.columns.length ? root.columns[j].width : 120px;
+                        if cell.tone == 0: VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: cell.text;
+                                color: Graphite.foreground;
+                                font-weight: j == 0 ? 600 : 400;
+                                font-size: 14px;
+                                overflow: elide;
+                            }
+                            if cell.sub != "": Text {
+                                text: cell.sub;
+                                color: Graphite.muted;
+                                font-size: 12.5px;
+                                overflow: elide;
+                            }
+                        }
+                        if cell.tone != 0: Tag {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            text: cell.text;
+                            tone: cell.tone;
+                        }
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Tokens.divider;
+                }
+            }
+        }
+    }
+}

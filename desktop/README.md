@@ -1,0 +1,52 @@
+# WeManageIt Desktop
+
+The native WeManageIt client for Windows, macOS and Linux, written in Rust
+with [Slint](https://slint.dev). It is not a webview: it talks to WeManageIt
+Core through the same public API as the web app and the Rust client
+(`clients/rust`), and draws its own Graphite UI.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `app/` | The `wemanageit-desktop` binary: the Slint UI (`app/ui`) and the glue in `app/src`. |
+| `crates/core` | Server checks, browser sign-in (PKCE), live updates and settings. No UI. |
+| `crates/platform` | The OS: the keychain, the loopback sign-in listener, opening the browser, and checking signed updates. |
+| `crates/terminal` | The terminal emulator (alacritty_terminal) and the `wmi.terminal.v1` transport. |
+| `packaging/` | The `.desktop` entry, the Windows installer (wixl) and the macOS `Info.plist`. |
+| `ci/` | AppImage, icon and smoke-test scripts the pipeline runs. |
+| `tools/theme` | `go run ./desktop/tools/theme` regenerates `app/ui/theme/graphite.slint` from `web/src/graphite.css`. |
+
+## Building
+
+You need Rust 1.82 or later. On Linux, also `libfontconfig-dev`,
+`libxkbcommon-dev`, `libdbus-1-dev` and `pkg-config`.
+
+```bash
+cd desktop
+cargo run -p wemanageit-desktop
+```
+
+`--demo connect|wait|shell|terminal` shows a page with sample data and no
+server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
+quit.
+
+## Sign-in and secrets
+
+The app signs in through the browser: it opens `/desktop/authorize` on the
+server with a PKCE challenge and listens on `127.0.0.1` for the answer, so it
+never sees the password. Sessions and API keys are kept only in the OS
+keychain (Windows Credential Manager, the macOS Keychain or the Secret
+Service), never in the settings file or the logs.
+
+## Installers
+
+The `desktop-*` jobs in `.gitlab-ci.yml` build everything on Linux runners:
+
+- `desktop-linux`: `.deb`, `.rpm` and AppImage for x86_64 and arm64.
+- `desktop-windows`: the `.exe`, an `.msi` and a `.zip`, cross-compiled.
+- `desktop-macos`: a universal `.dmg`; manual, and needs a runner tagged `macos`.
+- `desktop-smoke`: starts every demo page under Xvfb on Ubuntu 24.04.
+- `desktop-check`: rustfmt, clippy and the tests.
+
+Linux builds need glibc 2.36 or newer. Installers are not signed yet.

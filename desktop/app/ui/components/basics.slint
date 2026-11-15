@@ -1,0 +1,213 @@
+// Graphite building blocks: buttons, tags, panels, fields and navigation.
+import { LineEdit } from "std-widgets.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px;
+    min-width: label.preferred-width + 28px;
+    border-radius: Tokens.radius;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Tokens.control-edge;
+    opacity: root.enabled ? 1 : 0.5;
+    background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : transparent);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+    forward-focus: focus;
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    label := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.primary ? Tokens.action-ink : Graphite.foreground;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    Rectangle {
+        visible: focus.has-focus;
+        border-radius: root.border-radius + 2px;
+        border-width: 2px;
+        border-color: Graphite.cyan;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+    }
+}
+
+// Tone: 0 neutral, 1 good, 2 warning, 3 bad, 4 accent.
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    height: 22px;
+    width: t.preferred-width + 16px;
+    border-radius: 6px;
+    background: root.tone == 1 ? Tokens.good-tint : root.tone == 2 ? Tokens.warn-tint : root.tone == 3 ? Tokens.bad-tint : Graphite.panel-raised;
+    accessible-role: text;
+    accessible-label: root.text;
+    t := Text {
+        x: 8px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.text;
+        color: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.secondary;
+        font-size: 12.5px;
+        accessible-role: none;
+    }
+}
+
+export component Panel inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+}
+
+export component Heading inherits Text {
+    color: Graphite.foreground;
+    font-size: 26px;
+    font-weight: 700;
+    accessible-role: text;
+}
+
+export component Body inherits Text {
+    color: Graphite.secondary;
+    font-size: 14px;
+    wrap: word-wrap;
+}
+
+export component Small inherits Text {
+    color: Graphite.muted;
+    font-size: 12.5px;
+    wrap: word-wrap;
+}
+
+// A labelled text field. The label is also the field's accessible name.
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> password;
+    in-out property <string> text;
+    callback accepted();
+    spacing: 8px;
+    Text {
+        text: root.label;
+        color: Graphite.secondary;
+        font-size: 14px;
+        accessible-role: none;
+    }
+    edit := LineEdit {
+        text <=> root.text;
+        placeholder-text: root.placeholder;
+        input-type: root.password ? InputType.password : InputType.text;
+        accessible-label: root.label;
+        accepted => {
+            root.accepted();
+        }
+    }
+}
+
+export component Wordmark inherits HorizontalLayout {
+    in property <length> size: 13px;
+    spacing: 0px;
+    Text {
+        text: "WeManage";
+        font-family: Tokens.wordmark;
+        font-size: root.size;
+        color: Graphite.foreground;
+        vertical-alignment: center;
+    }
+    Text {
+        text: "It";
+        font-family: Tokens.wordmark;
+        font-size: root.size;
+        color: Graphite.pink;
+        vertical-alignment: center;
+    }
+}
+
+export component SectionLabel inherits Text {
+    color: Graphite.muted;
+    font-size: 12px;
+    font-weight: 600;
+    height: 30px;
+    vertical-alignment: bottom;
+}
+
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> count;
+    in property <bool> active;
+    in property <bool> dimmed;
+    callback clicked;
+    height: 34px;
+    border-radius: Tokens.radius;
+    background: root.active ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: root.text;
+            color: root.active ? Graphite.cyan : root.dimmed ? Tokens.dimmed : Graphite.secondary;
+            font-size: 14.5px;
+            font-weight: root.active ? 600 : 400;
+            accessible-role: none;
+        }
+        Text {
+            vertical-alignment: center;
+            text: root.count;
+            color: root.active ? Graphite.cyan : Graphite.muted;
+            font-size: 12.5px;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A small round status light.
+export component Dot inherits Rectangle {
+    in property <int> tone;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : Graphite.muted;
+}

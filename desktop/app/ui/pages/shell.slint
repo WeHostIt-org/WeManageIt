@@ -1,0 +1,342 @@
+// The app shell (mockup 03): top bar, sidebar by workspace area, the page,
+// and a status bar with live-update state, server version and API
+// compatibility. Phase 0 fills Servers; the other pages arrive in Phase 1
+// and open their web page meanwhile.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
+import { DataTable } from "../components/data-table.slint";
+import { TerminalView } from "../components/terminal-view.slint";
+import { AppState, Section } from "../state.slint";
+
+component TopBar inherits Rectangle {
+    height: 52px;
+    background: Graphite.panel;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        Wordmark {}
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+            width: switcher.preferred-width + 24px;
+            height: 34px;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            accessible-role: text;
+            accessible-label: "Server " + AppState.server-label + ", " + AppState.server-host;
+            switcher := HorizontalLayout {
+                x: 12px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Dot {
+                        tone: AppState.live-state == 1 ? 1 : 2;
+                    }
+                }
+                Text {
+                    text: AppState.server-label;
+                    color: Graphite.foreground;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                Text {
+                    text: AppState.server-host;
+                    color: Graphite.muted;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Open in Browser";
+                clicked => {
+                    AppState.open-in-browser();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+            width: 34px;
+            height: 34px;
+            border-radius: 17px;
+            background: Graphite.selected;
+            accessible-role: text;
+            accessible-label: "Signed in as " + AppState.username;
+            Text {
+                text: AppState.initials;
+                color: Graphite.cyan;
+                font-weight: 700;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Tokens.divider;
+    }
+}
+
+component Sidebar inherits Rectangle {
+    width: 224px;
+    background: Graphite.panel;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 2px;
+        NavItem {
+            text: "Overview";
+            active: AppState.section == Section.overview;
+            clicked => { AppState.section = Section.overview; }
+        }
+        SectionLabel { text: "INFRASTRUCTURE"; }
+        NavItem {
+            text: "Servers";
+            count: AppState.server-rows.length;
+            active: AppState.section == Section.servers;
+            clicked => { AppState.section = Section.servers; }
+        }
+        NavItem {
+            text: "Containers";
+            active: AppState.section == Section.containers;
+            clicked => { AppState.section = Section.containers; }
+        }
+        NavItem {
+            text: "Compose Stacks";
+            active: AppState.section == Section.stacks;
+            clicked => { AppState.section = Section.stacks; }
+        }
+        NavItem {
+            text: "Terminals";
+            active: AppState.section == Section.terminals;
+            clicked => { AppState.section = Section.terminals; }
+        }
+        SectionLabel { text: "AUTOMATION"; }
+        NavItem {
+            text: "Executions";
+            active: AppState.section == Section.executions;
+            clicked => { AppState.section = Section.executions; }
+        }
+        SectionLabel { text: "ALERTS"; }
+        NavItem {
+            text: "Alerts";
+            active: AppState.section == Section.alerts;
+            clicked => { AppState.section = Section.alerts; }
+        }
+        NavItem {
+            text: "Notifications";
+            active: AppState.section == Section.notifications;
+            clicked => { AppState.section = Section.notifications; }
+        }
+        SectionLabel { text: "LATER PHASES"; }
+        for name in ["Backups", "Security & Access", "Status & Incidents", "Observe"]: NavItem {
+            text: name;
+            dimmed: true;
+            clicked => {
+                AppState.section = Section.later;
+                AppState.open-in-browser();
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+        Rectangle {
+            height: 1px;
+            background: Tokens.divider;
+        }
+        HorizontalLayout {
+            padding-top: 10px;
+            padding-left: 10px;
+            spacing: 6px;
+            Small {
+                horizontal-stretch: 1;
+                text: "Signed in as " + AppState.username + " · " + AppState.role-label;
+            }
+        }
+        Button {
+            text: "Sign Out";
+            clicked => {
+                AppState.sign-out();
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Tokens.divider;
+    }
+}
+
+component StatusBar inherits Rectangle {
+    height: 28px;
+    background: Graphite.panel;
+    Rectangle {
+        height: 1px;
+        y: 0px;
+        background: Tokens.divider;
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 18px;
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Dot {
+                    tone: AppState.live-state == 1 ? 1 : 2;
+                }
+            }
+            Small {
+                vertical-alignment: center;
+                text: AppState.live-state == 1 ? "Live updates connected" : AppState.live-state == 0 ? "Connecting live updates…" : "Reconnecting live updates…";
+            }
+        }
+        Small {
+            vertical-alignment: center;
+            text: AppState.server-version-text;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        Small {
+            vertical-alignment: center;
+            text: "Desktop " + AppState.app-version;
+        }
+    }
+}
+
+component Placeholder inherits VerticalLayout {
+    in property <string> title;
+    spacing: 12px;
+    alignment: start;
+    Heading {
+        text: root.title;
+    }
+    Body {
+        text: "This page arrives in the desktop app in Phase 1. Until then it opens in your browser.";
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Open in Browser";
+            primary: true;
+            clicked => {
+                AppState.open-in-browser();
+            }
+        }
+    }
+}
+
+export component ShellPage inherits VerticalLayout {
+    TopBar {}
+    HorizontalLayout {
+        vertical-stretch: 1;
+        Sidebar {}
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 24px;
+            spacing: 14px;
+            if AppState.section == Section.servers: VerticalLayout {
+                spacing: 14px;
+                Small {
+                    text: "Infrastructure";
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+                        Heading {
+                            text: "Servers";
+                        }
+                        Body {
+                            text: "Hosts WeManageIt manages through an agent or a Docker endpoint.";
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Refresh";
+                            clicked => {
+                                AppState.refresh();
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    Small {
+                        text: AppState.servers-summary;
+                    }
+                }
+                DataTable {
+                    vertical-stretch: 1;
+                    columns: AppState.server-columns;
+                    rows: AppState.server-rows;
+                    empty-text: "No servers yet.";
+                    activated(i) => {
+                        AppState.open-row(i);
+                    }
+                }
+                Small {
+                    text: "Enter opens a server in your browser · ↑ and ↓ move the selection";
+                }
+            }
+            if AppState.section == Section.terminals && AppState.term-rows.length > 0: VerticalLayout {
+                spacing: 10px;
+                Heading {
+                    text: "Terminals";
+                }
+                TerminalView {
+                    vertical-stretch: 1;
+                    rows: AppState.term-rows;
+                    input(text) => {
+                        AppState.term-input(text);
+                    }
+                }
+            }
+            if AppState.section == Section.terminals && AppState.term-rows.length == 0: Placeholder {
+                title: "Terminals";
+            }
+            if AppState.section == Section.overview: Placeholder {
+                title: "Overview";
+            }
+            if AppState.section == Section.containers: Placeholder {
+                title: "Containers";
+            }
+            if AppState.section == Section.stacks: Placeholder {
+                title: "Compose Stacks";
+            }
+            if AppState.section == Section.executions: Placeholder {
+                title: "Executions";
+            }
+            if AppState.section == Section.alerts: Placeholder {
+                title: "Alerts";
+            }
+            if AppState.section == Section.notifications: Placeholder {
+                title: "Notifications";
+            }
+            if AppState.section == Section.later: Placeholder {
+                title: "Opened in Your Browser";
+            }
+        }
+    }
+    StatusBar {}
+}

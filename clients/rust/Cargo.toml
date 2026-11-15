@@ -1,7 +1,8 @@
 [package]
 name = "wemanageit"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
+rust-version = "1.75"
 description = "Official Rust client for the WeManageIt API"
 license = "AGPL-3.0-only"
 readme = "README.md"
@@ -10,14 +11,20 @@ categories = ["api-bindings"]
 
 [features]
 default = ["native-tls"]
-native-tls = ["reqwest/native-tls"]
-rustls = ["reqwest/rustls-tls"]
+native-tls = ["reqwest/native-tls", "tokio-tungstenite?/native-tls"]
+rustls = ["reqwest/rustls-tls", "tokio-tungstenite?/rustls-tls-native-roots"]
+# Typed request and response bodies (the models module): about 3,000
+# structs, so they are left out unless asked for.
+models = []
+# The WebSocket API and terminals (Client::websocket).
+websocket = ["dep:tokio-tungstenite", "tokio/net"]
 
 [dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
+tokio-tungstenite = { version = "0.26", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

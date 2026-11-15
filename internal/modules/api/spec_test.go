@@ -122,6 +122,7 @@ func TestClientsFresh(t *testing.T) {
 	for path, want := range map[string]string{
 		"../../../clients/typescript/src/generated.ts":      NodeClient(),
 		"../../../clients/rust/src/operations.rs":           RustClient(),
+		"../../../clients/rust/src/models.rs":               RustModels(),
 		"../../../clients/python/wemanageit/_operations.py": PythonClient(),
 		"../../cli/operations.json":                         OperationsJSON(),
 	} {

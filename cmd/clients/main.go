@@ -15,6 +15,7 @@ func main() {
 	files := map[string]string{
 		"clients/typescript/src/generated.ts":      api.NodeClient(),
 		"clients/rust/src/operations.rs":           api.RustClient(),
+		"clients/rust/src/models.rs":               api.RustModels(),
 		"clients/python/wemanageit/_operations.py": api.PythonClient(),
 		"internal/cli/operations.json":             api.OperationsJSON(),
 	}

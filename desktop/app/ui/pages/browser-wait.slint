@@ -1,0 +1,81 @@
+// Finish Signing In in Your Browser (mockup 02): the user code the browser
+// page must show, and ways to retry or give up.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Panel, Heading, Body, Dot } from "../components/basics.slint";
+import { AppState } from "../state.slint";
+
+export component BrowserWaitPage inherits VerticalLayout {
+    padding-top: 72px;
+    padding-left: 96px;
+    padding-right: 96px;
+    spacing: 18px;
+    alignment: start;
+    Heading {
+        text: "Finish Signing In in Your Browser";
+    }
+    Body {
+        max-width: 620px;
+        text: "Your browser opened " + AppState.waiting-host + ". Check it shows this code before you allow the sign-in.";
+    }
+    HorizontalLayout {
+        alignment: start;
+        Panel {
+            accessible-role: text;
+            accessible-label: "Sign-in code " + AppState.user-code;
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                Text {
+                    text: AppState.user-code;
+                    font-family: Tokens.mono;
+                    font-size: 34px;
+                    font-weight: 700;
+                    letter-spacing: 6px;
+                    color: Graphite.cyan;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Dot {
+                tone: 2;
+            }
+        }
+        Text {
+            text: AppState.waiting-text;
+            color: Graphite.secondary;
+            font-size: 13px;
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        padding-top: 24px;
+        Button {
+            text: "Copy Link";
+            clicked => {
+                AppState.copy-link();
+            }
+        }
+        Button {
+            text: "Open Browser Again";
+            clicked => {
+                AppState.open-browser-again();
+            }
+        }
+        Button {
+            text: "Cancel";
+            clicked => {
+                AppState.cancel-waiting();
+            }
+        }
+    }
+}

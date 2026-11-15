@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows installer, built on Linux with wixl (msitools):
+     wixl -a x64 -D Version=0.1.0 -o WeManageIt-Desktop.msi packaging/windows/wemanageit-desktop.wxs
+     The upgrade code never changes, so a newer MSI replaces an older one. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="WeManageIt Desktop" Language="1033" Version="$(var.Version)" Manufacturer="WeHostIt" UpgradeCode="bc2d3e8a-390b-4db8-90fb-7de7954fd04a">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" Description="WeManageIt Desktop" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of WeManageIt Desktop is already installed." />
+    <Media Id="1" Cabinet="app.cab" EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="WeManageIt Desktop">
+          <Component Id="MainExe" Guid="7f6e421b-c496-498b-afe7-3e6d242d8db1" Win64="yes">
+            <File Id="AppExe" Name="wemanageit-desktop.exe" Source="target/x86_64-pc-windows-gnu/release/wemanageit-desktop.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenu" Guid="095ae2d0-8c08-4993-82ce-559ed8d5aebd" Win64="yes">
+          <Shortcut Id="AppShortcut" Name="WeManageIt" Description="Manage your WeManageIt servers" Target="[INSTALLDIR]wemanageit-desktop.exe" WorkingDirectory="INSTALLDIR" />
+          <RegistryValue Root="HKLM" Key="Software\WeHostIt\WeManageIt Desktop" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Product>
+</Wix>

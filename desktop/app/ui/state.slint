@@ -1,0 +1,71 @@
+// The app's state and actions, shared by every page. Rust sets the
+// properties and handles the callbacks (src/main.rs).
+import { TableColumn, TableRow } from "components/data-table.slint";
+import { TermRow } from "components/terminal-view.slint";
+
+export struct Chip {
+    text: string,
+    tone: int,
+}
+
+export struct SavedServerItem {
+    name: string,
+    detail: string,
+    tone: int,
+}
+
+export enum Page { connect, waiting, shell }
+
+export enum Section { overview, servers, containers, stacks, terminals, executions, alerts, notifications, later }
+
+export global AppState {
+    in-out property <Page> page: Page.connect;
+    in property <string> app-version;
+
+    // Connect (mockup 01)
+    in-out property <string> address;
+    in-out property <string> server-name;
+    in property <[Chip]> chips;
+    in property <string> check-text: "Enter the address and choose Check.";
+    in property <bool> checked-ok;
+    in property <bool> busy;
+    in property <string> error-text;
+    in-out property <bool> api-key-mode;
+    in-out property <string> api-key;
+    in property <[SavedServerItem]> saved;
+    in property <int> saved-current: -1;
+    in property <string> keychain-name: "the system keychain";
+    callback check(string);
+    callback continue-in-browser();
+    callback connect-api-key();
+    callback open-saved(int);
+    callback add-server();
+
+    // Waiting for the browser (mockup 02)
+    in property <string> user-code;
+    in property <string> waiting-host;
+    in property <string> waiting-text;
+    callback copy-link();
+    callback open-browser-again();
+    callback cancel-waiting();
+
+    // The shell (mockup 03)
+    in-out property <Section> section: Section.servers;
+    in property <string> server-label;
+    in property <string> server-host;
+    in property <string> username;
+    in property <string> role-label;
+    in property <string> initials;
+    in property <[TableColumn]> server-columns;
+    in property <[TableRow]> server-rows;
+    in property <string> servers-summary;
+    // 0 connecting, 1 live, 2 reconnecting.
+    in property <int> live-state;
+    in property <string> server-version-text;
+    in property <[TermRow]> term-rows;
+    callback refresh();
+    callback open-in-browser();
+    callback sign-out();
+    callback open-row(int);
+    callback term-input(string);
+}

@@ -1,0 +1,46 @@
+# WeManageIt Desktop: the native client (docs/DESKTOP.md). The app is a Slint
+# binary; Core, terminal and platform code live in crates with no UI so they
+# can be unit-tested. The API client is clients/rust, by path, so an API
+# change that breaks the app fails the same pipeline.
+[workspace]
+resolver = "2"
+members = ["app", "crates/core", "crates/terminal", "crates/platform"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+wemanageit = { path = "../clients/rust", default-features = false, features = ["rustls", "models", "websocket"] }
+wmi-desktop-core = { path = "crates/core" }
+wmi-desktop-terminal = { path = "crates/terminal" }
+wmi-desktop-platform = { path = "crates/platform" }
+# The system trust store (as well as the bundled roots), so a server behind a
+# private CA the computer trusts works.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+slint = { version = "1.18", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "software-renderer-systemfonts",
+    "accessibility",
+] }
+slint-build = "1.18"
+alacritty_terminal = "0.25"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
