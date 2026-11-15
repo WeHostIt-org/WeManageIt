@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -259,6 +260,7 @@ CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL
 );
+ALTER TABLE action_tokens ADD COLUMN IF NOT EXISTS caps text[] NOT NULL DEFAULT '{}';
 `
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, client func() (string, string)) (*Module, error) {
@@ -295,6 +297,46 @@ WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_
 	return u, err == nil
 }
 
+// TokenCaps are the people, other than the one running it, who last saved
+// the code a run token belongs to. A request made with the token must be
+// one each of them could make too (auth checks it), so the code never acts
+// with more than the lesser of its authors' and its runner's access.
+func (m *Module) TokenCaps(ctx context.Context, token string) []string {
+	var caps []string
+	if err := m.DB.QueryRow(ctx, `SELECT caps FROM action_tokens WHERE digest=$1`, digest(token)).Scan(&caps); err != nil {
+		return []string{noOne}
+	}
+	return caps
+}
+
+// noOne is a cap nobody satisfies: an author who no longer exists.
+const noOne = "00000000-0000-0000-0000-000000000000"
+
+// tokenCaps resolves the run's editors (the Action or Flow, and the shared
+// modules it imports) to account IDs, leaving out the runner. An editor
+// with no account caps the token at nothing.
+func (m *Module) tokenCaps(ctx context.Context, p payload) []string {
+	names := ActionEditors(ctx, m.DB, p.Workspace, p.ActionID, SharedNames(p.Runtime, p.Shared))
+	var flowEditor string
+	if m.DB.QueryRow(ctx, `SELECT updated_by FROM flows WHERE id::text=$1`, p.ActionID).Scan(&flowEditor) == nil {
+		names = append(names, flowEditor)
+	}
+	caps := []string{}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		var id string
+		if err := m.DB.QueryRow(ctx, `SELECT id::text FROM users WHERE username=$1`, name).Scan(&id); err != nil {
+			id = noOne
+		}
+		if id != p.UserID && !slices.Contains(caps, id) {
+			caps = append(caps, id)
+		}
+	}
+	return caps
+}
+
 // credentials issues the run's API token, valid only while the run lasts;
 // done revokes it.
 func (m *Module) credentials(ctx context.Context, p payload) (string, func(), error) {
@@ -307,7 +349,7 @@ func (m *Module) credentials(ctx context.Context, p payload) (string, func(), er
 	if d, ok := ctx.Deadline(); ok {
 		expires = d
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO action_tokens VALUES($1,$2,$3,$4)`, p.Job, digest(secret), p.UserID, expires); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO action_tokens(job_id,digest,user_id,expires_at,caps) VALUES($1,$2,$3,$4,$5)`, p.Job, digest(secret), p.UserID, expires, m.tokenCaps(ctx, p)); err != nil {
 		return "", nil, errors.New("Could not issue Action credentials")
 	}
 	return secret, func() {

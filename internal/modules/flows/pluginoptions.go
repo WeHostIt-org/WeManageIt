@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 )
@@ -51,7 +52,9 @@ func (m *Module) nodeOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	out, err := m.loadOptions(ctx, platform.CurrentUser(r), in)
+	// As the caller with their own role, not the administrator a workspace
+	// developer's request is raised to (L-5).
+	out, err := m.loadOptions(ctx, workspaces.Caller(r.Context()), in)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

@@ -13,6 +13,8 @@ import (
 
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/flows/llm"
+	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
 )
 
 // An AI Agent's tools are other nodes, connected from its Tools handle
@@ -381,6 +383,29 @@ func clipResult(s string, limit int) string {
 // declined is what the model reads for a call a person declined.
 const declined = "The operator declined this call. Do not try it again; carry on without it or explain what you could not do."
 
+// PermitApproval decides who else may answer a Flow approval, after the
+// approvals module's own checks. An AI Agent's tool call runs with the
+// run owner's rights, so its approver must hold them too (M-5): run access
+// to the Flow (so not a Viewer), the administrator role when the run acts
+// as an administrator, and not be who started the run.
+func (m *Module) PermitApproval(ctx context.Context, a approvals.Approval, u platform.User) (bool, string) {
+	if !strings.Contains(a.Key, "#tool:") {
+		return true, ""
+	}
+	if u.ID == a.StarterID() {
+		return false, "You started this run; someone else must approve its tool calls"
+	}
+	if level, _ := workspaces.ItemLevel(ctx, m.DB, u, "flow", a.SourceID); level < 2 {
+		return false, "Only people who may run this Flow may approve its tool calls"
+	}
+	var ownerAdmin bool
+	_ = m.DB.QueryRow(ctx, `SELECT role='admin' FROM users WHERE id::text=$1`, a.StarterID()).Scan(&ownerAdmin)
+	if ownerAdmin && u.Role != "admin" {
+		return false, "This run acts as an administrator, so only an administrator may approve its tool calls"
+	}
+	return true, ""
+}
+
 // approveTool asks a person before a tool call that requires approval:
 // approved goes on, declined tells the model, waiting suspends the run.
 func (r *graphRun) approveTool(ctx context.Context, agent *NodeCall, t agentTool, callID string, input map[string]any) (bool, error) {
@@ -393,7 +418,10 @@ func (r *graphRun) approveTool(ctx context.Context, agent *NodeCall, t agentTool
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
 		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: agent.Path + "#tool:" + callID, SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: fmt.Sprintf("Approve %s's call to %s", agent.Node.Name, t.Name), Description: desc, RequireAuth: true,
-		Timeout: 24 * time.Hour, StartedBy: r.actor,
+		// Whoever triggered the run (and so may have written the prompt)
+		// cannot approve its tools; PermitApproval says who else can.
+		DisallowSelf: true,
+		Timeout:      24 * time.Hour, StartedBy: r.actor,
 	})
 	if err != nil {
 		return false, err

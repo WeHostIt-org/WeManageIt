@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
@@ -131,6 +133,32 @@ func (m *Module) blocked(ctx context.Context, owner platform.User, flowID, run, 
 	log.Printf("Flow %s run %s blocked: %s", flowID, run, why)
 	_ = platform.WriteAudit(context.WithoutCancel(ctx), m.DB, platform.AuditEntry{Actor: owner.Username, ActorID: owner.ID, Action: "flow.run.blocked", Resource: flowID, Outcome: "denied",
 		Details: map[string]any{"run": run, "reason": why}})
+}
+
+// reviewedStart checks a start that acts as owner without a request (an
+// Error Flow, a Run Flow node that does not wait, a Git webhook): every
+// sub-Flow it runs is one the owner may run, and everyone who last saved
+// what it runs is the owner or an active administrator
+// (actions.CheckReviewed). A refused start is recorded as blocked and
+// alerts the owner (alerts.RunBlocked).
+func (m *Module) reviewedStart(ctx context.Context, q querier, owner platform.User, f Flow, p plan, run, by string) error {
+	own := ownRole(ctx, owner)
+	err := subFlowsAllowed(ctx, q, own, p)
+	if err == nil {
+		err = actions.CheckReviewed(ctx, q, owner, m.editors(ctx, f, p))
+	}
+	if err == nil {
+		return nil
+	}
+	m.blocked(ctx, own, f.ID, run, by+": "+err.Error())
+	if m.Alert != nil {
+		_ = m.Alert(context.WithoutCancel(ctx), alerts.Event{Key: "run_blocked:" + f.ID, Type: alerts.RunBlocked, Level: "warning",
+			ResourceKind: "flow", ResourceID: f.ID, ResourceName: f.Name,
+			Title:   "Flow " + f.Name + " did not start (" + by + ")",
+			Message: err.Error(),
+			Details: map[string]string{"owner": owner.Username, "item": f.Name, "by": by, "reason": err.Error()}})
+	}
+	return err
 }
 
 // started records a run that started without a request: a trigger, an

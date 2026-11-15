@@ -39,6 +39,8 @@ func newPermFixture(t *testing.T) permFixture {
 			{"GET", "/api/audit", "Read activity", "admin"},
 			{"DELETE", "/api/backups/{name}", "Delete a backup", "admin"},
 			{"POST", "/api/iam/permissions", "Grant a permission", "session-admin"},
+			{"POST", "/api/iam/roles", "Add a role template", "session-admin"},
+			{"POST", "/api/iam/roles/{id}/assignments", "Assign a role template", "session-admin"},
 			{"POST", "/api/iam/service-accounts", "Add a service account", "session-admin"},
 			{"PUT", "/api/iam/service-accounts/{id}", "Change a service account", "session-admin"},
 			{"POST", "/api/iam/service-accounts/{id}/keys", "Make a service key", "session-admin"},
@@ -363,7 +365,9 @@ func TestRightsTemplatesAndSeparationOfDuties(t *testing.T) {
 	// Nor reach an administrator; other people are theirs to manage.
 	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + aID, "kind": "server", "target": "*", "level": "read"}, viewer, 403)
 	otherID, _ := p.addUser(t, "olive", "viewer")
-	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + otherID, "kind": "server", "target": "*", "level": "read"}, viewer, 200)
+	// Only with what they hold themselves (Everyone's stack read, H-2).
+	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + otherID, "kind": "server", "target": "*", "level": "read"}, viewer, 403)
+	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + otherID, "kind": "stack", "target": "*", "level": "read"}, viewer, 200)
 	// Separation of duties: deleting backups needs its right, even for
 	// administrators; super administrators keep it.
 	p.call(t, "DELETE", "/api/backups/x", nil, admin2, 200)

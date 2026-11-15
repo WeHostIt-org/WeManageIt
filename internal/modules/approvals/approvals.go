@@ -78,6 +78,10 @@ type Approval struct {
 	snapshot  bool
 }
 
+// StarterID is the account ID of whoever started the run, for kinds'
+// Permit checks.
+func (a Approval) StarterID() string { return a.startedID }
+
 // Result is what a run receives once an approval is resolved.
 func (a Approval) Result() map[string]any {
 	resp := a.Response

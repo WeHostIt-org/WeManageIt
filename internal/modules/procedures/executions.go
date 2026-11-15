@@ -30,8 +30,17 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		}
 	}()
 	var version int
-	if err := m.DB.QueryRow(ctx, `SELECT version FROM procedures WHERE id=$1`, p.ProcedureID).Scan(&version); err != nil || version != p.Version {
+	var author, actor string
+	if err := m.DB.QueryRow(ctx, `SELECT version,owner_id::text FROM procedures WHERE id=$1`, p.ProcedureID).Scan(&version, &author); err != nil || version != p.Version {
 		return errors.New("Procedure changed or was deleted before execution; submit a new run")
+	}
+	// Whoever started the run (a person, a Schedule's or webhook's owner)
+	// and the last author must still be allowed every step themselves.
+	if err := m.DB.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, parent).Scan(&actor); err != nil {
+		return errors.New("Procedure execution identity unavailable")
+	}
+	if err := m.mayRun(ctx, p.Operations, actor, author); err != nil {
+		return err
 	}
 	for index, stage := range p.Stages {
 		if err := ctx.Err(); err != nil {

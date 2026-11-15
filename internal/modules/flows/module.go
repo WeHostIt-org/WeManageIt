@@ -383,6 +383,26 @@ func (m *Module) PrepareSchedule(ctx context.Context, id string) (jobs.Prepared,
 	return prepared, f.Version, err
 }
 
+// PrepareWebhook prepares a Git webhook's run of a saved flow with its
+// default inputs as the trigger's owner, refusing it when its owner may not
+// run a sub-Flow or someone who is not an administrator changed what it
+// runs (reviewedStart). It returns the flow's version.
+func (m *Module) PrepareWebhook(ctx context.Context, id string, owner platform.User) (jobs.Prepared, int, error) {
+	f, err := m.load(ctx, "", id)
+	if err != nil {
+		return jobs.Prepared{}, 0, errors.New("Flow not found")
+	}
+	p, err := m.planFlow(ctx, f, map[string]any{}, false)
+	if err != nil {
+		return jobs.Prepared{}, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	if err = m.reviewedStart(ctx, m.DB, owner, f, p, "", "Git webhook"); err != nil {
+		return jobs.Prepared{}, 0, err
+	}
+	prepared, err := jobs.Prepare("flow.run", "flow:"+f.ID, "Flow: "+f.Name, p)
+	return prepared, f.Version, err
+}
+
 // PrepareScheduled prepares a run of a saved flow with inputs, for
 // Schedules and HTTP routes; loose drops inputs the flow does not take.
 // Runs follow by flow:<execution>.

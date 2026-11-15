@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -61,6 +63,14 @@ type Module struct {
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// MayTarget reports whether a person may run a step's operation
+	// (action) on target directly, with their own role, rights and
+	// permissions. Procedures check it for the person saving, the person
+	// running and the last author, on save, on run and when the run starts.
+	// nil allows everything (tests).
+	MayTarget func(ctx context.Context, userID, action, target string) bool
+	// Alert raises an alert (blocked starts); nil raises none.
+	Alert func(ctx context.Context, e alerts.Event) error
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -297,6 +307,98 @@ type plan struct {
 	ProcedureID string         `json:"procedureId"`
 	Version     int            `json:"version"`
 	Stages      []plannedStage `json:"stages"`
+	// Operations are the steps and targets the plan runs. They are checked
+	// again against the run's actor and the Procedure's author when it runs.
+	Operations []Operation `json:"operations,omitempty"`
+}
+
+// Operation is one step on one target.
+type Operation struct {
+	Action string `json:"action"`
+	Target string `json:"target"`
+}
+
+// matching are the IDs of the targets a step runs on: the ones it names, or
+// the ones of its kind carrying every tag it filters on.
+func matching(targets []Target, step Step) []string {
+	ids := []string{}
+	for _, t := range targets {
+		if t.Kind != actionKind(step.Action) {
+			continue
+		}
+		match := false
+		for _, id := range step.Targets {
+			if strings.EqualFold(id, t.ID) {
+				match = true
+			}
+		}
+		if len(step.Tags) > 0 {
+			match = true
+			for _, tag := range step.Tags {
+				if !slices.Contains(t.Tags, tag) {
+					match = false
+				}
+			}
+		}
+		if match {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
+}
+
+// operations are the steps and targets a Procedure runs now: tag filters
+// match whatever carries the tags today. A named target that no longer
+// exists is kept, so it is still checked.
+func (m *Module) operations(ctx context.Context, p Procedure) ([]Operation, error) {
+	targets, err := m.targets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Operation{}
+	for _, s := range p.Stages {
+		for _, step := range s.Steps {
+			ids := matching(targets, step)
+			if len(step.Tags) == 0 {
+				ids = step.Targets
+			}
+			for _, id := range ids {
+				out = append(out, Operation{Action: step.Action, Target: id})
+			}
+		}
+	}
+	return out, nil
+}
+
+// mayRun checks every operation against each person: a Procedure's steps
+// act on servers, stacks, builds, backups and Actions, so whoever saves
+// it, whoever runs it and whoever last saved it must each be allowed to
+// run those operations on those targets themselves (see MayTarget). Being
+// allowed to run the Procedure is not enough.
+func (m *Module) mayRun(ctx context.Context, ops []Operation, people ...string) error {
+	if m.MayTarget == nil {
+		return nil
+	}
+	checked := map[string]bool{}
+	for _, person := range people {
+		if person == "" || checked[person] {
+			continue
+		}
+		checked[person] = true
+		for _, op := range ops {
+			if !m.MayTarget(ctx, person, op.Action, op.Target) {
+				return &TargetError{Action: op.Action, Target: op.Target}
+			}
+		}
+	}
+	return nil
+}
+
+// TargetError is a step whose target someone may not run it on.
+type TargetError struct{ Action, Target string }
+
+func (e *TargetError) Error() string {
+	return fmt.Sprintf("You, or whoever last saved this Procedure, may not run %s on %s yourselves", e.Action, e.Target)
 }
 
 func (m *Module) buildPlan(ctx context.Context, p Procedure) (plan, error) {
@@ -313,35 +415,7 @@ func (m *Module) buildPlan(ctx context.Context, p Procedure) (plan, error) {
 		stage := plannedStage{Name: s.Name, Actions: []jobs.Prepared{}}
 		resources := map[string]bool{}
 		for _, step := range s.Steps {
-			ids := []string{}
-			for _, t := range targets {
-				if t.Kind != actionKind(step.Action) {
-					continue
-				}
-				match := false
-				for _, id := range step.Targets {
-					if strings.EqualFold(id, t.ID) {
-						match = true
-					}
-				}
-				if len(step.Tags) > 0 {
-					match = true
-					for _, tag := range step.Tags {
-						found := false
-						for _, actual := range t.Tags {
-							if tag == actual {
-								found = true
-							}
-						}
-						if !found {
-							match = false
-						}
-					}
-				}
-				if match {
-					ids = append(ids, t.ID)
-				}
-			}
+			ids := matching(targets, step)
 			if len(ids) == 0 || (len(step.Targets) > 0 && len(ids) != len(step.Targets)) {
 				return out, fmt.Errorf("Stage %s: targets are missing or the tag filter matches nothing", s.Name)
 			}
@@ -368,6 +442,7 @@ func (m *Module) buildPlan(ctx context.Context, p Procedure) (plan, error) {
 				}
 				resources[prepared.Resource] = true
 				stage.Actions = append(stage.Actions, prepared)
+				out.Operations = append(out.Operations, Operation{Action: step.Action, Target: id})
 			}
 		}
 		out.Stages = append(out.Stages, stage)

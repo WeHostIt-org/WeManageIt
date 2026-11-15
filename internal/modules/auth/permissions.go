@@ -496,12 +496,13 @@ func (m *Module) checkPrincipal(ctx context.Context, q querier, principal string
 	var mine bool
 	switch kind {
 	case "user":
-		if err := q.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`, id).Scan(&name); err != nil {
+		// A service account the caller owns is theirs: they mint its keys.
+		if err := q.QueryRow(ctx, `SELECT username,id::text=$2 OR (kind='service' AND owner_id::text=$2) FROM users WHERE id::text=$1`, id, actor.ID).Scan(&name, &mine); err != nil {
 			return "", errNotFound("Person not found")
 		}
-		mine = id == actor.ID
 	case "group":
-		if err := q.QueryRow(ctx, `SELECT name,everyone OR EXISTS(SELECT 1 FROM iam_group_members WHERE group_id=g.id AND user_id::text=$2) FROM iam_groups g WHERE id::text=$1`, id, actor.ID).Scan(&name, &mine); err != nil {
+		if err := q.QueryRow(ctx, `SELECT name,everyone OR EXISTS(SELECT 1 FROM iam_group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=g.id AND (u.id::text=$2 OR (u.kind='service' AND u.owner_id::text=$2)))
+ FROM iam_groups g WHERE id::text=$1`, id, actor.ID).Scan(&name, &mine); err != nil {
 			return "", errNotFound("Group not found")
 		}
 	default:
@@ -563,6 +564,10 @@ func (m *Module) grantPermission(w http.ResponseWriter, r *http.Request) {
 	}
 	if utf8.RuneCountInString(in.Note) > 500 {
 		platform.Error(w, 400, "Keep the note to 500 characters")
+		return
+	}
+	if err := m.mayHandOut(r, nil, []Grant{in.Grant}); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
 	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
@@ -794,6 +799,10 @@ func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only super administrators can create templates with identity administration or the authentication policy")
 		return
 	}
+	if err := m.mayHandOut(r, in.Rights, in.Permissions); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -947,13 +956,22 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request, roleID string, i
 	defer tx.Rollback(ctx)
 	var name string
 	var rights []string
-	if err = tx.QueryRow(ctx, `SELECT name,rights FROM iam_roles WHERE id::text=$1`, roleID).Scan(&name, &rights); err != nil {
+	var raw []byte
+	if err = tx.QueryRow(ctx, `SELECT name,rights,permissions FROM iam_roles WHERE id::text=$1`, roleID).Scan(&name, &rights, &raw); err != nil {
 		platform.Error(w, 404, "Role template not found")
 		return
 	}
 	if grantsAdministration(rights) && !m.isSuperAdmin(ctx, actor.ID) {
 		platform.Error(w, 403, "Only super administrators can assign "+name)
 		return
+	}
+	if add {
+		var grants []Grant
+		_ = json.Unmarshal(raw, &grants)
+		if err = m.mayHandOut(r, rights, grants); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
 	}
 	who, err := m.checkPrincipal(ctx, tx, in.Principal, actor, delegated(r), add && hasSeparated(rights))
 	if err != nil && (add || !errors.As(err, new(errNotFound))) {
