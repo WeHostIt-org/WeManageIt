@@ -97,6 +97,38 @@ component OutputPane inherits Rectangle {
     }
 }
 
+component StatCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> detail;
+    in property <int> tone;
+    height: 96px;
+    horizontal-stretch: 1;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label + ": " + root.value + ". " + root.detail;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+        Small {
+            text: root.label;
+        }
+        Text {
+            text: root.value;
+            font-size: 26px;
+            font-weight: 700;
+            color: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.foreground;
+            accessible-role: AccessibleRole.none;
+        }
+        Small {
+            text: root.detail;
+        }
+    }
+}
+
 export component ListPage inherits VerticalLayout {
     spacing: 12px;
     Small {
@@ -131,6 +163,15 @@ export component ListPage inherits VerticalLayout {
                     AppState.open-in-browser();
                 }
             }
+        }
+    }
+    if AppState.stats.length > 0: HorizontalLayout {
+        spacing: 12px;
+        for stat in AppState.stats: StatCard {
+            label: stat.label;
+            value: stat.value;
+            detail: stat.detail;
+            tone: stat.tone;
         }
     }
     HorizontalLayout {

@@ -1,7 +1,7 @@
 //! Turns API models into table and terminal rows for the UI.
 
 use slint::{Color, ModelRc, SharedString, VecModel};
-use wmi_desktop_core::models::{Alert, ContainerItem, Environment, InboxItem, Job, TerminalSession};
+use wmi_desktop_core::models::{Alert, ContainerItem, Environment, InboxItem, Job, Stack, StackStatus, TerminalSession};
 use wmi_desktop_terminal::Row;
 
 use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
@@ -194,6 +194,40 @@ pub fn terminal_row(t: &TerminalSession) -> TableRow {
             cell(or_dash(&t.owner), "", 0),
             cell(short_time(&t.last_activity), "", 0),
             cell(t.attached.to_string(), "", 0),
+        ],
+    )
+}
+
+pub fn stack_columns() -> ModelRc<TableColumn> {
+    columns(&[("Stack", 300.0), ("State", 130.0), ("Containers", 130.0), ("Health", 140.0), ("Last Deploy", 220.0), ("Updated", 170.0)])
+}
+
+pub fn stack_state(state: &str) -> (String, i32) {
+    let tone = match state {
+        "running" => 1,
+        "partial" => 2,
+        _ => 0,
+    };
+    (title_case(if state.is_empty() { "unknown" } else { state }), tone)
+}
+
+pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> TableRow {
+    let (state, tone) = stack_state(status.map(|s| s.state.as_str()).unwrap_or(""));
+    let containers = status.map(|s| format!("{} of {}", s.running, s.containers)).unwrap_or_else(|| "—".into());
+    let health = status.map(|s| title_case(or_dash(&s.health))).unwrap_or_else(|| "—".into());
+    let deploy = status
+        .and_then(|s| s.last_deploy.as_ref())
+        .map(|d| (format!("{} {}", title_case(&d.state), short_time(&d.finished)), if d.state == "failed" { 3 } else { 0 }))
+        .unwrap_or_else(|| ("—".into(), 0));
+    row(
+        &stack.id,
+        vec![
+            cell(stack.name.as_str(), or_dash(server), 0),
+            cell(state, "", tone),
+            cell(containers, "", 0),
+            cell(health, "", 0),
+            cell(deploy.0, "", deploy.1),
+            cell(short_time(&stack.updated), "", 0),
         ],
     )
 }

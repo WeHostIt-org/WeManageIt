@@ -23,6 +23,15 @@ export struct ActionItem {
     needs-row: bool,
 }
 
+// A count on the Overview. tone 0 is plain; 1–4 colour the value (good,
+// warning, bad, accent).
+export struct Stat {
+    label: string,
+    value: string,
+    detail: string,
+    tone: int,
+}
+
 export enum Page { connect, waiting, shell }
 
 export enum Section { overview, servers, containers, stacks, terminals, executions, alerts, notifications, later }
@@ -88,6 +97,7 @@ export global AppState {
     in property <[string]> list-tabs;
     in-out property <int> list-tab;
     in property <[ActionItem]> list-actions;
+    in property <[Stat]> stats;
     in-out property <string> list-filter;
     in property <string> list-filter-placeholder: "Filter";
     in-out property <int> list-selected: -1;

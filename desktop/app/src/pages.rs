@@ -12,10 +12,10 @@ use serde_json::json;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
-use wmi_desktop_core::models::{Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, TerminalSession};
+use wmi_desktop_core::models::{Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, Stack, StackStatus, Summary, TerminalSession};
 use wmi_desktop_terminal::transport::{self, Output};
 
-use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section};
+use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section, Stat};
 
 /// What the current section shows, in the order the server sent it.
 #[derive(Default)]
@@ -28,6 +28,8 @@ pub enum Data {
     Alerts(Vec<Alert>),
     Inbox(Vec<InboxItem>),
     Terminals(Vec<TerminalSession>),
+    /// Each stack with its state and its server's name.
+    Stacks(Vec<(Stack, Option<StackStatus>, String)>),
 }
 
 /// What the split pane under the list shows.
@@ -40,8 +42,9 @@ pub enum Pane {
 fn live_key(section: Section) -> &'static str {
     match section {
         Section::Servers | Section::Containers => "api:/environments",
+        Section::Stacks => "api:/stacks",
         Section::Executions => "api:/jobs",
-        Section::Alerts => "api:/alerts",
+        Section::Overview | Section::Alerts => "api:/alerts",
         Section::Notifications => "api:/notifications",
         Section::Terminals => "api:/terminals",
         _ => "",
@@ -49,7 +52,7 @@ fn live_key(section: Section) -> &'static str {
 }
 
 /// Every key the app follows while signed in.
-pub const LIVE_KEYS: [&str; 5] = ["api:/environments", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals"];
+pub const LIVE_KEYS: [&str; 6] = ["api:/environments", "api:/stacks", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals"];
 
 fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row }
@@ -130,6 +133,14 @@ impl App {
             s.set_term_open(true);
         }
         let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
+            Section::Overview => (
+                "",
+                "Overview",
+                "What needs you, across every server you can see.",
+                &[],
+                vec![action("resolve", "Resolve", false, true)],
+                "The table lists open alerts · Enter opens one in your browser",
+            ),
             Section::Servers => (
                 "Infrastructure",
                 "Servers",
@@ -176,6 +187,21 @@ impl App {
                 vec![action("read", "Mark Read", false, true), action("read-all", "Mark All Read", false, false)],
                 "Enter marks a notification read and opens it in your browser",
             ),
+            Section::Stacks => (
+                "Infrastructure",
+                "Compose Stacks",
+                "Saved Compose stacks on every server, with their state and last deploy.",
+                &["All", "Running", "Stopped"],
+                vec![
+                    action("deploy", "Deploy", true, true),
+                    action("redeploy", "Pull and Redeploy", false, true),
+                    action("pull", "Pull Images", false, true),
+                    action("stop", "Stop", false, true),
+                    action("compose", "Compose File", false, true),
+                    action("history", "History", false, true),
+                ],
+                "Enter shows the Compose file · actions show their live output underneath",
+            ),
             Section::Terminals => (
                 "Infrastructure",
                 "Terminals",
@@ -192,18 +218,21 @@ impl App {
         s.set_list_tabs(strings(tabs));
         s.set_list_tab(0);
         s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        s.set_stats(ModelRc::default());
         s.set_list_hint(hint.into());
         s.set_list_filter(SharedString::new());
         s.set_list_filter_placeholder(format!("Filter {}", title.to_lowercase()).into());
         s.set_list_selected(-1);
         s.set_list_rows(ModelRc::default());
         s.set_list_columns(match section {
+            Section::Overview => rows::alert_columns(),
             Section::Servers => rows::server_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
             Section::Alerts => rows::alert_columns(),
             Section::Notifications => rows::inbox_columns(),
             Section::Terminals => rows::terminal_columns(),
+            Section::Stacks => rows::stack_columns(),
             _ => ModelRc::default(),
         });
         *self.data.borrow_mut() = Data::None;
@@ -223,9 +252,6 @@ impl App {
             self.open_browser("");
             return;
         }
-        if matches!(section, Section::Overview | Section::Stacks) {
-            return;
-        }
         s.set_list_summary("Loading…".into());
         s.set_list_empty("Loading…".into());
         self.load();
@@ -236,6 +262,9 @@ impl App {
         let Some(ui) = self.state() else { return };
         let Some(client) = self.client() else { return };
         let section = ui.global::<AppState>().get_section();
+        if section == Section::Overview {
+            self.load_stats(client.clone());
+        }
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
@@ -253,12 +282,14 @@ impl App {
                         *app.data.borrow_mut() = data;
                         s.set_list_empty(
                             match section {
+                                Section::Overview => "No open alerts. All quiet.",
                                 Section::Servers => "No servers yet.",
                                 Section::Containers => "No containers match.",
                                 Section::Executions => "No executions match.",
                                 Section::Alerts => "No alerts match.",
                                 Section::Notifications => "Your inbox is empty.",
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
+                                Section::Stacks => "No Compose stacks match.",
                                 _ => "Nothing to show.",
                             }
                             .into(),
@@ -273,6 +304,22 @@ impl App {
                         s.set_list_empty(text.clone().into());
                         s.set_list_summary(text.into());
                     }
+                }
+            });
+        });
+    }
+
+    /// The Overview's counts (`/api/summary`).
+    fn load_stats(&self, client: Client) {
+        self.rt.spawn(async move {
+            let summary: wemanageit::Result<Summary> = client.call_as("GET", "/api/summary", &[], None).await;
+            on_ui(move |_, ui| {
+                let s = ui.global::<AppState>();
+                if s.get_section() != Section::Overview {
+                    return;
+                }
+                if let Ok(summary) = summary {
+                    s.set_stats(ModelRc::new(VecModel::from(stats(&summary))));
                 }
             });
         });
@@ -297,9 +344,24 @@ impl App {
             Data::Alerts(l) => l.len(),
             Data::Inbox(l) => l.len(),
             Data::Terminals(l) => l.len(),
+            Data::Stacks(l) => l.len(),
         };
         match &*data {
             Data::None => {}
+            Data::Stacks(list) => {
+                for (i, (stack, status, server)) in list.iter().enumerate() {
+                    let state = status.as_ref().map(|s| s.state.as_str()).unwrap_or("");
+                    let tab_ok = match tab {
+                        1 => matches!(state, "running" | "partial"),
+                        2 => state == "stopped",
+                        _ => true,
+                    };
+                    if tab_ok && keep(format!("{} {server}", stack.name)) {
+                        visible.push(i);
+                        table.push(rows::stack_row(stack, status.as_ref(), server));
+                    }
+                }
+            }
             Data::Servers(list) => {
                 for (i, e) in list.iter().enumerate() {
                     if keep(format!("{} {} {} {}", e.name, e.endpoint, e.kind, e.tags.as_deref().unwrap_or_default().join(" "))) {
@@ -407,6 +469,7 @@ impl App {
             Browser,
             Read(i64),
             Attach(TerminalSession),
+            Compose(String, String),
         }
         let next = match &*self.data.borrow() {
             Data::Servers(l) => l.get(i).map(|e| Next::Containers(e.name.clone())),
@@ -415,6 +478,7 @@ impl App {
             Data::Alerts(_) => Some(Next::Browser),
             Data::Inbox(l) => l.get(i).map(|n| Next::Read(n.id)),
             Data::Terminals(l) => l.get(i).map(|t| Next::Attach(t.clone())),
+            Data::Stacks(l) => l.get(i).map(|(s, _, _)| Next::Compose(s.name.clone(), s.definition.clone())),
             Data::None => None,
         };
         match next {
@@ -434,6 +498,7 @@ impl App {
                 self.open_browser("");
             }
             Some(Next::Attach(t)) => self.attach_terminal(t),
+            Some(Next::Compose(name, definition)) => self.show_text(&format!("Compose File · {name}"), "Read-only; edit it in the browser.", &definition),
             None => {}
         }
     }
@@ -446,6 +511,9 @@ impl App {
             Logs(Environment, ContainerItem),
             Open(serde_json::Value, String),
             Attach(TerminalSession),
+            Stack(String, String, serde_json::Value, String),
+            Text(String, String),
+            History(String),
         }
         let todo = {
             let data = self.data.borrow();
@@ -486,6 +554,17 @@ impl App {
                 (Data::Terminals(l), "close", Some(i)) => {
                     l.get(i).map(|t| Do::Delete(path("/api/terminals/{id}", &[("id", &t.id)]), "Session closed.".into()))
                 }
+                (Data::Stacks(l), verb @ ("deploy" | "redeploy" | "pull" | "stop"), Some(i)) => l.get(i).map(|(s, _, _)| {
+                    let (action, body, label) = match verb {
+                        "deploy" => ("deploy", json!({}), "Deploy"),
+                        "redeploy" => ("deploy", json!({"pull": true}), "Pull and Redeploy"),
+                        "pull" => ("pull", json!({}), "Pull Images"),
+                        _ => ("stop", json!({}), "Stop"),
+                    };
+                    Do::Stack(path("/api/stacks/{id}/{action}", &[("id", &s.id), ("action", action)]), s.name.clone(), body, label.to_string())
+                }),
+                (Data::Stacks(l), "compose", Some(i)) => l.get(i).map(|(s, _, _)| Do::Text(s.name.clone(), s.definition.clone())),
+                (Data::Stacks(l), "history", Some(i)) => l.get(i).map(|(s, _, _)| Do::History(s.name.clone())),
                 _ => None,
             }
         };
@@ -495,7 +574,43 @@ impl App {
             Some(Do::Logs(e, c)) => self.show_logs(&e, &c),
             Some(Do::Open(body, title)) => self.open_terminal(body, title),
             Some(Do::Attach(t)) => self.attach_terminal(t),
+            Some(Do::Stack(p, name, body, label)) => self.run_stack(p, &name, body, &label),
+            Some(Do::Text(name, definition)) => self.show_text(&format!("Compose File · {name}"), "Read-only; edit it in the browser.", &definition),
+            Some(Do::History(name)) => {
+                self.choose_section(Section::Executions);
+                if let Some(ui) = self.state() {
+                    ui.global::<AppState>().set_list_filter(name.into());
+                }
+            }
             None => {}
+        }
+    }
+
+    /// Queues a stack action and follows its execution in the split pane
+    /// (mockup 05).
+    fn run_stack(&self, p: String, name: &str, body: serde_json::Value, label: &str) {
+        let Some(client) = self.client() else { return };
+        let note = format!("{label}: {name} queued.");
+        self.summary("Working…");
+        self.rt.spawn(async move {
+            let result: wemanageit::Result<Job> = client.call_as("POST", &p, &[], Some(body)).await;
+            on_ui(move |app, _| match result {
+                Ok(job) => {
+                    app.summary(note);
+                    app.show_job(&job);
+                    app.load();
+                }
+                Err(e) => app.summary(explain(&e)),
+            });
+        });
+    }
+
+    /// Shows fixed text in the split pane.
+    fn show_text(&self, title: &str, subtitle: &str, text: &str) {
+        let _stop = self.open_pane(title, subtitle, vec![action("copy", "Copy", false, false)]);
+        *self.pane.borrow_mut() = None;
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_output_text(if text.is_empty() { "Empty.".into() } else { text.into() });
         }
     }
 
@@ -798,6 +913,39 @@ impl App {
     }
 }
 
+/// The Overview's cards: servers, alerts, executions, image updates and
+/// backups (the server sends executions and backups to administrators only).
+pub fn stats(s: &Summary) -> Vec<Stat> {
+    let stat = |label: &str, value: i64, detail: String, tone: i32| Stat { label: label.into(), value: value.to_string().into(), detail: detail.into(), tone };
+    let mut out = vec![
+        stat(
+            "Servers Online",
+            s.servers.online,
+            format!("of {} · {} offline · {} asleep", s.servers.total, s.servers.offline, s.servers.asleep),
+            if s.servers.offline > 0 { 2 } else { 1 },
+        ),
+        stat(
+            "Open Alerts",
+            s.alerts.open,
+            format!("{} critical", s.alerts.critical),
+            if s.alerts.critical > 0 { 3 } else if s.alerts.open > 0 { 2 } else { 1 },
+        ),
+    ];
+    if let Some(e) = &s.executions {
+        out.push(stat("Running Executions", e.running, format!("{} queued · {} failed recently", e.queued, e.failed), if e.failed > 0 { 2 } else { 4 }));
+    }
+    out.push(stat(
+        "Image Updates",
+        s.image_updates.containers,
+        format!("containers on {} images", s.image_updates.images),
+        if s.image_updates.containers > 0 { 4 } else { 0 },
+    ));
+    if let Some(b) = &s.backups {
+        out.push(stat("Backups Failing", b.failing, format!("{} need attention · {} policies", b.attention, b.policies), if b.failing > 0 { 3 } else { 1 }));
+    }
+    out
+}
+
 fn job_actions(active: bool) -> Vec<ActionItem> {
     let mut actions = vec![action("copy", "Copy Output", false, false)];
     if active {
@@ -847,12 +995,58 @@ async fn fetch(client: &Client, section: Section) -> wemanageit::Result<(Data, O
             let more = page.next_cursor != 0;
             (Data::Jobs(page.items), more.then(|| "the newest 50".to_string()))
         }
+        Section::Overview => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "500")], None).await?), None),
         Section::Alerts => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("limit", "500")], None).await?), None),
         Section::Notifications => {
             let inbox: Inbox = client.call_as("GET", "/api/notifications", &[("limit", "200")], None).await?;
             (Data::Inbox(inbox.items.unwrap_or_default()), None)
         }
+        Section::Stacks => {
+            let stacks: Vec<Stack> = client.call_as("GET", "/api/stacks", &[], None).await?;
+            // States and server names make the list readable; it still shows
+            // without them.
+            let states: Vec<StackStatus> = client.call_as("GET", "/api/stacks/status", &[], None).await.unwrap_or_default();
+            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
+            let mut rows: Vec<(Stack, Option<StackStatus>, String)> = stacks
+                .into_iter()
+                .map(|s| {
+                    let status = states.iter().find(|x| x.id == s.id).cloned();
+                    let server = envs.iter().find(|e| e.id == s.environment_id).map(|e| e.name.clone()).unwrap_or_default();
+                    (s, status, server)
+                })
+                .collect();
+            rows.sort_by(|a, b| a.0.name.to_lowercase().cmp(&b.0.name.to_lowercase()));
+            (Data::Stacks(rows), None)
+        }
         Section::Terminals => (Data::Terminals(client.call_as("GET", "/api/terminals", &[], None).await?), None),
         _ => (Data::None, None),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wmi_desktop_core::models::{SummaryAlerts, SummaryExecutions, SummaryServers};
+
+    #[test]
+    fn counts_what_needs_attention() {
+        let s = Summary {
+            servers: SummaryServers { total: 5, online: 4, offline: 1, asleep: 0 },
+            alerts: SummaryAlerts { open: 3, critical: 1 },
+            executions: Some(SummaryExecutions { running: 2, queued: 1, failed: 0 }),
+            ..Default::default()
+        };
+        let cards = stats(&s);
+        let labels: Vec<String> = cards.iter().map(|c| c.label.to_string()).collect();
+        assert_eq!(labels, ["Servers Online", "Open Alerts", "Running Executions", "Image Updates"]);
+        assert_eq!((cards[0].value.as_str(), cards[0].tone), ("4", 2));
+        assert_eq!(cards[1].tone, 3);
+    }
+
+    #[test]
+    fn follows_the_right_live_key() {
+        assert_eq!(live_key(Section::Overview), "api:/alerts");
+        assert_eq!(live_key(Section::Containers), "api:/environments");
+        assert!(LIVE_KEYS.contains(&live_key(Section::Stacks)));
+    }
 }

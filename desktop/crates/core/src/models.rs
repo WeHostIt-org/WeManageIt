@@ -193,6 +193,96 @@ impl ContainerItem {
     }
 }
 
+/// An item of `GET /api/stacks`: a saved Compose stack.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Stack {
+    pub id: String,
+    pub name: String,
+    pub environment_id: String,
+    pub updated: String,
+    /// The Compose file. Administrators see it on the web too.
+    pub definition: String,
+}
+
+/// An item of `GET /api/stacks/status`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackStatus {
+    pub id: String,
+    /// running, partial, stopped or unknown.
+    pub state: String,
+    pub health: String,
+    pub running: i64,
+    pub containers: i64,
+    pub last_deploy: Option<StackDeploy>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackDeploy {
+    pub state: String,
+    pub finished: String,
+}
+
+/// `GET /api/summary`: the dashboard's counts. Administrators also get
+/// executions and backups.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Summary {
+    pub alerts: SummaryAlerts,
+    pub servers: SummaryServers,
+    pub environments: SummaryEnvironments,
+    pub executions: Option<SummaryExecutions>,
+    pub image_updates: SummaryImageUpdates,
+    pub backups: Option<SummaryBackups>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SummaryAlerts {
+    pub open: i64,
+    pub critical: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SummaryServers {
+    pub total: i64,
+    pub online: i64,
+    pub offline: i64,
+    pub asleep: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SummaryEnvironments {
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SummaryExecutions {
+    pub running: i64,
+    pub queued: i64,
+    pub failed: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SummaryImageUpdates {
+    pub containers: i64,
+    pub images: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SummaryBackups {
+    pub policies: i64,
+    pub attention: i64,
+    pub failing: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
