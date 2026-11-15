@@ -41,6 +41,60 @@ type Identity struct {
 	// authority Core issues from); it is sent while the certificate predates
 	// it. Older agents ignore it and renew in the last 7 days as before.
 	RenewBy *time.Time `json:",omitempty"`
+	// Signature is Core's task-key signature (base64) over TrustMessage, on
+	// trust and renewal answers. It binds the answer to the request it
+	// answers (the request's nonce), so an agent with a pinned task key
+	// takes a changed authority, trust mode or renewal request only from
+	// Core itself, not from whoever holds a certificate for Core's name.
+	// Older agents ignore it; agents keep what they trust when an older
+	// Core leaves it out.
+	Signature string `json:",omitempty"`
+}
+
+// TrustMessage is what Core signs for an Identity answer to the agent
+// request with the given nonce (X-WMI-Nonce): the agent's ID and every
+// field the agent acts on. Fields added to Identity later need a new
+// version prefix here.
+func TrustMessage(agent, nonce string, id Identity) []byte {
+	h := sha256.New()
+	field := func(b string) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(b)))
+		h.Write(n[:])
+		h.Write([]byte(b))
+	}
+	renewBy := ""
+	if id.RenewBy != nil {
+		renewBy = strconv.FormatInt(id.RenewBy.UnixNano(), 10)
+	}
+	field(id.ID)
+	field(id.Certificate)
+	field(id.CoreCA)
+	field(id.TaskKey)
+	field(id.CoreTrust)
+	field(renewBy)
+	return []byte("wmi-trust/1\n" + agent + "\n" + nonce + "\n" + hex.EncodeToString(h.Sum(nil)))
+}
+
+// SignTrust signs an Identity answer to agent's request with nonce.
+func SignTrust(agent, nonce string, id *Identity, key ed25519.PrivateKey) {
+	id.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, TrustMessage(agent, nonce, *id)))
+}
+
+// ErrUnsignedTrust is an Identity answer without a signature (an older Core).
+var ErrUnsignedTrust = errors.New("Core's answer is not signed")
+
+// VerifyTrust checks an Identity answer to agent's request with nonce
+// against Core's task key.
+func VerifyTrust(agent, nonce string, id Identity, key ed25519.PublicKey) error {
+	if id.Signature == "" {
+		return ErrUnsignedTrust
+	}
+	sig, err := base64.StdEncoding.DecodeString(id.Signature)
+	if err != nil || len(key) != ed25519.PublicKeySize || id.ID != agent || !ed25519.Verify(key, TrustMessage(agent, nonce, id), sig) {
+		return errors.New("Core's answer does not verify against the pinned task key")
+	}
+	return nil
 }
 
 // Trust modes for Core's HTTPS certificate: the pinned private authority

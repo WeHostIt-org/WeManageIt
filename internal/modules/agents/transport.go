@@ -267,7 +267,11 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		// change, as when the local authority is rotated) and the task key,
 		// which agents pin once and never replace from this answer, and
 		// which authorities to trust (Agent Trust).
-		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context()), RenewBy: m.renewBy(r.Context(), id, requestSerial(r))})
+		// The answer is signed with the task key for this request (Security
+		// 18), so an agent that pinned the key takes changes only from Core.
+		answer := agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context()), RenewBy: m.renewBy(r.Context(), id, requestSerial(r))}
+		agentprotocol.SignTrust(id, r.Header.Get("X-WMI-Nonce"), &answer, m.taskKey)
+		platform.JSON(w, 200, answer)
 	default:
 		platform.Error(w, 404, "Unknown agent operation")
 	}
@@ -308,7 +312,9 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
-	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()})
+	answer := agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()}
+	agentprotocol.SignTrust(id, r.Header.Get("X-WMI-Nonce"), &answer, m.taskKey)
+	platform.JSON(w, 200, answer)
 }
 func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	// Agents restarted in standard mode leave asynchronous mode.
