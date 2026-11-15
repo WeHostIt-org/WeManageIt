@@ -1,0 +1,199 @@
+// The list page every section uses (mockups 03, 04, 06 and 07): heading,
+// filter, state tabs, toolbar, the table, and a split pane underneath for
+// container logs or an execution's live output.
+import { LineEdit, TextEdit } from "std-widgets.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Heading, Body, Small } from "../components/basics.slint";
+import { DataTable } from "../components/data-table.slint";
+import { AppState } from "../state.slint";
+
+component TabBar inherits HorizontalLayout {
+    in property <[string]> tabs;
+    in property <int> current;
+    callback chosen(int);
+    spacing: 4px;
+    alignment: start;
+    for tab[i] in root.tabs: Rectangle {
+        height: 32px;
+        width: label.preferred-width + 24px;
+        border-radius: Tokens.radius;
+        background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+        accessible-role: AccessibleRole.tab;
+        accessible-label: tab;
+        accessible-action-default => {
+            root.chosen(i);
+        }
+        label := Text {
+            text: tab;
+            color: i == root.current ? Graphite.cyan : Graphite.foreground;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.chosen(i);
+            }
+        }
+    }
+}
+
+component OutputPane inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: AppState.output-title;
+                    color: Graphite.foreground;
+                    font-weight: 600;
+                    font-size: 15px;
+                    overflow: elide;
+                }
+                Small {
+                    text: AppState.output-subtitle;
+                }
+            }
+            for action in AppState.output-actions: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: action.label;
+                    primary: action.primary;
+                    clicked => {
+                        AppState.output-action(action.id);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Close";
+                    clicked => {
+                        AppState.output-close();
+                    }
+                }
+            }
+        }
+        TextEdit {
+            vertical-stretch: 1;
+            read-only: true;
+            wrap: no-wrap;
+            font-size: 12.5px;
+            text: AppState.output-text;
+            accessible-label: AppState.output-title;
+        }
+    }
+}
+
+export component ListPage inherits VerticalLayout {
+    spacing: 12px;
+    Small {
+        text: AppState.list-area;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            Heading {
+                text: AppState.list-title;
+            }
+            Body {
+                text: AppState.list-description;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Refresh";
+                clicked => {
+                    AppState.refresh();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Open in Browser";
+                clicked => {
+                    AppState.open-in-browser();
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        LineEdit {
+            width: 300px;
+            height: 34px;
+            placeholder-text: AppState.list-filter-placeholder;
+            text <=> AppState.list-filter;
+            accessible-label: AppState.list-filter-placeholder;
+            edited(text) => {
+                AppState.list-filter-edited(text);
+            }
+        }
+        if AppState.list-tabs.length > 0: TabBar {
+            tabs: AppState.list-tabs;
+            current: AppState.list-tab;
+            chosen(i) => {
+                AppState.list-tab = i;
+                AppState.list-tab-chosen(i);
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        for action in AppState.list-actions: VerticalLayout {
+            alignment: center;
+            Button {
+                text: action.label;
+                primary: action.primary;
+                enabled: !action.needs-row || (AppState.list-selected >= 0 && AppState.list-selected < AppState.list-rows.length);
+                clicked => {
+                    AppState.list-action(action.id, AppState.list-selected);
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        Small {
+            text: AppState.list-summary;
+        }
+    }
+    DataTable {
+        vertical-stretch: AppState.output-visible ? 1 : 2;
+        columns: AppState.list-columns;
+        rows: AppState.list-rows;
+        empty-text: AppState.list-empty;
+        selected <=> AppState.list-selected;
+        selection-changed(i) => {
+            AppState.list-selected-changed(i);
+        }
+        activated(i) => {
+            AppState.list-activated(i);
+        }
+    }
+    if AppState.output-visible: OutputPane {
+        vertical-stretch: 1;
+        min-height: 200px;
+    }
+    Small {
+        text: AppState.list-hint;
+    }
+}

@@ -1,11 +1,11 @@
-//! `--demo connect|wait|shell|terminal`: the pages with sample data and no
+//! `--demo connect|wait|shell|terminal|executions`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wmi_desktop_core::models::{Environment, EnvironmentConnection};
+use wmi_desktop_core::models::{Environment, EnvironmentConnection, Job};
 use wmi_desktop_terminal::Terminal;
 
-use crate::{rows, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
 
 fn sample_servers() -> Vec<Environment> {
     let server = |id: &str, name: &str, endpoint: &str, kind: &str, mode: &str, asleep: bool, tags: &[&str]| Environment {
@@ -62,9 +62,18 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_live_state(1);
             s.set_server_version_text("Server 4.2.0 · API compatible".into());
             let list = sample_servers();
-            s.set_servers_summary(format!("{} servers · updated live", list.len()).into());
-            s.set_server_columns(rows::server_columns());
-            s.set_server_rows(rows::server_rows(&list));
+            s.set_server_count(list.len() as i32);
+            s.set_open_alerts(2);
+            s.set_unread_count(3);
+            s.set_list_area("Infrastructure".into());
+            s.set_list_title("Servers".into());
+            s.set_list_description("Hosts WeManageIt manages through an agent or a Docker endpoint.".into());
+            s.set_list_filter_placeholder("Filter servers".into());
+            s.set_list_summary(format!("{} shown · updated live", list.len()).into());
+            s.set_list_hint("Enter shows a server's containers · ↑ and ↓ move the selection".into());
+            s.set_list_actions(ModelRc::new(VecModel::from(vec![ActionItem { id: "terminal".into(), label: "Open Terminal".into(), primary: false, needs_row: true }])));
+            s.set_list_columns(rows::server_columns());
+            s.set_list_rows(rows::server_rows(&list));
             if which == "terminal" {
                 let mut term = Terminal::new(100, 24);
                 term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ docker ps\r\n");
@@ -74,10 +83,50 @@ pub fn show(ui: &AppWindow, which: &str) {
                 term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ ");
                 let rows: Vec<_> = term.screen().iter().map(rows::term_row).collect();
                 s.set_term_rows(ModelRc::new(VecModel::from(rows)));
+                s.set_term_title("core-01 (host)".into());
+                s.set_term_status("Connected".into());
+                s.set_term_open(true);
                 s.set_section(Section::Terminals);
             } else {
                 s.set_section(Section::Servers);
             }
+            s.set_page(Page::Shell);
+        }
+        "executions" => {
+            s.set_server_label("Production".into());
+            s.set_server_host("wmi.example.com".into());
+            s.set_username("kim".into());
+            s.set_initials("KI".into());
+            s.set_live_state(1);
+            let job = |id: &str, label: &str, kind: &str, state: &str, resource: &str| Job {
+                id: id.into(),
+                label: label.into(),
+                kind: kind.into(),
+                state: state.into(),
+                resource: resource.into(),
+                actor: "kim".into(),
+                created_at: "2026-11-15T14:02:00Z".into(),
+                ..Default::default()
+            };
+            let jobs = [
+                job("1", "Redeploy authentik", "stack.deploy", "running", "docker-01 › authentik"),
+                job("2", "Restic backup: volumes", "backup.run", "running", "docker-02"),
+                job("3", "Pull images authentik", "stack.pull", "succeeded", "docker-01 › authentik"),
+                job("4", "Upgrade agent", "agent.upgrade", "failed", "backup-01"),
+            ];
+            s.set_list_area("Automation".into());
+            s.set_list_title("Executions".into());
+            s.set_list_description("Every queued, running and finished job, newest first.".into());
+            s.set_list_tabs(ModelRc::new(VecModel::from(vec!["All".into(), "Running".into(), "Failed".into()])));
+            s.set_list_columns(rows::job_columns());
+            s.set_list_rows(rows::model(jobs.iter().map(rows::job_row).collect()));
+            s.set_list_selected(0);
+            s.set_list_summary("4 shown · updated live".into());
+            s.set_output_title("Redeploy authentik".into());
+            s.set_output_subtitle("stack.deploy · Running · started by kim".into());
+            s.set_output_text("Pulling server (ghcr.io/goauthentik/server:2026.8.2)…\nRecreating authentik-server … done\nRecreating authentik-worker …".into());
+            s.set_output_visible(true);
+            s.set_section(Section::Executions);
             s.set_page(Page::Shell);
         }
         _ => s.set_page(Page::Connect),

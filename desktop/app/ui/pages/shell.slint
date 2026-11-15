@@ -1,11 +1,11 @@
 // The app shell (mockup 03): top bar, sidebar by workspace area, the page,
 // and a status bar with live-update state, server version and API
-// compatibility. Phase 0 fills Servers; the other pages arrive in Phase 1
-// and open their web page meanwhile.
+// compatibility. Most sections share the list page (list.slint); pages from
+// later phases open in the browser.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
-import { DataTable } from "../components/data-table.slint";
+import { ListPage } from "list.slint";
 import { TerminalView } from "../components/terminal-view.slint";
 import { AppState, Section } from "../state.slint";
 
@@ -101,54 +101,55 @@ component Sidebar inherits Rectangle {
         NavItem {
             text: "Overview";
             active: AppState.section == Section.overview;
-            clicked => { AppState.section = Section.overview; }
+            clicked => { AppState.choose-section(Section.overview); }
         }
         SectionLabel { text: "INFRASTRUCTURE"; }
         NavItem {
             text: "Servers";
-            count: AppState.server-rows.length;
+            count: AppState.server-count > 0 ? "\{AppState.server-count}" : "";
             active: AppState.section == Section.servers;
-            clicked => { AppState.section = Section.servers; }
+            clicked => { AppState.choose-section(Section.servers); }
         }
         NavItem {
             text: "Containers";
             active: AppState.section == Section.containers;
-            clicked => { AppState.section = Section.containers; }
+            clicked => { AppState.choose-section(Section.containers); }
         }
         NavItem {
             text: "Compose Stacks";
             active: AppState.section == Section.stacks;
-            clicked => { AppState.section = Section.stacks; }
+            clicked => { AppState.choose-section(Section.stacks); }
         }
         NavItem {
             text: "Terminals";
             active: AppState.section == Section.terminals;
-            clicked => { AppState.section = Section.terminals; }
+            clicked => { AppState.choose-section(Section.terminals); }
         }
         SectionLabel { text: "AUTOMATION"; }
         NavItem {
             text: "Executions";
             active: AppState.section == Section.executions;
-            clicked => { AppState.section = Section.executions; }
+            clicked => { AppState.choose-section(Section.executions); }
         }
         SectionLabel { text: "ALERTS"; }
         NavItem {
             text: "Alerts";
+            count: AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
             active: AppState.section == Section.alerts;
-            clicked => { AppState.section = Section.alerts; }
+            clicked => { AppState.choose-section(Section.alerts); }
         }
         NavItem {
             text: "Notifications";
+            count: AppState.unread-count > 0 ? "\{AppState.unread-count}" : "";
             active: AppState.section == Section.notifications;
-            clicked => { AppState.section = Section.notifications; }
+            clicked => { AppState.choose-section(Section.notifications); }
         }
         SectionLabel { text: "LATER PHASES"; }
         for name in ["Backups", "Security & Access", "Status & Incidents", "Observe"]: NavItem {
             text: name;
             dimmed: true;
             clicked => {
-                AppState.section = Section.later;
-                AppState.open-in-browser();
+                AppState.choose-section(Section.later);
             }
         }
         Rectangle {
@@ -222,13 +223,14 @@ component StatusBar inherits Rectangle {
 
 component Placeholder inherits VerticalLayout {
     in property <string> title;
+    in property <string> text: "This page is coming to the desktop app. Until then it opens in your browser.";
     spacing: 12px;
     alignment: start;
     Heading {
         text: root.title;
     }
     Body {
-        text: "This page arrives in the desktop app in Phase 1. Until then it opens in your browser.";
+        text: root.text;
     }
     HorizontalLayout {
         alignment: start;
@@ -242,6 +244,59 @@ component Placeholder inherits VerticalLayout {
     }
 }
 
+// An attached terminal (mockup 08): the screen, with Detach and Close
+// Session.
+component TerminalPane inherits VerticalLayout {
+    spacing: 10px;
+    Small {
+        text: "Infrastructure › Terminals";
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Heading {
+                text: AppState.term-title;
+            }
+            Small {
+                text: AppState.term-status;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Detach";
+                clicked => {
+                    AppState.term-detach();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Close Session";
+                clicked => {
+                    AppState.term-close();
+                }
+            }
+        }
+    }
+    term := TerminalView {
+        vertical-stretch: 1;
+        rows: AppState.term-rows;
+        input(text, ctrl) => {
+            AppState.term-input(text, ctrl);
+        }
+    }
+    Small {
+        text: "Detach keeps the session running on the server; reattach it from Terminals.";
+    }
+    init => {
+        term.focus();
+    }
+}
+
 export component ShellPage inherits VerticalLayout {
     TopBar {}
     HorizontalLayout {
@@ -250,91 +305,21 @@ export component ShellPage inherits VerticalLayout {
         VerticalLayout {
             horizontal-stretch: 1;
             padding: 24px;
-            spacing: 14px;
-            if AppState.section == Section.servers: VerticalLayout {
-                spacing: 14px;
-                Small {
-                    text: "Infrastructure";
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 6px;
-                        Heading {
-                            text: "Servers";
-                        }
-                        Body {
-                            text: "Hosts WeManageIt manages through an agent or a Docker endpoint.";
-                        }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        Button {
-                            text: "Refresh";
-                            clicked => {
-                                AppState.refresh();
-                            }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    Rectangle {
-                        horizontal-stretch: 1;
-                    }
-                    Small {
-                        text: AppState.servers-summary;
-                    }
-                }
-                DataTable {
-                    vertical-stretch: 1;
-                    columns: AppState.server-columns;
-                    rows: AppState.server-rows;
-                    empty-text: "No servers yet.";
-                    activated(i) => {
-                        AppState.open-row(i);
-                    }
-                }
-                Small {
-                    text: "Enter opens a server in your browser · ↑ and ↓ move the selection";
-                }
+            if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
+                vertical-stretch: 1;
             }
-            if AppState.section == Section.terminals && AppState.term-rows.length > 0: VerticalLayout {
-                spacing: 10px;
-                Heading {
-                    text: "Terminals";
-                }
-                TerminalView {
-                    vertical-stretch: 1;
-                    rows: AppState.term-rows;
-                    input(text) => {
-                        AppState.term-input(text);
-                    }
-                }
-            }
-            if AppState.section == Section.terminals && AppState.term-rows.length == 0: Placeholder {
-                title: "Terminals";
+            if (AppState.section == Section.servers || AppState.section == Section.containers || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                vertical-stretch: 1;
             }
             if AppState.section == Section.overview: Placeholder {
                 title: "Overview";
             }
-            if AppState.section == Section.containers: Placeholder {
-                title: "Containers";
-            }
             if AppState.section == Section.stacks: Placeholder {
                 title: "Compose Stacks";
             }
-            if AppState.section == Section.executions: Placeholder {
-                title: "Executions";
-            }
-            if AppState.section == Section.alerts: Placeholder {
-                title: "Alerts";
-            }
-            if AppState.section == Section.notifications: Placeholder {
-                title: "Notifications";
-            }
             if AppState.section == Section.later: Placeholder {
                 title: "Opened in Your Browser";
+                text: "This part of WeManageIt comes to the desktop app in a later phase. It is open in your browser.";
             }
         }
     }

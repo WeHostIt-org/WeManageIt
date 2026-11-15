@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -14,9 +14,11 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod demo;
+mod pages;
 mod rows;
+mod term;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,6 +44,7 @@ const BROWSER_WAIT: Duration = Duration::from_secs(300);
 struct Connection {
     address: String,
     client: Client,
+    router: Router,
     stop: watch::Sender<bool>,
 }
 
@@ -61,6 +64,15 @@ struct App {
     conn: RefCell<Option<Connection>>,
     pending: RefCell<Option<Pending>>,
     ticker: slint::Timer,
+    // The list pages (pages.rs).
+    data: RefCell<pages::Data>,
+    visible: RefCell<Vec<usize>>,
+    generation: Cell<u64>,
+    pane: RefCell<Option<pages::Pane>>,
+    pane_stop: RefCell<Option<watch::Sender<bool>>>,
+    term: RefCell<Option<term::Session>>,
+    reload: slint::Timer,
+    poll: slint::Timer,
 }
 
 thread_local! {
@@ -112,9 +124,18 @@ fn main() {
         conn: RefCell::new(None),
         pending: RefCell::new(None),
         ticker: slint::Timer::default(),
+        data: RefCell::default(),
+        visible: RefCell::default(),
+        generation: Cell::new(0),
+        pane: RefCell::new(None),
+        pane_stop: RefCell::new(None),
+        term: RefCell::new(None),
+        reload: slint::Timer::default(),
+        poll: slint::Timer::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
+    pages::wire(&app, &ui);
     app.show_saved(&ui);
 
     // Reconnect to the server used last, when its sign-in is in the keychain.
@@ -226,22 +247,13 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     state.on_cancel_waiting(move || a.cancel_waiting());
     let a = app.clone();
-    state.on_refresh(move || a.load_servers());
-    let a = app.clone();
     state.on_open_in_browser(move || {
         if let Some(c) = a.conn.borrow().as_ref() {
             let _ = wmi_desktop_platform::open_url(&c.address);
         }
     });
     let a = app.clone();
-    state.on_open_row(move |_| {
-        if let Some(c) = a.conn.borrow().as_ref() {
-            let _ = wmi_desktop_platform::open_url(&c.address);
-        }
-    });
-    let a = app.clone();
     state.on_sign_out(move || a.sign_out());
-    state.on_term_input(|_| {});
 }
 
 impl App {
@@ -524,7 +536,6 @@ impl App {
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
         let router = Router::new();
-        let mut servers_changed = router.subscribe("api:/environments");
         {
             let router = router.clone();
             let client = client.clone();
@@ -545,9 +556,21 @@ impl App {
                             };
                             on_ui(move |_, ui| ui.global::<AppState>().set_live_state(live));
                         }
-                        changed = servers_changed.changed() => {
-                            if changed.is_err() { return; }
-                            on_ui(|app, _| app.load_servers());
+                    }
+                }
+            });
+        }
+        // Each list refreshes when what it shows changes.
+        for key in pages::LIVE_KEYS {
+            let mut changed = router.subscribe(key);
+            let mut stop_rx = stop.subscribe();
+            self.rt.spawn(async move {
+                loop {
+                    tokio::select! {
+                        _ = stop_rx.changed() => return,
+                        c = changed.changed() => {
+                            if c.is_err() { return; }
+                            on_ui(move |app, _| app.on_live(key));
                         }
                     }
                 }
@@ -562,12 +585,15 @@ impl App {
         s.set_username(saved.username.as_str().into());
         s.set_initials(initials(&saved.username).into());
         s.set_live_state(0);
-        s.set_server_columns(rows::server_columns());
-        s.set_server_rows(ModelRc::default());
-        s.set_section(Section::Servers);
+        s.set_server_count(0);
+        s.set_open_alerts(0);
+        s.set_unread_count(0);
+        s.set_term_open(false);
         s.set_page(Page::Shell);
-        *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), stop });
+        *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
         self.show_saved(ui);
+        self.choose_section(Section::Servers);
+        self.refresh_counts();
 
         // Who is signed in, the server's version and its compatibility.
         self.rt.spawn(async move {
@@ -582,29 +608,17 @@ impl App {
                 }
             });
         });
-        self.load_servers();
-    }
-
-    fn load_servers(&self) {
-        let Some(client) = self.conn.borrow().as_ref().map(|c| c.client.clone()) else { return };
-        self.rt.spawn(async move {
-            let result: wemanageit::Result<Vec<wmi_desktop_core::models::Environment>> = client.call_as("GET", "/api/environments", &[], None).await;
-            on_ui(move |_, ui| {
-                let s = ui.global::<AppState>();
-                match result {
-                    Ok(list) => {
-                        s.set_servers_summary(format!("{} servers · updated live", list.len()).into());
-                        s.set_server_rows(rows::server_rows(&list));
-                    }
-                    Err(e) => s.set_servers_summary(format!("Could not load servers: {e}").into()),
-                }
-            });
-        });
     }
 
     fn sign_out(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        if let Some(conn) = self.conn.borrow_mut().take() {
+        self.close_pane();
+        self.poll.stop();
+        if let Some(t) = self.term.borrow_mut().take() {
+            t.detach();
+        }
+        let conn = self.conn.borrow_mut().take();
+        if let Some(conn) = conn {
             let _ = conn.stop.send(true);
             let client = conn.client.clone();
             // Ends the session on the server too; the keychain entry goes
@@ -617,6 +631,7 @@ impl App {
             }
         }
         let s = ui.global::<AppState>();
+        s.set_term_open(false);
         s.set_page(Page::Connect);
         s.set_checked_ok(false);
         s.set_chips(ModelRc::default());

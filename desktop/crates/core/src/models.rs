@@ -61,6 +61,138 @@ pub struct EnvironmentConnection {
     pub mode: String,
 }
 
+
+/// An execution: `GET /api/jobs` (as a [`JobPage`]) and `GET /api/jobs/{id}`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Job {
+    pub id: String,
+    pub kind: String,
+    pub label: String,
+    pub resource: String,
+    pub actor: String,
+    pub state: String,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub cancel_requested: bool,
+    /// Bounded; may contain workload secrets, so it is shown, never logged.
+    pub output: String,
+}
+
+impl Job {
+    /// Whether the job can still change.
+    pub fn is_active(&self) -> bool {
+        matches!(self.state.as_str(), "pending" | "running" | "standby")
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct JobPage {
+    pub items: Vec<Job>,
+    pub next_cursor: i64,
+}
+
+/// An item of `GET /api/alerts`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Alert {
+    pub id: i64,
+    pub level: String,
+    pub title: String,
+    pub message: String,
+    pub environment: String,
+    pub environment_id: String,
+    pub resource_kind: String,
+    pub resource_id: String,
+    pub resource_name: String,
+    pub started_at: String,
+    pub resolved_at: Option<String>,
+}
+
+/// `GET /api/notifications`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Inbox {
+    pub items: Option<Vec<InboxItem>>,
+    pub unread: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InboxItem {
+    pub id: i64,
+    pub alert_id: i64,
+    pub event: String,
+    pub level: String,
+    pub title: String,
+    pub message: String,
+    pub environment: String,
+    pub created_at: String,
+    pub read_at: Option<String>,
+}
+
+/// A terminal: `GET /api/terminals` and `POST /api/terminals`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TerminalSession {
+    pub id: String,
+    pub name: String,
+    pub target: String,
+    pub container: String,
+    pub environment: String,
+    pub environment_id: String,
+    pub owner: String,
+    pub shell: String,
+    pub state: String,
+    pub created_at: String,
+    pub last_activity: String,
+    pub attached: i64,
+    pub exit_code: Option<i64>,
+}
+
+/// `GET /api/environments/{id}/containers/{container}/logs`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Logs {
+    pub logs: String,
+    pub lines: i64,
+    pub limited: bool,
+}
+
+/// A container from `GET /api/environments/{id}/containers/page`, which
+/// passes the engine's list entry through.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ContainerPage {
+    pub items: Vec<ContainerItem>,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub struct ContainerItem {
+    pub id: String,
+    pub names: Vec<String>,
+    pub image: String,
+    pub state: String,
+    pub status: String,
+    pub labels: std::collections::BTreeMap<String, String>,
+}
+
+impl ContainerItem {
+    /// The name without Docker's leading slash.
+    pub fn name(&self) -> String {
+        self.names.first().map(|n| n.trim_start_matches('/').to_string()).unwrap_or_else(|| self.id.chars().take(12).collect())
+    }
+
+    /// Its Compose project, when it has one.
+    pub fn stack(&self) -> &str {
+        self.labels.get("com.docker.compose.project").map(String::as_str).unwrap_or("")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +213,26 @@ mod tests {
         let s: DesktopSession = serde_json::from_str(r#"{"token":"secret-token","cookie":"wmi_session","user":{"id":"u1","username":"kim","role":"admin"}}"#).unwrap();
         assert_eq!(s.user.username, "kim");
         assert!(!format!("{s:?}").contains("secret-token"));
+    }
+}
+
+#[cfg(test)]
+mod phase1_tests {
+    use super::*;
+
+    #[test]
+    fn reads_containers_jobs_and_the_inbox() {
+        let page: ContainerPage = serde_json::from_str(
+            r#"{"items":[{"Id":"a3f91c2e7b10ffff","Names":["/authentik-server"],"Image":"ghcr.io/goauthentik/server","State":"running","Status":"Up 6 days","Labels":{"com.docker.compose.project":"authentik"}}],"total":1,"offset":0,"limit":50,"states":{"running":1}}"#,
+        )
+        .unwrap();
+        let c = &page.items[0];
+        assert_eq!((c.name().as_str(), c.stack(), c.state.as_str()), ("authentik-server", "authentik", "running"));
+
+        let jobs: JobPage = serde_json::from_str(r#"{"items":[{"id":"j1","kind":"stack.deploy","label":"Redeploy","state":"running","createdAt":"t"}],"nextCursor":0}"#).unwrap();
+        assert!(jobs.items[0].is_active());
+
+        let inbox: Inbox = serde_json::from_str(r#"{"items":[{"id":3,"alertId":9,"title":"x","readAt":null}],"unread":1}"#).unwrap();
+        assert_eq!(inbox.items.unwrap()[0].alert_id, 9);
     }
 }

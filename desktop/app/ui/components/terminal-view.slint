@@ -19,7 +19,8 @@ export component TerminalView inherits Rectangle {
     in property <[TermRow]> rows;
     in property <length> line-height: 18px;
     in property <length> font-size: 13px;
-    callback input(string);
+    // The key text and whether Control was held.
+    callback input(string, bool);
     background: Tokens.terminal-bg;
     border-radius: Tokens.radius;
     clip: true;
@@ -29,7 +30,7 @@ export component TerminalView inherits Rectangle {
 
     focus := FocusScope {
         key-pressed(event) => {
-            root.input(event.text);
+            root.input(event.text, event.modifiers.control);
             accept
         }
     }

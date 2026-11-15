@@ -1,0 +1,858 @@
+//! The list pages (mockups 03, 04, 06, 07 and 08): Servers, Containers,
+//! Executions, Alerts, Notifications and Terminals share one Slint page;
+//! this module fills it for the chosen section and runs its actions.
+//!
+//! Every fetch carries the generation it was made for, so a slow answer for
+//! a section the person already left is dropped.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use serde_json::json;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use tokio::sync::watch;
+use wemanageit::{path, Client, Error};
+use wmi_desktop_core::models::{Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, TerminalSession};
+use wmi_desktop_terminal::transport::{self, Output};
+
+use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section};
+
+/// What the current section shows, in the order the server sent it.
+#[derive(Default)]
+pub enum Data {
+    #[default]
+    None,
+    Servers(Vec<Environment>),
+    Containers(Vec<(Environment, ContainerItem)>),
+    Jobs(Vec<Job>),
+    Alerts(Vec<Alert>),
+    Inbox(Vec<InboxItem>),
+    Terminals(Vec<TerminalSession>),
+}
+
+/// What the split pane under the list shows.
+pub enum Pane {
+    Job { id: String, active: bool, output: String },
+    Logs { container: String },
+}
+
+/// The live-update key whose changes refresh each section.
+fn live_key(section: Section) -> &'static str {
+    match section {
+        Section::Servers | Section::Containers => "api:/environments",
+        Section::Executions => "api:/jobs",
+        Section::Alerts => "api:/alerts",
+        Section::Notifications => "api:/notifications",
+        Section::Terminals => "api:/terminals",
+        _ => "",
+    }
+}
+
+/// Every key the app follows while signed in.
+pub const LIVE_KEYS: [&str; 5] = ["api:/environments", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals"];
+
+fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
+    ActionItem { id: id.into(), label: label.into(), primary, needs_row }
+}
+
+fn strings(items: &[&str]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(items.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()))
+}
+
+/// A friendly sentence for a failed call.
+pub fn explain(e: &Error) -> String {
+    if e.needs_step_up() {
+        return "Confirm it's you: sign in again in the browser, then try again.".into();
+    }
+    match e.status() {
+        Some(401) => "Your sign-in has ended. Sign in again.".into(),
+        Some(403) => "Your role cannot do this on this server.".into(),
+        Some(404) => "It no longer exists.".into(),
+        Some(409) => format!("Not possible right now: {e}"),
+        _ => e.to_string(),
+    }
+}
+
+pub fn wire(app: &Rc<App>, ui: &AppWindow) {
+    let s = ui.global::<AppState>();
+    let a = app.clone();
+    s.on_choose_section(move |section| a.choose_section(section));
+    let a = app.clone();
+    s.on_refresh(move || a.load());
+    let a = app.clone();
+    s.on_list_tab_chosen(move |_| a.render());
+    let a = app.clone();
+    s.on_list_filter_edited(move |_| a.render());
+    let a = app.clone();
+    s.on_list_selected_changed(move |row| a.selection_changed(row));
+    let a = app.clone();
+    s.on_list_activated(move |row| a.activated(row));
+    let a = app.clone();
+    s.on_list_action(move |id, row| a.list_action(&id, row));
+    let a = app.clone();
+    s.on_output_action(move |id| a.output_action(&id));
+    let a = app.clone();
+    s.on_output_close(move || a.close_pane());
+    let a = app.clone();
+    s.on_term_input(move |text, ctrl| {
+        if let Some(t) = a.term.borrow().as_ref() {
+            t.key(&text, ctrl);
+        }
+    });
+    let a = app.clone();
+    s.on_term_detach(move || a.detach_terminal());
+    let a = app.clone();
+    s.on_term_close(move || a.close_terminal());
+}
+
+impl App {
+    pub fn client(&self) -> Option<Client> {
+        self.conn.borrow().as_ref().map(|c| c.client.clone())
+    }
+
+    fn state(&self) -> Option<AppWindow> {
+        self.ui.upgrade()
+    }
+
+    fn summary(&self, text: impl Into<SharedString>) {
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_list_summary(text.into());
+        }
+    }
+
+    /// Shows a section: its heading, tabs and toolbar, then loads it.
+    pub fn choose_section(&self, section: Section) {
+        let Some(ui) = self.state() else { return };
+        self.close_pane();
+        let s = ui.global::<AppState>();
+        s.set_section(section);
+        if section == Section::Terminals && self.term.borrow().is_some() {
+            s.set_term_open(true);
+        }
+        let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
+            Section::Servers => (
+                "Infrastructure",
+                "Servers",
+                "Hosts WeManageIt manages through an agent or a Docker endpoint.",
+                &[],
+                vec![action("terminal", "Open Terminal", false, true)],
+                "Enter shows a server's containers · ↑ and ↓ move the selection",
+            ),
+            Section::Containers => (
+                "Infrastructure",
+                "Containers",
+                "Every container on every server you can see.",
+                &["Running", "All"],
+                vec![
+                    action("start", "Start", false, true),
+                    action("stop", "Stop", false, true),
+                    action("restart", "Restart", false, true),
+                    action("logs", "Logs", false, true),
+                    action("terminal", "Open Terminal", false, true),
+                ],
+                "Enter shows a container's logs",
+            ),
+            Section::Executions => (
+                "Automation",
+                "Executions",
+                "Every queued, running and finished job, newest first.",
+                &["All", "Running", "Failed"],
+                vec![action("cancel", "Cancel", false, true)],
+                "Selecting a row opens its live output underneath",
+            ),
+            Section::Alerts => (
+                "Alerts",
+                "Alerts",
+                "Open alerts first, then the most recent.",
+                &["Open", "Resolved", "All"],
+                vec![action("resolve", "Resolve", false, true)],
+                "Enter opens the alert in your browser",
+            ),
+            Section::Notifications => (
+                "Alerts",
+                "Notifications",
+                "Your inbox of alerts opened and resolved.",
+                &["All", "Unread"],
+                vec![action("read", "Mark Read", false, true), action("read-all", "Mark All Read", false, false)],
+                "Enter marks a notification read and opens it in your browser",
+            ),
+            Section::Terminals => (
+                "Infrastructure",
+                "Terminals",
+                "Open and recently ended sessions. Open a new one from Servers or Containers.",
+                &[],
+                vec![action("attach", "Attach", true, true), action("close", "Close Session", false, true)],
+                "Enter attaches to a session",
+            ),
+            _ => ("", "", "", &[], vec![], ""),
+        };
+        s.set_list_area(area.into());
+        s.set_list_title(title.into());
+        s.set_list_description(description.into());
+        s.set_list_tabs(strings(tabs));
+        s.set_list_tab(0);
+        s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        s.set_list_hint(hint.into());
+        s.set_list_filter(SharedString::new());
+        s.set_list_filter_placeholder(format!("Filter {}", title.to_lowercase()).into());
+        s.set_list_selected(-1);
+        s.set_list_rows(ModelRc::default());
+        s.set_list_columns(match section {
+            Section::Servers => rows::server_columns(),
+            Section::Containers => rows::container_columns(),
+            Section::Executions => rows::job_columns(),
+            Section::Alerts => rows::alert_columns(),
+            Section::Notifications => rows::inbox_columns(),
+            Section::Terminals => rows::terminal_columns(),
+            _ => ModelRc::default(),
+        });
+        *self.data.borrow_mut() = Data::None;
+        self.visible.borrow_mut().clear();
+        // Executions and terminals change without list events; poll them.
+        if matches!(section, Section::Executions | Section::Terminals) {
+            let weak = self.ui.clone();
+            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
+                if weak.upgrade().is_some() {
+                    on_ui(|app, _| app.load());
+                }
+            });
+        } else {
+            self.poll.stop();
+        }
+        if section == Section::Later {
+            self.open_browser("");
+            return;
+        }
+        if matches!(section, Section::Overview | Section::Stacks) {
+            return;
+        }
+        s.set_list_summary("Loading…".into());
+        s.set_list_empty("Loading…".into());
+        self.load();
+    }
+
+    /// Fetches the current section.
+    pub fn load(&self) {
+        let Some(ui) = self.state() else { return };
+        let Some(client) = self.client() else { return };
+        let section = ui.global::<AppState>().get_section();
+        let generation = self.generation.get() + 1;
+        self.generation.set(generation);
+        self.rt.spawn(async move {
+            let result = fetch(&client, section).await;
+            on_ui(move |app, ui| {
+                if app.generation.get() != generation {
+                    return;
+                }
+                let s = ui.global::<AppState>();
+                match result {
+                    Ok((data, note)) => {
+                        if let Data::Servers(list) = &data {
+                            s.set_server_count(list.len() as i32);
+                        }
+                        *app.data.borrow_mut() = data;
+                        s.set_list_empty(
+                            match section {
+                                Section::Servers => "No servers yet.",
+                                Section::Containers => "No containers match.",
+                                Section::Executions => "No executions match.",
+                                Section::Alerts => "No alerts match.",
+                                Section::Notifications => "Your inbox is empty.",
+                                Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
+                                _ => "Nothing to show.",
+                            }
+                            .into(),
+                        );
+                        app.render();
+                        if let Some(note) = note {
+                            s.set_list_summary(format!("{} · {note}", s.get_list_summary()).into());
+                        }
+                    }
+                    Err(e) => {
+                        let text = explain(&e);
+                        s.set_list_empty(text.clone().into());
+                        s.set_list_summary(text.into());
+                    }
+                }
+            });
+        });
+    }
+
+    /// Redraws the table from the loaded data, the tab and the filter.
+    pub fn render(&self) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        let tab = s.get_list_tab();
+        let filter = s.get_list_filter().to_lowercase();
+        let selected_id = self.selected_id();
+        let data = self.data.borrow();
+        let keep = |hay: String| filter.is_empty() || hay.to_lowercase().contains(&filter);
+        let mut visible = Vec::new();
+        let mut table = Vec::new();
+        let total = match &*data {
+            Data::None => 0,
+            Data::Servers(l) => l.len(),
+            Data::Containers(l) => l.len(),
+            Data::Jobs(l) => l.len(),
+            Data::Alerts(l) => l.len(),
+            Data::Inbox(l) => l.len(),
+            Data::Terminals(l) => l.len(),
+        };
+        match &*data {
+            Data::None => {}
+            Data::Servers(list) => {
+                for (i, e) in list.iter().enumerate() {
+                    if keep(format!("{} {} {} {}", e.name, e.endpoint, e.kind, e.tags.as_deref().unwrap_or_default().join(" "))) {
+                        visible.push(i);
+                        table.push(rows::server_row(e));
+                    }
+                }
+            }
+            Data::Containers(list) => {
+                for (i, (e, c)) in list.iter().enumerate() {
+                    if (tab == 0 && c.state != "running") || !keep(format!("{} {} {} {} {}", c.name(), c.image, c.stack(), e.name, c.id)) {
+                        continue;
+                    }
+                    visible.push(i);
+                    table.push(rows::container_row(&e.name, c));
+                }
+            }
+            Data::Jobs(list) => {
+                for (i, j) in list.iter().enumerate() {
+                    let tab_ok = match tab {
+                        1 => j.is_active(),
+                        2 => j.state == "failed",
+                        _ => true,
+                    };
+                    if tab_ok && keep(format!("{} {} {} {}", j.label, j.kind, j.resource, j.actor)) {
+                        visible.push(i);
+                        table.push(rows::job_row(j));
+                    }
+                }
+            }
+            Data::Alerts(list) => {
+                for (i, a) in list.iter().enumerate() {
+                    let tab_ok = match tab {
+                        0 => a.resolved_at.is_none(),
+                        1 => a.resolved_at.is_some(),
+                        _ => true,
+                    };
+                    if tab_ok && keep(format!("{} {} {} {}", a.title, a.message, a.environment, a.resource_name)) {
+                        visible.push(i);
+                        table.push(rows::alert_row(a));
+                    }
+                }
+            }
+            Data::Inbox(list) => {
+                for (i, n) in list.iter().enumerate() {
+                    if (tab == 1 && n.read_at.is_some()) || !keep(format!("{} {} {}", n.title, n.message, n.environment)) {
+                        continue;
+                    }
+                    visible.push(i);
+                    table.push(rows::inbox_row(n));
+                }
+            }
+            Data::Terminals(list) => {
+                for (i, t) in list.iter().enumerate() {
+                    if keep(format!("{} {} {} {}", t.name, t.environment, t.container, t.owner)) {
+                        visible.push(i);
+                        table.push(rows::terminal_row(t));
+                    }
+                }
+            }
+        }
+        drop(data);
+        // Keep the same row selected when it is still shown.
+        let reselect = selected_id.and_then(|id| table.iter().position(|r| r.id == id.as_str())).map(|i| i as i32).unwrap_or(-1);
+        let shown = table.len();
+        *self.visible.borrow_mut() = visible;
+        s.set_list_rows(rows::model(table));
+        s.set_list_selected(reselect);
+        s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
+    }
+
+    /// The id of the selected row, if any.
+    fn selected_id(&self) -> Option<SharedString> {
+        let ui = self.state()?;
+        let s = ui.global::<AppState>();
+        let row = s.get_list_selected();
+        if row < 0 {
+            return None;
+        }
+        slint::Model::row_data(&s.get_list_rows(), row as usize).map(|r| r.id)
+    }
+
+    /// The index into the loaded data of a table row.
+    fn index(&self, row: i32) -> Option<usize> {
+        usize::try_from(row).ok().and_then(|r| self.visible.borrow().get(r).copied())
+    }
+
+    fn selection_changed(&self, row: i32) {
+        let Some(i) = self.index(row) else { return };
+        let job = match &*self.data.borrow() {
+            Data::Jobs(list) => list.get(i).cloned(),
+            _ => None,
+        };
+        if let Some(job) = job {
+            self.show_job(&job);
+        }
+    }
+
+    fn activated(&self, row: i32) {
+        let Some(i) = self.index(row) else { return };
+        enum Next {
+            Containers(String),
+            Logs(Environment, ContainerItem),
+            Job(Job),
+            Browser,
+            Read(i64),
+            Attach(TerminalSession),
+        }
+        let next = match &*self.data.borrow() {
+            Data::Servers(l) => l.get(i).map(|e| Next::Containers(e.name.clone())),
+            Data::Containers(l) => l.get(i).map(|(e, c)| Next::Logs(e.clone(), c.clone())),
+            Data::Jobs(l) => l.get(i).map(|j| Next::Job(j.clone())),
+            Data::Alerts(_) => Some(Next::Browser),
+            Data::Inbox(l) => l.get(i).map(|n| Next::Read(n.id)),
+            Data::Terminals(l) => l.get(i).map(|t| Next::Attach(t.clone())),
+            Data::None => None,
+        };
+        match next {
+            Some(Next::Containers(name)) => {
+                self.choose_section(Section::Containers);
+                if let Some(ui) = self.state() {
+                    let s = ui.global::<AppState>();
+                    s.set_list_tab(1);
+                    s.set_list_filter(name.into());
+                }
+            }
+            Some(Next::Logs(e, c)) => self.show_logs(&e, &c),
+            Some(Next::Job(j)) => self.show_job(&j),
+            Some(Next::Browser) => self.open_browser(""),
+            Some(Next::Read(id)) => {
+                self.post(path("/api/notifications/{id}/read", &[("id", &id.to_string())]), None, "Marked read.");
+                self.open_browser("");
+            }
+            Some(Next::Attach(t)) => self.attach_terminal(t),
+            None => {}
+        }
+    }
+
+    fn list_action(&self, id: &str, row: i32) {
+        let i = self.index(row);
+        enum Do {
+            Post(String, Option<serde_json::Value>, String),
+            Delete(String, String),
+            Logs(Environment, ContainerItem),
+            Open(serde_json::Value, String),
+            Attach(TerminalSession),
+        }
+        let todo = {
+            let data = self.data.borrow();
+            match (&*data, id, i) {
+                (Data::Servers(l), "terminal", Some(i)) => l.get(i).map(|e| {
+                    Do::Open(json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS}), format!("{} (host)", e.name))
+                }),
+                (Data::Containers(l), "logs", Some(i)) => l.get(i).map(|(e, c)| Do::Logs(e.clone(), c.clone())),
+                (Data::Containers(l), "terminal", Some(i)) => l.get(i).map(|(e, c)| {
+                    Do::Open(
+                        json!({"target": "container", "environmentId": e.id, "container": c.id, "cols": term::COLS, "rows": term::ROWS}),
+                        format!("{} › {}", e.name, c.name()),
+                    )
+                }),
+                (Data::Containers(l), verb @ ("start" | "stop" | "restart"), Some(i)) => l.get(i).map(|(e, c)| {
+                    let done = match verb {
+                        "start" => "Started",
+                        "stop" => "Stopped",
+                        _ => "Restarted",
+                    };
+                    Do::Post(
+                        path("/api/environments/{id}/containers/{container}/{action}", &[("id", &e.id), ("container", &c.id), ("action", verb)]),
+                        None,
+                        format!("{done} {}.", c.name()),
+                    )
+                }),
+                (Data::Jobs(l), "cancel", Some(i)) => {
+                    l.get(i).map(|j| Do::Post(path("/api/jobs/{id}/cancel", &[("id", &j.id)]), None, "Cancellation requested.".into()))
+                }
+                (Data::Alerts(l), "resolve", Some(i)) => {
+                    l.get(i).map(|a| Do::Post(path("/api/alerts/{id}/resolve", &[("id", &a.id.to_string())]), None, "Alert resolved.".into()))
+                }
+                (Data::Inbox(l), "read", Some(i)) => {
+                    l.get(i).map(|n| Do::Post(path("/api/notifications/{id}/read", &[("id", &n.id.to_string())]), None, "Marked read.".into()))
+                }
+                (Data::Inbox(_), "read-all", _) => Some(Do::Post("/api/notifications/read".into(), None, "All marked read.".into())),
+                (Data::Terminals(l), "attach", Some(i)) => l.get(i).map(|t| Do::Attach(t.clone())),
+                (Data::Terminals(l), "close", Some(i)) => {
+                    l.get(i).map(|t| Do::Delete(path("/api/terminals/{id}", &[("id", &t.id)]), "Session closed.".into()))
+                }
+                _ => None,
+            }
+        };
+        match todo {
+            Some(Do::Post(p, body, done)) => self.post(p, body, &done),
+            Some(Do::Delete(p, done)) => self.request("DELETE", p, None, &done),
+            Some(Do::Logs(e, c)) => self.show_logs(&e, &c),
+            Some(Do::Open(body, title)) => self.open_terminal(body, title),
+            Some(Do::Attach(t)) => self.attach_terminal(t),
+            None => {}
+        }
+    }
+
+    fn post(&self, p: String, body: Option<serde_json::Value>, done: &str) {
+        self.request("POST", p, body, done);
+    }
+
+    /// Runs an action, says how it went, and reloads the list.
+    fn request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &str) {
+        let Some(client) = self.client() else { return };
+        let done = done.to_string();
+        self.summary("Working…");
+        self.rt.spawn(async move {
+            let result = client.call(method, &p, &[], body).await;
+            on_ui(move |app, _| {
+                match result {
+                    Ok(_) => app.summary(done),
+                    Err(e) => app.summary(explain(&e)),
+                }
+                app.load();
+                app.refresh_counts();
+            });
+        });
+    }
+
+    /// Opens WeManageIt's web app at `page` (a path under the server).
+    pub fn open_browser(&self, page: &str) {
+        if let Some(c) = self.conn.borrow().as_ref() {
+            let _ = wmi_desktop_platform::open_url(&format!("{}{page}", c.address));
+        }
+    }
+
+    /// The open-alert and unread counts in the sidebar.
+    pub fn refresh_counts(&self) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let alerts: wemanageit::Result<Vec<Alert>> = client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "1000")], None).await;
+            let inbox: wemanageit::Result<Inbox> = client.call_as("GET", "/api/notifications", &[("unread", "true"), ("limit", "0")], None).await;
+            on_ui(move |_, ui| {
+                let s = ui.global::<AppState>();
+                if let Ok(a) = alerts {
+                    s.set_open_alerts(a.len() as i32);
+                }
+                if let Ok(i) = inbox {
+                    s.set_unread_count(i.unread as i32);
+                }
+            });
+        });
+    }
+
+    /// A live-update key changed: refresh the counts, and the list when it
+    /// shows that kind of thing (at most once a second).
+    pub fn on_live(&self, key: &str) {
+        if matches!(key, "api:/alerts" | "api:/notifications") {
+            self.refresh_counts();
+        }
+        let Some(ui) = self.state() else { return };
+        let section = ui.global::<AppState>().get_section();
+        if live_key(section) != key || self.reload.running() {
+            return;
+        }
+        self.reload.start(slint::TimerMode::SingleShot, Duration::from_secs(1), || on_ui(|app, _| app.load()));
+    }
+
+    // The split pane --------------------------------------------------------
+
+    fn open_pane(&self, title: &str, subtitle: &str, actions: Vec<ActionItem>) -> watch::Receiver<bool> {
+        self.stop_pane();
+        let (tx, rx) = watch::channel(false);
+        *self.pane_stop.borrow_mut() = Some(tx);
+        if let Some(ui) = self.state() {
+            let s = ui.global::<AppState>();
+            s.set_output_title(title.into());
+            s.set_output_subtitle(subtitle.into());
+            s.set_output_text("Loading…".into());
+            s.set_output_actions(ModelRc::new(VecModel::from(actions)));
+            s.set_output_visible(true);
+        }
+        rx
+    }
+
+    fn stop_pane(&self) {
+        if let Some(tx) = self.pane_stop.borrow_mut().take() {
+            let _ = tx.send(true);
+        }
+    }
+
+    pub fn close_pane(&self) {
+        self.stop_pane();
+        *self.pane.borrow_mut() = None;
+        if let Some(ui) = self.state() {
+            let s = ui.global::<AppState>();
+            s.set_output_visible(false);
+            s.set_output_text(SharedString::new());
+        }
+    }
+
+    /// An execution's output, following it while it runs.
+    fn show_job(&self, job: &Job) {
+        let Some(client) = self.client() else { return };
+        let Some(router) = self.conn.borrow().as_ref().map(|c| c.router.clone()) else { return };
+        let label = if job.label.is_empty() { rows::title_case(&job.kind) } else { job.label.clone() };
+        let mut stop = self.open_pane(&label, &format!("{} · {}", job.kind, rows::job_state(&job.state).0), job_actions(job.is_active()));
+        *self.pane.borrow_mut() = Some(Pane::Job { id: job.id.clone(), active: job.is_active(), output: String::new() });
+        let id = job.id.clone();
+        self.rt.spawn(async move {
+            let mut changed = router.subscribe(&format!("job:{id}"));
+            loop {
+                let result: wemanageit::Result<Job> = client.call_as("GET", &path("/api/jobs/{id}", &[("id", &id)]), &[], None).await;
+                let active = result.as_ref().map(|j| j.is_active()).unwrap_or(false);
+                let shown = id.clone();
+                on_ui(move |app, ui| app.job_loaded(ui, &shown, result));
+                if !active {
+                    return;
+                }
+                tokio::select! {
+                    _ = stop.changed() => return,
+                    _ = changed.changed() => {}
+                    _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                }
+            }
+        });
+    }
+
+    fn job_loaded(&self, ui: &AppWindow, id: &str, result: wemanageit::Result<Job>) {
+        let mut pane = self.pane.borrow_mut();
+        let Some(Pane::Job { id: shown, active, output }) = pane.as_mut() else { return };
+        if shown.as_str() != id {
+            return;
+        }
+        let s = ui.global::<AppState>();
+        match result {
+            Ok(job) => {
+                s.set_output_subtitle(format!("{} · {} · started by {}", job.kind, rows::job_state(&job.state).0, if job.actor.is_empty() { "—" } else { &job.actor }).into());
+                if job.is_active() != *active {
+                    *active = job.is_active();
+                    s.set_output_actions(ModelRc::new(VecModel::from(job_actions(*active))));
+                }
+                if *output != job.output {
+                    *output = job.output.clone();
+                    s.set_output_text(if job.output.is_empty() { "No output yet.".into() } else { job.output.into() });
+                }
+            }
+            Err(e) => s.set_output_text(explain(&e).into()),
+        }
+    }
+
+    /// A container's last 500 log lines, refreshed every few seconds.
+    fn show_logs(&self, env: &Environment, c: &ContainerItem) {
+        let Some(client) = self.client() else { return };
+        let name = c.name();
+        let mut stop = self.open_pane(&format!("Logs · {name}"), &format!("{} · last 500 lines, following", env.name), vec![action("copy", "Copy", false, false)]);
+        *self.pane.borrow_mut() = Some(Pane::Logs { container: c.id.clone() });
+        let p = path("/api/environments/{id}/containers/{container}/logs", &[("id", &env.id), ("container", &c.id)]);
+        let container = c.id.clone();
+        self.rt.spawn(async move {
+            let mut last = String::new();
+            loop {
+                let result: wemanageit::Result<Logs> = client.call_as("GET", &p, &[("tail", "500")], None).await;
+                let failed = result.is_err();
+                let text = match result {
+                    Ok(l) if l.logs.is_empty() => "No log lines.".to_string(),
+                    Ok(l) => l.logs,
+                    Err(e) => explain(&e),
+                };
+                if text != last {
+                    last = text.clone();
+                    let container = container.clone();
+                    on_ui(move |app, ui| {
+                        if matches!(app.pane.borrow().as_ref(), Some(Pane::Logs { container: c, .. }) if *c == container) {
+                            ui.global::<AppState>().set_output_text(text.into());
+                        }
+                    });
+                }
+                if failed {
+                    return;
+                }
+                tokio::select! {
+                    _ = stop.changed() => return,
+                    _ = tokio::time::sleep(Duration::from_secs(3)) => {}
+                }
+            }
+        });
+    }
+
+    fn output_action(&self, id: &str) {
+        let Some(ui) = self.state() else { return };
+        match id {
+            "copy" => {
+                let text = ui.global::<AppState>().get_output_text().to_string();
+                if let Ok(mut clip) = arboard::Clipboard::new() {
+                    let _ = clip.set_text(text);
+                }
+            }
+            "cancel" => {
+                let job = match self.pane.borrow().as_ref() {
+                    Some(Pane::Job { id, .. }) => Some(id.clone()),
+                    _ => None,
+                };
+                if let Some(id) = job {
+                    self.post(path("/api/jobs/{id}/cancel", &[("id", &id)]), None, "Cancellation requested.");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Terminals --------------------------------------------------------------
+
+    fn open_terminal(&self, body: serde_json::Value, title: String) {
+        let Some(client) = self.client() else { return };
+        self.summary("Opening a terminal…");
+        self.rt.spawn(async move {
+            let result: wemanageit::Result<TerminalSession> = client.call_as("POST", "/api/terminals", &[], Some(body)).await;
+            on_ui(move |app, _| match result {
+                Ok(mut session) => {
+                    if session.name.is_empty() {
+                        session.name = title;
+                    }
+                    app.attach_terminal(session);
+                }
+                Err(e) => app.summary(explain(&e)),
+            });
+        });
+    }
+
+    fn attach_terminal(&self, session: TerminalSession) {
+        let Some(client) = self.client() else { return };
+        if let Some(old) = self.term.borrow_mut().take() {
+            old.detach();
+        }
+        let title = if session.name.is_empty() { format!("{} terminal", session.environment) } else { session.name.clone() };
+        let t = term::Session::new(&session.id, &title);
+        let model = t.rows();
+        *self.term.borrow_mut() = Some(t);
+        self.choose_section(Section::Terminals);
+        if let Some(ui) = self.state() {
+            let s = ui.global::<AppState>();
+            s.set_term_rows(model);
+            s.set_term_title(title.into());
+            s.set_term_status("Connecting…".into());
+            s.set_term_open(true);
+        }
+        let id = session.id.clone();
+        self.rt.spawn(async move {
+            match transport::attach(&client, &id).await {
+                Ok(mut attached) => {
+                    let input = attached.input.clone();
+                    let shown = id.clone();
+                    on_ui(move |app, ui| {
+                        if let Some(t) = app.term.borrow_mut().as_mut().filter(|t| t.id == shown) {
+                            t.connected(input);
+                            ui.global::<AppState>().set_term_status("Connected".into());
+                        }
+                    });
+                    while let Some(out) = attached.output.recv().await {
+                        let shown = id.clone();
+                        let end = !matches!(out, Output::Bytes(_));
+                        on_ui(move |app, ui| app.terminal_output(ui, &shown, out));
+                        if end {
+                            break;
+                        }
+                    }
+                }
+                Err(e) => {
+                    let text = explain(&e);
+                    on_ui(move |_, ui| ui.global::<AppState>().set_term_status(format!("Could not connect: {text}").into()));
+                }
+            }
+        });
+    }
+
+    fn terminal_output(&self, ui: &AppWindow, id: &str, out: Output) {
+        let mut term = self.term.borrow_mut();
+        let Some(t) = term.as_mut().filter(|t| t.id == id) else { return };
+        let s = ui.global::<AppState>();
+        match out {
+            Output::Bytes(b) => t.feed(&b),
+            Output::Exit(code) => s.set_term_status(format!("The session ended (exit code {code}).").into()),
+            Output::Detached => s.set_term_status("Disconnected. The session may still be running; reattach it from Terminals.".into()),
+        }
+    }
+
+    fn detach_terminal(&self) {
+        if let Some(t) = self.term.borrow_mut().take() {
+            t.detach();
+        }
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_term_open(false);
+        }
+        self.choose_section(Section::Terminals);
+    }
+
+    fn close_terminal(&self) {
+        let id = self.term.borrow().as_ref().map(|t| t.id.clone());
+        self.detach_terminal();
+        if let Some(id) = id {
+            self.request("DELETE", path("/api/terminals/{id}", &[("id", &id)]), None, "Session closed.");
+        }
+    }
+}
+
+fn job_actions(active: bool) -> Vec<ActionItem> {
+    let mut actions = vec![action("copy", "Copy Output", false, false)];
+    if active {
+        actions.push(action("cancel", "Cancel", false, false));
+    }
+    actions
+}
+
+/// Fetches what a section lists. The note is added to the summary (servers
+/// that could not be reached, a page limit).
+async fn fetch(client: &Client, section: Section) -> wemanageit::Result<(Data, Option<String>)> {
+    Ok(match section {
+        Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
+        Section::Containers => {
+            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+            let pages = futures_util::future::join_all(envs.iter().filter(|e| e.kind != "kubernetes").map(|e| {
+                let p = path("/api/environments/{id}/containers/page", &[("id", &e.id)]);
+                async move {
+                    let page: wemanageit::Result<ContainerPage> = client.call_as("GET", &p, &[("limit", "200"), ("sort", "name")], None).await;
+                    (e.clone(), page)
+                }
+            }))
+            .await;
+            let mut out = Vec::new();
+            let mut failed = 0;
+            let mut capped = false;
+            for (env, page) in pages {
+                match page {
+                    Ok(page) => {
+                        capped |= page.total > page.items.len() as i64;
+                        out.extend(page.items.into_iter().map(|c| (env.clone(), c)));
+                    }
+                    Err(_) => failed += 1,
+                }
+            }
+            let mut notes = Vec::new();
+            if failed > 0 {
+                notes.push(format!("{failed} server(s) could not be reached"));
+            }
+            if capped {
+                notes.push("the first 200 per server".to_string());
+            }
+            (Data::Containers(out), if notes.is_empty() { None } else { Some(notes.join(" · ")) })
+        }
+        Section::Executions => {
+            let page: JobPage = client.call_as("GET", "/api/jobs", &[], None).await?;
+            let more = page.next_cursor != 0;
+            (Data::Jobs(page.items), more.then(|| "the newest 50".to_string()))
+        }
+        Section::Alerts => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("limit", "500")], None).await?), None),
+        Section::Notifications => {
+            let inbox: Inbox = client.call_as("GET", "/api/notifications", &[("limit", "200")], None).await?;
+            (Data::Inbox(inbox.items.unwrap_or_default()), None)
+        }
+        Section::Terminals => (Data::Terminals(client.call_as("GET", "/api/terminals", &[], None).await?), None),
+        _ => (Data::None, None),
+    })
+}

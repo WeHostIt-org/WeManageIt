@@ -29,6 +29,8 @@ export component DataTable inherits Rectangle {
     in property <string> empty-text: "Nothing to show.";
     in-out property <int> selected: -1;
     callback activated(int);
+    // Called whenever the selection moves, by keyboard or pointer.
+    callback selection-changed(int);
     background: Graphite.panel;
     border-radius: Tokens.panel-radius;
     border-width: 1px;
@@ -41,18 +43,22 @@ export component DataTable inherits Rectangle {
         key-pressed(event) => {
             if (event.text == Key.DownArrow) {
                 root.selected = min(root.rows.length - 1, root.selected + 1);
+                root.selection-changed(root.selected);
                 return accept;
             }
             if (event.text == Key.UpArrow) {
                 root.selected = max(0, root.selected - 1);
+                root.selection-changed(root.selected);
                 return accept;
             }
             if (event.text == Key.Home) {
                 root.selected = 0;
+                root.selection-changed(root.selected);
                 return accept;
             }
             if (event.text == Key.End) {
                 root.selected = root.rows.length - 1;
+                root.selection-changed(root.selected);
                 return accept;
             }
             if (event.text == Key.Return && root.selected >= 0) {
@@ -102,6 +108,7 @@ export component DataTable inherits Rectangle {
                 touch := TouchArea {
                     clicked => {
                         root.selected = i;
+                        root.selection-changed(i);
                         keys.focus();
                     }
                     double-clicked => {

@@ -251,8 +251,62 @@ impl Terminal {
     }
 }
 
+/// The bytes a key press sends to the shell. `text` is what the UI reports
+/// for the key (Slint's `KeyEvent.text`: printable text, or one of its key
+/// codes for arrows, Home, Delete and the like) and `ctrl` whether Control
+/// was held. Modifier and function keys on their own send nothing.
+pub fn key_bytes(text: &str, ctrl: bool) -> Vec<u8> {
+    let seq: &[u8] = match text {
+        "\u{F700}" => b"\x1b[A",
+        "\u{F701}" => b"\x1b[B",
+        "\u{F703}" => b"\x1b[C",
+        "\u{F702}" => b"\x1b[D",
+        "\u{F729}" => b"\x1b[H",
+        "\u{F72B}" => b"\x1b[F",
+        "\u{F72C}" => b"\x1b[5~",
+        "\u{F72D}" => b"\x1b[6~",
+        "\u{7f}" => b"\x1b[3~",
+        "\u{8}" => b"\x7f",
+        "\n" | "\r" => b"\r",
+        _ => b"",
+    };
+    if !seq.is_empty() {
+        return seq.to_vec();
+    }
+    if text.chars().any(|c| ('\u{10}'..='\u{18}').contains(&c) || ('\u{F700}'..='\u{F8FF}').contains(&c)) {
+        return Vec::new();
+    }
+    if ctrl {
+        if let [c] = text.as_bytes() {
+            let c = c.to_ascii_lowercase();
+            match c {
+                b'a'..=b'z' => return vec![c - b'a' + 1],
+                b'[' => return vec![0x1b],
+                b'\' => return vec![0x1c],
+                b']' => return vec![0x1d],
+                b' ' | b'@' => return vec![0],
+                _ => {}
+            }
+        }
+    }
+    text.as_bytes().to_vec()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn maps_keys_to_shell_bytes() {
+        use super::key_bytes;
+        assert_eq!(key_bytes("a", false), b"a");
+        assert_eq!(key_bytes("c", true), [3]);
+        assert_eq!(key_bytes("\n", false), b"\r");
+        assert_eq!(key_bytes("\u{F700}", false), b"\x1b[A");
+        assert_eq!(key_bytes("\u{8}", false), [0x7f]);
+        assert!(key_bytes("\u{10}", false).is_empty());
+        assert!(key_bytes("\u{F704}", false).is_empty());
+        assert_eq!(key_bytes("é", false), "é".as_bytes());
+    }
+
     use super::*;
 
     #[test]

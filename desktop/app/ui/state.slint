@@ -1,5 +1,5 @@
 // The app's state and actions, shared by every page. Rust sets the
-// properties and handles the callbacks (src/main.rs).
+// properties and handles the callbacks (src/main.rs, src/pages.rs).
 import { TableColumn, TableRow } from "components/data-table.slint";
 import { TermRow } from "components/terminal-view.slint";
 
@@ -12,6 +12,15 @@ export struct SavedServerItem {
     name: string,
     detail: string,
     tone: int,
+}
+
+// A toolbar button on a list page. needs-row buttons act on the selected
+// row and are disabled without one.
+export struct ActionItem {
+    id: string,
+    label: string,
+    primary: bool,
+    needs-row: bool,
 }
 
 export enum Page { connect, waiting, shell }
@@ -50,22 +59,59 @@ export global AppState {
     callback cancel-waiting();
 
     // The shell (mockup 03)
-    in-out property <Section> section: Section.servers;
+    in property <Section> section: Section.servers;
     in property <string> server-label;
     in property <string> server-host;
     in property <string> username;
     in property <string> role-label;
     in property <string> initials;
-    in property <[TableColumn]> server-columns;
-    in property <[TableRow]> server-rows;
-    in property <string> servers-summary;
     // 0 connecting, 1 live, 2 reconnecting.
     in property <int> live-state;
     in property <string> server-version-text;
-    in property <[TermRow]> term-rows;
+    in property <int> server-count;
+    in property <int> open-alerts;
+    in property <int> unread-count;
+    callback choose-section(Section);
     callback refresh();
     callback open-in-browser();
     callback sign-out();
-    callback open-row(int);
-    callback term-input(string);
+
+    // The list page every section uses (mockups 03, 04, 06, 07).
+    in property <string> list-area;
+    in property <string> list-title;
+    in property <string> list-description;
+    in property <[TableColumn]> list-columns;
+    in property <[TableRow]> list-rows;
+    in property <string> list-empty: "Nothing to show.";
+    in property <string> list-summary;
+    in property <string> list-hint;
+    in property <[string]> list-tabs;
+    in-out property <int> list-tab;
+    in property <[ActionItem]> list-actions;
+    in-out property <string> list-filter;
+    in property <string> list-filter-placeholder: "Filter";
+    in-out property <int> list-selected: -1;
+    callback list-tab-chosen(int);
+    callback list-filter-edited(string);
+    callback list-selected-changed(int);
+    callback list-activated(int);
+    callback list-action(string, int);
+
+    // The split pane under the list: container logs or an execution's output.
+    in property <bool> output-visible;
+    in property <string> output-title;
+    in property <string> output-subtitle;
+    in property <string> output-text;
+    in property <[ActionItem]> output-actions;
+    callback output-action(string);
+    callback output-close();
+
+    // Terminals (mockup 08). The terminal shows when term-open is true.
+    in property <bool> term-open;
+    in property <string> term-title;
+    in property <string> term-status;
+    in property <[TermRow]> term-rows;
+    callback term-input(string, bool);
+    callback term-detach();
+    callback term-close();
 }
