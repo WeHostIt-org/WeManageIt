@@ -10,14 +10,22 @@ type Preset struct {
 	Mapping      Mapping      `json:"mapping"`
 	// Payload documents what the sender posts, when the preset defines it.
 	Payload string `json:"payload,omitempty"`
+	// Guide is the steps that connect the sender, shown on the Setup tab.
+	Guide []string `json:"guide"`
 }
 
 // Presets are the built-in presets.
 var Presets = []Preset{
 	{
-		Key:          "generic",
-		Name:         "Generic Webhook",
-		Description:  "Any sender. Choose how it proves itself, then write the mapping from a captured sample.",
+		Key:         "generic",
+		Name:        "Generic Webhook",
+		Description: "Any sender. Choose how it proves itself, then write the mapping from a captured sample.",
+		Guide: []string{
+			"Point the sender's webhook at the endpoint above.",
+			"Set it to prove itself as the verification above says, with the source's secret.",
+			"Send one request. It appears as a sample on the Mapping tab, where the mapping turns it into an event.",
+			"Use Send Test to check the whole path, then watch the Events tab.",
+		},
 		Verification: Verification{Method: "hmac", Header: "X-Signature", Prefix: "sha256=", Encoding: "hex"},
 		Mapping: Mapping{
 			Type:     `{{.body.type | default "webhook.received"}}`,
@@ -32,6 +40,11 @@ var Presets = []Preset{
 		Name: "WeHostIt Website",
 		Description: "Orders, contact forms and payment problems from the WeHostIt website, signed with a timestamped HMAC. " +
 			"The event type is whatever the site sends, such as website.order.created.",
+		Guide: []string{
+			"Give the website the endpoint above and the source's secret.",
+			"The website signs each request as the payload below shows: an HMAC of the timestamp, a dot and the body, with a delivery ID.",
+			"Send an event from the website, or use Send Test here, then watch the Events tab.",
+		},
 		Verification: Verification{Method: "hmac", Header: "X-WHI-Signature", Prefix: "sha256=", Encoding: "hex",
 			TimestampHeader: "X-WHI-Timestamp", ToleranceSeconds: 300, DeliveryHeader: "X-WHI-Delivery"},
 		Mapping: Mapping{

@@ -54,9 +54,12 @@ type Source struct {
 	LastEventAt         *time.Time `json:"lastEventAt"`
 	LastError           string     `json:"lastError"`
 	RejectedCount       int64      `json:"rejectedCount"`
-	Version             int        `json:"version"`
-	CreatedAt           time.Time  `json:"createdAt"`
-	UpdatedAt           time.Time  `json:"updatedAt"`
+	// Events24h counts the events recorded from the source in the last 24
+	// hours.
+	Events24h int64     `json:"events24h"`
+	Version   int       `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 	// DeletedAt is set for sources in Trash.
 	DeletedAt *time.Time `json:"deletedAt"`
 }
@@ -201,7 +204,37 @@ func (m *Module) listSources(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, s)
 	}
+	if err := m.countEvents(r.Context(), out); err != nil {
+		platform.Error(w, 500, "Could not read sources")
+		return
+	}
 	platform.JSON(w, 200, out)
+}
+
+// countEvents fills in Events24h for sources.
+func (m *Module) countEvents(ctx context.Context, list []Source) error {
+	ids := make([]string, len(list))
+	for i, s := range list {
+		ids[i] = s.ID
+	}
+	rows, err := m.DB.Query(ctx, `SELECT source_id::text,count(*) FROM notify_events WHERE source_id::text=ANY($1) AND received_at >= $2 GROUP BY source_id`, ids, m.now().Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	counts := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return err
+		}
+		counts[id] = n
+	}
+	for i := range list {
+		list[i].Events24h = counts[list[i].ID]
+	}
+	return rows.Err()
 }
 
 func (m *Module) source(ctx context.Context, id string) (Source, error) {
@@ -221,7 +254,12 @@ func (m *Module) getSource(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the source")
 		return
 	}
-	platform.JSON(w, 200, s)
+	list := []Source{s}
+	if err := m.countEvents(r.Context(), list); err != nil {
+		platform.Error(w, 500, "Could not read the source")
+		return
+	}
+	platform.JSON(w, 200, list[0])
 }
 
 var (

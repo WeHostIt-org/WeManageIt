@@ -70579,6 +70579,9 @@
           "endpoint": {
             "type": "string"
           },
+          "events24h": {
+            "type": "integer"
+          },
           "hasSecret": {
             "type": "boolean"
           },
@@ -70881,6 +70884,19 @@
           "description": {
             "type": "string"
           },
+          "guide": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key": {
             "type": "string"
           },
@@ -71026,6 +71042,9 @@
               },
               "endpoint": {
                 "type": "string"
+              },
+              "events24h": {
+                "type": "integer"
               },
               "hasSecret": {
                 "type": "boolean"
@@ -261218,7 +261237,7 @@
     },
     "/api/notify/source-presets": {
       "get": {
-        "description": "Generic Webhook and WeHostIt Website, with the verification and mapping each fills in. Also the Notifications reading right.",
+        "description": "Generic Webhook and WeHostIt Website, with the verification and mapping each fills in and the steps (guide) that connect the sender. Also the Notifications reading right.",
         "operationId": "get_api_notify_source_presets",
         "parameters": [],
         "responses": {
@@ -261343,7 +261362,7 @@
     },
     "/api/notify/sources": {
       "get": {
-        "description": "WeManageIt's own source first, then webhook sources by name; trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.",
+        "description": "WeManageIt's own source first, then webhook sources by name, each with events24h (events recorded in the last 24 hours); trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.",
         "operationId": "get_api_notify_sources",
         "parameters": [],
         "responses": {

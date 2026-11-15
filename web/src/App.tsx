@@ -270,6 +270,7 @@ import {
   upcomingPages,
   type UpcomingPage,
 } from "./modules/notify/Notifications";
+import { Sources } from "./modules/notify/Sources";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
 import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
@@ -2004,6 +2005,7 @@ export default function App() {
                 <Channels user={user} environments={environments} />
               )}
               {page === "Deliveries" && admin && <ChannelDeliveries />}
+              {page === "Sources" && <Sources user={user} />}
               {(upcomingPages as Page[]).includes(page) && (
                 <Upcoming page={page as UpcomingPage} title={pageTitle(page)} />
               )}

@@ -13046,7 +13046,7 @@ class Operations:
     def list_source_presets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List source presets.
 
-        Generic Webhook and WeHostIt Website, with the verification and mapping each fills in. Also the Notifications reading right.
+        Generic Webhook and WeHostIt Website, with the verification and mapping each fills in and the steps (guide) that connect the sender. Also the Notifications reading right.
 
         ``GET /api/notify/source-presets`` · requires operator or administrator.
         """
@@ -13055,7 +13055,7 @@ class Operations:
     def list_notification_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List notification sources.
 
-        WeManageIt's own source first, then webhook sources by name; trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.
+        WeManageIt's own source first, then webhook sources by name, each with events24h (events recorded in the last 24 hours); trash=true lists those in Trash. Secrets are never returned. Also the Notifications reading right.
 
         ``GET /api/notify/sources`` · requires operator or administrator.
         """

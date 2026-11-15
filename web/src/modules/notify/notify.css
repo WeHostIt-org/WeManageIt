@@ -55,3 +55,170 @@
 .notify-moved {
   margin: 0;
 }
+
+/* Sources (N6). */
+.notify-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.notify-filters {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.notify-filters input[type="search"] {
+  min-width: 220px;
+  flex: 0 1 280px;
+}
+.notify-count {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+.notify-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.notify-name {
+  font-weight: 600;
+}
+.notify-stack {
+  display: grid;
+  gap: var(--gap);
+}
+.notify-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .notify-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Preset picker: three across, two on tablets, one on phones. */
+.notify-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+@media (max-width: 760px) {
+  .notify-picker {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .notify-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.notify-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 12px;
+  height: auto;
+  white-space: normal;
+  justify-content: flex-start;
+}
+.notify-preset span {
+  font-size: 0.8125rem;
+  color: var(--secondary);
+  font-weight: 400;
+}
+.notify-preset.on {
+  border-color: var(--cyan);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--cyan);
+}
+.notify-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.notify-copy code {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 200px;
+  font-size: 0.875rem;
+}
+.notify-label {
+  font-weight: 600;
+}
+.notify-warn {
+  margin: 0;
+}
+.notify-choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.notify-choice legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.notify-split-actions > span {
+  flex: 1;
+}
+.notify-guide {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.notify-code {
+  margin: 12px 0 0;
+  padding: 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+  overflow: auto;
+  color: var(--secondary);
+}
+.notify-mapfield {
+  display: grid;
+  gap: 4px;
+}
+.notify-mapfield small {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.notify-more {
+  justify-self: start;
+}
+.notify-fieldrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 560px) {
+  .notify-fieldrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.notify-facts code {
+  overflow-wrap: anywhere;
+}
+/* Forms in Sources: one column, as the approved mockups. */
+.notify-form {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 8px;
+}

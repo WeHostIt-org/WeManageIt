@@ -13,7 +13,8 @@ The workspace is being built in steps. This page describes what exists now. The 
 | **Overview** | Events in the last 24 hours, critical and warning counts, and the newest events. Administrators also see deliveries retrying or given up, and a **Needs Attention** list of Channels that are failing. |
 | **Channels** (administrators) | The Alerters, now called Channels: each one's provider, state (**Healthy**, **Failing** while it has deliveries retrying or given up, or **Paused**), direct rules and last delivery. **Add Channel**, edit, send a test and delete work as they did on the Alerts page. |
 | **Deliveries** (administrators) | The delivery queue: waiting, retrying, given up and sent, with **Retry Now**. |
-| Events, Sources, Routes, Event Types, Templates, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
+| **Sources** | Every source, with its kind, mode, state and events in the last 24 hours, and each source's page. See [Sources](#the-sources-page). |
+| Events, Routes, Event Types, Templates, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
 
 Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
 
@@ -54,7 +55,7 @@ Event types are never removed. One that stops being raised simply receives no mo
 
 ## Sources
 
-A **source** is where events come from. **WeManageIt** is built in and cannot be changed or removed. Every other source is a **webhook**: senders post to `https://<Core>/hooks/notify/<slug>`, and Core checks the request, maps the payload to an event and records it. The Sources page that manages them is a later step; for now they are managed through the [API](#api).
+A **source** is where events come from. **WeManageIt** is built in and cannot be changed or removed. Every other source is a **webhook**: senders post to `https://<Core>/hooks/notify/<slug>`, and Core checks the request, maps the payload to an event and records it. They are managed on the [Sources page](#the-sources-page) or through the [API](#api).
 
 ### Creating a source
 
@@ -73,6 +74,24 @@ The WeHostIt website posts:
 ```
 
 Creating a source returns its **secret** and endpoint **once**. Copy them into the sender; afterwards only "a secret is set" is shown. **Rotate Secret** makes a new one, and the old one keeps working for **24 hours** so the sender can be updated without losing events. The slug comes from the name (a second "Shop" becomes `shop-2`) and can be changed, which changes the endpoint.
+
+### The Sources page
+
+The list shows each source's **kind** (its preset, or Built In), **mode**, **state** and **events in the last 24 hours**. A source is **Receiving** with an event in the last day, **Rejecting** while its last request was refused, **Idle** otherwise, and **Paused** when paused. The **State** filter's **Trash** choice lists sources in Trash, with **Restore**.
+
+**Add Source** (administrators) picks a preset (only presets Core has are offered), then asks for a name, the address (filled in from the name) and a description. Generic Webhook also asks how the sender proves itself. The last step shows the endpoint and secret **once**, with Copy buttons, and **Open Source** goes on to the Mapping tab.
+
+Each source's page has **Send Test** (sends the selected sample through the source), **Pause** or **Resume**, **Move to Trash** and these tabs:
+
+| Tab | Shows |
+|---|---|
+| **Setup** | The endpoint, verification and replay guard (editable for Generic Webhook), **Rotate Secret**, the preset's setup guide, and the limits: allowed addresses and rate limit |
+| **Mapping** | A captured sample (or a pasted one) beside the event it becomes, updated as the mapping is edited; **More Settings** holds the body, link, subject, Resolve When, Fields From and fields. Facts list the preset, endpoint, verification and fields. |
+| **Event Types** | The event types learned from or listed for the source |
+| **Events** | The source's latest 50 events |
+| **Rejected** | The last 50 refused requests: when, why and from where |
+
+The built-in WeManageIt source has only Event Types and Events. People who are not administrators see Setup and Mapping read-only, without the live preview, even with the Manage notifications right, which still works through the [API](#api).
 
 ### How senders prove themselves
 

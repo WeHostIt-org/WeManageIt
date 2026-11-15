@@ -226,8 +226,6 @@ export function NotificationsOverview({ user }: { user: User }) {
 const upcoming = {
   "Notification events":
     "Every event from every source, with its trace through routes and deliveries.",
-  Sources:
-    "Where events come from: GitLab, Authentik, the WeHostIt website, any webhook, and WeManageIt itself.",
   Routes:
     "Which events go where: match, filter, wait, digest and send, step by step.",
   "Event types":
