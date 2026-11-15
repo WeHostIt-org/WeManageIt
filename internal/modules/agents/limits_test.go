@@ -2,8 +2,10 @@ package agents
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -78,5 +80,20 @@ func TestAgentTransportLimits(t *testing.T) {
 	}
 	if cap(l.bodies) != largeBodies {
 		t.Fatal("body slots")
+	}
+}
+
+// TestEnrolNamePrintable (Security 18, I-7): enrolment refuses names with
+// control or bidirectional characters before looking at the key.
+func TestEnrolNamePrintable(t *testing.T) {
+	m := &Module{}
+	key := strings.Repeat("k", 43)
+	for _, name := range []string{"web\x1b[31m", "web‮gnp.exe", "a⁦b", "tab\there"} {
+		body, _ := json.Marshal(map[string]string{"Key": key, "Name": name, "CSR": "x"})
+		w := httptest.NewRecorder()
+		m.enroll(w, httptest.NewRequest("POST", "/agent/v1/enroll", bytes.NewReader(body)))
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "printable") {
+			t.Errorf("%q: %d %s", name, w.Code, w.Body.String())
+		}
 	}
 }

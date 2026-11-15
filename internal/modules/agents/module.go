@@ -609,6 +609,13 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Enrollment requires a key and server name")
 		return
 	}
+	// Control and bidirectional characters (Unicode format characters are
+	// not printable) could disguise which server an operator approves
+	// (Security 18).
+	if !printable(in.Name) {
+		platform.Error(w, 400, "The server name may contain only printable characters")
+		return
+	}
 	if m.enrollments != nil && !m.enrollments.allow(platform.ClientIP(r), time.Now()) {
 		w.Header().Set("Retry-After", "60")
 		platform.Error(w, 429, "Too many enrolment attempts from this address; try again in a minute")
