@@ -10,6 +10,7 @@ export const workspaceAreas = [
   "Web views",
   "Status",
   "Incidents",
+  "Notifications",
   "Observe",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
@@ -121,6 +122,18 @@ export const pageAreas = {
   "Incident reports": "Incidents",
   "My on-call": "Incidents",
   "Incident settings": "Incidents",
+  // Notifications (docs/NOTIFICATIONS.md): Channels are the Alerters.
+  "Notifications overview": "Notifications",
+  "Notification events": "Notifications",
+  Sources: "Notifications",
+  Routes: "Notifications",
+  "Event types": "Notifications",
+  Templates: "Notifications",
+  Channels: "Notifications",
+  Subscribers: "Notifications",
+  Deliveries: "Notifications",
+  "Notification add-ons": "Notifications",
+  "Notification settings": "Notifications",
   Explore: "Observe",
   "Metrics browser": "Observe",
   "Logs browser": "Observe",
@@ -175,6 +188,10 @@ export const pageTitle = (p: Page) => titleCase(p);
 const navNames: Partial<Record<Page, string>> = {
   Actions: "Scripts",
   "Infrastructure overview": "Overview",
+  "Notifications overview": "Overview",
+  "Notification events": "Events",
+  "Notification add-ons": "Add-Ons",
+  "Notification settings": "Settings",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -218,6 +235,8 @@ export const adminPages: Page[] = [
   "Ingestion",
   "Telemetry storage",
   "Correlations",
+  "Channels",
+  "Deliveries",
 ];
 
 // Other words people search for a page by. scripts/search-static.mjs reads
@@ -230,7 +249,18 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
   "Service logs": ["logs", "core", "workers"],
-  Alerts: ["notifications", "problems", "warnings"],
+  Alerts: ["problems", "warnings"],
+  "Notifications overview": ["notifications", "events", "routing"],
+  Channels: [
+    "alerters",
+    "discord",
+    "telegram",
+    "slack",
+    "email",
+    "webhook",
+    "destinations",
+  ],
+  Deliveries: ["alert deliveries", "retries", "failed notifications"],
   Cost: ["costs", "spend", "billing", "budget", "invoice", "forecast"],
   Environments: ["servers", "docker", "endpoints", "hosts"],
   Servers: ["agents", "enrol", "machines"],
@@ -363,6 +393,17 @@ export function pageFromLocation(): Page {
     if (value === "Resources") return "Inventory";
     // Builders were renamed Build runners (Automation v2, open question A2).
     if (value === "Builders") return "Build runners";
+    // Alerters and their deliveries moved from Alerts to Notifications.
+    if (value === "Alerters") return "Channels";
+    if (value === "Alert deliveries") return "Deliveries";
+    if (value === "Alerts") {
+      const tab = new URLSearchParams(location.hash.split("?")[1] ?? "").get(
+        "tab",
+      );
+      if (tab === "alerters" || tab === "channels") return "Channels";
+      if (tab === "deliveries") return "Deliveries";
+    }
+    if (value === "Notifications") return "Notifications overview";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {

@@ -382,6 +382,9 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 	if _, err = tx.Exec(ctx, attachmentSchema); err != nil {
 		return nil, err
 	}
+	if err = resealDestinations(ctx, tx, vault); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -805,7 +808,7 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 	for i := range list {
 		sealed := list[i].Destination.URL
 		list[i].Destination = Destination{}
-		raw, err := m.Vault.Open(sealed)
+		raw, _, err := OpenDestination(m.Vault, list[i].ID, sealed)
 		if err == nil {
 			err = json.Unmarshal([]byte(raw), &list[i].Destination)
 		}
@@ -1076,7 +1079,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var old Destination
-		if raw, err := m.Vault.Open(sealed); err == nil {
+		if raw, _, err := OpenDestination(m.Vault, id, sealed); err == nil {
 			_ = json.Unmarshal([]byte(raw), &old)
 		}
 		if kind == in.Kind {
@@ -1105,11 +1108,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		id = platform.ID()
 		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,version=version+1 WHERE id=$1 AND version=$11`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This Alerter changed; reload it and try again")
 			return

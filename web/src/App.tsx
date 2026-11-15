@@ -263,7 +263,13 @@ import Compliance from "./modules/compliance/Compliance";
 import Fail2banPage from "./modules/fail2ban/Fail2ban";
 import CostPage from "./modules/costs/Cost";
 import Import from "./modules/imports/Import";
-import Alerts from "./modules/alerts/Alerts";
+import Alerts, { ChannelDeliveries, Channels } from "./modules/alerts/Alerts";
+import {
+  NotificationsOverview,
+  Upcoming,
+  upcomingPages,
+  type UpcomingPage,
+} from "./modules/notify/Notifications";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
 import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
@@ -1403,6 +1409,24 @@ export default function App() {
           ["Incident settings", Settings2],
         ] as [Page, typeof Server][])
       : []),
+    // Notifications: operators and administrators read events and routing
+    // (the notifications.read right raises others to operator); Channels and
+    // Deliveries hold destinations' settings, for administrators.
+    ...(user.role !== "viewer"
+      ? ([
+          ["Notifications overview", LayoutDashboard],
+          ["Notification events", ScrollText],
+          ["Sources", Inbox],
+          ["Routes", Waypoints],
+          ["Event types", Tags],
+          ["Templates", FileText],
+          ...(admin ? [["Channels", Megaphone]] : []),
+          ["Subscribers", UserCog],
+          ...(admin ? [["Deliveries", History]] : []),
+          ["Notification add-ons", Puzzle],
+          ["Notification settings", Settings2],
+        ] as [Page, typeof Server][])
+      : []),
     // Observe: everyone explores and reads; administrators run ingestion,
     // storage and correlations.
     ["Explore", Telescope],
@@ -1972,6 +1996,16 @@ export default function App() {
               {page === "Monitoring" && <Monitoring admin={admin} />}
               {page === "Alerts" && (
                 <Alerts user={user} environments={environments} />
+              )}
+              {page === "Notifications overview" && (
+                <NotificationsOverview user={user} />
+              )}
+              {page === "Channels" && admin && (
+                <Channels user={user} environments={environments} />
+              )}
+              {page === "Deliveries" && admin && <ChannelDeliveries />}
+              {(upcomingPages as Page[]).includes(page) && (
+                <Upcoming page={page as UpcomingPage} title={pageTitle(page)} />
               )}
               {page === "Cost" && (
                 <CostPage

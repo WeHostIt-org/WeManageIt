@@ -72,7 +72,7 @@ The API is `GET /api/health/instance` (the checks as this Core last saw them, an
 
 ## Alerters
 
-Administrators add Alerters under **Alerts → Add Alerter**:
+Alerters are the **Channels** of the [Notifications](NOTIFICATIONS.md) workspace. Administrators add them under **Notifications → Channels → Add Channel** (they used to be a tab of the Alerts page):
 
 | Destination | Settings |
 |---|---|
@@ -91,7 +91,7 @@ A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`)
 
 ### Destinations
 
-Besides the destinations above, Alerters reach every service Uptime Kuma supports. Pick one under **Add Alerter**; the form shows its settings, hints and a link to the provider's own setup page. Tokens, keys, passwords and webhook addresses that carry a token are stored encrypted and never returned.
+Besides the destinations above, Alerters reach every service Uptime Kuma supports. Pick one under **Add Channel**; the form shows its settings, hints and a link to the provider's own setup page. Tokens, keys, passwords and webhook addresses that carry a token are stored encrypted and never returned.
 
 | Group | Native destinations |
 |---|---|
@@ -130,7 +130,7 @@ Notifications are queued with the alert and sent by Core's worker within a few s
 - **exhausted**: all 8 attempts failed; it stays until an administrator retries it;
 - **sent**.
 
-**Alerts → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
+**Notifications → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
 
 ## Notification inbox
 

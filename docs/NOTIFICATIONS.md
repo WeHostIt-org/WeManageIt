@@ -4,6 +4,21 @@ The **Notifications** workspace connects any source of events to any receiver. S
 
 The workspace is being built in steps. This page describes what exists now. The approved design (sources, routes, templates, channels, subscribers, preferences, inbox and delivery log) is tracked in the build plan.
 
+## The workspace
+
+**Notifications** has its own entry in the workspace switcher, for operators and administrators. Its sidebar is:
+
+| Page | What it holds now |
+|---|---|
+| **Overview** | Events in the last 24 hours, critical and warning counts, and the newest events. Administrators also see deliveries retrying or given up, and a **Needs Attention** list of Channels that are failing. |
+| **Channels** (administrators) | The Alerters, now called Channels: each one's provider, state (**Healthy**, **Failing** while it has deliveries retrying or given up, or **Paused**), direct rules and last delivery. **Add Channel**, edit, send a test and delete work as they did on the Alerts page. |
+| **Deliveries** (administrators) | The delivery queue: waiting, retrying, given up and sent, with **Retry Now**. |
+| Events, Sources, Routes, Event Types, Templates, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
+
+Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
+
+A Channel's saved destination (its address, tokens and passwords) is encrypted for that Channel alone. A destination copied into another Channel's row does not open. Destinations saved before this change are re-encrypted this way when Core starts.
+
 ## Events
 
 Every change to an alert is also recorded as a notification **event** from the built-in **WeManageIt** source, in the same transaction as the alert, so nothing is lost or recorded twice:
@@ -67,3 +82,5 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 - refusing viewers;
 - the overview;
 - pruning after 30 days, which leaves alerts in place.
+
+`internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.
