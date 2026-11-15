@@ -152,6 +152,38 @@ pub struct TerminalSession {
     pub exit_code: Option<i64>,
 }
 
+/// `POST /api/me/step-up`: how this person can confirm it is them.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StepUpOptions {
+    pub challenge: String,
+    pub totp: bool,
+    pub passkey: bool,
+    pub password: bool,
+}
+
+/// `POST /api/me/step-up/finish` and `/api/auth/desktop/step-up/finish`:
+/// the proof for the operation (send it as `X-WMI-Step-Up`). The session
+/// token rotates through Set-Cookie, which the client follows.
+#[derive(Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StepUpResult {
+    pub proof: String,
+}
+
+impl std::fmt::Debug for StepUpResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StepUpResult").field("proof", &"…").finish()
+    }
+}
+
+/// `POST /api/auth/desktop/step-up`: the page to open in the browser.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DesktopHandoff {
+    pub path: String,
+}
+
 /// `GET /api/environments/{id}/containers/{container}/logs`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]

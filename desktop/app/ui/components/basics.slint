@@ -114,6 +114,8 @@ export component Field inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
     in property <bool> password;
+    // Takes the keyboard focus when it appears.
+    in property <bool> autofocus;
     in-out property <string> text;
     callback accepted();
     spacing: 8px;
@@ -128,6 +130,11 @@ export component Field inherits VerticalLayout {
         placeholder-text: root.placeholder;
         input-type: root.password ? InputType.password : InputType.text;
         accessible-label: root.label;
+        init => {
+            if (root.autofocus) {
+                self.focus();
+            }
+        }
         accepted => {
             root.accepted();
         }

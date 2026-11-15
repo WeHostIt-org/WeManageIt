@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -16,6 +16,7 @@
 mod demo;
 mod pages;
 mod rows;
+mod stepup;
 mod term;
 
 use std::cell::{Cell, RefCell};
@@ -76,6 +77,8 @@ struct App {
     // Inbox items already seen, so only new ones raise an OS notification.
     // None until the first fetch after connecting.
     seen: RefCell<Option<std::collections::HashSet<i64>>>,
+    // Confirm It's You (stepup.rs).
+    step_up: RefCell<Option<stepup::StepUp>>,
 }
 
 thread_local! {
@@ -136,10 +139,12 @@ fn main() {
         reload: slint::Timer::default(),
         poll: slint::Timer::default(),
         seen: RefCell::new(None),
+        step_up: RefCell::new(None),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
     pages::wire(&app, &ui);
+    stepup::wire(&app, &ui);
     app.show_saved(&ui);
 
     // Reconnect to the server used last, when its sign-in is in the keychain.
@@ -618,6 +623,8 @@ impl App {
     fn sign_out(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         self.close_pane();
+        self.drop_step_up();
+        self.close_step_up();
         self.poll.stop();
         if let Some(t) = self.term.borrow_mut().take() {
             t.detach();

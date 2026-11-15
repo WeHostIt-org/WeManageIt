@@ -116,6 +116,18 @@ export global AppState {
     callback output-action(string);
     callback output-close();
 
+    // Confirm It's You (mockup 09). mode: 0 authenticator code, 1 password,
+    // 2 browser only (passkeys and single sign-on), 3 waiting for the browser.
+    in property <bool> step-up-open;
+    in property <string> step-up-text;
+    in property <int> step-up-mode;
+    in property <bool> step-up-busy;
+    in property <string> step-up-error;
+    in-out property <string> step-up-input;
+    callback step-up-confirm();
+    callback step-up-browser();
+    callback step-up-cancel();
+
     // Terminals (mockup 08). The terminal shows when term-open is true.
     in property <bool> term-open;
     in property <string> term-title;

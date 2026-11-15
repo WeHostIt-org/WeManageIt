@@ -1,4 +1,4 @@
-//! `--demo connect|wait|shell|terminal|executions`: the pages with sample data and no
+//! `--demo connect|wait|shell|terminal|executions|stepup`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -53,7 +53,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" => {
+        "shell" | "terminal" | "stepup" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -89,6 +89,11 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_section(Section::Terminals);
             } else {
                 s.set_section(Section::Servers);
+            }
+            if which == "stepup" {
+                s.set_step_up_text("Your security policy asks for a fresh check before you pull and redeploy authentik.".into());
+                s.set_step_up_mode(0);
+                s.set_step_up_open(true);
             }
             s.set_page(Page::Shell);
         }

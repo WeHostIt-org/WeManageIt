@@ -15,6 +15,7 @@ use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, Stack, StackStatus, Summary, TerminalSession};
 use wmi_desktop_terminal::transport::{self, Output};
 
+use crate::stepup::Retry;
 use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section, Stat};
 
 /// What the current section shows, in the order the server sent it.
@@ -117,7 +118,7 @@ impl App {
         self.ui.upgrade()
     }
 
-    fn summary(&self, text: impl Into<SharedString>) {
+    pub(crate) fn summary(&self, text: impl Into<SharedString>) {
         if let Some(ui) = self.state() {
             ui.global::<AppState>().set_list_summary(text.into());
         }
@@ -589,16 +590,28 @@ impl App {
     /// Queues a stack action and follows its execution in the split pane
     /// (mockup 05).
     fn run_stack(&self, p: String, name: &str, body: serde_json::Value, label: &str) {
+        self.send_stack(p, name.to_string(), body, label.to_string(), None);
+    }
+
+    /// [`App::run_stack`], with a step-up proof when the person has just
+    /// confirmed it's them.
+    pub(crate) fn send_stack(&self, p: String, name: String, body: serde_json::Value, label: String, proof: Option<String>) {
         let Some(client) = self.client() else { return };
-        let note = format!("{label}: {name} queued.");
         self.summary("Working…");
         self.rt.spawn(async move {
-            let result: wemanageit::Result<Job> = client.call_as("POST", &p, &[], Some(body)).await;
+            let headers: Vec<(&str, &str)> = proof.as_deref().map(|p| vec![("X-WMI-Step-Up", p)]).unwrap_or_default();
+            let result = client.call_with_headers("POST", &p, &[], Some(body.clone()), &headers).await;
+            let result: wemanageit::Result<Job> = result.and_then(|v| serde_json::from_value(v).map_err(Error::from));
+            let asked = proof.is_some();
             on_ui(move |app, _| match result {
                 Ok(job) => {
-                    app.summary(note);
+                    app.summary(format!("{label}: {name} queued."));
                     app.show_job(&job);
                     app.load();
+                }
+                Err(e) if e.needs_step_up() && !asked => {
+                    app.summary("Waiting for you to confirm it's you…");
+                    app.ask_step_up(&e, Retry::Stack { path: p, name, body, label });
                 }
                 Err(e) => app.summary(explain(&e)),
             });
@@ -620,14 +633,26 @@ impl App {
 
     /// Runs an action, says how it went, and reloads the list.
     fn request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &str) {
+        self.send_request(method, p, body, done.to_string(), None);
+    }
+
+    /// [`App::request`], with a step-up proof when the person has just
+    /// confirmed it's them. A step-up 403 opens Confirm It's You.
+    pub(crate) fn send_request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: String, proof: Option<String>) {
         let Some(client) = self.client() else { return };
-        let done = done.to_string();
         self.summary("Working…");
         self.rt.spawn(async move {
-            let result = client.call(method, &p, &[], body).await;
+            let headers: Vec<(&str, &str)> = proof.as_deref().map(|p| vec![("X-WMI-Step-Up", p)]).unwrap_or_default();
+            let result = client.call_with_headers(method, &p, &[], body.clone(), &headers).await;
+            let asked = proof.is_some();
             on_ui(move |app, _| {
                 match result {
                     Ok(_) => app.summary(done),
+                    Err(e) if e.needs_step_up() && !asked => {
+                        app.summary("Waiting for you to confirm it's you…");
+                        app.ask_step_up(&e, Retry::Request { method, path: p, body, done });
+                        return;
+                    }
                     Err(e) => app.summary(explain(&e)),
                 }
                 app.load();

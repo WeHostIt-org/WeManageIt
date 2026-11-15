@@ -7,6 +7,7 @@ import { TermRun, TermRow } from "components/terminal-view.slint";
 import { ConnectPage } from "pages/connect.slint";
 import { BrowserWaitPage } from "pages/browser-wait.slint";
 import { ShellPage } from "pages/shell.slint";
+import { StepUpDialog } from "pages/step-up.slint";
 
 export { Graphite, AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, TableColumn, TableCell, TableRow, TermRun, TermRow }
 
@@ -29,6 +30,10 @@ export component AppWindow inherits Window {
         height: parent.height;
     }
     if AppState.page == Page.shell: ShellPage {
+        width: parent.width;
+        height: parent.height;
+    }
+    if AppState.page == Page.shell && AppState.step-up-open: StepUpDialog {
         width: parent.width;
         height: parent.height;
     }
