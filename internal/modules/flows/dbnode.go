@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"regexp"
 	"slices"
 	"sort"
@@ -18,8 +19,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	_ "github.com/go-sql-driver/mysql"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	mssql "github.com/microsoft/go-mssqldb"
 )
 
@@ -687,23 +689,51 @@ func sqlValue(v any, dbType string) any {
 	return fmt.Sprint(v)
 }
 
-// openSQL opens a database for one node run, on one connection.
-func openSQL(kind, dsn, token string) (*sql.DB, error) {
+// openSQL opens a database for one node run, on one connection. dialer,
+// when set, makes every connection (audit 2026-11 M-4): the probe guard,
+// so a resource saved by someone who is not an administrator never
+// reaches Core's private networks or loopback.
+func openSQL(kind, dsn, token string, dialer *net.Dialer) (*sql.DB, error) {
 	var db *sql.DB
 	var err error
 	switch kind {
 	case "postgresql":
-		db, err = sql.Open("pgx", dsn)
+		var cfg *pgx.ConnConfig
+		if cfg, err = pgx.ParseConfig(dsn); err == nil {
+			if dialer != nil {
+				cfg.DialFunc = dialer.DialContext
+			}
+			db = stdlib.OpenDB(*cfg)
+		}
 	case "mysql":
-		db, err = sql.Open("mysql", dsn)
-	case "mssql":
-		if token != "" {
+		var cfg *mysql.Config
+		if cfg, err = mysql.ParseDSN(dsn); err == nil {
+			if dialer != nil {
+				cfg.DialFunc = dialer.DialContext
+			}
 			var c sqldriver.Connector
-			if c, err = mssql.NewAccessTokenConnector(dsn, func() (string, error) { return token, nil }); err == nil {
+			if c, err = mysql.NewConnector(cfg); err == nil {
 				db = sql.OpenDB(c)
 			}
+		}
+	case "mssql":
+		var c *mssql.Connector
+		if token != "" {
+			var tc sqldriver.Connector
+			if tc, err = mssql.NewAccessTokenConnector(dsn, func() (string, error) { return token, nil }); err == nil {
+				c, _ = tc.(*mssql.Connector)
+				if c == nil {
+					err = errors.New("unexpected SQL Server connector")
+				}
+			}
 		} else {
-			db, err = sql.Open("sqlserver", dsn)
+			c, err = mssql.NewConnector(dsn)
+		}
+		if err == nil {
+			if dialer != nil {
+				c.Dialer = dialer
+			}
+			db = sql.OpenDB(c)
 		}
 	default:
 		return nil, fmt.Errorf("%s resources are not databases", kind)
@@ -734,7 +764,7 @@ func (databaseNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	}
 	c.r.addSecret(dsn, token)
 	secrets := append(resourceSecrets(res.Values), dsn, token)
-	db, err := openSQL(res.Type, dsn, token)
+	db, err := openSQL(res.Type, dsn, token, c.r.egressDialer(ctx, str(res.Values["host"]), res.AdminSaved, 15*time.Second))
 	if err != nil {
 		return nil, scrubSecrets(err, secrets...)
 	}

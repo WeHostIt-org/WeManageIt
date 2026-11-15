@@ -68,3 +68,21 @@ func TestReferences(t *testing.T) {
 		t.Fatalf("scrub %q", got)
 	}
 }
+
+// Audit 2026-11 C-2: an empty host or a socket path would make the driver
+// use a local Unix socket, Core's own database.
+func TestDSNRefusesLocalSockets(t *testing.T) {
+	for _, kind := range []string{"postgresql", "mysql", "mssql"} {
+		for _, host := range []string{"", "/var/run/postgresql", "/tmp", "db?host=/var/run/postgresql", "a b", `\pipe`} {
+			if dsn, err := DSN(kind, map[string]any{"host": host, "user": "wmi", "dbname": "wemanageit", "database": "wemanageit"}); err == nil {
+				t.Errorf("%s accepted host %q: %s", kind, host, dsn)
+			}
+		}
+		if _, err := DSN(kind, map[string]any{"host": "db.example.org", "user": "u"}); err != nil {
+			t.Errorf("%s refused a host name: %v", kind, err)
+		}
+		if _, err := DSN(kind, map[string]any{"host": "2001:db8::5", "user": "u"}); err != nil {
+			t.Errorf("%s refused an IPv6 address: %v", kind, err)
+		}
+	}
+}

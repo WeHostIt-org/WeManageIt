@@ -84,6 +84,10 @@ services:
       POSTGRES_USER: wmi
       POSTGRES_DB: wemanageit
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      # The Unix socket asks for the password too (the image otherwise
+      # trusts every local connection). Applies when the database is first
+      # created; docs/security/19-core-isolation.md covers existing installs.
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
     secrets:
       - db_password
     volumes:

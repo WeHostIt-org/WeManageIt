@@ -146,6 +146,8 @@ type Input struct {
 	Lock *Lock `json:"lock,omitempty"`
 	// workspace is where the Action is or will be, for checking references.
 	workspace string
+	// id is the saved Action's ID, empty for a new Action or a Flow step.
+	id string
 }
 type RunInput struct {
 	Version   int            `json:"version"`

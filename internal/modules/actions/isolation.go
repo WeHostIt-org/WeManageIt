@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sandbox"
 )
@@ -101,6 +102,53 @@ func (m *Module) saveIsolation(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "actions.isolation.save", "scriptIsolation", "success")
 	m.getIsolation(w, r)
+}
+
+// errSandboxPaths refuses host paths chosen by someone who is not an
+// instance administrator.
+var errSandboxPaths = errors.New("Only instance administrators can give a sandbox host paths to read or write; " +
+	"remove the paths, or ask an administrator to add them to this Action")
+
+// mayIsolate checks a sandbox chosen by a delegated editor (a workspace
+// developer, not an instance administrator): its host paths must be ones
+// an administrator already gave this Action (id), since a host path
+// reaches past the sandbox. A new Action or a Flow's inline step gets
+// none. Administrators acting as themselves choose any.
+func (m *Module) mayIsolate(ctx context.Context, id string, p sandbox.Profile) error {
+	if !workspaces.Delegated(ctx) || platform.ContextUser(ctx).ID == "" {
+		return nil
+	}
+	if len(p.ReadPaths)+len(p.WritePaths) == 0 {
+		return nil
+	}
+	var stored Settings
+	if id != "" {
+		var raw []byte
+		if err := m.DB.QueryRow(ctx, `SELECT settings FROM actions WHERE id::text=$1`, id).Scan(&raw); err == nil {
+			_ = json.Unmarshal(raw, &stored)
+		}
+	}
+	if stored.Sandbox == nil {
+		return errSandboxPaths
+	}
+	read, write := map[string]bool{}, map[string]bool{}
+	for _, d := range stored.Sandbox.ReadPaths {
+		read[d] = true
+	}
+	for _, d := range stored.Sandbox.WritePaths {
+		write[d], read[d] = true, true
+	}
+	for _, d := range p.ReadPaths {
+		if !read[d] {
+			return errSandboxPaths
+		}
+	}
+	for _, d := range p.WritePaths {
+		if !write[d] {
+			return errSandboxPaths
+		}
+	}
+	return nil
 }
 
 // checkSandbox validates an Action's sandbox for its runtime and routing.

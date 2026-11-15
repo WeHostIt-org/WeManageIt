@@ -154,6 +154,9 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 		if err := checkSandbox(*controls.Sandbox, rt, in.Settings); err != nil {
 			return err
 		}
+		if err := m.mayIsolate(ctx, in.id, *controls.Sandbox); err != nil {
+			return err
+		}
 		in.Settings.Sandbox = controls.Sandbox
 	}
 	return nil
@@ -277,6 +280,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if id := r.PathValue("id"); id != "" {
 		in.workspace = m.WorkspaceOf(r.Context(), id)
 	}
+	in.id = r.PathValue("id")
 	if err == nil {
 		err = m.validateRuntime(r.Context(), &in)
 	}

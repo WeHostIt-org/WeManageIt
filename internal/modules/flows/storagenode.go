@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -127,6 +128,9 @@ type storageTarget struct {
 	// id and name are the resource's or repository's.
 	id, name   string
 	repository bool
+	// private lets the client reach private networks: the resource was
+	// saved by an administrator, or it is a backup repository.
+	private bool
 	// prefix is where restic keeps a backup repository's data, which the
 	// node never writes to.
 	prefix string
@@ -140,7 +144,7 @@ func (c *NodeCall) bucket(ctx context.Context, op string) (storageTarget, error)
 		if err != nil {
 			return storageTarget{}, err
 		}
-		return storageTarget{client: s3Client(res.Values), id: res.ID, name: res.Name}, nil
+		return storageTarget{client: s3Client(res.Values), id: res.ID, name: res.Name, private: res.AdminSaved}, nil
 	}
 	m := c.r.m
 	if m.Backups == nil {
@@ -183,7 +187,7 @@ func (c *NodeCall) bucket(ctx context.Context, op string) (storageTarget, error)
 		}
 	}
 	c.r.addSecret(client.SecretKey)
-	return storageTarget{client: client, id: id, name: name, repository: true, prefix: strings.Trim(b.Prefix, "/")}, nil
+	return storageTarget{client: client, id: id, name: name, repository: true, private: true, prefix: strings.Trim(b.Prefix, "/")}, nil
 }
 
 // storageWrites reports whether an operation writes or deletes objects;
@@ -228,7 +232,7 @@ func (storageNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	t.client.HTTP = c.r.m.integrationHTTP(timeoutParam(c.Node, defaultStorageWait, maxStorageWait))
+	t.client.HTTP = c.r.m.integrationHTTP(timeoutParam(c.Node, defaultStorageWait, maxStorageWait), c.r.egressDialer(ctx, endpointHost(t.client.Endpoint), t.private, 15*time.Second))
 	in := c.input0()
 	if len(in) == 0 {
 		in = []Item{{JSON: map[string]any{}}}
@@ -408,4 +412,13 @@ func storageOperation(ctx context.Context, client *s3.Client, op string, p map[s
 		return []map[string]any{{"key": key, "method": method, "url": u, "expiresAt": time.Now().Add(time.Duration(expiry) * time.Second).UTC().Format(time.RFC3339)}}, nil
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
+}
+
+// endpointHost is an endpoint URL's host name, for the private-hosts list.
+func endpointHost(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }

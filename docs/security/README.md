@@ -23,6 +23,7 @@ left for later.
 | 13 | [Public data and probe SSRF](13-public-data-probe-ssrf.md) | Merged (!151) |
 | 14 | [Robustness and remaining fixes](14-robustness.md) | Merged (!160) |
 | 15 | [Workspace and workflow authorization](15-workspace-authorization.md) | Merged (!161) |
+| 19 | [Core isolation from workspace scripts and resources](19-core-isolation.md) (review 2026-11: C-1, C-2, M-4) | In progress |
 
 Generated files (`docs/openapi.json`, `clients/`, `internal/cli/operations.json`) were
 regenerated once on the integration branch after the workstreams merged, not in each merge request.

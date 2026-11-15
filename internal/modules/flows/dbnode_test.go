@@ -116,7 +116,7 @@ func TestDatabaseNode(t *testing.T) {
 func testDatabase(t *testing.T, target dbTarget, dsn string) {
 	d := sqlDialect(target.kind)
 	name := fmt.Sprintf("dbnode_%d", time.Now().UnixNano()%1e9)
-	db, err := openSQL(target.kind, dsn, "")
+	db, err := openSQL(target.kind, dsn, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

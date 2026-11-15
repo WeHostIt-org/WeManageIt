@@ -140,7 +140,7 @@ func TestObjectStorageNode(t *testing.T) {
 	srv := httptest.NewServer(fs)
 	defer srv.Close()
 	f := &fakeResources{res: map[string]credentials.Resource{"res": {ID: "res", Name: "bucket", Type: "s3", Values: map[string]any{
-		"bucket": "files", "endpoint": srv.URL, "region": "eu-west-1", "accessKeyId": "AKIDTEST", "secretAccessKey": "s3-secret-key", "pathStyle": true}}}}
+		"bucket": "files", "endpoint": srv.URL, "region": "eu-west-1", "accessKeyId": "AKIDTEST", "secretAccessKey": "s3-secret-key", "pathStyle": true}, AdminSaved: true}}}
 	run := func(params map[string]any, in ...Item) []Item {
 		t.Helper()
 		out, _, err := runIntegration(t, f, "core.objectStorage", params, "", in...)
@@ -305,5 +305,32 @@ func TestObjectStorageNode(t *testing.T) {
 	}
 	if opts, _ = (storageNode{}).options(context.Background(), r.m, platform.User{Role: "viewer"}, NodeOptionsInput{Parameter: "repository"}); len(opts.Options) != 0 {
 		t.Fatalf("a viewer was offered repositories: %+v", opts)
+	}
+}
+
+// Audit 2026-11 M-4: Object Storage, Send Email and Database reach private
+// and loopback addresses only with a resource an administrator saved.
+func TestIntegrationNodesRefusePrivateForDeveloperResources(t *testing.T) {
+	fs := &fakeS3{bucket: "files", objects: map[string]fakeObject{}}
+	srv := httptest.NewServer(fs)
+	defer srv.Close()
+	s3res := &fakeResources{res: map[string]credentials.Resource{"res": {ID: "res", Name: "bucket", Type: "s3", Values: map[string]any{
+		"bucket": "files", "endpoint": srv.URL, "region": "eu-west-1", "accessKeyId": "AKIDTEST", "secretAccessKey": "s3-secret-key", "pathStyle": true}}}}
+	if _, _, err := runIntegration(t, s3res, "core.objectStorage", map[string]any{"operation": "listObjects"}, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("object storage, developer resource on loopback: %v", err)
+	}
+	f := &fakeSMTP{}
+	addr := f.serve(t, nil, false)
+	mail := smtpResource(addr, nil)
+	r := mail.res["res"]
+	r.AdminSaved = false
+	mail.res["res"] = r
+	if _, _, err := runIntegration(t, mail, "core.sendEmail", map[string]any{"to": "a@example.com", "subject": "s", "text": "t"}, "", items(map[string]any{})...); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("send email, developer resource on loopback: %v", err)
+	}
+	db := &fakeResources{res: map[string]credentials.Resource{"res": {ID: "res", Name: "db", Type: "postgresql", Values: map[string]any{
+		"host": "127.0.0.1", "port": "1", "user": "u", "password": "p", "dbname": "d"}}}}
+	if _, _, err := runIntegration(t, db, "core.database", map[string]any{"operation": "executeQuery", "query": "SELECT 1"}, "", items(map[string]any{})...); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("database, developer resource on loopback: %v", err)
 	}
 }

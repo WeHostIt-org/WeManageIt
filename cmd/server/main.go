@@ -20,11 +20,31 @@ import (
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sandbox"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/server"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 )
+
+// protectFromSandboxes keeps Core's own files out of every script
+// sandbox's extra paths (audit 2026-11 C-1).
+func protectFromSandboxes() {
+	list := []string{get("DATA_DIR", "data"), os.Getenv("MASTER_KEY_FILE"), os.Getenv("WEB_DIR"), os.Getenv("AGENT_DIR"),
+		os.Getenv("WMI_ENV_FILE"), platform.EnvFileArg(os.Args[1:])}
+	if h := os.Getenv("DATABASE_HOST"); strings.HasPrefix(h, "/") {
+		list = append(list, h)
+	}
+	for _, k := range []string{"DATABASE_PASSWORD_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"} {
+		if f := os.Getenv(k); f != "" {
+			list = append(list, f)
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		list = append(list, exe)
+	}
+	sandbox.Protect(list...)
+}
 
 func get(k, d string) string {
 	if v := os.Getenv(k); v != "" {
@@ -75,6 +95,9 @@ func main() {
 		log.Fatal("Database startup failed: ", err)
 	}
 	defer db.Close()
+	// No sandboxed script may see Core's data directory (the master key
+	// and database snapshots), its secrets, database socket or programs.
+	protectFromSandboxes()
 	key, err := platform.MasterKey(get("DATA_DIR", "data"))
 	if err != nil {
 		log.Fatal(err)
