@@ -350,8 +350,6 @@ ansible-collection:
 
 .desktop:
   image: rust:1-bookworm
-  # Uses no other job's artifacts.
-  dependencies: []
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
     CARGO_TERM_COLOR: never
@@ -376,6 +374,8 @@ ansible-collection:
 
 desktop-check:
   extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
   stage: test
   script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends libfontconfig-dev libxkbcommon-dev libdbus-1-dev pkg-config >/dev/null
@@ -393,6 +393,8 @@ desktop-check:
 
 desktop-linux:
   extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
   stage: build
   parallel:
     matrix:
@@ -430,6 +432,8 @@ desktop-linux:
 
 desktop-windows:
   extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
   stage: build
   script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 msitools wixl zip file >/dev/null
@@ -458,8 +462,6 @@ desktop-smoke:
       parallel:
         matrix:
           - ARCH: x86_64
-  dependencies:
-    - "desktop-linux: [x86_64]"
   script:
     - apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth fonts-dejavu-core $(ls $CI_PROJECT_DIR/dist/linux-x86_64/*.deb) >/dev/null
     - sh ci/smoke-x11.sh /usr/bin/wemanageit-desktop $CI_PROJECT_DIR/smoke
@@ -474,6 +476,8 @@ desktop-smoke:
 # until the notarisation keys exist.
 desktop-macos:
   extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
   stage: build
   cache: []
   tags: [macos]
