@@ -23,6 +23,7 @@ left for later.
 | 13 | [Public data and probe SSRF](13-public-data-probe-ssrf.md) | Merged (!151) |
 | 14 | [Robustness and remaining fixes](14-robustness.md) | Merged (!160) |
 | 15 | [Workspace and workflow authorization](15-workspace-authorization.md) | Merged (!161) |
+| 18 | [Agent trust](18-agent-trust.md) (review of 2026-11-14: verified artifacts, signed trust answers, no unsigned window, log paths, Docker restriction, transport limits) | On branch, not merged |
 
 Generated files (`docs/openapi.json`, `clients/`, `internal/cli/operations.json`) were
 regenerated once on the integration branch after the workstreams merged, not in each merge request.
