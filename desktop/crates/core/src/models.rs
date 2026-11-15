@@ -61,7 +61,6 @@ pub struct EnvironmentConnection {
     pub mode: String,
 }
 
-
 /// An execution: `GET /api/jobs` (as a [`JobPage`]) and `GET /api/jobs/{id}`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -332,7 +331,8 @@ mod tests {
         assert_eq!(env.connection.unwrap().last_seen, "t");
         assert_eq!(env.tags, None);
 
-        let s: DesktopSession = serde_json::from_str(r#"{"token":"secret-token","cookie":"wmi_session","user":{"id":"u1","username":"kim","role":"admin"}}"#).unwrap();
+        let s: DesktopSession =
+            serde_json::from_str(r#"{"token":"secret-token","cookie":"wmi_session","user":{"id":"u1","username":"kim","role":"admin"}}"#).unwrap();
         assert_eq!(s.user.username, "kim");
         assert!(!format!("{s:?}").contains("secret-token"));
     }
@@ -351,7 +351,9 @@ mod phase1_tests {
         let c = &page.items[0];
         assert_eq!((c.name().as_str(), c.stack(), c.state.as_str()), ("authentik-server", "authentik", "running"));
 
-        let jobs: JobPage = serde_json::from_str(r#"{"items":[{"id":"j1","kind":"stack.deploy","label":"Redeploy","state":"running","createdAt":"t"}],"nextCursor":0}"#).unwrap();
+        let jobs: JobPage =
+            serde_json::from_str(r#"{"items":[{"id":"j1","kind":"stack.deploy","label":"Redeploy","state":"running","createdAt":"t"}],"nextCursor":0}"#)
+                .unwrap();
         assert!(jobs.items[0].is_active());
 
         let inbox: Inbox = serde_json::from_str(r#"{"items":[{"id":3,"alertId":9,"title":"x","readAt":null}],"unread":1}"#).unwrap();

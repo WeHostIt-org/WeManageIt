@@ -30,9 +30,9 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{Auth, Client};
 use wmi_desktop_core::live::{LiveState, Router};
+use wmi_desktop_core::server::{self, Compatibility};
 use wmi_desktop_core::settings::{settings_path, SavedServer, Settings};
 use wmi_desktop_core::signin::{self, BrowserSignIn, Callback};
-use wmi_desktop_core::server::{self, Compatibility};
 use wmi_desktop_platform::keychain::{Keychain, Secret};
 use wmi_desktop_platform::loopback::Loopback;
 
@@ -121,7 +121,9 @@ fn main() {
 
     let settings_file = wmi_desktop_platform::config_dir().map(|d| settings_path(&d));
     let settings = settings_file.as_deref().map(Settings::load).unwrap_or_default();
-    state.set_settings_location(settings_file.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not saved: no config folder was found.".into()).into());
+    state.set_settings_location(
+        settings_file.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not saved: no config folder was found.".into()).into(),
+    );
     let app = Rc::new(App {
         ui: ui.as_weak(),
         rt: tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime"),
@@ -308,7 +310,8 @@ impl App {
                 s.set_busy(false);
                 match result {
                     Ok(check) => {
-                        let mut chips = vec![if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) }, chip("WeManageIt Server", 1)];
+                        let mut chips =
+                            vec![if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) }, chip("WeManageIt Server", 1)];
                         let text = match &check.compatibility {
                             Compatibility::Compatible => {
                                 chips.push(chip("API Compatible", 1));
@@ -497,7 +500,8 @@ impl App {
                     Err(e) => {
                         s.set_page(Page::Connect);
                         s.set_error_text(
-                            if e.status() == Some(401) { "Your sign-in has ended. Sign in again.".to_string() } else { format!("Could not connect: {e}") }.into(),
+                            if e.status() == Some(401) { "Your sign-in has ended. Sign in again.".to_string() } else { format!("Could not connect: {e}") }
+                                .into(),
                         );
                         app.check(&saved.address);
                     }

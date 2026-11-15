@@ -12,12 +12,12 @@
 
 use std::fmt;
 
+use crate::models::DesktopSession;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use rand::{Rng, RngCore};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use crate::models::DesktopSession;
 use wemanageit::{Auth, Client};
 
 /// Letters and digits that cannot be mistaken for one another (no 0/O, 1/I/L).
@@ -93,12 +93,7 @@ impl BrowserSignIn {
         let http = crate::http_client()?;
         let public = Client::with_auth(address, Auth::None, http.clone())?;
         let session: DesktopSession = public
-            .call_as(
-                "POST",
-                "/api/auth/desktop/token",
-                &[],
-                Some(json!({"code": callback.code, "codeVerifier": self.verifier, "redirectUri": redirect_uri})),
-            )
+            .call_as("POST", "/api/auth/desktop/token", &[], Some(json!({"code": callback.code, "codeVerifier": self.verifier, "redirectUri": redirect_uri})))
             .await?;
         let client = Client::with_auth(address, Auth::Session { cookie: session.cookie.clone(), token: session.token.clone() }, http)?;
         Ok(SignedIn { client, user_id: session.user.id, username: session.user.username, role: session.user.role, expires_at: session.expires_at })

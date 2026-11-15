@@ -70,9 +70,13 @@ fn is_loopback(host: &str) -> bool {
 pub enum Compatibility {
     Compatible,
     /// The server needs a newer app (its `desktop.minVersion`).
-    AppTooOld { min_version: String },
+    AppTooOld {
+        min_version: String,
+    },
     /// The server's API level is outside [`API_LEVELS`].
-    ApiUnsupported { level: i64 },
+    ApiUnsupported {
+        level: i64,
+    },
 }
 
 impl Compatibility {

@@ -282,7 +282,7 @@ pub fn key_bytes(text: &str, ctrl: bool) -> Vec<u8> {
             match c {
                 b'a'..=b'z' => return vec![c - b'a' + 1],
                 b'[' => return vec![0x1b],
-                b'\' => return vec![0x1c],
+                b'\\' => return vec![0x1c],
                 b']' => return vec![0x1d],
                 b' ' | b'@' => return vec![0],
                 _ => {}

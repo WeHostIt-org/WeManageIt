@@ -290,8 +290,7 @@ fn color((r, g, b): (u8, u8, u8)) -> Color {
 }
 
 pub fn term_row(row: &Row) -> TermRow {
-    let runs: Vec<TermRun> =
-        row.runs.iter().map(|r| TermRun { text: r.text.as_str().into(), fg: color(r.fg), bg: color(r.bg), bold: r.bold }).collect();
+    let runs: Vec<TermRun> = row.runs.iter().map(|r| TermRun { text: r.text.as_str().into(), fg: color(r.fg), bg: color(r.bg), bold: r.bold }).collect();
     TermRow { runs: ModelRc::new(VecModel::from(runs)) }
 }
 
@@ -330,7 +329,14 @@ mod tests {
 
     #[test]
     fn shows_alerts_against_their_resource() {
-        let a = Alert { id: 7, level: "warning".into(), title: "Container unhealthy".into(), environment: "docker-01".into(), resource_name: "gitlab".into(), ..Default::default() };
+        let a = Alert {
+            id: 7,
+            level: "warning".into(),
+            title: "Container unhealthy".into(),
+            environment: "docker-01".into(),
+            resource_name: "gitlab".into(),
+            ..Default::default()
+        };
         let r = alert_row(&a);
         assert_eq!(r.id, "7");
         assert_eq!(r.cells.row_data(2).unwrap().text, "docker-01 › gitlab");
@@ -339,10 +345,7 @@ mod tests {
 
     #[test]
     fn marks_sleeping_servers() {
-        let env = Environment {
-            connection: Some(EnvironmentConnection { asleep: true, ..Default::default() }),
-            ..Default::default()
-        };
+        let env = Environment { connection: Some(EnvironmentConnection { asleep: true, ..Default::default() }), ..Default::default() };
         let row = server_row(&env);
         let conn = row.cells.row_data(2).unwrap();
         assert_eq!((conn.text.as_str(), conn.tone), ("Asleep", 2));

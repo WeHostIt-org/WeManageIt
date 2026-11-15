@@ -14,7 +14,10 @@ const SERVICE: &str = "WeManageIt Desktop";
 #[derive(Clone, PartialEq, Eq)]
 pub enum Secret {
     /// A session: the cookie name and its token.
-    Session { cookie: String, token: String },
+    Session {
+        cookie: String,
+        token: String,
+    },
     ApiKey(String),
 }
 

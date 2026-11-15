@@ -12,7 +12,9 @@ use serde_json::json;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
-use wmi_desktop_core::models::{Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, Stack, StackStatus, Summary, TerminalSession};
+use wmi_desktop_core::models::{
+    Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, Stack, StackStatus, Summary, TerminalSession,
+};
 use wmi_desktop_terminal::transport::{self, Output};
 
 use crate::stepup::Retry;
@@ -555,9 +557,7 @@ impl App {
                 }
                 (Data::Inbox(_), "read-all", _) => Some(Do::Post("/api/notifications/read".into(), None, "All marked read.".into())),
                 (Data::Terminals(l), "attach", Some(i)) => l.get(i).map(|t| Do::Attach(t.clone())),
-                (Data::Terminals(l), "close", Some(i)) => {
-                    l.get(i).map(|t| Do::Delete(path("/api/terminals/{id}", &[("id", &t.id)]), "Session closed.".into()))
-                }
+                (Data::Terminals(l), "close", Some(i)) => l.get(i).map(|t| Do::Delete(path("/api/terminals/{id}", &[("id", &t.id)]), "Session closed.".into())),
                 (Data::Stacks(l), verb @ ("deploy" | "redeploy" | "pull" | "stop"), Some(i)) => l.get(i).map(|(s, _, _)| {
                     let (action, body, label) = match verb {
                         "deploy" => ("deploy", json!({}), "Deploy"),
@@ -800,7 +800,9 @@ impl App {
         let s = ui.global::<AppState>();
         match result {
             Ok(job) => {
-                s.set_output_subtitle(format!("{} · {} · started by {}", job.kind, rows::job_state(&job.state).0, if job.actor.is_empty() { "—" } else { &job.actor }).into());
+                s.set_output_subtitle(
+                    format!("{} · {} · started by {}", job.kind, rows::job_state(&job.state).0, if job.actor.is_empty() { "—" } else { &job.actor }).into(),
+                );
                 if job.is_active() != *active {
                     *active = job.is_active();
                     s.set_output_actions(ModelRc::new(VecModel::from(job_actions(*active))));
@@ -818,7 +820,8 @@ impl App {
     fn show_logs(&self, env: &Environment, c: &ContainerItem) {
         let Some(client) = self.client() else { return };
         let name = c.name();
-        let mut stop = self.open_pane(&format!("Logs · {name}"), &format!("{} · last 500 lines, following", env.name), vec![action("copy", "Copy", false, false)]);
+        let mut stop =
+            self.open_pane(&format!("Logs · {name}"), &format!("{} · last 500 lines, following", env.name), vec![action("copy", "Copy", false, false)]);
         *self.pane.borrow_mut() = Some(Pane::Logs { container: c.id.clone() });
         let p = path("/api/environments/{id}/containers/{container}/logs", &[("id", &env.id), ("container", &c.id)]);
         let container = c.id.clone();
@@ -984,7 +987,13 @@ pub fn stats(s: &Summary) -> Vec<Stat> {
             "Open Alerts",
             s.alerts.open,
             format!("{} critical", s.alerts.critical),
-            if s.alerts.critical > 0 { 3 } else if s.alerts.open > 0 { 2 } else { 1 },
+            if s.alerts.critical > 0 {
+                3
+            } else if s.alerts.open > 0 {
+                2
+            } else {
+                1
+            },
         ),
     ];
     if let Some(e) = &s.executions {

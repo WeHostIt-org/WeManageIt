@@ -14,12 +14,7 @@ fn sample_servers() -> Vec<Environment> {
         endpoint: endpoint.into(),
         kind: kind.into(),
         tags: Some(tags.iter().map(|t| t.to_string()).collect()),
-        connection: Some(EnvironmentConnection {
-            mode: mode.into(),
-            asleep,
-            last_seen: "2026-11-15 09:41".into(),
-            ..Default::default()
-        }),
+        connection: Some(EnvironmentConnection { mode: mode.into(), asleep, last_seen: "2026-11-15 09:41".into(), ..Default::default() }),
         ..Default::default()
     };
     vec![
@@ -71,7 +66,12 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_list_filter_placeholder("Filter servers".into());
             s.set_list_summary(format!("{} shown · updated live", list.len()).into());
             s.set_list_hint("Enter shows a server's containers · ↑ and ↓ move the selection".into());
-            s.set_list_actions(ModelRc::new(VecModel::from(vec![ActionItem { id: "terminal".into(), label: "Open Terminal".into(), primary: false, needs_row: true }])));
+            s.set_list_actions(ModelRc::new(VecModel::from(vec![ActionItem {
+                id: "terminal".into(),
+                label: "Open Terminal".into(),
+                primary: false,
+                needs_row: true,
+            }])));
             s.set_list_columns(rows::server_columns());
             s.set_list_rows(rows::server_rows(&list));
             if which == "terminal" {
@@ -129,7 +129,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_list_summary("4 shown · updated live".into());
             s.set_output_title("Redeploy authentik".into());
             s.set_output_subtitle("stack.deploy · Running · started by kim".into());
-            s.set_output_text("Pulling server (ghcr.io/goauthentik/server:2026.8.2)…\nRecreating authentik-server … done\nRecreating authentik-worker …".into());
+            s.set_output_text(
+                "Pulling server (ghcr.io/goauthentik/server:2026.8.2)…\nRecreating authentik-server … done\nRecreating authentik-worker …".into(),
+            );
             s.set_output_visible(true);
             s.set_section(Section::Executions);
             s.set_page(Page::Shell);
