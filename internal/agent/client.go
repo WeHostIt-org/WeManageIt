@@ -54,6 +54,14 @@ type Config struct {
 	// this server's sshd, or an add-on such as step-ca reached through the
 	// agent) and keep this server's SSH certificates in /etc/ssh/wemanageit.
 	Tunnel bool
+	// TunnelPorts, when set, are the only loopback ports tunnels may reach
+	// (sshd, a step-ca add-on); empty allows any (Security 18).
+	TunnelPorts []int
+	// DockerRestricted refuses Docker requests and Compose definitions that
+	// would give whoever controls Core the host: privileged containers, host
+	// paths, host namespaces, devices and added capabilities (Security 18;
+	// dockerpolicy.go). Off by default, so existing deployments keep working.
+	DockerRestricted bool
 	// Async checks in every CheckinInterval with a snapshot instead of holding a
 	// connection, and stays connected only while Core has work.
 	Async           bool
@@ -177,6 +185,8 @@ type Client struct {
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
 	// obs collects metrics and logs once Core sends collection settings.
+	// ownName is the agent container's name, when it runs in one.
+	ownName string
 	obs     *observer
 	obsOnce sync.Once
 }
@@ -934,6 +944,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			err = errors.New("Invalid local engine path")
 		}
 		if err == nil {
+			err = c.checkDocker(task.Method, task.Path, task.Body)
+		}
+		if err == nil {
 			// A request body too large for the task, such as a volume archive,
 			// comes from Core as the task's artifact.
 			var body io.Reader = bytes.NewReader(task.Body)
@@ -968,12 +981,18 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			}
 		}
 	case "compose":
+		if err = c.checkCompose(task.Definition, nil); err != nil {
+			break
+		}
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
 			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
 		}
 	case "compose-v2":
+		if err = c.checkCompose(task.Definition, task.Body); err != nil {
+			break
+		}
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
@@ -996,11 +1015,17 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	// v3 is v2 from agents that check a working directory and moved bind
 	// mounts; Core sends Git Stacks only as v3.
 	case "compose-tree-v2", "compose-tree-v3":
-		err = c.composeTreeV2(ctx, task, out)
+		if err = c.refuseUnchecked("Git Stacks"); err == nil {
+			err = c.composeTreeV2(ctx, task, out)
+		}
 	case "compose-tree":
-		err = c.composeTree(ctx, task, out)
+		if err = c.refuseUnchecked("Compose projects from repositories"); err == nil {
+			err = c.composeTree(ctx, task, out)
+		}
 	case "build":
-		err = c.build(ctx, task, out)
+		if err = c.refuseUnchecked("image builds"); err == nil {
+			err = c.build(ctx, task, out)
+		}
 	case "backup":
 		err = c.backup(ctx, task, out, out.header)
 	case "os-update":

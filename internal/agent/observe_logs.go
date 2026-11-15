@@ -332,6 +332,7 @@ func parseJournal(line []byte) (agentprotocol.LogEntry, int, string, bool) {
 
 // deniedLogPaths are never read, whatever the allowlist says.
 var deniedLogPaths = []string{"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-", "/etc/sudoers", "/etc/security/opasswd"}
+
 // /root and Docker's container directories (config.v2.json holds every
 // container's environment) are refused whatever Core allows (Security 18).
 var deniedLogDirs = []string{"/etc/ssl/private", "/etc/ssh", "/etc/sudoers.d", "/proc", "/sys", "/dev", "/run/secrets", "/var/lib/wemanageit", "/var/lib/wemanageit-agent", "/etc/wemanageit",

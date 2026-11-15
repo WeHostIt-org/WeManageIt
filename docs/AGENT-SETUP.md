@@ -77,7 +77,29 @@ A server enrolled with a key that does not approve at once (the default for new 
 
 ### Signed tasks
 
-Core signs every task it sends an agent with an Ed25519 task key, separate from the agent CA. The agent pins the key at enrolment or renewal (agents enrolled earlier get it within a day) and checks the signature, deadline and task ID before running anything; a downloaded artifact must match its signed digest. Once an agent has seen one signed task it refuses unsigned ones for good; `-require-signed-tasks` (`WMI_REQUIRE_SIGNED_TASKS=true`) refuses them from the start. If Core is rolled back to a version that does not sign, remove `"SignedTasks":true` from such agents' `identity.json`. See [security/12-agents-transport.md](security/12-agents-transport.md).
+Core signs every task it sends an agent with an Ed25519 task key, separate from the agent CA. The agent pins the key at enrolment and checks the signature, deadline and task ID before running anything. From the moment the key is stored, unsigned tasks are refused. A task ID runs once, even across restarts (`seen-tasks.json` next to the identity). A downloaded artifact is saved and checked against its signed digest before anything reads it. Core's hourly trust answer and renewal answers are signed with the same key, so only Core can change the authority or trust mode an agent pins. Agents enrolled with a Core from before task keys pin the key over a connection their pinned authority verifies, and until then accept unsigned tasks; `-require-signed-tasks` (`WMI_REQUIRE_SIGNED_TASKS=true`) refuses those too. See [security/12-agents-transport.md](security/12-agents-transport.md) and [security/18-agent-trust.md](security/18-agent-trust.md).
+
+### What the agent's options do and do not protect
+
+The agent's options switch features on and off. **They are not a boundary against Core.** Whoever controls Core (an administrator, a role allowed to create containers or stacks on the server, or an attacker who has taken over Core) controls every Docker server it manages:
+
+- Through the Docker socket, Core can start a privileged container with `/` mounted and run commands in it. That is root on the host, with `-terminal`, `-host-root`, `-os-updates` and `-builds` all off.
+- With `-host-root /` and `-os-updates`, the service may write the whole file system (`ProtectSystem=false`), so a file write becomes root command execution.
+- `-tunnel` reaches any loopback port unless `-tunnel-ports` lists the allowed ones.
+
+Two options narrow this:
+
+- `-docker-restricted` (`WMI_DOCKER_RESTRICTED=true`) makes the agent itself refuse, whatever Core sends:
+  - privileged containers, host paths, host namespaces, devices, added capabilities, security options and sysctls, for containers, Swarm services and Compose definitions, with the same checks as **Environments → Security restrictions**;
+  - privileged commands in containers;
+  - commands, terminals and file uploads in the agent's own container;
+  - Docker plugins;
+  - Git Stacks, Compose projects from repositories and image builds, whose files the agent cannot check before running.
+
+  Named volumes, ports and ordinary containers still work. It is off by default, so existing servers keep working.
+- `-tunnel-ports 22,9000` (`WMI_TUNNEL_PORTS`) limits tunnels to sshd and, for example, a step-ca add-on.
+
+Even with both set, an agent running as root with Docker is only as trustworthy as Core. Treat Core, and the people who administer it, as root on every server it manages.
 
 The service runs as root to control Docker. Socket access grants host-level control regardless of Unix account name. Agent-host Compose jobs invoke the installed `docker compose` plugin. Existing single-file, image-based Compose restrictions apply; bind paths refer to that host.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
@@ -33,9 +34,13 @@ func (c *Client) identifyContainer() {
 		return
 	}
 	defer res.Body.Close()
-	var in struct{ Config struct{ Image string } }
+	var in struct {
+		Name   string
+		Config struct{ Image string }
+	}
 	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&in) != nil {
 		return
 	}
 	agentprotocol.Container, agentprotocol.Image = id, in.Config.Image
+	c.ownName = strings.TrimPrefix(in.Name, "/")
 }

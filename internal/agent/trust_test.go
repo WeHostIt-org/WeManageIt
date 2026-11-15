@@ -62,10 +62,10 @@ func (ca testCA) serve(t *testing.T) *tls.Certificate {
 // trustCore is a stand-in for Core that serves a switchable certificate,
 // answers the trust operation with a mode and records trust problems.
 type trustCore struct {
-	url      string
-	cert     atomic.Pointer[tls.Certificate]
-	mu       sync.Mutex
-	mode     string
+	url  string
+	cert atomic.Pointer[tls.Certificate]
+	mu   sync.Mutex
+	mode string
 	// ca is the authority Core's trust answer carries; taskKey signs
 	// answers (Security 18) unless signer replaces it or unsigned is set;
 	// nonce, when set, replaces the request's nonce in the signature (a
