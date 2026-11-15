@@ -16,7 +16,7 @@ component SavedServerCard inherits Rectangle {
     border-width: 1px;
     border-color: root.current ? Graphite.cyan.transparentize(0.6) : Graphite.edge;
     background: root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
-    accessible-role: button;
+    accessible-role: AccessibleRole.button;
     accessible-label: root.name + ", " + root.detail;
     accessible-action-default => {
         root.clicked();
@@ -40,7 +40,7 @@ component SavedServerCard inherits Rectangle {
                 color: Graphite.foreground;
                 font-size: 14.5px;
                 font-weight: 600;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
         }
         Text {
@@ -48,7 +48,7 @@ component SavedServerCard inherits Rectangle {
             color: Graphite.secondary;
             font-size: 12.5px;
             overflow: elide;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
     }
     touch := TouchArea {

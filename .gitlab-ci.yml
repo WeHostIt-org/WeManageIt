@@ -254,6 +254,8 @@ rust-client:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
+  # Starts at once, without waiting for the build stage.
+  needs: []
   image: rust:1
   script:
     - cd clients/rust

@@ -15,7 +15,7 @@ export component Button inherits Rectangle {
     border-color: Tokens.control-edge;
     opacity: root.enabled ? 1 : 0.5;
     background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : transparent);
-    accessible-role: button;
+    accessible-role: AccessibleRole.button;
     accessible-label: root.text;
     accessible-action-default => {
         if (root.enabled) {
@@ -41,7 +41,7 @@ export component Button inherits Rectangle {
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
-        accessible-role: none;
+        accessible-role: AccessibleRole.none;
     }
     touch := TouchArea {
         enabled: root.enabled;
@@ -70,7 +70,7 @@ export component Tag inherits Rectangle {
     width: t.preferred-width + 16px;
     border-radius: 6px;
     background: root.tone == 1 ? Tokens.good-tint : root.tone == 2 ? Tokens.warn-tint : root.tone == 3 ? Tokens.bad-tint : Graphite.panel-raised;
-    accessible-role: text;
+    accessible-role: AccessibleRole.text;
     accessible-label: root.text;
     t := Text {
         x: 8px;
@@ -79,7 +79,7 @@ export component Tag inherits Rectangle {
         text: root.text;
         color: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.secondary;
         font-size: 12.5px;
-        accessible-role: none;
+        accessible-role: AccessibleRole.none;
     }
 }
 
@@ -94,7 +94,7 @@ export component Heading inherits Text {
     color: Graphite.foreground;
     font-size: 26px;
     font-weight: 700;
-    accessible-role: text;
+    accessible-role: AccessibleRole.text;
 }
 
 export component Body inherits Text {
@@ -121,7 +121,7 @@ export component Field inherits VerticalLayout {
         text: root.label;
         color: Graphite.secondary;
         font-size: 14px;
-        accessible-role: none;
+        accessible-role: AccessibleRole.none;
     }
     edit := LineEdit {
         text <=> root.text;
@@ -170,7 +170,7 @@ export component NavItem inherits Rectangle {
     height: 34px;
     border-radius: Tokens.radius;
     background: root.active ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
-    accessible-role: tab;
+    accessible-role: AccessibleRole.tab;
     accessible-label: root.text;
     accessible-action-default => {
         root.clicked();
@@ -185,14 +185,14 @@ export component NavItem inherits Rectangle {
             color: root.active ? Graphite.cyan : root.dimmed ? Tokens.dimmed : Graphite.secondary;
             font-size: 14.5px;
             font-weight: root.active ? 600 : 400;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
         Text {
             vertical-alignment: center;
             text: root.count;
             color: root.active ? Graphite.cyan : Graphite.muted;
             font-size: 12.5px;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
     }
     touch := TouchArea {

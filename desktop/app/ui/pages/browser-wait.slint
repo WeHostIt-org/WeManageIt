@@ -21,7 +21,7 @@ export component BrowserWaitPage inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Panel {
-            accessible-role: text;
+            accessible-role: AccessibleRole.text;
             accessible-label: "Sign-in code " + AppState.user-code;
             HorizontalLayout {
                 padding-left: 22px;
@@ -35,7 +35,7 @@ export component BrowserWaitPage inherits VerticalLayout {
                     font-weight: 700;
                     letter-spacing: 6px;
                     color: Graphite.cyan;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
             }
         }

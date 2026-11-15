@@ -44,3 +44,9 @@ alacritty_terminal = "0.25"
 strip = true
 lto = "thin"
 codegen-units = 1
+
+# The generated API models are large; full optimisation of them needs more
+# memory than the CI runners have, and buys nothing measurable.
+[profile.release.package.wemanageit]
+opt-level = 1
+codegen-units = 16

@@ -25,7 +25,7 @@ component TopBar inherits Rectangle {
             border-radius: Tokens.radius;
             border-width: 1px;
             border-color: Graphite.edge;
-            accessible-role: text;
+            accessible-role: AccessibleRole.text;
             accessible-label: "Server " + AppState.server-label + ", " + AppState.server-host;
             switcher := HorizontalLayout {
                 x: 12px;
@@ -41,13 +41,13 @@ component TopBar inherits Rectangle {
                     color: Graphite.foreground;
                     font-weight: 600;
                     vertical-alignment: center;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
                 Text {
                     text: AppState.server-host;
                     color: Graphite.muted;
                     vertical-alignment: center;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
             }
             }
@@ -71,7 +71,7 @@ component TopBar inherits Rectangle {
             height: 34px;
             border-radius: 17px;
             background: Graphite.selected;
-            accessible-role: text;
+            accessible-role: AccessibleRole.text;
             accessible-label: "Signed in as " + AppState.username;
             Text {
                 text: AppState.initials;
@@ -80,7 +80,7 @@ component TopBar inherits Rectangle {
                 font-size: 13px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
             }
         }

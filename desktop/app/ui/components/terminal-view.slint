@@ -23,7 +23,7 @@ export component TerminalView inherits Rectangle {
     background: Tokens.terminal-bg;
     border-radius: Tokens.radius;
     clip: true;
-    accessible-role: text-input;
+    accessible-role: AccessibleRole.text-input;
     accessible-label: "Terminal";
     forward-focus: focus;
 
@@ -59,7 +59,7 @@ export component TerminalView inherits Rectangle {
                     font-size: root.font-size;
                     font-weight: run.bold ? 700 : 400;
                     vertical-alignment: center;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
             }
         }

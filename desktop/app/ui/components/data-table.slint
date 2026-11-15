@@ -34,7 +34,7 @@ export component DataTable inherits Rectangle {
     border-width: 1px;
     border-color: Graphite.edge;
     clip: true;
-    accessible-role: list;
+    accessible-role: AccessibleRole.list;
     forward-focus: keys;
 
     keys := FocusScope {
@@ -76,7 +76,7 @@ export component DataTable inherits Rectangle {
                     font-size: 12.5px;
                     font-weight: 600;
                     vertical-alignment: center;
-                    accessible-role: text;
+                    accessible-role: AccessibleRole.text;
                 }
             }
             Rectangle {
@@ -97,7 +97,7 @@ export component DataTable inherits Rectangle {
             for row[i] in root.rows: Rectangle {
                 height: 52px;
                 background: i == root.selected ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
-                accessible-role: list-item;
+                accessible-role: AccessibleRole.list-item;
                 accessible-label: row.cells.length > 0 ? row.cells[0].text : "";
                 touch := TouchArea {
                     clicked => {
