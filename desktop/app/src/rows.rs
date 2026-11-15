@@ -236,7 +236,7 @@ pub fn model(rows: Vec<TableRow>) -> ModelRc<TableRow> {
     ModelRc::new(VecModel::from(rows))
 }
 
-fn kind_label(kind: &str) -> String {
+pub fn kind_label(kind: &str) -> String {
     match kind {
         "docker" => "Docker".into(),
         "podman" => "Podman".into(),
@@ -251,7 +251,7 @@ fn kind_label(kind: &str) -> String {
 }
 
 /// The connection cell: its mode, as a Tag coloured by health.
-fn connection(env: &Environment) -> (String, i32) {
+pub fn connection(env: &Environment) -> (String, i32) {
     match &env.connection {
         None => ("Direct".into(), 0),
         Some(c) if c.asleep => ("Asleep".into(), 2),

@@ -34,7 +34,7 @@ export struct Stat {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, servers, containers, stacks, terminals, executions, alerts, notifications, about, later }
+export enum Section { overview, servers, server, containers, stacks, terminals, executions, alerts, notifications, about, later }
 
 export global AppState {
     in-out property <Page> page: Page.connect;
@@ -91,6 +91,11 @@ export global AppState {
     in property <string> list-area;
     in property <string> list-title;
     in property <string> list-description;
+    // A tag beside the title (a server page's state) and buttons in the
+    // heading. Header buttons call list-action with row -1.
+    in property <string> list-tag;
+    in property <int> list-tag-tone;
+    in property <[ActionItem]> list-header-actions;
     in property <[TableColumn]> list-columns;
     in property <[TableRow]> list-rows;
     in property <string> list-empty: "Nothing to show.";

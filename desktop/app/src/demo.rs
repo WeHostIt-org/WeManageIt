@@ -1,8 +1,8 @@
-//! `--demo connect|wait|shell|terminal|executions|stepup`: the pages with sample data and no
+//! `--demo connect|wait|shell|terminal|executions|stepup|server`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wmi_desktop_core::models::{Environment, EnvironmentConnection, Job};
+use wmi_desktop_core::models::{ContainerItem, Environment, EnvironmentConnection, Job};
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
@@ -48,7 +48,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" => {
+        "shell" | "terminal" | "stepup" | "server" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -65,7 +65,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_list_description("Hosts WeManageIt manages through an agent or a Docker endpoint.".into());
             s.set_list_filter_placeholder("Filter servers".into());
             s.set_list_summary(format!("{} shown · updated live", list.len()).into());
-            s.set_list_hint("Enter shows a server's containers · ↑ and ↓ move the selection".into());
+            s.set_list_hint("Enter opens a server · ↑ and ↓ move the selection".into());
             s.set_list_actions(ModelRc::new(VecModel::from(vec![ActionItem {
                 id: "terminal".into(),
                 label: "Open Terminal".into(),
@@ -94,6 +94,38 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_step_up_text("Your security policy asks for a fresh check before you pull and redeploy authentik.".into());
                 s.set_step_up_mode(0);
                 s.set_step_up_open(true);
+            }
+            if which == "server" {
+                let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
+                    id: id.into(),
+                    names: vec![format!("/{name}")],
+                    image: image.into(),
+                    state: state.into(),
+                    status: status.into(),
+                    labels: [("com.docker.compose.project".to_string(), stack.to_string())].into_iter().filter(|(_, v)| !v.is_empty()).collect(),
+                };
+                let list = [
+                    container("a3f91c2e7b10", "authentik-server", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),
+                    container("9e02d1a4c5f3", "authentik-worker", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),
+                    container("c4e8f1027d66", "gitlab", "gitlab/gitlab-ce:18.5.1-ce.0", "running", "Up 2 hours (unhealthy)", "gitlab"),
+                    container("0d71c6e2b893", "uptime-probe", "wemanageit/probe:3.42", "exited", "Exited (0) 3 days ago", ""),
+                ];
+                s.set_list_area("Infrastructure › Servers".into());
+                s.set_list_title("web-01".into());
+                s.set_list_description("tcp://10.0.0.11:2376 · Docker · Agent · last heard 09:41".into());
+                s.set_list_tag("Online".into());
+                s.set_list_tag_tone(1);
+                s.set_list_header_actions(ModelRc::new(VecModel::from(vec![ActionItem {
+                    id: "server-terminal".into(),
+                    label: "Open Terminal".into(),
+                    primary: false,
+                    needs_row: false,
+                }])));
+                s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::SERVER_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+                s.set_list_columns(rows::container_columns());
+                s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
+                s.set_list_summary("4 shown · updated live".into());
+                s.set_section(Section::Server);
             }
             s.set_page(Page::Shell);
         }

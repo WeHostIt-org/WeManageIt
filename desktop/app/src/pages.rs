@@ -44,7 +44,7 @@ pub enum Pane {
 /// The live-update key whose changes refresh each section.
 fn live_key(section: Section) -> &'static str {
     match section {
-        Section::Servers | Section::Containers => "api:/environments",
+        Section::Servers | Section::Server | Section::Containers => "api:/environments",
         Section::Stacks => "api:/stacks",
         Section::Executions => "api:/jobs",
         Section::Overview | Section::Alerts => "api:/alerts",
@@ -86,7 +86,7 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_refresh(move || a.load());
     let a = app.clone();
-    s.on_list_tab_chosen(move |_| a.render());
+    s.on_list_tab_chosen(move |tab| a.tab_chosen(tab));
     let a = app.clone();
     s.on_list_filter_edited(move |_| a.render());
     let a = app.clone();
@@ -128,10 +128,19 @@ impl App {
 
     /// Shows a section: its heading, tabs and toolbar, then loads it.
     pub fn choose_section(&self, section: Section) {
+        if section == Section::Server {
+            let env = self.server.borrow().clone();
+            if let Some(env) = env {
+                self.open_server(env);
+            }
+            return;
+        }
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(section);
+        s.set_list_tag(SharedString::new());
+        s.set_list_header_actions(ModelRc::default());
         if section == Section::Terminals && self.term.borrow().is_some() {
             s.set_term_open(true);
         }
@@ -150,7 +159,7 @@ impl App {
                 "Hosts WeManageIt manages through an agent or a Docker endpoint.",
                 &[],
                 vec![action("terminal", "Open Terminal", false, true)],
-                "Enter shows a server's containers · ↑ and ↓ move the selection",
+                "Enter opens a server · ↑ and ↓ move the selection",
             ),
             Section::Containers => (
                 "Infrastructure",
@@ -263,6 +272,107 @@ impl App {
         self.load();
     }
 
+    /// A server's page (mockup 04): its state and address in the heading,
+    /// and tabs for its containers, stacks and executions.
+    pub fn open_server(&self, env: Environment) {
+        let Some(ui) = self.state() else { return };
+        self.close_pane();
+        let s = ui.global::<AppState>();
+        s.set_section(Section::Server);
+        let (state, tone) = match &env.connection {
+            Some(c) if c.asleep => ("Asleep", 2),
+            _ => ("Online", 1),
+        };
+        let (connection, _) = rows::connection(&env);
+        let mut about = vec![env.endpoint.clone(), rows::kind_label(&env.kind), connection];
+        if let Some(seen) = env.connection.as_ref().map(|c| c.last_seen.as_str()).filter(|s| !s.is_empty()) {
+            about.push(format!("last heard {}", rows::short_time(seen)));
+        }
+        about.retain(|p| !p.is_empty() && p != "—");
+        s.set_list_area("Infrastructure › Servers".into());
+        s.set_list_title(env.name.as_str().into());
+        s.set_list_description(about.join(" · ").into());
+        s.set_list_tag(state.into());
+        s.set_list_tag_tone(tone);
+        s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("server-terminal", "Open Terminal", false, false)])));
+        s.set_list_tabs(strings(&SERVER_TABS));
+        s.set_stats(ModelRc::default());
+        *self.server.borrow_mut() = Some(env);
+        self.show_server_tab(0);
+    }
+
+    fn tab_chosen(&self, tab: i32) {
+        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Server) {
+            self.show_server_tab(tab);
+        } else {
+            self.render();
+        }
+    }
+
+    /// Shows one of the server page's tabs. Images, Networks and Volumes
+    /// come in a later phase: they open in the browser and the tab stays.
+    fn show_server_tab(&self, tab: i32) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        if tab >= SERVER_APP_TABS {
+            self.open_browser("");
+            s.set_list_tab(self.server_tab.get());
+            return;
+        }
+        self.close_pane();
+        self.server_tab.set(tab);
+        s.set_list_tab(tab);
+        let (columns, actions, hint, what) = match tab {
+            0 => (
+                rows::container_columns(),
+                vec![
+                    action("start", "Start", false, true),
+                    action("stop", "Stop", false, true),
+                    action("restart", "Restart", false, true),
+                    action("logs", "Logs", false, true),
+                    action("terminal", "Open Terminal", false, true),
+                ],
+                "Enter shows a container's logs",
+                "containers",
+            ),
+            1 => (
+                rows::stack_columns(),
+                vec![
+                    action("deploy", "Deploy", true, true),
+                    action("redeploy", "Pull and Redeploy", false, true),
+                    action("pull", "Pull Images", false, true),
+                    action("stop", "Stop", false, true),
+                    action("compose", "Compose File", false, true),
+                ],
+                "Enter shows the Compose file · actions show their live output underneath",
+                "stacks",
+            ),
+            _ => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
+        };
+        s.set_list_columns(columns);
+        s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        s.set_list_hint(hint.into());
+        s.set_list_filter_placeholder(format!("Filter {what}").into());
+        s.set_list_filter(SharedString::new());
+        s.set_list_selected(-1);
+        s.set_list_rows(ModelRc::default());
+        *self.data.borrow_mut() = Data::None;
+        self.visible.borrow_mut().clear();
+        if tab == 2 {
+            let weak = self.ui.clone();
+            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
+                if weak.upgrade().is_some() {
+                    on_ui(|app, _| app.load());
+                }
+            });
+        } else {
+            self.poll.stop();
+        }
+        s.set_list_summary("Loading…".into());
+        s.set_list_empty("Loading…".into());
+        self.load();
+    }
+
     /// Fetches the current section.
     pub fn load(&self) {
         let Some(ui) = self.state() else { return };
@@ -271,10 +381,12 @@ impl App {
         if section == Section::Overview {
             self.load_stats(client.clone());
         }
+        let server = self.server.borrow().clone();
+        let tab = self.server_tab.get();
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
-            let result = fetch(&client, section).await;
+            let result = fetch(&client, section, server, tab).await;
             on_ui(move |app, ui| {
                 if app.generation.get() != generation {
                     return;
@@ -296,6 +408,11 @@ impl App {
                                 Section::Notifications => "Your inbox is empty.",
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
                                 Section::Stacks => "No Compose stacks match.",
+                                Section::Server => match app.server_tab.get() {
+                                    0 => "No containers on this server match.",
+                                    1 => "No Compose stacks on this server match.",
+                                    _ => "No executions on this server match.",
+                                },
                                 _ => "Nothing to show.",
                             }
                             .into(),
@@ -335,7 +452,8 @@ impl App {
     pub fn render(&self) {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
-        let tab = s.get_list_tab();
+        // The server page's tabs choose what loads, not a filter.
+        let tab = if s.get_section() == Section::Server { -1 } else { s.get_list_tab() };
         let filter = s.get_list_filter().to_lowercase();
         let selected_id = self.selected_id();
         let data = self.data.borrow();
@@ -469,7 +587,7 @@ impl App {
     fn activated(&self, row: i32) {
         let Some(i) = self.index(row) else { return };
         enum Next {
-            Containers(String),
+            Server(Environment),
             Logs(Environment, ContainerItem),
             Job(Job),
             Browser,
@@ -478,7 +596,7 @@ impl App {
             Compose(String, String),
         }
         let next = match &*self.data.borrow() {
-            Data::Servers(l) => l.get(i).map(|e| Next::Containers(e.name.clone())),
+            Data::Servers(l) => l.get(i).map(|e| Next::Server(e.clone())),
             Data::Containers(l) => l.get(i).map(|(e, c)| Next::Logs(e.clone(), c.clone())),
             Data::Jobs(l) => l.get(i).map(|j| Next::Job(j.clone())),
             Data::Alerts(_) => Some(Next::Browser),
@@ -488,14 +606,7 @@ impl App {
             Data::None => None,
         };
         match next {
-            Some(Next::Containers(name)) => {
-                self.choose_section(Section::Containers);
-                if let Some(ui) = self.state() {
-                    let s = ui.global::<AppState>();
-                    s.set_list_tab(1);
-                    s.set_list_filter(name.into());
-                }
-            }
+            Some(Next::Server(env)) => self.open_server(env),
             Some(Next::Logs(e, c)) => self.show_logs(&e, &c),
             Some(Next::Job(j)) => self.show_job(&j),
             Some(Next::Browser) => self.open_browser(""),
@@ -510,6 +621,14 @@ impl App {
     }
 
     fn list_action(&self, id: &str, row: i32) {
+        if id == "server-terminal" {
+            let env = self.server.borrow().clone();
+            if let Some(e) = env {
+                let body = json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS});
+                self.open_terminal(body, format!("{} (host)", e.name));
+            }
+            return;
+        }
         let i = self.index(row);
         enum Do {
             Post(String, Option<serde_json::Value>, String),
@@ -725,7 +844,8 @@ impl App {
         }
         let Some(ui) = self.state() else { return };
         let section = ui.global::<AppState>().get_section();
-        if live_key(section) != key || self.reload.running() {
+        let server_page = section == Section::Server && matches!(key, "api:/stacks" | "api:/jobs");
+        if (live_key(section) != key && !server_page) || self.reload.running() {
             return;
         }
         self.reload.start(slint::TimerMode::SingleShot, Duration::from_secs(1), || on_ui(|app, _| app.load()));
@@ -1029,44 +1149,96 @@ fn job_actions(active: bool) -> Vec<ActionItem> {
 
 /// Fetches what a section lists. The note is added to the summary (servers
 /// that could not be reached, a page limit).
-async fn fetch(client: &Client, section: Section) -> wemanageit::Result<(Data, Option<String>)> {
+/// The containers on `envs` (Kubernetes has none), with a note when some
+/// servers could not be reached or lists were cut short.
+async fn containers_on(client: &Client, envs: &[Environment]) -> (Data, Option<String>) {
+    let pages = futures_util::future::join_all(envs.iter().filter(|e| e.kind != "kubernetes").map(|e| {
+        let p = path("/api/environments/{id}/containers/page", &[("id", &e.id)]);
+        async move {
+            let page: wemanageit::Result<ContainerPage> = client.call_as("GET", &p, &[("limit", "200"), ("sort", "name")], None).await;
+            (e.clone(), page)
+        }
+    }))
+    .await;
+    let mut out = Vec::new();
+    let mut failed = 0;
+    let mut capped = false;
+    for (env, page) in pages {
+        match page {
+            Ok(page) => {
+                capped |= page.total > page.items.len() as i64;
+                out.extend(page.items.into_iter().map(|c| (env.clone(), c)));
+            }
+            Err(_) => failed += 1,
+        }
+    }
+    let mut notes = Vec::new();
+    if failed > 0 {
+        notes.push(format!("{failed} server(s) could not be reached"));
+    }
+    if capped {
+        notes.push("the first 200 per server".to_string());
+    }
+    (Data::Containers(out), if notes.is_empty() { None } else { Some(notes.join(" · ")) })
+}
+
+/// Every stack with its state and server name, sorted by name.
+async fn stacks(client: &Client) -> wemanageit::Result<Vec<(Stack, Option<StackStatus>, String)>> {
+    let stacks: Vec<Stack> = client.call_as("GET", "/api/stacks", &[], None).await?;
+    // States and server names make the list readable; it still shows
+    // without them.
+    let states: Vec<StackStatus> = client.call_as("GET", "/api/stacks/status", &[], None).await.unwrap_or_default();
+    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
+    let mut rows: Vec<(Stack, Option<StackStatus>, String)> = stacks
+        .into_iter()
+        .map(|s| {
+            let status = states.iter().find(|x| x.id == s.id).cloned();
+            let server = envs.iter().find(|e| e.id == s.environment_id).map(|e| e.name.clone()).unwrap_or_default();
+            (s, status, server)
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.name.to_lowercase().cmp(&b.0.name.to_lowercase()));
+    Ok(rows)
+}
+
+async fn jobs(client: &Client) -> wemanageit::Result<(Vec<Job>, Option<String>)> {
+    let page: JobPage = client.call_as("GET", "/api/jobs", &[], None).await?;
+    let more = page.next_cursor != 0;
+    Ok((page.items, more.then(|| "the newest 50".to_string())))
+}
+
+/// Whether an execution's resource ("docker-01 › authentik", or the server
+/// name alone) is on `server`.
+fn on_server(resource: &str, server: &str) -> bool {
+    resource == server || resource.strip_prefix(server).is_some_and(|rest| rest.starts_with(" ›") || rest.starts_with(" /"))
+}
+
+/// The server page's tabs that live in the desktop app; the rest open in
+/// the browser.
+pub const SERVER_TABS: [&str; 6] = ["Containers", "Compose Stacks", "Executions", "Images", "Networks", "Volumes"];
+const SERVER_APP_TABS: i32 = 3;
+
+async fn fetch(client: &Client, section: Section, server: Option<Environment>, tab: i32) -> wemanageit::Result<(Data, Option<String>)> {
     Ok(match section {
+        Section::Server => {
+            let Some(env) = server else { return Ok((Data::None, None)) };
+            match tab {
+                0 => containers_on(client, std::slice::from_ref(&env)).await,
+                1 => (Data::Stacks(stacks(client).await?.into_iter().filter(|(s, _, _)| s.environment_id == env.id).collect()), None),
+                _ => {
+                    let (list, note) = jobs(client).await?;
+                    (Data::Jobs(list.into_iter().filter(|j| on_server(&j.resource, &env.name)).collect()), note.map(|n| format!("of {n}")))
+                }
+            }
+        }
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
-            let pages = futures_util::future::join_all(envs.iter().filter(|e| e.kind != "kubernetes").map(|e| {
-                let p = path("/api/environments/{id}/containers/page", &[("id", &e.id)]);
-                async move {
-                    let page: wemanageit::Result<ContainerPage> = client.call_as("GET", &p, &[("limit", "200"), ("sort", "name")], None).await;
-                    (e.clone(), page)
-                }
-            }))
-            .await;
-            let mut out = Vec::new();
-            let mut failed = 0;
-            let mut capped = false;
-            for (env, page) in pages {
-                match page {
-                    Ok(page) => {
-                        capped |= page.total > page.items.len() as i64;
-                        out.extend(page.items.into_iter().map(|c| (env.clone(), c)));
-                    }
-                    Err(_) => failed += 1,
-                }
-            }
-            let mut notes = Vec::new();
-            if failed > 0 {
-                notes.push(format!("{failed} server(s) could not be reached"));
-            }
-            if capped {
-                notes.push("the first 200 per server".to_string());
-            }
-            (Data::Containers(out), if notes.is_empty() { None } else { Some(notes.join(" · ")) })
+            containers_on(client, &envs).await
         }
         Section::Executions => {
-            let page: JobPage = client.call_as("GET", "/api/jobs", &[], None).await?;
-            let more = page.next_cursor != 0;
-            (Data::Jobs(page.items), more.then(|| "the newest 50".to_string()))
+            let (list, note) = jobs(client).await?;
+            (Data::Jobs(list), note)
         }
         Section::Overview => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "500")], None).await?), None),
         Section::Alerts => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("limit", "500")], None).await?), None),
@@ -1074,23 +1246,7 @@ async fn fetch(client: &Client, section: Section) -> wemanageit::Result<(Data, O
             let inbox: Inbox = client.call_as("GET", "/api/notifications", &[("limit", "200")], None).await?;
             (Data::Inbox(inbox.items.unwrap_or_default()), None)
         }
-        Section::Stacks => {
-            let stacks: Vec<Stack> = client.call_as("GET", "/api/stacks", &[], None).await?;
-            // States and server names make the list readable; it still shows
-            // without them.
-            let states: Vec<StackStatus> = client.call_as("GET", "/api/stacks/status", &[], None).await.unwrap_or_default();
-            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
-            let mut rows: Vec<(Stack, Option<StackStatus>, String)> = stacks
-                .into_iter()
-                .map(|s| {
-                    let status = states.iter().find(|x| x.id == s.id).cloned();
-                    let server = envs.iter().find(|e| e.id == s.environment_id).map(|e| e.name.clone()).unwrap_or_default();
-                    (s, status, server)
-                })
-                .collect();
-            rows.sort_by(|a, b| a.0.name.to_lowercase().cmp(&b.0.name.to_lowercase()));
-            (Data::Stacks(rows), None)
-        }
+        Section::Stacks => (Data::Stacks(stacks(client).await?), None),
         Section::Terminals => (Data::Terminals(client.call_as("GET", "/api/terminals", &[], None).await?), None),
         _ => (Data::None, None),
     })
@@ -1138,5 +1294,19 @@ mod notify_tests {
         // Read items drop out of the set.
         new_items(&mut seen, vec![item(3)]);
         assert_eq!(seen.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod server_tests {
+    use super::*;
+
+    #[test]
+    fn matches_executions_to_their_server() {
+        assert!(on_server("docker-01", "docker-01"));
+        assert!(on_server("docker-01 › authentik", "docker-01"));
+        assert!(!on_server("docker-011 › web", "docker-01"));
+        assert!(!on_server("", "docker-01"));
+        assert_eq!(SERVER_TABS.len() as i32 - SERVER_APP_TABS, 3);
     }
 }

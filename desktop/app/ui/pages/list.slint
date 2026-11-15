@@ -4,7 +4,7 @@
 import { LineEdit, TextEdit } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { AppState } from "../state.slint";
 
@@ -139,11 +139,32 @@ export component ListPage inherits VerticalLayout {
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
-            Heading {
-                text: AppState.list-title;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Heading {
+                    text: AppState.list-title;
+                }
+                if AppState.list-tag != "": VerticalLayout {
+                    alignment: center;
+                    Tag {
+                        text: AppState.list-tag;
+                        tone: AppState.list-tag-tone;
+                    }
+                }
             }
             Body {
                 text: AppState.list-description;
+            }
+        }
+        for action in AppState.list-header-actions: VerticalLayout {
+            alignment: center;
+            Button {
+                text: action.label;
+                primary: action.primary;
+                clicked => {
+                    AppState.list-action(action.id, -1);
+                }
             }
         }
         VerticalLayout {

@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup, server)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -79,6 +79,9 @@ struct App {
     seen: RefCell<Option<std::collections::HashSet<i64>>>,
     // Confirm It's You (stepup.rs).
     step_up: RefCell<Option<stepup::StepUp>>,
+    // The server page (mockup 04) and its tab.
+    server: RefCell<Option<wmi_desktop_core::models::Environment>>,
+    server_tab: Cell<i32>,
 }
 
 thread_local! {
@@ -143,6 +146,8 @@ fn main() {
         poll: slint::Timer::default(),
         seen: RefCell::new(None),
         step_up: RefCell::new(None),
+        server: RefCell::new(None),
+        server_tab: Cell::new(0),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
