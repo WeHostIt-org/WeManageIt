@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/probe"
 	"wemanageit/internal/tracing"
 
 	"github.com/jackc/pgx/v5"
@@ -25,10 +26,20 @@ import (
 
 const maxPages = 10
 
-func (m *Module) client(ca string) *http.Client {
+// client talks to a registry. A registry configured under Registries is
+// reached as configured (an administrator may name a private address);
+// any other host, which an image name reported by an agent can choose, is
+// reached only through the probe guard: never a loopback, private,
+// link-local or metadata address (Security 18). Redirects never leave the
+// first request's scheme and host.
+func (m *Module) client(ca string, guarded bool) *http.Client {
 	transport := m.Transport
 	if transport == nil {
 		t := tracing.CloneDefault()
+		if guarded {
+			t.Proxy = nil
+			t.DialContext = probe.GuardedDialer(false, 15*time.Second).DialContext
+		}
 		if ca != "" {
 			pool, _ := x509.SystemCertPool()
 			if pool == nil {
@@ -39,8 +50,21 @@ func (m *Module) client(ca string) *http.Client {
 		}
 		transport = tracing.Wrap(t)
 	}
-	return &http.Client{Transport: transport, Timeout: 30 * time.Second}
+	return &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: sameHostRedirect}
 }
+
+// sameHostRedirect follows redirects only on the first request's scheme and
+// host.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 || req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
+
+// configured reports whether a credential is a registry saved under
+// Registries, not an anonymous stand-in for an image's host.
+func (c *credential) configured() bool { return c.ID != "" }
 
 type session struct {
 	http  *http.Client
@@ -54,7 +78,7 @@ func (m *Module) session(c *credential) *session {
 	if c.Address == dockerHub {
 		base = "https://registry-1.docker.io"
 	}
-	return &session{http: m.client(c.ca), base: base, c: c}
+	return &session{http: m.client(c.ca, !c.configured()), base: base, c: c}
 }
 
 var challengeParam = regexp.MustCompile(`(\w+)="([^"]*)"`)
@@ -79,6 +103,11 @@ func (s *session) request(ctx context.Context, method, path, scope, accept strin
 		}
 		res, err := s.http.Do(req)
 		if err != nil {
+			// For a host no one configured, the error says nothing about
+			// what answered (no port or address oracle).
+			if !s.c.configured() {
+				return nil, fmt.Errorf("Cannot reach %s", s.c.Address)
+			}
 			return nil, fmt.Errorf("Cannot reach %s: %w", s.c.Address, err)
 		}
 		return res, nil
@@ -135,6 +164,9 @@ func (s *session) authenticate(ctx context.Context, params map[string]string) er
 	}
 	res, err := s.http.Do(req)
 	if err != nil {
+		if !s.c.configured() {
+			return fmt.Errorf("Cannot reach the %s token service", s.c.Address)
+		}
 		return fmt.Errorf("Cannot reach the %s token service: %w", s.c.Address, err)
 	}
 	defer res.Body.Close()
@@ -280,7 +312,7 @@ func (m *Module) repositories(w http.ResponseWriter, r *http.Request) {
 
 // hubRepositories lists the signed-in account's repositories on Docker Hub.
 func (m *Module) hubRepositories(ctx context.Context, c *credential) ([]string, error) {
-	client := m.client("")
+	client := m.client("", false)
 	body, _ := json.Marshal(map[string]string{"username": c.Username, "password": c.password})
 	req, _ := http.NewRequestWithContext(ctx, "POST", m.HubURL+"/v2/users/login", strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")
