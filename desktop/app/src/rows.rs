@@ -1,7 +1,7 @@
 //! Turns API models into table and terminal rows for the UI.
 
 use slint::{Color, ModelRc, SharedString, VecModel};
-use wemanageit::models::Environment;
+use wmi_desktop_core::models::Environment;
 use wmi_desktop_terminal::Row;
 
 use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
@@ -78,7 +78,7 @@ pub fn term_row(row: &Row) -> TermRow {
 mod tests {
     use super::*;
     use slint::Model;
-    use wemanageit::models::EnvironmentConnection;
+    use wmi_desktop_core::models::EnvironmentConnection;
 
     #[test]
     fn shows_a_server() {

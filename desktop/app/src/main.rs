@@ -123,7 +123,8 @@ fn main() {
         app.open_saved(&ui, i);
     }
     ui.run().expect("run the window");
-    if let Some(conn) = app.conn.borrow_mut().take() {
+    let conn = app.conn.borrow_mut().take();
+    if let Some(conn) = conn {
         let _ = conn.stop.send(true);
     }
 }
@@ -587,7 +588,7 @@ impl App {
     fn load_servers(&self) {
         let Some(client) = self.conn.borrow().as_ref().map(|c| c.client.clone()) else { return };
         self.rt.spawn(async move {
-            let result: wemanageit::Result<Vec<wemanageit::models::Environment>> = client.call_as("GET", "/api/environments", &[], None).await;
+            let result: wemanageit::Result<Vec<wmi_desktop_core::models::Environment>> = client.call_as("GET", "/api/environments", &[], None).await;
             on_ui(move |_, ui| {
                 let s = ui.global::<AppState>();
                 match result {

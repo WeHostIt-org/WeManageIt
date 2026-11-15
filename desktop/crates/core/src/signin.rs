@@ -17,7 +17,7 @@ use base64::Engine;
 use rand::{Rng, RngCore};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use wemanageit::models::DesktopSession;
+use crate::models::DesktopSession;
 use wemanageit::{Auth, Client};
 
 /// Letters and digits that cannot be mistaken for one another (no 0/O, 1/I/L).

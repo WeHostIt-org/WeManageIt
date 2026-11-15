@@ -3,7 +3,7 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use wemanageit::models::AuthStatus;
+use crate::models::AuthStatus;
 use wemanageit::Client;
 
 /// The API levels this app understands. Core bumps its level when it removes

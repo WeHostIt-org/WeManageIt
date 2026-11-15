@@ -14,7 +14,7 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
-wemanageit = { path = "../clients/rust", default-features = false, features = ["rustls", "models", "websocket"] }
+wemanageit = { path = "../clients/rust", default-features = false, features = ["rustls", "websocket"] }
 wmi-desktop-core = { path = "crates/core" }
 wmi-desktop-terminal = { path = "crates/terminal" }
 wmi-desktop-platform = { path = "crates/platform" }
@@ -44,9 +44,3 @@ alacritty_terminal = "0.25"
 strip = true
 lto = "thin"
 codegen-units = 1
-
-# The generated API models are large; full optimisation of them needs more
-# memory than the CI runners have, and buys nothing measurable.
-[profile.release.package.wemanageit]
-opt-level = 1
-codegen-units = 16

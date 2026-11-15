@@ -2,7 +2,7 @@
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wemanageit::models::{Environment, EnvironmentConnection};
+use wmi_desktop_core::models::{Environment, EnvironmentConnection};
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
