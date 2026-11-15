@@ -37,17 +37,26 @@ func testClient(t *testing.T, taskKey ed25519.PublicKey) *Client {
 	return c
 }
 
-// TestAcceptTask: a pinned key requires valid signatures, refuses replays,
-// and after the first signed task refuses unsigned ones for good.
+// TestAcceptTask: a pinned key requires valid signatures from the moment it
+// is stored (Security 18: no unsigned window after enrolment) and refuses
+// replays, also after a restart.
 func TestAcceptTask(t *testing.T) {
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
 	c := testClient(t, pub)
 	task := func(id string) agentprotocol.Task {
 		return agentprotocol.Task{ID: id, Kind: "stats", Deadline: time.Now().Add(time.Hour)}
 	}
-	// Before Core has signed anything, unsigned tasks still run (older Core).
-	if err := c.acceptTask(task("unsigned-1")); err != nil {
-		t.Fatalf("unsigned task before enforcement: %v", err)
+	// A freshly enrolled agent has seen no signed task yet, but its key is
+	// pinned: unsigned tasks are refused.
+	if err := c.acceptTask(task("unsigned-1")); err == nil {
+		t.Fatal("accepted an unsigned task with a task key pinned")
+	}
+	// A signed task with an artifact but no signed digest is refused.
+	bare := task("bare")
+	bare.Artifact = true
+	agentprotocol.SignTask("agent-1", &bare, key)
+	if err := c.acceptTask(bare); err == nil {
+		t.Fatal("accepted an artifact without a signed digest")
 	}
 	forged := task("forged")
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
@@ -72,6 +81,14 @@ func TestAcceptTask(t *testing.T) {
 	if err := c.acceptTask(good); err == nil {
 		t.Fatal("accepted a replayed task")
 	}
+	// After a restart (a new client on the same state directory) the task
+	// is still refused until its deadline.
+	restarted := testClient(t, pub)
+	restarted.config.StateFile = c.config.StateFile
+	restarted.loadSeen()
+	if err := restarted.acceptTask(good); err == nil {
+		t.Fatal("accepted a task replayed after a restart")
+	}
 	if err := c.acceptTask(task("unsigned-2")); err == nil {
 		t.Fatal("accepted an unsigned task after Core signed one")
 	}
@@ -84,12 +101,11 @@ func TestAcceptTask(t *testing.T) {
 		t.Fatalf("enforcement not persisted: %s", raw)
 	}
 
-	// With -require-signed-tasks, even the first unsigned task is refused,
-	// and without a pinned key nothing runs.
-	strict := testClient(t, pub)
-	strict.config.RequireSignedTasks = true
-	if err := strict.acceptTask(task("unsigned")); err == nil {
-		t.Fatal("-require-signed-tasks accepted an unsigned task")
+	// Without a key (enrolled with a Core from before task keys) unsigned
+	// tasks run, unless -require-signed-tasks, which refuses everything.
+	legacy := testClient(t, nil)
+	if err := legacy.acceptTask(task("legacy")); err != nil {
+		t.Fatalf("keyless agent refused an unsigned task: %v", err)
 	}
 	unpinned := testClient(t, nil)
 	unpinned.config.RequireSignedTasks = true

@@ -15,3 +15,12 @@ func fileInode(info os.FileInfo) (uint64, bool) {
 	}
 	return uint64(st.Ino), true
 }
+
+// fileLinks is a file's hard link count, or 1 when unknown.
+func fileLinks(info os.FileInfo) uint64 {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 1
+	}
+	return uint64(st.Nlink)
+}

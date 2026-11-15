@@ -214,16 +214,19 @@ func TestParseJournal(t *testing.T) {
 func TestAllowedLogPath(t *testing.T) {
 	allow := []string{"/var/log", "/srv/app/*.log", "/"}
 	for p, want := range map[string]bool{
-		"/var/log/syslog":           true,
-		"/srv/app/web.log":          true,
-		"/etc/shadow":               false,
-		"/etc/gshadow":              false,
-		"/etc/ssh/ssh_host_rsa_key": false,
-		"/root/.ssh/id_rsa":         false,
-		"/home/bob/.ssh/known":      false,
-		"/etc/ssl/private/key.pem":  false,
-		"/var/lib/wmi-agent/id":     false,
-		"/proc/self/environ":        false,
+		"/var/log/syslog":                               true,
+		"/srv/app/web.log":                              true,
+		"/etc/shadow":                                   false,
+		"/etc/gshadow":                                  false,
+		"/etc/ssh/ssh_host_rsa_key":                     false,
+		"/root/.ssh/id_rsa":                             false,
+		"/home/bob/.ssh/known":                          false,
+		"/etc/ssl/private/key.pem":                      false,
+		"/var/lib/wmi-agent/id":                         false,
+		"/proc/self/environ":                            false,
+		"/root/notes.log":                               false,
+		"/var/lib/docker/containers/abc/config.v2.json": false,
+		"/var/lib/wemanageit-agent/identity.json":       false,
 	} {
 		if got := allowedLogPath(p, allow, []string{"/var/lib/wmi-agent"}); got != want {
 			t.Errorf("%s: %v", p, got)
@@ -432,5 +435,58 @@ func TestObserveConfig(t *testing.T) {
 	}
 	if _, err = parseObserveConfig([]byte(`{"logs":"verbose"}`)); err == nil {
 		t.Fatal("unknown mode")
+	}
+}
+
+// TestFileTailingReopenChecksLinks (Security 18, M-11): when a followed log
+// is replaced by a link to a file outside the allowlist, the reopen after
+// "rotation" refuses it, as the first open does.
+func TestFileTailingReopenChecksLinks(t *testing.T) {
+	dir, secret := t.TempDir(), filepath.Join(t.TempDir(), "shadow")
+	os.WriteFile(secret, []byte("root:$6$hash\n"), 0600)
+	file := filepath.Join(dir, "app.log")
+	os.WriteFile(file, []byte("ERROR before\n"), 0600)
+	if err := os.Symlink(secret, filepath.Join(dir, "probe.log")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	os.Remove(filepath.Join(dir, "probe.log"))
+	o := testObserver(t)
+	tail := o.newFileTailer(observeSource{Kind: "file", Paths: []string{filepath.Join(dir, "*.log")}, Mode: "all"}, []string{dir}, false)
+	defer tail.close()
+	tail.scan(true)
+	if len(tail.files) != 1 {
+		t.Fatalf("followed %d files", len(tail.files))
+	}
+	host := tail.host(file)
+	if runtime.GOOS != "windows" { // Windows cannot replace a file that is open.
+		os.Rename(file, file+".1")
+		if err := os.Symlink(secret, file); err != nil {
+			t.Fatal(err)
+		}
+		tail.poll()
+		tail.poll()
+		for _, b := range logBodies(o) {
+			if strings.Contains(b, "root:") {
+				t.Fatalf("read the link target after rotation: %q", b)
+			}
+		}
+		if tail.files[host] != nil {
+			t.Fatal("followed a link out of the allowlist after rotation")
+		}
+	}
+	// The reopen itself refuses a link out of the allowlist.
+	link := filepath.Join(dir, "other.log")
+	if err := os.Symlink(secret, link); err != nil {
+		t.Fatal(err)
+	}
+	if tail.open(tail.host(link), link, false) != nil {
+		t.Fatal("open followed a link out of the allowlist")
+	}
+	// A hard link to a file elsewhere is refused too.
+	hard := filepath.Join(dir, "hard.log")
+	if os.Link(secret, hard) == nil && runtime.GOOS != "windows" {
+		if tail.open(tail.host(hard), hard, false) != nil {
+			t.Fatal("open followed a hard link")
+		}
 	}
 }
