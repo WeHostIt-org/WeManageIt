@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/version"
 )
 
 type Module struct {
@@ -100,7 +101,10 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Authentication providers unavailable")
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless})
+	// apiLevel and the desktop app's minimum version let a client check it
+	// can talk to this server before signing in; the server's own version
+	// is only for signed-in people (/api/me).
+	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless, "apiLevel": version.APILevel, "desktop": map[string]string{"minVersion": version.DesktopMinVersion}})
 }
 func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 	var c credentials
@@ -253,37 +257,63 @@ func (m *Module) session(w http.ResponseWriter, r *http.Request, u platform.User
 	}
 }
 func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform.User) bool {
+	token, life, ok := m.createSession(w, r, u, sessionOptions{})
+	if !ok {
+		return false
+	}
+	m.setSession(w, token, int(life.Seconds()))
+	m.afterSignIn(r.Context(), u, r.UserAgent(), clientAddress(r))
+	return true
+}
+
+// sessionOptions describe a session that is not a browser's own sign-in.
+type sessionOptions struct {
+	// Client is "desktop" for the desktop app; empty for a browser.
+	Client string
+	// Device is the name the client gave for the computer it runs on.
+	Device string
+	// Method replaces the method read from the sign-in route.
+	Method string
+	// AuthenticatedAt is when the person last proved who they are; zero
+	// is now. A session handed to another client keeps its source's, so
+	// it is never fresher than the sign-in behind it.
+	AuthenticatedAt time.Time
+}
+
+// createSession stores a new session for u and returns its token and
+// lifetime. It does not set a cookie.
+func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platform.User, opts sessionOptions) (string, time.Duration, bool) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return false
+		return "", 0, false
 	}
 	token := hex.EncodeToString(b)
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return false
+		return "", 0, false
 	}
 	defer tx.Rollback(r.Context())
 	var activeID string
 	var epoch int64
 	if err = tx.QueryRow(r.Context(), "SELECT id,auth_epoch FROM users WHERE id=$1 AND status='active' FOR SHARE", u.ID).Scan(&activeID, &epoch); err != nil {
 		platform.Error(w, 401, "Account unavailable")
-		return false
+		return "", 0, false
 	}
 	expected, _ := r.Context().Value(epochProof{}).(int64)
 	if expected != epoch {
 		platform.Error(w, 401, "Account security changed; sign in again")
-		return false
+		return "", 0, false
 	}
 	var factors bool
 	if err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1) OR EXISTS(SELECT 1 FROM auth_passkeys WHERE user_id=$1)", u.ID).Scan(&factors); err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return false
+		return "", 0, false
 	}
 	if factors && r.Context().Value(factorProof{}) != true {
 		platform.Error(w, 401, "Account security changed; sign in again")
-		return false
+		return "", 0, false
 	}
 	policy := m.securityPolicy(r.Context())
 	life := time.Duration(policy.SessionHours) * time.Hour
@@ -296,20 +326,26 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 			life = time.Duration(pol.ReauthHours) * time.Hour
 		}
 	}
-	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch,host_cookie) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2),$10)", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), signInMethod(r), amrOf(r.Context()), providerArg, truncate(sid, 256), m.SecureCookie)
+	method := opts.Method
+	if method == "" {
+		method = signInMethod(r)
+	}
+	var authenticated any
+	if !opts.AuthenticatedAt.IsZero() {
+		authenticated = opts.AuthenticatedAt
+	}
+	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch,host_cookie,client,device,authenticated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2),$10,$11,$12,COALESCE($13::timestamptz,now()))", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), method, amrOf(r.Context()), providerArg, truncate(sid, 256), m.SecureCookie, opts.Client, truncate(opts.Device, 100), authenticated)
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return false
+		return "", 0, false
 	}
 	if err = tx.Commit(r.Context()); err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return false
+		return "", 0, false
 	}
 	_, _ = m.DB.Exec(r.Context(), "UPDATE users SET last_seen_at=now() WHERE id=$1", u.ID)
 	_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE expires_at < now()")
-	m.setSession(w, token, int(life.Seconds()))
-	m.afterSignIn(r.Context(), u, r.UserAgent(), clientAddress(r))
-	return true
+	return token, life, true
 }
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 	if token := cookieValue(r, platform.SessionCookie); token != "" {

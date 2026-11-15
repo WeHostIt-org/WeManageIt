@@ -257,6 +257,8 @@ import AppTemplates from "./modules/templates/AppTemplates";
 import Backups from "./modules/backups/Backups";
 import Identity from "./modules/auth/Identity";
 import StepUp from "./modules/auth/StepUp";
+import DesktopAuthorize from "./modules/desktop/DesktopAuthorize";
+import { pendingDesktopRequest } from "./modules/desktop/handoff";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Software from "./modules/software/Software";
 import Compliance from "./modules/compliance/Compliance";
@@ -1288,6 +1290,16 @@ export default function App() {
           setSetup(false);
         }}
       />
+    );
+  // WeManageIt Desktop asked this tab to sign it in (or to confirm it's
+  // you): that page replaces the workspace until it is answered.
+  const desktopRequest = pendingDesktopRequest();
+  if (desktopRequest)
+    return (
+      <>
+        <StepUp />
+        <DesktopAuthorize user={user} request={desktopRequest} />
+      </>
     );
   const docker = environments.filter((e) => e.kind !== "kubernetes"),
     clusters = environments.filter((e) => e.kind === "kubernetes"),
