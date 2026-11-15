@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup, server)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup, server, inbox)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -14,6 +14,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod demo;
+mod menus;
 mod pages;
 mod rows;
 mod stepup;
@@ -82,6 +83,8 @@ struct App {
     // The server page (mockup 04) and its tab.
     server: RefCell<Option<wmi_desktop_core::models::Environment>>,
     server_tab: Cell<i32>,
+    // The notifications popover's items, by row.
+    preview_ids: RefCell<Vec<i64>>,
 }
 
 thread_local! {
@@ -148,11 +151,13 @@ fn main() {
         step_up: RefCell::new(None),
         server: RefCell::new(None),
         server_tab: Cell::new(0),
+        preview_ids: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
     pages::wire(&app, &ui);
     stepup::wire(&app, &ui);
+    menus::wire(&app, &ui);
     app.show_saved(&ui);
 
     // Reconnect to the server used last, when its sign-in is in the keychain.

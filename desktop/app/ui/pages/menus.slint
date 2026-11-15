@@ -1,0 +1,185 @@
+// The top bar's menus: the server switcher (mockup 03) and the
+// notifications popover (mockup 07). They float over the page; clicking
+// outside closes them.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Dot } from "../components/basics.slint";
+import { AppState, Section } from "../state.slint";
+
+component MenuRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <int> tone: -1;
+    in property <bool> current;
+    callback clicked;
+    height: body.preferred-height;
+    background: touch.has-hover ? Graphite.panel-raised : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.title + (root.detail != "" ? ", " + root.detail : "");
+    accessible-action-default => {
+        root.clicked();
+    }
+    body := VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 6px;
+            if root.tone >= 0: VerticalLayout {
+                alignment: center;
+                Dot {
+                    tone: root.tone;
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.title;
+                color: root.current ? Graphite.cyan : Graphite.foreground;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            color: Graphite.muted;
+            font-size: 12.5px;
+            overflow: elide;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Tokens.divider;
+}
+
+component MenuCard inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #00000080;
+    clip: true;
+}
+
+// The servers saved in this app; choosing one switches to it.
+export component SwitcherMenu inherits MenuCard {
+    width: 320px;
+    height: list.preferred-height;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Servers";
+    list := VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        for item[i] in AppState.saved: MenuRow {
+            title: item.name;
+            detail: item.detail;
+            current: i == AppState.saved-current;
+            clicked => {
+                AppState.switcher-open = false;
+                AppState.switch-server(i);
+            }
+        }
+        Divider { }
+        MenuRow {
+            title: "Add Server…";
+            clicked => {
+                AppState.switcher-open = false;
+                AppState.add-server();
+            }
+        }
+    }
+}
+
+// The newest unread notifications, with Mark All Read.
+export component InboxPopover inherits MenuCard {
+    width: 380px;
+    height: list.preferred-height;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Notifications";
+    list := VerticalLayout {
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 10px;
+            Text {
+                text: "Notifications";
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.text;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: "\{AppState.unread-count} Unread";
+                color: Graphite.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.text;
+            }
+            if AppState.unread-count > 0: Rectangle {
+                width: mark.preferred-width;
+                accessible-role: AccessibleRole.button;
+                accessible-label: "Mark All Read";
+                accessible-action-default => {
+                    AppState.inbox-read-all();
+                }
+                mark := Text {
+                    height: parent.height;
+                    text: "Mark All Read";
+                    color: Graphite.cyan;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.inbox-read-all();
+                    }
+                }
+            }
+        }
+        Divider { }
+        if AppState.inbox-preview.length == 0: Text {
+            text: "Nothing new.";
+            color: Graphite.muted;
+            font-size: 13px;
+            horizontal-alignment: center;
+            height: 56px;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+        }
+        for item[i] in AppState.inbox-preview: VerticalLayout {
+            MenuRow {
+                title: item.title;
+                detail: item.detail;
+                tone: item.tone;
+                clicked => {
+                    AppState.inbox-open = false;
+                    AppState.inbox-item(i);
+                }
+            }
+            Divider { }
+        }
+        MenuRow {
+            title: "Open the Inbox";
+            clicked => {
+                AppState.inbox-open = false;
+                AppState.choose-section(Section.notifications);
+            }
+        }
+    }
+}

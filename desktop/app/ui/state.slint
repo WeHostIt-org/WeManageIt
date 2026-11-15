@@ -32,6 +32,14 @@ export struct Stat {
     tone: int,
 }
 
+// An unread notification in the top bar's popover. tone as Dot: 1 good,
+// 2 warning, 3 bad.
+export struct InboxPreview {
+    title: string,
+    detail: string,
+    tone: int,
+}
+
 export enum Page { connect, waiting, shell }
 
 export enum Section { overview, servers, server, containers, stacks, terminals, executions, alerts, notifications, about, later }
@@ -83,6 +91,13 @@ export global AppState {
     in property <int> open-alerts;
     in property <int> unread-count;
     callback choose-section(Section);
+    // The top bar: the server switcher and the notifications popover.
+    in-out property <bool> switcher-open;
+    in-out property <bool> inbox-open;
+    in property <[InboxPreview]> inbox-preview;
+    callback switch-server(int);
+    callback inbox-item(int);
+    callback inbox-read-all();
     callback refresh();
     callback open-in-browser();
     callback sign-out();

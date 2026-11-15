@@ -1,8 +1,8 @@
-//! `--demo connect|wait|shell|terminal|executions|stepup|server`: the pages with sample data and no
+//! `--demo connect|wait|shell|terminal|executions|stepup|server|inbox`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wmi_desktop_core::models::{ContainerItem, Environment, EnvironmentConnection, Job};
+use wmi_desktop_core::models::{ContainerItem, Environment, EnvironmentConnection, InboxItem, Job};
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
@@ -48,7 +48,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" => {
+        "shell" | "terminal" | "stepup" | "server" | "inbox" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -94,6 +94,24 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_step_up_text("Your security policy asks for a fresh check before you pull and redeploy authentik.".into());
                 s.set_step_up_mode(0);
                 s.set_step_up_open(true);
+            }
+            if which == "inbox" {
+                let item = |title: &str, level: &str, event: &str, at: &str| {
+                    crate::menus::preview(&InboxItem {
+                        title: title.into(),
+                        level: level.into(),
+                        event: event.into(),
+                        created_at: at.into(),
+                        ..Default::default()
+                    })
+                };
+                let list = vec![
+                    item("backup-01 is offline", "critical", "opened", "2026-11-15T12:02:00Z"),
+                    item("gitlab is unhealthy", "warning", "opened", "2026-11-15T11:48:00Z"),
+                    item("docker-02 disk space", "info", "resolved", "2026-11-15T09:12:00Z"),
+                ];
+                s.set_inbox_preview(ModelRc::new(VecModel::from(list)));
+                s.set_inbox_open(true);
             }
             if which == "server" {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {

@@ -749,7 +749,7 @@ impl App {
         }
     }
 
-    fn post(&self, p: String, body: Option<serde_json::Value>, done: &str) {
+    pub(crate) fn post(&self, p: String, body: Option<serde_json::Value>, done: &str) {
         self.request("POST", p, body, done);
     }
 
@@ -806,7 +806,9 @@ impl App {
                 }
                 if let Ok(i) = inbox {
                     s.set_unread_count(i.unread as i32);
-                    app.notify_new(i.items.unwrap_or_default());
+                    let items = i.items.unwrap_or_default();
+                    app.show_preview(&items);
+                    app.notify_new(items);
                 }
             });
         });

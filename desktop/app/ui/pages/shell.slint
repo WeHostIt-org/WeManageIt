@@ -9,6 +9,56 @@ import { ListPage } from "list.slint";
 import { TerminalView } from "../components/terminal-view.slint";
 import { AppState, Section } from "../state.slint";
 
+// The notifications bell with the unread count (mockup 07).
+component Bell inherits Rectangle {
+    width: 34px;
+    height: 34px;
+    border-radius: Tokens.radius;
+    background: touch.has-hover || AppState.inbox-open ? Graphite.panel-raised : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: "Notifications, \{AppState.unread-count} unread";
+    accessible-action-default => {
+        AppState.switcher-open = false;
+        AppState.inbox-open = !AppState.inbox-open;
+    }
+    Path {
+        x: 9px;
+        y: 8px;
+        width: 16px;
+        height: 18px;
+        viewbox-width: 16;
+        viewbox-height: 18;
+        commands: "M8 1.5 C5.2 1.5 3.5 3.6 3.5 6.2 L3.5 10 L2 12.5 L14 12.5 L12.5 10 L12.5 6.2 C12.5 3.6 10.8 1.5 8 1.5 Z M6.3 14.5 C6.6 15.7 7.2 16.3 8 16.3 C8.8 16.3 9.4 15.7 9.7 14.5";
+        stroke: Graphite.secondary;
+        stroke-width: 1.5px;
+        fill: transparent;
+    }
+    if AppState.unread-count > 0: Rectangle {
+        x: 18px;
+        y: 3px;
+        width: max(16px, badge.preferred-width + 8px);
+        height: 16px;
+        border-radius: 8px;
+        background: Graphite.pink;
+        badge := Text {
+            text: AppState.unread-count > 99 ? "99+" : "\{AppState.unread-count}";
+            color: #ffffff;
+            font-size: 10.5px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            AppState.switcher-open = false;
+            AppState.inbox-open = !AppState.inbox-open;
+        }
+    }
+}
+
 component TopBar inherits Rectangle {
     height: 52px;
     background: Graphite.panel;
@@ -25,8 +75,19 @@ component TopBar inherits Rectangle {
             border-radius: Tokens.radius;
             border-width: 1px;
             border-color: Graphite.edge;
-            accessible-role: AccessibleRole.text;
+            background: switcher-touch.has-hover ? Graphite.panel-raised : transparent;
+            accessible-role: AccessibleRole.combobox;
             accessible-label: "Server " + AppState.server-label + ", " + AppState.server-host;
+            accessible-action-default => {
+                AppState.switcher-open = !AppState.switcher-open;
+            }
+            switcher-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.inbox-open = false;
+                    AppState.switcher-open = !AppState.switcher-open;
+                }
+            }
             switcher := HorizontalLayout {
                 x: 12px;
                 spacing: 8px;
@@ -49,6 +110,13 @@ component TopBar inherits Rectangle {
                     vertical-alignment: center;
                     accessible-role: AccessibleRole.none;
                 }
+                Text {
+                    text: "▾";
+                    color: Graphite.muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
             }
             }
         }
@@ -63,6 +131,10 @@ component TopBar inherits Rectangle {
                     AppState.open-in-browser();
                 }
             }
+        }
+        VerticalLayout {
+            alignment: center;
+            Bell { }
         }
         VerticalLayout {
             alignment: center;
