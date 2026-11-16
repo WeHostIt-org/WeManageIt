@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about|search`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -47,7 +47,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" => {
+        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" | "search" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -99,6 +99,23 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_step_up_text("Your security policy asks for a fresh check before you pull and redeploy authentik.".into());
                 s.set_step_up_mode(0);
                 s.set_step_up_open(true);
+            }
+            if which == "search" {
+                let answer = serde_json::json!({"groups": [
+                    {"type": "server", "label": "Servers", "hits": [{"type": "server", "id": "e1", "name": "docker-01", "detail": "10.0.10.21 · production"}]},
+                    {"type": "container", "label": "Containers", "more": true, "hits": [
+                        {"type": "container", "id": "c1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}], "detail": "gitlab/gitlab-ce:18.5.1-ce.0", "nav": {"environmentId": "e1"}},
+                        {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}}
+                    ]},
+                    {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}]}]},
+                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.wehostit.org", "detail": "HTTPS · up 99.98%"}]}
+                ]});
+                let (rows, hits) = crate::search::rows(&answer);
+                s.set_search_text("gitlab".into());
+                s.set_search_hit_count(hits.len() as i32);
+                s.set_search_rows(ModelRc::new(VecModel::from(rows)));
+                s.set_search_selected(1);
+                s.set_search_open(true);
             }
             if which == "about" {
                 s.set_app_version(env!("CARGO_PKG_VERSION").into());

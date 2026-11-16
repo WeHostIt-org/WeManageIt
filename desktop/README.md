@@ -27,7 +27,7 @@ cd desktop
 cargo run -p wemanageit-desktop
 ```
 
-`--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about` shows a page with sample data and no
+`--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about|search` shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
 quit.
 

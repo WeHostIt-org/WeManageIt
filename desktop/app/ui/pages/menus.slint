@@ -183,3 +183,120 @@ export component InboxPopover inherits MenuCard {
         }
     }
 }
+
+// Ctrl/⌘K search results (mockup 03's box), under the top bar's search
+// box: each type's label, then its hits. The selected hit is highlighted;
+// a hit the app has no page for says it opens in the browser.
+export component SearchPanel inherits MenuCard {
+    width: 560px;
+    height: min(list.preferred-height, 520px);
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Search results";
+    list := VerticalLayout {
+        if AppState.search-status != "": Text {
+            text: AppState.search-status;
+            color: Graphite.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+            height: 52px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+        }
+        Flickable {
+            height: min(rows.preferred-height, 440px);
+            content-height: rows.preferred-height;
+            rows := VerticalLayout {
+                padding-top: 6px;
+                padding-bottom: 6px;
+                for row in AppState.search-rows: Rectangle {
+                    height: row.header ? 30px : 50px;
+                    background: !row.header && row.index == AppState.search-selected ? Graphite.selected : (hit-touch.has-hover && !row.header ? Graphite.panel-raised : transparent);
+                    accessible-role: AccessibleRole.list-item;
+                    accessible-label: row.header ? row.title : row.title + (row.detail != "" ? ", " + row.detail : "") + (row.here ? "" : ", opens in the browser");
+                    accessible-item-selectable: !row.header;
+                    accessible-item-selected: !row.header && row.index == AppState.search-selected;
+                    accessible-action-default => {
+                        if !row.header {
+                            AppState.search-open-row(row.index, false);
+                        }
+                    }
+                    hit-touch := TouchArea {
+                        mouse-cursor: row.header ? MouseCursor.default : MouseCursor.pointer;
+                        clicked => {
+                            if !row.header {
+                                AppState.search-open-row(row.index, false);
+                            }
+                        }
+                    }
+                    if row.header: HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: row.title;
+                            color: Graphite.muted;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: bottom;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        Text {
+                            text: row.detail;
+                            color: Graphite.muted;
+                            font-size: 12px;
+                            vertical-alignment: bottom;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                    if !row.header: HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: row.title;
+                                color: row.index == AppState.search-selected ? Graphite.cyan : Graphite.foreground;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                                accessible-role: AccessibleRole.none;
+                            }
+                            if row.detail != "": Text {
+                                text: row.detail;
+                                color: Graphite.muted;
+                                font-size: 12.5px;
+                                overflow: elide;
+                                accessible-role: AccessibleRole.none;
+                            }
+                        }
+                        if !row.here: Text {
+                            text: "Opens in Browser";
+                            color: Graphite.muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                }
+            }
+        }
+        Divider { }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 9px;
+            padding-bottom: 9px;
+            Text {
+                text: "Enter opens · ↑ and ↓ move · Ctrl+Enter searches in the browser · Esc closes";
+                color: Graphite.muted;
+                font-size: 12px;
+                overflow: elide;
+                accessible-role: AccessibleRole.text;
+            }
+        }
+    }
+}

@@ -74,6 +74,7 @@ impl App {
         self.drop_step_up();
         self.close_step_up();
         self.detach_all_terminals();
+        self.close_search();
         self.password_back();
         *self.server.borrow_mut() = None;
         s.set_error_text(Default::default());

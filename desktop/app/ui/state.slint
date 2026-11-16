@@ -40,6 +40,17 @@ export struct InboxPreview {
     tone: int,
 }
 
+// A row in the search panel: a type's label (header) or one of its hits.
+// index numbers the hits for the selection; here is false for a hit that
+// opens in the browser.
+export struct SearchRow {
+    header: bool,
+    title: string,
+    detail: string,
+    index: int,
+    here: bool,
+}
+
 export enum Page { connect, waiting, shell }
 
 export enum Section { overview, servers, server, containers, stacks, terminals, executions, alerts, notifications, about, later }
@@ -77,6 +88,8 @@ export global AppState {
     in property <[SavedServerItem]> saved;
     in property <int> saved-current: -1;
     in property <string> keychain-name: "the system keychain";
+    // True on macOS, where shortcuts say ⌘.
+    in property <bool> platform-mac;
     callback check(string);
     callback continue-in-browser();
     callback connect-api-key();
@@ -114,6 +127,17 @@ export global AppState {
     callback switch-server(int);
     callback inbox-item(int);
     callback inbox-read-all();
+
+    // Ctrl/⌘K search (mockup 03's box). search-selected is a hit's index.
+    in-out property <string> search-text;
+    in-out property <bool> search-open;
+    in property <[SearchRow]> search-rows;
+    in property <int> search-hit-count;
+    in-out property <int> search-selected;
+    in property <string> search-status;
+    callback search-edited(string);
+    // A hit (-1 for the full search page), and whether to use the browser.
+    callback search-open-row(int, bool);
     callback refresh();
     callback open-in-browser();
     callback sign-out();

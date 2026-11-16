@@ -6,7 +6,7 @@ bin="$1"
 out="${2:-smoke}"
 mkdir -p "$out"
 "$bin" --version
-for page in connect password wait shell terminal executions stepup server inbox alerts about; do
+for page in connect password wait shell terminal executions stepup server inbox alerts about search; do
   SLINT_BACKEND=winit-software xvfb-run -a -s "-screen 0 1400x860x24" \
     "$bin" --demo "$page" --exit-after 4 --screenshot "$out/$page.png"
   test -s "$out/$page.png"

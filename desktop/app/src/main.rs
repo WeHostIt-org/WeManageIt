@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts, about)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts, about, search)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -18,6 +18,7 @@ mod menus;
 mod pages;
 mod password;
 mod rows;
+mod search;
 mod stepup;
 mod term;
 mod update;
@@ -89,6 +90,11 @@ struct App {
     // A downloaded, verified update, and the daily check.
     update_file: RefCell<Option<std::path::PathBuf>>,
     update_timer: slint::Timer,
+    // Search: the latest query's number (older answers are dropped), the
+    // pause before asking, and the hits shown.
+    search_generation: Cell<u64>,
+    search_timer: slint::Timer,
+    search_hits: RefCell<Vec<search::Hit>>,
     // The server page (mockup 04) and its tab.
     server: RefCell<Option<wmi_desktop_core::models::Environment>>,
     server_tab: Cell<i32>,
@@ -126,6 +132,7 @@ fn main() {
     let state = ui.global::<AppState>();
     state.set_app_version(wmi_desktop_core::APP_VERSION.into());
     state.set_keychain_name(wmi_desktop_platform::keychain_name().into());
+    state.set_platform_mac(cfg!(target_os = "macos"));
 
     let _quit = exit_after(&ui, &args);
     if let Some(which) = arg(&args, "--demo") {
@@ -162,6 +169,9 @@ fn main() {
         code_challenge: RefCell::new(None),
         update_file: RefCell::new(None),
         update_timer: slint::Timer::default(),
+        search_generation: Cell::new(0),
+        search_timer: slint::Timer::default(),
+        search_hits: RefCell::default(),
         server: RefCell::new(None),
         server_tab: Cell::new(0),
         preview_ids: RefCell::default(),
@@ -173,6 +183,7 @@ fn main() {
     password::wire(&app, &ui);
     menus::wire(&app, &ui);
     update::wire(&app, &ui);
+    search::wire(&app, &ui);
     app.show_saved(&ui);
 
     // Reconnect to the server used last, when its sign-in is in the keychain.
@@ -659,6 +670,7 @@ impl App {
         self.close_step_up();
         self.poll.stop();
         self.detach_all_terminals();
+        self.close_search();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

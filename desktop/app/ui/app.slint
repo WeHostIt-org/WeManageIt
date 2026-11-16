@@ -1,7 +1,7 @@
 // WeManageIt Desktop's window. The OS draws the title bar; the pages draw
 // everything inside it in Graphite.
 import { Graphite } from "theme/graphite.slint";
-import { AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, InboxPreview } from "state.slint";
+import { AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
 import { TableColumn, TableCell, TableRow, TableMenuItem } from "components/data-table.slint";
 import { TermRun, TermRow } from "components/terminal-view.slint";
 import { ConnectPage } from "pages/connect.slint";
@@ -10,7 +10,7 @@ import { ShellPage } from "pages/shell.slint";
 import { StepUpDialog } from "pages/step-up.slint";
 import { SwitcherMenu, InboxPopover } from "pages/menus.slint";
 
-export { Graphite, AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
+export { Graphite, AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
 
 export component AppWindow inherits Window {
     title: AppState.page == Page.shell ? "WeManageIt — " + AppState.server-label + " (" + AppState.server-host + ")" : "WeManageIt";
