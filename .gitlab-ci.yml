@@ -412,14 +412,14 @@ desktop-linux:
         # Debian's arm64 cross toolchain and arm64 -dev packages (multiarch).
         dpkg --add-architecture arm64
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config file python3 libfontconfig-dev:arm64 libxkbcommon-dev:arm64 libdbus-1-dev:arm64 >/dev/null
+        apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config file python3 desktop-file-utils libfontconfig-dev:arm64 libxkbcommon-dev:arm64 libdbus-1-dev:arm64 >/dev/null
         rustup target add aarch64-unknown-linux-gnu
         export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
         export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
         TARGET="--target aarch64-unknown-linux-gnu"; OUT=target/aarch64-unknown-linux-gnu
       else
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends libfontconfig-dev libxkbcommon-dev libdbus-1-dev pkg-config file python3 >/dev/null
+        apt-get install -y -qq --no-install-recommends libfontconfig-dev libxkbcommon-dev libdbus-1-dev pkg-config file python3 desktop-file-utils >/dev/null
         TARGET=""; OUT=target
       fi
     - command -v cargo-deb || cargo install --locked cargo-deb
