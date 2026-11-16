@@ -82,7 +82,13 @@ pub fn show(ui: &AppWindow, which: &str) {
                 term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ ");
                 let rows: Vec<_> = term.screen().iter().map(rows::term_row).collect();
                 s.set_term_rows(ModelRc::new(VecModel::from(rows)));
-                s.set_term_title("core-01 (host)".into());
+                s.set_term_tabs(ModelRc::new(VecModel::from(vec![
+                    slint::SharedString::from(crate::term::tab_title("core-01", "", "", "/bin/bash")),
+                    crate::term::tab_title("web-01", "authentik-worker", "", "/bin/sh").into(),
+                ])));
+                s.set_term_current(0);
+                s.set_term_viewers(crate::term::viewers_text(0).into());
+                s.set_term_title("core-01 · Host Shell".into());
                 s.set_term_status("Connected".into());
                 s.set_term_open(true);
                 s.set_section(Section::Terminals);

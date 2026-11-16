@@ -73,11 +73,8 @@ impl App {
         self.poll.stop();
         self.drop_step_up();
         self.close_step_up();
-        if let Some(t) = self.term.borrow_mut().take() {
-            t.detach();
-        }
+        self.detach_all_terminals();
         *self.server.borrow_mut() = None;
-        s.set_term_open(false);
         s.set_error_text(Default::default());
         s.set_page(Page::Connect);
         self.open_saved(&ui, index);

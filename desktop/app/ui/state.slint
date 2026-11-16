@@ -159,7 +159,16 @@ export global AppState {
     in property <string> term-title;
     in property <string> term-status;
     in property <[TermRow]> term-rows;
+    // One tab per open terminal; term-current is the chosen one.
+    in property <[string]> term-tabs;
+    in property <int> term-current;
+    in property <string> term-viewers;
+    callback term-tab-chosen(int);
+    callback term-tab-close(int);
+    callback term-new();
     callback term-input(string, bool);
+    callback term-copy();
+    callback term-paste();
     callback term-detach();
     callback term-close();
 }

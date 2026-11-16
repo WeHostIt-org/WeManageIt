@@ -72,7 +72,9 @@ struct App {
     generation: Cell<u64>,
     pane: RefCell<Option<pages::Pane>>,
     pane_stop: RefCell<Option<watch::Sender<bool>>>,
-    term: RefCell<Option<term::Session>>,
+    // The open terminals, one per tab, and the chosen tab.
+    terms: RefCell<Vec<term::Session>>,
+    term_current: Cell<usize>,
     reload: slint::Timer,
     poll: slint::Timer,
     // Inbox items already seen, so only new ones raise an OS notification.
@@ -144,7 +146,8 @@ fn main() {
         generation: Cell::new(0),
         pane: RefCell::new(None),
         pane_stop: RefCell::new(None),
-        term: RefCell::new(None),
+        terms: RefCell::new(Vec::new()),
+        term_current: Cell::new(0),
         reload: slint::Timer::default(),
         poll: slint::Timer::default(),
         seen: RefCell::new(None),
@@ -641,9 +644,7 @@ impl App {
         self.drop_step_up();
         self.close_step_up();
         self.poll.stop();
-        if let Some(t) = self.term.borrow_mut().take() {
-            t.detach();
-        }
+        self.detach_all_terminals();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

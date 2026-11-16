@@ -100,11 +100,28 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_output_close(move || a.close_pane());
     let a = app.clone();
-    s.on_term_input(move |text, ctrl| {
-        if let Some(t) = a.term.borrow().as_ref() {
-            t.key(&text, ctrl);
+    s.on_term_input(move |text, ctrl| a.term_key(&text, ctrl));
+    let a = app.clone();
+    s.on_term_copy(move || {
+        let text = a.terms.borrow().get(a.term_current.get()).map(|t| t.text());
+        if let (Some(text), Ok(mut clip)) = (text, arboard::Clipboard::new()) {
+            let _ = clip.set_text(text);
+            a.summary("Copied the terminal screen.");
         }
     });
+    let a = app.clone();
+    s.on_term_paste(move || {
+        let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default();
+        if let Some(t) = a.terms.borrow().get(a.term_current.get()) {
+            t.paste(&text);
+        }
+    });
+    let a = app.clone();
+    s.on_term_tab_chosen(move |i| a.term_tab(i));
+    let a = app.clone();
+    s.on_term_tab_close(move |i| a.term_tab_close(i));
+    let a = app.clone();
+    s.on_term_new(move || a.term_new());
     let a = app.clone();
     s.on_term_detach(move || a.detach_terminal());
     let a = app.clone();
@@ -143,7 +160,7 @@ impl App {
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
         s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
-        if section == Section::Terminals && self.term.borrow().is_some() {
+        if section == Section::Terminals && !self.terms.borrow().is_empty() {
             s.set_term_open(true);
         }
         let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
@@ -1083,39 +1100,123 @@ impl App {
         });
     }
 
+    /// Shows the open terminals: the tabs, and the chosen one's screen.
+    pub(crate) fn show_terminals(&self) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        let terms = self.terms.borrow();
+        let current = self.term_current.get().min(terms.len().saturating_sub(1));
+        self.term_current.set(current);
+        let tabs: Vec<SharedString> = terms.iter().map(|t| SharedString::from(t.title.as_str())).collect();
+        s.set_term_tabs(ModelRc::new(VecModel::from(tabs)));
+        s.set_term_current(current as i32);
+        if let Some(t) = terms.get(current) {
+            s.set_term_rows(t.rows());
+            s.set_term_title(t.title.as_str().into());
+            s.set_term_status(t.status.as_str().into());
+            s.set_term_viewers(term::viewers_text(t.viewers).into());
+        }
+        s.set_term_open(!terms.is_empty());
+    }
+
+    /// Sets a session's status, and shows it when its tab is the chosen one.
+    fn term_status(&self, id: &str, status: String) {
+        let mut terms = self.terms.borrow_mut();
+        let Some(i) = terms.iter().position(|t| t.id == id) else { return };
+        terms[i].status = status.clone();
+        if i == self.term_current.get() {
+            if let Some(ui) = self.state() {
+                ui.global::<AppState>().set_term_status(status.into());
+            }
+        }
+    }
+
+    pub(crate) fn term_key(&self, text: &str, ctrl: bool) {
+        if let Some(t) = self.terms.borrow().get(self.term_current.get()) {
+            t.key(text, ctrl);
+        }
+    }
+
+    pub(crate) fn term_tab(&self, index: i32) {
+        if let Ok(i) = usize::try_from(index) {
+            self.term_current.set(i);
+            self.show_terminals();
+        }
+    }
+
+    /// A tab's ×: detaches it (the session keeps running on the server).
+    pub(crate) fn term_tab_close(&self, index: i32) {
+        let Ok(i) = usize::try_from(index) else { return };
+        let gone = {
+            let mut terms = self.terms.borrow_mut();
+            if i >= terms.len() {
+                return;
+            }
+            terms.remove(i)
+        };
+        gone.detach();
+        let current = self.term_current.get();
+        let left = self.terms.borrow().len();
+        if current > 0 && (i < current || current >= left) {
+            self.term_current.set(current - 1);
+        }
+        self.after_terminal_gone();
+    }
+
+    /// New Terminal: terminals open from a server or a container.
+    pub(crate) fn term_new(&self) {
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_term_open(false);
+        }
+        self.choose_section(Section::Servers);
+        self.summary("Choose a server, then Open Terminal, or open one from a container's ⋮ menu.");
+    }
+
+    /// Detaches every terminal, on sign-out or switching servers.
+    pub(crate) fn detach_all_terminals(&self) {
+        for t in self.terms.borrow_mut().drain(..) {
+            t.detach();
+        }
+        self.term_current.set(0);
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_term_open(false);
+        }
+    }
+
     fn attach_terminal(&self, session: TerminalSession) {
         let Some(client) = self.client() else { return };
-        if let Some(old) = self.term.borrow_mut().take() {
-            old.detach();
+        let existing = self.terms.borrow().iter().position(|t| t.id == session.id);
+        if let Some(i) = existing {
+            self.term_current.set(i);
+            self.choose_section(Section::Terminals);
+            self.show_terminals();
+            return;
         }
-        let title = if session.name.is_empty() { format!("{} terminal", session.environment) } else { session.name.clone() };
-        let t = term::Session::new(&session.id);
-        let model = t.rows();
-        *self.term.borrow_mut() = Some(t);
+        let title = term::tab_title(&session.environment, &session.container, &session.name, &session.shell);
+        let t = term::Session::new(&session.id, title, session.attached);
+        {
+            let mut terms = self.terms.borrow_mut();
+            terms.push(t);
+            self.term_current.set(terms.len() - 1);
+        }
         self.choose_section(Section::Terminals);
-        if let Some(ui) = self.state() {
-            let s = ui.global::<AppState>();
-            s.set_term_rows(model);
-            s.set_term_title(title.into());
-            s.set_term_status("Connecting…".into());
-            s.set_term_open(true);
-        }
+        self.show_terminals();
         let id = session.id.clone();
         self.rt.spawn(async move {
             match transport::attach(&client, &id).await {
                 Ok(mut attached) => {
                     let input = attached.input.clone();
                     let shown = id.clone();
-                    on_ui(move |app, ui| {
-                        if let Some(t) = app.term.borrow_mut().as_mut().filter(|t| t.id == shown) {
-                            t.connected(input);
-                            ui.global::<AppState>().set_term_status("Connected".into());
+                    on_ui(move |app, _| {
+                        let found = app.terms.borrow_mut().iter_mut().find(|t| t.id == shown).map(|t| t.connected(input)).is_some();
+                        if found {
+                            app.term_status(&shown, "Connected".into());
                         }
                     });
                     while let Some(out) = attached.output.recv().await {
                         let shown = id.clone();
                         let end = !matches!(out, Output::Bytes(_));
-                        on_ui(move |app, ui| app.terminal_output(ui, &shown, out));
+                        on_ui(move |app, _| app.terminal_output(&shown, out));
                         if end {
                             break;
                         }
@@ -1123,35 +1224,45 @@ impl App {
                 }
                 Err(e) => {
                     let text = explain(&e);
-                    on_ui(move |_, ui| ui.global::<AppState>().set_term_status(format!("Could not connect: {text}").into()));
+                    on_ui(move |app, _| app.term_status(&id, format!("Could not connect: {text}")));
                 }
             }
         });
     }
 
-    fn terminal_output(&self, ui: &AppWindow, id: &str, out: Output) {
-        let mut term = self.term.borrow_mut();
-        let Some(t) = term.as_mut().filter(|t| t.id == id) else { return };
-        let s = ui.global::<AppState>();
-        match out {
-            Output::Bytes(b) => t.feed(&b),
-            Output::Exit(code) => s.set_term_status(format!("The session ended (exit code {code}).").into()),
-            Output::Detached => s.set_term_status("Disconnected. The session may still be running; reattach it from Terminals.".into()),
+    fn terminal_output(&self, id: &str, out: Output) {
+        let status = match out {
+            Output::Bytes(b) => {
+                if let Some(t) = self.terms.borrow_mut().iter_mut().find(|t| t.id == id) {
+                    t.feed(&b);
+                }
+                return;
+            }
+            Output::Exit(code) => format!("The session ended (exit code {code})."),
+            Output::Detached => "Disconnected. The session may still be running; reattach it from Terminals.".into(),
+        };
+        self.term_status(id, status);
+    }
+
+    fn after_terminal_gone(&self) {
+        if self.terms.borrow().is_empty() {
+            if let Some(ui) = self.state() {
+                ui.global::<AppState>().set_term_open(false);
+            }
+            self.choose_section(Section::Terminals);
+        } else {
+            self.show_terminals();
         }
     }
 
+    /// Detach: the chosen tab closes and its session keeps running.
     fn detach_terminal(&self) {
-        if let Some(t) = self.term.borrow_mut().take() {
-            t.detach();
-        }
-        if let Some(ui) = self.state() {
-            ui.global::<AppState>().set_term_open(false);
-        }
-        self.choose_section(Section::Terminals);
+        self.term_tab_close(self.term_current.get() as i32);
     }
 
+    /// Close Session: ends the chosen tab's session on the server.
     fn close_terminal(&self) {
-        let id = self.term.borrow().as_ref().map(|t| t.id.clone());
+        let id = self.terms.borrow().get(self.term_current.get()).map(|t| t.id.clone());
         self.detach_terminal();
         if let Some(id) = id {
             self.request("DELETE", path("/api/terminals/{id}", &[("id", &id)]), None, "Session closed.");
