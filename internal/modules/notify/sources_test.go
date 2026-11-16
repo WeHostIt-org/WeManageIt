@@ -80,7 +80,7 @@ func TestWebsiteSource(t *testing.T) {
 	ctx := context.Background()
 	var presets []Preset
 	h.api("GET", "/api/notify/source-presets", nil, 200, &presets)
-	if len(presets) != 2 || presets[1].Key != "wehostit-website" {
+	if len(presets) != 4 || presets[1].Key != "wehostit-website" || presets[2].Key != "gitlab" || presets[3].Key != "authentik" {
 		t.Fatalf("presets %+v", presets)
 	}
 	var created SourceSecret

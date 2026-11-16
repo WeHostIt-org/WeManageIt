@@ -13046,7 +13046,7 @@ class Operations:
     def list_source_presets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List source presets.
 
-        Generic Webhook and WeHostIt Website, with the verification and mapping each fills in and the steps (guide) that connect the sender. Also the Notifications reading right.
+        Generic Webhook, WeHostIt Website, GitLab and Authentik, with the verification and mapping each fills in, the steps (guide) that connect the sender, and the event types (eventTypes) a source made from it adds to the catalog. Also the Notifications reading right.
 
         ``GET /api/notify/source-presets`` · requires operator or administrator.
         """
@@ -13064,7 +13064,7 @@ class Operations:
     def create_webhook_source(self, body: Any) -> Any:
         """Create a webhook source.
 
-        name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic or wehostit-website) fills in verification and mapping left out. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp "." body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.
+        name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic, wehostit-website, gitlab or authentik) fills in verification and mapping left out, and adds its event types to the catalog (origin source) unless they are there already. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp "." body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.
 
         ``POST /api/notify/sources`` · requires administrator.
         Body schema: ``NotifySourceInput`` in the OpenAPI contract.

@@ -64,6 +64,7 @@ The catalogue lists every event type routes and templates can select. It holds:
 
 - **WeManageIt's own**: one per alert type, labelled as on the Alerts page;
 - **plugins'**: added the first time a plugin raises an alert of a new type;
+- **sources'**: the types a preset sends (GitLab and Authentik), added when the first source of that preset is created;
 - **learned** ones: added, unconfirmed, the first time a webhook source sends a type nobody has listed (see [Sources](#sources)). An operator will confirm them on the Event Types page.
 
 Event types are never removed. One that stops being raised simply receives no more events.
@@ -80,6 +81,8 @@ Pick a **preset**, which fills in how the sender proves itself and how its paylo
 |---|---|---|---|
 | **Generic Webhook** | Any sender | HMAC-SHA256 of the body in `X-Signature: sha256=<hex>`; change it to suit the sender | The payload's `type`, or `webhook.received` |
 | **WeHostIt Website** | Orders, contact forms and payment problems from the website | HMAC-SHA256 of `timestamp.body` in `X-WHI-Signature: sha256=<hex>`, with `X-WHI-Timestamp` within 5 minutes and `X-WHI-Delivery` against replays | Whatever `type` the site sends, such as `website.order.created` |
+| **GitLab** | A project or group webhook | The secret as GitLab's Secret Token, in `X-Gitlab-Token`, with `X-Gitlab-Event-UUID` against replays | `gitlab.push`, `gitlab.merge_request.{opened,merged,closed,approved}`, `gitlab.pipeline.{failed,succeeded,canceled}`, `gitlab.deployment.{success,failed}`, `gitlab.issue.{opened,closed}`, `gitlab.note`, `gitlab.release`, `gitlab.member` |
+| **Authentik** | A notification rule's generic webhook transport | The secret in `X-Authentik-Token`, with `X-Authentik-Delivery` (the Authentik event's ID) against replays, both set by the header mapping | `authentik.login.{failed,succeeded}`, `authentik.password.changed`, `authentik.policy.exception`, `authentik.configuration.error`, `authentik.update.available`, `authentik.model.{created,updated,deleted}`, other actions as `authentik.<action>`, and `authentik.notification` without an action |
 
 The WeHostIt website posts:
 
@@ -87,6 +90,30 @@ The WeHostIt website posts:
 {"type": "website.order.created", "title": "New order #1042", "message": "Two items", "severity": "info",
  "url": "https://wehostit.example/orders/1042", "key": "optional deduplication key", "fields": {"order": "1042", "total": "49.00"}}
 ```
+
+The GitLab and Authentik presets add their event types to the [catalogue](#event-types) when their first source is created, with labels, descriptions and default severities; a second source of the same preset leaves them with the first.
+
+**GitLab.** Add a webhook under the project's (or group's) **Settings → Webhooks** with the endpoint as URL and the secret as **Secret Token**, and tick Push, Merge Request, Pipeline, Deployment, Issues, Comments, Releases and, for a group, Member events. The mapping:
+
+- drops what has no event type: pipelines and deployments between start and finish, merge request updates and unapprovals, issue updates, release updates and deletions, branch deletions (pushes of no commits), job events and other kinds;
+- titles events such as "Pipeline failed on main in group/project" or "Merge request !12 merged: Fix sign-in", links to the pipeline, job, merge request, issue, comment, release or branch commits, and gives the project as the subject with `project`, `ref`, `user` and `status` fields;
+- keeps a failed pipeline open per project and ref (`gitlab:pipeline:<project>:<ref>`), and a failed deployment per project and environment (`gitlab:deploy:<project>:<environment>`), until the next success resolves it. Failures default to warning, everything else to info.
+
+**Authentik.** Authentik's webhook transport sends a fixed body unless given a **Webhook Mapping**, so the setup guide gives two to paste under **Customization → Property Mappings**. The body mapping:
+
+```python
+event = notification.event
+return {
+    "action": event.action if event else "",
+    "severity": notification.severity,
+    "body": notification.body,
+    "user": (event.user or {}).get("username", "") if event else "",
+    "client_ip": (event.client_ip or "") if event else "",
+    "context": event.context if event else {},
+}
+```
+
+The header mapping returns `X-Authentik-Token` (the source's secret, pasted in) and `X-Authentik-Delivery` (`str(notification.event.pk)`). A **Notification Transport** in mode **Webhook (generic)** sends to the endpoint with both mappings, and a **Notification Rule** with the transport, a group and event matcher policies chooses what is sent. Authentik sends once per member of the rule's group; the delivery header makes that one event. The event type comes from the action, the severity from the rule (notice is info, warning is warning, alert is critical), the subject is the user, and the context's flat values become fields, without values whose keys look secret. Without the body mapping, events arrive as `authentik.notification` with Authentik's own text.
 
 Creating a source returns its **secret** and endpoint **once**. Copy them into the sender; afterwards only "a secret is set" is shown. **Rotate Secret** makes a new one, and the old one keeps working for **24 hours** so the sender can be updated without losing events. The slug comes from the name (a second "Shop" becomes `shop-2`) and can be changed, which changes the endpoint.
 
@@ -147,7 +174,7 @@ A mapping turns a payload into an event. Each setting is a Go template, run by t
 | **Deduplication Key** | Events with the same key are one story: the first is recorded as `open`, later ones as `update`, until one resolves it |
 | **Resolve When** | A template that renders `true` for a resolution, such as `{{eq (.body.status \| default "") "paid"}}` |
 | **Drop When** | A template that renders `true` for noise to ignore |
-| **Fields From** | A flat object to copy into the fields, such as `body.fields` |
+| **Fields From** | A flat object to copy into the fields, such as `body.fields`. Keys that look secret are left out. |
 | **Fields** | Up to 30 named values |
 
 A missing value renders empty; use `default` where a function needs a value. Templates cannot define other templates, range only over `list` (route templates and [templates](#templates) also over `.fields`), and stop after 1 second or 64 KiB.
@@ -298,6 +325,8 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 Sources are covered on PostgreSQL by:
 
 - `TestWebsiteSource`: the WeHostIt Website preset end to end, including slugs, secrets never listed, signed deliveries, learned types, replays, stale timestamps, wrong secrets, recorded refusals, masked samples, rotation with its 24-hour overlap, deduplication (open, update, dropped, resolve), a failing mapping, Map Preview with the template guard, Trash and restore, and the built-in source refusing changes.
+- `TestGitLabPreset` and `TestAuthentikPreset`: the presets' mappings on recorded payloads in each sender's documented shapes (`internal/modules/notify/testdata`), checking types, titles, bodies, links, subjects, severity, deduplication, resolution, fields, secret-looking context left out, and what is dropped.
+- `TestPresetSource`: a GitLab source adds its event types once, refuses a wrong token, answers a repeated `X-Gitlab-Event-UUID` as a duplicate, drops a running pipeline, and resolves a failed pipeline with the next success.
 - `TestSourceVerificationMethods`: token, bearer, basic, base64 HMAC and path verification, each with a right and a wrong secret.
 - `TestSourceLimits`: allowed addresses, the 1 MiB limit, the rate limit with `Retry-After`, the failure alert and its resolution, and refused settings.
 - `internal/server` `TestNotifySourceHook`: the public endpoint through the whole server, and who may read and change sources.

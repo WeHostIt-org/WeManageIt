@@ -175,7 +175,7 @@ func (c *compiled) run(data map[string]any) (e Mapped, dropped bool, err error) 
 		}
 		if obj, ok := v.(map[string]any); ok {
 			for _, k := range slices.Sorted(maps.Keys(obj)) {
-				if len(e.Fields) >= 50 || !fieldName.MatchString(k) {
+				if len(e.Fields) >= 50 || !fieldName.MatchString(k) || secretKey.MatchString(k) {
 					continue
 				}
 				switch val := obj[k].(type) {

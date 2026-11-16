@@ -424,6 +424,15 @@ func (m *Module) createSource(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			// The preset's event types join the catalog; types already
+			// there, from another source of the kind, stay as they are.
+			p, _ := presetByKey(in.Preset)
+			for _, t := range p.EventTypes {
+				if _, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,description,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,$4,'source',$5,true) ON CONFLICT(key) DO NOTHING`,
+					t.Key, t.Label, t.Description, id, t.DefaultSeverity); err != nil {
+					return err
+				}
+			}
 			return platform.AuditTx(ctx, tx, r, "notify.source.create", id, "success", nil, audited(in))
 		})
 		var pg *pgconn.PgError
