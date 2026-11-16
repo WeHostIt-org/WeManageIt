@@ -76,7 +76,12 @@ export component DataTable inherits Rectangle {
                 padding-left: 14px;
                 padding-right: 14px;
                 for col in root.columns: Text {
-                    width: col.width;
+                    // Columns shrink together when the window is narrower
+                    // than their widths; rows below use the same sizing.
+                    min-width: 40px;
+                    preferred-width: col.width;
+                    horizontal-stretch: col.width / 1px;
+                    overflow: elide;
                     text: col.title;
                     color: Graphite.muted;
                     font-size: 12.5px;
@@ -120,7 +125,9 @@ export component DataTable inherits Rectangle {
                     padding-left: 14px;
                     padding-right: 14px;
                     for cell[j] in row.cells: Rectangle {
-                        width: j < root.columns.length ? root.columns[j].width : 120px;
+                        min-width: 40px;
+                        preferred-width: j < root.columns.length ? root.columns[j].width : 120px;
+                        horizontal-stretch: (j < root.columns.length ? root.columns[j].width : 120px) / 1px;
                         if cell.tone == 0: VerticalLayout {
                             alignment: center;
                             spacing: 2px;

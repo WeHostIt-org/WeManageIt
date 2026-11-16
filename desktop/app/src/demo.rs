@@ -139,6 +139,15 @@ pub fn show(ui: &AppWindow, which: &str) {
                     needs_row: false,
                 }])));
                 s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::SERVER_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+                let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: true };
+                s.set_list_actions(ModelRc::new(VecModel::from(vec![
+                    act("start", "Start"),
+                    act("stop", "Stop"),
+                    act("restart", "Restart"),
+                    act("logs", "Logs"),
+                    act("terminal", "Open Terminal"),
+                ])));
+                s.set_list_filter_placeholder("Filter containers".into());
                 s.set_list_columns(rows::container_columns());
                 s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
                 s.set_list_summary("4 shown · updated live".into());

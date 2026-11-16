@@ -70,7 +70,7 @@ component TopBar inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-            width: switcher.preferred-width + 24px;
+            width: switcher.preferred-width;
             height: 34px;
             border-radius: Tokens.radius;
             border-width: 1px;
@@ -89,7 +89,8 @@ component TopBar inherits Rectangle {
                 }
             }
             switcher := HorizontalLayout {
-                x: 12px;
+                padding-left: 12px;
+                padding-right: 12px;
                 spacing: 8px;
                 VerticalLayout {
                     alignment: center;
@@ -110,12 +111,17 @@ component TopBar inherits Rectangle {
                     vertical-alignment: center;
                     accessible-role: AccessibleRole.none;
                 }
-                Text {
-                    text: "▾";
-                    color: Graphite.muted;
-                    font-size: 11px;
-                    vertical-alignment: center;
-                    accessible-role: AccessibleRole.none;
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 9px;
+                        height: 6px;
+                        viewbox-width: 9;
+                        viewbox-height: 6;
+                        commands: "M1 1 L4.5 4.5 L8 1";
+                        stroke: Graphite.muted;
+                        stroke-width: 1.5px;
+                    }
                 }
             }
             }
