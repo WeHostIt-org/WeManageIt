@@ -431,7 +431,10 @@ desktop-linux:
     - cargo generate-rpm -p app $TARGET
     - sh ci/appimage.sh $ARCH
     - mkdir -p $CI_PROJECT_DIR/dist/linux-$ARCH
-    - cp $OUT/release/wemanageit-desktop $OUT/debian/*.deb $OUT/generate-rpm/*.rpm target/*-$ARCH.AppImage $CI_PROJECT_DIR/dist/linux-$ARCH/
+    # The packagers write under target/ or target/<triple>/ depending on the
+    # tool and --target; take what this run made (target/ is cached).
+    - cp $OUT/release/wemanageit-desktop $(find target -newer target/icon.png \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)) $CI_PROJECT_DIR/dist/linux-$ARCH/
+    - ls $CI_PROJECT_DIR/dist/linux-$ARCH/*.deb $CI_PROJECT_DIR/dist/linux-$ARCH/*.rpm $CI_PROJECT_DIR/dist/linux-$ARCH/*.AppImage
     - file $CI_PROJECT_DIR/dist/linux-$ARCH/wemanageit-desktop
     - ls -l $CI_PROJECT_DIR/dist/linux-$ARCH
   artifacts:
