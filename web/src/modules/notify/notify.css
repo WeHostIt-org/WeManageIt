@@ -661,3 +661,75 @@
 .notify-chat-body {
   white-space: pre-wrap;
 }
+
+/* My Notifications */
+.notify-my {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .notify-my {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.notify-my-methods {
+  display: grid;
+  gap: 10px;
+}
+.notify-my-method {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.notify-my-hint {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notify-my-quiet {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.notify-my-quiet.notify-form {
+  display: grid;
+}
+.notify-my-quiet p {
+  margin: 4px 0 0;
+}
+.notify-matrix th,
+.notify-matrix td {
+  text-align: center;
+  white-space: nowrap;
+}
+.notify-matrix th:first-child,
+.notify-matrix td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.notify-matrix tbody th {
+  font-weight: 400;
+}
+.notify-matrix select {
+  min-width: 7.5rem;
+}
+.notify-dim {
+  opacity: 0.55;
+}
+.notify-my-foot {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.notify-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}

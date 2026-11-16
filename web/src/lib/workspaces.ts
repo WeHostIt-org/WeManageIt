@@ -129,6 +129,7 @@ export const pageAreas = {
   Routes: "Notifications",
   "Event types": "Notifications",
   Templates: "Notifications",
+  "My notifications": "Notifications",
   Channels: "Notifications",
   Subscribers: "Notifications",
   Deliveries: "Notifications",

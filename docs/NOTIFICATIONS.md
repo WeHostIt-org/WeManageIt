@@ -312,7 +312,7 @@ Everyone's inbox under the bell holds alerts and the events routes send them, ne
 
 Which alerts reach an inbox is decided by the person's preferences, as event type `alert.<type>` (such as `alert.backup_run`). The bell's old settings are kept in them: the minimum level is the default's, and choosing alert types moves the inbox from the default to one row per type. Upgrading carries existing settings over this way.
 
-**My Notifications** (from the bell) is everyone's own page: their contact methods (the same ones as My On-call), their preferences, quiet hours, and **Mute**, which suppresses everything but Required routes until a time up to 31 days ahead and applies at once. Muted notifications are not sent later.
+**My Notifications** (from the bell) is everyone's own page: their contact methods (the same ones as My On-call), their preferences, quiet hours, and **Mute**, which suppresses everything but Required routes until a time up to 31 days ahead and applies at once. Muted notifications are not sent later. While a mute is in force the bell is drawn crossed out. The inbox's footer opens My Notifications and the events page, or Alerts for viewers. My Notifications is also in the Notifications sidebar for everyone.
 
 ### Unsubscribing
 

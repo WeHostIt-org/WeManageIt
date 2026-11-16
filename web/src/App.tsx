@@ -147,6 +147,7 @@ import {
 } from "./modules/kubernetes/KubeDetail";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import { MyNotifications } from "./modules/notify/MyNotifications";
 import Inventory from "./modules/inventory/Inventory";
 import ServiceMap from "./modules/inventory/ServiceMap";
 import Hardware from "./modules/inventory/Hardware";
@@ -1423,7 +1424,8 @@ export default function App() {
           ["Incident settings", Settings2],
         ] as [Page, typeof Server][])
       : []),
-    // Notifications: operators and administrators read events and routing
+    // Notifications: everyone keeps their own inbox preferences; operators
+    // and administrators read events and routing
     // (the notifications.read right raises others to operator); Channels and
     // Deliveries hold destinations' settings, for administrators.
     ...(user.role !== "viewer"
@@ -1441,6 +1443,7 @@ export default function App() {
           ["Notification settings", Settings2],
         ] as [Page, typeof Server][])
       : []),
+    ["My notifications", BellRing] as [Page, typeof Server],
     // Observe: everyone explores and reads; administrators run ingestion,
     // storage and correlations.
     ["Explore", Telescope],
@@ -1667,6 +1670,8 @@ export default function App() {
             onSecurity={() => go("Security")}
             onReading={() => openSettings("account", "reading")}
             onAlerts={() => go("Alerts")}
+            onSettings={() => go("My notifications")}
+            onEvents={() => go("Notification events")}
             onLogout={logout}
             wikiOpen={!!wiki}
           />
@@ -2021,6 +2026,7 @@ export default function App() {
               {page === "Sources" && <Sources user={user} />}
               {page === "Notification events" && <Events user={user} />}
               {page === "Templates" && <Templates user={user} />}
+              {page === "My notifications" && <MyNotifications />}
               {page === "Routes" && (
                 <Routes user={user} environments={environments} />
               )}

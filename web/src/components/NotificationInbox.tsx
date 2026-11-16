@@ -1,47 +1,74 @@
-import { useEffect, useRef, useState } from "react";
-import { Bell } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Archive,
+  ArchiveRestore,
+  Bell,
+  BellOff,
+  Check,
+  Clock,
+  Mail,
+} from "lucide-react";
 import { api } from "../lib/api";
-import { useAlertTypes } from "../modules/alerts/Alerts";
+import { useLive } from "../lib/live";
+import {
+  emptyText,
+  itemTitle,
+  itemTone,
+  itemWhen,
+  mutedNow,
+  type InboxItem,
+  type InboxTab,
+} from "../modules/notify/myModel";
 
-type Item = {
-  id: number;
-  alertId: number;
-  event: "open" | "resolve";
-  type: string;
-  level: "info" | "warning" | "critical";
-  title: string;
-  message: string;
-  environment: string;
-  createdAt: string;
-  readAt: string | null;
-};
-type Inbox = { unread: number; items: Item[] };
-type Settings = { minLevel: string; types: string[] };
+type Inbox = { unread: number; items: InboxItem[] };
 
-// NotificationInbox is a person's notifications of alerts: an unread count
-// on the bell, the latest notifications, marking them read, and which
-// alerts reach this inbox.
+const tabs: { id: InboxTab; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "unread", label: "Unread" },
+  { id: "archived", label: "Archived" },
+];
+
+// NotificationInbox is a person's inbox under the bell
+// (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications): alerts and the
+// events routes send them, with tabs, item actions and live updates.
 export default function NotificationInbox({
   refreshSeconds,
+  canEvents,
   onAlerts,
+  onSettings,
+  onEvents,
 }: {
   refreshSeconds: number;
+  canEvents: boolean;
   onAlerts: () => void;
+  onSettings: () => void;
+  onEvents: () => void;
 }) {
-  const panel = useRef<HTMLDetailsElement>(null),
-    alertTypes = useAlertTypes();
-  const [inbox, setInbox] = useState<Inbox | null>(null),
-    [settings, setSettings] = useState<Settings | null>(null),
-    [editing, setEditing] = useState(false);
-  const load = () =>
-    api<Inbox>("/notifications?limit=20")
-      .then(setInbox)
-      .catch(() => setInbox(null));
-  useEffect(() => {
-    void load();
-    const timer = setInterval(load, Math.max(5, refreshSeconds) * 1000);
-    return () => clearInterval(timer);
-  }, [refreshSeconds]);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const [tab, setTab] = useState<InboxTab>("all"),
+    [inbox, setInbox] = useState<Inbox | null>(null),
+    [muted, setMuted] = useState(false),
+    [shown, setShown] = useState<number | null>(null);
+  const load = useCallback(
+    () =>
+      api<Inbox>(`/notifications?tab=${tab}&limit=20`)
+        .then(setInbox)
+        .catch(() => setInbox(null)),
+    [tab],
+  );
+  const loadMute = useCallback(
+    () =>
+      api<{ mutedUntil: string | null }>("/me/notify/preferences")
+        .then((p) => setMuted(mutedNow(p)))
+        .catch(() => setMuted(false)),
+    [],
+  );
+  useEffect(() => void load(), [load]);
+  useEffect(() => void loadMute(), [loadMute]);
+  useLive(["api:/notifications"], load, {
+    poll: Math.max(5, refreshSeconds) * 1000,
+  });
+  useLive(["api:/me/notify"], loadMute);
   useEffect(() => {
     const dismiss = (e: PointerEvent) => {
       if (panel.current && !panel.current.contains(e.target as Node))
@@ -50,37 +77,43 @@ export default function NotificationInbox({
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
-  async function open(i: Item) {
+  const close = () => {
+    if (panel.current) panel.current.open = false;
+  };
+  async function act(i: InboxItem, action: string) {
+    await api(`/notifications/${i.id}/${action}`, "POST").catch(() => {});
+    void load();
+  }
+  async function open(i: InboxItem) {
     if (!i.readAt)
       await api(`/notifications/${i.id}/read`, "POST").catch(() => {});
-    if (panel.current) panel.current.open = false;
+    if (i.alertId) {
+      close();
+      onAlerts();
+    } else if (i.link && canEvents) {
+      close();
+      location.hash = i.link;
+    } else setShown(shown === i.id ? null : i.id);
     void load();
-    onAlerts();
   }
   async function readAll() {
     await api("/notifications/read", "POST").catch(() => {});
     void load();
   }
-  async function editSettings() {
-    setSettings(await api<Settings>("/notifications/settings"));
-    setEditing(true);
-  }
-  async function saveSettings() {
-    if (!settings) return;
-    await api("/notifications/settings", "PUT", settings).catch(() => {});
-    setEditing(false);
-  }
   const unread = inbox?.unread ?? 0;
+  const BellIcon = muted ? BellOff : Bell;
   return (
     <details className="account-menu notification-inbox" ref={panel}>
       <summary
         className="notification-button"
         aria-label={
-          inbox === null ? "Notifications" : `Notifications: ${unread} unread`
+          inbox === null
+            ? "Notifications"
+            : `Notifications: ${unread} unread${muted ? ", muted" : ""}`
         }
-        title="Notifications"
+        title={muted ? "Notifications (muted)" : "Notifications"}
       >
-        <Bell size={21} />
+        <BellIcon size={21} />
         {unread > 0 && (
           <span className="notification-count">
             {unread > 99 ? "99+" : unread}
@@ -98,77 +131,110 @@ export default function NotificationInbox({
             Mark All Read
           </button>
         </div>
+        <div className="tab-list inbox-tabs" role="tablist" aria-label="Inbox">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? "active" : ""}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+              {t.id === "unread" && unread > 0 && (
+                <span className="tab-badge">{unread}</span>
+              )}
+            </button>
+          ))}
+        </div>
         {inbox && inbox.items.length === 0 && (
-          <p className="muted small">Nothing yet.</p>
+          <p className="muted small inbox-empty">{emptyText[tab]}</p>
         )}
         <ul aria-label="Notification list">
           {inbox?.items.map((i) => (
             <li key={i.id} className={i.readAt ? "" : "unread"}>
-              <button onClick={() => void open(i)}>
-                <span className={"inbox-level " + i.level} />
+              <button className="inbox-open" onClick={() => void open(i)}>
+                <span className={"inbox-level " + itemTone(i)} />
                 <span>
-                  <strong>
-                    {i.event === "resolve" ? "Resolved: " : ""}
-                    {i.title}
-                  </strong>
+                  <strong>{itemTitle(i)}</strong>
                   <small>
-                    {i.environment && i.environment + " · "}
-                    {new Date(i.createdAt).toLocaleString()}
-                    {!i.readAt && " · unread"}
+                    {(i.context || i.environment) &&
+                      (i.context || i.environment) + " · "}
+                    {tab === "archived" && i.archivedAt
+                      ? "archived " + itemWhen(i.archivedAt)
+                      : itemWhen(i.createdAt)}
                   </small>
+                  {shown === i.id && i.message && (
+                    <span className="inbox-message">{i.message}</span>
+                  )}
                 </span>
               </button>
+              <span className="inbox-actions">
+                {tab === "archived" ? (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Unarchive"
+                    title="Unarchive"
+                    onClick={() => void act(i, "unarchive")}
+                  >
+                    <ArchiveRestore size={15} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={i.readAt ? "Mark Unread" : "Mark Read"}
+                      title={i.readAt ? "Mark Unread" : "Mark Read"}
+                      onClick={() => void act(i, i.readAt ? "unread" : "read")}
+                    >
+                      {i.readAt ? <Mail size={15} /> : <Check size={15} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Snooze 1 Hour"
+                      title="Snooze 1 Hour"
+                      onClick={() => void act(i, "snooze")}
+                    >
+                      <Clock size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Archive"
+                      title="Archive"
+                      onClick={() => void act(i, "archive")}
+                    >
+                      <Archive size={15} />
+                    </button>
+                  </>
+                )}
+              </span>
             </li>
           ))}
         </ul>
-        {editing && settings ? (
-          <fieldset aria-label="Notification settings">
-            <label>
-              Notify me of
-              <select
-                value={settings.minLevel}
-                onChange={(e) =>
-                  setSettings({ ...settings, minLevel: e.target.value })
-                }
-              >
-                <option value="info">Everything (info and up)</option>
-                <option value="warning">Warnings and critical</option>
-                <option value="critical">Critical only</option>
-              </select>
-            </label>
-            {alertTypes.map(([t, label]) => (
-              <label className="check" key={t}>
-                <input
-                  type="checkbox"
-                  checked={settings.types.includes(t)}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      types: e.target.checked
-                        ? [...settings.types, t]
-                        : settings.types.filter((x) => x !== t),
-                    })
-                  }
-                />
-                {label}
-              </label>
-            ))}
-            <small className="muted">No type ticked: every type.</small>
-            <button onClick={() => void saveSettings()}>Save</button>
-          </fieldset>
-        ) : (
-          <div className="inbox-heading">
-            <button onClick={() => void editSettings()}>Settings</button>
-            <button
-              onClick={() => {
-                if (panel.current) panel.current.open = false;
-                onAlerts();
-              }}
-            >
-              All Alerts
-            </button>
-          </div>
-        )}
+        <div className="inbox-heading">
+          <button
+            onClick={() => {
+              close();
+              onSettings();
+            }}
+          >
+            Notification Settings
+          </button>
+          <button
+            onClick={() => {
+              close();
+              if (canEvents) onEvents();
+              else onAlerts();
+            }}
+          >
+            {canEvents ? "Open Events" : "All Alerts"}
+          </button>
+        </div>
       </div>
     </details>
   );

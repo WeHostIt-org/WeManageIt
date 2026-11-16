@@ -322,7 +322,7 @@ export function MyOnCall() {
   );
 }
 
-function AddContact({
+export function AddContact({
   onClose,
   onSaved,
 }: {
@@ -412,7 +412,7 @@ function AddContact({
   );
 }
 
-function Verify({
+export function Verify({
   method,
   onClose,
   onSaved,
