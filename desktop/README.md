@@ -27,7 +27,7 @@ cd desktop
 cargo run -p wemanageit-desktop
 ```
 
-`--demo connect|wait|shell|terminal|executions|stepup|server|inbox|alerts` shows a page with sample data and no
+`--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about` shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
 quit.
 
@@ -38,6 +38,20 @@ server with a PKCE challenge and listens on `127.0.0.1` for the answer, so it
 never sees the password. Sessions and API keys are kept only in the OS
 keychain (Windows Credential Manager, the macOS Keychain or the Secret
 Service), never in the settings file or the logs.
+
+**Sign In With Password** is also offered for local and directory accounts:
+the user name and password, then an authenticator or recovery code when the
+account has one. The password and code are sent once and cleared from the
+form.
+
+## Updates
+
+On start and once a day the app reads the release feed (`updateFeed` in the
+settings file, or the WeManageIt release feed), verifies the signed release
+manifest with the built-in release key, and downloads this platform's file
+when the release is newer, keeping it only if its SHA-256 matches. An MSI or
+AppImage installs when the app quits; a .dmg, .deb or .rpm is opened for you
+to install. `noUpdateCheck: true` in the settings file turns the check off.
 
 ## Installers
 
