@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/probe"
 )
 
 // Metrics: current usage from the Kubernetes Metrics API (metrics-server),
@@ -490,6 +491,9 @@ type promServer struct {
 	URL   string
 	token string
 	ca    string
+	// public refuses private network addresses: a Prometheus address
+	// someone other than an instance administrator is saving.
+	public bool
 }
 
 func (m *Module) prometheus(ctx context.Context, env string) *promServer {
@@ -530,7 +534,11 @@ func (m *Module) promQuery(ctx context.Context, p promServer, query string, star
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg}}
+	// Cloud metadata is never Prometheus, and the token is not sent on to
+	// wherever a redirect points.
+	dialer := probe.GuardedDialer(!p.public, 10*time.Second)
+	client := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg, DialContext: dialer.DialContext},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("unreachable: %v", err)
@@ -618,10 +626,13 @@ func (m *Module) savePrometheus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Check it answers before saving.
-	p := promServer{URL: u.String(), token: in.Token, ca: in.CA}
+	// Check it answers before saving. Only instance administrators may
+	// point Core at private network addresses other than the cluster's.
+	p := promServer{URL: u.String(), token: in.Token, ca: in.CA, public: platform.CurrentUser(r).Role != "admin"}
 	if in.Token == "" {
-		if old := m.prometheus(ctx, e.ID); old != nil {
+		// The stored token stays with its host: a new address needs its
+		// own token.
+		if old := m.prometheus(ctx, e.ID); old != nil && platform.SameHost(old.URL, p.URL) {
 			p.token = old.token
 		}
 	}

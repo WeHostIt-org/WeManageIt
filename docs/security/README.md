@@ -24,6 +24,7 @@ left for later.
 | 14 | [Robustness and remaining fixes](14-robustness.md) | Merged (!160) |
 | 15 | [Workspace and workflow authorization](15-workspace-authorization.md) | Merged (!161) |
 | 16 | [Authorization delegation](16-authorization-delegation.md) (Procedure targets, granting what you hold, run tokens, unreviewed starts; review 2026-11-14) | Branch `claude/zen-colden-581ce0`, not merged |
+| 17 | [Deploy restrictions, Helm installs and the Kubernetes proxy](17-deploy-restrictions.md) (review 2026-11-14: H-6–H-9, M-14, M-16, I-3, I-4) | On branch, not merged |
 
 Workstreams from 16 on fix findings from the second review (2026-11-14); their records cite
 its finding IDs (H-1, M-2, …).

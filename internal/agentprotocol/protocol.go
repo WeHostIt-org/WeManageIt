@@ -162,6 +162,10 @@ func VerifyTask(agent string, t Task, key ed25519.PublicKey, now time.Time) erro
 type ComposeTree struct {
 	File, Commit string
 	DockerConfig json.RawMessage
+	// Security is the environment's restrictions (environments.Security),
+	// checked against the configuration Compose resolves on the server.
+	// Agents predating it ignore it; Core still checks the files it sends.
+	Security json.RawMessage `json:",omitempty"`
 }
 
 // ComposeTreeV2 is the body of a "compose-tree-v2" task, a Git Stack: as

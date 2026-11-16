@@ -165,10 +165,47 @@ func (m *Module) gate(w http.ResponseWriter, r *http.Request, route Route, body 
 			platform.Error(w, 503, "Sign-in is unavailable")
 			return
 		}
+		if err := sessionRequest(r); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
 		m.Protect(http.HandlerFunc(handle)).ServeHTTP(w, r)
 		return
 	}
 	handle(w, r)
+}
+
+// sessionRequest refuses forged requests to routes that run as the signed-in
+// person. A request with an API key (Authorization) cannot be forged by
+// another page. With the session cookie, the request must carry Core's
+// request header (X-WMI-Request: 1, as Core's pages send), or the browser
+// must say it is a navigation or a script request from Core's own origin, or
+// one the person started (typed, bookmarked): not an image, script, frame or
+// other subresource a page embeds, and not a request from another site,
+// sibling subdomains included.
+func sessionRequest(r *http.Request) error {
+	// Without a session the request is not the person's; sign-in decides.
+	if r.Header.Get("Authorization") != "" || !platform.HasSessionCookie(r) {
+		return nil
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" {
+		if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return errors.New("Cross-origin request rejected")
+		}
+	} else if origin == "null" {
+		return errors.New("Cross-origin request rejected")
+	}
+	if r.Header.Get("X-WMI-Request") == "1" {
+		return nil
+	}
+	site, dest := r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Sec-Fetch-Dest")
+	switch {
+	case site == "same-origin" && (dest == "document" || dest == "empty"):
+		return nil
+	case site == "none" && dest == "document":
+		return nil
+	}
+	return errors.New("This route runs as you: open it from WeManageIt or send the X-WMI-Request: 1 header")
 }
 
 // request is what a route passes on about its request. With uploads (a

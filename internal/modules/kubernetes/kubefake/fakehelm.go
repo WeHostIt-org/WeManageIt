@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -26,7 +27,10 @@ import (
 // renders {{ .Release.* }}, {{ .Chart.* }} and {{ .Values.* }} in a chart's
 // templates; upgrade --install applies them to the cluster in KUBECONFIG
 // with server-side apply and records a Helm release Secret; uninstall
-// deletes them. It returns the exit code.
+// deletes them. Documents marked "# install-only" render only at install,
+// as a chart's lookups against the live cluster would, and --post-renderer
+// replaces the install's render with what the post-renderer prints. It
+// returns the exit code.
 func Helm(args []string, stdout, stderr io.Writer) int {
 	if err := helm(args, stdout); err != nil {
 		fmt.Fprintln(stderr, "Error:", err)
@@ -46,11 +50,15 @@ func helm(args []string, out io.Writer) error {
 		return fmt.Errorf("no command")
 	}
 	cmd, flags, pos := args[0], map[string]string{}, []string{}
+	var postArgs []string
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--install" || a == "--include-crds":
+		case a == "--install" || a == "--include-crds" || a == "--no-hooks":
 			flags[a] = "true"
+		case a == "--post-renderer-args" && i+1 < len(args):
+			postArgs = append(postArgs, args[i+1])
+			i++
 		case strings.HasPrefix(a, "--"):
 			if i+1 < len(args) {
 				flags[a] = args[i+1]
@@ -82,10 +90,19 @@ func helm(args []string, out io.Writer) error {
 			}
 			values = deepMerge(values, over)
 		}
-		manifest := render(c, pos[0], ns, values)
+		manifest := render(c, pos[0], ns, values, cmd == "upgrade")
 		if cmd == "template" {
 			fmt.Fprint(out, manifest)
 			return nil
+		}
+		if pr := flags["--post-renderer"]; pr != "" {
+			post := exec.Command(pr, postArgs...)
+			post.Stdin, post.Stderr = strings.NewReader(manifest), os.Stderr
+			rendered, err := post.Output()
+			if err != nil {
+				return fmt.Errorf("error while running post render on files: %w", err)
+			}
+			manifest = string(rendered)
 		}
 		k, err := kubeClient()
 		if err != nil {
@@ -177,7 +194,7 @@ func deepMerge(base, over map[string]any) map[string]any {
 
 var placeholder = regexp.MustCompile(`\{\{-?\s*\.([A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\s*-?\}\}`)
 
-func render(c chart, release, ns string, values map[string]any) string {
+func render(c chart, release, ns string, values map[string]any, install bool) string {
 	names := make([]string, 0, len(c.Templates))
 	for n := range c.Templates {
 		names = append(names, n)
@@ -185,6 +202,9 @@ func render(c chart, release, ns string, values map[string]any) string {
 	sort.Strings(names)
 	var b strings.Builder
 	for _, n := range names {
+		if !install && strings.Contains(c.Templates[n], "# install-only") {
+			continue
+		}
 		body := placeholder.ReplaceAllStringFunc(c.Templates[n], func(m string) string {
 			path := strings.Split(placeholder.FindStringSubmatch(m)[1], ".")
 			switch path[0] {

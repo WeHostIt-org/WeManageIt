@@ -144,6 +144,15 @@ func TestFailuresAndValidation(t *testing.T) {
 		{Images: []string{"app:1"}, Flags: []string{"--push"}},
 		{Images: []string{"app:1"}, Flags: []string{"--output=type=local,dest=/"}},
 		{Images: []string{"app:1"}, Flags: []string{"not-a-flag"}},
+		// Attached and combined short flags, host contexts and caches
+		// (security record 17, I-3).
+		{Images: []string{"app:1"}, Flags: []string{"-otype=local,dest=/"}},
+		{Images: []string{"app:1"}, Flags: []string{"-qo"}},
+		{Images: []string{"app:1"}, Flags: []string{"-fother.Dockerfile"}},
+		{Images: []string{"app:1"}, Flags: []string{"--build-context=h=/"}},
+		{Images: []string{"app:1"}, Flags: []string{"--cache-to=type=local,dest=/etc"}},
+		{Images: []string{"app:1"}, Flags: []string{"--cache-from=type=local,src=/root"}},
+		{Images: []string{"app:1"}, Flags: []string{"--ssh=default"}},
 		{Images: []string{"app:1"}, Args: map[string]string{"BAD NAME": "x"}},
 		{Images: []string{"app:1"}, Secrets: map[string]string{"id with space": "x"}},
 		{Images: nil},

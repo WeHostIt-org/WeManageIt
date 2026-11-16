@@ -57,7 +57,14 @@ var (
 
 // flags that would change where output goes or what is read are refused;
 // use the build's own settings instead.
-var reserved = []string{"--push", "--load", "--output", "-o", "--tag", "-t", "--file", "-f", "--secret", "--build-arg", "--label", "--iidfile", "--metadata-file", "--builder"}
+var reserved = []string{"--push", "--load", "--output", "-o", "--tag", "-t", "--file", "-f", "--secret", "--build-arg", "--label", "--iidfile", "--metadata-file", "--builder",
+	// Contexts, caches and SSH agents read or write the host's files.
+	"--build-context", "--cache-to", "--cache-from", "--ssh", "--allow"}
+
+// reservedShort are the reserved flags' one-letter forms, which may be
+// written attached to their value (-otype=local) or after other one-letter
+// flags (-qo).
+const reservedShort = "otf"
 
 // Validate checks a spec before it is saved or run.
 func Validate(s Spec) error {
@@ -107,6 +114,9 @@ func Validate(s Spec) error {
 			if name == r {
 				return fmt.Errorf("%s is set by the build's own settings", name)
 			}
+		}
+		if !strings.HasPrefix(f, "--") && strings.ContainsAny(name[1:], reservedShort) {
+			return fmt.Errorf("%s may name -o, -t or -f, which the build's own settings set; use the long form of other flags", name)
 		}
 	}
 	if len(s.Images) == 0 || len(s.Images) > 16 {

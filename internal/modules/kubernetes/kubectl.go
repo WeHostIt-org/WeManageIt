@@ -62,7 +62,7 @@ var kubectlRefused = map[string]string{
 	"--server": "credentials", "-s": "credentials", "--token": "credentials", "--as": "credentials", "--as-group": "credentials",
 	"--as-uid": "credentials", "--username": "credentials", "--password": "credentials", "--certificate-authority": "credentials",
 	"--client-certificate": "credentials", "--client-key": "credentials", "--insecure-skip-tls-verify": "credentials",
-	"--tls-server-name": "credentials", "--cache-dir": "files", "--log-file": "files", "--log-dir": "files",
+	"--tls-server-name": "credentials", "--kuberc": "files", "--cache-dir": "files", "--log-file": "files", "--log-dir": "files",
 	"--profile": "files", "--profile-output": "files", "--from-file": "files", "--from-env-file": "files",
 	"--output-directory": "files", "--template": "files", "--patch-file": "files", "--env-file": "files", "--kustomize": "files", "-k": "files",
 	"--stdin": "terminal", "--attach": "terminal", "-i": "terminal", "--tty": "terminal", "-t": "terminal", "--watch": "watch", "-w": "watch",

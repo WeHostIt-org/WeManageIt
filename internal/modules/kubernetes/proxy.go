@@ -73,7 +73,16 @@ func (m *Module) proxy(w http.ResponseWriter, r *http.Request) {
 	// browser's session cookie must come from Core's own pages, as Core's
 	// other sockets must; kubectl authenticates with a bearer key and sends
 	// no Origin.
-	if websocketUpgrade(r) && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+	bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+	// Plain requests take only API keys: with the browser's session
+	// cookie, a workload's page served through the API server's service,
+	// pod or node proxy would run as the person on Core's origin. Core's
+	// pages never call the proxy; the browser kubectl runs on Core.
+	if !websocketUpgrade(r) && !bearer {
+		platform.Error(w, 403, "The Kubernetes API proxy takes API keys: use kubectl with a WeManageIt API key, or the kubectl shell in WeManageIt")
+		return
+	}
+	if websocketUpgrade(r) && !bearer {
 		// The Kubernetes API carries its options in the query, so only the
 		// origin is checked here.
 		bare := r.WithContext(r.Context())
@@ -182,6 +191,7 @@ func (m *Module) serveProxy(w http.ResponseWriter, r *http.Request, e environmen
 		},
 		ModifyResponse: func(res *http.Response) error {
 			details["status"] = res.StatusCode
+			secureProxyResponse(res.Header)
 			return nil
 		},
 	}
@@ -192,6 +202,32 @@ func (m *Module) serveProxy(w http.ResponseWriter, r *http.Request, e environmen
 			outcome = "failure"
 		}
 		m.proxyAudit(e.ID, a, outcome, details)
+	}
+}
+
+// proxyStripped are upstream response headers that would act on Core's
+// origin: cookies, service worker scope, site data, redirects and preloads,
+// and the upstream's own content and cross-origin policies.
+var proxyStripped = []string{"Set-Cookie", "Set-Cookie2", "Service-Worker-Allowed", "Clear-Site-Data", "Refresh", "Link",
+	"Content-Security-Policy", "Content-Security-Policy-Report-Only", "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"}
+
+// secureProxyResponse keeps what the cluster (or a workload behind its
+// service, pod or node proxy) returns from acting as Core: no cookies or
+// service worker scope, a sandbox that runs no script, and active content
+// downloaded rather than shown.
+func secureProxyResponse(h http.Header) {
+	for _, k := range proxyStripped {
+		h.Del(k)
+	}
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	media, _, _ := strings.Cut(strings.ToLower(h.Get("Content-Type")), ";")
+	switch media = strings.TrimSpace(media); {
+	case media == "", media == "application/json", strings.HasSuffix(media, "+json"), media == "application/yaml",
+		strings.HasPrefix(media, "application/vnd.kubernetes.protobuf"), media == "text/plain", media == "application/octet-stream":
+	default:
+		h.Set("Content-Disposition", "attachment")
 	}
 }
 

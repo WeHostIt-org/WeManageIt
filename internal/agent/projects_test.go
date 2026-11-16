@@ -21,14 +21,14 @@ func TestComposeTreeThroughAgent(t *testing.T) {
 		entry{name: "deploy/site.conf", body: "listen 80"},
 	), 0600)
 	var out bytes.Buffer
-	err := core.ComposeTree(ctx, id, "validate", "site", "deploy/compose.yaml", strings.Repeat("c", 40), f, nil, &out)
+	err := core.ComposeTree(ctx, id, "validate", "site", "deploy/compose.yaml", strings.Repeat("c", 40), f, nil, nil, &out)
 	if err == nil || !strings.Contains(err.Error(), "-projects") {
 		t.Fatalf("disabled: %v", err)
 	}
 	projects := filepath.Join(t.TempDir(), "projects")
 	client.config.Projects = projects
 	out.Reset()
-	_ = core.ComposeTree(ctx, id, "validate", "site", "deploy/compose.yaml", strings.Repeat("c", 40), f, []byte(`{"auths":{}}`), &out)
+	_ = core.ComposeTree(ctx, id, "validate", "site", "deploy/compose.yaml", strings.Repeat("c", 40), f, []byte(`{"auths":{}}`), nil, &out)
 	if !strings.Contains(out.String(), "Project files written to "+filepath.Join(projects, "site")) {
 		t.Fatalf("output:\n%s", out.String())
 	}
@@ -36,10 +36,10 @@ func TestComposeTreeThroughAgent(t *testing.T) {
 		t.Fatalf("project file %q", b)
 	}
 	out.Reset()
-	if err := core.ComposeTree(ctx, id, "validate", "../escape", "deploy/compose.yaml", "c", f, nil, &out); err == nil || !strings.Contains(err.Error(), "Invalid Compose task") {
+	if err := core.ComposeTree(ctx, id, "validate", "../escape", "deploy/compose.yaml", "c", f, nil, nil, &out); err == nil || !strings.Contains(err.Error(), "Invalid Compose task") {
 		t.Fatalf("project name: %v", err)
 	}
-	if err := core.ComposeTree(ctx, id, "validate", "site", "../../compose.yaml", "c", f, nil, &out); err == nil || !strings.Contains(err.Error(), "Invalid Compose file path") {
+	if err := core.ComposeTree(ctx, id, "validate", "site", "../../compose.yaml", "c", f, nil, nil, &out); err == nil || !strings.Contains(err.Error(), "Invalid Compose file path") {
 		t.Fatalf("file path: %v", err)
 	}
 }
