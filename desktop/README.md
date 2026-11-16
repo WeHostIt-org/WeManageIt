@@ -56,6 +56,11 @@ a .dmg, .deb or .rpm is opened for you to install. `updateFeed` in the
 settings file reads a public latest-release API directly instead, and
 `noUpdateCheck: true` turns the check off.
 
+The release job publishes the MSI and both AppImages with each release
+(`scripts/release-desktop.sh`) and names them in the manifest's `desktop`
+section, with the app's own version from `Cargo.toml`. Raise that version
+for the app to offer an update.
+
 ## Installers
 
 The `desktop-*` jobs in `.gitlab-ci.yml` build everything on Linux runners:

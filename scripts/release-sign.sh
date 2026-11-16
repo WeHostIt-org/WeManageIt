@@ -6,7 +6,9 @@
 #     agent binary the server image serves, signs it, and appends the
 #     digests, the manifest and its signature to the release notes. In-app
 #     upgrades only install an image or agent binary whose digest a manifest
-#     signed with this key names (internal/releasekey).
+#     signed with this key names (internal/releasekey). WeManageIt
+#     Desktop's section, written by scripts/release-desktop.sh, is signed
+#     with it.
 #
 #   VERSION=1.4.0 SERVER_IMAGE=... AGENT_IMAGE=... sh scripts/release-sign.sh release
 #
@@ -97,8 +99,19 @@ for platform in linux-amd64 linux-arm64 linux-arm; do
 	binaries="$binaries${binaries:+,}\"$platform\":\"sha256:$bsum\""
 done
 
-printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"}},"binaries":{%s}}' \
-	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$binaries" >"$dir/manifest.json"
+# WeManageIt Desktop's section, when scripts/release-desktop.sh published
+# installers with this release: one JSON object on one line.
+desktop=
+if [ -f "$dir/desktop.json" ]; then
+	if [ "$(wc -l <"$dir/desktop.json")" -ne 0 ] || ! grep -q '^{"version":"[0-9.]*","files":{.*}}$' "$dir/desktop.json"; then
+		echo "$dir/desktop.json is not the desktop section scripts/release-desktop.sh writes." >&2
+		exit 1
+	fi
+	desktop=,\"desktop\":$(cat "$dir/desktop.json")
+fi
+
+printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"}},"binaries":{%s}%s}' \
+	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$binaries" "$desktop" >"$dir/manifest.json"
 cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/manifest.sig" "$dir/manifest.json" >/dev/null
 cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/manifest.sig" "$dir/manifest.json"
 manifest=$(base64 <"$dir/manifest.json" | tr -d '\n')

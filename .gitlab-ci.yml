@@ -564,12 +564,17 @@ release:
   environment:
     name: release
     deployment_tier: production
-  dependencies: [release-tool]
+  # dist/ from the desktop jobs: the installers the release publishes.
+  dependencies:
+    - release-tool
+    - "desktop-linux: [x86_64]"
+    - "desktop-linux: [aarch64]"
+    - desktop-windows
   variables:
     GIT_DEPTH: 0
     GIT_STRATEGY: clone
   script:
-    - apk add --no-cache git
+    - apk add --no-cache git curl
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - git fetch --tags --force origin
     # Drop a redundant :443 from the registry address (as in
@@ -653,6 +658,9 @@ release:
           sleep 30
         done
       done
+    # Upload WeManageIt Desktop's installers from the desktop jobs and write
+    # the manifest's desktop section, which signing includes.
+    - sh scripts/release-desktop.sh release dist
     # Sign both images and add their signed digests to the release notes,
     # which in-app upgrades require.
     - sh scripts/release-sign.sh release
@@ -666,6 +674,7 @@ release:
       - release/release.env
       - release/manifest.json
       - release/manifest.sig
+      - release/desktop.json
     reports:
       dotenv: release/release.env
   rules:

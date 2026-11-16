@@ -162,7 +162,7 @@ async fn check(source: Source, dir: &Path) -> Result<Found, String> {
     // Downloaded before: use it only if it still matches.
     if let Ok(bytes) = std::fs::read(&path) {
         if updater::verify_file(&bytes, asset).is_ok() {
-            return Ok(Found::Ready { version: manifest.version.clone(), path });
+            return Ok(Found::Ready { version: manifest.desktop_version().to_string(), path });
         }
     }
     let bytes = match &source {
@@ -177,5 +177,5 @@ async fn check(source: Source, dir: &Path) -> Result<Found, String> {
     let part = dir.join(format!("{name}.part"));
     std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
-    Ok(Found::Ready { version: manifest.version.clone(), path })
+    Ok(Found::Ready { version: manifest.desktop_version().to_string(), path })
 }

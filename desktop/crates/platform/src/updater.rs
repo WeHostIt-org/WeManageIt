@@ -33,10 +33,12 @@ pub struct Manifest {
     pub desktop: Option<DesktopRelease>,
 }
 
-/// The desktop section: one file per platform key.
+/// The desktop section: the app's own version and one file per platform
+/// key. The release's version is Core's; the app compares its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct DesktopRelease {
+    pub version: String,
     pub files: BTreeMap<String, Asset>,
 }
 
@@ -105,10 +107,19 @@ pub fn platform_key() -> &'static str {
 }
 
 impl Manifest {
+    /// The app version this release offers: the desktop section's own, or
+    /// the release's for a section without one.
+    pub fn desktop_version(&self) -> &str {
+        match &self.desktop {
+            Some(d) if !d.version.is_empty() => &d.version,
+            _ => &self.version,
+        }
+    }
+
     /// The file for this platform, when the release has one and it is newer
     /// than `current`.
     pub fn update_for(&self, current: &str) -> Option<&Asset> {
-        if !newer(&self.version, current) {
+        if !newer(self.desktop_version(), current) {
             return None;
         }
         self.desktop.as_ref()?.files.get(platform_key())
@@ -258,6 +269,19 @@ mod tests {
         assert_eq!(safe_file_name(asset).as_deref(), Some("x.msi"));
         assert!(extract_release("no manifest here").is_none());
         assert_eq!(verify_release(&m, &s, RELEASE_KEY).unwrap_err(), UpdateError::BadSignature);
+    }
+
+    #[test]
+    fn uses_the_desktop_sections_own_version() {
+        // Core is at 9.0.0; the app in this release is 0.2.0.
+        let manifest = format!(
+            r#"{{"version":"9.0.0","desktop":{{"version":"0.2.0","files":{{"{}":{{"name":"x","url":"https://e/x","sha256":"ab"}}}}}}}}"#,
+            platform_key()
+        );
+        let m: Manifest = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(m.desktop_version(), "0.2.0");
+        assert!(m.update_for("0.1.0").is_some());
+        assert!(m.update_for("0.2.0").is_none());
     }
 
     #[test]
