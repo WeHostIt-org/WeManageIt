@@ -13729,7 +13729,7 @@ impl Client {
 
     /// Create a notification route.
     ///
-    /// name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
+    /// name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: up to 20 Channel IDs and audiences: up to 20 audience IDs, at least one of either; required sends to audiences past subscribers' minimum level and mute; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
     ///
     /// `POST /api/notify/routes` · requires administrator.
     ///
@@ -13885,6 +13885,211 @@ impl Client {
     /// `POST /api/notify/templates/{id}/restore` · requires administrator.
     pub async fn restore_notification_template_from_trash(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/notify/templates/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
+    /// List notification subscribers.
+    ///
+    /// People (kind user, added automatically, named by username) and external subscribers (kind external: people without accounts, such as customers). kind filters; q searches names and references; trash=1 lists external subscribers in Trash. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/subscribers` · requires operator or administrator.
+    pub async fn list_notification_subscribers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/subscribers", query, None).await
+    }
+
+    /// Add an external subscriber.
+    ///
+    /// name (1–80), reference (their ID elsewhere, up to 200), locale and timezone (IANA; used for quiet hours and daily digests). Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/subscribers` · requires administrator.
+    ///
+    /// Body schema: `NotifySubscriberInput` in the OpenAPI contract.
+    pub async fn add_external_subscriber<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/notify/subscribers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a notification subscriber.
+    ///
+    /// Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/subscribers/{id}` · requires operator or administrator.
+    pub async fn read_notification_subscriber(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/subscribers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change an external subscriber.
+    ///
+    /// As adding, with the current version (409 when it changed). People keep their own details (409). Also the Notifications managing right. Audited.
+    ///
+    /// `PUT /api/notify/subscribers/{id}` · requires administrator.
+    ///
+    /// Body schema: `NotifySubscriberInput` in the OpenAPI contract.
+    pub async fn change_external_subscriber<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/notify/subscribers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move an external subscriber to Trash.
+    ///
+    /// Audiences and routes stop reaching them. Also the Notifications managing right. Audited.
+    ///
+    /// `DELETE /api/notify/subscribers/{id}` · requires administrator.
+    pub async fn move_external_subscriber_to_trash(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/notify/subscribers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore an external subscriber from Trash.
+    ///
+    /// Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/subscribers/{id}/restore` · requires administrator.
+    pub async fn restore_external_subscriber_from_trash(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/subscribers/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a subscriber's preferences.
+    ///
+    /// default (minLevel, formats among inbox, email, chat, push and sms, digest off, 15m, 1h or daily), types (the same for event types or globs, the most specific winning), quietHours and mutedUntil. Without saved preferences, people get warning and above by inbox, email, chat and push, and external subscribers everything by email, chat, push and SMS. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/subscribers/{id}/preferences` · requires operator or administrator.
+    pub async fn read_subscriber_s_preferences(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/subscribers/{id}/preferences", &[("id", id)]), query, None).await
+    }
+
+    /// Set an external subscriber's preferences.
+    ///
+    /// Replaces them. Up to 100 types; quietHours: timezone, days 0–6 (0 Sunday), start and end HH:MM (end before start crosses midnight). Critical events pass quiet hours and digests; Required Send steps pass the minimum level and the mute. People set their own (409). Also the Notifications managing right. Audited.
+    ///
+    /// `PUT /api/notify/subscribers/{id}/preferences` · requires administrator.
+    ///
+    /// Body schema: `NotifyPreferences` in the OpenAPI contract.
+    pub async fn set_external_subscriber_s_preferences<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/notify/subscribers/{id}/preferences", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an external subscriber's contact methods.
+    ///
+    /// As /api/me/contact-methods: kinds, labels, hints and verification, never destinations. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/subscribers/{id}/contact-methods` · requires operator or administrator.
+    pub async fn list_external_subscriber_s_contact_methods(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/subscribers/{id}/contact-methods", &[("id", id)]), query, None).await
+    }
+
+    /// Add an external subscriber's contact method.
+    ///
+    /// As /api/me/contact-methods. Email and SMS are verified with a code sent to the address itself, which the subscriber passes on. Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/subscribers/{id}/contact-methods` · requires administrator.
+    ///
+    /// Body schema: `ContactMethodInput` in the OpenAPI contract.
+    pub async fn add_external_subscriber_s_contact_method<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/subscribers/{id}/contact-methods", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an external subscriber's contact method.
+    ///
+    /// Current version required; a changed destination needs verifying again. Also the Notifications managing right. Audited.
+    ///
+    /// `PUT /api/notify/subscribers/{id}/contact-methods/{cid}` · requires administrator.
+    ///
+    /// Body schema: `ContactMethodInput` in the OpenAPI contract.
+    pub async fn change_external_subscriber_s_contact_method<B: Serialize + ?Sized>(&self, id: &str, cid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/notify/subscribers/{id}/contact-methods/{cid}", &[("id", id), ("cid", cid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an external subscriber's contact method.
+    ///
+    /// Also the Notifications managing right. Audited.
+    ///
+    /// `DELETE /api/notify/subscribers/{id}/contact-methods/{cid}` · requires administrator.
+    pub async fn remove_external_subscriber_s_contact_method(&self, id: &str, cid: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/notify/subscribers/{id}/contact-methods/{cid}", &[("id", id), ("cid", cid)]), &[], None).await
+    }
+
+    /// Verify an external subscriber's contact method.
+    ///
+    /// code from the test message. Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/subscribers/{id}/contact-methods/{cid}/verify` · requires administrator.
+    ///
+    /// Body schema: `VerifyInput` in the OpenAPI contract.
+    pub async fn verify_external_subscriber_s_contact_method<B: Serialize + ?Sized>(&self, id: &str, cid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/subscribers/{id}/contact-methods/{cid}/verify", &[("id", id), ("cid", cid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test an external subscriber's contact method.
+    ///
+    /// Email and SMS get a verification code; other kinds are verified by a test that succeeds. At most 5 tests an hour. Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/subscribers/{id}/contact-methods/{cid}/test` · requires administrator.
+    pub async fn test_external_subscriber_s_contact_method(&self, id: &str, cid: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/subscribers/{id}/contact-methods/{cid}/test", &[("id", id), ("cid", cid)]), &[], None).await
+    }
+
+    /// List notification audiences.
+    ///
+    /// trash=1 lists those in Trash. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/audiences` · requires operator or administrator.
+    pub async fn list_notification_audiences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/audiences", query, None).await
+    }
+
+    /// Create a notification audience.
+    ///
+    /// name (1–80), description, kind: list (members: up to 1000 subscriber IDs), group (ref.groupId: an IAM group's members), oncall (ref.scheduleId: whoever the schedule puts on call at the time) or resource (ref.resourceKind and ref.resourceId: people given a permission on that resource, directly or through a group, not through Everyone or every-resource grants). Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/audiences` · requires administrator.
+    ///
+    /// Body schema: `NotifyAudienceInput` in the OpenAPI contract.
+    pub async fn create_notification_audience<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/notify/audiences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a notification audience.
+    ///
+    /// Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/audiences/{id}` · requires operator or administrator.
+    pub async fn read_notification_audience(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/audiences/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a notification audience.
+    ///
+    /// As creating, with the current version (409 when it changed). Also the Notifications managing right. Audited.
+    ///
+    /// `PUT /api/notify/audiences/{id}` · requires administrator.
+    ///
+    /// Body schema: `NotifyAudienceInput` in the OpenAPI contract.
+    pub async fn change_notification_audience<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/notify/audiences/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a notification audience to Trash.
+    ///
+    /// Send steps skip it, and say so in the trace. Also the Notifications managing right. Audited.
+    ///
+    /// `DELETE /api/notify/audiences/{id}` · requires administrator.
+    pub async fn move_notification_audience_to_trash(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/notify/audiences/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore a notification audience from Trash.
+    ///
+    /// Also the Notifications managing right. Audited.
+    ///
+    /// `POST /api/notify/audiences/{id}/restore` · requires administrator.
+    pub async fn restore_notification_audience_from_trash(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notify/audiences/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
+    /// Who a notification audience reaches.
+    ///
+    /// The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/audiences/{id}/resolve` · requires operator or administrator.
+    pub async fn who_notification_audience_reaches(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/notify/audiences/{id}/resolve", &[("id", id)]), query, None).await
     }
 
     /// Cancel a route run.

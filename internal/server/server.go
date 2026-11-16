@@ -1437,6 +1437,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	notifyModule.Alerts = alertModule
 	notifyModule.Channels = alertModule
 	notifyModule.Base = actionModule.PublicURL
+	// Subscribers are reached through contact methods (incidents), on-call
+	// audiences through schedules and resource audiences through permissions.
+	notifyModule.Contacts = incidentModule
+	notifyModule.OnCall = incidentModule.OnCallNow
+	notifyModule.Concerned = a.Concerned
+	alertModule.SendContact = incidentModule.SendToContact
 	alertModule.OnEvent = notifyModule.RecordAlert
 	notifyModule.Register(private)
 	notifyModule.RegisterPublic(public)

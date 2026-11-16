@@ -210,9 +210,9 @@ Route templates read `.type`, `.severity`, `.action`, `.title`, `.body`, `.link`
 | **Delay** | Waits 5 seconds to 24 hours. With **Cancel If Resolved**, an event with the same deduplication key that resolves it during the wait ends the run, so flapping pages nobody. |
 | **Throttle** | Lets at most **Limit** events through per **Window** (1 minute to 24 hours) for each group: by default the event type and subject, or a **Group By** template. The rest stop here. |
 | **Quiet Hours** | Holds events during a schedule (time zone, days, start and end; an end before the start crosses midnight) and lets them through when it ends. **Critical Overrides Quiet Hours** is on by default. |
-| **Send** | Queues the event for up to 20 Channels. A Channel that is disabled, in Trash or gone is skipped, and the trace says so. Its optional **Subject** and **Body** replace any [template](#templates) for these Channels. |
+| **Send** | Queues the event for up to 20 Channels and up to 20 [audiences](#subscribers-and-audiences). A Channel that is disabled, in Trash or gone is skipped, and the trace says so. Audiences reach each subscriber once, through their own contact methods, as their [preferences](#preferences) say; **Required** sends past their minimum level and mute, for notices such as security warnings. Its optional **Subject** and **Body** replace any [template](#templates). |
 
-Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link, in the standard text or a [template](#templates). Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise. Digest, Escalate, Run Flow and sending to subscribers are later steps.
+Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link, in the standard text or a [template](#templates). Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise. Digest, Escalate and Run Flow are later steps.
 
 ### Runs and traces
 
@@ -272,6 +272,44 @@ Beside the editor, the **preview** runs the template, as it is being edited, on 
 
 **Add Template** (administrators) asks for an event type or glob and a format, then opens it empty; nothing is saved until **Save Template**. **Move to Trash** removes the open format's template, and Channels then get the next one that applies. Leaving with unsaved changes asks first. Others see templates and previews read-only. Send Test is not offered yet; Channels' own Send Test still sends their current text.
 
+## Subscribers and audiences
+
+A **subscriber** is someone notifications reach through their own contact methods:
+
+- **People** with an account are subscribers automatically, named by their username. They keep their own contact methods under My on-call, as for incident pages, and will set their own preferences on My Notifications.
+- **External subscribers** are people without accounts, such as customers. Those who manage notifications add them with a name, an optional **reference** (their ID elsewhere, such as a customer number), a locale and a time zone, and keep their contact methods and preferences. They never sign in. Moving one to Trash stops every route reaching them; **Restore** brings them back.
+
+External subscribers' contact methods are the same kinds as people's (email, SMS, ntfy, Gotify, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise and webhooks), stored the same way: write-only, sealed, shown only as a hint. Email and SMS are verified with a 6-digit code sent to the address itself, which the subscriber passes on to whoever added it; other kinds are verified by a test that succeeds. Only verified methods are used. Email and SMS go out through the paging provider for the instance, or the instance's mail settings, as people's pages do.
+
+An **audience** is who a Send step reaches:
+
+| Kind | Reaches |
+|---|---|
+| **List** | Hand-picked subscribers, people and external ones (up to 1000) |
+| **Group** | The members of an IAM group |
+| **On call** | Whoever an on-call schedule puts on call at the time of sending |
+| **Resource** | The people given a permission on one resource (a stack, server and so on), directly or through a group; not grants to Everyone or to every resource of the kind |
+
+Audiences leave out people who are not active and subscribers in Trash, and reach each subscriber once however many audiences of a step name them. **Resolve** shows who an audience reaches now. An audience in Trash is skipped, and the trace says so.
+
+### Preferences
+
+Each subscriber has a **default** and rows for event types or globs (such as `gitlab.*`; the most specific row wins, and empty settings take the default's):
+
+| Setting | Means |
+|---|---|
+| **Minimum level** | `info`, `warning` or `critical`: quieter events are suppressed |
+| **Formats** | Which contact methods are used: `email`, `sms`, `chat` (Slack, Discord, Teams, Telegram, Matrix, Apprise, webhooks), `push` (ntfy, Gotify, Pushover) and `inbox` |
+| **Digest** | `off`, `15m`, `1h` or `daily` (at 08:00 in the subscriber's time zone): events are collected and sent as one message listing them |
+
+Without saved preferences, people get warnings and above by inbox, email, chat and push (not SMS), and external subscribers get everything by email, chat, push and SMS. Subscribers can also have **quiet hours** (a time zone, days and a start and end; an end before the start crosses midnight), which hold their messages until the stretch ends, and a **mute** until a time, which suppresses them. Critical events are never held for quiet hours or a digest. A Required Send step passes the minimum level and the mute, but not the choice of formats or an unsubscribe.
+
+What preferences hold back is released by the worker when it is due; a digest of several events is one message titled, for example, "3 notifications". Every decision is in the run's trace: **suppressed** (with whose level or mute), **held** (until when, and why), **skipped** (no verified method for the formats) or **sent** to the subscriber's method. The inbox receives events in a later step (My Notifications).
+
+### Unsubscribing
+
+Every message to an external subscriber carries an **Unsubscribe** link, `https://<Core>/u/<token>`, signed for that subscriber and contact method; it does not expire. Unsubscribing stops every notification to that method, and is audited as `notify.unsubscribe`. The page the link opens is still to be built; `POST /u/<token>` unsubscribes now.
+
 ## Who can see it
 
 | Who | Access |
@@ -279,7 +317,7 @@ Beside the editor, the **preview** runs the template, as it is being edited, on 
 | Operators and administrators | The overview, event types, events with their runs and deliveries, sources, their samples and refused requests (never secrets), routes and templates, simulating routes and previewing templates. Operators can also cancel waiting runs. |
 | Anyone with the **Read notifications** right | The same, without the operator role, except cancelling runs |
 | Anyone with the **Retry notifications** right | Cancelling waiting runs |
-| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, routes and templates, rotating secrets, previewing mappings and ordering routes |
+| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, routes, templates, audiences and external subscribers (with their contact methods and preferences), rotating secrets, previewing mappings and ordering routes |
 | Everyone | Their own inbox under the bell (see [Alerts](ALERTS.md#notification-inbox)) |
 
 Events about a server, stack, Swarm or uptime monitor are shown only to people who can read it. Events about no resource (Core itself) are shown to everyone who can open the workspace.
@@ -306,8 +344,15 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | POST | `/api/notify/templates/preview` | operator, or Read notifications |
 | POST | `/api/notify/templates`, `/api/notify/templates/{id}/restore` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/templates/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
+| GET | `/api/notify/subscribers` (`kind=`, `q=`, `trash=1`), `/api/notify/subscribers/{id}`, `/{id}/preferences`, `/{id}/contact-methods` | operator, or Read notifications |
+| POST | `/api/notify/subscribers`, `/{id}/restore`, `/{id}/contact-methods`, `/{id}/contact-methods/{cid}/verify`, `/{id}/contact-methods/{cid}/test` | administrator, or Manage notifications |
+| PUT, DELETE | `/api/notify/subscribers/{id}` (DELETE moves it to Trash), `/{id}/preferences` (PUT), `/{id}/contact-methods/{cid}` | administrator, or Manage notifications |
+| GET | `/api/notify/audiences` (`trash=1`), `/api/notify/audiences/{id}`, `/{id}/resolve` | operator, or Read notifications |
+| POST | `/api/notify/audiences`, `/api/notify/audiences/{id}/restore` | administrator, or Manage notifications |
+| PUT, DELETE | `/api/notify/audiences/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
 | POST | `/api/notify/runs/{id}/cancel` | operator, or Retry notifications |
 | POST | `/hooks/notify/{slug}`, `/hooks/notify/{slug}/{token}` | the sender, verified as the source requires |
+| POST | `/u/{token}` (unsubscribe) | anyone with the signed link |
 
 `/api/notifications` remains your inbox (see [Alerts](ALERTS.md#api)).
 
@@ -344,3 +389,5 @@ Routes are covered on PostgreSQL by `TestRoutes`, which sends events from a webh
 `TestQuietUntil` checks schedules that cross midnight and skip days.
 
 `internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.
+- `TestSubscribersAndAudiences`: people as automatic subscribers, external subscribers with versions, Trash and restore, contact methods passed to incidents (refused for people), preference checks, audiences of every kind and whom they reach, and a route sending to audiences: minimum levels, mute and Required, one unsubscribe link per message, a forged token refused, an unsubscribed method left out, quiet hours holding and releasing, critical events passing, and an hourly digest sent as one message with its unsubscribe link.
+- `TestPreferenceRows`: the most specific preference row wins, and contact kinds fall under their formats.

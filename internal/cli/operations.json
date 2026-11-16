@@ -18846,7 +18846,7 @@
     "Method": "POST",
     "Path": "/api/notify/routes",
     "Title": "Create a notification route",
-    "Note": "name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.",
+    "Note": "name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: up to 20 Channel IDs and audiences: up to 20 audience IDs, at least one of either; required sends to audiences past subscribers' minimum level and mute; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.",
     "Access": "admin",
     "Input": "NotifyRouteInput",
     "Output": "NotifyRoute",
@@ -19046,6 +19046,296 @@
     "Access": "admin",
     "Input": "",
     "Output": "NotifyTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listNotificationSubscribers",
+    "Method": "GET",
+    "Path": "/api/notify/subscribers",
+    "Title": "List notification subscribers",
+    "Note": "People (kind user, added automatically, named by username) and external subscribers (kind external: people without accounts, such as customers). kind filters; q searches names and references; trash=1 lists external subscribers in Trash. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySubscriber[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addExternalSubscriber",
+    "Method": "POST",
+    "Path": "/api/notify/subscribers",
+    "Title": "Add an external subscriber",
+    "Note": "name (1–80), reference (their ID elsewhere, up to 200), locale and timezone (IANA; used for quiet hours and daily digests). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifySubscriberInput",
+    "Output": "NotifySubscriber",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readNotificationSubscriber",
+    "Method": "GET",
+    "Path": "/api/notify/subscribers/{id}",
+    "Title": "Read a notification subscriber",
+    "Note": "Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySubscriber",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeExternalSubscriber",
+    "Method": "PUT",
+    "Path": "/api/notify/subscribers/{id}",
+    "Title": "Change an external subscriber",
+    "Note": "As adding, with the current version (409 when it changed). People keep their own details (409). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifySubscriberInput",
+    "Output": "NotifySubscriber",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveExternalSubscriberToTrash",
+    "Method": "DELETE",
+    "Path": "/api/notify/subscribers/{id}",
+    "Title": "Move an external subscriber to Trash",
+    "Note": "Audiences and routes stop reaching them. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifySubscriber",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreExternalSubscriberFromTrash",
+    "Method": "POST",
+    "Path": "/api/notify/subscribers/{id}/restore",
+    "Title": "Restore an external subscriber from Trash",
+    "Note": "Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifySubscriber",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSubscriberSPreferences",
+    "Method": "GET",
+    "Path": "/api/notify/subscribers/{id}/preferences",
+    "Title": "Read a subscriber's preferences",
+    "Note": "default (minLevel, formats among inbox, email, chat, push and sms, digest off, 15m, 1h or daily), types (the same for event types or globs, the most specific winning), quietHours and mutedUntil. Without saved preferences, people get warning and above by inbox, email, chat and push, and external subscribers everything by email, chat, push and SMS. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyPreferences",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setExternalSubscriberSPreferences",
+    "Method": "PUT",
+    "Path": "/api/notify/subscribers/{id}/preferences",
+    "Title": "Set an external subscriber's preferences",
+    "Note": "Replaces them. Up to 100 types; quietHours: timezone, days 0–6 (0 Sunday), start and end HH:MM (end before start crosses midnight). Critical events pass quiet hours and digests; Required Send steps pass the minimum level and the mute. People set their own (409). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyPreferences",
+    "Output": "NotifyPreferences",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listExternalSubscriberSContactMethods",
+    "Method": "GET",
+    "Path": "/api/notify/subscribers/{id}/contact-methods",
+    "Title": "List an external subscriber's contact methods",
+    "Note": "As /api/me/contact-methods: kinds, labels, hints and verification, never destinations. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "ContactMethod[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addExternalSubscriberSContactMethod",
+    "Method": "POST",
+    "Path": "/api/notify/subscribers/{id}/contact-methods",
+    "Title": "Add an external subscriber's contact method",
+    "Note": "As /api/me/contact-methods. Email and SMS are verified with a code sent to the address itself, which the subscriber passes on. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "ContactMethodInput",
+    "Output": "ContactMethod",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeExternalSubscriberSContactMethod",
+    "Method": "PUT",
+    "Path": "/api/notify/subscribers/{id}/contact-methods/{cid}",
+    "Title": "Change an external subscriber's contact method",
+    "Note": "Current version required; a changed destination needs verifying again. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "ContactMethodInput",
+    "Output": "ContactMethod",
+    "Params": [
+      "id",
+      "cid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeExternalSubscriberSContactMethod",
+    "Method": "DELETE",
+    "Path": "/api/notify/subscribers/{id}/contact-methods/{cid}",
+    "Title": "Remove an external subscriber's contact method",
+    "Note": "Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "cid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "verifyExternalSubscriberSContactMethod",
+    "Method": "POST",
+    "Path": "/api/notify/subscribers/{id}/contact-methods/{cid}/verify",
+    "Title": "Verify an external subscriber's contact method",
+    "Note": "code from the test message. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "VerifyInput",
+    "Output": "ContactMethod",
+    "Params": [
+      "id",
+      "cid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testExternalSubscriberSContactMethod",
+    "Method": "POST",
+    "Path": "/api/notify/subscribers/{id}/contact-methods/{cid}/test",
+    "Title": "Test an external subscriber's contact method",
+    "Note": "Email and SMS get a verification code; other kinds are verified by a test that succeeds. At most 5 tests an hour. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IncidentTestResult",
+    "Params": [
+      "id",
+      "cid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listNotificationAudiences",
+    "Method": "GET",
+    "Path": "/api/notify/audiences",
+    "Title": "List notification audiences",
+    "Note": "trash=1 lists those in Trash. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyAudience[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createNotificationAudience",
+    "Method": "POST",
+    "Path": "/api/notify/audiences",
+    "Title": "Create a notification audience",
+    "Note": "name (1–80), description, kind: list (members: up to 1000 subscriber IDs), group (ref.groupId: an IAM group's members), oncall (ref.scheduleId: whoever the schedule puts on call at the time) or resource (ref.resourceKind and ref.resourceId: people given a permission on that resource, directly or through a group, not through Everyone or every-resource grants). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyAudienceInput",
+    "Output": "NotifyAudience",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readNotificationAudience",
+    "Method": "GET",
+    "Path": "/api/notify/audiences/{id}",
+    "Title": "Read a notification audience",
+    "Note": "Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyAudience",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeNotificationAudience",
+    "Method": "PUT",
+    "Path": "/api/notify/audiences/{id}",
+    "Title": "Change a notification audience",
+    "Note": "As creating, with the current version (409 when it changed). Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifyAudienceInput",
+    "Output": "NotifyAudience",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveNotificationAudienceToTrash",
+    "Method": "DELETE",
+    "Path": "/api/notify/audiences/{id}",
+    "Title": "Move a notification audience to Trash",
+    "Note": "Send steps skip it, and say so in the trace. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifyAudience",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreNotificationAudienceFromTrash",
+    "Method": "POST",
+    "Path": "/api/notify/audiences/{id}/restore",
+    "Title": "Restore a notification audience from Trash",
+    "Note": "Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NotifyAudience",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "whoNotificationAudienceReaches",
+    "Method": "GET",
+    "Path": "/api/notify/audiences/{id}/resolve",
+    "Title": "Who a notification audience reaches",
+    "Note": "The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyRecipient[]",
     "Params": [
       "id"
     ],

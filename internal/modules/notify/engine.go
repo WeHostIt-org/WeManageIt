@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
@@ -179,7 +180,8 @@ func (m *Module) signal() {
 	}
 }
 
-// work routes new events and advances due runs until neither has work.
+// work routes new events, advances due runs and releases held deliveries
+// until none has work.
 func (m *Module) work(ctx context.Context) error {
 	for {
 		routed, err := m.routeEvents(ctx)
@@ -190,7 +192,11 @@ func (m *Module) work(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if routed == 0 && ran == 0 {
+		released, err := m.releaseHeld(ctx)
+		if err != nil {
+			return err
+		}
+		if routed == 0 && ran == 0 && released == 0 {
 			return nil
 		}
 	}
@@ -296,6 +302,7 @@ func (m *Module) runDue(ctx context.Context) (int, error) {
 type queryer interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 // advance runs a route's steps from run.Step until the run waits or ends.
@@ -471,6 +478,11 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 					return err
 				}
 				add(s, "sent", "Queued for "+name)
+			}
+			if len(s.Audiences) > 0 {
+				if err := m.sendAudiences(ctx, q, tx, s, e, run, now, dry, message, add); err != nil {
+					return err
+				}
 			}
 		}
 	}

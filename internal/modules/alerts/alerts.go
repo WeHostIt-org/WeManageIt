@@ -280,6 +280,10 @@ type Module struct {
 	// higher level ("escalate") or resolves ("resolve"), inside the
 	// transaction that writes it. Incidents queues its signals here.
 	OnChange func(ctx context.Context, tx pgx.Tx, id int64, event string) error
+	// SendContact sends a Notifications delivery to a subscriber's contact
+	// method (package incidents owns them). Its error never holds the
+	// destination.
+	SendContact func(ctx context.Context, contactMethodID string, n Notification) error
 	// OnEvent is told about every alert change that the Notifications
 	// workspace records as an event, inside the transaction that writes it:
 	// "open", "update" (any level change), "resolve", or "event" (a one-time
@@ -380,6 +384,14 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, notifySchema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, contactTargetSchema); err != nil {
 			return nil, err
 		}
 	}

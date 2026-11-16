@@ -74,7 +74,10 @@ type Ref struct {
 //   - quiet_hours: hold during a schedule (Timezone, Days 0–6 with 0
 //     Sunday, Start and End as HH:MM, End before Start crossing midnight);
 //     critical events pass unless CriticalOverrides is false.
-//   - send: deliver to Channels (Alerter IDs).
+//   - send: deliver to Channels (Alerter IDs) and Audiences, whose
+//     subscribers are reached through their own verified contact methods
+//     as their preferences say; Required sends past their minimum level
+//     and mute (not past their choice of formats or an unsubscribe).
 type Step struct {
 	ID                string   `json:"id"`
 	Kind              string   `json:"kind"`
@@ -90,6 +93,8 @@ type Step struct {
 	End               string   `json:"end,omitempty"`
 	CriticalOverrides *bool    `json:"criticalOverrides,omitempty"`
 	Channels          []string `json:"channels,omitempty"`
+	Audiences         []string `json:"audiences,omitempty"`
+	Required          bool     `json:"required,omitempty"`
 	// Subject and Body, on a Send step, replace any template for these
 	// Channels.
 	Subject string `json:"subject,omitempty"`
@@ -267,12 +272,17 @@ func validStep(s *Step) error {
 		}
 		keep.Timezone, keep.Days, keep.Start, keep.End, keep.CriticalOverrides = s.Timezone, s.Days, s.Start, s.End, s.CriticalOverrides
 	case "send":
-		if len(s.Channels) == 0 || len(s.Channels) > 20 {
-			return errors.New("channels must name 1–20 Channels")
+		if len(s.Channels)+len(s.Audiences) == 0 || len(s.Channels) > 20 || len(s.Audiences) > 20 {
+			return errors.New("A Send step names 1–20 Channels, 1–20 audiences, or both")
 		}
 		for _, c := range s.Channels {
 			if _, err := uuid.Parse(c); err != nil {
 				return errors.New("channels holds Channel IDs")
+			}
+		}
+		for _, a := range s.Audiences {
+			if _, err := uuid.Parse(a); err != nil {
+				return errors.New("audiences holds audience IDs")
 			}
 		}
 		if len(s.Subject) > 1000 || len(s.Body) > 20000 {
@@ -284,7 +294,7 @@ func validStep(s *Step) error {
 		if _, err := compileLimited("body", s.Body, 20000); err != nil {
 			return err
 		}
-		keep.Channels, keep.Subject, keep.Body = s.Channels, s.Subject, s.Body
+		keep.Channels, keep.Audiences, keep.Required, keep.Subject, keep.Body = s.Channels, s.Audiences, s.Required, s.Subject, s.Body
 	}
 	*s = keep
 	return nil

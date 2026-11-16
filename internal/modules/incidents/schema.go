@@ -202,4 +202,11 @@ CREATE TABLE incident_proposals(id uuid PRIMARY KEY, incident_id uuid NOT NULL R
  decided_by text NOT NULL DEFAULT '', result text NOT NULL DEFAULT '', job_id text NOT NULL DEFAULT '',
  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz);
 CREATE INDEX incident_proposals_incident ON incident_proposals(incident_id, created_at DESC);`,
+	// Notifications' external subscribers (people without accounts) own
+	// contact methods too: a method belongs to a user or a subscriber.
+	`ALTER TABLE contact_methods ADD COLUMN subscriber_id uuid, ALTER COLUMN user_id DROP NOT NULL,
+ ADD CONSTRAINT contact_methods_owner CHECK((user_id IS NULL) <> (subscriber_id IS NULL));
+CREATE INDEX contact_methods_subscriber ON contact_methods(subscriber_id) WHERE subscriber_id IS NOT NULL;
+ALTER TABLE incident_contact_tests ADD COLUMN subscriber_id uuid, ALTER COLUMN user_id DROP NOT NULL;
+CREATE INDEX incident_contact_tests_subscriber ON incident_contact_tests(subscriber_id, at) WHERE subscriber_id IS NOT NULL;`,
 }

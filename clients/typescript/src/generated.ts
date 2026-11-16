@@ -700,27 +700,33 @@ export type NewKey = { id: string; key: string; };
 export type NewServiceKey = { expiresAt: string; id: string; key: string; oldExpiresAt: string | null; };
 export type NoteInput = { body: string; pinned?: boolean; };
 export type NotificationRules = { high?: ({ contactMethodId?: string; delayMinutes?: number; })[] | null; low?: ({ contactMethodId?: string; delayMinutes?: number; })[] | null; };
+export type NotifyAudience = { createdAt: string; deletedAt: string | null; description: string; id: string; kind: string; members: string[] | null; name: string; ref: { groupId: string; resourceId: string; resourceKind: string; scheduleId: string; }; updatedAt: string; version: number; };
+export type NotifyAudienceInput = { description?: string; kind: string; members?: string[] | null; name: string; ref?: { groupId?: string; resourceId?: string; resourceKind?: string; scheduleId?: string; }; version?: number; };
 export type NotifyEvent = { action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; };
-export type NotifyEventDetail = { action: string; alertId: number | null; body: string; dedupKey: string; deliveries: ({ attempts: number; channel: string; channelId: string; id: number; kind: string; lastError: string; maxAttempts: number; nextAttempt: string | null; runId: number; sentAt: string | null; state: string; stepId: string; })[] | null; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; runs: ({ createdAt: string; eventId: number; id: number; resumeAt: string | null; route: string; routeId: string; routeVersion: number; state: string; step: number; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; unmatched: ({ matched: boolean; reason: string; route: string; routeId: string; state: string; stopped: boolean; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; };
+export type NotifyEventDetail = { action: string; alertId: number | null; body: string; dedupKey: string; deliveries: ({ attempts: number; channel: string; channelId: string; contactMethodId: string; id: number; kind: string; lastError: string; maxAttempts: number; nextAttempt: string | null; runId: number; sentAt: string | null; state: string; stepId: string; subscriberId: string; })[] | null; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; runs: ({ createdAt: string; eventId: number; id: number; resumeAt: string | null; route: string; routeId: string; routeVersion: number; state: string; step: number; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; unmatched: ({ matched: boolean; reason: string; route: string; routeId: string; state: string; stopped: boolean; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; };
 export type NotifyEventPage = { counts: Record<string, { routes: number; sent: number; }> | null; events: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; nextBefore: number; };
 export type NotifyEventType = { confirmed: boolean; defaultSeverity: string; description: string; key: string; label: string; origin: string; sourceId: string; };
 export type NotifyFormatUse = { channels: ({ enabled: boolean; id: string; kind: string; name: string; })[] | null; format: string; };
 export type NotifyMapPreview = { dropped: boolean; error: string; event: { body: string; dedupKey: string; fields: Record<string, string> | null; link: string; resolve: boolean; severity: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; } | null; };
 export type NotifyMapPreviewInput = { body?: unknown; headers?: Record<string, string> | null; mapping?: { body?: string; dedupKey?: string; dropWhen?: string; fields?: Record<string, string> | null; fieldsFrom?: string; link?: string; resolveWhen?: string; severity?: string; subjectId?: string; subjectKind?: string; subjectName?: string; title?: string; type?: string; } | null; sampleId?: number; };
 export type NotifyOverview = { bySeverity: Record<string, number> | null; eventTypes: number; events24h: number; recent: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; sources: number; };
+export type NotifyPreferences = { default?: { digest?: string; eventType?: string; formats?: string[] | null; minLevel?: string; }; mutedUntil?: string | null; quietHours?: { days?: number[] | null; end?: string; start?: string; timezone?: string; } | null; types?: ({ digest?: string; eventType?: string; formats?: string[] | null; minLevel?: string; })[] | null; };
+export type NotifyRecipient = { kind: string; name: string; subscriberId: string; };
 export type NotifyReject = { address: string; at: string; reason: string; };
-export type NotifyRoute = { channels: Record<string, { kind: string; name: string; }> | null; createdAt: string; deletedAt: string | null; description: string; enabled: boolean; id: string; match: { actions: string[] | null; allow: ({ id: string; kind: string; })[] | null; block: ({ id: string; kind: string; })[] | null; filter: string; minLevel: string; sources: string[] | null; types: string[] | null; }; name: string; priority: number; sent7d: number; steps: ({ body: string; cancelIfResolved: boolean; channels: string[] | null; criticalOverrides: boolean | null; days: number[] | null; end: string; expression: string; groupBy: string; id: string; kind: string; limit: number; seconds: number; start: string; subject: string; timezone: string; windowSeconds: number; })[] | null; stop: boolean; updatedAt: string; version: number; };
-export type NotifyRouteInput = { description?: string; enabled?: boolean | null; match?: { actions?: string[] | null; allow?: ({ id?: string; kind?: string; })[] | null; block?: ({ id?: string; kind?: string; })[] | null; filter?: string; minLevel?: string; sources?: string[] | null; types?: string[] | null; }; name: string; priority?: number; steps?: ({ body?: string; cancelIfResolved?: boolean; channels?: string[] | null; criticalOverrides?: boolean | null; days?: number[] | null; end?: string; expression?: string; groupBy?: string; id?: string; kind?: string; limit?: number; seconds?: number; start?: string; subject?: string; timezone?: string; windowSeconds?: number; })[] | null; stop?: boolean; version?: number; };
+export type NotifyRoute = { channels: Record<string, { kind: string; name: string; }> | null; createdAt: string; deletedAt: string | null; description: string; enabled: boolean; id: string; match: { actions: string[] | null; allow: ({ id: string; kind: string; })[] | null; block: ({ id: string; kind: string; })[] | null; filter: string; minLevel: string; sources: string[] | null; types: string[] | null; }; name: string; priority: number; sent7d: number; steps: ({ audiences: string[] | null; body: string; cancelIfResolved: boolean; channels: string[] | null; criticalOverrides: boolean | null; days: number[] | null; end: string; expression: string; groupBy: string; id: string; kind: string; limit: number; required: boolean; seconds: number; start: string; subject: string; timezone: string; windowSeconds: number; })[] | null; stop: boolean; updatedAt: string; version: number; };
+export type NotifyRouteInput = { description?: string; enabled?: boolean | null; match?: { actions?: string[] | null; allow?: ({ id?: string; kind?: string; })[] | null; block?: ({ id?: string; kind?: string; })[] | null; filter?: string; minLevel?: string; sources?: string[] | null; types?: string[] | null; }; name: string; priority?: number; steps?: ({ audiences?: string[] | null; body?: string; cancelIfResolved?: boolean; channels?: string[] | null; criticalOverrides?: boolean | null; days?: number[] | null; end?: string; expression?: string; groupBy?: string; id?: string; kind?: string; limit?: number; required?: boolean; seconds?: number; start?: string; subject?: string; timezone?: string; windowSeconds?: number; })[] | null; stop?: boolean; version?: number; };
 export type NotifyRouteOrder = { ids: string[] | null; };
 export type NotifyRun = { createdAt: string; eventId: number; id: number; resumeAt: string | null; route: string; routeId: string; routeVersion: number; state: string; step: number; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; };
 export type NotifySample = { body: unknown; headers: Record<string, unknown> | null; id: number; receivedAt: string; };
-export type NotifySimulateInput = { event?: { action?: string; alertId?: number | null; body?: string; dedupKey?: string; fields?: Record<string, string> | null; id?: number; link?: string; receivedAt?: string; severity?: string; source?: string; sourceId?: string; subject?: { environmentId?: string; id?: string; kind?: string; name?: string; }; title?: string; type?: string; } | null; eventId?: number; route?: { description?: string; enabled?: boolean | null; match?: { actions?: string[] | null; allow?: ({ id?: string; kind?: string; })[] | null; block?: ({ id?: string; kind?: string; })[] | null; filter?: string; minLevel?: string; sources?: string[] | null; types?: string[] | null; }; name?: string; priority?: number; steps?: ({ body?: string; cancelIfResolved?: boolean; channels?: string[] | null; criticalOverrides?: boolean | null; days?: number[] | null; end?: string; expression?: string; groupBy?: string; id?: string; kind?: string; limit?: number; seconds?: number; start?: string; subject?: string; timezone?: string; windowSeconds?: number; })[] | null; stop?: boolean; version?: number; } | null; };
+export type NotifySimulateInput = { event?: { action?: string; alertId?: number | null; body?: string; dedupKey?: string; fields?: Record<string, string> | null; id?: number; link?: string; receivedAt?: string; severity?: string; source?: string; sourceId?: string; subject?: { environmentId?: string; id?: string; kind?: string; name?: string; }; title?: string; type?: string; } | null; eventId?: number; route?: { description?: string; enabled?: boolean | null; match?: { actions?: string[] | null; allow?: ({ id?: string; kind?: string; })[] | null; block?: ({ id?: string; kind?: string; })[] | null; filter?: string; minLevel?: string; sources?: string[] | null; types?: string[] | null; }; name?: string; priority?: number; steps?: ({ audiences?: string[] | null; body?: string; cancelIfResolved?: boolean; channels?: string[] | null; criticalOverrides?: boolean | null; days?: number[] | null; end?: string; expression?: string; groupBy?: string; id?: string; kind?: string; limit?: number; required?: boolean; seconds?: number; start?: string; subject?: string; timezone?: string; windowSeconds?: number; })[] | null; stop?: boolean; version?: number; } | null; };
 export type NotifySimulation = { event: { action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; }; routes: ({ matched: boolean; reason: string; route: string; routeId: string; state: string; stopped: boolean; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; };
 export type NotifySource = { allowCidrs: string[] | null; createdAt: string; deletedAt: string | null; description: string; enabled: boolean; endpoint: string; events24h: number; hasSecret: boolean; id: string; kind: string; lastError: string; lastEventAt: string | null; mapping: { body: string; dedupKey: string; dropWhen: string; fields: Record<string, string> | null; fieldsFrom: string; link: string; resolveWhen: string; severity: string; subjectId: string; subjectKind: string; subjectName: string; title: string; type: string; }; mode: string; name: string; previousSecretUntil: string | null; ratePerMin: number; rejectedCount: number; slug: string; updatedAt: string; verification: { deliveryHeader: string; encoding: string; header: string; method: string; prefix: string; timestampHeader: string; toleranceSeconds: number; username: string; }; version: number; };
 export type NotifySourceInput = { allowCidrs?: string[] | null; description?: string; enabled?: boolean | null; mapping?: { body?: string; dedupKey?: string; dropWhen?: string; fields?: Record<string, string> | null; fieldsFrom?: string; link?: string; resolveWhen?: string; severity?: string; subjectId?: string; subjectKind?: string; subjectName?: string; title?: string; type?: string; } | null; name: string; preset?: string; ratePerMin?: number; secret?: string; slug?: string; verification?: { deliveryHeader?: string; encoding?: string; header?: string; method?: string; prefix?: string; timestampHeader?: string; toleranceSeconds?: number; username?: string; } | null; version?: number; };
 export type NotifySourcePreset = { description: string; eventTypes: ({ defaultSeverity: string; description: string; key: string; label: string; })[] | null; guide: string[] | null; key: string; mapping: { body: string; dedupKey: string; dropWhen: string; fields: Record<string, string> | null; fieldsFrom: string; link: string; resolveWhen: string; severity: string; subjectId: string; subjectKind: string; subjectName: string; title: string; type: string; }; name: string; payload: string; verification: { deliveryHeader: string; encoding: string; header: string; method: string; prefix: string; timestampHeader: string; toleranceSeconds: number; username: string; }; };
 export type NotifySourceSecret = { endpoint: string; secret: string; source: { allowCidrs: string[] | null; createdAt: string; deletedAt: string | null; description: string; enabled: boolean; endpoint: string; events24h: number; hasSecret: boolean; id: string; kind: string; lastError: string; lastEventAt: string | null; mapping: { body: string; dedupKey: string; dropWhen: string; fields: Record<string, string> | null; fieldsFrom: string; link: string; resolveWhen: string; severity: string; subjectId: string; subjectKind: string; subjectName: string; title: string; type: string; }; mode: string; name: string; previousSecretUntil: string | null; ratePerMin: number; rejectedCount: number; slug: string; updatedAt: string; verification: { deliveryHeader: string; encoding: string; header: string; method: string; prefix: string; timestampHeader: string; toleranceSeconds: number; username: string; }; version: number; }; };
 export type NotifySourceTest = { error: string; eventId: number; status: string; };
+export type NotifySubscriber = { createdAt: string; deletedAt: string | null; id: string; kind: string; locale: string; name: string; reference: string; timezone: string; updatedAt: string; userId: string; version: number; };
+export type NotifySubscriberInput = { locale?: string; name: string; reference?: string; timezone?: string; version?: number; };
 export type NotifyTemplate = { body: string; deletedAt: string | null; eventType: string; format: string; id: string; subject: string; updatedAt: string; version: number; };
 export type NotifyTemplateInput = { body?: string; eventType: string; format: string; subject?: string; version?: number; };
 export type NotifyTemplatePreview = { body: string; characters: number; error: string; smsSegments: number; source: string; templateId: string; title: string; warnings: string[] | null; };
@@ -9644,7 +9650,7 @@ export interface Operations {
   listNotificationRoutes(query?: Query): Promise<NotifyRoute[]>;
   /**
    * Create a notification route.
-   * name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: 1–20 Channel IDs; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
+   * name (1–80); priority 1–10000 (last when left out); stop keeps later routes from taking what this one matched. match: types (event types or globs such as gitlab.pipeline.*), sources (source IDs), minLevel, actions (open, update, resolve, event), allow and block ({kind, id}: environment for the event's server, or the subject's kind) and filter (a template that must render true); empty lists select everything. Up to 20 steps, each {id, kind}: filter (expression), delay (seconds 5–86400, cancelIfResolved), throttle (limit 1–1000 per windowSeconds 60–86400, groupBy template), quiet_hours (timezone, days 0–6, start and end HH:MM, criticalOverrides default true) or send (channels: up to 20 Channel IDs and audiences: up to 20 audience IDs, at least one of either; required sends to audiences past subscribers' minimum level and mute; subject and body, optional templates that replace any notification template for them). Templates read .type, .severity, .action, .title, .body, .link, .dedupKey, .subject, .fields and .source. Every matching route runs, on the leader, within seconds. Also the Notifications managing right. Audited.
    * `POST /api/notify/routes` · requires administrator.
    */
   createNotificationRoute(body: NotifyRouteInput): Promise<NotifyRoute>;
@@ -9738,6 +9744,132 @@ export interface Operations {
    * `POST /api/notify/templates/{id}/restore` · requires administrator.
    */
   restoreNotificationTemplateFromTrash(id: string): Promise<NotifyTemplate>;
+  /**
+   * List notification subscribers.
+   * People (kind user, added automatically, named by username) and external subscribers (kind external: people without accounts, such as customers). kind filters; q searches names and references; trash=1 lists external subscribers in Trash. Also the Notifications reading right.
+   * `GET /api/notify/subscribers` · requires operator or administrator.
+   */
+  listNotificationSubscribers(query?: Query): Promise<NotifySubscriber[]>;
+  /**
+   * Add an external subscriber.
+   * name (1–80), reference (their ID elsewhere, up to 200), locale and timezone (IANA; used for quiet hours and daily digests). Also the Notifications managing right. Audited.
+   * `POST /api/notify/subscribers` · requires administrator.
+   */
+  addExternalSubscriber(body: NotifySubscriberInput): Promise<NotifySubscriber>;
+  /**
+   * Read a notification subscriber.
+   * Also the Notifications reading right.
+   * `GET /api/notify/subscribers/{id}` · requires operator or administrator.
+   */
+  readNotificationSubscriber(id: string, query?: Query): Promise<NotifySubscriber>;
+  /**
+   * Change an external subscriber.
+   * As adding, with the current version (409 when it changed). People keep their own details (409). Also the Notifications managing right. Audited.
+   * `PUT /api/notify/subscribers/{id}` · requires administrator.
+   */
+  changeExternalSubscriber(id: string, body: NotifySubscriberInput): Promise<NotifySubscriber>;
+  /**
+   * Move an external subscriber to Trash.
+   * Audiences and routes stop reaching them. Also the Notifications managing right. Audited.
+   * `DELETE /api/notify/subscribers/{id}` · requires administrator.
+   */
+  moveExternalSubscriberToTrash(id: string): Promise<NotifySubscriber>;
+  /**
+   * Restore an external subscriber from Trash.
+   * Also the Notifications managing right. Audited.
+   * `POST /api/notify/subscribers/{id}/restore` · requires administrator.
+   */
+  restoreExternalSubscriberFromTrash(id: string): Promise<NotifySubscriber>;
+  /**
+   * Read a subscriber's preferences.
+   * default (minLevel, formats among inbox, email, chat, push and sms, digest off, 15m, 1h or daily), types (the same for event types or globs, the most specific winning), quietHours and mutedUntil. Without saved preferences, people get warning and above by inbox, email, chat and push, and external subscribers everything by email, chat, push and SMS. Also the Notifications reading right.
+   * `GET /api/notify/subscribers/{id}/preferences` · requires operator or administrator.
+   */
+  readSubscriberSPreferences(id: string, query?: Query): Promise<NotifyPreferences>;
+  /**
+   * Set an external subscriber's preferences.
+   * Replaces them. Up to 100 types; quietHours: timezone, days 0–6 (0 Sunday), start and end HH:MM (end before start crosses midnight). Critical events pass quiet hours and digests; Required Send steps pass the minimum level and the mute. People set their own (409). Also the Notifications managing right. Audited.
+   * `PUT /api/notify/subscribers/{id}/preferences` · requires administrator.
+   */
+  setExternalSubscriberSPreferences(id: string, body: NotifyPreferences): Promise<NotifyPreferences>;
+  /**
+   * List an external subscriber's contact methods.
+   * As /api/me/contact-methods: kinds, labels, hints and verification, never destinations. Also the Notifications reading right.
+   * `GET /api/notify/subscribers/{id}/contact-methods` · requires operator or administrator.
+   */
+  listExternalSubscriberSContactMethods(id: string, query?: Query): Promise<ContactMethod[]>;
+  /**
+   * Add an external subscriber's contact method.
+   * As /api/me/contact-methods. Email and SMS are verified with a code sent to the address itself, which the subscriber passes on. Also the Notifications managing right. Audited.
+   * `POST /api/notify/subscribers/{id}/contact-methods` · requires administrator.
+   */
+  addExternalSubscriberSContactMethod(id: string, body: ContactMethodInput): Promise<ContactMethod>;
+  /**
+   * Change an external subscriber's contact method.
+   * Current version required; a changed destination needs verifying again. Also the Notifications managing right. Audited.
+   * `PUT /api/notify/subscribers/{id}/contact-methods/{cid}` · requires administrator.
+   */
+  changeExternalSubscriberSContactMethod(id: string, cid: string, body: ContactMethodInput): Promise<ContactMethod>;
+  /**
+   * Remove an external subscriber's contact method.
+   * Also the Notifications managing right. Audited.
+   * `DELETE /api/notify/subscribers/{id}/contact-methods/{cid}` · requires administrator.
+   */
+  removeExternalSubscriberSContactMethod(id: string, cid: string): Promise<OK>;
+  /**
+   * Verify an external subscriber's contact method.
+   * code from the test message. Also the Notifications managing right. Audited.
+   * `POST /api/notify/subscribers/{id}/contact-methods/{cid}/verify` · requires administrator.
+   */
+  verifyExternalSubscriberSContactMethod(id: string, cid: string, body: VerifyInput): Promise<ContactMethod>;
+  /**
+   * Test an external subscriber's contact method.
+   * Email and SMS get a verification code; other kinds are verified by a test that succeeds. At most 5 tests an hour. Also the Notifications managing right. Audited.
+   * `POST /api/notify/subscribers/{id}/contact-methods/{cid}/test` · requires administrator.
+   */
+  testExternalSubscriberSContactMethod(id: string, cid: string): Promise<IncidentTestResult>;
+  /**
+   * List notification audiences.
+   * trash=1 lists those in Trash. Also the Notifications reading right.
+   * `GET /api/notify/audiences` · requires operator or administrator.
+   */
+  listNotificationAudiences(query?: Query): Promise<NotifyAudience[]>;
+  /**
+   * Create a notification audience.
+   * name (1–80), description, kind: list (members: up to 1000 subscriber IDs), group (ref.groupId: an IAM group's members), oncall (ref.scheduleId: whoever the schedule puts on call at the time) or resource (ref.resourceKind and ref.resourceId: people given a permission on that resource, directly or through a group, not through Everyone or every-resource grants). Also the Notifications managing right. Audited.
+   * `POST /api/notify/audiences` · requires administrator.
+   */
+  createNotificationAudience(body: NotifyAudienceInput): Promise<NotifyAudience>;
+  /**
+   * Read a notification audience.
+   * Also the Notifications reading right.
+   * `GET /api/notify/audiences/{id}` · requires operator or administrator.
+   */
+  readNotificationAudience(id: string, query?: Query): Promise<NotifyAudience>;
+  /**
+   * Change a notification audience.
+   * As creating, with the current version (409 when it changed). Also the Notifications managing right. Audited.
+   * `PUT /api/notify/audiences/{id}` · requires administrator.
+   */
+  changeNotificationAudience(id: string, body: NotifyAudienceInput): Promise<NotifyAudience>;
+  /**
+   * Move a notification audience to Trash.
+   * Send steps skip it, and say so in the trace. Also the Notifications managing right. Audited.
+   * `DELETE /api/notify/audiences/{id}` · requires administrator.
+   */
+  moveNotificationAudienceToTrash(id: string): Promise<NotifyAudience>;
+  /**
+   * Restore a notification audience from Trash.
+   * Also the Notifications managing right. Audited.
+   * `POST /api/notify/audiences/{id}/restore` · requires administrator.
+   */
+  restoreNotificationAudienceFromTrash(id: string): Promise<NotifyAudience>;
+  /**
+   * Who a notification audience reaches.
+   * The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.
+   * `GET /api/notify/audiences/{id}/resolve` · requires operator or administrator.
+   */
+  whoNotificationAudienceReaches(id: string, query?: Query): Promise<NotifyRecipient[]>;
   /**
    * Cancel a route run.
    * Stops a run that is waiting; deliveries it already queued still go out. 409 when it has finished. Also the Notifications retry right. Audited.
@@ -10689,6 +10821,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
+  addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
+  addExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods",["id"],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
@@ -10779,6 +10913,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
+  changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
+  changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
@@ -10790,6 +10926,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  changeNotificationAudience: ["PUT","/api/notify/audiences/{id}",["id"],true],
   changeNotificationRoute: ["PUT","/api/notify/routes/{id}",["id"],true],
   changeNotificationTemplate: ["PUT","/api/notify/templates/{id}",["id"],true],
   changeOpenTelemetryExport: ["PUT","/api/opentelemetry",[],true],
@@ -10917,6 +11054,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createLibraryPanel: ["POST","/api/dashboard-library-panels",[],true],
   createMaintenanceWindow: ["POST","/api/uptime/maintenance",[],true],
   createManualAsset: ["POST","/api/inventory/assets",[],true],
+  createNotificationAudience: ["POST","/api/notify/audiences",[],true],
   createNotificationRoute: ["POST","/api/notify/routes",[],true],
   createNotificationTemplate: ["POST","/api/notify/templates",[],true],
   createOnCallSchedule: ["POST","/api/oncall/schedules",[],true],
@@ -11255,6 +11393,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listExpressionHelpers: ["GET","/api/flows/expressions/helpers",[],false],
+  listExternalSubscriberSContactMethods: ["GET","/api/notify/subscribers/{id}/contact-methods",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
   listFindings2: ["GET","/api/compliance/findings",[],false],
@@ -11326,9 +11465,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
   listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
+  listNotificationAudiences: ["GET","/api/notify/audiences",[],false],
   listNotificationEvents: ["GET","/api/notify/events",[],false],
   listNotificationRoutes: ["GET","/api/notify/routes",[],false],
   listNotificationSources: ["GET","/api/notify/sources",[],false],
+  listNotificationSubscribers: ["GET","/api/notify/subscribers",[],false],
   listNotificationTemplates: ["GET","/api/notify/templates",[],false],
   listOnCallSchedules: ["GET","/api/oncall/schedules",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
@@ -11479,7 +11620,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
   moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
+  moveExternalSubscriberToTrash: ["DELETE","/api/notify/subscribers/{id}",["id"],false],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
+  moveNotificationAudienceToTrash: ["DELETE","/api/notify/audiences/{id}",["id"],false],
   moveNotificationRouteToTrash: ["DELETE","/api/notify/routes/{id}",["id"],false],
   moveNotificationTemplateToTrash: ["DELETE","/api/notify/templates/{id}",["id"],false],
   moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
@@ -11705,9 +11848,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
+  readNotificationAudience: ["GET","/api/notify/audiences/{id}",["id"],false],
   readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
   readNotificationRoute: ["GET","/api/notify/routes/{id}",["id"],false],
   readNotificationSource: ["GET","/api/notify/sources/{id}",["id"],false],
+  readNotificationSubscriber: ["GET","/api/notify/subscribers/{id}",["id"],false],
   readNotificationTemplate: ["GET","/api/notify/templates/{id}",["id"],false],
   readNotificationsOverview: ["GET","/api/notify/overview",[],false],
   readObservabilitySettings: ["GET","/api/observe/settings",[],false],
@@ -11784,6 +11929,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStatusPageSDesign: ["GET","/api/uptime/pages/{id}/design",["id"],false],
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readStepCaAddOn: ["GET","/api/addons/step-ca/status",[],false],
+  readSubscriberSPreferences: ["GET","/api/notify/subscribers/{id}/preferences",["id"],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
   readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
@@ -11862,6 +12008,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
+  removeExternalSubscriberSContactMethod: ["DELETE","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],false],
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
   removeGatekeeper: ["DELETE","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
@@ -11925,10 +12072,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreArchivedRemediationPlans: ["POST","/api/vulnerabilities/plans/restore",[],true],
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
+  restoreExternalSubscriberFromTrash: ["POST","/api/notify/subscribers/{id}/restore",["id"],false],
   restoreFlowTemplate: ["POST","/api/flow-templates/{id}/restore",["id"],false],
   restoreFlowVersion: ["POST","/api/flows/{id}/versions/{version}/restore",["id","version"],true],
   restoreFreezeWindow: ["POST","/api/changes/freezes/{id}/restore",["id"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
+  restoreNotificationAudienceFromTrash: ["POST","/api/notify/audiences/{id}/restore",["id"],false],
   restoreNotificationRouteFromTrash: ["POST","/api/notify/routes/{id}/restore",["id"],false],
   restoreNotificationTemplateFromTrash: ["POST","/api/notify/templates/{id}/restore",["id"],false],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
@@ -12063,6 +12212,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
   setCoreSUseOfValkey: ["PUT","/api/addons/valkey/core",[],true],
   setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],
+  setExternalSubscriberSPreferences: ["PUT","/api/notify/subscribers/{id}/preferences",["id"],true],
   setFlowSTimeSaved: ["PUT","/api/flows/{id}/insights",["id"],true],
   setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
@@ -12114,6 +12264,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testDataSource: ["POST","/api/observe/datasources/{uid}/test",["uid"],false],
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
+  testExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/test",["id","cid"],false],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testIncidentRules: ["POST","/api/incident-rules/test",[],true],
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],
@@ -12241,10 +12392,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadStatusPageFile: ["POST","/api/uptime/pages/{id}/assets",["id"],true],
   useConfigMapOrSecretInWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",["id","ns","kind","name"],true],
   verifyAuditChain: ["GET","/api/audit/verify",[],false],
+  verifyExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/verify",["id","cid"],true],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
   whoIsOnCall: ["GET","/api/oncall/now",[],false],
+  whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],
   yourOnCall: ["GET","/api/me/oncall",[],false],
 };

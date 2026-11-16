@@ -37,3 +37,10 @@ ALTER TABLE user_notifications ADD CONSTRAINT user_notifications_subject CHECK(a
 ALTER TABLE user_notifications DROP CONSTRAINT IF EXISTS user_notifications_event_check;
 ALTER TABLE user_notifications ADD CONSTRAINT user_notifications_event_check CHECK(event IN ('open','resolve','event'));
 INSERT INTO module_migrations VALUES('alerts',7);`
+
+// contactTargetSchema (version 8) names what a delivery to a subscriber's
+// contact method went to, since such a delivery has no Alerter to name it:
+// the subscriber and the method's label and kind, for the event's trace.
+const contactTargetSchema = `ALTER TABLE alert_deliveries ADD COLUMN target_name text NOT NULL DEFAULT '',ADD COLUMN target_kind text NOT NULL DEFAULT '';
+CREATE INDEX alert_deliveries_subscriber ON alert_deliveries(subscriber_id,created_at DESC) WHERE subscriber_id IS NOT NULL;
+INSERT INTO module_migrations VALUES('alerts',8);`

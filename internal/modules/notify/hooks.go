@@ -42,6 +42,7 @@ type Alerter interface {
 func (m *Module) RegisterPublic(public *http.ServeMux) {
 	public.HandleFunc("POST /hooks/notify/{slug}", m.hook)
 	public.HandleFunc("POST /hooks/notify/{slug}/{token}", m.hook)
+	public.HandleFunc("POST /u/{token}", m.unsubscribe)
 }
 
 // HookResult answers an accepted request: accepted (eventId set), duplicate

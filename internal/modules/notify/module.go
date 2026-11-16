@@ -40,6 +40,15 @@ type Module struct {
 	Alerts Alerter
 	// Channels queues what routes send (the alerts module).
 	Channels Channels
+	// Contacts reaches people's and external subscribers' contact methods
+	// (package incidents owns them).
+	Contacts Contacts
+	// OnCall is who an on-call schedule puts on call now (package
+	// incidents), for on-call audiences.
+	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
+	// Concerned is who has a permission on one resource (package auth), for
+	// resource audiences.
+	Concerned func(ctx context.Context, kind, id string) ([]string, error)
 	// Base is Core's public address, for sources' endpoints.
 	Base   func(context.Context) string
 	Now    func() time.Time
@@ -73,6 +82,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaAudiences); err != nil {
+			return nil, err
+		}
+	}
 	if err = syncCore(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -98,6 +115,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerSources(mux)
 	m.registerRoutes(mux)
 	m.registerTemplates(mux)
+	m.registerSubscribers(mux)
+	m.registerAudiences(mux)
 }
 
 // Start prunes events older than Retention every hour, and routes events
