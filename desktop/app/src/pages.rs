@@ -280,7 +280,7 @@ impl App {
         } else {
             self.poll.stop();
         }
-        if section == Section::About {
+        if section == Section::About || section == Section::Appearance {
             return;
         }
         if section == Section::Later {

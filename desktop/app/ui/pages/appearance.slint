@@ -1,0 +1,134 @@
+// Appearance: theme, contrast and density, the desktop app's own version of
+// the web app's reading preferences (which live in the browser). Saved in
+// the settings file on this computer.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Panel, Heading, Body, Small } from "../components/basics.slint";
+import { AppState } from "../state.slint";
+
+// A row of mutually exclusive choices.
+component Segmented inherits HorizontalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in-out property <int> current;
+    callback chosen(int);
+    spacing: 0px;
+    alignment: start;
+    for option[i] in root.options: Rectangle {
+        height: 34px;
+        width: text.preferred-width + 32px;
+        border-width: 1px;
+        border-color: i == root.current ? Graphite.cyan : Tokens.control-edge;
+        border-top-left-radius: i == 0 ? Tokens.radius : 0px;
+        border-bottom-left-radius: i == 0 ? Tokens.radius : 0px;
+        border-top-right-radius: i == root.options.length - 1 ? Tokens.radius : 0px;
+        border-bottom-right-radius: i == root.options.length - 1 ? Tokens.radius : 0px;
+        background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+        accessible-role: AccessibleRole.radio-button;
+        accessible-label: root.label + ": " + option;
+        accessible-checked: i == root.current;
+        accessible-action-default => {
+            root.current = i;
+            root.chosen(i);
+        }
+        text := Text {
+            text: option;
+            color: i == root.current ? Graphite.cyan : Graphite.foreground;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.current = i;
+                root.chosen(i);
+            }
+        }
+    }
+}
+
+component Setting inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> description;
+    spacing: 24px;
+    VerticalLayout {
+        width: 300px;
+        spacing: 4px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: Graphite.foreground;
+            font-size: 14px;
+            font-weight: 600;
+            accessible-role: AccessibleRole.none;
+        }
+        Small {
+            text: root.description;
+        }
+    }
+    @children
+}
+
+export component AppearancePage inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Small {
+        text: "Settings";
+    }
+    Heading {
+        text: "Appearance";
+    }
+    Body {
+        text: "How WeManageIt Desktop looks on this computer. The web app keeps its own appearance in your browser.";
+    }
+    Panel {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 20px;
+            Setting {
+                label: "Theme";
+                description: "System follows your computer's light or dark setting.";
+                Segmented {
+                    label: "Theme";
+                    options: ["System", "Light", "Dark"];
+                    current: AppState.theme-choice;
+                    chosen(i) => {
+                        AppState.theme-choice = i;
+                        AppState.appearance-changed();
+                    }
+                }
+            }
+            Setting {
+                label: "Contrast";
+                description: "More contrast strengthens text, borders and dividers.";
+                Segmented {
+                    label: "Contrast";
+                    options: ["Standard", "More"];
+                    current: AppState.more-contrast-choice ? 1 : 0;
+                    chosen(i) => {
+                        AppState.more-contrast-choice = i == 1;
+                        AppState.appearance-changed();
+                    }
+                }
+            }
+            Setting {
+                label: "Density";
+                description: "Compact fits more rows on the screen; text keeps its size.";
+                Segmented {
+                    label: "Density";
+                    options: ["Comfortable", "Compact"];
+                    current: AppState.compact-choice ? 1 : 0;
+                    chosen(i) => {
+                        AppState.compact-choice = i == 1;
+                        AppState.appearance-changed();
+                    }
+                }
+            }
+        }
+    }
+    Small {
+        text: "Saved in " + AppState.settings-location;
+    }
+}

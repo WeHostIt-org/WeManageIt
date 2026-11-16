@@ -8,6 +8,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
 import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
+import { AppearancePage } from "appearance.slint";
 import { TerminalView } from "../components/terminal-view.slint";
 import { AppState, Section } from "../state.slint";
 
@@ -221,8 +222,21 @@ component TopBar inherits Rectangle {
             height: 34px;
             border-radius: 17px;
             background: Graphite.selected;
-            accessible-role: AccessibleRole.text;
-            accessible-label: "Signed in as " + AppState.username;
+            border-width: account-touch.has-hover || AppState.account-open ? 1px : 0px;
+            border-color: Graphite.cyan;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "Account menu, signed in as " + AppState.username;
+            accessible-action-default => {
+                AppState.account-open = !AppState.account-open;
+            }
+            account-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.switcher-open = false;
+                    AppState.inbox-open = false;
+                    AppState.account-open = !AppState.account-open;
+                }
+            }
             Text {
                 text: AppState.initials;
                 color: Graphite.cyan;
@@ -686,11 +700,14 @@ export component ShellPage inherits Rectangle {
                 Sidebar {}
                 VerticalLayout {
                     horizontal-stretch: 1;
-                    padding: 24px;
+                    padding: Tokens.page-padding;
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
                     if (AppState.section == Section.overview || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                        vertical-stretch: 1;
+                    }
+                    if AppState.section == Section.appearance: AppearancePage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.about: AboutPage {

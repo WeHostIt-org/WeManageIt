@@ -26,13 +26,13 @@ pub struct SavedServer {
     pub username: String,
 }
 
-/// Light, dark or the system's choice.
+/// Light, dark or the system's choice. Dark by default, as in the web app.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
 }
 

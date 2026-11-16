@@ -8,7 +8,9 @@ import { ConnectPage } from "pages/connect.slint";
 import { BrowserWaitPage } from "pages/browser-wait.slint";
 import { ShellPage } from "pages/shell.slint";
 import { StepUpDialog } from "pages/step-up.slint";
-import { SwitcherMenu, InboxPopover } from "pages/menus.slint";
+import { SwitcherMenu, InboxPopover, AccountMenu } from "pages/menus.slint";
+import { Palette } from "std-widgets.slint";
+import { Tokens } from "theme/tokens.slint";
 
 export { Graphite, AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
 
@@ -21,6 +23,24 @@ export component AppWindow inherits Window {
     background: Graphite.canvas;
     default-font-family: "Segoe UI";
     default-font-size: 14px;
+
+    // Appearance: System leaves the standard widgets on the computer's own
+    // scheme and follows it; Light and Dark set both them and Graphite.
+    property <int> theme: AppState.theme-choice;
+    property <bool> contrast: AppState.more-contrast-choice;
+    property <bool> dense: AppState.compact-choice;
+    property <bool> os-dark: Palette.color-scheme == ColorScheme.unknown ? Palette.background == #1c1c1c : Palette.color-scheme == ColorScheme.dark;
+    function apply-appearance() {
+        Palette.color-scheme = theme == 1 ? ColorScheme.light : theme == 2 ? ColorScheme.dark : ColorScheme.unknown;
+        Graphite.dark-mode = theme == 2 || (theme == 0 && os-dark);
+        Graphite.more-contrast = contrast;
+        Tokens.compact = dense;
+    }
+    changed theme => { apply-appearance(); }
+    changed contrast => { apply-appearance(); }
+    changed dense => { apply-appearance(); }
+    changed os-dark => { apply-appearance(); }
+    init => { apply-appearance(); }
 
     if AppState.page == Page.connect: ConnectPage {
         width: parent.width;
@@ -35,10 +55,11 @@ export component AppWindow inherits Window {
         height: parent.height;
     }
     // The top bar's menus, over the page. A click outside closes them.
-    if AppState.page == Page.shell && (AppState.switcher-open || AppState.inbox-open): TouchArea {
+    if AppState.page == Page.shell && (AppState.switcher-open || AppState.inbox-open || AppState.account-open): TouchArea {
         clicked => {
             AppState.switcher-open = false;
             AppState.inbox-open = false;
+            AppState.account-open = false;
         }
     }
     if AppState.page == Page.shell && AppState.switcher-open: SwitcherMenu {
@@ -46,6 +67,10 @@ export component AppWindow inherits Window {
         y: 48px;
     }
     if AppState.page == Page.shell && AppState.inbox-open: InboxPopover {
+        x: parent.width - self.width - 16px;
+        y: 48px;
+    }
+    if AppState.page == Page.shell && AppState.account-open: AccountMenu {
         x: parent.width - self.width - 16px;
         y: 48px;
     }

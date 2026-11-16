@@ -300,3 +300,46 @@ export component SearchPanel inherits MenuCard {
         }
     }
 }
+
+// The account menu under the avatar: who is signed in, Appearance, About
+// and Sign Out.
+export component AccountMenu inherits MenuCard {
+    width: 260px;
+    height: list.preferred-height;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Account";
+    list := VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        MenuRow {
+            title: AppState.username;
+            detail: AppState.role-label + " · " + AppState.server-host;
+            clicked => {
+                AppState.account-open = false;
+            }
+        }
+        Divider { }
+        MenuRow {
+            title: "Appearance";
+            clicked => {
+                AppState.account-open = false;
+                AppState.choose-section(Section.appearance);
+            }
+        }
+        MenuRow {
+            title: "About WeManageIt Desktop";
+            clicked => {
+                AppState.account-open = false;
+                AppState.choose-section(Section.about);
+            }
+        }
+        Divider { }
+        MenuRow {
+            title: "Sign Out";
+            clicked => {
+                AppState.account-open = false;
+                AppState.sign-out();
+            }
+        }
+    }
+}

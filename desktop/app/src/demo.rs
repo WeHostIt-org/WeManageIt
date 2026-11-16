@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about|search`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -47,7 +47,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" | "search" => {
+        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -116,6 +116,16 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_search_rows(ModelRc::new(VecModel::from(rows)));
                 s.set_search_selected(1);
                 s.set_search_open(true);
+            }
+            if which == "appearance" {
+                s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
+                s.set_theme_choice(1);
+                s.set_compact_choice(true);
+                s.set_section(Section::Appearance);
+                s.set_account_open(true);
+            }
+            if which == "light" {
+                s.set_theme_choice(1);
             }
             if which == "about" {
                 s.set_app_version(env!("CARGO_PKG_VERSION").into());

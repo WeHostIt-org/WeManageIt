@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts, about, search)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts, about, search, appearance, light)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -35,7 +35,7 @@ use tokio::sync::watch;
 use wemanageit::{Auth, Client};
 use wmi_desktop_core::live::{LiveState, Router};
 use wmi_desktop_core::server::{self, Compatibility};
-use wmi_desktop_core::settings::{settings_path, SavedServer, Settings};
+use wmi_desktop_core::settings::{settings_path, SavedServer, Settings, Theme};
 use wmi_desktop_core::signin::{self, BrowserSignIn, Callback};
 use wmi_desktop_platform::keychain::{Keychain, Secret};
 use wmi_desktop_platform::loopback::Loopback;
@@ -253,6 +253,32 @@ fn chip(text: &str, tone: i32) -> Chip {
 
 fn wire(app: &Rc<App>, ui: &AppWindow) {
     let state = ui.global::<AppState>();
+    {
+        let settings = app.settings.borrow();
+        state.set_theme_choice(match settings.theme {
+            Theme::System => 0,
+            Theme::Light => 1,
+            Theme::Dark => 2,
+        });
+        state.set_more_contrast_choice(settings.more_contrast);
+        state.set_compact_choice(settings.compact);
+    }
+    let a = app.clone();
+    state.on_appearance_changed(move || {
+        let Some(ui) = a.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        {
+            let mut settings = a.settings.borrow_mut();
+            settings.theme = match s.get_theme_choice() {
+                0 => Theme::System,
+                1 => Theme::Light,
+                _ => Theme::Dark,
+            };
+            settings.more_contrast = s.get_more_contrast_choice();
+            settings.compact = s.get_compact_choice();
+        }
+        a.save_settings();
+    });
     let a = app.clone();
     state.on_check(move |address| a.check(&address));
     let a = app.clone();

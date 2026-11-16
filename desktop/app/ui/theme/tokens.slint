@@ -21,4 +21,9 @@ export global Tokens {
     out property <string> wordmark: "Press Start 2P";
     out property <length> radius: 8px;
     out property <length> panel-radius: 12px;
+    // Compact density (the Appearance page): tighter rows and padding,
+    // never smaller text.
+    in-out property <bool> compact: false;
+    out property <length> row-height: compact ? 40px : 52px;
+    out property <length> page-padding: compact ? 16px : 24px;
 }
