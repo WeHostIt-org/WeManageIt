@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup, server, inbox)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup, server, inbox, alerts)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!

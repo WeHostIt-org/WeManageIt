@@ -15,7 +15,7 @@ fn columns(cols: &[(&str, f32)]) -> ModelRc<TableColumn> {
 }
 
 fn row(id: &str, cells: Vec<TableCell>) -> TableRow {
-    TableRow { id: id.into(), cells: ModelRc::new(VecModel::from(cells)) }
+    TableRow { id: id.into(), cells: ModelRc::new(VecModel::from(cells)), button: Default::default() }
 }
 
 fn or_dash(s: &str) -> &str {
@@ -142,7 +142,7 @@ pub fn alert_row(a: &Alert) -> TableRow {
         Some(t) => (format!("Resolved {}", short_time(t)), 0),
         None => ("Open".to_string(), 3),
     };
-    row(
+    let mut r = row(
         &a.id.to_string(),
         vec![
             cell(a.title.as_str(), a.message.as_str(), 0),
@@ -151,7 +151,19 @@ pub fn alert_row(a: &Alert) -> TableRow {
             cell(short_time(&a.started_at), "", 0),
             cell(state.0, "", state.1),
         ],
-    )
+    );
+    r.button = alert_target(a).into();
+    r
+}
+
+/// What an alert's row button opens (mockup 07): its container or server
+/// in the app, or the alert in the browser.
+pub fn alert_target(a: &Alert) -> &'static str {
+    match (a.environment_id.is_empty(), a.resource_kind.as_str()) {
+        (false, "container") => "Open Container",
+        (false, _) => "Open Server",
+        (true, _) => "Open in Browser",
+    }
 }
 
 pub fn inbox_columns() -> ModelRc<TableColumn> {
@@ -349,5 +361,19 @@ mod tests {
         let conn = row.cells.row_data(2).unwrap();
         assert_eq!((conn.text.as_str(), conn.tone), ("Asleep", 2));
         assert_eq!(row.cells.row_data(4).unwrap().text, "—");
+    }
+}
+
+#[cfg(test)]
+mod alert_tests {
+    use super::*;
+
+    #[test]
+    fn alert_buttons_name_their_target() {
+        let a = |env: &str, kind: &str| Alert { environment_id: env.into(), resource_kind: kind.into(), ..Default::default() };
+        assert_eq!(alert_target(&a("e1", "container")), "Open Container");
+        assert_eq!(alert_target(&a("e1", "environment")), "Open Server");
+        assert_eq!(alert_target(&a("", "backup")), "Open in Browser");
+        assert_eq!(alert_row(&a("e1", "")).button.as_str(), "Open Server");
     }
 }

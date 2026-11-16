@@ -1,6 +1,6 @@
 // The app's state and actions, shared by every page. Rust sets the
 // properties and handles the callbacks (src/main.rs, src/pages.rs).
-import { TableColumn, TableRow } from "components/data-table.slint";
+import { TableColumn, TableRow, TableMenuItem } from "components/data-table.slint";
 import { TermRow } from "components/terminal-view.slint";
 
 export struct Chip {
@@ -119,6 +119,10 @@ export global AppState {
     in property <[string]> list-tabs;
     in-out property <int> list-tab;
     in property <[ActionItem]> list-actions;
+    // Per-row buttons (mockup 07) and the ⋮ menu (mockups 03, 04). Both call
+    // list-action: the button with "row-button", the menu with its item's id.
+    in property <length> list-button-width;
+    in property <[TableMenuItem]> list-menu;
     in property <[Stat]> stats;
     in-out property <string> list-filter;
     in property <string> list-filter-placeholder: "Filter";

@@ -18,7 +18,7 @@ use wmi_desktop_core::models::{
 use wmi_desktop_terminal::transport::{self, Output};
 
 use crate::stepup::Retry;
-use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section, Stat};
+use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section, Stat, TableMenuItem};
 
 /// What the current section shows, in the order the server sent it.
 #[derive(Default)]
@@ -140,7 +140,9 @@ impl App {
         let s = ui.global::<AppState>();
         s.set_section(section);
         s.set_list_tag(SharedString::new());
-        s.set_list_header_actions(ModelRc::default());
+        // Adding a server is a form in the web app (mockup 03 has the button).
+        let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
+        s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
         if section == Section::Terminals && self.term.borrow().is_some() {
             s.set_term_open(true);
         }
@@ -230,6 +232,7 @@ impl App {
         s.set_list_tabs(strings(tabs));
         s.set_list_tab(0);
         s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        set_row_extras(&s, section, 0);
         s.set_stats(ModelRc::default());
         s.set_list_hint(hint.into());
         s.set_list_filter(SharedString::new());
@@ -351,6 +354,7 @@ impl App {
         };
         s.set_list_columns(columns);
         s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        set_row_extras(&s, Section::Server, tab);
         s.set_list_hint(hint.into());
         s.set_list_filter_placeholder(format!("Filter {what}").into());
         s.set_list_filter(SharedString::new());
@@ -629,8 +633,15 @@ impl App {
             }
             return;
         }
+        match id {
+            "open" => return self.activated(row),
+            "browser" | "add-server" => return self.open_browser(""),
+            "row-button" => return self.alert_button(row),
+            _ => {}
+        }
         let i = self.index(row);
         enum Do {
+            Inspect(Environment, ContainerItem),
             Post(String, Option<serde_json::Value>, String),
             Delete(String, String),
             Logs(Environment, ContainerItem),
@@ -647,6 +658,7 @@ impl App {
                     Do::Open(json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS}), format!("{} (host)", e.name))
                 }),
                 (Data::Containers(l), "logs", Some(i)) => l.get(i).map(|(e, c)| Do::Logs(e.clone(), c.clone())),
+                (Data::Containers(l), "inspect", Some(i)) => l.get(i).map(|(e, c)| Do::Inspect(e.clone(), c.clone())),
                 (Data::Containers(l), "terminal", Some(i)) => l.get(i).map(|(e, c)| {
                     Do::Open(
                         json!({"target": "container", "environmentId": e.id, "container": c.id, "cols": term::COLS, "rows": term::ROWS}),
@@ -695,6 +707,7 @@ impl App {
             Some(Do::Post(p, body, done)) => self.post(p, body, &done),
             Some(Do::Delete(p, done)) => self.request("DELETE", p, None, &done),
             Some(Do::Logs(e, c)) => self.show_logs(&e, &c),
+            Some(Do::Inspect(e, c)) => self.inspect(&e, &c),
             Some(Do::Open(body, title)) => self.open_terminal(body, title),
             Some(Do::Attach(t)) => self.attach_terminal(t),
             Some(Do::Stack(p, name, body, label)) => self.run_stack(p, &name, body, &label),
@@ -938,6 +951,58 @@ impl App {
         }
     }
 
+    /// A container's Docker inspection, read-only in the split pane. The
+    /// server masks environment values.
+    fn inspect(&self, env: &Environment, c: &ContainerItem) {
+        let Some(client) = self.client() else { return };
+        let p = path("/api/environments/{id}/containers/{container}/inspect", &[("id", &env.id), ("container", &c.id)]);
+        let title = format!("Inspect · {}", c.name());
+        self.show_text(&title, "Environment values are masked.", "Loading…");
+        self.rt.spawn(async move {
+            let result = client.call("GET", &p, &[], None).await;
+            on_ui(move |app, ui| {
+                let s = ui.global::<AppState>();
+                if s.get_output_title().as_str() != title {
+                    return;
+                }
+                let text = match result {
+                    Ok(v) => serde_json::to_string_pretty(&v).unwrap_or_default(),
+                    Err(e) => explain(&e),
+                };
+                app.show_text(&title, "Environment values are masked.", &text);
+            });
+        });
+    }
+
+    /// An alert's row button (mockup 07): its container or server in the
+    /// app, or WeManageIt in the browser when it has no server.
+    fn alert_button(&self, row: i32) {
+        let Some(i) = self.index(row) else { return };
+        let alert = match &*self.data.borrow() {
+            Data::Alerts(l) => l.get(i).cloned(),
+            _ => None,
+        };
+        let Some(alert) = alert else { return };
+        if alert.environment_id.is_empty() {
+            return self.open_browser("");
+        }
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let envs: wemanageit::Result<Vec<Environment>> = client.call_as("GET", "/api/environments", &[], None).await;
+            on_ui(move |app, ui| {
+                let env = envs.ok().and_then(|l| l.into_iter().find(|e| e.id == alert.environment_id));
+                let Some(env) = env else {
+                    app.summary("That server is no longer there.");
+                    return;
+                };
+                app.open_server(env);
+                if alert.resource_kind == "container" && !alert.resource_name.is_empty() {
+                    ui.global::<AppState>().set_list_filter(alert.resource_name.as_str().into());
+                }
+            });
+        });
+    }
+
     /// A container's last 500 log lines, refreshed every few seconds.
     fn show_logs(&self, env: &Environment, c: &ContainerItem) {
         let Some(client) = self.client() else { return };
@@ -1139,6 +1204,27 @@ fn new_items(seen: &mut std::collections::HashSet<i64>, items: Vec<InboxItem>) -
     let fresh: Vec<InboxItem> = items.iter().filter(|n| !seen.contains(&n.id)).cloned().collect();
     *seen = items.iter().map(|n| n.id).collect();
     fresh
+}
+
+/// Each view's ⋮ menu (mockups 03 and 04) and per-row buttons (mockup 07).
+/// The menu's ids are list actions.
+pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
+    let menu: &[(&str, &str)] = match (section, tab) {
+        (Section::Servers, _) => &[("open", "Open"), ("terminal", "Open Terminal"), ("browser", "Open in Browser")],
+        (Section::Containers, _) | (Section::Server, 0) => &[
+            ("logs", "Logs"),
+            ("terminal", "Open Terminal (exec)"),
+            ("inspect", "Inspect"),
+            ("restart", "Restart"),
+            ("stop", "Stop"),
+            ("browser", "Open in Browser"),
+        ],
+        _ => &[],
+    };
+    let items: Vec<TableMenuItem> = menu.iter().map(|(id, label)| TableMenuItem { id: (*id).into(), label: (*label).into() }).collect();
+    s.set_list_menu(ModelRc::new(VecModel::from(items)));
+    let buttons = matches!(section, Section::Alerts | Section::Overview);
+    s.set_list_button_width(if buttons { 170.0 } else { 0.0 });
 }
 
 fn job_actions(active: bool) -> Vec<ActionItem> {

@@ -1,8 +1,8 @@
-//! `--demo connect|wait|shell|terminal|executions|stepup|server|inbox`: the pages with sample data and no
+//! `--demo connect|wait|shell|terminal|executions|stepup|server|inbox|alerts`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wmi_desktop_core::models::{ContainerItem, Environment, EnvironmentConnection, InboxItem, Job};
+use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentConnection, InboxItem, Job};
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
@@ -47,7 +47,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "inbox" => {
+        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -112,6 +112,35 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_inbox_preview(ModelRc::new(VecModel::from(list)));
                 s.set_inbox_open(true);
             }
+            if which == "alerts" {
+                let alert = |id: i64, title: &str, message: &str, level: &str, env: &str, kind: &str, name: &str, at: &str| Alert {
+                    id,
+                    title: title.into(),
+                    message: message.into(),
+                    level: level.into(),
+                    environment: env.into(),
+                    environment_id: if env.is_empty() { String::new() } else { format!("e-{env}") },
+                    resource_kind: kind.into(),
+                    resource_name: name.into(),
+                    started_at: at.into(),
+                    ..Default::default()
+                };
+                let list = [
+                    alert(1, "Server offline", "No agent heartbeat for 2 h", "critical", "backup-01", "environment", "backup-01", "2026-11-15T12:02:00Z"),
+                    alert(2, "Container unhealthy", "gitlab health check failing", "warning", "docker-01", "container", "gitlab", "2026-11-15T11:48:00Z"),
+                    alert(3, "Memory above 85%", "7.1 of 8 GB for 10 min", "warning", "mail-01", "environment", "mail-01", "2026-11-15T10:31:00Z"),
+                    alert(4, "Backup older than 26 h", "Policy: nightly-volumes", "warning", "", "backup", "nightly-volumes", "2026-11-15T08:00:00Z"),
+                ];
+                s.set_list_area("Alerts".into());
+                s.set_list_title("Alerts".into());
+                s.set_list_description("Open alerts first, then the most recent. Delivery to this app follows your notification settings.".into());
+                s.set_list_tabs(ModelRc::new(VecModel::from(vec!["Open".into(), "Resolved".into(), "All".into()])));
+                s.set_list_columns(rows::alert_columns());
+                s.set_list_rows(rows::model(list.iter().map(rows::alert_row).collect()));
+                s.set_list_summary("4 shown · updated live".into());
+                crate::pages::set_row_extras(&s, Section::Alerts, 0);
+                s.set_section(Section::Alerts);
+            }
             if which == "server" {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
                     id: id.into(),
@@ -151,6 +180,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_columns(rows::container_columns());
                 s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
                 s.set_list_summary("4 shown · updated live".into());
+                crate::pages::set_row_extras(&s, Section::Server, 0);
                 s.set_section(Section::Server);
             }
             s.set_page(Page::Shell);

@@ -248,6 +248,15 @@ export component ListPage inherits VerticalLayout {
         rows: AppState.list-rows;
         empty-text: AppState.list-empty;
         selected <=> AppState.list-selected;
+        button-width: AppState.list-button-width;
+        menu: AppState.list-menu;
+        button-clicked(i) => {
+            AppState.list-action("row-button", i);
+        }
+        menu-chosen(i, id) => {
+            AppState.list-selected = i;
+            AppState.list-action(id, i);
+        }
         selection-changed(i) => {
             AppState.list-selected-changed(i);
         }
