@@ -3,8 +3,13 @@
 #
 #   kubectl create namespace wemanageit
 #   kubectl -n wemanageit create secret generic wemanageit-database \
-#     --from-literal=DATABASE_URL='postgres://wmi:…@postgres:5432/wemanageit?sslmode=prefer'
+#     --from-literal=DATABASE_URL='postgres://wmi:…@postgres:5432/wemanageit?sslmode=disable'
 #   kubectl -n wemanageit apply -k deploy/kubernetes
+#
+# The bundled postgres.yaml serves no TLS, so sslmode=disable says what
+# happens (prefer would fall back to plain text silently); its
+# NetworkPolicy lets only Core reach it. For any other database use
+# sslmode=verify-full with sslrootcert (system, or a mounted CA file).
 #
 # Core runs one replica with the Recreate strategy: its execution
 # dispatcher holds a database lock, so two Cores never run work twice.

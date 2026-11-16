@@ -333,11 +333,22 @@ func (m *Module) email(ctx context.Context, d Destination, subject, body string)
 	return m.emailWith(ctx, d, subject, body, nil)
 }
 
+type smtpDialerKey struct{}
+
+// WithSMTPDialer has the SMTP connections made under ctx use d, such as a
+// guarded dialer for a server someone other than an administrator chose.
+func WithSMTPDialer(ctx context.Context, d *net.Dialer) context.Context {
+	return context.WithValue(ctx, smtpDialerKey{}, d)
+}
+
 // emailWith sends a message with attachments (multipart/mixed) or, without
 // any, as plain text.
 func (m *Module) emailWith(ctx context.Context, d Destination, subject, body string, files []Attachment) error {
 	address := net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
 	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	if guarded, ok := ctx.Value(smtpDialerKey{}).(*net.Dialer); ok && guarded != nil {
+		dialer = guarded
+	}
 	var conn net.Conn
 	var err error
 	config := &tls.Config{ServerName: d.Host, MinVersion: tls.VersionTLS12}

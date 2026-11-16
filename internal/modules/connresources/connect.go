@@ -44,8 +44,28 @@ func hostPort(v map[string]any, port string) string {
 	return net.JoinHostPort(text(v, "host"), port)
 }
 
+// dbHost checks a database resource's host: a host name or address
+// reached over TCP. An empty host or a path would make the driver use a
+// local Unix socket, which on Core is Core's own database (audit 2026-11
+// C-2), so neither is accepted.
+func dbHost(host string) error {
+	switch {
+	case host == "":
+		return errors.New("Give the database's host name or address")
+	case strings.ContainsAny(host, "/\\@?#&=% \t\r\n,") || len(host) > 253:
+		return fmt.Errorf("%q is not a host name or address; database resources connect over TCP, never through a local socket", host)
+	}
+	return nil
+}
+
 // DSN builds a connection string for a database resource.
 func DSN(kind string, v map[string]any) (string, error) {
+	switch kind {
+	case "postgresql", "mysql", "mssql":
+		if err := dbHost(text(v, "host")); err != nil {
+			return "", err
+		}
+	}
 	switch kind {
 	case "postgresql":
 		u := url.URL{Scheme: "postgres", Host: hostPort(v, "5432"), Path: "/" + text(v, "dbname"), User: url.UserPassword(text(v, "user"), text(v, "password"))}

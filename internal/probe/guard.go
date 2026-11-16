@@ -23,9 +23,47 @@ var metadataAddrs = []netip.Addr{
 // sharedAddrs is carrier-grade NAT space (RFC 6598), private in practice.
 var sharedAddrs = netip.MustParsePrefix("100.64.0.0/10")
 
-// IsMetadata says whether ip is a cloud metadata endpoint.
+// specialAddrs are IPv4 ranges that are not public internet addresses but
+// that netip does not classify: "this network", IETF protocol assignments,
+// benchmarking and the reserved class E space with the broadcast address
+// (audit 2026-11 L-13).
+var specialAddrs = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4")}
+
+// translated are IPv6 prefixes that carry an IPv4 address, which is what
+// the connection really reaches: NAT64 (the address is the last 32 bits)
+// and 6to4 (bits 16–48). Teredo hides its address and is never public
+// for a check.
+var (
+	nat64  = []netip.Prefix{netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48")}
+	sixTo4 = netip.MustParsePrefix("2002::/16")
+	teredo = netip.MustParsePrefix("2001::/32")
+)
+
+// embeddedV4 is the IPv4 address a NAT64 or 6to4 address reaches.
+func embeddedV4(ip netip.Addr) (netip.Addr, bool) {
+	if !ip.Is6() {
+		return netip.Addr{}, false
+	}
+	b := ip.As16()
+	for _, p := range nat64 {
+		if p.Contains(ip) {
+			return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+		}
+	}
+	if sixTo4.Contains(ip) {
+		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
+	}
+	return netip.Addr{}, false
+}
+
+// IsMetadata says whether ip is a cloud metadata endpoint, also when
+// reached through a NAT64 or 6to4 address.
 func IsMetadata(ip netip.Addr) bool {
 	ip = ip.Unmap()
+	if v4, ok := embeddedV4(ip); ok {
+		ip = v4
+	}
 	for _, m := range metadataAddrs {
 		if ip == m {
 			return true
@@ -35,9 +73,22 @@ func IsMetadata(ip netip.Addr) bool {
 }
 
 // IsPrivate says whether ip is not a public internet address: loopback,
-// private, link-local, carrier-grade NAT, unspecified or multicast.
+// private, link-local, carrier-grade NAT, unspecified, multicast, the
+// special IPv4 ranges, Teredo, or a NAT64 or 6to4 address that reaches
+// any of them.
 func IsPrivate(ip netip.Addr) bool {
 	ip = ip.Unmap()
+	if v4, ok := embeddedV4(ip); ok {
+		return IsPrivate(v4)
+	}
+	if teredo.Contains(ip) {
+		return true
+	}
+	for _, p := range specialAddrs {
+		if p.Contains(ip) {
+			return true
+		}
+	}
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() ||
 		ip.IsMulticast() || ip.IsUnspecified() || sharedAddrs.Contains(ip)
 }

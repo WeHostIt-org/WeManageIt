@@ -202,4 +202,10 @@ CREATE TABLE incident_proposals(id uuid PRIMARY KEY, incident_id uuid NOT NULL R
  decided_by text NOT NULL DEFAULT '', result text NOT NULL DEFAULT '', job_id text NOT NULL DEFAULT '',
  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz);
 CREATE INDEX incident_proposals_incident ON incident_proposals(incident_id, created_at DESC);`,
+	// 5: whether an administrator saved a paging provider, so its SMTP
+	// connections may reach private addresses; others are checked when
+	// they connect, not only when saved (audit 2026-11 L-12). Existing
+	// providers count as their creator's.
+	`ALTER TABLE incident_paging_providers ADD COLUMN admin_saved boolean NOT NULL DEFAULT false;
+UPDATE incident_paging_providers p SET admin_saved=true FROM users u WHERE u.id=p.created_by AND u.role='admin';`,
 }

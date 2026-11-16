@@ -175,7 +175,7 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	}
 	address, tok, _ := strings.Cut(local, "+")
 	t, err := scan(s.m.DB.QueryRow(s.ctx, `SELECT `+columns+from+` WHERE t.kind='email' AND t.enabled AND t.config->>'mode'='smtp' AND lower(t.config->>'address')=$1`, address))
-	if err != nil || tok != t.token {
+	if err != nil || !validToken(tok, s.m.tokenOf(t)) {
 		return noMailbox
 	}
 	s.triggers = append(s.triggers, t)

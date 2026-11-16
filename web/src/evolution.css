@@ -221,6 +221,13 @@ td {
 .rpanel-body.flush {
   padding: 0;
 }
+/* A filter bar in a flush panel keeps the heading's inset, ruled off from
+   the table below it like .cn-filters. */
+.rpanel-body.flush > .toolbar {
+  margin: 0;
+  padding: 0.75rem var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
 .panel-note {
   margin: 0;
   padding: 0.875rem var(--panel-pad);
@@ -2362,14 +2369,70 @@ a.button:hover {
 /* Spacing audit (October 2026). Framed blocks never touch: stacked page
    blocks keep the page gap, grid rows stay level, and headings after a
    table or form get room to breathe. Card grids, resource panels and empty
-   states stack the same way (Environments: cards, then the Omni panel). */
-.page-layer
-  > :is(.panel, .rpanel, .table-wrap, .card-grid, .empty, form, .settings-grid)
-  + :is(.panel, .rpanel, .table-wrap, .card-grid, .empty) {
+   states stack the same way (Environments: cards, then the Omni panel).
+   A row of panels side by side counts as one block, and a note under the
+   last block keeps the gap too (Fail2ban: panels, then the alerts note). */
+:is(.page-layer, .scoped-module)
+  > :is(
+    .panel,
+    .rpanel,
+    .workspace-columns,
+    .table-wrap,
+    .card-grid,
+    .empty,
+    form,
+    .settings-grid
+  )
+  + :is(.panel, .rpanel, .workspace-columns, .table-wrap, .card-grid, .empty) {
+  margin-top: var(--gap);
+}
+:is(.page-layer, .scoped-module)
+  > :is(.panel, .rpanel, .workspace-columns, .table-wrap)
+  + p.muted {
   margin-top: var(--gap);
 }
 .card-grid {
   gap: var(--gap);
+}
+/* Spacing sweep (November 2026). A container that spaces its children with
+   gap is the only space between them: margins meant for normal flow (a
+   field's, a toolbar's, a panel after a panel) would add to the gap and
+   double it. Headings keep theirs, so a sub-heading stays nearer what it
+   introduces. */
+:is(
+    .tab-panel,
+    .workspace-page,
+    .form-grid,
+    .identity-form-grid,
+    .identity-detail,
+    .inc-form,
+    .st-fieldset,
+    .route-tokens,
+    .ai-providers,
+    .rc-media-form
+  )
+  > :not(h2, h3, h4) {
+  margin-block: 0;
+}
+/* Fields in a form grid have no margin of their own, so the grid sets off
+   what follows it in normal flow (a button, a note, the next grid); in a
+   gap stack the gap does. An actions row brings its own rule and padding. */
+:where(.form-grid):not(:last-child) {
+  margin-bottom: var(--gap);
+}
+.form-grid + .form-actions {
+  margin-top: 0;
+}
+/* A segmented control keeps a margin below it in normal flow; in a row of
+   controls it lines up with its neighbours (Change Calendar's views, the
+   Infrastructure Overview's Server filter, Website previews' devices). */
+:is(.toolbar, .change-toolbar, .cmp-toolbar) > .segmented {
+  margin-bottom: 0;
+}
+/* A tab panel of its own after a strip in such a stack (Fleets, App
+   Templates): the stack's gap already sets it off from the strip. */
+.workspace-page > .tab-strip + [role="tabpanel"] > .tab-panel {
+  padding-top: 0;
 }
 :is(.settings-grid, .host-columns, .update-columns)
   > section.panel

@@ -38,6 +38,44 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
+// Audit 2026-11 C-1: a sandbox never exposes Core's data directory (the
+// master key), a folder containing it, or the host's own secrets.
+func TestProtectedPaths(t *testing.T) {
+	Protect("/srv/wmi/data", "/run/secrets/master.key")
+	for _, bad := range []string{"/srv/wmi/data", "/srv/wmi/data/backups", "/srv/wmi", "/srv", "/etc", "/etc/ssh",
+		"/var", "/var/run/postgresql", "/run/secrets", "/var/lib/docker/volumes/app-data/_data", "/proc/1", "/root/.ssh"} {
+		p := Profile{Mode: "process", ReadPaths: []string{bad}}
+		if err := p.Normalize(); err == nil {
+			t.Errorf("exposed %s", bad)
+		}
+		c := Profile{Mode: "container", WritePaths: []string{bad}}
+		if err := c.Normalize(); err == nil {
+			t.Errorf("container exposed %s", bad)
+		}
+	}
+	for _, ok := range []string{"/srv/wmi/other", "/mnt/media", "/opt/tools", "/srv/data"} {
+		p := Profile{Mode: "process", ReadPaths: []string{ok}}
+		if err := p.Normalize(); err != nil {
+			t.Errorf("refused %s: %v", ok, err)
+		}
+	}
+}
+
+// Full network still never reaches metadata services, and loopback only
+// when the WeManageIt API is there.
+func TestDeniedHosts(t *testing.T) {
+	got := strings.Join(DenoFlags(Profile{Mode: "process", Network: "full"}, "/w", "core:8080", "X"), " ")
+	for _, want := range []string{"--allow-net ", "169.254.169.254", "metadata.google.internal", "127.0.0.1", "localhost"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	local := strings.Join(DenoFlags(Profile{Mode: "process", Network: "full"}, "/w", "127.0.0.1:8080", "X"), " ")
+	if strings.Contains(local, "127.0.0.1") || strings.Contains(local, "localhost") || !strings.Contains(local, "169.254.169.254") {
+		t.Errorf("loopback API host: %s", local)
+	}
+}
+
 func TestDenoFlags(t *testing.T) {
 	env := "WMI_TOKEN"
 	// Unsandboxed runs cannot start subprocesses either (audit H3): a

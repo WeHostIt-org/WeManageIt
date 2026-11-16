@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -17,6 +18,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"wemanageit/internal/probe"
 )
 
 // Probe is what Core learns about a page from its own network: whether it
@@ -87,16 +90,37 @@ func guard(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
+// errPrivateAddress refuses private addresses for people who may not
+// reach them through Core (audit 2026-11 M-13).
+var errPrivateAddress = errors.New("Core checks pages on private networks only for administrators, or for hosts the embed policy lists")
+
+// privateKey marks a request whose connections may reach private networks.
+type privateKey struct{}
+
 // client fetches probed pages; Guard, when set, replaces the address check
-// (tests use loopback servers).
-func (m *Module) client() *http.Client {
-	check := guard
-	if m.Guard != nil {
-		check = m.Guard
+// (tests use loopback servers). Private networks are reached only when the
+// request's context allows it (policy.private), and every redirect is
+// checked against the embed policy again.
+func (m *Module) client(p policy) *http.Client {
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		allow := ctx.Value(privateKey{}) == true
+		check := func(n, a string, c syscall.RawConn) error {
+			if m.Guard != nil {
+				return m.Guard(n, a, c)
+			}
+			if err := guard(n, a, c); err != nil {
+				return err
+			}
+			host, _, _ := net.SplitHostPort(a)
+			if ip, err := netip.ParseAddr(host); err == nil && !allow && probe.IsPrivate(ip) {
+				return errPrivateAddress
+			}
+			return nil
+		}
+		return (&net.Dialer{Timeout: 4 * time.Second, Control: check}).DialContext(ctx, network, address)
 	}
-	dialer := &net.Dialer{Timeout: 4 * time.Second, Control: check}
 	transport := &http.Transport{
-		DialContext:            dialer.DialContext,
+		DialContext:            dial,
 		TLSHandshakeTimeout:    4 * time.Second,
 		ResponseHeaderTimeout:  6 * time.Second,
 		MaxResponseHeaderBytes: 64 << 10,
@@ -112,6 +136,10 @@ func (m *Module) client() *http.Client {
 			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 				return errors.New("The page redirects away from the web")
 			}
+			if why := p.allows(req.URL); why != "" {
+				return errors.New("The page redirects to an address the embed policy refuses: " + why)
+			}
+			*req = *req.WithContext(context.WithValue(req.Context(), privateKey{}, p.private(req.URL)))
 			return nil
 		},
 	}
@@ -285,11 +313,12 @@ func ancestorsAllow(sources []string, page *url.URL, origin string) bool {
 }
 
 // probe fetches a page as Core sees it.
-func (m *Module) probe(ctx context.Context, page *url.URL, origin string) Probe {
+func (m *Module) probe(ctx context.Context, page *url.URL, origin string, p policy) Probe {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
+	ctx = context.WithValue(ctx, privateKey{}, p.private(page))
 	out := Probe{Framing: "unknown"}
-	c := m.client()
+	c := m.client(p)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, page.String(), nil)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
 	req.Header.Set("User-Agent", "WeManageIt web view check")

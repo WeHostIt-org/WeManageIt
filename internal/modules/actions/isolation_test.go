@@ -1,10 +1,12 @@
 package actions
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
 
+	"wemanageit/internal/platform"
 	"wemanageit/internal/sandbox"
 )
 
@@ -57,5 +59,23 @@ func TestChooseIsolation(t *testing.T) {
 	// Required still applies to administrators.
 	if _, err := chooseIsolation(Isolation{Required: true}, Settings{}, deno, false); err == nil || errors.Is(err, errDelegatedIsolation) {
 		t.Fatalf("admin, required: %v", err)
+	}
+}
+
+// TestMayIsolate covers audit 2026-11 C-1: a workspace developer cannot
+// give a new Action or a Flow step host paths; an administrator can.
+func TestMayIsolate(t *testing.T) {
+	m := &Module{}
+	withPaths := sandbox.Profile{Mode: "process", Network: "none", ReadPaths: []string{"/srv/data"}}
+	user := platform.WithUser(context.Background(), platform.User{ID: "u1", Username: "dev", Role: "viewer"})
+	dev := platform.WithDelegation(user, platform.Delegation{Grant: "workspace:w1:developer", Role: "viewer"})
+	if err := m.mayIsolate(dev, "", withPaths); !errors.Is(err, errSandboxPaths) {
+		t.Fatalf("developer, new Action with paths: %v", err)
+	}
+	if err := m.mayIsolate(dev, "", sandbox.Profile{Mode: "process", Network: "none"}); err != nil {
+		t.Fatalf("developer, no paths: %v", err)
+	}
+	if err := m.mayIsolate(user, "", withPaths); err != nil {
+		t.Fatalf("administrator acting as themselves: %v", err)
 	}
 }

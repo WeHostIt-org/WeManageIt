@@ -44,6 +44,12 @@ func LoadKey(dir string) ([]byte, error) {
 	p := filepath.Join(dir, "master.key")
 	b, err := os.ReadFile(p)
 	if err == nil {
+		// Core writes 32 bytes; a shorter key (AES-128 or -192) is refused
+		// rather than quietly weakening every sealed value (audit 2026-11
+		// L-16).
+		if len(b) != 32 {
+			return nil, fmt.Errorf("%s must hold a 32-byte key; it holds %d bytes", p, len(b))
+		}
 		return b, nil
 	}
 	if !os.IsNotExist(err) {

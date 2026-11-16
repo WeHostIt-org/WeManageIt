@@ -143,9 +143,9 @@
   min-width: 0;
   margin: 0;
 }
-section.panel + section.panel,
-.panel + .toolbar {
-  margin-top: 17px;
+/* Stacked panels in normal flow; a gap stack spaces them itself. */
+:where(section.panel + section.panel, .panel + .toolbar) {
+  margin-top: var(--gap);
 }
 
 .inspector-meta {
@@ -321,6 +321,25 @@ pre.code-view {
 }
 .approval-page .panel {
   padding: 20px;
+}
+/* WeManageIt Desktop's sign-in page (/desktop/authorize): the code the
+   app shows, to compare before allowing it. */
+.desktop-authorize .desktop-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  padding: 14px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  color: var(--secondary);
+}
+.desktop-authorize .desktop-code code {
+  font-size: 1.5rem;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
 }
 /* A Flow's chat page (/chat/<path>). */
 .chat-panel {

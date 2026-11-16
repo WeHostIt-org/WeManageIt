@@ -12,6 +12,7 @@ import (
 	"net"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
@@ -124,8 +125,60 @@ func keys(m map[string]bool) []string {
 	return out
 }
 
-// sensitive are host paths a sandbox never exposes.
-var sensitive = []string{"/", "/proc", "/sys", "/dev", "/boot", "/etc/shadow", "/root", "/var/run/docker.sock", "/run/docker.sock"}
+// sensitive are host paths a sandbox never exposes: not the path itself,
+// nothing under it, and no folder that contains it (binding /var would
+// bring /var/run/postgresql along). Core adds its own data directory,
+// master key and program folders with Protect.
+var sensitive = []string{"/proc", "/sys", "/dev", "/boot", "/etc", "/root", "/run", "/var/run",
+	"/var/lib/docker", "/var/lib/containerd", "/var/lib/postgresql", "/var/lib/wemanageit"}
+
+var (
+	protectMu sync.RWMutex
+	protected []string
+)
+
+// Protect adds host paths no sandbox may expose, such as Core's data
+// directory (it holds the master key and database snapshots). Relative
+// paths are made absolute against the working directory.
+func Protect(list ...string) {
+	protectMu.Lock()
+	defer protectMu.Unlock()
+	for _, p := range list {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !strings.HasPrefix(p, "/") {
+			if abs, err := filepath.Abs(p); err == nil {
+				p = filepath.ToSlash(abs)
+			}
+		}
+		protected = append(protected, path.Clean(p))
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			protected = append(protected, path.Clean(filepath.ToSlash(real)))
+		}
+	}
+}
+
+// exposes reports whether exposing p would expose the protected path s:
+// p is s, inside s, or a folder containing s.
+func exposes(p, s string) bool {
+	return p == s || strings.HasPrefix(p, s+"/") || p == "/" || strings.HasPrefix(s, p+"/")
+}
+
+// guarded returns the protected path p would expose, or "".
+func guarded(p string) string {
+	protectMu.RLock()
+	defer protectMu.RUnlock()
+	for _, list := range [][]string{sensitive, protected} {
+		for _, s := range list {
+			if exposes(p, s) {
+				return s
+			}
+		}
+	}
+	return ""
+}
 
 func paths(list []string) ([]string, error) {
 	seen := map[string]bool{}
@@ -138,9 +191,15 @@ func paths(list []string) ([]string, error) {
 		if !strings.HasPrefix(p, "/") || clean != strings.TrimRight(p, "/") && clean != p {
 			return nil, fmt.Errorf("%q: use absolute, clean paths such as /srv/data", p)
 		}
-		for _, s := range sensitive {
-			if clean == s {
-				return nil, fmt.Errorf("%s cannot be exposed to a sandbox", clean)
+		check := []string{clean}
+		// A symbolic link is checked where it leads, too: bubblewrap binds
+		// its target.
+		if real, err := filepath.EvalSymlinks(clean); err == nil {
+			check = append(check, path.Clean(filepath.ToSlash(real)))
+		}
+		for _, c := range check {
+			if s := guarded(c); s != "" {
+				return nil, fmt.Errorf("%s cannot be exposed to a sandbox: it is or contains %s, which holds Core's or the host's own secrets", clean, s)
 			}
 		}
 		seen[clean] = true
@@ -194,7 +253,9 @@ func DenoFlags(p Profile, dir, apiHost string, env string) []string {
 	}
 	switch p.Network {
 	case "full":
-		flags = append(flags, "--allow-net")
+		// Full network still never reaches cloud metadata services or
+		// the loopback interface by address (Core's own listeners).
+		flags = append(flags, "--allow-net", "--deny-net="+strings.Join(denied(apiHost), ","))
 	case "allowlist":
 		hosts := append([]string{}, p.Hosts...)
 		if apiHost != "" {
@@ -211,6 +272,33 @@ func DenoFlags(p Profile, dir, apiHost string, env string) []string {
 		flags = append(flags, fmt.Sprintf("--v8-flags=--max-old-space-size=%d", p.MemoryMB))
 	}
 	return flags
+}
+
+// deniedHosts are addresses a sandboxed Deno run with full network never
+// reaches: cloud metadata services and loopback. Deno matches them by the
+// name or address the script uses.
+var deniedHosts = []string{"169.254.169.254", "169.254.170.2", "100.100.100.200", "[fd00:ec2::254]", "metadata.google.internal",
+	"metadata.goog", "127.0.0.1", "localhost", "[::1]", "0.0.0.0"}
+
+// denied is deniedHosts without the WeManageIt API's own host (Deno's
+// deny list wins over its allow list, and the client must reach Core,
+// which Core on the same host serves on loopback).
+func denied(apiHost string) []string {
+	host := apiHost
+	if h, _, err := net.SplitHostPort(apiHost); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.Trim(host, "[]"))
+	loopback := host == "localhost" || net.ParseIP(host) != nil && net.ParseIP(host).IsLoopback()
+	out := make([]string, 0, len(deniedHosts))
+	for _, d := range deniedHosts {
+		bare := strings.Trim(d, "[]")
+		if bare == host || loopback && (bare == "localhost" || net.ParseIP(bare) != nil && net.ParseIP(bare).IsLoopback()) {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
 }
 
 // RunFlag lets a Deno run start subprocesses. Only unsandboxed runs by an

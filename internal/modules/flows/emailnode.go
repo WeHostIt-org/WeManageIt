@@ -95,6 +95,7 @@ func (emailNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		return nil, err
 	}
 	server := smtpServerOf(res.Values)
+	server.dialer = c.r.egressDialer(ctx, server.host, res.AdminSaved, 15*time.Second)
 	in := c.input0()
 	if len(in) == 0 {
 		in = []Item{{JSON: map[string]any{}}}
@@ -139,6 +140,9 @@ type smtpServer struct {
 	host, user, password, from string
 	port                       int
 	implicitTLS                bool
+	// dialer reaches the server through the probe guard; private networks
+	// only for an administrator's resource (audit 2026-11 M-4).
+	dialer *net.Dialer
 }
 
 func smtpServerOf(v map[string]any) smtpServer {
@@ -445,7 +449,10 @@ func (s smtpServer) send(ctx context.Context, e email) error {
 		return errors.New("the SMTP server resource has no host")
 	}
 	address := net.JoinHostPort(s.host, strconv.Itoa(s.port))
-	dialer := probe.GuardedDialer(true, 15*time.Second)
+	dialer := s.dialer
+	if dialer == nil {
+		dialer = probe.GuardedDialer(false, 15*time.Second)
+	}
 	config := &tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12, RootCAs: testRoots}
 	var conn net.Conn
 	var err error

@@ -79,6 +79,62 @@ func validToken(presented, want string) bool {
 	return want != "" && presented != "" && hmac.Equal([]byte(presented), []byte(want))
 }
 
+// tokenPurpose binds a sealed trigger token to its row. Tokens are sealed
+// at rest like other credentials (audit 2026-11 I-6); the API still shows
+// them, in the address or endpoint they belong in.
+const tokenPurpose = "triggers.token"
+
+// sealToken seals a new token for trigger id.
+func (m *Module) sealToken(id, tok string) string {
+	if m.Vault == nil {
+		return tok
+	}
+	return m.Vault.SealFor(tokenPurpose, id, tok)
+}
+
+// tokenOf is a trigger's token in the clear. A token stored before tokens
+// were sealed is plain hex and reads as it is until sealPlainTokens runs.
+func (m *Module) tokenOf(t Trigger) string {
+	if m.Vault == nil || !strings.HasPrefix(t.token, "v2:") {
+		return t.token
+	}
+	plain, _, err := m.Vault.OpenFor(tokenPurpose, t.ID, t.token)
+	if err != nil {
+		return ""
+	}
+	return plain
+}
+
+// sealPlainTokens seals the tokens stored in the clear, once at start.
+func (m *Module) sealPlainTokens(ctx context.Context, tx pgx.Tx) error {
+	if m.Vault == nil {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text,token FROM event_triggers WHERE token<>'' AND token NOT LIKE 'v2:%'`)
+	if err != nil {
+		return err
+	}
+	plain := map[string]string{}
+	for rows.Next() {
+		var id, tok string
+		if err := rows.Scan(&id, &tok); err != nil {
+			rows.Close()
+			return err
+		}
+		plain[id] = tok
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, tok := range plain {
+		if _, err := tx.Exec(ctx, `UPDATE event_triggers SET token=$2 WHERE id::text=$1`, id, m.sealToken(id, tok)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // rotateToken replaces the token of a trigger that has one (Event Grid
 // endpoints and SMTP addresses): the old one stops working at once.
 func (m *Module) rotateToken(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +150,7 @@ func (m *Module) rotateToken(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Only Event Grid and SMTP email triggers have a token")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE event_triggers SET token=$2,updated_at=now() WHERE id::text=$1`, t.ID, token())
+	tag, err := m.DB.Exec(r.Context(), `UPDATE event_triggers SET token=$2,updated_at=now() WHERE id::text=$1`, t.ID, m.sealToken(t.ID, token()))
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 500, "Could not rotate the token")
 		return

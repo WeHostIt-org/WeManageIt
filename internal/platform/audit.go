@@ -97,7 +97,7 @@ func ClientAddress(r *http.Request) string {
 }
 
 // secretKey matches keys whose values are secret wherever they appear.
-var secretKey = regexp.MustCompile(`(?i)(secret|password|passphrase|passwd|token|apikey|api_key|api-key|credential|private|cookie|authorization|recovery|otp|^code$|^key$|keys$|kubeconfig|certificate|^cert$|^pem$|connectionstring|connection_string|dsn$|community$|authkey|auth_key|privkey|priv_key|routingkey|routing_key|integrationkey|integration_key|webhookurl|webhook_url|^webhook$)`)
+var secretKey = regexp.MustCompile(`(?i)(secret|password|passphrase|passwd|token|apikey|api_key|api-key|credential|private|cookie|authorization|recovery|otp|^code$|^key$|keys$|kubeconfig|certificate|^cert$|^pem$|connectionstring|connection_string|dsn$|community$|authkey|auth_key|privkey|priv_key|routingkey|routing_key|integrationkey|integration_key|webhookurl|webhook_url|^webhook$|serviceaccountjson|serviceaccountkey|accountkey$|accesskey$|hashkey$|sharedkey$|signingkey$|masterkey$|encryptionkey$|clientkey$)`)
 
 // Under a destination or webhook, an address is the secret: Slack, Discord
 // and Teams webhooks and Apprise URLs carry their credentials in it.
@@ -149,6 +149,11 @@ func AuditSecretRoutes() map[string][]string {
 // RedactRoute redacts a request body of route by its declared write-only
 // fields, then by key name. The input is not changed.
 func RedactRoute(route string, body any) any {
+	if h, ok := auditBodyHooks.Load(route); ok {
+		for _, path := range h.(func(any) []string)(body) {
+			body = redactPath(body, strings.Split(path, "."))
+		}
+	}
 	if v, ok := auditSecrets.Load(route); ok {
 		for _, path := range v.([]string) {
 			body = redactPath(body, strings.Split(path, "."))
@@ -247,6 +252,18 @@ func redact(v any, parent string) any {
 		}
 	}
 	return Redact(generic)
+}
+
+var auditBodyHooks sync.Map // route → func(any) []string
+
+// AuditBodyPaths adds write-only paths a route's body has by its own
+// content, for routes whose secret fields depend on a type the body names
+// (a connection resource's password-format fields). Unlike AuditPaths it
+// needs no request, so stored entries are re-redacted by it too. fn must
+// not change body and should name every field it cannot rule out.
+func AuditBodyPaths(route string, fn func(body any) []string) bool {
+	auditBodyHooks.Store(route, fn)
+	return true
 }
 
 var auditHooks sync.Map // route → func(*http.Request) []string

@@ -184,6 +184,8 @@ var Rights = []Right{
 		match: []string{"POST /api/builds"}},
 	{Name: "incidents.manage", Label: "Incident management", Description: "Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team. It never shows incidents its holder could not otherwise see.",
 		match: []string{"* /api/incident-rules*", "* /api/incident-integrations*", "* /api/oncall/*", "* /api/escalation-policies*", "* /api/incident-providers*", "* /api/incident-assets/*"}},
+	{Name: "notifications.read", Label: "Read notifications", Description: "The Notifications workspace: its overview, event types and events. It never shows events about servers or resources its holder could not otherwise read.",
+		match: []string{"GET /api/notify/*"}},
 	{Name: "changes.manage", Label: "Change management", Description: "Create, change, disable, archive and restore change freeze windows. It does not override them.",
 		match: []string{"POST /api/changes/freezes", "PUT /api/changes/freezes/{id}", "POST /api/changes/freezes/{id}/archive", "POST /api/changes/freezes/{id}/restore"}},
 	{Name: "changes.override", Label: "Freeze override", Separated: true, Description: "Open and revoke emergency overrides of change freeze windows, with a reason; every override is audited and sent to Alerters.",

@@ -18618,6 +18618,56 @@
     "Status": 200
   },
   {
+    "Name": "readNotificationsOverview",
+    "Method": "GET",
+    "Path": "/api/notify/overview",
+    "Title": "Read the Notifications overview",
+    "Note": "Events in the last 24 hours by severity, source and event type counts, and the 10 newest events you may read. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listEventTypes",
+    "Method": "GET",
+    "Path": "/api/notify/event-types",
+    "Title": "List event types",
+    "Note": "Every event type routes and templates can select: WeManageIt's own (alert.\u003ctype\u003e), plugins', and later sources'. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyEventType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listNotificationEvents",
+    "Method": "GET",
+    "Path": "/api/notify/events",
+    "Title": "List notification events",
+    "Note": "Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyEventPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNotificationEvent",
+    "Method": "GET",
+    "Path": "/api/notify/events/{id}",
+    "Title": "Read a notification event",
+    "Note": "404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyEvent",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listAlerts",
     "Method": "GET",
     "Path": "/api/alerts",

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 	"wemanageit/internal/platform"
 )
@@ -251,14 +252,25 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Directory provider unavailable")
 		return
 	}
+	// Directory passwords lock like local ones: per name from one network,
+	// and per name everywhere after many failures (audit 2026-11 M-6).
+	subject, local := directorySubjects(p.ID, in.Username, m.limitKey(r))
+	if left := max(m.accountLocked(r.Context(), subject, factorPassword), m.accountLocked(r.Context(), local, factorPassword)); left > 0 {
+		platform.Audit(m.DB, r, "auth.directory", p.ID, "refused: account locked")
+		lockedError(w, left)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	entries, err := directorySearch(ctx, p, s, in.Username, in.Password)
 	if err != nil {
+		m.directoryFailed(r, p, in.Username, subject, local)
 		platform.Audit(m.DB, r, "auth.directory", p.ID, "failed")
 		platform.Error(w, 401, "Directory sign-in failed")
 		return
 	}
+	m.accountSucceeded(r.Context(), subject, factorPassword)
+	m.accountSucceeded(r.Context(), local, factorPassword)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Sign-in unavailable")
@@ -326,11 +338,24 @@ func (m *Module) linkDirectory(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Directory unavailable")
 		return
 	}
+	// Linking checks a directory password too, so it is limited and locked
+	// like directory sign-in, and a wrong password and an identity already
+	// linked elsewhere get the same answer (audit 2026-11 M-6).
+	if m.limitedFor("link:"+platform.CurrentUser(r).ID, 10, time.Hour) {
+		platform.Error(w, 429, "Too many attempts; try later")
+		return
+	}
+	subject, local := directorySubjects(p.ID, in.Username, m.limitKey(r))
+	if left := max(m.accountLocked(r.Context(), subject, factorPassword), m.accountLocked(r.Context(), local, factorPassword)); left > 0 {
+		lockedError(w, left)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	entries, err := directorySearch(ctx, p, s, in.Username, in.Password)
 	if err != nil {
-		platform.Error(w, 403, "Directory verification failed")
+		m.directoryFailed(r, p, in.Username, subject, local)
+		platform.Error(w, 403, errLinkRefused)
 		return
 	}
 	tx, err := m.DB.Begin(ctx)
@@ -350,7 +375,7 @@ func (m *Module) linkDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), platform.CurrentUser(r).ID, p.ID, entries[0].Subject); err != nil {
-		platform.Error(w, 409, "That directory identity or provider is already linked to an account")
+		platform.Error(w, 403, errLinkRefused)
 		return
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -360,6 +385,24 @@ func (m *Module) linkDirectory(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "auth.identity.link", p.ID, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
+
+// errLinkRefused answers a failed directory link, whatever the reason.
+const errLinkRefused = "Directory verification failed, or that directory identity is already linked to an account"
+
+// directorySubjects are the lock subjects for a directory name: across
+// every network, and from one address bucket.
+func directorySubjects(provider, username, bucket string) (string, string) {
+	all := "directory:" + provider + ":" + strings.ToLower(strings.TrimSpace(username))
+	return all, all + "@" + bucket
+}
+
+// directoryFailed counts a failed directory password.
+func (m *Module) directoryFailed(r *http.Request, p Provider, username, subject, local string) {
+	label := "Directory sign-in for " + truncate(strings.TrimSpace(username), 64) + " (" + p.Name + ")"
+	m.accountFailed(r.Context(), local, factorPassword, "", label+" from "+m.limitKey(r))
+	m.accountFailedAt(r.Context(), subject, factorPassword, "", label, lockAccountAfter)
+}
+
 func (m *Module) syncDirectory(ctx context.Context, p Provider, s providerSecret) (int, error) {
 	if !p.Enabled || (p.Kind != "ldap" && p.Kind != "ad") {
 		return 0, errors.New("Directory provider is not enabled")

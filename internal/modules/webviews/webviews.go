@@ -271,6 +271,14 @@ func (p policy) allows(u *url.URL) string {
 	return "The embed policy lets " + roleWords[p.AnyURLRole] + " embed addresses outside the allowed hosts"
 }
 
+// private reports whether Core may reach a private network to check u:
+// for administrators, and for hosts an administrator listed or that are
+// WeManageIt's own (audit 2026-11 M-13).
+func (p policy) private(u *url.URL) bool {
+	host := strings.ToLower(strings.Trim(u.Hostname(), "[]"))
+	return p.user.Role == "admin" || p.known[host] || hostAllowed(p.AllowedHosts, host)
+}
+
 func hostAllowed(patterns []string, host string) bool {
 	for _, pattern := range patterns {
 		if after, ok := strings.CutPrefix(pattern, "*."); ok {
@@ -774,5 +782,5 @@ func (m *Module) check(w http.ResponseWriter, r *http.Request) {
 		}
 		origin = scheme + "://" + r.Host
 	}
-	platform.JSON(w, 200, m.probe(r.Context(), u, origin))
+	platform.JSON(w, 200, m.probe(r.Context(), u, origin, p))
 }

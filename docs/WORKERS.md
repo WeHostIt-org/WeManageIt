@@ -61,7 +61,7 @@ The API is `GET /api/queue` and `GET /api/queue/history?range=1h|6h|24h|7d|30d` 
 
 ## SSH hosts
 
-The **SSH** runtime runs a shell script on another host over SSH, from Core. Its secret (Shared configuration) holds `host: host:port`, `user: name`, and `password: …` or a PEM private key; `fingerprint: SHA256:…` pins the host key (without it, any host key is accepted). Arguments are exported as `WMI_ARGS` and as environment variables, and the result is the last line printed as `WMI_RESULT {json}`.
+The **SSH** runtime runs a shell script on another host over SSH, from Core. Its secret (Shared configuration) holds `host: host:port`, `user: name`, and `password: …` or a PEM private key, and `fingerprint: SHA256:…`, the host key it must present. Without a fingerprint the run stops before signing in and names the key the host showed, to check on the host (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) and add. Arguments are exported as `WMI_ARGS` and as environment variables, and the result is the last line printed as `WMI_RESULT {json}`.
 
 ## Service logs
 
