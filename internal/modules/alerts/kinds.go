@@ -49,6 +49,42 @@ type Kind struct {
 	Validate func(f map[string]string) error `json:"-"`
 	// Send delivers one notification.
 	Send func(ctx context.Context, m *Module, f map[string]string, n Notification) error `json:"-"`
+	// Format is the message format Notifications renders for the kind
+	// when its group does not say (a plugin provider's first format).
+	Format string `json:"format,omitempty"`
+	// Plugin names the plugin that provides the kind (plugin API 8).
+	Plugin string `json:"plugin,omitempty"`
+}
+
+// dynamicKinds lists kinds that come and go while Core runs: the
+// providers of installed plugins (plugin API 8). The server sets it.
+var dynamicKinds func() []*Kind
+
+// SetDynamicKinds sets where plugin provider kinds come from.
+func SetDynamicKinds(list func() []*Kind) {
+	kindsMu.Lock()
+	defer kindsMu.Unlock()
+	dynamicKinds = list
+}
+
+// dynamic lists the dynamic kinds; a name already registered or built in
+// is never replaced.
+func dynamic() []*Kind {
+	kindsMu.RLock()
+	list := dynamicKinds
+	kindsMu.RUnlock()
+	if list == nil {
+		return nil
+	}
+	return list()
+}
+
+// KindFormat is a registered kind's own message format, or "".
+func KindFormat(kind string) string {
+	if k := kindOf(kind); k != nil {
+		return k.Format
+	}
+	return ""
 }
 
 var (
@@ -68,8 +104,17 @@ func RegisterKind(k *Kind) {
 
 func kindOf(name string) *Kind {
 	kindsMu.RLock()
-	defer kindsMu.RUnlock()
-	return registry[name]
+	k := registry[name]
+	kindsMu.RUnlock()
+	if k != nil || !strings.HasPrefix(name, "plugin:") {
+		return k
+	}
+	for _, d := range dynamic() {
+		if d.Name == name {
+			return d
+		}
+	}
+	return nil
 }
 
 // knownKind says whether an Alerter may use kind.
@@ -168,6 +213,15 @@ func (m *Module) kinds(w http.ResponseWriter, r *http.Request) {
 		out = append(out, c)
 	}
 	kindsMu.RUnlock()
+	for _, k := range dynamic() {
+		if strings.HasPrefix(k.Name, "plugin:") {
+			c := *k
+			if c.Fields == nil {
+				c.Fields = []KindField{}
+			}
+			out = append(out, c)
+		}
+	}
 	slices.SortFunc(out, func(a, b Kind) int { return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)) })
 	platform.JSON(w, 200, out)
 }
@@ -188,6 +242,11 @@ func KindNames() []string {
 		extra = append(extra, name)
 	}
 	kindsMu.RUnlock()
+	for _, k := range dynamic() {
+		if strings.HasPrefix(k.Name, "plugin:") {
+			extra = append(extra, k.Name)
+		}
+	}
 	slices.Sort(extra)
 	return append(out, extra...)
 }

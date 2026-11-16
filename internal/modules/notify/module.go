@@ -51,11 +51,15 @@ type Module struct {
 	// Concerned is who has a permission on one resource (package auth), for
 	// resource audiences.
 	Concerned func(ctx context.Context, kind, id string) ([]string, error)
+	// Plugins are installed plugins' sources, providers, event types and
+	// templates (plugin API 8, plugins.go).
+	Plugins Plugins
 	// Base is Core's public address, for sources' endpoints.
 	Base   func(context.Context) string
 	Now    func() time.Time
 	limits limiter
 	wake   chan struct{}
+	pcache pluginCache
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -105,6 +109,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schemaEscalate); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaPlugins); err != nil {
 			return nil, err
 		}
 	}

@@ -54,6 +54,9 @@ func formatOf(kind string) string {
 	case "email":
 		return "html"
 	}
+	if f := alerts.KindFormat(kind); f != "" {
+		return f
+	}
 	switch alerts.KindGroup(kind) {
 	case "email":
 		return "html"

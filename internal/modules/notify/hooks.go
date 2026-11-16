@@ -160,6 +160,16 @@ type delivery struct {
 func (m *Module) ingest(ctx context.Context, s Source, d delivery) (HookResult, error) {
 	var res HookResult
 	var mapErr error
+	// A plugin's webhook handler, when its source has one, maps the
+	// request instead of the mapping (plugin API 8). It runs before the
+	// transaction, since it may take a while.
+	var handled []Mapped
+	var handledErr error
+	byHandler := false
+	if p, ok := m.preset(ctx, s.Kind); ok && p.Plugin != "" && p.handler != "" {
+		byHandler = true
+		_, handled, handledErr = m.runSourceHandler(ctx, s, p, map[string]any{"body": d.body, "headers": d.headers, "query": d.query})
+	}
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		res, mapErr = HookResult{}, nil
 		now := m.now()
@@ -185,11 +195,24 @@ func (m *Module) ingest(ctx context.Context, s Source, d delivery) (HookResult, 
 				return err
 			}
 		}
-		c, err := s.Mapping.compile()
 		var e Mapped
 		dropped := false
-		if err == nil {
-			e, dropped, err = c.run(templateData(d.body, d.headers, d.query, s.Slug, s.Name))
+		var err error
+		if byHandler {
+			err, dropped = handledErr, len(handled) == 0
+			if err == nil && !dropped {
+				e = handled[0]
+				for _, more := range handled[1:] {
+					if _, err := m.record(ctx, tx, s, more, now, sampleID); err != nil {
+						return err
+					}
+				}
+			}
+		} else {
+			var c *compiled
+			if c, err = s.Mapping.compile(); err == nil {
+				e, dropped, err = c.run(templateData(d.body, d.headers, d.query, s.Slug, s.Name))
+			}
 		}
 		if err != nil {
 			mapErr = err
@@ -202,41 +225,12 @@ func (m *Module) ingest(ctx context.Context, s Source, d delivery) (HookResult, 
 			_, err = tx.Exec(ctx, `UPDATE notify_sources SET last_error='' WHERE id=$1`, s.ID)
 			return err
 		}
-		if e.Severity == "" {
-			e.Severity = "info"
-			if err := tx.QueryRow(ctx, `SELECT default_severity FROM notify_event_types WHERE key=$1`, e.Type).Scan(&e.Severity); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-		}
-		// Types a source sends for the first time are learned, for an
-		// operator to confirm.
-		if _, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,'learned',$4,false) ON CONFLICT(key) DO NOTHING`,
-			e.Type, titleOf(e.Type), s.ID, e.Severity); err != nil {
+		id, err := m.record(ctx, tx, s, e, now, sampleID)
+		if err != nil {
 			return err
 		}
-		action := "event"
-		switch {
-		case e.Resolve:
-			action = "resolve"
-		case e.DedupKey != "":
-			var last string
-			err := tx.QueryRow(ctx, `SELECT action FROM notify_events WHERE source_id=$1 AND dedup_key=$2 ORDER BY id DESC LIMIT 1`, s.ID, e.DedupKey).Scan(&last)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			action = "open"
-			if err == nil && last != "resolve" && last != "event" {
-				action = "update"
-			}
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO notify_events(type,source_id,severity,action,title,body,link,subject,fields,dedup_key,received_at,payload_sample_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-			e.Type, s.ID, e.Severity, action, e.Title, e.Body, e.Link, e.Subject, e.Fields, e.DedupKey, now, sampleID).Scan(&res.EventID); err != nil {
-			return err
-		}
-		res.Status = "accepted"
-		_, err = tx.Exec(ctx, `UPDATE notify_sources SET last_event_at=$2,last_error='' WHERE id=$1`, s.ID, now)
-		return err
+		res.EventID, res.Status = id, "accepted"
+		return nil
 	})
 	if err != nil {
 		return HookResult{}, err
@@ -253,6 +247,46 @@ func (m *Module) ingest(ctx context.Context, s Source, d delivery) (HookResult, 
 		}
 	}
 	return res, nil
+}
+
+// record writes one mapped event from a source, learning its type when
+// new.
+func (m *Module) record(ctx context.Context, tx pgx.Tx, s Source, e Mapped, now time.Time, sampleID *int64) (int64, error) {
+	if e.Severity == "" {
+		e.Severity = "info"
+		if err := tx.QueryRow(ctx, `SELECT default_severity FROM notify_event_types WHERE key=$1`, e.Type).Scan(&e.Severity); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
+	// Types a source sends for the first time are learned, for an
+	// operator to confirm.
+	if _, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,'learned',$4,false) ON CONFLICT(key) DO NOTHING`,
+		e.Type, titleOf(e.Type), s.ID, e.Severity); err != nil {
+		return 0, err
+	}
+	action := "event"
+	switch {
+	case e.Resolve:
+		action = "resolve"
+	case e.DedupKey != "":
+		var last string
+		err := tx.QueryRow(ctx, `SELECT action FROM notify_events WHERE source_id=$1 AND dedup_key=$2 ORDER BY id DESC LIMIT 1`, s.ID, e.DedupKey).Scan(&last)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+		action = "open"
+		if err == nil && last != "resolve" && last != "event" {
+			action = "update"
+		}
+	}
+	var id int64
+	if err := tx.QueryRow(ctx, `INSERT INTO notify_events(type,source_id,severity,action,title,body,link,subject,fields,dedup_key,received_at,payload_sample_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+		e.Type, s.ID, e.Severity, action, e.Title, e.Body, e.Link, e.Subject, e.Fields, e.DedupKey, now, sampleID).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err := tx.Exec(ctx, `UPDATE notify_sources SET last_event_at=$2,last_error='' WHERE id=$1`, s.ID, now)
+	return id, err
 }
 
 func failureKey(id string) string { return alerts.NotifySource + ":" + id }

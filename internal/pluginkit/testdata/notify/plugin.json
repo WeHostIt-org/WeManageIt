@@ -1,0 +1,70 @@
+{
+  "id": "dev.example.panel",
+  "name": "Example Panel",
+  "version": "1.0.0",
+  "publisher": "Example",
+  "summary": "Game server events and a chat provider",
+  "category": "notifications",
+  "license": "MIT",
+  "api": 8,
+  "handlers": {
+    "poll": { "file": "handlers/main.ts", "export": "poll", "mode": "read" },
+    "map": { "file": "handlers/main.ts", "export": "map", "mode": "read" },
+    "send": { "file": "handlers/main.ts", "export": "send", "mode": "write" }
+  },
+  "contributes": {
+    "notify": {
+      "eventTypes": [
+        {
+          "key": "panel.server.offline",
+          "label": "Server Offline",
+          "severity": "critical",
+          "fields": [{ "name": "server", "label": "Server" }],
+          "example": { "title": "Server mc-1 is offline", "fields": { "server": "mc-1" } }
+        },
+        { "key": "panel.server.online", "label": "Server Online", "severity": "info" }
+      ],
+      "sources": [
+        {
+          "id": "panel",
+          "label": "Example Panel",
+          "description": "Polls the panel for servers that stopped.",
+          "mode": "poll",
+          "settings": [
+            { "name": "url", "label": "Panel Address", "type": "url", "required": true, "egress": true },
+            { "name": "apiKey", "label": "API Key", "type": "secret", "required": true }
+          ],
+          "poll": { "handler": "poll", "intervalSec": 60 },
+          "setup": "docs/setup.md",
+          "eventTypes": ["panel.server.offline", "panel.server.online"]
+        },
+        {
+          "id": "hooks",
+          "label": "Example Panel Webhooks",
+          "mode": "webhook",
+          "webhook": {
+            "verification": { "method": "hmac", "header": "X-Signature" },
+            "mapping": { "type": "panel.server.{{.body.state}}", "title": "{{.body.title}}" }
+          },
+          "eventTypes": ["panel.server.offline"]
+        }
+      ],
+      "providers": [
+        {
+          "id": "relay",
+          "label": "Example Relay",
+          "group": "chat",
+          "formats": ["markdown", "text"],
+          "fields": [
+            { "name": "url", "label": "Relay Address", "type": "url", "required": true, "egress": true },
+            { "name": "token", "label": "Token", "type": "secret" }
+          ],
+          "send": "send"
+        }
+      ],
+      "templates": [
+        { "eventType": "panel.server.offline", "format": "markdown", "subject": "{{.title}}", "body": "**{{.fields.server}}** is offline." }
+      ]
+    }
+  }
+}

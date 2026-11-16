@@ -62,6 +62,10 @@ type Source struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// DeletedAt is set for sources in Trash.
 	DeletedAt *time.Time `json:"deletedAt"`
+	// Settings are a plugin source's settings without its secrets, and
+	// SecretSettings name the secret ones that are set (plugin API 8).
+	Settings       map[string]string `json:"settings,omitempty"`
+	SecretSettings []string          `json:"secretSettings,omitempty"`
 }
 
 // SourceInput creates or changes a source.
@@ -77,8 +81,11 @@ type SourceInput struct {
 	AllowCIDRs   []string      `json:"allowCidrs"`
 	RatePerMin   int           `json:"ratePerMin"`
 	// Secret (on creation) sets the secret instead of generating one.
-	Secret  string `json:"secret"`
-	Version int    `json:"version"`
+	Secret string `json:"secret"`
+	// Settings are a plugin source's settings; a secret left empty keeps
+	// the saved one.
+	Settings map[string]string `json:"settings,omitempty"`
+	Version  int               `json:"version"`
 }
 
 // SourceSecret carries a new secret, once.
@@ -143,12 +150,22 @@ func (m *Module) registerSources(mux *http.ServeMux) {
 }
 
 const sourceColumns = `id::text,slug,name,description,kind,mode,enabled,verification,mapping,allow_cidrs::text[],rate_per_min,secret IS NOT NULL,
- secret_previous_until,last_event_at,last_error,rejected_count,version,created_at,updated_at,deleted_at`
+ secret_previous_until,last_event_at,last_error,rejected_count,version,created_at,updated_at,deleted_at,poll`
 
 func (m *Module) scanSource(ctx context.Context, row pgx.Row) (Source, error) {
 	var s Source
+	var conf pollConfig
 	err := row.Scan(&s.ID, &s.Slug, &s.Name, &s.Description, &s.Kind, &s.Mode, &s.Enabled, &s.Verification, &s.Mapping, &s.AllowCIDRs, &s.RatePerMin,
-		&s.HasSecret, &s.PreviousSecretUntil, &s.LastEventAt, &s.LastError, &s.RejectedCount, &s.Version, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt)
+		&s.HasSecret, &s.PreviousSecretUntil, &s.LastEventAt, &s.LastError, &s.RejectedCount, &s.Version, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt, &conf)
+	if strings.HasPrefix(s.Kind, "plugin:") {
+		s.Settings, s.SecretSettings = conf.Settings, conf.Secrets
+		if s.Settings == nil {
+			s.Settings = map[string]string{}
+		}
+		if s.SecretSettings == nil {
+			s.SecretSettings = []string{}
+		}
+	}
 	if s.AllowCIDRs == nil {
 		s.AllowCIDRs = []string{}
 	}
@@ -181,7 +198,12 @@ func (m *Module) presets(w http.ResponseWriter, r *http.Request) {
 	if !allowed(w, r) {
 		return
 	}
-	platform.JSON(w, 200, Presets)
+	out := make([]Preset, 0, len(Presets))
+	for _, p := range Presets {
+		p.Mode = "webhook"
+		out = append(out, p)
+	}
+	platform.JSON(w, 200, append(out, m.pluginPresets(r.Context())...))
 }
 
 func (m *Module) listSources(w http.ResponseWriter, r *http.Request) {
@@ -317,8 +339,9 @@ type inputError string
 
 func (e inputError) Error() string { return string(e) }
 
-// clean checks an input; current is the saved source when changing one.
-func clean(in *SourceInput, current *Source) error {
+// clean checks an input; current is the saved source when changing one,
+// p the preset when creating one.
+func clean(in *SourceInput, current *Source, p Preset) error {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(in.Description)
 	in.Slug = strings.TrimSpace(in.Slug)
@@ -332,13 +355,6 @@ func clean(in *SourceInput, current *Source) error {
 		return inputError("slug must be 2–63 lowercase letters, digits and dashes, starting with a letter or digit")
 	}
 	if current == nil {
-		if in.Preset == "" {
-			in.Preset = "generic"
-		}
-		p, ok := presetByKey(in.Preset)
-		if !ok {
-			return inputError("Unknown preset " + in.Preset)
-		}
 		if in.Verification == nil {
 			v := p.Verification
 			in.Verification = &v
@@ -360,11 +376,20 @@ func clean(in *SourceInput, current *Source) error {
 			in.Mapping = &mp
 		}
 	}
-	if err := in.Verification.normalize(); err != nil {
-		return inputError(err.Error())
+	mode := p.Mode
+	if current != nil {
+		mode = current.Mode
 	}
-	if _, err := in.Mapping.compile(); err != nil {
-		return inputError(err.Error())
+	if mode == "poll" {
+		// A plugin's poll source takes no requests.
+		in.Verification, in.Mapping = &Verification{}, &Mapping{}
+	} else {
+		if err := in.Verification.normalize(); err != nil {
+			return inputError(err.Error())
+		}
+		if _, err := in.Mapping.compile(); err != nil {
+			return inputError(err.Error())
+		}
 	}
 	list, err := cidrs(in.AllowCIDRs)
 	if err != nil {
@@ -394,7 +419,20 @@ func (m *Module) createSource(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if err := clean(&in, nil); err != nil {
+	ctx := r.Context()
+	if in.Preset == "" {
+		in.Preset = "generic"
+	}
+	p, ok := m.preset(ctx, in.Preset)
+	switch {
+	case !ok:
+		platform.Error(w, 400, "Unknown preset "+in.Preset)
+		return
+	case p.Problem != "":
+		platform.Error(w, 400, p.Problem)
+		return
+	}
+	if err := clean(&in, nil, p); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
@@ -402,11 +440,26 @@ func (m *Module) createSource(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Secrets cannot be sealed")
 		return
 	}
-	ctx := r.Context()
 	id := uuid.NewString()
+	plain, secrets, err := settingsFor(p.Settings, in.Settings, nil)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	conf, sealedSettings, err := m.sealSettings(id, plain, secrets)
+	if err != nil {
+		platform.Error(w, 500, "Could not seal the settings")
+		return
+	}
 	secret := in.Secret
 	if secret == "" {
 		secret = newSecret()
+	}
+	var sealed []byte
+	if p.Mode == "webhook" {
+		sealed = []byte(m.Vault.SealFor(SecretPurpose, id, secret))
+	} else {
+		secret = ""
 	}
 	enabled := in.Enabled == nil || *in.Enabled
 	explicit := in.Slug != ""
@@ -414,22 +467,24 @@ func (m *Module) createSource(w http.ResponseWriter, r *http.Request) {
 	if slug == "" {
 		slug = slugOf(in.Name)
 	}
-	var err error
 	for attempt := 1; attempt <= 20; attempt++ {
 		err = m.tx(ctx, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO notify_sources(id,slug,name,description,kind,mode,enabled,verification,mapping,secret,allow_cidrs,rate_per_min,created_by)
- VALUES($1,$2,$3,$4,$5,'webhook',$6,$7,$8,$9,$10::text[]::cidr[],$11,$12)`,
-				id, slug, in.Name, in.Description, in.Preset, enabled, in.Verification, in.Mapping, []byte(m.Vault.SealFor(SecretPurpose, id, secret)),
-				in.AllowCIDRs, in.RatePerMin, nullUUID(platform.CurrentUser(r).ID))
+			_, err := tx.Exec(ctx, `INSERT INTO notify_sources(id,slug,name,description,kind,mode,enabled,verification,mapping,secret,allow_cidrs,rate_per_min,created_by,poll,poll_secret)
+ VALUES($1,$2,$3,$4,$5,$13,$6,$7,$8,$9,$10::text[]::cidr[],$11,$12,$14,$15)`,
+				id, slug, in.Name, in.Description, in.Preset, enabled, in.Verification, in.Mapping, sealed,
+				in.AllowCIDRs, in.RatePerMin, nullUUID(platform.CurrentUser(r).ID), p.Mode, conf, sealedSettings)
 			if err != nil {
 				return err
 			}
 			// The preset's event types join the catalog; types already
 			// there, from another source of the kind, stay as they are.
-			p, _ := presetByKey(in.Preset)
+			origin := "source"
+			if p.Plugin != "" {
+				origin = "plugin"
+			}
 			for _, t := range p.EventTypes {
-				if _, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,description,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,$4,'source',$5,true) ON CONFLICT(key) DO NOTHING`,
-					t.Key, t.Label, t.Description, id, t.DefaultSeverity); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO notify_event_types(key,label,description,source_id,origin,default_severity,confirmed) VALUES($1,$2,$3,$4,$6,$5,true) ON CONFLICT(key) DO NOTHING`,
+					t.Key, t.Label, t.Description, id, t.DefaultSeverity, origin); err != nil {
 					return err
 				}
 			}
@@ -532,19 +587,45 @@ func (m *Module) updateSource(w http.ResponseWriter, r *http.Request) {
 		in.Slug = current.Slug
 	}
 	in.Secret = ""
-	if err := clean(&in, &current); err != nil {
+	ctx := r.Context()
+	if err := clean(&in, &current, Preset{}); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
+	}
+	// A plugin source's settings change only when sent, against its
+	// plugin's current settings.
+	conf, sealedSettings, keep := pollConfig{Settings: current.Settings, Secrets: current.SecretSettings}, []byte(nil), true
+	if in.Settings != nil && strings.HasPrefix(current.Kind, "plugin:") {
+		p, ok := m.preset(ctx, current.Kind)
+		if !ok {
+			platform.Error(w, 409, "The plugin that provides this source is not installed, so its settings cannot change")
+			return
+		}
+		saved, err := m.sourceSecrets(ctx, m.DB, current.ID)
+		if err != nil {
+			platform.Error(w, 500, err.Error())
+			return
+		}
+		plain, secrets, err := settingsFor(p.Settings, in.Settings, saved)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		if conf, sealedSettings, err = m.sealSettings(current.ID, plain, secrets); err != nil {
+			platform.Error(w, 500, "Could not seal the settings")
+			return
+		}
+		keep = false
 	}
 	enabled := current.Enabled
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
-	ctx := r.Context()
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE notify_sources SET slug=$2,name=$3,description=$4,enabled=$5,verification=$6,mapping=$7,allow_cidrs=$8::text[]::cidr[],
- rate_per_min=$9,version=version+1,updated_at=now() WHERE id::text=$1 AND version=$10 AND deleted_at IS NULL`,
-			current.ID, in.Slug, in.Name, in.Description, enabled, in.Verification, in.Mapping, in.AllowCIDRs, in.RatePerMin, in.Version)
+ rate_per_min=$9,version=version+1,updated_at=now(),poll=CASE WHEN $11 THEN poll ELSE $12 END,poll_secret=CASE WHEN $11 THEN poll_secret ELSE $13 END
+ WHERE id::text=$1 AND version=$10 AND deleted_at IS NULL`,
+			current.ID, in.Slug, in.Name, in.Description, enabled, in.Verification, in.Mapping, in.AllowCIDRs, in.RatePerMin, in.Version, keep, conf, sealedSettings)
 		if err != nil {
 			return err
 		}

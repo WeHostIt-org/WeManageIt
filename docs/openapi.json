@@ -5115,6 +5115,9 @@
               }
             ]
           },
+          "format": {
+            "type": "string"
+          },
           "group": {
             "type": "string"
           },
@@ -5122,6 +5125,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "plugin": {
             "type": "string"
           },
           "preset": {
@@ -62090,6 +62096,342 @@
                                     }
                                   ]
                                 },
+                                "notify": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "eventTypes": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string"
+                                                  },
+                                                  "example": {
+                                                    "anyOf": [
+                                                      {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "fields": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "key": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "severity": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "providers": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string"
+                                                  },
+                                                  "docs": {
+                                                    "type": "string"
+                                                  },
+                                                  "fields": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "default": {
+                                                              "type": "string"
+                                                            },
+                                                            "egress": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "hint": {
+                                                              "type": "string"
+                                                            },
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            },
+                                                            "options": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "items": {
+                                                                    "type": "string"
+                                                                  },
+                                                                  "type": "array"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            },
+                                                            "placeholder": {
+                                                              "type": "string"
+                                                            },
+                                                            "required": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "type": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "formats": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "group": {
+                                                    "type": "string"
+                                                  },
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "send": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "sources": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string"
+                                                  },
+                                                  "eventTypes": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "mode": {
+                                                    "type": "string"
+                                                  },
+                                                  "poll": {
+                                                    "anyOf": [
+                                                      {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "handler": {
+                                                            "type": "string"
+                                                          },
+                                                          "intervalSec": {
+                                                            "type": "integer"
+                                                          }
+                                                        },
+                                                        "type": "object"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "settings": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "default": {
+                                                              "type": "string"
+                                                            },
+                                                            "egress": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "hint": {
+                                                              "type": "string"
+                                                            },
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            },
+                                                            "options": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "items": {
+                                                                    "type": "string"
+                                                                  },
+                                                                  "type": "array"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            },
+                                                            "placeholder": {
+                                                              "type": "string"
+                                                            },
+                                                            "required": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "type": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "setup": {
+                                                    "type": "string"
+                                                  },
+                                                  "webhook": {
+                                                    "anyOf": [
+                                                      {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "handler": {
+                                                            "type": "string"
+                                                          },
+                                                          "mapping": {},
+                                                          "verification": {}
+                                                        },
+                                                        "type": "object"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "templates": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "body": {
+                                                    "type": "string"
+                                                  },
+                                                  "eventType": {
+                                                    "type": "string"
+                                                  },
+                                                  "format": {
+                                                    "type": "string"
+                                                  },
+                                                  "subject": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "procedureSteps": {
                                   "anyOf": [
                                     {
@@ -65295,6 +65637,342 @@
                                         "type": "object"
                                       },
                                       "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "notify": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "eventTypes": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string"
+                                                  },
+                                                  "example": {
+                                                    "anyOf": [
+                                                      {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "fields": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "key": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "severity": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "providers": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string"
+                                                  },
+                                                  "docs": {
+                                                    "type": "string"
+                                                  },
+                                                  "fields": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "default": {
+                                                              "type": "string"
+                                                            },
+                                                            "egress": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "hint": {
+                                                              "type": "string"
+                                                            },
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            },
+                                                            "options": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "items": {
+                                                                    "type": "string"
+                                                                  },
+                                                                  "type": "array"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            },
+                                                            "placeholder": {
+                                                              "type": "string"
+                                                            },
+                                                            "required": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "type": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "formats": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "group": {
+                                                    "type": "string"
+                                                  },
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "send": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "sources": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string"
+                                                  },
+                                                  "eventTypes": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "mode": {
+                                                    "type": "string"
+                                                  },
+                                                  "poll": {
+                                                    "anyOf": [
+                                                      {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "handler": {
+                                                            "type": "string"
+                                                          },
+                                                          "intervalSec": {
+                                                            "type": "integer"
+                                                          }
+                                                        },
+                                                        "type": "object"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "settings": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "default": {
+                                                              "type": "string"
+                                                            },
+                                                            "egress": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "hint": {
+                                                              "type": "string"
+                                                            },
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "name": {
+                                                              "type": "string"
+                                                            },
+                                                            "options": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "items": {
+                                                                    "type": "string"
+                                                                  },
+                                                                  "type": "array"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            },
+                                                            "placeholder": {
+                                                              "type": "string"
+                                                            },
+                                                            "required": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "type": {
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "setup": {
+                                                    "type": "string"
+                                                  },
+                                                  "webhook": {
+                                                    "anyOf": [
+                                                      {
+                                                        "additionalProperties": false,
+                                                        "properties": {
+                                                          "handler": {
+                                                            "type": "string"
+                                                          },
+                                                          "mapping": {},
+                                                          "verification": {}
+                                                        },
+                                                        "type": "object"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "templates": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "body": {
+                                                    "type": "string"
+                                                  },
+                                                  "eventType": {
+                                                    "type": "string"
+                                                  },
+                                                  "format": {
+                                                    "type": "string"
+                                                  },
+                                                  "subject": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "type": "object"
                                     },
                                     {
                                       "type": "null"
@@ -71730,6 +72408,32 @@
           "rejectedCount": {
             "type": "integer"
           },
+          "secretSettings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "slug": {
             "type": "string"
           },
@@ -71875,6 +72579,19 @@
           },
           "secret": {
             "type": "string"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "slug": {
             "type": "string"
@@ -72030,10 +72747,78 @@
             },
             "type": "object"
           },
+          "mode": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
           "payload": {
+            "type": "string"
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "pluginName": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "default": {
+                      "type": "string"
+                    },
+                    "egress": {
+                      "type": "boolean"
+                    },
+                    "hint": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "placeholder": {
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "setup": {
             "type": "string"
           },
           "verification": {
@@ -72221,6 +73006,32 @@
               },
               "rejectedCount": {
                 "type": "integer"
+              },
+              "secretSettings": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "settings": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "slug": {
                 "type": "string"
@@ -81223,6 +82034,342 @@
                           }
                         ]
                       },
+                      "notify": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "eventTypes": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "example": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": {},
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "fields": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "providers": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "docs": {
+                                          "type": "string"
+                                        },
+                                        "fields": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "default": {
+                                                    "type": "string"
+                                                  },
+                                                  "egress": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "hint": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "options": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "placeholder": {
+                                                    "type": "string"
+                                                  },
+                                                  "required": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "type": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "formats": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "group": {
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "send": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sources": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "eventTypes": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "mode": {
+                                          "type": "string"
+                                        },
+                                        "poll": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "handler": {
+                                                  "type": "string"
+                                                },
+                                                "intervalSec": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "settings": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "default": {
+                                                    "type": "string"
+                                                  },
+                                                  "egress": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "hint": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "options": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "placeholder": {
+                                                    "type": "string"
+                                                  },
+                                                  "required": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "type": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "setup": {
+                                          "type": "string"
+                                        },
+                                        "webhook": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "handler": {
+                                                  "type": "string"
+                                                },
+                                                "mapping": {},
+                                                "verification": {}
+                                              },
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "templates": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "body": {
+                                          "type": "string"
+                                        },
+                                        "eventType": {
+                                          "type": "string"
+                                        },
+                                        "format": {
+                                          "type": "string"
+                                        },
+                                        "subject": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "procedureSteps": {
                         "anyOf": [
                           {
@@ -85594,6 +86741,342 @@
                               "type": "object"
                             },
                             "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "notify": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "eventTypes": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "example": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": {},
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "fields": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "providers": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "docs": {
+                                          "type": "string"
+                                        },
+                                        "fields": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "default": {
+                                                    "type": "string"
+                                                  },
+                                                  "egress": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "hint": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "options": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "placeholder": {
+                                                    "type": "string"
+                                                  },
+                                                  "required": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "type": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "formats": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "group": {
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "send": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sources": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "eventTypes": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "mode": {
+                                          "type": "string"
+                                        },
+                                        "poll": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "handler": {
+                                                  "type": "string"
+                                                },
+                                                "intervalSec": {
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "settings": {
+                                          "anyOf": [
+                                            {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "default": {
+                                                    "type": "string"
+                                                  },
+                                                  "egress": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "hint": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "options": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "placeholder": {
+                                                    "type": "string"
+                                                  },
+                                                  "required": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "type": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "setup": {
+                                          "type": "string"
+                                        },
+                                        "webhook": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "handler": {
+                                                  "type": "string"
+                                                },
+                                                "mapping": {},
+                                                "verification": {}
+                                              },
+                                              "type": "object"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "templates": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "body": {
+                                          "type": "string"
+                                        },
+                                        "eventType": {
+                                          "type": "string"
+                                        },
+                                        "format": {
+                                          "type": "string"
+                                        },
+                                        "subject": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "type": "object"
                           },
                           {
                             "type": "null"
@@ -129826,7 +131309,7 @@
     },
     "/api/alerters/kinds": {
       "get": {
-        "description": "Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.",
+        "description": "Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Installed plugins' providers (plugin API 8) are kinds named plugin:\u003cplugin\u003e:\u003cprovider\u003e, with plugin (its name) and format (the message format Notifications renders for it). Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.",
         "operationId": "get_api_alerters_kinds",
         "parameters": [],
         "responses": {
@@ -264334,7 +265817,7 @@
     },
     "/api/notify/source-presets": {
       "get": {
-        "description": "Generic Webhook, WeHostIt Website, GitLab and Authentik, with the verification and mapping each fills in, the steps (guide) that connect the sender, and the event types (eventTypes) a source made from it adds to the catalog. Also the Notifications reading right.",
+        "description": "Generic Webhook, WeHostIt Website, GitLab and Authentik, with the verification and mapping each fills in, the steps (guide) that connect the sender, and the event types (eventTypes) a source made from it adds to the catalog; then the sources installed plugins add (plugin API 8), keyed plugin:\u003cplugin\u003e:\u003csource\u003e, with plugin, pluginName, mode (webhook or poll), the settings a source of the kind asks for, the plugin's setup guide in Markdown (setup) and, when the plugin's verification or mapping cannot be used, problem. Also the Notifications reading right.",
         "operationId": "get_api_notify_source_presets",
         "parameters": [],
         "responses": {
@@ -264582,7 +266065,7 @@
         "x-access": "operator"
       },
       "post": {
-        "description": "name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic, wehostit-website, gitlab or authentik) fills in verification and mapping left out, and adds its event types to the catalog (origin source) unless they are there already. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp \".\" body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.",
+        "description": "name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic, wehostit-website, gitlab or authentik) fills in verification and mapping left out, and adds its event types to the catalog (origin source) unless they are there already. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp \".\" body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. A plugin's preset (plugin:\u003cplugin\u003e:\u003csource\u003e) takes its settings in settings, checked against the preset's; secret ones are sealed and never returned (secretSettings names those set). A poll source takes no requests and has no secret or endpoint: Core runs the plugin's poll handler on its interval and records the events it returns. Also the Notifications managing right. Audited.",
         "operationId": "post_api_notify_sources",
         "parameters": [
           {
@@ -264995,7 +266478,7 @@
         "x-access": "operator"
       },
       "put": {
-        "description": "As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.",
+        "description": "As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. A plugin source's settings change when sent (a secret left empty keeps the saved one), and only while its plugin is installed. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.",
         "operationId": "put_api_notify_sources_id_",
         "parameters": [
           {

@@ -325,6 +325,9 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 	if k := kindOf(a.Kind); k != nil {
 		return k.Send(ctx, m, d.Fields, n)
 	}
+	if strings.HasPrefix(a.Kind, "plugin:") {
+		return errors.New("The plugin that provides this Channel is not installed")
+	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
 }
 

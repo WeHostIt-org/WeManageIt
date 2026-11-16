@@ -13673,7 +13673,7 @@ impl Client {
 
     /// List source presets.
     ///
-    /// Generic Webhook, WeHostIt Website, GitLab and Authentik, with the verification and mapping each fills in, the steps (guide) that connect the sender, and the event types (eventTypes) a source made from it adds to the catalog. Also the Notifications reading right.
+    /// Generic Webhook, WeHostIt Website, GitLab and Authentik, with the verification and mapping each fills in, the steps (guide) that connect the sender, and the event types (eventTypes) a source made from it adds to the catalog; then the sources installed plugins add (plugin API 8), keyed plugin:<plugin>:<source>, with plugin, pluginName, mode (webhook or poll), the settings a source of the kind asks for, the plugin's setup guide in Markdown (setup) and, when the plugin's verification or mapping cannot be used, problem. Also the Notifications reading right.
     ///
     /// `GET /api/notify/source-presets` · requires operator or administrator.
     pub async fn list_source_presets(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13691,7 +13691,7 @@ impl Client {
 
     /// Create a webhook source.
     ///
-    /// name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic, wehostit-website, gitlab or authentik) fills in verification and mapping left out, and adds its event types to the catalog (origin source) unless they are there already. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp "." body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. Also the Notifications managing right. Audited.
+    /// name (1–80); slug (2–63 of a-z, 0-9 and -; derived from the name when left out) names the endpoint /hooks/notify/{slug}. preset (generic, wehostit-website, gitlab or authentik) fills in verification and mapping left out, and adds its event types to the catalog (origin source) unless they are there already. verification.method is hmac (header, prefix, encoding hex or base64; timestampHeader signs timestamp "." body within toleranceSeconds 30–3600, default 300), token (header), bearer, basic (username) or path (the secret ends the URL). deliveryHeader names a header whose repeats within 24 hours are answered without processing. mapping holds Go templates over .body, .headers (lowercase, - as _), .query and .source: type (required), title, body, severity, link, subjectKind, subjectId, subjectName, dedupKey, resolveWhen, dropWhen, fieldsFrom (such as body.fields) and up to 30 fields. allowCidrs (up to 50), ratePerMin 1–6000 (default 60). secret (16–256 visible characters) or one is generated; it is returned once with the endpoint. A plugin's preset (plugin:<plugin>:<source>) takes its settings in settings, checked against the preset's; secret ones are sealed and never returned (secretSettings names those set). A poll source takes no requests and has no secret or endpoint: Core runs the plugin's poll handler on its interval and records the events it returns. Also the Notifications managing right. Audited.
     ///
     /// `POST /api/notify/sources` · requires administrator.
     ///
@@ -13711,7 +13711,7 @@ impl Client {
 
     /// Change a webhook source.
     ///
-    /// As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.
+    /// As creating, with the current version (409 when it changed). verification and mapping left out are kept; preset and secret are ignored. A plugin source's settings change when sent (a secret left empty keeps the saved one), and only while its plugin is installed. WeManageIt's own source and sources in Trash cannot be changed. Also the Notifications managing right. Audited.
     ///
     /// `PUT /api/notify/sources/{id}` · requires administrator.
     ///
@@ -14963,7 +14963,7 @@ impl Client {
 
     /// List Alerter destination kinds.
     ///
-    /// Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.
+    /// Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Installed plugins' providers (plugin API 8) are kinds named plugin:<plugin>:<provider>, with plugin (its name) and format (the message format Notifications renders for it). Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.
     ///
     /// `GET /api/alerters/kinds` · requires administrator.
     pub async fn list_alerter_destination_kinds(&self, query: &[(&str, &str)]) -> Result<Value> {

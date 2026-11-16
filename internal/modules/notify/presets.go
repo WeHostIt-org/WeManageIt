@@ -1,5 +1,7 @@
 package notify
 
+import "wemanageit/internal/pluginkit"
+
 // Preset fills in a new source's verification and mapping for a kind of
 // sender, and the event types it sends, which a new source adds to the
 // catalog.
@@ -15,6 +17,21 @@ type Preset struct {
 	Guide []string `json:"guide"`
 	// EventTypes are the types the preset's mapping gives.
 	EventTypes []PresetType `json:"eventTypes,omitempty"`
+	// Mode is webhook or poll (plugin sources only).
+	Mode string `json:"mode"`
+	// Plugin and PluginName name the plugin a preset comes from (plugin
+	// API 8); Settings are what a source of its kind asks for and Setup is
+	// the plugin's setup guide, in Markdown.
+	Plugin     string                    `json:"plugin,omitempty"`
+	PluginName string                    `json:"pluginName,omitempty"`
+	Settings   []pluginkit.NotifySetting `json:"settings,omitempty"`
+	Setup      string                    `json:"setup,omitempty"`
+	// Problem says why a plugin's preset cannot be used.
+	Problem string `json:"problem,omitempty"`
+	// handler is the plugin's poll or webhook handler; interval is how
+	// often a poll runs, in seconds.
+	handler  string
+	interval int
 }
 
 // PresetType is an event type a preset sends.

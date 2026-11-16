@@ -73,6 +73,8 @@ Event types are never removed. One that stops being raised simply receives no mo
 
 A **source** is where events come from. **WeManageIt** is built in and cannot be changed or removed. Every other source is a **webhook**: senders post to `https://<Core>/hooks/notify/<slug>`, and Core checks the request, maps the payload to an event and records it. They are managed on the [Sources page](#the-sources-page) or through the [API](#api).
 
+Installed plugins (plugin API 8) add kinds of source of their own: webhooks with the plugin's verification and mapping, or **poll** sources, which take no requests. Core runs the plugin's poll handler on its interval with the source's settings and records the events it returns. Plugins also add their event types to the catalog, Channel kinds to Add Channel and default templates; see [PLUGINS.md](PLUGINS.md#notifications-api-8).
+
 ### Creating a source
 
 Pick a **preset**, which fills in how the sender proves itself and how its payload maps to an event:

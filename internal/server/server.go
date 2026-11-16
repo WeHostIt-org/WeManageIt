@@ -1457,6 +1457,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	})
 	alertModule.SendContact = incidentModule.SendToContact
 	alertModule.OnEvent = notifyModule.RecordAlert
+	// Plugin API 8: plugins add sources, Channel providers, event types
+	// and templates; their providers are Channel kinds like the built-in
+	// ones.
+	notifyModule.Plugins = notifyPlugins{pluginModule}
+	alerts.SetDynamicKinds(notifyModule.PluginKinds)
 	notifyModule.Register(private)
 	notifyModule.RegisterPublic(public)
 	leader = append(leader, func(ctx context.Context) error { notifyModule.Start(ctx); return nil })
@@ -1519,7 +1524,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Plugin API 7: plugin nodes, with workspace Credentials.
 	pluginModule.Credentials = connModule
 	flowModule.UsePlugins(pluginModule)
-	pluginModule.NodesChanged = flowModule.PluginsChanged
+	pluginModule.NodesChanged = func() {
+		flowModule.PluginsChanged()
+		notifyModule.ForgetPlugins()
+	}
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err

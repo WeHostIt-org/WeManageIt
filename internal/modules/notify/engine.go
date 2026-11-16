@@ -199,6 +199,10 @@ func (m *Module) signal() {
 // work routes new events, advances due runs and releases held deliveries
 // until none has work.
 func (m *Module) work(ctx context.Context) error {
+	if err := m.syncPlugins(ctx); err != nil {
+		log.Printf("Notifications: plugin catalog: %v", err)
+	}
+	m.pollPlugins(ctx)
 	for {
 		routed, err := m.routeEvents(ctx)
 		if err != nil {

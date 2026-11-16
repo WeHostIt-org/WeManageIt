@@ -97,6 +97,9 @@ type Contributes struct {
 	Search []SearchType `json:"search,omitempty"`
 	// Costs sends cost lines to the Cost view (API 6, api6.go).
 	Costs *CostsContribution `json:"costs,omitempty"`
+	// Notify adds event types, sources, Channel providers and templates to
+	// Notifications (API 8, api8.go).
+	Notify *Notify `json:"notify,omitempty"`
 }
 
 // App is an application a plugin manages. Core matches it to Compose
