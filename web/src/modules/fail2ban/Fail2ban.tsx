@@ -48,7 +48,7 @@ function BanChart({ points, label }: { points: Point[]; label: string }) {
 /** Requests lists Ban and Unban requests with their state. */
 function Requests({ list }: { list: Fail2banRequest[] }) {
   if (!list.length)
-    return <p className="panel-text">No Ban or Unban requests yet.</p>;
+    return <p className="panel-note">No Ban or Unban requests yet.</p>;
   return (
     <div className="table-wrap">
       <table aria-label="Ban and Unban requests">
@@ -442,7 +442,7 @@ export function ServerFail2ban({
           <div className="workspace-columns">
             <Panel title="Jails" flush>
               {data.jails.length === 0 ? (
-                <p className="panel-text">Fail2ban runs no jails.</p>
+                <p className="panel-note">Fail2ban runs no jails.</p>
               ) : (
                 <div className="table-wrap">
                   <table aria-label="Jails">
@@ -542,7 +542,7 @@ export function ServerFail2ban({
                 </select>
               </div>
               {bans.length === 0 ? (
-                <p className="panel-text">
+                <p className="panel-note">
                   {data.bans.length
                     ? "No banned address matches."
                     : "Nothing is banned."}
@@ -595,7 +595,7 @@ export function ServerFail2ban({
                     </tbody>
                   </table>
                   {bans.length > 2000 && (
-                    <p className="panel-text">
+                    <p className="panel-note">
                       Showing 2,000 of {bans.length}; search to narrow them.
                     </p>
                   )}
@@ -605,9 +605,9 @@ export function ServerFail2ban({
           ) : (
             <Panel title="History" meta="Bans, unbans and expiries" flush>
               {!events ? (
-                <p className="panel-text">Loading history…</p>
+                <p className="panel-note">Loading history…</p>
               ) : events.length === 0 ? (
-                <p className="panel-text">No history yet.</p>
+                <p className="panel-note">No history yet.</p>
               ) : (
                 <div className="table-wrap">
                   <table aria-label="Fail2ban history">
@@ -1062,9 +1062,9 @@ export default function Fail2banPage({
           )}
         </form>
         {!addresses ? (
-          <p className="panel-text">Loading…</p>
+          <p className="panel-note">Loading…</p>
         ) : addresses.length === 0 ? (
-          <p className="panel-text">
+          <p className="panel-note">
             {search ? "No banned address matches." : "Nothing is banned."}
           </p>
         ) : (

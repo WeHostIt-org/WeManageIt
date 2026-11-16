@@ -143,9 +143,9 @@
   min-width: 0;
   margin: 0;
 }
-section.panel + section.panel,
-.panel + .toolbar {
-  margin-top: 17px;
+/* Stacked panels in normal flow; a gap stack spaces them itself. */
+:where(section.panel + section.panel, .panel + .toolbar) {
+  margin-top: var(--gap);
 }
 
 .inspector-meta {
