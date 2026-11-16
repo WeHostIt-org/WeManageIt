@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/version"
 )
 
 const profileSchema = `
@@ -20,6 +21,9 @@ type Me struct {
 	// directory's name for accounts a directory manages; empty shows the
 	// username.
 	DisplayName string `json:"displayName"`
+	// ServerVersion is Core's version, for clients that show it or check
+	// they are compatible (the desktop app). The sign-in page never shows it.
+	ServerVersion string `json:"serverVersion,omitempty"`
 }
 
 // displayName reads a person's name to show.
@@ -38,7 +42,7 @@ func (m *Module) displayName(r *http.Request, id string) (name string, managed b
 func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	name, _ := m.displayName(r, u.ID)
-	platform.JSON(w, 200, Me{User: u, DisplayName: name})
+	platform.JSON(w, 200, Me{User: u, DisplayName: name, ServerVersion: version.Version})
 }
 
 // setProfile changes the signed-in person's display name. The username

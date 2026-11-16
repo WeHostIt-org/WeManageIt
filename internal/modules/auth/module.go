@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"wemanageit/internal/platform"
 )
 
@@ -64,7 +65,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema+limitsSchema+usernameSchema+scopesSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema+limitsSchema+usernameSchema+scopesSchema+desktopSchema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -118,12 +119,17 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 func (m *Module) challenge(ctx context.Context, user, purpose string, data any) (string, error) {
+	return m.challengeFor(ctx, user, purpose, data, 5*time.Minute)
+}
+
+// challengeFor stores a challenge that expires after ttl.
+func (m *Module) challengeFor(ctx context.Context, user, purpose string, data any, ttl time.Duration) (string, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return "", err
 	}
 	token := randomToken()
-	_, err = m.DB.Exec(ctx, `INSERT INTO auth_challenges VALUES($1,NULLIF($2,'')::uuid,$3,$4,now()+interval '5 minutes')`, digest(token), user, purpose, m.Vault.Seal(string(raw)))
+	_, err = m.DB.Exec(ctx, `INSERT INTO auth_challenges VALUES($1,NULLIF($2,'')::uuid,$3,$4,now()+make_interval(secs=>$5))`, digest(token), user, purpose, m.Vault.Seal(string(raw)), ttl.Seconds())
 	_, _ = m.DB.Exec(ctx, `DELETE FROM auth_challenges WHERE expires_at<now()`)
 	return token, err
 }
@@ -238,6 +244,7 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request, u platform.Use
 	platform.JSON(w, 200, u)
 }
 func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
+	m.registerDesktop(private, public)
 	public.HandleFunc("POST /api/auth/register", m.registerUser)
 	public.HandleFunc("POST /api/auth/password-reset", m.requestReset)
 	public.HandleFunc("POST /api/auth/password-reset/confirm", m.confirmReset)

@@ -1697,10 +1697,14 @@ type SessionInfo struct {
 	// single, mfa or phishing-resistant.
 	AMR       []string `json:"amr"`
 	Assurance string   `json:"assurance"`
+	// Client is "desktop" for a WeManageIt Desktop session and empty for
+	// a browser; Device is the computer name the app gave.
+	Client string `json:"client"`
+	Device string `json:"device"`
 }
 
 func (m *Module) sessionList(ctx context.Context, userID, current string) ([]SessionInfo, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,created_at,last_seen,expires_at,user_agent,address,method,id::text=$2,amr FROM sessions WHERE user_id::text=$1 AND expires_at>now() ORDER BY last_seen DESC`, userID, current)
+	rows, err := m.DB.Query(ctx, `SELECT id,created_at,last_seen,expires_at,user_agent,address,method,id::text=$2,amr,client,device FROM sessions WHERE user_id::text=$1 AND expires_at>now() ORDER BY last_seen DESC`, userID, current)
 	if err != nil {
 		return nil, err
 	}
@@ -1708,7 +1712,7 @@ func (m *Module) sessionList(ctx context.Context, userID, current string) ([]Ses
 	out := []SessionInfo{}
 	for rows.Next() {
 		var s SessionInfo
-		if err = rows.Scan(&s.ID, &s.CreatedAt, &s.LastSeen, &s.ExpiresAt, &s.UserAgent, &s.Address, &s.Method, &s.Current, &s.AMR); err != nil {
+		if err = rows.Scan(&s.ID, &s.CreatedAt, &s.LastSeen, &s.ExpiresAt, &s.UserAgent, &s.Address, &s.Method, &s.Current, &s.AMR, &s.Client, &s.Device); err != nil {
 			return nil, err
 		}
 		s.Assurance = Assurance(s.AMR)

@@ -25,7 +25,10 @@ import { FormPage } from "./modules/routes/FormPage";
 import { ChatPage } from "./modules/routes/ChatPage";
 import AppHost from "./modules/apps/AppHost";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { rememberDesktopRequest } from "./modules/desktop/handoff";
 applyAppearance();
+// WeManageIt Desktop's sign-in request survives the sign-in page.
+rememberDesktopRequest();
 // The service worker makes the app installable; it never caches API data.
 if ("serviceWorker" in navigator && import.meta.env.PROD)
   window.addEventListener("load", () => {
