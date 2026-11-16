@@ -106,3 +106,22 @@ func TestNoKey(t *testing.T) {
 		t.Fatalf("built-in key: %v", err)
 	}
 }
+
+func TestForDesktop(t *testing.T) {
+	pub, manifest, signature := signed(t, `{"version":"1.4.0","images":{}}`)
+	key, err := parseKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := forDesktop(key, "1.4.0", manifest, signature); got.Manifest != manifest || got.Signature != signature || got.Version != "1.4.0" {
+		t.Fatalf("verified manifest not passed on: %+v", got)
+	}
+	otherPub, _, _ := signed(t, "{}")
+	other, _ := parseKey(otherPub)
+	if got := forDesktop(other, "1.4.0", manifest, signature); got.Manifest != "" || got.Signature != "" || got.Version != "1.4.0" {
+		t.Fatalf("manifest signed by another key passed on: %+v", got)
+	}
+	if got := forDesktop(nil, "", manifest, signature); got.Manifest != "" {
+		t.Fatalf("passed on without a key: %+v", got)
+	}
+}

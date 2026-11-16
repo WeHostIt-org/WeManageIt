@@ -12893,6 +12893,18 @@ pub struct DesktopRedirect {
     pub redirect: ::std::string::String,
 }
 
+/// `DesktopRelease` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DesktopRelease {
+    #[serde(rename = "manifest")]
+    pub manifest: ::std::string::String,
+    #[serde(rename = "signature")]
+    pub signature: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
+}
+
 /// `DesktopSession` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

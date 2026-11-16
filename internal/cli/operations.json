@@ -15157,6 +15157,18 @@
     "Status": 200
   },
   {
+    "Name": "readReleaseForWeManageItDesktop",
+    "Method": "GET",
+    "Path": "/api/desktop/release",
+    "Title": "Read the release for WeManageIt Desktop",
+    "Note": "The newest release Core knows of from its release feed, with that release's signed manifest (base64) and signature when they verify with Core's release key; both empty before a check, when the release is not signed, or when Core has no release key. WeManageIt Desktop checks the signature again with the key it carries and installs only a file whose SHA-256 the manifest names.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DesktopRelease",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "upgradeCoreInPlace",
     "Method": "POST",
     "Path": "/api/versions/upgrade/core",
