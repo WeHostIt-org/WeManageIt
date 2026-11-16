@@ -14,8 +14,7 @@ fn sample_servers() -> Vec<Environment> {
         endpoint: endpoint.into(),
         kind: kind.into(),
         tags: Some(tags.iter().map(|t| t.to_string()).collect()),
-        connection: Some(EnvironmentConnection { mode: mode.into(), asleep, last_seen: "2026-11-15 09:41".into(), ..Default::default() }),
-        ..Default::default()
+        connection: Some(EnvironmentConnection { mode: mode.into(), asleep, last_seen: "2026-11-15 09:41".into() }),
     };
     vec![
         server("1", "core-01", "unix:///var/run/docker.sock", "local", "direct", false, &["core"]),

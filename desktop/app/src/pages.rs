@@ -1024,7 +1024,7 @@ impl App {
             old.detach();
         }
         let title = if session.name.is_empty() { format!("{} terminal", session.environment) } else { session.name.clone() };
-        let t = term::Session::new(&session.id, &title);
+        let t = term::Session::new(&session.id);
         let model = t.rows();
         *self.term.borrow_mut() = Some(t);
         self.choose_section(Section::Terminals);
@@ -1199,7 +1199,7 @@ async fn stacks(client: &Client) -> wemanageit::Result<Vec<(Stack, Option<StackS
             (s, status, server)
         })
         .collect();
-    rows.sort_by(|a, b| a.0.name.to_lowercase().cmp(&b.0.name.to_lowercase()));
+    rows.sort_by_key(|r| r.0.name.to_lowercase());
     Ok(rows)
 }
 

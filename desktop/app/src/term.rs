@@ -17,17 +17,16 @@ pub const ROWS: u16 = 32;
 
 pub struct Session {
     pub id: String,
-    pub title: String,
     term: Terminal,
     model: Rc<VecModel<TermRow>>,
     input: Option<UnboundedSender<Input>>,
 }
 
 impl Session {
-    pub fn new(id: &str, title: &str) -> Self {
+    pub fn new(id: &str) -> Self {
         let term = Terminal::new(COLS as usize, ROWS as usize);
         let model = Rc::new(VecModel::from(term.screen().iter().map(rows::term_row).collect::<Vec<_>>()));
-        Session { id: id.to_string(), title: title.to_string(), term, model, input: None }
+        Session { id: id.to_string(), term, model, input: None }
     }
 
     /// The screen, for the view's `rows`.

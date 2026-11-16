@@ -309,7 +309,6 @@ mod tests {
             kind: "docker".into(),
             tags: Some(vec!["prod".into(), "eu".into()]),
             connection: Some(EnvironmentConnection { mode: "agent".into(), last_seen: "2026-11-15T10:00:00Z".into(), ..Default::default() }),
-            ..Default::default()
         };
         let row = server_row(&env);
         let texts: Vec<String> = row.cells.iter().map(|c| c.text.to_string()).collect();

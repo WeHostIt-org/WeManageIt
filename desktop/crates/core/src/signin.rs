@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(s.challenge, pkce_challenge(&s.verifier));
         assert_ne!(s.state, BrowserSignIn::new().state);
         // RFC 7636 appendix B.
-        assert_eq!(pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrS8Rh2mCQYbJs1Gy6ZVeqgCu7Ug-Gc");
+        assert_eq!(pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         let code = s.user_code.as_bytes();
         assert_eq!(code.len(), 7);
         assert_eq!(code[3], b'-');
