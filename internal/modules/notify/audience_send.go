@@ -28,7 +28,10 @@ func (t target) name() string { return t.sub.Name + " · " + t.contact.Label }
 // method, quiet hours hold it until they end, and a digest collects it
 // (critical events are neither held nor collected). Every decision is in
 // the trace.
-func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step, e Event, run *Run, now time.Time, dry bool,
+//
+// window, after a Per Subscriber Digest step, puts each event into each
+// person's own digest: after their preference's window, or this one.
+func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step, e Event, run *Run, now time.Time, dry bool, window time.Duration,
 	message func(kind string) alerts.Notification, add func(Step, string, string)) error {
 	seen := map[string]bool{}
 	subs := []string{}
@@ -138,9 +141,9 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 				}
 			}
 			why, at := reason, until
-			if !hold && e.Severity != "critical" && row.Digest != "" && row.Digest != "off" {
+			if !hold && e.Severity != "critical" && ((row.Digest != "" && row.Digest != "off") || window > 0) {
 				why = "digest"
-				if at, err = m.digestRelease(ctx, q, sub, prefs, t.contact.ID, row.Digest, now); err != nil {
+				if at, err = m.digestRelease(ctx, q, sub, prefs, t.contact.ID, row.Digest, window, now); err != nil {
 					return err
 				}
 			}
@@ -177,7 +180,7 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 // digestRelease is when a subscriber's digest through a contact method
 // goes out: with the digest already collecting, or after the window
 // (15m, 1h), or at the next 08:00 in their time zone (daily).
-func (m *Module) digestRelease(ctx context.Context, q queryer, sub Subscriber, prefs Preferences, contactID, digest string, now time.Time) (time.Time, error) {
+func (m *Module) digestRelease(ctx context.Context, q queryer, sub Subscriber, prefs Preferences, contactID, digest string, window time.Duration, now time.Time) (time.Time, error) {
 	var at time.Time
 	err := q.QueryRow(ctx, `SELECT release_at FROM notify_held WHERE subscriber_id=$1 AND contact_method_id=$2 AND reason='digest' AND released_at IS NULL ORDER BY release_at LIMIT 1`, sub.ID, contactID).Scan(&at)
 	if err == nil {
@@ -191,6 +194,10 @@ func (m *Module) digestRelease(ctx context.Context, q queryer, sub Subscriber, p
 		return now.Add(15 * time.Minute), nil
 	case "1h":
 		return now.Add(time.Hour), nil
+	case "daily":
+	default:
+		// No preference: a Per Subscriber Digest step's window.
+		return now.Add(window), nil
 	}
 	tz := sub.Timezone
 	if tz == "" && prefs.QuietHours != nil {

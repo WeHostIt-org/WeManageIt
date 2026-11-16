@@ -27,6 +27,10 @@ type AudienceName struct {
 type EventCount struct {
 	Routes int `json:"routes"`
 	Sent   int `json:"sent"`
+	// State is digest (in a digest until Until), waiting-ack (an incident
+	// a route opened waits for someone) or acknowledged, or empty.
+	State string     `json:"state,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
 }
 
 // annotateRoutes fills in each route's sends in the last 7 days and the
@@ -121,7 +125,11 @@ func (m *Module) eventCounts(ctx context.Context, events []Event) (map[string]Ev
 		ids[i] = e.ID
 	}
 	rows, err := m.DB.Query(ctx, `SELECT e.id,(SELECT count(*) FROM notify_runs r WHERE r.event_id=e.id),
- (SELECT count(*) FROM alert_deliveries d WHERE d.event_id=e.id AND d.state='sent') FROM unnest($1::bigint[]) AS e(id)`, ids)
+ (SELECT count(*) FROM alert_deliveries d WHERE d.event_id=e.id AND d.state='sent'),
+ (SELECT min(g.flush_at) FROM notify_runs r JOIN notify_digests g ON g.id=r.digest_id WHERE r.event_id=e.id AND g.flushed_at IS NULL),
+ EXISTS(SELECT 1 FROM notify_runs r WHERE r.event_id=e.id AND r.incident_id IS NOT NULL AND r.incident_open AND r.acknowledged_at IS NULL),
+ EXISTS(SELECT 1 FROM notify_runs r WHERE r.event_id=e.id AND r.acknowledged_at IS NOT NULL)
+ FROM unnest($1::bigint[]) AS e(id)`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -129,8 +137,17 @@ func (m *Module) eventCounts(ctx context.Context, events []Event) (map[string]Ev
 	for rows.Next() {
 		var id int64
 		var c EventCount
-		if err := rows.Scan(&id, &c.Routes, &c.Sent); err != nil {
+		var waiting, acknowledged bool
+		if err := rows.Scan(&id, &c.Routes, &c.Sent, &c.Until, &waiting, &acknowledged); err != nil {
 			return nil, err
+		}
+		switch {
+		case waiting:
+			c.State = "waiting-ack"
+		case c.Until != nil:
+			c.State = "digest"
+		case acknowledged:
+			c.State = "acknowledged"
 		}
 		out[strconv.FormatInt(id, 10)] = c
 	}

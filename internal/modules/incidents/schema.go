@@ -209,4 +209,9 @@ CREATE INDEX incident_proposals_incident ON incident_proposals(incident_id, crea
 CREATE INDEX contact_methods_subscriber ON contact_methods(subscriber_id) WHERE subscriber_id IS NOT NULL;
 ALTER TABLE incident_contact_tests ADD COLUMN subscriber_id uuid, ALTER COLUMN user_id DROP NOT NULL;
 CREATE INDEX incident_contact_tests_subscriber ON incident_contact_tests(subscriber_id, at) WHERE subscriber_id IS NOT NULL;`,
+	// 6: Notifications' Escalate step opens and joins incidents with
+	// notification events as signals, and names the route that opened one.
+	`ALTER TABLE incident_signals ADD COLUMN notify_event_id bigint, ADD COLUMN resolved_at timestamptz;
+CREATE INDEX incident_signals_notify ON incident_signals(notify_event_id) WHERE notify_event_id IS NOT NULL;
+ALTER TABLE incidents ADD COLUMN notify_route text NOT NULL DEFAULT '';`,
 }

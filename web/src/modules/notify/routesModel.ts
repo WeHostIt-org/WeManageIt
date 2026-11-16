@@ -4,7 +4,14 @@
 import type { Tone } from "../../components/workspace";
 
 export type Level = "info" | "warning" | "critical";
-export type StepKind = "filter" | "delay" | "throttle" | "quiet_hours" | "send";
+export type StepKind =
+  | "filter"
+  | "delay"
+  | "throttle"
+  | "quiet_hours"
+  | "digest"
+  | "send"
+  | "escalate";
 export type Ref = { kind: string; id: string };
 export type Match = {
   types: string[];
@@ -34,6 +41,19 @@ export type Step = {
   required?: boolean;
   subject?: string;
   body?: string;
+  perSubscriber?: boolean;
+  policyId?: string;
+  severity?: number;
+  title?: string;
+  joinMinutes?: number;
+  resolveWithEvent?: boolean;
+  waitForAck?: boolean;
+};
+/** Policy is an Incidents escalation policy, for the Escalate step. */
+export type Policy = {
+  id: string;
+  name: string;
+  now?: { delayMinutes: number; people: { name: string }[] }[];
 };
 export type ChannelRef = { name: string; kind: string };
 export type AudienceKind = "list" | "group" | "oncall" | "resource";
@@ -90,6 +110,11 @@ export type Run = {
   resumeAt: string | null;
   trace: TraceEntry[];
   createdAt: string;
+  digestId?: number;
+  incidentId?: string;
+  incidentOpen?: boolean;
+  acknowledgedAt?: string;
+  acknowledgedBy?: string;
 };
 export type RouteTrace = {
   routeId: string;
@@ -114,7 +139,44 @@ export type ChannelDelivery = {
   sentAt: string | null;
   maxAttempts: number;
 };
-export type EventCount = { routes: number; sent: number };
+export type EventCount = {
+  routes: number;
+  sent: number;
+  state?: "digest" | "waiting-ack" | "acknowledged";
+  until?: string;
+};
+
+/** eventState is an event's route state for the Events list: in a digest
+ * until a time, waiting for an incident to be acknowledged, or
+ * acknowledged. */
+export function eventState(
+  c: EventCount | undefined,
+  time: (at: string) => string,
+): { text: string; tone: Tone } | null {
+  switch (c?.state) {
+    case "digest":
+      return {
+        text: c.until ? `In Digest Until ${time(c.until)}` : "In Digest",
+        tone: "neutral",
+      };
+    case "waiting-ack":
+      return { text: "Waiting For Acknowledgement", tone: "warn" };
+    case "acknowledged":
+      return { text: "Acknowledged", tone: "good" };
+  }
+  return null;
+}
+
+/** incidentNumber finds the incident an Escalate step opened or joined in
+ * a run's trace, for a link to it. */
+export function incidentNumber(trace: TraceEntry[]) {
+  for (const t of trace)
+    if (t.kind === "escalate" && t.decision === "escalated") {
+      const m = /incident #(\d+)/.exec(t.detail);
+      if (m) return Number(m[1]);
+    }
+  return 0;
+}
 
 export const levels: [Level, string][] = [
   ["info", "Info"],
@@ -151,8 +213,75 @@ export const stepKinds: { kind: StepKind; label: string; about: string }[] = [
     label: "Quiet Hours",
     about: "Hold events during a schedule.",
   },
-  { kind: "send", label: "Send", about: "Queue the event for Channels." },
+  {
+    kind: "digest",
+    label: "Digest",
+    about: "Collect events and send one message listing them.",
+  },
+  {
+    kind: "send",
+    label: "Send",
+    about: "Queue the event for Channels and audiences.",
+  },
+  {
+    kind: "escalate",
+    label: "Escalate",
+    about: "Open an incident and page on-call.",
+  },
 ];
+
+/** digestWindows are the Digest step's windows, in seconds. */
+export const digestWindows: [number, string][] = [
+  [300, "5 Minutes"],
+  [900, "15 Minutes"],
+  [1800, "30 Minutes"],
+  [3600, "1 Hour"],
+  [14400, "4 Hours"],
+  [43200, "12 Hours"],
+  [86400, "24 Hours"],
+];
+/** joinChoices are how recently an open incident is joined, in minutes. */
+export const joinChoices: [number, string][] = [
+  [0, "Never"],
+  [15, "15 Minutes"],
+  [30, "30 Minutes"],
+  [60, "60 Minutes"],
+  [240, "4 Hours"],
+  [1440, "24 Hours"],
+];
+/** severityChoices are the Escalate step's severities; 0 follows the
+ * event's level. */
+export const severityChoices: [number, string][] = [
+  [0, "From The Event's Level"],
+  [1, "SEV1 · Critical"],
+  [2, "SEV2 · Major"],
+  [3, "SEV3 · Minor"],
+  [4, "SEV4 · Low"],
+];
+
+/** stepAllowed says why a step cannot be added, or "" when it can: a
+ * route has one Digest step. */
+export function stepAllowed(kind: StepKind, steps: Pick<Step, "kind">[]) {
+  if (kind === "digest" && steps.some((s) => s.kind === "digest"))
+    return "A route has one Digest step";
+  return "";
+}
+
+/** onCallText says who a policy's first step pages now. */
+export function onCallText(p: Policy | undefined) {
+  if (!p?.now?.length) return "";
+  const [first, ...rest] = p.now;
+  const names = first.people.map((x) => x.name);
+  if (!names.length) return "Nobody can be paged by its first step now.";
+  const next = rest[0]?.people.map((x) => x.name) ?? [];
+  return (
+    `On call now: ${names.join(", ")}` +
+    (next.length
+      ? `, then ${next.join(", ")} after ${first.delayMinutes} minutes`
+      : "") +
+    "."
+  );
+}
 export const stepLabel = (k: string) =>
   stepKinds.find((s) => s.kind === k)?.label ?? k;
 
@@ -208,13 +337,20 @@ export function stepChip(s: Step) {
       return `Delay ${duration(s.seconds ?? 0)}`;
     case "throttle":
       return `Throttle ${s.limit ?? 0} ${per(s.windowSeconds ?? 0)}`;
+    case "digest":
+      return `Digest ${duration(s.windowSeconds ?? 0)}`;
     default:
       return stepLabel(s.kind);
   }
 }
 
 /** stepTag is the setting a card's title shows beside the step's name. */
-export function stepTag(s: Step) {
+export function stepTag(s: Step, policies: Record<string, string> = {}) {
+  if (s.kind === "digest") return duration(s.windowSeconds ?? 0);
+  if (s.kind === "escalate")
+    return s.policyId
+      ? (policies[s.policyId] ?? "Missing Policy")
+      : "No Policy";
   if (s.kind === "delay") return duration(s.seconds ?? 0);
   if (s.kind === "throttle")
     return `${s.limit ?? 0} ${per(s.windowSeconds ?? 0)}`;
@@ -295,6 +431,30 @@ export function stepSummary(
           ? "Critical events are held too."
           : "Critical events pass."
       }`;
+    case "digest": {
+      const parts = [
+        s.groupBy
+          ? `Grouped by ${s.groupBy}`
+          : "Grouped by event type and subject",
+      ];
+      if (s.criticalOverrides !== false) parts.push("critical events skip it");
+      if (s.cancelIfResolved) parts.push("resolved events left out");
+      if (s.perSubscriber) parts.push("each person gets their own");
+      return parts.join(" · ");
+    }
+    case "escalate": {
+      const level = s.severity
+        ? `SEV${s.severity}`
+        : "severity from the event's level";
+      const parts = [
+        s.joinMinutes === 0
+          ? `Open an incident, ${level}`
+          : `Open or join an incident, ${level}`,
+      ];
+      if (s.resolveWithEvent) parts.push("resolves with the event");
+      if (s.waitForAck) parts.push("later steps wait for acknowledgement");
+      return parts.join(" · ") + ". Acknowledging it acknowledges this run.";
+    }
     case "send": {
       const names = (s.channels ?? []).map((id) => {
         const c = channels[id];
@@ -416,8 +576,25 @@ export function newStep(kind: StepKind, id: string, zone = "UTC"): Step {
         end: "07:00",
         criticalOverrides: true,
       };
+    case "digest":
+      return {
+        id,
+        kind,
+        windowSeconds: 3600,
+        criticalOverrides: true,
+        cancelIfResolved: true,
+      };
     case "send":
       return { id, kind, channels: [] };
+    case "escalate":
+      return {
+        id,
+        kind,
+        policyId: "",
+        severity: 0,
+        joinMinutes: 60,
+        resolveWithEvent: true,
+      };
   }
 }
 
@@ -513,8 +690,15 @@ export function decisionTone(decision: string): Tone {
       return "bad";
     case "template-failed":
       return "warn";
+    case "escalated":
+    case "acknowledged":
+    case "would-escalate":
+      return "good";
     case "waiting":
     case "held":
+    case "digested":
+    case "would-hold":
+    case "waiting-ack":
       return "neutral";
     default:
       return "unknown";

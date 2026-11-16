@@ -76,6 +76,17 @@ type Ref struct {
 //   - quiet_hours: hold during a schedule (Timezone, Days 0–6 with 0
 //     Sunday, Start and End as HH:MM, End before Start crossing midnight);
 //     critical events pass unless CriticalOverrides is false.
+//   - digest: collect events for WindowSeconds (300, 900, 1800, 3600,
+//     14400, 43200 or 86400) by group (GroupBy, as for throttle); the steps
+//     after it run once with an event listing them. CriticalOverrides
+//     (default true) lets critical events skip it; CancelIfResolved leaves
+//     out events resolved before it goes out; PerSubscriber keeps it for
+//     Channels only and gives each person their own digest. One per route.
+//   - escalate: open an incident with PolicyID, or join the one open for
+//     the same group (GroupBy) within JoinMinutes (default 60; 0 never);
+//     Severity 1–4, or 0 for the event's level; Title a template (default
+//     the event's title); ResolveWithEvent resolves it once its events
+//     resolve; WaitForAck holds later steps until it is acknowledged.
 //   - send: deliver to Channels (Alerter IDs) and Audiences, whose
 //     subscribers are reached through their own verified contact methods
 //     as their preferences say; Required sends past their minimum level
@@ -99,8 +110,15 @@ type Step struct {
 	Required          bool     `json:"required,omitempty"`
 	// Subject and Body, on a Send step, replace any template for these
 	// Channels.
-	Subject string `json:"subject,omitempty"`
-	Body    string `json:"body,omitempty"`
+	Subject          string `json:"subject,omitempty"`
+	Body             string `json:"body,omitempty"`
+	PerSubscriber    bool   `json:"perSubscriber,omitempty"`
+	PolicyID         string `json:"policyId,omitempty"`
+	Severity         int    `json:"severity,omitempty"`
+	Title            string `json:"title,omitempty"`
+	JoinMinutes      *int   `json:"joinMinutes,omitempty"`
+	ResolveWithEvent bool   `json:"resolveWithEvent,omitempty"`
+	WaitForAck       bool   `json:"waitForAck,omitempty"`
 }
 
 // RouteInput creates or changes a route.
@@ -124,7 +142,7 @@ type RouteOrder struct {
 var (
 	refKind   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	stepKinds = []string{"filter", "delay", "throttle", "quiet_hours", "send"}
+	stepKinds = []string{"filter", "delay", "throttle", "quiet_hours", "digest", "send", "escalate"}
 	actions   = []string{"open", "update", "resolve", "event"}
 )
 
@@ -200,7 +218,13 @@ func validRoute(in *RouteInput) error {
 		in.Steps = []Step{}
 	}
 	seen := map[string]bool{}
+	digests := 0
 	for i := range in.Steps {
+		if in.Steps[i].Kind == "digest" {
+			if digests++; digests > 1 {
+				return inputError("A route has at most one Digest step")
+			}
+		}
 		s := &in.Steps[i]
 		if s.ID == "" {
 			s.ID = uuid.NewString()[:8]
@@ -220,7 +244,7 @@ var levelRank = map[string]int{"info": 1, "warning": 2, "critical": 3}
 
 func validStep(s *Step) error {
 	if !slices.Contains(stepKinds, s.Kind) {
-		return errors.New("kind must be filter, delay, throttle, quiet_hours or send")
+		return errors.New("kind must be filter, delay, throttle, quiet_hours, digest, send or escalate")
 	}
 	keep := Step{ID: s.ID, Kind: s.Kind}
 	switch s.Kind {
@@ -273,6 +297,46 @@ func validStep(s *Step) error {
 			s.CriticalOverrides = &t
 		}
 		keep.Timezone, keep.Days, keep.Start, keep.End, keep.CriticalOverrides = s.Timezone, s.Days, s.Start, s.End, s.CriticalOverrides
+	case "digest":
+		if !slices.Contains(digestChoices, s.WindowSeconds) {
+			return errors.New("windowSeconds must be 300, 900, 1800, 3600, 14400, 43200 or 86400")
+		}
+		if s.GroupBy != "" {
+			if _, err := compileExpr("groupBy", s.GroupBy); err != nil {
+				return err
+			}
+		}
+		if s.CriticalOverrides == nil {
+			t := true
+			s.CriticalOverrides = &t
+		}
+		keep.WindowSeconds, keep.GroupBy, keep.CriticalOverrides, keep.CancelIfResolved, keep.PerSubscriber = s.WindowSeconds, s.GroupBy, s.CriticalOverrides, s.CancelIfResolved, s.PerSubscriber
+	case "escalate":
+		if s.PolicyID != "" {
+			if _, err := uuid.Parse(s.PolicyID); err != nil {
+				return errors.New("policyId is an escalation policy's ID")
+			}
+		}
+		if s.Severity < 0 || s.Severity > 4 {
+			return errors.New("severity is 1–4, or 0 for the event's level")
+		}
+		if s.JoinMinutes == nil {
+			j := 60
+			s.JoinMinutes = &j
+		}
+		if *s.JoinMinutes < 0 || *s.JoinMinutes > 1440 {
+			return errors.New("joinMinutes must be 0–1440")
+		}
+		if s.GroupBy != "" {
+			if _, err := compileExpr("groupBy", s.GroupBy); err != nil {
+				return err
+			}
+		}
+		if _, err := compileLimited("title", s.Title, 500); err != nil {
+			return err
+		}
+		keep.PolicyID, keep.Severity, keep.Title, keep.JoinMinutes, keep.GroupBy = s.PolicyID, s.Severity, s.Title, s.JoinMinutes, s.GroupBy
+		keep.ResolveWithEvent, keep.WaitForAck = s.ResolveWithEvent, s.WaitForAck
 	case "send":
 		if len(s.Channels)+len(s.Audiences) == 0 || len(s.Channels) > 20 || len(s.Audiences) > 20 {
 			return errors.New("A Send step names 1–20 Channels, 1–20 audiences, or both")

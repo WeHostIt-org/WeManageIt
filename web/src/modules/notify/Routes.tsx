@@ -12,7 +12,12 @@ import {
   audienceLabel,
   clockOf,
   decisionTone,
+  digestWindows,
   draftOf,
+  joinChoices,
+  onCallText,
+  severityChoices,
+  stepAllowed,
   kindLabel,
   levels,
   matchExtras,
@@ -36,6 +41,7 @@ import {
   type Audience,
   type AudienceRef,
   type ChannelRef,
+  type Policy,
   type Ref,
   type Route,
   type RouteDraft,
@@ -485,6 +491,7 @@ function RouteEditor({
     [draft, setDraft] = useState<RouteDraft>(() => draftOf(null)),
     [channels, setChannels] = useState<Channel[]>([]),
     [audiences, setAudiences] = useState<Audience[] | null>(null),
+    [policies, setPolicies] = useState<Policy[]>([]),
     [open, setOpen] = useState<string>(isNew ? "match" : ""),
     [adding, setAdding] = useState(-1),
     [trashing, setTrashing] = useState(false),
@@ -509,6 +516,9 @@ function RouteEditor({
   }
   useEffect(() => {
     if (!isNew) void load();
+    api<Policy[]>("/escalation-policies")
+      .then(setPolicies)
+      .catch(() => setPolicies([]));
     if (admin) {
       api<Channel[]>("/alerters")
         .then(setChannels)
@@ -531,6 +541,10 @@ function RouteEditor({
       out[a.id] = { name: a.name, kind: a.kind, trashed: !!a.deletedAt };
     return out;
   }, [route, audiences]);
+  const policyNames = useMemo(
+    () => Object.fromEntries(policies.map((p) => [p.id, p.name])),
+    [policies],
+  );
   const editable = admin && !route?.deletedAt;
   const dirty =
     loaded && JSON.stringify(draftOf(route)) !== JSON.stringify(draft);
@@ -743,13 +757,13 @@ function RouteEditor({
                   open={adding === i}
                   onToggle={() => setAdding(adding === i ? -1 : i)}
                   onAdd={(k) => addStep(i, k)}
-                  full={draft.steps.length >= 20}
+                  steps={draft.steps}
                 />
               )}
               <Card
                 num={String(i + 1)}
                 title={stepLabel(s.kind)}
-                tag={stepTag(s)}
+                tag={stepTag(s, policyNames)}
                 open={open === s.id}
                 onOpen={editable ? () => setOpen(s.id) : undefined}
                 summary={stepSummary(s, names, groups)}
@@ -776,6 +790,7 @@ function RouteEditor({
                   names={names}
                   audiences={audiences}
                   groups={groups}
+                  policies={policies}
                   onRemove={() => removeStep(i)}
                   onDone={() => setOpen("")}
                 />
@@ -792,7 +807,7 @@ function RouteEditor({
                   )
                 }
                 onAdd={(k) => addStep(draft.steps.length, k)}
-                full={draft.steps.length >= 20}
+                steps={draft.steps}
               />
             </li>
           )}
@@ -953,13 +968,14 @@ function AddStep({
   open,
   onToggle,
   onAdd,
-  full,
+  steps,
 }: {
   open: boolean;
   onToggle: () => void;
   onAdd: (k: StepKind) => void;
-  full: boolean;
+  steps: Step[];
 }) {
+  const full = steps.length >= 20;
   return (
     <div className="notify-link">
       <button
@@ -974,17 +990,22 @@ function AddStep({
       </button>
       {open && (
         <div className="notify-menu" role="menu">
-          {stepKinds.map((k) => (
-            <button
-              type="button"
-              role="menuitem"
-              key={k.kind}
-              onClick={() => onAdd(k.kind)}
-            >
-              <strong>{k.label}</strong>
-              <span>{k.about}</span>
-            </button>
-          ))}
+          {stepKinds.map((k) => {
+            const why = stepAllowed(k.kind, steps);
+            return (
+              <button
+                type="button"
+                role="menuitem"
+                key={k.kind}
+                disabled={!!why}
+                title={why || undefined}
+                onClick={() => onAdd(k.kind)}
+              >
+                <strong>{k.label}</strong>
+                <span>{why || k.about}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1554,6 +1575,7 @@ function StepForm({
   names,
   audiences,
   groups,
+  policies,
   onRemove,
   onDone,
 }: {
@@ -1563,6 +1585,7 @@ function StepForm({
   names: Record<string, ChannelRef>;
   audiences: Audience[] | null;
   groups: Record<string, AudienceRef>;
+  policies: Policy[];
   onRemove: () => void;
   onDone: () => void;
 }) {
@@ -1702,6 +1725,58 @@ function StepForm({
       );
       break;
     }
+    case "digest":
+      fields = (
+        <>
+          <Field
+            label="Window"
+            hint="The window opens with the first event and closes on time, however many arrive. The steps after this one then run once, with one event listing them."
+          >
+            <select
+              value={step.windowSeconds ?? 3600}
+              onChange={(e) => set({ windowSeconds: Number(e.target.value) })}
+            >
+              {digestWindows.map(([s, l]) => (
+                <option key={s} value={s}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Group By"
+            hint="Events with the same group share a digest. Leave empty for the event type and subject, or write a template such as {{.fields.project}}."
+          >
+            <input
+              className="notify-mono"
+              value={step.groupBy ?? ""}
+              onChange={(e) => set({ groupBy: e.target.value })}
+            />
+          </Field>
+          <Check
+            checked={step.criticalOverrides !== false}
+            onChange={(v) => set({ criticalOverrides: v })}
+            label="Critical Events Skip The Digest"
+            hint="A critical event goes on at once, on its own, and is not listed again in the digest."
+          />
+          <Check
+            checked={!!step.cancelIfResolved}
+            onChange={(v) => set({ cancelIfResolved: v })}
+            label="Leave Out Resolved Events"
+            hint="An event resolved before the digest goes out is left out of it. If all of them are resolved, nothing is sent."
+          />
+          <Check
+            checked={!!step.perSubscriber}
+            onChange={(v) => set({ perSubscriber: v })}
+            label="Per Subscriber"
+            hint="Keep one digest for each person the following Send step reaches, so each person's own Digest preference can lengthen or shorten the window. Channels still get the route's window."
+          />
+        </>
+      );
+      break;
+    case "escalate":
+      fields = <EscalateFields step={step} set={set} policies={policies} />;
+      break;
     case "send": {
       const chosen = step.channels ?? [];
       const free = channels.filter((c) => !chosen.includes(c.id));
@@ -1835,6 +1910,157 @@ function StepForm({
         </button>
       </div>
     </div>
+  );
+}
+
+// Check is a checkbox with its label and a hint under it.
+function Check({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  hint: string;
+}) {
+  return (
+    <div>
+      <label>
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />{" "}
+        {label}
+      </label>
+      <p className="muted notify-small">{hint}</p>
+    </div>
+  );
+}
+
+// EscalateFields are the Escalate step's settings, with who the chosen
+// policy pages now.
+function EscalateFields({
+  step,
+  set,
+  policies,
+}: {
+  step: Step;
+  set: (patch: Partial<Step>) => void;
+  policies: Policy[];
+}) {
+  const [detail, setDetail] = useState<Policy | undefined>();
+  const id = step.policyId ?? "";
+  useEffect(() => {
+    setDetail(undefined);
+    if (!id) return;
+    let live = true;
+    api<Policy>(`/escalation-policies/${id}`)
+      .then((p) => live && setDetail(p))
+      .catch(() => live && setDetail(undefined));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  const missing = !!id && !policies.some((p) => p.id === id);
+  return (
+    <>
+      <Field
+        label="Escalation Policy"
+        hint={
+          missing
+            ? "This policy no longer exists: incidents open with none, and nobody is paged."
+            : id
+              ? onCallText(detail) || "Who it pages is set on the policy."
+              : "Incidents pages on-call by the policy until someone acknowledges. Without one, nobody is paged."
+        }
+      >
+        <div className="notify-copy">
+          <select
+            value={id}
+            onChange={(e) => set({ policyId: e.target.value })}
+          >
+            <option value="">No Policy</option>
+            {missing && <option value={id}>Missing Policy</option>}
+            {policies.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {id && !missing && (
+            <a href="#Escalation%20policies" className="notify-small">
+              Open Policy
+            </a>
+          )}
+        </div>
+      </Field>
+      <Field
+        label="Severity"
+        hint="From the event's level: Critical opens SEV2, Warning SEV3, Info SEV4."
+      >
+        <select
+          value={step.severity ?? 0}
+          onChange={(e) => set({ severity: Number(e.target.value) })}
+        >
+          {severityChoices.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Incident Title"
+        hint="A template over the event. Leave empty for the event's title."
+      >
+        <input
+          className="notify-mono"
+          placeholder="{{.title}}"
+          value={step.title ?? ""}
+          onChange={(e) => set({ title: e.target.value })}
+        />
+      </Field>
+      <Field
+        label="Join An Open Incident Within"
+        hint="Another event in the same group joins the open incident instead of opening a new one."
+      >
+        <select
+          value={step.joinMinutes ?? 60}
+          onChange={(e) => set({ joinMinutes: Number(e.target.value) })}
+        >
+          {joinChoices.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Group By"
+        hint="Optional. A template; leave empty for the event type and subject."
+      >
+        <input
+          className="notify-mono"
+          value={step.groupBy ?? ""}
+          onChange={(e) => set({ groupBy: e.target.value })}
+        />
+      </Field>
+      <Check
+        checked={!!step.resolveWithEvent}
+        onChange={(v) => set({ resolveWithEvent: v })}
+        label="Resolve The Incident When The Event Resolves"
+        hint="Only when every event that joined it has resolved. Off, someone resolves it in Incidents."
+      />
+      <Check
+        checked={!!step.waitForAck}
+        onChange={(v) => set({ waitForAck: v })}
+        label="Wait For Acknowledgement"
+        hint="Hold the steps after this one until the incident is acknowledged, then run them (for example, a Send telling the team who has it). Off, they run at once."
+      />
+    </>
   );
 }
 

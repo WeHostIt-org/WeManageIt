@@ -43,6 +43,8 @@ type Module struct {
 	// Contacts reaches people's and external subscribers' contact methods
 	// (package incidents owns them).
 	Contacts Contacts
+	// Incidents opens incidents for Escalate steps.
+	Incidents Incidents
 	// OnCall is who an on-call schedule puts on call now (package
 	// incidents), for on-call audiences.
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
@@ -98,6 +100,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaEscalate); err != nil {
+			return nil, err
+		}
+	}
 	if err = syncCore(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -130,6 +140,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 // Start prunes events older than Retention every hour, and routes events
 // and advances route runs every 2 seconds or when woken. Run it on the
 // leader.
+// Work routes new events and advances everything due now: runs, held
+// deliveries and digests. Start calls it every few seconds.
+func (m *Module) Work(ctx context.Context) error { return m.work(ctx) }
+
 func (m *Module) Start(ctx context.Context) {
 	go func() {
 		t := time.NewTicker(2 * time.Second)
@@ -198,6 +212,9 @@ type Event struct {
 	Fields     map[string]string `json:"fields"`
 	DedupKey   string            `json:"dedupKey"`
 	ReceivedAt time.Time         `json:"receivedAt"`
+	// Digest, on the event a Digest step's run sends, lists the events it
+	// collected, newest first.
+	Digest []Event `json:"-"`
 }
 
 // RecordAlert records an alert change as an event, inside the transaction
@@ -301,6 +318,15 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
+	var digest int64
+	if v := q.Get("digest"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			platform.Error(w, 400, "digest must be a digest ID")
+			return
+		}
+		digest = n
+	}
 	severity := q.Get("severity")
 	if severity != "" && severity != "info" && severity != "warning" && severity != "critical" {
 		platform.Error(w, 400, "severity must be info, warning or critical")
@@ -308,7 +334,8 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT `+eventColumns+` FROM notify_events e JOIN notify_sources s ON s.id=e.source_id
  WHERE ($1=0 OR e.id<$1) AND ($2='' OR e.type=$2 OR (right($2,2)='.*' AND starts_with(e.type,left($2,-1))))
- AND ($3='' OR e.source_id::text=$3) AND ($4='' OR e.severity=$4) ORDER BY e.id DESC LIMIT $5`, before, q.Get("type"), q.Get("source"), severity, limit)
+ AND ($3='' OR e.source_id::text=$3) AND ($4='' OR e.severity=$4)
+ AND ($6=0 OR e.id=ANY(SELECT unnest(event_ids) FROM notify_digests WHERE id=$6)) ORDER BY e.id DESC LIMIT $5`, before, q.Get("type"), q.Get("source"), severity, limit, digest)
 	if err != nil {
 		platform.Error(w, 500, "Could not read events")
 		return

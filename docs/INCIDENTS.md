@@ -59,6 +59,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 ## Paging
 
 - **Schedules.** A schedule has layers (daily, weekly or custom rotations) with time-of-day restrictions, plus overrides. Daily and weekly handoffs follow the wall clock across daylight saving changes. Participants can cover shifts themselves, and a private ICS feed is available.
+- **From Notifications.** A Notifications route's [Escalate step](NOTIFICATIONS.md#escalate) opens an incident with a policy, or joins the one it opened for the same group. The incident's page names the route and links each event; acknowledging it marks the route's runs acknowledged, and with Resolve The Incident When The Event Resolves it resolves once every event has.
 - **Escalation policies.** Each step pages people, schedules or groups, then waits for an acknowledgement. Steps nobody can be paged on are skipped. When nobody acknowledges, administrators get an **incident_unrouted** alert, which closes once someone takes the incident.
 - **Contact methods.** These are your own: email, SMS, ntfy, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise or a webhook.
   - They are stored sealed, and only a hint is ever shown. The audit trail never keeps their fields.

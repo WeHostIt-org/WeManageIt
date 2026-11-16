@@ -12,6 +12,8 @@ import { eventStatus, type NotifyEvent } from "./Notifications";
 import {
   attempts,
   decisionTone,
+  eventState,
+  incidentNumber,
   deliveryState,
   kindLabel,
   levels,
@@ -44,7 +46,11 @@ type SourceName = { id: string; name: string };
 const pageHash = "#" + encodeURIComponent("Notification events");
 function eventFromHash() {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
-  return { event: q.get("event") ?? "", tab: q.get("tab") ?? "" };
+  return {
+    event: q.get("event") ?? "",
+    tab: q.get("tab") ?? "",
+    digest: q.get("digest") ?? "",
+  };
 }
 export function eventHref(id: number | string, tab = "") {
   return `${pageHash}?event=${id}${tab ? "&tab=" + tab : ""}`;
@@ -71,12 +77,14 @@ export function Events({ user }: { user: User }) {
         user={user}
       />
     );
-  return <EventList />;
+  return <EventList key={route.digest} digest={route.digest} />;
 }
 
 // ---- list ------------------------------------------------------------------
 
-function EventList() {
+// digest, from #Notification events?digest=<id> (a digest message's
+// link), lists just the events one digest listed.
+function EventList({ digest }: { digest: string }) {
   const [page, setPage] = useState<EventPage | null>(null),
     [sources, setSources] = useState<SourceName[]>([]),
     [typeText, setTypeText] = useState(""),
@@ -100,6 +108,7 @@ function EventList() {
     if (type) q.set("type", type);
     if (source) q.set("source", source);
     if (level) q.set("severity", level);
+    if (digest) q.set("digest", digest);
     if (before) q.set("before", String(before));
     const s = q.toString();
     return "/notify/events" + (s ? "?" + s : "");
@@ -161,6 +170,12 @@ function EventList() {
         meta="Every event from every source, with what the routes did with it."
       />
       <ErrorBox error={error} />
+      {digest && (
+        <p className="muted" role="status">
+          Showing the events one digest listed.{" "}
+          <a href={pageHash}>Show All Events</a>
+        </p>
+      )}
       <div className="toolbar notify-filters">
         <input
           type="search"
@@ -239,7 +254,9 @@ function EventList() {
                           <code>{e.type}</code>
                         </td>
                         <td>{e.source}</td>
-                        <td className="num">{c?.routes ?? 0}</td>
+                        <td className="num">
+                          <RouteCell c={c} />
+                        </td>
                         <td className={"num" + (c?.sent ? "" : " muted")}>
                           {c?.sent ?? 0}
                         </td>
@@ -570,6 +587,18 @@ function cap(s: string) {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
 
+// RouteCell is the Events list's Routes: how many took the event, or its
+// state while a digest or an incident waits.
+function RouteCell({ c }: { c: EventPage["counts"][string] | undefined }) {
+  const st = eventState(c, clock);
+  if (!st) return <>{c?.routes ?? 0}</>;
+  return (
+    <span title={`${c?.routes ?? 0} route${c?.routes === 1 ? "" : "s"}`}>
+      <Status tone={st.tone}>{st.text}</Status>
+    </span>
+  );
+}
+
 // RunRow is a route that took the event: each step's decision, with the
 // deliveries its Send steps queued.
 function RunRow({
@@ -584,6 +613,7 @@ function RunRow({
   busy: boolean;
 }) {
   const steps = run.trace.filter((t) => t.kind !== "match");
+  const incident = incidentNumber(run.trace);
   return (
     <li>
       <div className="notify-trace-head">
@@ -608,6 +638,17 @@ function RunRow({
             · matched · {runState(run, clock)}
           </span>
         </Status>
+        {run.acknowledgedAt && (
+          <Status tone="good">
+            Acknowledged by {run.acknowledgedBy || "someone"},{" "}
+            {clock(run.acknowledgedAt)}
+          </Status>
+        )}
+        {incident > 0 && (
+          <a className="notify-small" href={`#incident/${incident}`}>
+            Open Incident #{incident}
+          </a>
+        )}
         <span className="muted">{clock(run.createdAt)}</span>
         {cancel && (
           <button className="small" disabled={busy} onClick={cancel}>

@@ -249,6 +249,35 @@ function Overview({ i }: { i: Incident }) {
           ))}
         </ul>
       </Panel>
+      {i.notify && (
+        <Panel title="From Notifications" flush>
+          <ul className="inc-list">
+            {i.notify.route && (
+              <li>
+                Opened by route <a href="#Routes">{i.notify.route}</a>
+              </li>
+            )}
+            {i.notify.events.map((e) => (
+              <li key={e.eventId + e.at}>
+                <a href={`#Notification%20events?event=${e.eventId}`}>
+                  {e.title || `Event #${e.eventId}`}
+                </a>
+                <small>
+                  {" "}
+                  {e.how === "rule" ? "opened it " : "joined "}
+                  <Ago at={e.at} />
+                  {e.resolvedAt && (
+                    <>
+                      {" "}
+                      · resolved <Ago at={e.resolvedAt} />
+                    </>
+                  )}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <Panel title="Responders" flush>
         <ul className="inc-list">
           {i.responders.length === 0 && <li>Nobody yet</li>}

@@ -45,6 +45,15 @@ type Run struct {
 	ResumeAt     *time.Time   `json:"resumeAt"`
 	Trace        []TraceEntry `json:"trace"`
 	CreatedAt    time.Time    `json:"createdAt"`
+	// DigestID is the digest the event went into, or the digest this run
+	// sends.
+	DigestID *int64 `json:"digestId,omitempty"`
+	// IncidentID is the incident an Escalate step opened or joined, and
+	// IncidentOpen whether it is still open.
+	IncidentID     string     `json:"incidentId,omitempty"`
+	IncidentOpen   bool       `json:"incidentOpen,omitempty"`
+	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
+	AcknowledgedBy string     `json:"acknowledgedBy,omitempty"`
 }
 
 // TraceEntry is one decision of a run: matched, passed, stopped, waiting,
@@ -93,9 +102,14 @@ func eventData(e Event) map[string]any {
 	for k, v := range e.Fields {
 		fields[k] = v
 	}
-	return map[string]any{"id": e.ID, "type": e.Type, "severity": e.Severity, "action": e.Action, "title": e.Title, "body": e.Body, "link": e.Link,
+	data := map[string]any{"id": e.ID, "type": e.Type, "severity": e.Severity, "action": e.Action, "title": e.Title, "body": e.Body, "link": e.Link,
 		"dedupKey": e.DedupKey, "receivedAt": e.ReceivedAt.UTC().Format(time.RFC3339), "fields": fields, "source": map[string]any{"id": e.SourceID, "name": e.Source},
 		"subject": map[string]any{"kind": e.Subject.Kind, "id": e.Subject.ID, "name": e.Subject.Name, "environmentId": e.Subject.EnvironmentID}}
+	if len(e.Digest) > 0 {
+		// A digest's own events, for a Send step's text: .events and .count.
+		data["events"], data["count"] = digestEvents(e), len(e.Digest)
+	}
+	return data
 }
 
 func renderExpr(name, src string, e Event) (string, error) {
@@ -198,7 +212,11 @@ func (m *Module) work(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if routed == 0 && ran == 0 && released == 0 {
+		flushed, err := m.flushDigests(ctx)
+		if err != nil {
+			return err
+		}
+		if routed == 0 && ran == 0 && released == 0 && flushed == 0 {
 			return nil
 		}
 	}
@@ -223,6 +241,9 @@ func (m *Module) routeEvents(ctx context.Context) (int, error) {
 		}
 		now := m.now()
 		for _, e := range events {
+			if err := m.resolveEscalations(ctx, tx, e); err != nil {
+				return err
+			}
 			for _, rt := range routes {
 				ok, _ := matches(rt, e)
 				if !ok {
@@ -254,9 +275,8 @@ func (m *Module) runDue(ctx context.Context) (int, error) {
 		found := false
 		err := m.tx(ctx, func(tx pgx.Tx) error {
 			var run Run
-			err := tx.QueryRow(ctx, `SELECT id,event_id,route_id::text,route_version,state,step,resume_at,trace,created_at FROM notify_runs
- WHERE state='waiting' AND resume_at<=$1 ORDER BY resume_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`, m.now()).
-				Scan(&run.ID, &run.EventID, &run.RouteID, &run.RouteVersion, &run.State, &run.Step, &run.ResumeAt, &run.Trace, &run.CreatedAt)
+			err := tx.QueryRow(ctx, `SELECT `+runColumns+` FROM notify_runs r LEFT JOIN notify_routes rt ON rt.id=r.route_id
+ WHERE r.state='waiting' AND r.resume_at<=$1 ORDER BY r.resume_at,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED`, m.now()).Scan(runFields(&run)...)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
@@ -273,7 +293,11 @@ func (m *Module) runDue(ctx context.Context) (int, error) {
 				return err
 			}
 			now := m.now()
-			waited := len(run.Trace) > 0 && (run.Trace[len(run.Trace)-1].Decision == "waiting" || run.Trace[len(run.Trace)-1].Decision == "held")
+			waited := len(run.Trace) > 0 && slices.Contains([]string{"waiting", "held", "waiting-ack", "acknowledged"}, run.Trace[len(run.Trace)-1].Decision)
+			if len(run.Trace) > 1 && run.Trace[len(run.Trace)-1].Decision == "acknowledged" {
+				// Acknowledged while waiting for something else (a delay).
+				waited = slices.Contains([]string{"waiting", "held", "waiting-ack"}, run.Trace[len(run.Trace)-2].Decision)
+			}
 			switch {
 			case err != nil || rt.DeletedAt != nil || !rt.Enabled:
 				run.State = "cancelled"
@@ -286,8 +310,8 @@ func (m *Module) runDue(ctx context.Context) (int, error) {
 					return err
 				}
 			}
-			_, err = tx.Exec(ctx, `UPDATE notify_runs SET state=$2,step=$3,resume_at=$4,trace=$5,route_version=$6 WHERE id=$1`,
-				run.ID, run.State, run.Step, run.ResumeAt, run.Trace, run.RouteVersion)
+			_, err = tx.Exec(ctx, `UPDATE notify_runs SET state=$2,step=$3,resume_at=$4,trace=$5,route_version=$6,digest_id=$7,incident_id=NULLIF($8,'')::uuid,incident_open=$9 WHERE id=$1`,
+				run.ID, run.State, run.Step, run.ResumeAt, run.Trace, run.RouteVersion, run.DigestID, run.IncidentID, run.IncidentOpen)
 			return err
 		})
 		if err != nil {
@@ -321,11 +345,29 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 	add := func(s Step, decision, detail string) {
 		run.Trace = append(run.Trace, TraceEntry{At: now, StepID: s.ID, Kind: s.Kind, Decision: decision, Detail: detail})
 	}
+	// A digest's own run sends the digest event from its Digest step on.
+	var flush *flushing
+	if !dry {
+		var err error
+		if flush, err = digestRun(ctx, q, run); err != nil {
+			return err
+		}
+		if flush != nil && len(flush.events) > 0 {
+			if s, d := digestStep(rt); d >= 0 {
+				e = m.digestEvent(ctx, rt, s, flush)
+			}
+		}
+	}
 	for i := run.Step; i < len(rt.Steps); i++ {
 		s := rt.Steps[i]
+		// The run's last decision, past notes that an incident it opened
+		// was acknowledged meanwhile.
 		last := TraceEntry{}
-		if len(run.Trace) > 0 {
-			last = run.Trace[len(run.Trace)-1]
+		for j := len(run.Trace) - 1; j >= 0; j-- {
+			if run.Trace[j].Decision != "acknowledged" {
+				last = run.Trace[j]
+				break
+			}
 		}
 		resuming := last.StepID == s.ID && last.Decision == "waiting"
 		switch s.Kind {
@@ -391,6 +433,57 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 			}
 			run.Trace = append(run.Trace, TraceEntry{At: now, StepID: s.ID, Kind: s.Kind, Decision: "passed", Group: group,
 				Detail: fmt.Sprintf("%d of %d in the window", sent+1, s.Limit)})
+		case "digest":
+			if flush != nil {
+				add(s, "passed", fmt.Sprintf("Sending the digest of %d", max(1, len(flush.events))))
+				continue
+			}
+			if skipsDigest(s, e) {
+				add(s, "passed", "Critical events skip the digest")
+				continue
+			}
+			if s.CancelIfResolved && e.Action == "resolve" {
+				add(s, "stopped", "Resolutions are left out of the digest")
+				run.State, run.ResumeAt = "done", nil
+				return nil
+			}
+			group, err := groupOf(s, e)
+			if err != nil {
+				add(s, "failed", err.Error())
+				run.State, run.ResumeAt = "failed", nil
+				return nil
+			}
+			if dry {
+				if s.PerSubscriber {
+					add(s, "would-hold", "Would add to each person's own digest, and to the route's digest of "+groupWords(group)+" for Channels")
+				} else {
+					add(s, "would-hold", "Would add to the digest of "+groupWords(group)+", sent within "+durationWords(s.WindowSeconds))
+				}
+				continue
+			}
+			if s.PerSubscriber && !channelsAfter(rt, i) {
+				add(s, "passed", "Each person gets their own digest")
+				continue
+			}
+			id, at, err := collect(ctx, tx, rt, s, group, e, now)
+			if err != nil {
+				return err
+			}
+			run.DigestID = &id
+			if s.PerSubscriber {
+				run.Trace = append(run.Trace, TraceEntry{At: now, StepID: s.ID, Kind: s.Kind, Decision: "passed", Group: group,
+					Detail: "Each person gets their own digest; Channels get the route's digest at " + at.UTC().Format(time.RFC3339)})
+				continue
+			}
+			run.Trace = append(run.Trace, TraceEntry{At: now, StepID: s.ID, Kind: s.Kind, Decision: "digested", Group: group,
+				Detail: "Added to the digest of " + groupWords(group) + ", sent " + at.UTC().Format(time.RFC3339)})
+			run.State, run.ResumeAt = "done", nil
+			return nil
+		case "escalate":
+			wait, err := m.escalate(ctx, tx, rt, s, e, run, i, now, dry, add)
+			if err != nil || wait {
+				return err
+			}
 		case "quiet_hours":
 			quiet, end := quietUntil(s, now)
 			switch {
@@ -406,6 +499,7 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 				return nil
 			}
 		case "send":
+			skipChannels, skipAudiences, window := perSubscriber(rt, i, e, flush)
 			names := map[string]string{}
 			kinds := map[string]string{}
 			enabled := map[string]bool{}
@@ -428,7 +522,9 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 				return err
 			}
 			var templates []Template
-			if s.Subject == "" && s.Body == "" {
+			// A digest listing several events has the standard text, or the
+			// step's own; templates are for one event.
+			if s.Subject == "" && s.Body == "" && len(e.Digest) == 0 {
 				if templates, err = m.liveTemplates(ctx, q); err != nil {
 					return err
 				}
@@ -459,7 +555,13 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 				renderedBy[format] = &n
 				return n
 			}
+			if skipChannels && len(s.Channels) > 0 {
+				add(s, "held", "Channels get the route's digest")
+			}
 			for _, c := range s.Channels {
+				if skipChannels {
+					break
+				}
 				name := names[c]
 				if name == "" {
 					add(s, "skipped", "A Channel that no longer exists")
@@ -484,8 +586,11 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 				}
 				add(s, "sent", "Queued for "+name)
 			}
-			if len(s.Audiences) > 0 {
-				if err := m.sendAudiences(ctx, q, tx, s, e, run, now, dry, message, add); err != nil {
+			if len(s.Audiences) > 0 && skipAudiences {
+				add(s, "passed", "People got these in their own digests")
+			}
+			if len(s.Audiences) > 0 && !skipAudiences {
+				if err := m.sendAudiences(ctx, q, tx, s, e, run, now, dry, window, message, add); err != nil {
 					return err
 				}
 			}
@@ -726,15 +831,23 @@ func (m *Module) dryRun(ctx context.Context, rt Route, e Event) (RouteTrace, err
 
 // ---- runs and event detail ---------------------------------------------------------
 
+// runColumns are a run's columns, with its route's name (rt).
+const runColumns = `r.id,r.event_id,r.route_id::text,coalesce(rt.name,''),r.route_version,r.state,r.step,r.resume_at,r.trace,r.created_at,
+ r.digest_id,COALESCE(r.incident_id::text,''),r.incident_open,r.acknowledged_at,r.acknowledged_name`
+
+func runFields(x *Run) []any {
+	return []any{&x.ID, &x.EventID, &x.RouteID, &x.Route, &x.RouteVersion, &x.State, &x.Step, &x.ResumeAt, &x.Trace, &x.CreatedAt,
+		&x.DigestID, &x.IncidentID, &x.IncidentOpen, &x.AcknowledgedAt, &x.AcknowledgedBy}
+}
+
 func (m *Module) runs(ctx context.Context, eventID int64) ([]Run, error) {
-	rows, err := m.DB.Query(ctx, `SELECT r.id,r.event_id,r.route_id::text,coalesce(rt.name,''),r.route_version,r.state,r.step,r.resume_at,r.trace,r.created_at
- FROM notify_runs r LEFT JOIN notify_routes rt ON rt.id=r.route_id WHERE r.event_id=$1 ORDER BY r.id`, eventID)
+	rows, err := m.DB.Query(ctx, `SELECT `+runColumns+` FROM notify_runs r LEFT JOIN notify_routes rt ON rt.id=r.route_id WHERE r.event_id=$1 ORDER BY r.id`, eventID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Run, error) {
 		var x Run
-		err := row.Scan(&x.ID, &x.EventID, &x.RouteID, &x.Route, &x.RouteVersion, &x.State, &x.Step, &x.ResumeAt, &x.Trace, &x.CreatedAt)
+		err := row.Scan(runFields(&x)...)
 		if x.Trace == nil {
 			x.Trace = []TraceEntry{}
 		}
