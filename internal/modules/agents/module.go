@@ -35,10 +35,13 @@ type Module struct {
 	taskKey ed25519.PrivateKey
 	// enrollments limits enrolment attempts per client address.
 	enrollments *limiter
-	mu          sync.Mutex
-	controlMu   sync.Mutex // Serializes revocation with new request registration.
-	tasks       map[string]*pending
-	Vault       *platform.Vault
+	// transport limits agents' check-ins, long polls and large bodies (limits.go).
+	transport     *transportLimits
+	transportOnce sync.Once
+	mu            sync.Mutex
+	controlMu     sync.Mutex // Serializes revocation with new request registration.
+	tasks         map[string]*pending
+	Vault         *platform.Vault
 	// polls and activity track asynchronous agents: the last long poll and
 	// the last time Core had work for them.
 	polls, activity map[string]time.Time
@@ -604,6 +607,13 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Key) != 43 || len(in.Name) < 1 || len(in.Name) > 80 {
 		platform.Error(w, 400, "Enrollment requires a key and server name")
+		return
+	}
+	// Control and bidirectional characters (Unicode format characters are
+	// not printable) could disguise which server an operator approves
+	// (Security 18).
+	if !printable(in.Name) {
+		platform.Error(w, 400, "The server name may contain only printable characters")
 		return
 	}
 	if m.enrollments != nil && !m.enrollments.allow(platform.ClientIP(r), time.Now()) {

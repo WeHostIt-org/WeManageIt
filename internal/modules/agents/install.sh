@@ -538,7 +538,9 @@ run_recovery() {
 	exec "$dir/wemanageit-agent" -core "$core" -name "$name" -key-file "$dir/enrollment.key" -identity "$dir/identity.json" -recovery
 }
 
-yaml() { printf '"%s"'"$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+# yaml quotes a value for the compose file: as data, never as a printf format,
+# without control characters (a newline would start another YAML key).
+yaml() { printf '"%s"' "$(printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
 
 install_docker() {
 	command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Docker Engine (https://docs.docker.com/engine/install/) and run this command again"

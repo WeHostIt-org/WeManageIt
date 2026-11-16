@@ -58,6 +58,10 @@ type ExecutionOptions struct {
 	// previous image do: no pre-pull or pre-build, and Compose never pulls.
 	// Agents predating it deploy as usual.
 	Local bool `json:"local,omitempty"`
+	// Security carries the environment's restrictions to an agent, which
+	// checks the configuration Compose resolves on the server before it
+	// runs anything. It can only add restrictions, never lift them.
+	Security *environments.Security `json:"security,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -203,6 +207,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	if !projectName.MatchString(in.Name) {
 		return errors.New("Invalid Compose project name")
 	}
+	if in.Options != nil && in.Options.Security != nil {
+		in.Environment.Security = in.Environment.Security.Union(*in.Options.Security)
+	}
 	if in.Options != nil {
 		if err := validateConfiguration(in.Options.Configuration, in.Definition); err != nil {
 			return err
@@ -242,7 +249,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}()
 		}
 	}
-	if in.Action == "deploy" {
+	if in.Action == "deploy" || in.Action == "create" {
 		if err := checkRestrictions(in); err != nil {
 			return err
 		}
@@ -293,6 +300,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 			opts := *in.Options
 			opts.DockerConfig, opts.SkipUnchanged = dockerConfig, false
+			opts.Security = restrictionsFor(in.Environment.Security)
 			options, err := json.Marshal(opts)
 			if err != nil {
 				return err
@@ -302,19 +310,25 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			if m.Environments == nil || m.Environments.AgentComposeTree == nil {
 				return errors.New("Agent transport unavailable")
 			}
-			return m.Environments.AgentComposeTree(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.File, in.Commit, in.Archive, dockerConfig, output)
+			var security []byte
+			if s := restrictionsFor(in.Environment.Security); s != nil {
+				security, _ = json.Marshal(s)
+			}
+			return m.Environments.AgentComposeTree(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.File, in.Commit, in.Archive, dockerConfig, security, output)
 		case !strings.HasPrefix(in.Environment.Endpoint, "unix://"):
 			return errors.New("Repository files and Git Stacks need a server running the agent, or Core's local engine socket")
 		}
 	}
 	if strings.HasPrefix(in.Environment.Endpoint, "agent://") {
-		// Credentials need the versioned task; older definitions upgrade to it only when used.
-		if in.Options != nil || len(dockerConfig) > 0 {
+		// Credentials and restrictions need the versioned task; older
+		// definitions upgrade to it only when used.
+		if in.Options != nil || len(dockerConfig) > 0 || in.Environment.Security.Any() {
 			opts := ExecutionOptions{}
 			if in.Options != nil {
 				opts = *in.Options
 			}
 			opts.DockerConfig = dockerConfig
+			opts.Security = restrictionsFor(in.Environment.Security)
 			in.Options = &opts
 			if m.Environments == nil || m.Environments.AgentComposeV2 == nil {
 				return errors.New("Upgraded agent Compose transport unavailable")
@@ -458,6 +472,14 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	command := m.command
 	if command == nil {
 		command = exec.CommandContext
+	}
+	// With restrictions, the configuration Compose resolves (every file,
+	// include and env file, every variable expanded as Compose expands it)
+	// is checked before anything runs.
+	if (in.Action == "deploy" || in.Action == "create") && in.Environment.Security.Any() {
+		if err := m.checkResolved(ctx, in, base, workingDir, env); err != nil {
+			return err
+		}
 	}
 	for _, step := range steps {
 		// A Git Stack keeps the configuration Compose is about to apply.

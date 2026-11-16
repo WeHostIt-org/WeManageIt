@@ -98,6 +98,9 @@ type Module struct {
 	// until those modules start.
 	PrepareFlow   PrepareRun
 	PrepareAction PrepareRun
+	// PrepareProcedure prepares a Procedure run that checks its owner; nil
+	// uses Prepare.
+	PrepareProcedure PrepareRun
 	// PrepareNode prepares a run of a Flow that starts at its Schedule
 	// node, for an occurrence due then in the node's time zone.
 	PrepareNode func(ctx context.Context, flowID, nodeID, timezone string, due time.Time) (Starter, int, error)

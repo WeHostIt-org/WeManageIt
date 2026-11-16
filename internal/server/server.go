@@ -1036,10 +1036,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			p, v, e := checkoutModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, commit)
 			return p, []webhooks.Guard{{Table: "checkouts", ID: t.TargetID, Version: v}}, e
 		case "procedure.run":
-			p, v, e := procedureModule.PrepareSchedule(ctx, t.TargetID)
+			// Both run as the trigger's owner, so unreviewed changes are
+			// refused (and recorded as a blocked delivery).
+			p, v, e := procedureModule.PrepareWebhook(ctx, t.TargetID, actor)
 			return p, []webhooks.Guard{{Table: "procedures", ID: t.TargetID, Version: v}}, e
 		case "flow.run":
-			p, v, e := flowModule.PrepareSchedule(ctx, t.TargetID)
+			p, v, e := flowModule.PrepareWebhook(ctx, t.TargetID, actor)
 			return p, []webhooks.Guard{{Table: "flows", ID: t.TargetID, Version: v}}, e
 		default:
 			p, v, e := syncModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, t.Action, commit, t.PlanDigest, actor)
@@ -1170,12 +1172,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		start, v, err := actionModule.PrepareScheduled(ctx, id, args, loose)
 		return start, v, err
 	}
+	scheduleModule.PrepareProcedure = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
+		start, v, err := procedureModule.PrepareScheduled(ctx, id, args, loose)
+		return start, v, err
+	}
+	procedureModule.Alert = alertModule.Raise
 	scheduleModule.Result = actionModule.Result
 	scheduleModule.Follow = func(ctx context.Context, ref string) (string, string) {
 		return followRun(ctx, queue, actionModule, flowModule, ref)
 	}
 	actionModule.PrepareFlow = flowModule.PrepareCall
-	a.RunTokens = actionModule.VerifyToken
+	a.RunTokens, a.RunTokenCaps = actionModule.VerifyToken, actionModule.TokenCaps
 	a.Operations = apimodule.AuthOperations
 	// API key scopes come from the catalog (one model for every module).
 	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScope
@@ -1267,6 +1274,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	actionModule.Saved = workspaceModule.Saved
 	// Procedures run Actions as steps.
 	procedureModule.PrepareAction = actionModule.PrepareRun
+	procedureModule.MayTarget = func(ctx context.Context, userID, action, target string) bool {
+		method, path, body := procedureStepOperation(action, target)
+		if path == "" {
+			// Steps with no single direct operation (plugin steps) stay
+			// with active administrators (Permits holds every grant for them).
+			return a.Permits(ctx, userID, "role:admin")
+		}
+		return a.UserCan(ctx, userID, method, path, body)
+	}
 	actionModule.Deleted = workspaceModule.Deleted
 	flowModule.Saved, flowModule.Deleted = workspaceModule.FlowSaved, workspaceModule.FlowDeleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
@@ -1339,6 +1355,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// AI Agent tool approvals need an approver who holds the run's rights.
+	approvalModule.RegisterKind("flow", approvals.Kind{Permit: flowModule.PermitApproval})
 	// A webhook trigger node's new secret is shown once, after step-up.
 	flowModule.StepUp = a.Recent
 	// Remediation plans can wait for an approval too.

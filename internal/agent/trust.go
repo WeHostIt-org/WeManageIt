@@ -2,8 +2,10 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -163,6 +165,40 @@ func (c *Client) adoptTrust(want string, identity agentprotocol.Identity) string
 	}
 	log.Printf("Core asked this agent to trust its certificate as %q, but the certificate it presents would not verify then; keeping the current trust", want)
 	return identity.CoreTrust
+}
+
+// answerTrusted decides whether the agent may take what an Identity answer
+// to a trust or renewal request says: Core's authority, the trust mode, a
+// renewal request and (for an agent without one) the task key. TLS alone
+// is not enough for that: in both or public mode anyone with a publicly
+// trusted certificate for Core's name could otherwise plant their own
+// authority for good (Security 18).
+//   - With a task key pinned, the answer must carry Core's signature for
+//     this request. An older Core that does not sign leaves the agent's
+//     trust as it is.
+//   - Without one (an agent enrolled with Core before task keys), the
+//     answer is taken only over a connection whose certificate verifies
+//     against the authority the agent pinned, as at enrolment. With no
+//     private authority pinned there is nothing stronger to check.
+func (c *Client) answerTrusted(current, answer agentprotocol.Identity, got reply) error {
+	if current.TaskKey != "" {
+		pub, err := base64.StdEncoding.DecodeString(current.TaskKey)
+		if err != nil {
+			return errors.New("the pinned task key is invalid")
+		}
+		return agentprotocol.VerifyTrust(current.ID, got.nonce, answer, ed25519.PublicKey(pub))
+	}
+	pinned := x509.NewCertPool()
+	found := false
+	for _, p := range c.pinnedPEMs(current) {
+		if len(p) > 0 && pinned.AppendCertsFromPEM(p) {
+			found = true
+		}
+	}
+	if found && !c.verifiesUnder(got.chain, pinned) {
+		return errors.New("Core's certificate does not verify against the authority this agent pinned, so its answer cannot set what the agent trusts; re-enrol the server to pin Core's task key")
+	}
+	return nil
 }
 
 // trustProblemEvery limits reports of an unverifiable certificate.

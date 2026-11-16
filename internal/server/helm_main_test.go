@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/kubernetes/kubefake"
 )
 
@@ -14,6 +15,11 @@ import (
 // HelmBin or KubectlBin at this binary. Passwords are hashed at the
 // lowest bcrypt cost, since most fixtures run first-run setup.
 func TestMain(m *testing.M) {
+	// Helm's post-renderer is Core's binary, here this one; it runs from
+	// the stand-in helm, so it comes first.
+	if len(os.Args) > 1 && os.Args[1] == kubernetes.PostRenderCommand {
+		os.Exit(kubernetes.PostRender(os.Args[2:], os.Stdin, os.Stdout))
+	}
 	if os.Getenv("WMI_FAKE_OMNI") == "1" {
 		os.Exit(kubefake.Omnictl(os.Args[1:], os.Stdout, os.Stderr))
 	}

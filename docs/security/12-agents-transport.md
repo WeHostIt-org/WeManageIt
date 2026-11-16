@@ -32,6 +32,8 @@ This workstream fixes the agent and transport findings of the 2026-10-20 audit (
 3. From the first signed task on, the agent records `SignedTasks` in `identity.json` and refuses unsigned tasks for good, across restarts.
 4. `-require-signed-tasks` (`WMI_REQUIRE_SIGNED_TASKS=true`) enforces from the start. A later release can make this the default.
 
+**Since [Security 18](18-agent-trust.md#no-unsigned-window-after-enrolment-m-10):** steps 2 and 3 no longer apply. An agent requires signatures as soon as a task key is stored, and Core's trust and renewal answers are signed too.
+
 **Rolling back:** if Core is rolled back to a version that does not sign, agents that have already seen a signed task refuse its work. Remove `"SignedTasks":true` from their `identity.json`, or upgrade Core again.
 
 ## Local certificate authority

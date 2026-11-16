@@ -332,7 +332,11 @@ func parseJournal(line []byte) (agentprotocol.LogEntry, int, string, bool) {
 
 // deniedLogPaths are never read, whatever the allowlist says.
 var deniedLogPaths = []string{"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-", "/etc/sudoers", "/etc/security/opasswd"}
-var deniedLogDirs = []string{"/etc/ssl/private", "/etc/ssh", "/etc/sudoers.d", "/proc", "/sys", "/dev", "/run/secrets", "/var/lib/wemanageit"}
+
+// /root and Docker's container directories (config.v2.json holds every
+// container's environment) are refused whatever Core allows (Security 18).
+var deniedLogDirs = []string{"/etc/ssl/private", "/etc/ssh", "/etc/sudoers.d", "/proc", "/sys", "/dev", "/run/secrets", "/var/lib/wemanageit", "/var/lib/wemanageit-agent", "/etc/wemanageit",
+	"/root", "/etc/docker", "/var/lib/docker/containers"}
 
 // slashPath is p cleaned with forward slashes.
 func slashPath(p string) string { return path.Clean(filepath.ToSlash(p)) }
@@ -478,15 +482,7 @@ func (t *fileTailer) scan(initial bool) {
 				return
 			}
 			host := t.host(real)
-			if host == "" || t.files[host] != nil || !allowedLogPath(host, t.allow, t.denied) {
-				continue
-			}
-			// A link must not lead out of what is allowed.
-			resolved, err := filepath.EvalSymlinks(real)
-			if err != nil {
-				continue
-			}
-			if rh := t.host(resolved); rh == "" || !allowedLogPath(rh, t.allow, t.denied) {
+			if host == "" || t.files[host] != nil {
 				continue
 			}
 			t.open(host, real, initial)
@@ -494,13 +490,33 @@ func (t *fileTailer) scan(initial bool) {
 	}
 }
 
+// open opens a file to follow, at its first scan and again after every
+// rotation (Security 18: a reopen must not skip the checks, or a local user
+// who can write in a followed directory swaps the log for a link to
+// /etc/shadow). The path, and where its links lead, must be allowed; the
+// file opened must be the one the links lead to after opening (no swap in
+// between), a regular file, and have no other hard links.
 func (t *fileTailer) open(host, real string, initial bool) *tailedFile {
+	if !allowedLogPath(host, t.allow, t.denied) {
+		return nil
+	}
 	f, err := os.Open(real)
 	if err != nil {
 		return nil
 	}
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || fileLinks(info) > 1 {
+		f.Close()
+		return nil
+	}
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		f.Close()
+		return nil
+	}
+	rh := t.host(resolved)
+	target, err := os.Stat(resolved)
+	if rh == "" || !allowedLogPath(rh, t.allow, t.denied) || err != nil || !os.SameFile(info, target) {
 		f.Close()
 		return nil
 	}

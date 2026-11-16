@@ -1394,6 +1394,15 @@ func (r *graphRun) startFlow(ctx context.Context, c *NodeCall, ref string, args 
 	if err != nil {
 		return nil, err
 	}
+	// The target is loaded now, not when this run was planned, so it is
+	// checked as a start of its own: the owner may run it and its sub-Flows,
+	// and nobody who is not an administrator changed it since (H-4).
+	if !mayRun(ctx, r.m.DB, ownRole(ctx, r.actor), f.ID) {
+		return nil, fmt.Errorf("you may not run Flow %s", f.Name)
+	}
+	if err = r.m.reviewedStart(ctx, r.m.DB, r.actor, f, p, r.id, "Run Flow"); err != nil {
+		return nil, err
+	}
 	j, err := r.m.enqueueRun(ctx, nil, r.actor, f, p, fmt.Sprintf("Flow: %s (from %s)", f.Name, r.p.Name))
 	if err != nil {
 		return nil, err

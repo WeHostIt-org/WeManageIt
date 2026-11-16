@@ -17,6 +17,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/flows"
+	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
@@ -56,6 +57,11 @@ func main() {
 	// A Flow's Git node runs this binary as git's ssh program.
 	if flows.GitSSHProgram() {
 		return
+	}
+	// Helm runs this binary as its post-renderer, to install exactly the
+	// manifest Core checked.
+	if len(os.Args) > 1 && os.Args[1] == kubernetes.PostRenderCommand {
+		os.Exit(kubernetes.PostRender(os.Args[2:], os.Stdin, os.Stdout))
 	}
 	// The in-app upgrade's helper container runs this binary from the new image.
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {

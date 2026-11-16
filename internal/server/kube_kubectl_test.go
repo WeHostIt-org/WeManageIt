@@ -100,6 +100,11 @@ func TestKubernetesKubectl(t *testing.T) {
 	f.app.Audit.DB.Exec(f.ctx, `UPDATE terminal_settings SET container_enabled=true`)
 	// People without access get nothing.
 	f.call(outsider, "GET", base+"/proxy/api/v1/namespaces/shop/configmaps", nil, 403)
+	// A browser session may not read through the proxy, where a workload's
+	// page would run on Core's origin (security record 17, H-9).
+	if msg := string(f.call(dev, "GET", base+"/proxy/api/v1/namespaces/shop/services/web:80/proxy/", nil, 403)); !strings.Contains(msg, "API keys") {
+		t.Fatalf("session read through the proxy: %s", msg)
+	}
 
 	// The browser shell.
 	type result struct {
@@ -133,7 +138,7 @@ func TestKubernetesKubectl(t *testing.T) {
 	if r := run("apply -f - -n shop", strings.ReplaceAll(lb, `"lb"`, `"lb2"`)); r.ExitCode != 1 || !strings.Contains(r.Output, "Error from server") {
 		t.Fatalf("refused apply: %+v", r)
 	}
-	for _, bad := range []string{"get pods --kubeconfig=/etc/x", "apply -f /etc/passwd", "exec -it web-1 -- sh", "logs -f web-1", "plugin list",
+	for _, bad := range []string{"get pods --kubeconfig=/etc/x", "get pods --kuberc=/etc/x", "apply -f /etc/passwd", "exec -it web-1 -- sh", "logs -f web-1", "plugin list",
 		"config view --raw", "get pods --as=system:admin", "create cm x --from-file=/etc/hosts", "get pods -w", "get pods -o jsonpath-file=/x", "get 'pods"} {
 		f.call(dev, "POST", base+"/kubectl", map[string]any{"command": bad}, 400)
 	}

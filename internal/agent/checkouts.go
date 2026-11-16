@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -159,7 +158,13 @@ func runScript(ctx context.Context, dir, script string, spec agentprotocol.Check
 	return err
 }
 
-// download fetches a task's artifact from Core.
+// download fetches a task's artifact from Core. When the signed task
+// carries the artifact's digest, the whole artifact is spooled to a
+// private temporary file and hashed before anything reads it, so a changed
+// archive is refused before a byte of it is extracted or run (Security 18:
+// tar readers stop at the end-of-archive marker and never reach EOF, so a
+// check at the end of the stream would never run). Closing the returned
+// reader removes the file.
 func (c *Client) download(ctx context.Context, id string) (io.ReadCloser, error) {
 	body, _ := json.Marshal(struct{ ID string }{id})
 	req, err := http.NewRequestWithContext(ctx, "POST", c.config.Core+"/agent/v1/artifact", bytes.NewReader(body))
@@ -191,27 +196,45 @@ func (c *Client) download(ctx context.Context, id string) (io.ReadCloser, error)
 	want := c.artifacts[id]
 	c.taskMu.Unlock()
 	if want == "" {
+		// Only an agent without a task key (enrolled with a Core from
+		// before task signatures) gets here: there is no digest to check.
 		return res.Body, nil
 	}
-	return &verifiedBody{body: res.Body, hash: sha256.New(), want: want}, nil
+	defer res.Body.Close()
+	return spoolVerified(res.Body, want)
 }
 
-// verifiedBody fails the read that reaches the end of an artifact whose
-// SHA-256 is not the one in the signed task, so a changed archive is never
-// taken as complete.
-type verifiedBody struct {
-	body io.ReadCloser
-	hash hash.Hash
-	want string
-}
-
-func (b *verifiedBody) Read(p []byte) (int, error) {
-	n, err := b.body.Read(p)
-	b.hash.Write(p[:n])
-	if err == io.EOF && hex.EncodeToString(b.hash.Sum(nil)) != b.want {
-		return n, errors.New("the artifact from Core does not match the digest in its signed task")
+// spoolVerified copies an artifact to a temporary file and returns it,
+// rewound, only when its SHA-256 is want.
+func spoolVerified(body io.Reader, want string) (io.ReadCloser, error) {
+	file, err := os.CreateTemp("", "wmi-artifact-*")
+	if err != nil {
+		return nil, err
 	}
-	return n, err
+	spooled := &spoolFile{file}
+	hash := sha256.New()
+	if _, err = io.Copy(io.MultiWriter(file, hash), body); err != nil {
+		spooled.Close()
+		return nil, fmt.Errorf("download the artifact from Core: %w", err)
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != want {
+		spooled.Close()
+		return nil, errArtifactDigest
+	}
+	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		spooled.Close()
+		return nil, err
+	}
+	return spooled, nil
 }
 
-func (b *verifiedBody) Close() error { return b.body.Close() }
+var errArtifactDigest = errors.New("the artifact from Core does not match the digest in its signed task")
+
+// spoolFile is a temporary file removed when closed.
+type spoolFile struct{ *os.File }
+
+func (f *spoolFile) Close() error {
+	err := f.File.Close()
+	_ = os.Remove(f.Name())
+	return err
+}

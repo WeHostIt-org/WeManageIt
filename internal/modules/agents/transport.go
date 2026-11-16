@@ -190,12 +190,38 @@ func (m *Module) verify(r *http.Request, body []byte, renewal bool) (string, err
 }
 func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	// Headers first (Security 18): a request without a fresh, well-formed
+	// signature from a certificate the agent authority issued is refused
+	// before its body is read, so anyone reaching Core cannot make it
+	// buffer large bodies.
+	cert, err := m.preverify(r)
+	if err != nil {
+		platform.Error(w, 401, err.Error())
+		return
+	}
 	limit := int64(512 << 10)
+	large := false
 	switch r.PathValue("action") {
 	case "checkin":
-		limit = 16 << 20 // snapshots of large hosts
+		limit, large = 16<<20, true // snapshots of large hosts
 	case "telemetry":
-		limit = agentprotocol.MaxTelemetryBody
+		limit, large = agentprotocol.MaxTelemetryBody, true
+	}
+	if r.PathValue("action") == "checkin" && !m.limits().checkins.allow(cert.Subject.CommonName, time.Now()) {
+		w.Header().Set("Retry-After", "30")
+		platform.Error(w, 429, "Too many check-ins from this server")
+		return
+	}
+	// Large bodies are read a bounded number at a time.
+	if large {
+		select {
+		case m.limits().bodies <- struct{}{}:
+			defer func() { <-m.limits().bodies }()
+		default:
+			w.Header().Set("Retry-After", "5")
+			platform.Error(w, 503, "Core is busy; try again")
+			return
+		}
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
@@ -228,6 +254,13 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		// An agent that runs other collection settings than Core's gets
 		// them as a task, which this poll delivers.
 		m.observeCheck(id, in.Observe)
+		// An agent holds at most a few long polls (its task slots).
+		if !m.limits().pollStart(id) {
+			w.Header().Set("Retry-After", "5")
+			platform.Error(w, 429, "Too many open polls from this server")
+			return
+		}
+		defer m.limits().pollEnd(id)
 		m.poll(w, r, id, in.Mode)
 	case "telemetry":
 		m.telemetry(w, r, id, body)
@@ -267,7 +300,11 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		// change, as when the local authority is rotated) and the task key,
 		// which agents pin once and never replace from this answer, and
 		// which authorities to trust (Agent Trust).
-		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context()), RenewBy: m.renewBy(r.Context(), id, requestSerial(r))})
+		// The answer is signed with the task key for this request (Security
+		// 18), so an agent that pinned the key takes changes only from Core.
+		answer := agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context()), RenewBy: m.renewBy(r.Context(), id, requestSerial(r))}
+		agentprotocol.SignTrust(id, r.Header.Get("X-WMI-Nonce"), &answer, m.taskKey)
+		platform.JSON(w, 200, answer)
 	default:
 		platform.Error(w, 404, "Unknown agent operation")
 	}
@@ -308,7 +345,9 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
-	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()})
+	answer := agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()}
+	agentprotocol.SignTrust(id, r.Header.Get("X-WMI-Nonce"), &answer, m.taskKey)
+	platform.JSON(w, 200, answer)
 }
 func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	// Agents restarted in standard mode leave asynchronous mode.
@@ -684,4 +723,36 @@ func requestSerial(r *http.Request) string {
 		return ""
 	}
 	return c.SerialNumber.String()
+}
+
+// preverify checks what a signed agent request carries in its headers,
+// before its body is read: a timestamp within the window, a nonce of the
+// right length, a signature, and an Ed25519 certificate the agent
+// authority issued (as of just before it expired, for renewals in the
+// grace). verify then checks the signature over the body, the agent and the
+// nonce.
+func (m *Module) preverify(r *http.Request) (*x509.Certificate, error) {
+	invalid := errors.New("Invalid or revoked agent identity")
+	timestamp, err := strconv.ParseInt(r.Header.Get("X-WMI-Time"), 10, 64)
+	if err != nil || time.Since(time.Unix(timestamp, 0)) > 2*time.Minute || time.Until(time.Unix(timestamp, 0)) > 2*time.Minute {
+		return nil, invalid
+	}
+	if len(r.Header.Get("X-WMI-Nonce")) != 32 || len(r.Header.Get("X-WMI-Signature")) == 0 {
+		return nil, invalid
+	}
+	der, err := base64.StdEncoding.DecodeString(r.Header.Get("X-WMI-Certificate"))
+	if err != nil {
+		return nil, invalid
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, invalid
+	}
+	if _, ok := cert.PublicKey.(ed25519.PublicKey); !ok {
+		return nil, invalid
+	}
+	if m.verifyChain(cert, time.Now().After(cert.NotAfter)) != nil {
+		return nil, invalid
+	}
+	return cert, nil
 }

@@ -24,6 +24,9 @@ type Module struct {
 	SecureCookie bool
 	// RunTokens verifies short-lived "wmia_" bearer tokens issued to running Actions.
 	RunTokens func(ctx context.Context, token string) (platform.User, bool)
+	// RunTokenCaps are the people a run token's requests must also be
+	// allowed for (the code's other authors; see capRunToken).
+	RunTokenCaps func(ctx context.Context, token string) []string
 	// PluginTokens verifies short-lived "wmip_" bearer tokens issued to a
 	// running plugin handler, for this request: a status of 0 lets it
 	// through as the user, otherwise the status and message are returned.

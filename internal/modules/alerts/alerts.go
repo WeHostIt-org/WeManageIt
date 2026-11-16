@@ -115,11 +115,17 @@ const (
 	// (critical) of its monthly limit for a model provider (key
 	// ai_usage:<workspace>:<provider>:<month>).
 	AIUsage = "ai_usage"
-	Test    = "test"
+	// RunBlocked is a run that would act as an administrator but did not
+	// start, because someone who is not an administrator last changed what
+	// it runs (warning, open until resolved; key run_blocked:<item>, details
+	// owner, item, by and reason). An administrator reviews and saves it
+	// again.
+	RunBlocked = "run_blocked"
+	Test       = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

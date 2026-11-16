@@ -685,10 +685,13 @@ func (m *Module) value(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Action credentials expired with their run")
 		return
 	}
+	// A run resolves its own workspace's resources only: naming another
+	// workspace would hand one workspace's code another's secrets (M-2).
 	q := r.URL.Query()
-	workspace := q.Get("workspaceId")
-	if workspace == "" {
-		workspace = m.jobWorkspace(r.Context(), job)
+	workspace := m.jobWorkspace(r.Context(), job)
+	if named := q.Get("workspaceId"); named != "" && !strings.EqualFold(named, workspace) {
+		platform.Error(w, 403, "A run resolves only its own workspace's resources")
+		return
 	}
 	value, kind, err := m.Resolve(r.Context(), workspace, workspaces.Caller(r.Context()), job, q.Get("name"))
 	if err != nil {
@@ -697,6 +700,11 @@ func (m *Module) value(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "resource.use", workspace+"/"+q.Get("name"), "success")
 	platform.JSON(w, 200, map[string]any{"name": q.Get("name"), "type": kind, "value": value})
+}
+
+// JobWorkspace is the workspace a run belongs to (see jobWorkspace).
+func (m *Module) JobWorkspace(ctx context.Context, job string) string {
+	return m.jobWorkspace(ctx, job)
 }
 
 // jobWorkspace is the workspace a run belongs to: its Action's, or its

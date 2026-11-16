@@ -398,7 +398,7 @@ func (m *Module) deployStack(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Restrictions are checked now, and again when the deployment runs.
-	if err = m.restrictions(ctx, s).CheckCompose(s.Name, []string{in.Compose}, in.Variables); err != nil {
+	if err = m.restrictions(ctx, s).CheckComposeProject(s.Name, in.Name, []string{in.Compose}, in.Variables); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
 	}
@@ -442,7 +442,7 @@ func (m *Module) executeStack(ctx context.Context, raw json.RawMessage, out io.W
 		return err
 	}
 	defer c.Close()
-	if err = c.Security.CheckCompose(c.Swarm.Name, []string{in.Compose}, in.Variables); err != nil {
+	if err = c.Security.CheckComposeProject(c.Swarm.Name, in.Name, []string{in.Compose}, in.Variables); err != nil {
 		return err
 	}
 	env, creds, err := m.Environments.Get(ctx, c.Manager.EnvironmentID)

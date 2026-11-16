@@ -62,10 +62,16 @@ func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal
 		}
 		return terminal.Shell(spec)
 	case "exec":
+		if err := c.checkExecTerminal(spec.Container); err != nil {
+			return nil, err
+		}
 		return terminal.DockerExec(ctx, &http.Client{Transport: c.docker.Transport}, "http://docker", spec)
 	case "tcp":
 		if !c.config.Tunnel {
 			return nil, errors.New("Tunnels are disabled on this server. Run install.sh --ssh-certificates, or restart the agent with -tunnel.")
+		}
+		if err := c.tunnelAllowed(spec.Port); err != nil {
+			return nil, err
 		}
 		return terminal.Tunnel(spec.Port)
 	}

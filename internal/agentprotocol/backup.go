@@ -456,7 +456,8 @@ func UpgradeCommands(family string, packages []string) ([][]string, error) {
 	case "debian", "ubuntu":
 		return [][]string{{"apt-get", "update"}, append([]string{"apt-get", "install", "-y", "--only-upgrade"}, packages...)}, nil
 	case "alpine", "wolfi", "chainguard":
-		return [][]string{{"apk", "update"}, append([]string{"apk", "add", "--upgrade"}, packages...)}, nil
+		// Installed packages only: apk add alone would install new ones.
+		return [][]string{append([]string{"apk", "info", "-e"}, packages...), {"apk", "update"}, append([]string{"apk", "add", "--upgrade"}, packages...)}, nil
 	case "redhat", "rocky", "alma", "centos", "fedora", "oracle", "amazon", "azurelinux", "cbl-mariner":
 		return [][]string{append([]string{"dnf", "-y", "upgrade"}, packages...)}, nil
 	case "opensuse", "opensuse-leap", "opensuse-tumbleweed", "sles", "slem":

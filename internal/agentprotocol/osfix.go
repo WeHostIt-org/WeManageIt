@@ -162,21 +162,27 @@ func InstallCommands(family string, packages []string, versions map[string]strin
 		}
 		return [][]string{{"apt-get", "update"}, append(install, spec("=")...)}, nil
 	case "alpine", "wolfi", "chainguard":
+		// Only packages already installed, at the version or newer: apk add
+		// would install new packages, and =version could downgrade
+		// (Security 18).
+		installed := append([]string{"apk", "info", "-e"}, packages...)
 		if simulate {
-			return [][]string{append([]string{"apk", "add", "--upgrade", "--simulate"}, spec("=")...)}, nil
+			return [][]string{installed, append([]string{"apk", "add", "--upgrade", "--simulate"}, spec(">=")...)}, nil
 		}
-		return [][]string{{"apk", "update"}, append([]string{"apk", "add", "--upgrade"}, spec("=")...)}, nil
+		return [][]string{installed, {"apk", "update"}, append([]string{"apk", "add", "--upgrade"}, spec(">=")...)}, nil
 	case "redhat", "rhel", "rocky", "alma", "almalinux", "centos", "fedora", "oracle", "ol", "amazon", "amzn", "azurelinux", "cbl-mariner":
 		if simulate {
 			return [][]string{append([]string{"dnf", "--assumeno", "upgrade"}, spec("-")...)}, nil
 		}
 		return [][]string{append([]string{"dnf", "-y", "upgrade"}, spec("-")...)}, nil
 	case "opensuse", "opensuse-leap", "opensuse-tumbleweed", "sles", "slem":
-		install := []string{"zypper", "--non-interactive", "install", "--oldpackage"}
+		// Only installed packages (rpm -q fails otherwise), at the version or
+		// newer: no --oldpackage, so zypper never downgrades (Security 18).
+		install := []string{"zypper", "--non-interactive", "install"}
 		if simulate {
 			install = append(install, "--dry-run")
 		}
-		return [][]string{append(install, spec("=")...)}, nil
+		return [][]string{append([]string{"rpm", "-q"}, packages...), append(install, spec(">=")...)}, nil
 	case "arch", "archlinux", "manjaro", "endeavouros":
 		// pacman cannot pin a version; the candidate check names the one the
 		// repositories have.

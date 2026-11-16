@@ -157,6 +157,29 @@ func TestKubernetesMetrics(t *testing.T) {
 	if !strings.Contains(string(raw), `"hasToken":true`) || strings.Contains(string(raw), "prom-token") {
 		t.Fatalf("prometheus setting %s", raw)
 	}
+	// The stored token stays with its host (security record 17, M-14): the
+	// same address keeps it, a new one does not receive it, and cloud
+	// metadata is never Prometheus.
+	f.call(f.admin, "PUT", base+"/prometheus", map[string]any{"url": prom.URL}, 200)
+	var seen []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Header.Get("Authorization"))
+		mu.Unlock()
+		fmt.Fprint(w, `{"status":"success","data":{"resultType":"matrix","result":[]}}`)
+	}))
+	t.Cleanup(other.Close)
+	f.call(f.admin, "PUT", base+"/prometheus", map[string]any{"url": other.URL}, 200)
+	mu.Lock()
+	if len(seen) == 0 || strings.Contains(strings.Join(seen, ","), "prom-token") {
+		t.Fatalf("stored token sent to a new host: %v", seen)
+	}
+	mu.Unlock()
+	raw = f.call(f.admin, "GET", base+"/resources", nil, 200)
+	if strings.Contains(string(raw), `"hasToken":true`) {
+		t.Fatalf("token kept for a new host: %s", raw)
+	}
+	f.call(f.admin, "PUT", base+"/prometheus", map[string]any{"url": "http://169.254.169.254/", "token": "x"}, 502)
 	// An empty address removes it, with the history kept.
 	f.call(f.admin, "PUT", base+"/prometheus", map[string]any{"url": ""}, 200)
 	s = series{}

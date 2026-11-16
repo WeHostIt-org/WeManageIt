@@ -155,6 +155,10 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 			platform.Error(w, 401, "Action credentials expired with their run")
 			return
 		}
+		if !m.capRunToken(r, token) {
+			platform.Error(w, 403, "Someone who last changed this code may not do this; a run's credentials carry the lesser access of its authors and the person running it")
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
 		return
 	}

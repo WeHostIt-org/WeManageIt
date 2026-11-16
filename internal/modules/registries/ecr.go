@@ -40,7 +40,7 @@ func (m *Module) ecrCall(ctx context.Context, region, accessKey, secretKey, oper
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
 	req.Header.Set("X-Amz-Target", "AmazonEC2ContainerRegistry_V20150921."+operation)
 	signV4(req, body, accessKey, secretKey, region, "ecr", time.Now())
-	res, err := m.client("").Do(req)
+	res, err := m.client("", false).Do(req)
 	if err != nil {
 		return fmt.Errorf("Cannot reach Amazon ECR: %w", err)
 	}

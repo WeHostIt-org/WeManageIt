@@ -52,6 +52,20 @@ func (e *Restricted) Error() string {
 // Any reports whether any restriction is on.
 func (s Security) Any() bool { return s != Security{} }
 
+// Union is every restriction that is on in s or in o.
+func (s Security) Union(o Security) Security {
+	return Security{
+		DenyBindMounts:     s.DenyBindMounts || o.DenyBindMounts,
+		DenyPrivileged:     s.DenyPrivileged || o.DenyPrivileged,
+		DenyHostNamespaces: s.DenyHostNamespaces || o.DenyHostNamespaces,
+		DenyDevices:        s.DenyDevices || o.DenyDevices,
+		DenyCapabilities:   s.DenyCapabilities || o.DenyCapabilities,
+		DenyTerminals:      s.DenyTerminals || o.DenyTerminals,
+		DenyHostShells:     s.DenyHostShells || o.DenyHostShells,
+		DenyTeleport:       s.DenyTeleport || o.DenyTeleport,
+	}
+}
+
 func (s Security) refuse(env string, found map[string]bool) error {
 	if len(found) == 0 {
 		return nil
@@ -77,7 +91,56 @@ const (
 	// means either.
 	whatHostFiles = "host files (env_file, file secrets and configs, include, extends)"
 	whatBuild     = "local build contexts"
+	// Another container's volumes carry its mounts (the agent's Docker
+	// socket, Core's data), so they count as host access.
+	whatVolumesFrom = "volumes from other containers"
+	// External and explicitly named volumes may belong to another project
+	// or to WeManageIt itself.
+	whatOtherVolumes = "volumes outside the project (external or named)"
+	// Joining another container's namespaces reaches whatever that
+	// container can.
+	whatSharedNamespaces = "other containers' namespaces"
 )
+
+// sharedMode reports a namespace mode that joins another container or
+// service ("container:<x>", "service:<x>").
+func sharedMode(mode string) bool {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	return strings.HasPrefix(mode, "container:") || strings.HasPrefix(mode, "service:")
+}
+
+// bindOptions reports volume driver options that mount a host path: the
+// local driver's o=bind (or rbind), or type=none with a device.
+func bindOptions(opts map[string]string) bool {
+	for _, part := range strings.Split(opts["o"], ",") {
+		if p := strings.TrimSpace(part); p == "bind" || p == "rbind" {
+			return true
+		}
+	}
+	return strings.TrimSpace(opts["type"]) == "none" && strings.TrimSpace(opts["device"]) != ""
+}
+
+// mount is a Docker Engine API mount (container HostConfig.Mounts and
+// Swarm ContainerSpec.Mounts).
+type mount struct {
+	Type          string
+	VolumeOptions *struct {
+		DriverConfig *struct {
+			Name    string
+			Options map[string]string
+		}
+	}
+}
+
+// hostMount reports a mount of the host's file system: a bind or named
+// pipe, or a volume whose driver options bind a host path.
+func (m mount) hostMount() bool {
+	switch strings.ToLower(m.Type) {
+	case "bind", "npipe":
+		return true
+	}
+	return m.VolumeOptions != nil && m.VolumeOptions.DriverConfig != nil && bindOptions(m.VolumeOptions.DriverConfig.Options)
+}
 
 // CheckContainer checks a Docker container create body.
 func (s Security) CheckContainer(env string, config any) error {
@@ -86,16 +149,17 @@ func (s Security) CheckContainer(env string, config any) error {
 	}
 	var c struct {
 		HostConfig struct {
-			Binds                                              []string
-			Mounts                                             []struct{ Type string }
-			Privileged                                         bool
-			NetworkMode, PidMode, IpcMode, UTSMode, UsernsMode string
-			Devices                                            []any
-			DeviceCgroupRules                                  []string
-			DeviceRequests                                     []any
-			CapAdd                                             []string
-			SecurityOpt                                        []string
-			Sysctls                                            map[string]string
+			Binds                                                            []string
+			Mounts                                                           []mount
+			VolumesFrom                                                      []string
+			Privileged                                                       bool
+			NetworkMode, PidMode, IpcMode, UTSMode, UsernsMode, CgroupnsMode string
+			Devices                                                          []any
+			DeviceCgroupRules                                                []string
+			DeviceRequests                                                   []any
+			CapAdd                                                           []string
+			SecurityOpt                                                      []string
+			Sysctls                                                          map[string]string
 		}
 	}
 	b, err := json.Marshal(config)
@@ -110,18 +174,26 @@ func (s Security) CheckContainer(env string, config any) error {
 			}
 		}
 		for _, m := range h.Mounts {
-			if m.Type == "bind" {
+			if m.hostMount() {
 				found[whatBind] = true
 			}
+		}
+		if len(h.VolumesFrom) > 0 {
+			found[whatVolumesFrom] = true
 		}
 	}
 	if s.DenyPrivileged && h.Privileged {
 		found[whatPrivileged] = true
 	}
 	if s.DenyHostNamespaces {
-		for _, mode := range []string{h.NetworkMode, h.PidMode, h.IpcMode, h.UTSMode, h.UsernsMode} {
+		for _, mode := range []string{h.NetworkMode, h.PidMode, h.IpcMode, h.UTSMode, h.UsernsMode, h.CgroupnsMode} {
 			if mode == "host" {
 				found[whatNamespaces] = true
+			}
+		}
+		for _, mode := range []string{h.NetworkMode, h.PidMode, h.IpcMode} {
+			if sharedMode(mode) {
+				found[whatSharedNamespaces] = true
 			}
 		}
 	}
@@ -213,8 +285,33 @@ func nonEmpty(v any) bool {
 
 // CheckCompose checks Compose files (the definition and any overrides) with
 // their variables. Every file is checked on its own, so an override cannot
-// hide a restricted setting in another file.
+// hide a restricted setting in another file. Without a project name every
+// explicitly named volume counts as outside the project.
 func (s Security) CheckCompose(env string, files []string, values map[string]string) error {
+	return s.CheckComposeProject(env, "", files, values)
+}
+
+// CheckComposeProject is CheckCompose for the Compose project (or Swarm
+// stack) project, whose own volumes are named <project>_<key>.
+func (s Security) CheckComposeProject(env, project string, files []string, values map[string]string) error {
+	return s.checkCompose(env, project, files, values, false)
+}
+
+// CheckResolved checks the model Compose itself resolved for project
+// (`docker compose config --format json`): every file merged, includes and
+// extends applied, and every variable expanded from the env files Compose
+// reads, so nothing is left to interpolate.
+func (s Security) CheckResolved(env, project string, model []byte) error {
+	if !s.Any() {
+		return nil
+	}
+	if !json.Valid(model) {
+		return errors.New("The configuration Compose resolved could not be read to check restrictions")
+	}
+	return s.checkCompose(env, project, []string{string(model)}, nil, true)
+}
+
+func (s Security) checkCompose(env, project string, files []string, values map[string]string, resolved bool) error {
 	if !s.Any() {
 		return nil
 	}
@@ -225,23 +322,41 @@ func (s Security) CheckCompose(env string, files []string, values map[string]str
 			Secrets  map[string]any            `yaml:"secrets"`
 			Configs  map[string]any            `yaml:"configs"`
 			Volumes  map[string]any            `yaml:"volumes"`
+			Networks map[string]any            `yaml:"networks"`
 			Include  any                       `yaml:"include"`
 		}
 		if err := yaml.Unmarshal([]byte(file), &doc); err != nil {
 			return fmt.Errorf("Compose file could not be read to check restrictions: %w", err)
 		}
+		// A resolved model has nothing left to expand; its dollars are
+		// escaped ($$) and stay as they are.
+		ex := func(v any) any {
+			if resolved {
+				return v
+			}
+			return expand(v, values)
+		}
 		if s.DenyBindMounts {
-			composeHostFiles(doc.Secrets, doc.Configs, doc.Volumes, doc.Include, values, found)
+			composeHostFiles(doc.Secrets, doc.Configs, doc.Volumes, doc.Include, ex, found)
+			projectVolumes(doc.Volumes, project, ex, found)
+		}
+		if s.DenyHostNamespaces {
+			hostNetworks(doc.Networks, ex, found)
 		}
 		for _, svc := range doc.Services {
-			svc = expand(svc, values).(map[string]any)
+			svc, _ = ex(svc).(map[string]any)
 			if s.DenyPrivileged && truthy(svc["privileged"]) {
 				found[whatPrivileged] = true
 			}
 			if s.DenyHostNamespaces {
-				for _, key := range []string{"network_mode", "pid", "ipc", "uts", "userns_mode"} {
+				for _, key := range []string{"network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup"} {
 					if v, _ := svc[key].(string); v == "host" {
 						found[whatNamespaces] = true
+					}
+				}
+				for _, key := range []string{"network_mode", "pid", "ipc"} {
+					if v, _ := svc[key].(string); sharedMode(v) {
+						found[whatSharedNamespaces] = true
 					}
 				}
 			}
@@ -269,16 +384,52 @@ func (s Security) CheckCompose(env string, files []string, values map[string]str
 							found[whatBind] = true
 						}
 					case map[string]any:
-						if kind, _ := t["type"].(string); kind == "bind" {
+						if kind, _ := t["type"].(string); kind == "bind" || kind == "npipe" {
 							found[whatBind] = true
 						}
 					}
+				}
+				if nonEmpty(svc["volumes_from"]) {
+					found[whatVolumesFrom] = true
 				}
 				serviceHostFiles(svc, found)
 			}
 		}
 	}
 	return s.refuse(env, found)
+}
+
+// projectVolumes finds top-level volumes outside the project: external
+// volumes, and volumes given a name other than the project's own
+// <project>_<key>, which Compose would use if they already exist.
+func projectVolumes(volumes map[string]any, project string, ex func(any) any, found map[string]bool) {
+	for key, v := range volumes {
+		m, _ := ex(v).(map[string]any)
+		if m == nil {
+			continue
+		}
+		// external: true, or the older external: {name: x}.
+		if _, old := m["external"].(map[string]any); old || truthy(m["external"]) {
+			found[whatOtherVolumes] = true
+		}
+		if name, _ := m["name"].(string); name != "" && (project == "" || name != project+"_"+key) {
+			found[whatOtherVolumes] = true
+		}
+	}
+}
+
+// hostNetworks finds a top-level network that is the host's network.
+func hostNetworks(networks map[string]any, ex func(any) any, found map[string]bool) {
+	for key, v := range networks {
+		m, _ := ex(v).(map[string]any)
+		name, _ := m["name"].(string)
+		if name == "" && truthy(m["external"]) {
+			name = key
+		}
+		if strings.TrimSpace(name) == "host" {
+			found[whatNamespaces] = true
+		}
+	}
 }
 
 // serviceHostFiles finds a service reading files from the file system
@@ -303,36 +454,96 @@ func serviceHostFiles(svc map[string]any, found map[string]bool) {
 		if c == "" || localContext(c) {
 			found[whatBuild] = true
 		}
+		// Additional contexts, a Dockerfile outside the context and SSH
+		// forwarding read the host as well, even with a remote context.
+		for _, extra := range namedValues(b["additional_contexts"]) {
+			if localAdditionalContext(extra) {
+				found[whatBuild] = true
+			}
+		}
+		if d, _ := b["dockerfile"].(string); outsideContext(d) {
+			found[whatBuild] = true
+		}
+		if nonEmpty(b["ssh"]) {
+			found[whatBuild] = true
+		}
 	}
+}
+
+// outsideContext reports a Dockerfile path that leaves its build context:
+// absolute, home-relative or through "..".
+func outsideContext(p string) bool {
+	p = strings.ReplaceAll(strings.TrimSpace(p), `\`, "/")
+	if p == "" {
+		return false
+	}
+	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") || (len(p) > 1 && p[1] == ':') {
+		return true
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// namedValues returns the values of a Compose mapping, given as a map or as
+// a list of "key=value" strings.
+func namedValues(v any) []string {
+	var out []string
+	switch t := v.(type) {
+	case map[string]any:
+		for _, x := range t {
+			s, _ := x.(string)
+			out = append(out, s)
+		}
+	case []any:
+		for _, x := range t {
+			s, _ := x.(string)
+			_, value, _ := strings.Cut(s, "=")
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// localAdditionalContext reports an additional build context read from the
+// local file system (a directory or an oci-layout://) rather than an image,
+// another service, a Git repository or a URL.
+func localAdditionalContext(c string) bool {
+	lower := strings.ToLower(strings.TrimSpace(c))
+	if strings.HasPrefix(lower, "docker-image://") || strings.HasPrefix(lower, "service:") || strings.HasPrefix(lower, "target:") {
+		return false
+	}
+	return localContext(c)
 }
 
 // composeHostFiles finds a Compose file's top level reading host files:
 // secrets or configs from a file, included files, or named volumes whose
 // driver options bind a host path.
-func composeHostFiles(secrets, configs, volumes map[string]any, include any, values map[string]string, found map[string]bool) {
+func composeHostFiles(secrets, configs, volumes map[string]any, include any, ex func(any) any, found map[string]bool) {
 	for _, group := range []map[string]any{secrets, configs} {
 		for _, v := range group {
-			if m, _ := expand(v, values).(map[string]any); m != nil && m["file"] != nil {
+			if m, _ := ex(v).(map[string]any); m != nil && m["file"] != nil {
 				found[whatHostFiles] = true
 			}
 		}
 	}
-	if include != nil && paths(expand(include, values), "path") != nil {
+	if include != nil && paths(ex(include), "path") != nil {
 		found[whatHostFiles] = true
 	}
 	for _, v := range volumes {
-		m, _ := expand(v, values).(map[string]any)
+		m, _ := ex(v).(map[string]any)
 		opts, _ := m["driver_opts"].(map[string]any)
 		if opts == nil {
 			continue
 		}
-		o, _ := opts["o"].(string)
-		for _, part := range strings.Split(o, ",") {
-			if p := strings.TrimSpace(part); p == "bind" || p == "rbind" {
-				found[whatBind] = true
-			}
+		strs := map[string]string{}
+		for k, x := range opts {
+			strs[k] = fmt.Sprint(x)
 		}
-		if t, _ := opts["type"].(string); strings.TrimSpace(t) == "none" && nonEmpty(opts["device"]) {
+		if bindOptions(strs) {
 			found[whatBind] = true
 		}
 	}
@@ -388,7 +599,7 @@ func (s Security) CheckService(env string, spec any) error {
 	var c struct {
 		TaskTemplate struct {
 			ContainerSpec struct {
-				Mounts        []struct{ Type string }
+				Mounts        []mount
 				CapabilityAdd []string
 				Sysctls       map[string]string
 				Privileges    *struct {
@@ -407,7 +618,7 @@ func (s Security) CheckService(env string, spec any) error {
 	cs, found := c.TaskTemplate.ContainerSpec, map[string]bool{}
 	if s.DenyBindMounts {
 		for _, m := range cs.Mounts {
-			if m.Type == "bind" {
+			if m.hostMount() {
 				found[whatBind] = true
 			}
 		}

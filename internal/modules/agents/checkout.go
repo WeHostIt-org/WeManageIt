@@ -63,8 +63,8 @@ func (m *Module) Build(ctx context.Context, id string, spec, dockerConfig []byte
 
 // ComposeTree runs Compose on an agent in a project directory holding a
 // commit's files; archive is the commit's local tar file.
-func (m *Module) ComposeTree(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig []byte, out io.Writer) error {
-	body, err := json.Marshal(agentprotocol.ComposeTree{File: file, Commit: commit, DockerConfig: dockerConfig})
+func (m *Module) ComposeTree(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig, security []byte, out io.Writer) error {
+	body, err := json.Marshal(agentprotocol.ComposeTree{File: file, Commit: commit, DockerConfig: dockerConfig, Security: security})
 	if err != nil {
 		return err
 	}
