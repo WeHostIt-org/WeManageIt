@@ -23,6 +23,10 @@ left for later.
 | 13 | [Public data and probe SSRF](13-public-data-probe-ssrf.md) | Merged (!151) |
 | 14 | [Robustness and remaining fixes](14-robustness.md) | Merged (!160) |
 | 15 | [Workspace and workflow authorization](15-workspace-authorization.md) | Merged (!161) |
+| 16 | [Authorization delegation](16-authorization-delegation.md) (Procedure targets, granting what you hold, run tokens, unreviewed starts; review 2026-11-14) | Branch `claude/zen-colden-581ce0`, not merged |
+
+Workstreams from 16 on fix findings from the second review (2026-11-14); their records cite
+its finding IDs (H-1, M-2, …).
 
 Generated files (`docs/openapi.json`, `clients/`, `internal/cli/operations.json`) were
 regenerated once on the integration branch after the workstreams merged, not in each merge request.

@@ -2028,7 +2028,7 @@ func Specification() schema {
 		}
 		if r.path == "/api/connection-resources/value" {
 			params = append(params, schema{"name": "name", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 80}},
-				schema{"name": "workspaceId", "in": "query", "description": "The run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
+				schema{"name": "workspaceId", "in": "query", "description": "Must be the run's workspace (403 otherwise); the run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
 		}
 		if r.path == "/api/pipelines" && r.method == "GET" {
 			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}})

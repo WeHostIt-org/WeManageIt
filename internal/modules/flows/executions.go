@@ -319,12 +319,15 @@ func (m *Module) afterFailure(ctx context.Context, p plan, run, failed string, c
 		return
 	}
 	octx, u, err := m.runOwner(ctx, tx, actorID, f.ID, "")
-	if err == nil {
-		err = subFlowsAllowed(ctx, tx, ownRole(octx, u), ep)
-	}
 	if err != nil {
 		fmt.Fprintf(out, "Not starting the Error Flow %s: %v.\n", f.Name, err)
 		m.blocked(ctx, owner, f.ID, run, "Error Flow: "+err.Error())
+		return
+	}
+	// The Error Flow runs its current definition as the failed run's owner,
+	// so it needs the same review as a scheduled start (H-4).
+	if err = m.reviewedStart(octx, tx, u, f, ep, run, "Error Flow"); err != nil {
+		fmt.Fprintf(out, "Not starting the Error Flow %s: %v.\n", f.Name, err)
 		return
 	}
 	ep.Source, ep.ErrorOf = "errorFlow", run

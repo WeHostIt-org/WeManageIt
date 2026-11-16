@@ -44,7 +44,9 @@ type Column struct {
 	Type string `json:"type"`
 }
 
-// runJob is the run a request comes from, when made with a run token.
+// runJob is the run a request comes from, when made with a run token of a
+// run in the path's workspace. A run of another workspace's code is
+// treated as its person (M-1): it does not lower what a query needs.
 func (m *Module) runJob(r *http.Request) *string {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || !strings.HasPrefix(token, "wmia_") {
@@ -53,6 +55,9 @@ func (m *Module) runJob(r *http.Request) *string {
 	sum := sha256.Sum256([]byte(token))
 	var job string
 	if m.DB.QueryRow(r.Context(), `SELECT job_id::text FROM action_tokens WHERE digest=$1`, hex.EncodeToString(sum[:])).Scan(&job) != nil {
+		return nil
+	}
+	if m.Resources == nil || !strings.EqualFold(m.Resources.JobWorkspace(r.Context(), job), r.PathValue("id")) {
 		return nil
 	}
 	return &job

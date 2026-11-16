@@ -4222,6 +4222,7 @@
               "change_freeze",
               "cost_budget",
               "ai_usage",
+              "run_blocked",
               "flow"
             ],
             "type": "string"
@@ -164999,7 +165000,7 @@
             }
           },
           {
-            "description": "The run's workspace when absent.",
+            "description": "Must be the run's workspace (403 otherwise); the run's workspace when absent.",
             "in": "query",
             "name": "workspaceId",
             "schema": {

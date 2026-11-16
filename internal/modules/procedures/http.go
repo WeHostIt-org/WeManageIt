@@ -1,6 +1,7 @@
 package procedures
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -86,6 +87,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := validate(p); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	// A workspace developer saves through a request raised to
+	// administrator; the steps' targets are checked against their own access.
+	ops, err := m.operations(r.Context(), p)
+	if err != nil {
+		platform.Error(w, 503, "Could not load procedure targets")
+		return
+	}
+	if err = m.mayRun(r.Context(), ops, workspaces.Caller(r.Context()).ID); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
 	raw, _ := json.Marshal(p.Stages)
@@ -184,6 +196,10 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if err = m.mayRun(r.Context(), plan.Operations, workspaces.Caller(r.Context()).ID, m.author(r.Context(), p.ID)); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Procedure storage unavailable")
@@ -201,6 +217,14 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	}
 	jobs.Accepted(w, j, err)
 }
+
+// author is whoever last saved a Procedure.
+func (m *Module) author(ctx context.Context, id string) string {
+	var owner string
+	_ = m.DB.QueryRow(ctx, `SELECT owner_id::text FROM procedures WHERE id::text=$1`, id).Scan(&owner)
+	return owner
+}
+
 func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return

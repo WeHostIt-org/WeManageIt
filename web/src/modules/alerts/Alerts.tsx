@@ -109,6 +109,7 @@ export const alertTypes: [string, string][] = [
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],
+  ["run_blocked", "Unreviewed run blocked"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

@@ -179,6 +179,10 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 	if !m.guardAdministrators(w, r, id, in.Role == "admin") {
 		return
 	}
+	if err := m.accountWithin(ctx, r, id, in.Role); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the service account")
@@ -330,6 +334,10 @@ func (m *Module) createServiceKey(w http.ResponseWriter, r *http.Request) {
 	if !m.guardAdministrators(w, r, s.ID, false) {
 		return
 	}
+	if err = m.accountWithin(ctx, r, s.ID, s.Role); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Role == "" {
 		in.Role = s.Role
@@ -402,6 +410,10 @@ func (m *Module) rotateServiceKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !m.guardAdministrators(w, r, s.ID, false) {
+		return
+	}
+	if err = m.accountWithin(ctx, r, s.ID, s.Role); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
 	var name, role string

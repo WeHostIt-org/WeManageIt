@@ -95,6 +95,9 @@ func (m *Module) starter(ctx context.Context, s Schedule, args map[string]any) (
 			return nil, 0, errors.New("Actions are unavailable")
 		}
 		return m.PrepareAction(ctx, id, args, false)
+	case m.PrepareProcedure != nil:
+		// Checks unreviewed changes as Flows and Actions do.
+		return m.PrepareProcedure(ctx, id, args, false)
 	}
 	prepared, version, err := m.Prepare(ctx, id)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -55,10 +56,30 @@ func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state,
 		out = append(out, a)
 	}
 	rows.Close()
-	for i := range out {
-		out[i].CanRespond, out[i].Why = m.permit(ctx, out[i], u)
+	kept := out[:0]
+	for _, a := range out {
+		if m.hidden(ctx, a, u) {
+			continue
+		}
+		a.CanRespond, a.Why = m.permit(ctx, a, u)
+		kept = append(kept, a)
 	}
-	return out, nil
+	return kept, nil
+}
+
+// hidden reports an approval of a run whose item (a Flow, or a workflow's
+// Action) u may not read, such as one in a restricted folder (L-18).
+func (m *Module) hidden(ctx context.Context, a Approval, u platform.User) bool {
+	kind := map[string]string{"flow": "flow", "workflow": "action"}[a.Kind]
+	if u.Role == "admin" || kind == "" || a.SourceID == "" {
+		return false
+	}
+	level, found := workspaces.ItemLevel(ctx, m.DB, u, kind, a.SourceID)
+	if !found && kind == "action" {
+		// A Flow's inline script names the Flow.
+		level, found = workspaces.ItemLevel(ctx, m.DB, u, "flow", a.SourceID)
+	}
+	return found && level < 1
 }
 
 // load reads an approval the caller can see.
@@ -70,7 +91,7 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 	if err == nil && u.Role != "admin" && !(a.Kind == "incident" && u.Role == "operator") {
 		var member bool
 		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$1 AND user_id::text=$2)`, a.WorkspaceID, u.ID).Scan(&member)
-		if !member {
+		if !member || m.hidden(r.Context(), a, u) {
 			err = pgx.ErrNoRows
 		}
 	}

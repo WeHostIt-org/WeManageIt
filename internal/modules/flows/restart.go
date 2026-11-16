@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -73,13 +74,23 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job := r.PathValue("job")
-	var sealed, state string
+	var sealed, state, actor, flowID string
 	var steps []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT j.payload,fr.steps,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END
- FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.job_id::text=$1`, job).Scan(&sealed, &steps, &state)
+	err := m.DB.QueryRow(r.Context(), `SELECT j.payload,fr.steps,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,COALESCE(j.actor_id::text,''),fr.flow_id::text
+ FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.job_id::text=$1`, job).Scan(&sealed, &steps, &state, &actor, &flowID)
 	if err != nil {
 		platform.Error(w, 404, "Run not found")
 		return
+	}
+	// A restart reuses the run's inputs and earlier results, so execute on
+	// the Flow restarts only your own runs; other people's need write on
+	// it (L-7). Administrators acting as themselves restart any.
+	caller := workspaces.Caller(r.Context())
+	if caller.Role != "admin" && actor != caller.ID {
+		if level, _ := workspaces.CallerItemLevel(r.Context(), m.DB, "flow", flowID); level < 3 {
+			platform.Error(w, 403, "You may restart only your own runs of this Flow")
+			return
+		}
 	}
 	if state == "pending" || state == "running" || state == "waiting" {
 		platform.Error(w, 409, "Restart a run once it ends")
