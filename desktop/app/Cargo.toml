@@ -26,6 +26,8 @@ png = "0.17"
 [build-dependencies]
 slint-build.workspace = true
 
+# Asset paths are relative to this folder (desktop/app); only cargo-deb's
+# target/release/ is mapped to the build. ci/icon.py writes ../target/icon.png.
 [package.metadata.deb]
 name = "wemanageit-desktop"
 maintainer = "WeHostIt"
@@ -35,7 +37,7 @@ depends = "libc6, libxkbcommon0, libxkbcommon-x11-0, libfontconfig1, libegl1, li
 assets = [
     ["target/release/wemanageit-desktop", "usr/bin/", "755"],
     ["../packaging/linux/wemanageit-desktop.desktop", "usr/share/applications/", "644"],
-    ["target/icon.png", "usr/share/icons/hicolor/256x256/apps/wemanageit-desktop.png", "644"],
+    ["../target/icon.png", "usr/share/icons/hicolor/256x256/apps/wemanageit-desktop.png", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -44,7 +46,7 @@ auto-req = "no"
 assets = [
     { source = "target/release/wemanageit-desktop", dest = "/usr/bin/wemanageit-desktop", mode = "755" },
     { source = "../packaging/linux/wemanageit-desktop.desktop", dest = "/usr/share/applications/wemanageit-desktop.desktop", mode = "644" },
-    { source = "target/icon.png", dest = "/usr/share/icons/hicolor/256x256/apps/wemanageit-desktop.png", mode = "644" },
+    { source = "../target/icon.png", dest = "/usr/share/icons/hicolor/256x256/apps/wemanageit-desktop.png", mode = "644" },
 ]
 
 [package.metadata.generate-rpm.requires]
