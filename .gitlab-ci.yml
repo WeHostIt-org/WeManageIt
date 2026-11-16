@@ -432,8 +432,13 @@ desktop-linux:
     - sh ci/appimage.sh $ARCH
     - mkdir -p $CI_PROJECT_DIR/dist/linux-$ARCH
     # The packagers write under target/ or target/<triple>/ depending on the
-    # tool and --target; take what this run made (target/ is cached).
-    - cp $OUT/release/wemanageit-desktop $(find target -newer target/icon.png \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)) $CI_PROJECT_DIR/dist/linux-$ARCH/
+    # tool and --target, sometimes in both; take what this run made
+    # (target/ is cached), one file of each name.
+    - cp $OUT/release/wemanageit-desktop $CI_PROJECT_DIR/dist/linux-$ARCH/
+    - |
+      for f in $(find target -newer target/icon.png \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)); do
+        [ -e "$CI_PROJECT_DIR/dist/linux-$ARCH/$(basename "$f")" ] || cp "$f" "$CI_PROJECT_DIR/dist/linux-$ARCH/"
+      done
     - ls $CI_PROJECT_DIR/dist/linux-$ARCH/*.deb $CI_PROJECT_DIR/dist/linux-$ARCH/*.rpm $CI_PROJECT_DIR/dist/linux-$ARCH/*.AppImage
     - file $CI_PROJECT_DIR/dist/linux-$ARCH/wemanageit-desktop
     - ls -l $CI_PROJECT_DIR/dist/linux-$ARCH
