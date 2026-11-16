@@ -385,7 +385,10 @@ desktop-check:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends libfontconfig-dev libxkbcommon-dev libdbus-1-dev pkg-config >/dev/null
     - rustup component add rustfmt clippy
     # On a formatting failure the job keeps the fix as desktop/fmt.diff.
-    - cargo fmt --all --check || { cargo fmt --all && git diff -- . > fmt.diff; exit 1; }
+    # The workspace's own crates only: --all would also format the Rust
+    # client (a path dependency) with this folder's rustfmt.toml.
+    - FMT="-p wemanageit-desktop -p wmi-desktop-core -p wmi-desktop-platform -p wmi-desktop-terminal"
+    - cargo fmt --check $FMT || { cargo fmt $FMT && git diff -- . > fmt.diff; exit 1; }
     - cargo clippy --workspace --all-targets -- -D warnings
     - cargo test --workspace
   artifacts:
