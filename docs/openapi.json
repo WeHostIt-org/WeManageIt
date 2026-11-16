@@ -68747,6 +68747,16 @@
           "name": {
             "type": "string"
           },
+          "reaches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ref": {
             "additionalProperties": false,
             "properties": {
@@ -69839,6 +69849,31 @@
       "NotifyRoute": {
         "additionalProperties": false,
         "properties": {
+          "audiences": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "trashed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "channels": {
             "anyOf": [
               {
@@ -259847,7 +259882,7 @@
     },
     "/api/notify/audiences": {
       "get": {
-        "description": "trash=1 lists those in Trash. Also the Notifications reading right.",
+        "description": "trash=1 lists those in Trash; others carry reaches, how many subscribers they reach now. Also the Notifications reading right.",
         "operationId": "get_api_notify_audiences",
         "parameters": [],
         "responses": {

@@ -26,7 +26,9 @@ type Audience struct {
 	Kind string      `json:"kind"`
 	Ref  AudienceRef `json:"ref"`
 	// Members are a list's subscribers.
-	Members   []string   `json:"members"`
+	Members []string `json:"members"`
+	// Reaches is how many subscribers it reaches now (in lists).
+	Reaches   *int       `json:"reaches,omitempty"`
 	Version   int        `json:"version"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`
@@ -102,6 +104,14 @@ func (m *Module) listAudiences(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 500, "Could not list audiences")
 		return
+	}
+	for i := range out {
+		if out[i].DeletedAt == nil {
+			if ids, err := m.reach(r.Context(), m.DB, out[i]); err == nil {
+				n := len(ids)
+				out[i].Reaches = &n
+			}
+		}
 	}
 	platform.JSON(w, 200, out)
 }

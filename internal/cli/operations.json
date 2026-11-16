@@ -19252,7 +19252,7 @@
     "Method": "GET",
     "Path": "/api/notify/audiences",
     "Title": "List notification audiences",
-    "Note": "trash=1 lists those in Trash. Also the Notifications reading right.",
+    "Note": "trash=1 lists those in Trash; others carry reaches, how many subscribers they reach now. Also the Notifications reading right.",
     "Access": "operator",
     "Input": "",
     "Output": "NotifyAudience[]",

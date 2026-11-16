@@ -77,6 +77,14 @@ func (m *Module) Reachable(ctx context.Context, userID, subscriberID string) ([]
 	return out, rows.Err()
 }
 
+// Describe gives an external subscriber's contact method's kind and hint,
+// for the unsubscribe page; never its destination.
+func (m *Module) Describe(ctx context.Context, subscriberID, contactID string) (string, string, error) {
+	var kind, hint string
+	err := m.DB.QueryRow(ctx, `SELECT kind,hint FROM contact_methods WHERE id::text=$1 AND subscriber_id::text=$2`, contactID, subscriberID).Scan(&kind, &hint)
+	return kind, hint, err
+}
+
 // SendToContact delivers a Notifications message to one verified contact
 // method, as pages are sent: email and SMS through the paging provider
 // that applies (or the instance's mail settings), others to the stored

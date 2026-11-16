@@ -28,6 +28,9 @@ type Contacts interface {
 	// Reachable lists a person's (userID) or external subscriber's verified
 	// contact methods.
 	Reachable(ctx context.Context, userID, subscriberID string) ([]alerts.ContactRef, error)
+	// Describe gives an external subscriber's contact method's kind and
+	// hint (never its destination), or an error when it is gone.
+	Describe(ctx context.Context, subscriberID, contactID string) (kind, hint string, err error)
 }
 
 // Subscriber is someone notifications reach: a person with an account
@@ -662,13 +665,28 @@ type Unsubscribed struct {
 // unsubscribe stops every notification to one contact method of an
 // external subscriber. It needs only the signed token, and is audited.
 func (m *Module) unsubscribe(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err == nil && r.PostForm.Has("n") {
+		m.unsubscribeForm(w, r)
+		return
+	}
 	subscriberID, contactID, ok := m.readUnsubscribe(r.PathValue("token"))
 	if !ok {
 		platform.Error(w, 404, "This unsubscribe link is not valid")
 		return
 	}
+	if err := m.stopContact(r, subscriberID, contactID); err != nil {
+		platform.Error(w, 500, "Could not unsubscribe")
+		return
+	}
+	platform.JSON(w, 200, Unsubscribed{OK: true})
+}
+
+// stopContact records that an external subscriber's contact method gets
+// no more notifications, audited once.
+func (m *Module) stopContact(r *http.Request, subscriberID, contactID string) error {
 	ctx := r.Context()
-	err := m.tx(ctx, func(tx pgx.Tx) error {
+	return m.tx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO notify_unsubscribes(subscriber_id,contact_method_id,event_type) SELECT id,$2,'*' FROM notify_subscribers WHERE id=$1
  ON CONFLICT DO NOTHING`, subscriberID, contactID)
 		if err != nil || tag.RowsAffected() == 0 {
@@ -676,9 +694,4 @@ func (m *Module) unsubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 		return platform.AuditTx(ctx, tx, r, "notify.unsubscribe", subscriberID, "success", nil, map[string]string{"contactMethodId": contactID})
 	})
-	if err != nil {
-		platform.Error(w, 500, "Could not unsubscribe")
-		return
-	}
-	platform.JSON(w, 200, Unsubscribed{OK: true})
 }

@@ -3,8 +3,12 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +41,17 @@ func (f *fakeContacts) Reachable(_ context.Context, userID, subscriberID string)
 		key = subscriberID
 	}
 	return f.methods[key], nil
+}
+
+func (f *fakeContacts) Describe(_ context.Context, subscriberID, contactID string) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.methods[subscriberID] {
+		if c.ID == contactID {
+			return c.Kind, c.Label, nil
+		}
+	}
+	return "", "", errors.New("gone")
 }
 
 func (f *fakeContacts) send(_ context.Context, id string, n alerts.Notification) error {
@@ -193,6 +208,16 @@ func TestSubscribersAndAudiences(t *testing.T) {
 	var rt Route
 	h.api("POST", "/api/notify/routes", RouteInput{Name: "Shop", Match: Match{Types: []string{"shop.*"}},
 		Steps: []Step{{Kind: "send", Audiences: []string{customers.ID, team.ID, owners.ID}}}}, 201, &rt)
+	if a := rt.Audiences[customers.ID]; a.Name != "Customers" || a.Kind != "list" || a.Trashed || len(rt.Audiences) != 3 {
+		t.Fatalf("route audiences: %+v", rt.Audiences)
+	}
+	var listed []Audience
+	h.api("GET", "/api/notify/audiences", nil, 200, &listed)
+	for _, a := range listed {
+		if a.ID == customers.ID && (a.Reaches == nil || *a.Reaches != 2) {
+			t.Fatalf("customers reach: %v", a.Reaches)
+		}
+	}
 	v := Verification{Method: "token"}
 	mp := Mapping{Type: `shop.{{.body.kind}}`, Title: `{{.body.title}}`, Severity: `{{.body.level}}`}
 	var src SourceSecret
@@ -277,6 +302,41 @@ func TestSubscribersAndAudiences(t *testing.T) {
 	token := h.nm.unsubscribeToken(acme.ID, aSMS)
 	if w := h.post("/u/"+token[:len(token)-2]+"AA", nil, nil); w.Code != 404 {
 		t.Fatalf("forged token: %d", w.Code)
+	}
+	// The page asks first: opening it changes nothing.
+	page := func(method, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/u/"+token, strings.NewReader(body))
+		if body != "" {
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		w := httptest.NewRecorder()
+		h.pub.ServeHTTP(w, r)
+		return w
+	}
+	if w := page("GET", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "<h1>Unsubscribe</h1>") || !strings.Contains(w.Body.String(), "SMS") ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		t.Fatalf("page: %d %s", w.Code, w.Body)
+	}
+	forged := httptest.NewRecorder()
+	h.pub.ServeHTTP(forged, httptest.NewRequest("GET", "/u/"+token[:len(token)-2]+"AA", nil))
+	if forged.Code != 404 || !strings.Contains(forged.Body.String(), "Link Not Valid") {
+		t.Fatalf("a forged link's page: %d %s", forged.Code, forged.Body)
+	}
+	if w := page("POST", "t=1&n=forged"); w.Code != 400 {
+		t.Fatalf("forged form: %d", w.Code)
+	}
+	var unsubs int
+	_ = db.QueryRow(ctx, `SELECT count(*) FROM notify_unsubscribes`).Scan(&unsubs)
+	if unsubs != 0 {
+		t.Fatal("opening the page or a forged form unsubscribed")
+	}
+	at := time.Now().Unix()
+	form := url.Values{"t": {strconv.FormatInt(at, 10)}, "n": {h.nm.unsubscribeNonce(token, at)}}.Encode()
+	if w := page("POST", form); w.Code != 200 || !strings.Contains(w.Body.String(), "<h1>Unsubscribed</h1>") {
+		t.Fatalf("form: %d %s", w.Code, w.Body)
+	}
+	if w := page("GET", ""); !strings.Contains(w.Body.String(), "<h1>Unsubscribed</h1>") {
+		t.Fatalf("a used link should show Done: %s", w.Body)
 	}
 	if w := h.post("/u/"+token, nil, nil); w.Code != 200 {
 		t.Fatalf("unsubscribe: %d %s", w.Code, w.Body)

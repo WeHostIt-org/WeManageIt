@@ -35,9 +35,11 @@ type Route struct {
 	UpdatedAt   time.Time  `json:"updatedAt"`
 	DeletedAt   *time.Time `json:"deletedAt"`
 	// Sent7d counts the deliveries its runs sent in the last 7 days, and
-	// Channels names the Channels its steps send to (in lists and reads).
-	Sent7d   int64                 `json:"sent7d"`
-	Channels map[string]ChannelRef `json:"channels"`
+	// Channels and Audiences name the Channels and audiences its steps
+	// send to (in lists and reads).
+	Sent7d    int64                   `json:"sent7d"`
+	Channels  map[string]ChannelRef   `json:"channels"`
+	Audiences map[string]AudienceName `json:"audiences"`
 }
 
 // Match selects events. Empty lists select everything.

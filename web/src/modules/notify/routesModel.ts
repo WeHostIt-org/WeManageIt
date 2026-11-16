@@ -30,10 +30,22 @@ export type Step = {
   end?: string;
   criticalOverrides?: boolean;
   channels?: string[];
+  audiences?: string[];
+  required?: boolean;
   subject?: string;
   body?: string;
 };
 export type ChannelRef = { name: string; kind: string };
+export type AudienceKind = "list" | "group" | "oncall" | "resource";
+export type AudienceRef = { name: string; kind: string; trashed: boolean };
+/** Audience is an audience as the Add Audience menu lists it. */
+export type Audience = {
+  id: string;
+  name: string;
+  kind: AudienceKind;
+  reaches?: number;
+  deletedAt: string | null;
+};
 export type Route = {
   id: string;
   name: string;
@@ -49,6 +61,7 @@ export type Route = {
   deletedAt: string | null;
   sent7d: number;
   channels: Record<string, ChannelRef>;
+  audiences?: Record<string, AudienceRef>;
 };
 /** RouteDraft is what the Route Editor changes and Save Route sends. */
 export type RouteDraft = {
@@ -207,6 +220,7 @@ export function stepTag(s: Step) {
     return `${s.limit ?? 0} ${per(s.windowSeconds ?? 0)}`;
   if (s.kind === "quiet_hours" && s.start && s.end)
     return `${s.start}–${s.end}`;
+  if (s.kind === "send" && s.required) return "Required";
   return "";
 }
 
@@ -219,8 +233,51 @@ export function dayList(days: number[] = []) {
   return set.map((d) => weekdays[d]).join(", ");
 }
 
+const audienceKinds: Record<string, string> = {
+  list: "List",
+  group: "Group",
+  oncall: "On Call",
+  resource: "Resource",
+};
+const audienceGroups: Record<string, string> = {
+  list: "Lists",
+  group: "Groups",
+  oncall: "On Call",
+  resource: "Resources",
+};
+/** audienceKindOrder is the order of the Add Audience menu's groups. */
+export const audienceKindOrder: AudienceKind[] = [
+  "oncall",
+  "group",
+  "resource",
+  "list",
+];
+/** audienceKindLabel names an audience kind; audienceGroup its menu group. */
+export function audienceKindLabel(kind: string) {
+  return audienceKinds[kind] ?? kind;
+}
+export function audienceGroup(kind: string) {
+  return audienceGroups[kind] ?? kind;
+}
+/** audienceLabel is an audience's chip: its kind, then its name. */
+export function audienceLabel(a: { name: string; kind: string }) {
+  return `${audienceKindLabel(a.kind)} · ${a.name}`;
+}
+/** reachText says how many an audience reaches now, for its menu row. */
+export function reachText(a: Pick<Audience, "kind" | "reaches">) {
+  const n = a.reaches;
+  if (n === undefined) return "";
+  if (a.kind === "oncall") return `${n} now`;
+  if (a.kind === "list") return `${n} subscriber${n === 1 ? "" : "s"}`;
+  return `${n} ${n === 1 ? "person" : "people"}`;
+}
+
 /** stepSummary is a closed card's description of its settings. */
-export function stepSummary(s: Step, channels: Record<string, ChannelRef>) {
+export function stepSummary(
+  s: Step,
+  channels: Record<string, ChannelRef>,
+  audiences: Record<string, AudienceRef> = {},
+) {
   switch (s.kind) {
     case "filter":
       return s.expression ? s.expression : "No expression yet.";
@@ -245,13 +302,24 @@ export function stepSummary(s: Step, channels: Record<string, ChannelRef>) {
           ? `${c.name} (${kindLabel(c.kind)})`
           : "a Channel that no longer exists";
       });
+      const groups = (s.audiences ?? []).map((id) => {
+        const a = audiences[id];
+        if (!a) return "an audience that no longer exists";
+        return audienceLabel(a) + (a.trashed ? " (in Trash)" : "");
+      });
       const text =
         s.subject || s.body
           ? "This step's own message"
           : "Each Channel's template";
-      return names.length
-        ? `${names.join(", ")} · ${text}`
-        : "No Channels yet.";
+      const parts: string[] = [];
+      if (names.length) parts.push(names.join(", "));
+      if (groups.length)
+        parts.push(
+          `${groups.join(", ")} through their preferred contact methods`,
+        );
+      return parts.length
+        ? `${parts.join(" · ")} · ${text}`
+        : "No Channels or audiences yet.";
     }
   }
   return "";
@@ -275,17 +343,40 @@ export function matchExtras(m: Match, sources: Record<string, string> = {}) {
   return out.join(" · ");
 }
 
-/** recipients names who a route sends to: its Channels, until audiences. */
-export function recipients(r: Pick<Route, "steps" | "channels">) {
+/** recipients names who a route sends to: its Channels, then its
+ * audiences, once each. */
+export function recipients(r: Pick<Route, "steps" | "channels" | "audiences">) {
   const seen = new Set<string>(),
-    out: string[] = [];
-  for (const s of r.steps)
+    channels: string[] = [],
+    audiences: string[] = [];
+  for (const s of r.steps) {
     for (const id of s.channels ?? [])
       if (!seen.has(id)) {
         seen.add(id);
-        out.push(r.channels?.[id]?.name ?? "Missing Channel");
+        channels.push(r.channels?.[id]?.name ?? "Missing Channel");
       }
-  return out;
+    for (const id of s.audiences ?? [])
+      if (!seen.has(id)) {
+        seen.add(id);
+        const a = r.audiences?.[id];
+        audiences.push(a ? audienceLabel(a) : "Missing Audience");
+      }
+  }
+  return { channels, audiences };
+}
+
+/** recipientCount is the Routes list's Recipients: how many Channels and
+ * audiences, such as "1 Channel · 3 audiences". */
+export function recipientCount(to: {
+  channels: string[];
+  audiences: string[];
+}) {
+  const parts: string[] = [];
+  const c = to.channels.length,
+    a = to.audiences.length;
+  if (c) parts.push(`${c} Channel${c === 1 ? "" : "s"}`);
+  if (a) parts.push(`${a} audience${a === 1 ? "" : "s"}`);
+  return parts.join(" · ");
 }
 
 export type RouteState = "On" | "Off" | "In Trash";

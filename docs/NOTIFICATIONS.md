@@ -224,9 +224,9 @@ A run waiting in a route that is changed, disabled or moved to Trash is **cancel
 
 ### The Routes page
 
-The list shows routes in the order they are tried, with what each **matches**, its **steps**, its **recipients** (the Channels its Send steps name), deliveries **sent in the last 7 days** and its state (**On** or **Off**). **Reorder** (administrators) turns the list into handles to drag, with Move Up and Move Down buttons, until **Save Order**. The **State** filter's **Trash** choice lists routes in Trash, with **Restore**.
+The list shows routes in the order they are tried, with what each **matches**, its **steps**, its **recipients** (how many Channels and audiences its Send steps name, such as "1 Channel · 3 audiences"; hover for their names), deliveries **sent in the last 7 days** and its state (**On** or **Off**). **Reorder** (administrators) turns the list into handles to drag, with Move Up and Move Down buttons, until **Save Order**. The **State** filter's **Trash** choice lists routes in Trash, with **Restore**.
 
-**Add Route** and each route open the **Route Editor**: the **Match** card, then the steps in order, with **+ Add Step** between them offering Filter, Delay, Throttle, Quiet Hours and Send. Clicking a card opens its settings in place, one at a time; a step's ⋯ menu moves it up or down or removes it. The Match card also holds the route's name, description and **Stop Here**; Allow and Block are folded away. Nothing applies until **Save Route**, and leaving with unsaved changes asks first. The header has **Disable** (or **Enable**) and **Move to Trash**: a route in Trash takes no events, its waiting runs are cancelled, and **Restore** brings it back disabled.
+**Add Route** and each route open the **Route Editor**: the **Match** card, then the steps in order, with **+ Add Step** between them offering Filter, Delay, Throttle, Quiet Hours and Send. Clicking a card opens its settings in place, one at a time; a Send step's **+ Add Audience** lists audiences by kind with how many each reaches now, and its **Required** box sends past subscribers' minimum level and mute; a step's ⋯ menu moves it up or down or removes it. The Match card also holds the route's name, description and **Stop Here**; Allow and Block are folded away. Nothing applies until **Save Route**, and leaving with unsaved changes asks first. The header has **Disable** (or **Enable**) and **Move to Trash**: a route in Trash takes no events, its waiting runs are cancelled, and **Restore** brings it back disabled.
 
 **Simulate**, beside the steps, runs one of the latest 25 events through the route as it is being edited and shows each decision. Nothing is sent while simulating. People who are not administrators see routes read-only.
 
@@ -308,7 +308,7 @@ What preferences hold back is released by the worker when it is due; a digest of
 
 ### Unsubscribing
 
-Every message to an external subscriber carries an **Unsubscribe** link, `https://<Core>/u/<token>`, signed for that subscriber and contact method; it does not expire. Unsubscribing stops every notification to that method, and is audited as `notify.unsubscribe`. The page the link opens is still to be built; `POST /u/<token>` unsubscribes now.
+Every message to an external subscriber carries an **Unsubscribe** link, `https://<Core>/u/<token>`, signed for that subscriber and contact method; it does not expire. Unsubscribing stops every notification to that method, and is audited as `notify.unsubscribe`. The link opens a small page that names the contact method by its kind and hint (never the full address) and asks first: opening it changes nothing, and **Unsubscribe** does. A used link shows that it is done; a forged link, or one for a removed method, says it is not valid. Only an administrator can turn an unsubscribed method back on. Scripts can `POST /u/<token>` directly.
 
 ## Who can see it
 
@@ -352,7 +352,7 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | PUT, DELETE | `/api/notify/audiences/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
 | POST | `/api/notify/runs/{id}/cancel` | operator, or Retry notifications |
 | POST | `/hooks/notify/{slug}`, `/hooks/notify/{slug}/{token}` | the sender, verified as the source requires |
-| POST | `/u/{token}` (unsubscribe) | anyone with the signed link |
+| GET, POST | `/u/{token}` (the unsubscribe page, and unsubscribing) | anyone with the signed link |
 
 `/api/notifications` remains your inbox (see [Alerts](ALERTS.md#api)).
 

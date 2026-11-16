@@ -7,6 +7,9 @@ import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { type NotifyEvent } from "./Notifications";
 import {
   actions,
+  audienceGroup,
+  audienceKindOrder,
+  audienceLabel,
   clockOf,
   decisionTone,
   draftOf,
@@ -17,6 +20,8 @@ import {
   moveItem,
   newStep,
   newStepId,
+  reachText,
+  recipientCount,
   recipients,
   routeState,
   routeTones,
@@ -28,6 +33,8 @@ import {
   stepTag,
   weekdays,
   when,
+  type Audience,
+  type AudienceRef,
   type ChannelRef,
   type Ref,
   type Route,
@@ -325,10 +332,13 @@ function RouteList({
                               )}
                             </span>
                           </td>
-                          <td>
-                            {to.length ? (
-                              to.join(", ")
-                            ) : (
+                          <td
+                            title={
+                              [...to.channels, ...to.audiences].join(", ") ||
+                              undefined
+                            }
+                          >
+                            {recipientCount(to) || (
                               <span className="muted">None</span>
                             )}
                           </td>
@@ -474,6 +484,7 @@ function RouteEditor({
   const [route, setRoute] = useState<Route | null>(null),
     [draft, setDraft] = useState<RouteDraft>(() => draftOf(null)),
     [channels, setChannels] = useState<Channel[]>([]),
+    [audiences, setAudiences] = useState<Audience[] | null>(null),
     [open, setOpen] = useState<string>(isNew ? "match" : ""),
     [adding, setAdding] = useState(-1),
     [trashing, setTrashing] = useState(false),
@@ -498,10 +509,14 @@ function RouteEditor({
   }
   useEffect(() => {
     if (!isNew) void load();
-    if (admin)
+    if (admin) {
       api<Channel[]>("/alerters")
         .then(setChannels)
         .catch(() => setChannels([]));
+      api<Audience[]>("/notify/audiences")
+        .then(setAudiences)
+        .catch(() => setAudiences([]));
+    }
   }, [id]);
   // Channel names for the cards: the route's own, then every Channel.
   const names = useMemo(() => {
@@ -509,6 +524,13 @@ function RouteEditor({
     for (const c of channels) out[c.id] = { name: c.name, kind: c.kind };
     return out;
   }, [route, channels]);
+  // Audience names likewise: the route's own, then every audience.
+  const groups = useMemo(() => {
+    const out: Record<string, AudienceRef> = { ...(route?.audiences ?? {}) };
+    for (const a of audiences ?? [])
+      out[a.id] = { name: a.name, kind: a.kind, trashed: !!a.deletedAt };
+    return out;
+  }, [route, audiences]);
   const editable = admin && !route?.deletedAt;
   const dirty =
     loaded && JSON.stringify(draftOf(route)) !== JSON.stringify(draft);
@@ -730,7 +752,7 @@ function RouteEditor({
                 tag={stepTag(s)}
                 open={open === s.id}
                 onOpen={editable ? () => setOpen(s.id) : undefined}
-                summary={stepSummary(s, names)}
+                summary={stepSummary(s, names, groups)}
                 menu={
                   editable && (
                     <StepMenu
@@ -752,6 +774,8 @@ function RouteEditor({
                   setStep={(x) => setStep(i, x)}
                   channels={channels}
                   names={names}
+                  audiences={audiences}
+                  groups={groups}
                   onRemove={() => removeStep(i)}
                   onDone={() => setOpen("")}
                 />
@@ -961,6 +985,107 @@ function AddStep({
               <span>{k.about}</span>
             </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// AddAudience is the Send step's searchable menu of audiences, grouped by
+// kind, with how many each reaches now.
+function AddAudience({
+  audiences,
+  taken,
+  onAdd,
+}: {
+  audiences: Audience[] | null;
+  taken: string[];
+  onAdd: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false),
+    [q, setQ] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const live = (audiences ?? []).filter((a) => !a.deletedAt);
+  const term = q.trim().toLowerCase();
+  const shown = live.filter(
+    (a) => !term || audienceLabel(a).toLowerCase().includes(term),
+  );
+  return (
+    <div className="notify-add-audience" ref={ref}>
+      <button
+        type="button"
+        className="small"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        + Add Audience
+      </button>
+      {open && (
+        <div className="notify-menu notify-audience-menu" role="menu">
+          {live.length > 0 && (
+            <input
+              autoFocus
+              aria-label="Search audiences"
+              placeholder="Search audiences"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          )}
+          {audiences === null ? (
+            <p className="muted notify-small">Loading…</p>
+          ) : live.length === 0 ? (
+            <p className="muted notify-small">
+              No audiences yet. They are added through the API or CLI until the
+              Subscribers page arrives.
+            </p>
+          ) : shown.length === 0 ? (
+            <p className="muted notify-small">No audience matches.</p>
+          ) : (
+            audienceKindOrder.map((kind) => {
+              const list = shown.filter((a) => a.kind === kind);
+              if (!list.length) return null;
+              return (
+                <div key={kind} className="notify-audience-group">
+                  <div className="notify-menu-head">{audienceGroup(kind)}</div>
+                  {list.map((a) => {
+                    const on = taken.includes(a.id);
+                    return (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        key={a.id}
+                        disabled={on}
+                        onClick={() => {
+                          onAdd(a.id);
+                          setOpen(false);
+                          setQ("");
+                        }}
+                      >
+                        <strong>
+                          {audienceLabel(a)}
+                          {on ? " ✓" : ""}
+                        </strong>
+                        <span>{reachText(a)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })
+          )}
         </div>
       )}
     </div>
@@ -1244,14 +1369,22 @@ function MatchForm({
 function Chip({
   label,
   mono,
+  struck,
   onRemove,
 }: {
   label: string;
   mono?: boolean;
+  struck?: boolean;
   onRemove: () => void;
 }) {
   return (
-    <span className={"update-chip" + (mono ? " notify-mono" : "")}>
+    <span
+      className={
+        "update-chip" +
+        (mono ? " notify-mono" : "") +
+        (struck ? " notify-struck" : "")
+      }
+    >
       {label}
       <button
         type="button"
@@ -1419,6 +1552,8 @@ function StepForm({
   setStep,
   channels,
   names,
+  audiences,
+  groups,
   onRemove,
   onDone,
 }: {
@@ -1426,6 +1561,8 @@ function StepForm({
   setStep: (s: Step) => void;
   channels: Channel[];
   names: Record<string, ChannelRef>;
+  audiences: Audience[] | null;
+  groups: Record<string, AudienceRef>;
   onRemove: () => void;
   onDone: () => void;
 }) {
@@ -1568,11 +1705,12 @@ function StepForm({
     case "send": {
       const chosen = step.channels ?? [];
       const free = channels.filter((c) => !chosen.includes(c.id));
+      const picked = step.audiences ?? [];
       fields = (
         <>
           <Field
             label="Channels"
-            hint="Up to 20. A disabled Channel is skipped and the trace says so."
+            hint="Shared places such as a team chat. Up to 20. A disabled Channel is skipped and the trace says so."
           >
             <div className="notify-chipline">
               <span className="chips">
@@ -1610,10 +1748,58 @@ function StepForm({
               )}
             </div>
           </Field>
+          <Field
+            label="Audiences"
+            hint="People reached through their own contact methods, as their preferences say. Each person gets one message, however many audiences name them. Up to 20."
+          >
+            <div className="notify-chipline">
+              <span className="chips">
+                {picked.map((id) => {
+                  const a = groups[id];
+                  return (
+                    <Chip
+                      key={id}
+                      label={
+                        a
+                          ? audienceLabel(a) + (a.trashed ? " · In Trash" : "")
+                          : "Missing Audience"
+                      }
+                      struck={!a || a.trashed}
+                      onRemove={() =>
+                        set({ audiences: picked.filter((x) => x !== id) })
+                      }
+                    />
+                  );
+                })}
+              </span>
+              {picked.length < 20 && (
+                <AddAudience
+                  audiences={audiences}
+                  taken={picked}
+                  onAdd={(id) => set({ audiences: [...picked, id] })}
+                />
+              )}
+            </div>
+          </Field>
+          <div>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!step.required}
+                onChange={(e) => set({ required: e.target.checked })}
+              />{" "}
+              Required
+            </label>
+            <p className="muted notify-small">
+              Sends past subscribers' minimum level and mute, for notices such
+              as security warnings. Their choice of contact methods and any
+              unsubscribe still apply.
+            </p>
+          </div>
           <details className="notify-fold" open={!!(step.subject || step.body)}>
             <summary>Message</summary>
             <p className="muted notify-small">
-              Uses each Channel's template, or the standard text. Write this
+              Uses each format's template, or the standard text. Write this
               step's own subject and body to use them instead.
             </p>
             <Field label="Subject">

@@ -14,6 +14,14 @@ type ChannelRef struct {
 	Kind string `json:"kind"`
 }
 
+// AudienceName names an audience a route sends to; Trashed says it is in
+// Trash, so its Send steps skip it.
+type AudienceName struct {
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Trashed bool   `json:"trashed"`
+}
+
 // EventCount is how many routes took an event and how many of its
 // deliveries went out.
 type EventCount struct {
@@ -27,11 +35,12 @@ func (m *Module) annotateRoutes(ctx context.Context, list []Route) error {
 	if len(list) == 0 {
 		return nil
 	}
-	ids, channels := []string{}, []string{}
+	ids, channels, audiences := []string{}, []string{}, []string{}
 	for _, rt := range list {
 		ids = append(ids, rt.ID)
 		for _, s := range rt.Steps {
 			channels = append(channels, s.Channels...)
+			audiences = append(audiences, s.Audiences...)
 		}
 	}
 	sent := map[string]int64{}
@@ -65,13 +74,34 @@ func (m *Module) annotateRoutes(ctx context.Context, list []Route) error {
 		names[id] = c
 	}
 	rows.Close()
+	groups := map[string]AudienceName{}
+	rows, err = m.DB.Query(ctx, `SELECT id::text,name,kind,deleted_at IS NOT NULL FROM notify_audiences WHERE id::text=ANY($1)`, audiences)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id string
+		var a AudienceName
+		if err := rows.Scan(&id, &a.Name, &a.Kind, &a.Trashed); err != nil {
+			rows.Close()
+			return err
+		}
+		groups[id] = a
+	}
+	rows.Close()
 	for i := range list {
 		list[i].Sent7d = sent[list[i].ID]
 		list[i].Channels = map[string]ChannelRef{}
+		list[i].Audiences = map[string]AudienceName{}
 		for _, s := range list[i].Steps {
 			for _, c := range s.Channels {
 				if ref, ok := names[c]; ok {
 					list[i].Channels[c] = ref
+				}
+			}
+			for _, a := range s.Audiences {
+				if ref, ok := groups[a]; ok {
+					list[i].Audiences[a] = ref
 				}
 			}
 		}

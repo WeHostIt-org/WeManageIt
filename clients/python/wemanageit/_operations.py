@@ -13451,7 +13451,7 @@ class Operations:
     def list_notification_audiences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List notification audiences.
 
-        trash=1 lists those in Trash. Also the Notifications reading right.
+        trash=1 lists those in Trash; others carry reaches, how many subscribers they reach now. Also the Notifications reading right.
 
         ``GET /api/notify/audiences`` · requires operator or administrator.
         """

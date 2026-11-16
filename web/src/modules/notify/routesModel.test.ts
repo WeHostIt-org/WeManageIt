@@ -1,6 +1,10 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   attempts,
+  audienceLabel,
+  reachText,
+  recipientCount,
+  stepTag,
   dayList,
   deliveryState,
   draftOf,
@@ -70,8 +74,32 @@ test("a Send step names its Channels and missing ones", () => {
   );
   assert.equal(
     stepSummary({ id: "s", kind: "send", channels: [] }, {}),
-    "No Channels yet.",
+    "No Channels or audiences yet.",
   );
+  assert.equal(
+    stepSummary(
+      { id: "s", kind: "send", channels: ["1"], audiences: ["a", "b", "c"] },
+      { "1": { name: "#security", kind: "discord" } },
+      {
+        a: { name: "Platform", kind: "oncall", trashed: false },
+        b: { name: "Admins", kind: "group", trashed: true },
+      },
+    ),
+    "#security (Discord) · On Call · Platform, Group · Admins (in Trash), an audience that no longer exists through their preferred contact methods · Each Channel's template",
+  );
+  assert.equal(stepTag({ id: "s", kind: "send", required: true }), "Required");
+});
+
+test("audiences read by kind and how many they reach", () => {
+  assert.equal(
+    audienceLabel({ name: "Platform", kind: "oncall" }),
+    "On Call · Platform",
+  );
+  assert.equal(reachText({ kind: "oncall", reaches: 1 }), "1 now");
+  assert.equal(reachText({ kind: "group", reaches: 1 }), "1 person");
+  assert.equal(reachText({ kind: "resource", reaches: 4 }), "4 people");
+  assert.equal(reachText({ kind: "list", reaches: 212 }), "212 subscribers");
+  assert.equal(reachText({ kind: "list" }), "");
 });
 
 test("weekday lists are said briefly", () => {
@@ -87,15 +115,29 @@ test("matches say every type when none are listed", () => {
   assert.equal(matchExtras(m, { g: "GitLab" }), "GitLab · warning+");
 });
 
-test("recipients are the route's Channels, once each", () => {
+test("recipients are the route's Channels and audiences, once each", () => {
   const r = route({
     steps: [
-      { id: "a", kind: "send", channels: ["1", "2"] },
-      { id: "b", kind: "send", channels: ["1"] },
+      { id: "a", kind: "send", channels: ["1", "2"], audiences: ["x"] },
+      { id: "b", kind: "send", channels: ["1"], audiences: ["x", "y"] },
     ],
     channels: { "1": { name: "#ci", kind: "discord" } },
+    audiences: { x: { name: "Admins", kind: "group", trashed: false } },
   });
-  assert.deepEqual(recipients(r), ["#ci", "Missing Channel"]);
+  const to = recipients(r);
+  assert.deepEqual(to, {
+    channels: ["#ci", "Missing Channel"],
+    audiences: ["Group · Admins", "Missing Audience"],
+  });
+  assert.equal(recipientCount(to), "2 Channels · 2 audiences");
+  assert.equal(
+    recipientCount({ channels: ["#ci"], audiences: [] }),
+    "1 Channel",
+  );
+  assert.equal(
+    recipientCount({ channels: [], audiences: ["a"] }),
+    "1 audience",
+  );
 });
 
 test("route state reads On, Off or In Trash", () => {
