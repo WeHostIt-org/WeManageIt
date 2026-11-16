@@ -284,6 +284,10 @@ type Module struct {
 	// method (package incidents owns them). Its error never holds the
 	// destination.
 	SendContact func(ctx context.Context, contactMethodID string, n Notification) error
+	// Prefs, when set (Notifications), decides whose inbox an alert
+	// reaches and keeps the old inbox settings, which become each person's
+	// default preference.
+	Prefs InboxPrefs
 	// OnEvent is told about every alert change that the Notifications
 	// workspace records as an event, inside the transaction that writes it:
 	// "open", "update" (any level change), "resolve", or "event" (a one-time
@@ -395,6 +399,14 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=9)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, inboxContextSchema); err != nil {
+			return nil, err
+		}
+	}
 	if _, err = tx.Exec(ctx, attachmentSchema); err != nil {
 		return nil, err
 	}
@@ -418,6 +430,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notifications", m.listInbox)
 	mux.HandleFunc("POST /api/notifications/{id}/read", m.readOne)
 	mux.HandleFunc("POST /api/notifications/read", m.readAll)
+	mux.HandleFunc("POST /api/notifications/{id}/unread", m.inboxAction("unread"))
+	mux.HandleFunc("POST /api/notifications/{id}/archive", m.inboxAction("archive"))
+	mux.HandleFunc("POST /api/notifications/{id}/unarchive", m.inboxAction("unarchive"))
+	mux.HandleFunc("POST /api/notifications/{id}/snooze", m.inboxAction("snooze"))
 	mux.HandleFunc("GET /api/notifications/settings", m.getInboxSettings)
 	mux.HandleFunc("PUT /api/notifications/settings", m.saveInboxSettings)
 	mux.HandleFunc("POST /api/alerts/send", m.sendFlow)

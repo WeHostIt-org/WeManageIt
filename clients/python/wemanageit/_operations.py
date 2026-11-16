@@ -12966,11 +12966,48 @@ class Operations:
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 
-        Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.
 
         ``GET /api/notifications`` · requires any role.
         """
         return self.call("GET", "/api/notifications", query, None)
+
+    def mark_notification_unread(self, id: str) -> Any:
+        """Mark a notification unread.
+
+        Yours only; 404 otherwise.
+
+        ``POST /api/notifications/{id}/unread`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/notifications/{id}/unread", {"id": id}), None, None)
+
+    def archive_notification(self, id: str) -> Any:
+        """Archive a notification.
+
+        It moves to the archived tab, read. Nothing is deleted. Yours only.
+
+        ``POST /api/notifications/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/notifications/{id}/archive", {"id": id}), None, None)
+
+    def unarchive_notification(self, id: str) -> Any:
+        """Unarchive a notification.
+
+        Yours only.
+
+        ``POST /api/notifications/{id}/unarchive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/notifications/{id}/unarchive", {"id": id}), None, None)
+
+    def snooze_notification(self, id: str, body: Any) -> Any:
+        """Snooze a notification.
+
+        minutes 1–10080 (default 60): it leaves the list and comes back unread. Yours only.
+
+        ``POST /api/notifications/{id}/snooze`` · requires any role.
+        Body schema: ``InboxSnooze`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/notifications/{id}/snooze", {"id": id}), None, body)
 
     def mark_notification_read(self, id: str) -> Any:
         """Mark a notification read.
@@ -12991,7 +13028,7 @@ class Operations:
     def read_your_notification_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification settings.
 
-        minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+        minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox. Kept in your notification preferences: the default's minimum level, and the alert types whose rows hold the inbox.
 
         ``GET /api/notifications/settings`` · requires any role.
         """
@@ -13000,12 +13037,41 @@ class Operations:
     def save_your_notification_settings(self, body: Any) -> Any:
         """Save your notification settings.
 
-        minLevel info, warning or critical; types from the alert types.
+        minLevel info, warning or critical; types from the alert types. Saved as your default preference's minimum level; types move the inbox from the default to one row per alert type (alert.<type>).
 
         ``PUT /api/notifications/settings`` · requires any role.
         Body schema: ``InboxSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/notifications/settings", None, body)
+
+    def read_your_notification_preferences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your notification preferences.
+
+        As a subscriber's preferences, with subscriberId, reachable (the formats you have a verified contact method for; the inbox always) and requiredRoutes (enabled routes that send to people as Required).
+
+        ``GET /api/me/notify/preferences`` · requires any role.
+        """
+        return self.call("GET", "/api/me/notify/preferences", query, None)
+
+    def save_your_notification_preferences(self, body: Any) -> Any:
+        """Save your notification preferences.
+
+        Replaces the default, the event type rows (up to 100) and quiet hours, as for a subscriber's preferences. The mute is kept; set it with /api/me/notify/mute. Audited.
+
+        ``PUT /api/me/notify/preferences`` · requires any role.
+        Body schema: ``NotifyPreferences`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/notify/preferences", None, body)
+
+    def mute_your_notifications(self, body: Any) -> Any:
+        """Mute your notifications.
+
+        until: a time within 31 days, or null to unmute. Muting suppresses everything but Required routes; muted notifications are not sent later. Applies at once. Audited.
+
+        ``PUT /api/me/notify/mute`` · requires any role.
+        Body schema: ``NotifyMute`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/notify/mute", None, body)
 
     def read_notifications_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Notifications overview.

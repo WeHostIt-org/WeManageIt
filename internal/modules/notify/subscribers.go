@@ -128,6 +128,9 @@ func formatOfContact(kind string) string {
 }
 
 func (m *Module) registerSubscribers(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/me/notify/preferences", m.getMyPreferences)
+	mux.HandleFunc("PUT /api/me/notify/preferences", m.putMyPreferences)
+	mux.HandleFunc("PUT /api/me/notify/mute", m.putMyMute)
 	mux.HandleFunc("GET /api/notify/subscribers", m.listSubscribers)
 	mux.HandleFunc("POST /api/notify/subscribers", m.createSubscriber)
 	mux.HandleFunc("GET /api/notify/subscribers/{id}", m.getSubscriber)

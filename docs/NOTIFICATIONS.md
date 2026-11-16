@@ -304,7 +304,15 @@ Each subscriber has a **default** and rows for event types or globs (such as `gi
 
 Without saved preferences, people get warnings and above by inbox, email, chat and push (not SMS), and external subscribers get everything by email, chat, push and SMS. Subscribers can also have **quiet hours** (a time zone, days and a start and end; an end before the start crosses midnight), which hold their messages until the stretch ends, and a **mute** until a time, which suppresses them. Critical events are never held for quiet hours or a digest. A Required Send step passes the minimum level and the mute, but not the choice of formats or an unsubscribe.
 
-What preferences hold back is released by the worker when it is due; a digest of several events is one message titled, for example, "3 notifications". Every decision is in the run's trace: **suppressed** (with whose level or mute), **held** (until when, and why), **skipped** (no verified method for the formats) or **sent** to the subscriber's method. The inbox receives events in a later step (My Notifications).
+What preferences hold back is released by the worker when it is due; a digest of several events is one message titled, for example, "3 notifications". Every decision is in the run's trace: **suppressed** (with whose level or mute), **held** (until when, and why), **skipped** (no verified method for the formats) or **sent** to the subscriber's method. People's **inbox** format puts events in their inbox under the bell straight away: the inbox is quiet, so it is never held for quiet hours or a digest, and it needs no contact method.
+
+### The inbox and My Notifications
+
+Everyone's inbox under the bell holds alerts and the events routes send them, newest first, and updates live. Its tabs are **All** (not archived or snoozed), **Unread** and **Archived**. Each item can be marked read or unread, **snoozed** for an hour (it leaves the list and comes back unread) or **archived**; nothing is deleted. An event's item says where it came from (its source and route) and opens the event's page for those who can read Notifications. Alerts about a server or resource someone cannot read are left out of their inbox, as on the Alerts page.
+
+Which alerts reach an inbox is decided by the person's preferences, as event type `alert.<type>` (such as `alert.backup_run`). The bell's old settings are kept in them: the minimum level is the default's, and choosing alert types moves the inbox from the default to one row per type. Upgrading carries existing settings over this way.
+
+**My Notifications** (from the bell) is everyone's own page: their contact methods (the same ones as My On-call), their preferences, quiet hours, and **Mute**, which suppresses everything but Required routes until a time up to 31 days ahead and applies at once. Muted notifications are not sent later.
 
 ### Unsubscribing
 
@@ -351,6 +359,8 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | POST | `/api/notify/audiences`, `/api/notify/audiences/{id}/restore` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/audiences/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
 | POST | `/api/notify/runs/{id}/cancel` | operator, or Retry notifications |
+| GET, PUT | `/api/me/notify/preferences` (yours; PUT keeps the mute) | any role |
+| PUT | `/api/me/notify/mute` (`until`, or null to unmute) | any role |
 | POST | `/hooks/notify/{slug}`, `/hooks/notify/{slug}/{token}` | the sender, verified as the source requires |
 | GET, POST | `/u/{token}` (the unsubscribe page, and unsubscribing) | anyone with the signed link |
 
@@ -391,3 +401,4 @@ Routes are covered on PostgreSQL by `TestRoutes`, which sends events from a webh
 `internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.
 - `TestSubscribersAndAudiences`: people as automatic subscribers, external subscribers with versions, Trash and restore, contact methods passed to incidents (refused for people), preference checks, audiences of every kind and whom they reach, and a route sending to audiences: minimum levels, mute and Required, one unsubscribe link per message, a forged token refused, an unsubscribed method left out, quiet hours holding and releasing, critical events passing, and an hourly digest sent as one message with its unsubscribe link.
 - `TestPreferenceRows`: the most specific preference row wins, and contact kinds fall under their formats.
+- `TestInbox`: old inbox settings carried over on upgrade and kept in preferences, alerts reaching inboxes by preferences, a route reaching a person's inbox without a contact method (with its source, route and link), snooze, archive, unarchive and unread, mute (kept when preferences are saved) and Required routes passing it.

@@ -490,8 +490,9 @@ export type ImportApply = { deploy?: boolean; items: string[] | null; version: n
 export type ImportMapping = { servers: Record<string, string> | null; version: number; };
 export type ImportSource = { address?: string; files?: ({ content?: string; name?: string; })[] | null; key?: string; secret?: string; source: "komodo" | "portainer"; token?: string; };
 export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
-export type Inbox = { items: ({ alertId: number; createdAt: string; environment: string; event: string; id: number; level: string; message: string; readAt: string | null; title: string; type: string; })[] | null; unread: number; };
+export type Inbox = { items: ({ alertId: number | null; archivedAt: string | null; context: string; createdAt: string; environment: string; event: string; eventId: number | null; id: number; level: string; link: string; message: string; readAt: string | null; title: string; type: string; })[] | null; unread: number; };
 export type InboxSettings = { minLevel: string; types?: string[] | null; };
+export type InboxSnooze = { minutes?: number; };
 export type Incident = { acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; suggestedRunbooks: unknown; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; };
 export type IncidentAssetSettings = { assetId?: string; defaultSeverity?: number; escalationPolicyId?: string; runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; updatedAt?: string; version?: number; };
 export type IncidentContext = { impact: unknown; incident: { acknowledgedAt: string | null; acknowledgedBy: string; can: string[] | null; commander: string; createdBy: string; dedupKey: string; escalationPolicy: string; escalationPolicyId: string; escalationRound: number; escalationStep: number; id: string; integrationId: string; lastSignalAt: string; mergedInto: string; mitigatedAt: string | null; nextEscalationAt: string | null; number: number; pages: { failed: number; pending: number; sent: number; } | null; resolveReason: string; resolvedAt: string | null; resolvedBy: string; resources: ({ assetId: string; environmentId: string; id: string; kind: string; name: string; })[] | null; responders: ({ acknowledgedAt: string | null; addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; ruleId: string; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; severity: number; signalCount: number; source: string; state: string; suggestedRunbooks: unknown; summary: string; suppressed: string; title: string; triggeredAt: string; updatedAt: string; urgency: string; version: number; workspaceId: string; } | null; onCall: ({ delayMinutes: number; people: ({ id: string; name: string; schedule: string; until: string | null; })[] | null; position: number; problems: string[] | null; })[] | null; proposals: ({ approvalId: string; arguments: unknown; createdAt: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; incidentId: string; jobId: string; kind: string; proposedBy: string; rationale: string; result: string; state: string; target: unknown; })[] | null; runbooks: ({ alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; })[] | null; signals: ({ alertId: number; details: Record<string, string> | null; level: string; message: string; resolvedAt: string | null; startedAt: string; title: string; type: string; })[] | null; similar: ({ number: number; resolvedAt: string | null; reviewSummary: string; title: string; })[] | null; timeline: ({ actor: string; at: string; data: Record<string, unknown> | null; event: { actorId: string; actorKind: string; actorName: string; at: string; body: string; data: Record<string, unknown> | null; deleted: boolean; editedAt: string | null; id: number; kind: string; pinned: boolean; } | null; kind: string; link: string; outcome: string; source: string; title: string; })[] | null; };
@@ -709,6 +710,8 @@ export type NotifyEventType = { confirmed: boolean; defaultSeverity: string; des
 export type NotifyFormatUse = { channels: ({ enabled: boolean; id: string; kind: string; name: string; })[] | null; format: string; };
 export type NotifyMapPreview = { dropped: boolean; error: string; event: { body: string; dedupKey: string; fields: Record<string, string> | null; link: string; resolve: boolean; severity: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; } | null; };
 export type NotifyMapPreviewInput = { body?: unknown; headers?: Record<string, string> | null; mapping?: { body?: string; dedupKey?: string; dropWhen?: string; fields?: Record<string, string> | null; fieldsFrom?: string; link?: string; resolveWhen?: string; severity?: string; subjectId?: string; subjectKind?: string; subjectName?: string; title?: string; type?: string; } | null; sampleId?: number; };
+export type NotifyMute = { until?: string | null; };
+export type NotifyMyPreferences = { default: { digest: string; eventType: string; formats: string[] | null; minLevel: string; }; mutedUntil: string | null; quietHours: { days: number[] | null; end: string; start: string; timezone: string; } | null; reachable: string[] | null; requiredRoutes: string[] | null; subscriberId: string; types: ({ digest: string; eventType: string; formats: string[] | null; minLevel: string; })[] | null; };
 export type NotifyOverview = { bySeverity: Record<string, number> | null; eventTypes: number; events24h: number; recent: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; sources: number; };
 export type NotifyPreferences = { default?: { digest?: string; eventType?: string; formats?: string[] | null; minLevel?: string; }; mutedUntil?: string | null; quietHours?: { days?: number[] | null; end?: string; start?: string; timezone?: string; } | null; types?: ({ digest?: string; eventType?: string; formats?: string[] | null; minLevel?: string; })[] | null; };
 export type NotifyRecipient = { kind: string; name: string; subscriberId: string; };
@@ -9519,10 +9522,34 @@ export interface Operations {
   retryAlertDelivery(id: string): Promise<OK>;
   /**
    * Read your notification inbox.
-   * Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+   * Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.
    * `GET /api/notifications` · requires any role.
    */
   readYourNotificationInbox(query?: Query): Promise<Inbox>;
+  /**
+   * Mark a notification unread.
+   * Yours only; 404 otherwise.
+   * `POST /api/notifications/{id}/unread` · requires any role.
+   */
+  markNotificationUnread(id: string): Promise<OK>;
+  /**
+   * Archive a notification.
+   * It moves to the archived tab, read. Nothing is deleted. Yours only.
+   * `POST /api/notifications/{id}/archive` · requires any role.
+   */
+  archiveNotification(id: string): Promise<OK>;
+  /**
+   * Unarchive a notification.
+   * Yours only.
+   * `POST /api/notifications/{id}/unarchive` · requires any role.
+   */
+  unarchiveNotification(id: string): Promise<OK>;
+  /**
+   * Snooze a notification.
+   * minutes 1–10080 (default 60): it leaves the list and comes back unread. Yours only.
+   * `POST /api/notifications/{id}/snooze` · requires any role.
+   */
+  snoozeNotification(id: string, body: InboxSnooze): Promise<OK>;
   /**
    * Mark a notification read.
    * Yours only; 404 otherwise.
@@ -9536,16 +9563,34 @@ export interface Operations {
   markAllYourNotificationsRead(): Promise<ReadCount>;
   /**
    * Read your notification settings.
-   * minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+   * minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox. Kept in your notification preferences: the default's minimum level, and the alert types whose rows hold the inbox.
    * `GET /api/notifications/settings` · requires any role.
    */
   readYourNotificationSettings(query?: Query): Promise<InboxSettings>;
   /**
    * Save your notification settings.
-   * minLevel info, warning or critical; types from the alert types.
+   * minLevel info, warning or critical; types from the alert types. Saved as your default preference's minimum level; types move the inbox from the default to one row per alert type (alert.<type>).
    * `PUT /api/notifications/settings` · requires any role.
    */
   saveYourNotificationSettings(body: InboxSettings): Promise<InboxSettings>;
+  /**
+   * Read your notification preferences.
+   * As a subscriber's preferences, with subscriberId, reachable (the formats you have a verified contact method for; the inbox always) and requiredRoutes (enabled routes that send to people as Required).
+   * `GET /api/me/notify/preferences` · requires any role.
+   */
+  readYourNotificationPreferences(query?: Query): Promise<NotifyMyPreferences>;
+  /**
+   * Save your notification preferences.
+   * Replaces the default, the event type rows (up to 100) and quiet hours, as for a subscriber's preferences. The mute is kept; set it with /api/me/notify/mute. Audited.
+   * `PUT /api/me/notify/preferences` · requires any role.
+   */
+  saveYourNotificationPreferences(body: NotifyPreferences): Promise<NotifyMyPreferences>;
+  /**
+   * Mute your notifications.
+   * until: a time within 31 days, or null to unmute. Muting suppresses everything but Required routes; muted notifications are not sent later. Applies at once. Audited.
+   * `PUT /api/me/notify/mute` · requires any role.
+   */
+  muteYourNotifications(body: NotifyMute): Promise<NotifyMyPreferences>;
   /**
    * Read the Notifications overview.
    * Events in the last 24 hours by severity, source and event type counts, and the 10 newest events you may read. Also the Notifications reading right.
@@ -10866,6 +10911,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/archive",["id","evaluation"],false],
   archiveFlowTemplate: ["POST","/api/flow-templates/{id}/archive",["id"],false],
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
+  archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
@@ -11614,6 +11660,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   markIncidentInvestigating: ["POST","/api/incidents/{id}/investigate",["id"],true],
   markIncidentMitigated: ["POST","/api/incidents/{id}/mitigate",["id"],true],
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
+  markNotificationUnread: ["POST","/api/notifications/{id}/unread",["id"],false],
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
@@ -11627,6 +11674,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveNotificationTemplateToTrash: ["DELETE","/api/notify/templates/{id}",["id"],false],
   moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
   moveWorkload: ["POST","/api/moves",[],true],
+  muteYourNotifications: ["PUT","/api/me/notify/mute",[],true],
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
   openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
@@ -11985,6 +12033,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
+  readYourNotificationPreferences: ["GET","/api/me/notify/preferences",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
   rebuildSearchIndex: ["POST","/api/search/rebuild",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
@@ -12181,6 +12230,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveWebsiteDraft: ["PUT","/api/websites/sites/{id}/draft",["id"],true],
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
+  saveYourNotificationPreferences: ["PUT","/api/me/notify/preferences",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
   sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
@@ -12237,6 +12287,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   simulateRoutes: ["POST","/api/notify/routes/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
+  snoozeNotification: ["POST","/api/notifications/{id}/snooze",["id"],true],
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
@@ -12282,6 +12333,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnOnICSFeed: ["POST","/api/oncall/schedules/{id}/ics",["id"],false],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
+  unarchiveNotification: ["POST","/api/notifications/{id}/unarchive",["id"],false],
   unbanAddressOnSeveralServers: ["POST","/api/fail2ban/unban",[],true],
   unbanAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/unban",["id"],true],
   undoExclusion: ["DELETE","/api/vulnerabilities/plans/{id}/exclusions/{index}",["id","index"],false],

@@ -94,9 +94,34 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 				targets = append(targets, target{sub: sub, contact: c})
 			}
 		}
-		if len(targets) == 0 {
+		inbox := sub.Kind == "user" && slices.Contains(row.Formats, "inbox")
+		if len(targets) == 0 && !inbox {
 			add(s, "skipped", sub.Name+" has no verified contact method for "+strings.Join(row.Formats, ", "))
 			continue
+		}
+		// The inbox is quiet, so it is neither held nor collected.
+		if inbox {
+			n := message("inbox")
+			title, body := n.Title, n.Body
+			if title == "" {
+				title = n.Alert.Title
+			}
+			if body == "" {
+				body = n.Alert.Message
+			}
+			if dry {
+				add(s, "would-send", "Would send to "+sub.Name+" · Inbox")
+			} else {
+				where := run.Route
+				if e.Source != "" {
+					where = e.Source + " · " + run.Route
+				}
+				if err := m.Channels.AddInbox(ctx, tx, alerts.InboxEntry{UserID: sub.UserID, EventID: e.ID, Title: title, Body: body,
+					Link: inboxLink(e.ID), Severity: e.Severity, Context: where}); err != nil {
+					return err
+				}
+				add(s, "sent", "Sent to "+sub.Name+" · Inbox")
+			}
 		}
 		hold, reason, until := false, "", time.Time{}
 		if e.Severity != "critical" && prefs.QuietHours != nil {

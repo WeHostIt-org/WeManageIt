@@ -13523,11 +13523,49 @@ impl Client {
 
     /// Read your notification inbox.
     ///
-    /// Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+    /// Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.
     ///
     /// `GET /api/notifications` · requires any role.
     pub async fn read_your_notification_inbox(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/notifications", query, None).await
+    }
+
+    /// Mark a notification unread.
+    ///
+    /// Yours only; 404 otherwise.
+    ///
+    /// `POST /api/notifications/{id}/unread` · requires any role.
+    pub async fn mark_notification_unread(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notifications/{id}/unread", &[("id", id)]), &[], None).await
+    }
+
+    /// Archive a notification.
+    ///
+    /// It moves to the archived tab, read. Nothing is deleted. Yours only.
+    ///
+    /// `POST /api/notifications/{id}/archive` · requires any role.
+    pub async fn archive_notification(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notifications/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Unarchive a notification.
+    ///
+    /// Yours only.
+    ///
+    /// `POST /api/notifications/{id}/unarchive` · requires any role.
+    pub async fn unarchive_notification(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notifications/{id}/unarchive", &[("id", id)]), &[], None).await
+    }
+
+    /// Snooze a notification.
+    ///
+    /// minutes 1–10080 (default 60): it leaves the list and comes back unread. Yours only.
+    ///
+    /// `POST /api/notifications/{id}/snooze` · requires any role.
+    ///
+    /// Body schema: `InboxSnooze` in the OpenAPI contract.
+    pub async fn snooze_notification<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notifications/{id}/snooze", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Mark a notification read.
@@ -13548,7 +13586,7 @@ impl Client {
 
     /// Read your notification settings.
     ///
-    /// minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+    /// minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox. Kept in your notification preferences: the default's minimum level, and the alert types whose rows hold the inbox.
     ///
     /// `GET /api/notifications/settings` · requires any role.
     pub async fn read_your_notification_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13557,13 +13595,44 @@ impl Client {
 
     /// Save your notification settings.
     ///
-    /// minLevel info, warning or critical; types from the alert types.
+    /// minLevel info, warning or critical; types from the alert types. Saved as your default preference's minimum level; types move the inbox from the default to one row per alert type (alert.<type>).
     ///
     /// `PUT /api/notifications/settings` · requires any role.
     ///
     /// Body schema: `InboxSettings` in the OpenAPI contract.
     pub async fn save_your_notification_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/notifications/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your notification preferences.
+    ///
+    /// As a subscriber's preferences, with subscriberId, reachable (the formats you have a verified contact method for; the inbox always) and requiredRoutes (enabled routes that send to people as Required).
+    ///
+    /// `GET /api/me/notify/preferences` · requires any role.
+    pub async fn read_your_notification_preferences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/notify/preferences", query, None).await
+    }
+
+    /// Save your notification preferences.
+    ///
+    /// Replaces the default, the event type rows (up to 100) and quiet hours, as for a subscriber's preferences. The mute is kept; set it with /api/me/notify/mute. Audited.
+    ///
+    /// `PUT /api/me/notify/preferences` · requires any role.
+    ///
+    /// Body schema: `NotifyPreferences` in the OpenAPI contract.
+    pub async fn save_your_notification_preferences<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/me/notify/preferences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mute your notifications.
+    ///
+    /// until: a time within 31 days, or null to unmute. Muting suppresses everything but Required routes; muted notifications are not sent later. Applies at once. Audited.
+    ///
+    /// `PUT /api/me/notify/mute` · requires any role.
+    ///
+    /// Body schema: `NotifyMute` in the OpenAPI contract.
+    pub async fn mute_your_notifications<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/me/notify/mute", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read the Notifications overview.

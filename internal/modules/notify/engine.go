@@ -27,6 +27,8 @@ import (
 type Channels interface {
 	QueueEvent(ctx context.Context, tx pgx.Tx, d alerts.EventDelivery) error
 	EventDeliveries(ctx context.Context, eventID int64) ([]alerts.ChannelDelivery, error)
+	// AddInbox puts an event in a person's inbox.
+	AddInbox(ctx context.Context, tx pgx.Tx, e alerts.InboxEntry) error
 }
 
 // Run is one route working on one event. State is waiting (for its next
@@ -312,6 +314,9 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 	var q queryer = m.DB
 	if tx != nil {
 		q = tx
+	}
+	if run.Route == "" {
+		run.Route = rt.Name
 	}
 	add := func(s Step, decision, detail string) {
 		run.Trace = append(run.Trace, TraceEntry{At: now, StepID: s.ID, Kind: s.Kind, Decision: decision, Detail: detail})

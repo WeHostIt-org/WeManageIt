@@ -18560,11 +18560,67 @@
     "Method": "GET",
     "Path": "/api/notifications",
     "Title": "Read your notification inbox",
-    "Note": "Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).",
+    "Note": "Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.",
     "Access": "user",
     "Input": "",
     "Output": "Inbox",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "markNotificationUnread",
+    "Method": "POST",
+    "Path": "/api/notifications/{id}/unread",
+    "Title": "Mark a notification unread",
+    "Note": "Yours only; 404 otherwise.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveNotification",
+    "Method": "POST",
+    "Path": "/api/notifications/{id}/archive",
+    "Title": "Archive a notification",
+    "Note": "It moves to the archived tab, read. Nothing is deleted. Yours only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "unarchiveNotification",
+    "Method": "POST",
+    "Path": "/api/notifications/{id}/unarchive",
+    "Title": "Unarchive a notification",
+    "Note": "Yours only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "snoozeNotification",
+    "Method": "POST",
+    "Path": "/api/notifications/{id}/snooze",
+    "Title": "Snooze a notification",
+    "Note": "minutes 1–10080 (default 60): it leaves the list and comes back unread. Yours only.",
+    "Access": "user",
+    "Input": "InboxSnooze",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -18598,7 +18654,7 @@
     "Method": "GET",
     "Path": "/api/notifications/settings",
     "Title": "Read your notification settings",
-    "Note": "minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.",
+    "Note": "minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox. Kept in your notification preferences: the default's minimum level, and the alert types whose rows hold the inbox.",
     "Access": "user",
     "Input": "",
     "Output": "InboxSettings",
@@ -18610,10 +18666,46 @@
     "Method": "PUT",
     "Path": "/api/notifications/settings",
     "Title": "Save your notification settings",
-    "Note": "minLevel info, warning or critical; types from the alert types.",
+    "Note": "minLevel info, warning or critical; types from the alert types. Saved as your default preference's minimum level; types move the inbox from the default to one row per alert type (alert.\u003ctype\u003e).",
     "Access": "user",
     "Input": "InboxSettings",
     "Output": "InboxSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readYourNotificationPreferences",
+    "Method": "GET",
+    "Path": "/api/me/notify/preferences",
+    "Title": "Read your notification preferences",
+    "Note": "As a subscriber's preferences, with subscriberId, reachable (the formats you have a verified contact method for; the inbox always) and requiredRoutes (enabled routes that send to people as Required).",
+    "Access": "user",
+    "Input": "",
+    "Output": "NotifyMyPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveYourNotificationPreferences",
+    "Method": "PUT",
+    "Path": "/api/me/notify/preferences",
+    "Title": "Save your notification preferences",
+    "Note": "Replaces the default, the event type rows (up to 100) and quiet hours, as for a subscriber's preferences. The mute is kept; set it with /api/me/notify/mute. Audited.",
+    "Access": "user",
+    "Input": "NotifyPreferences",
+    "Output": "NotifyMyPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "muteYourNotifications",
+    "Method": "PUT",
+    "Path": "/api/me/notify/mute",
+    "Title": "Mute your notifications",
+    "Note": "until: a time within 31 days, or null to unmute. Muting suppresses everything but Required routes; muted notifications are not sent later. Applies at once. Audited.",
+    "Access": "user",
+    "Input": "NotifyMute",
+    "Output": "NotifyMyPreferences",
     "Params": [],
     "Status": 200
   },

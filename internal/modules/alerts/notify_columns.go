@@ -38,6 +38,12 @@ ALTER TABLE user_notifications DROP CONSTRAINT IF EXISTS user_notifications_even
 ALTER TABLE user_notifications ADD CONSTRAINT user_notifications_event_check CHECK(event IN ('open','resolve','event'));
 INSERT INTO module_migrations VALUES('alerts',7);`
 
+// inboxContextSchema (version 9) says where an inbox item came from (the
+// source and route, or the server), and indexes the items not archived.
+const inboxContextSchema = `ALTER TABLE user_notifications ADD COLUMN context text NOT NULL DEFAULT '';
+CREATE INDEX user_notifications_active ON user_notifications(user_id,created_at DESC) WHERE archived_at IS NULL;
+INSERT INTO module_migrations VALUES('alerts',9);`
+
 // contactTargetSchema (version 8) names what a delivery to a subscriber's
 // contact method went to, since such a delivery has no Alerter to name it:
 // the subscriber and the method's label and kind, for the event's trace.
