@@ -20,11 +20,31 @@ import (
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sandbox"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/server"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 )
+
+// protectFromSandboxes keeps Core's own files out of every script
+// sandbox's extra paths (audit 2026-11 C-1).
+func protectFromSandboxes() {
+	list := []string{get("DATA_DIR", "data"), os.Getenv("MASTER_KEY_FILE"), os.Getenv("WEB_DIR"), os.Getenv("AGENT_DIR"),
+		os.Getenv("WMI_ENV_FILE"), platform.EnvFileArg(os.Args[1:])}
+	if h := os.Getenv("DATABASE_HOST"); strings.HasPrefix(h, "/") {
+		list = append(list, h)
+	}
+	for _, k := range []string{"DATABASE_PASSWORD_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"} {
+		if f := os.Getenv(k); f != "" {
+			list = append(list, f)
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		list = append(list, exe)
+	}
+	sandbox.Protect(list...)
+}
 
 func get(k, d string) string {
 	if v := os.Getenv(k); v != "" {
@@ -75,6 +95,9 @@ func main() {
 		log.Fatal("Database startup failed: ", err)
 	}
 	defer db.Close()
+	// No sandboxed script may see Core's data directory (the master key
+	// and database snapshots), its secrets, database socket or programs.
+	protectFromSandboxes()
 	key, err := platform.MasterKey(get("DATA_DIR", "data"))
 	if err != nil {
 		log.Fatal(err)
@@ -144,6 +167,13 @@ func main() {
 	// writes; meanwhile it serves only a progress page (internal/pgmaint).
 	if err := maintainDatabase(db, vault, tlsOn, certOptions, listen, local, ha); err != nil {
 		log.Fatal("Database maintenance failed: ", err)
+	}
+	// Behind an HTTPS reverse proxy, cookies need SECURE_COOKIES=true;
+	// without it they lack Secure and the __Host- prefix (audit 2026-11
+	// L-22). Core cannot tell a proxy from plain HTTP, so it says so.
+	if !tlsOn && os.Getenv("SECURE_COOKIES") == "" {
+		log.Print("WARNING: TLS=off and SECURE_COOKIES is not set, so session cookies are sent without Secure. " +
+			"Behind an HTTPS reverse proxy set SECURE_COOKIES=true; set SECURE_COOKIES=false to silence this on plain HTTP.")
 	}
 	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
 	if err != nil {

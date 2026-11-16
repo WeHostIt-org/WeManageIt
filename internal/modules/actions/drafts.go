@@ -143,6 +143,7 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	in.WorkspaceID = m.workspaceOf(r.Context(), r.PathValue("id"))
 	_, err := validate(&in)
 	in.workspace = m.WorkspaceOf(r.Context(), r.PathValue("id"))
+	in.id = r.PathValue("id")
 	if err == nil {
 		err = m.validateRuntime(r.Context(), &in)
 	}

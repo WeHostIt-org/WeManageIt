@@ -100,9 +100,7 @@ func (m *Module) password(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, ErrSCIMManaged.Error())
 		return
 	}
-	var hash string
-	if err := m.DB.QueryRow(r.Context(), "SELECT password_hash FROM users WHERE id=$1", u.ID).Scan(&hash); err != nil || (hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil) {
-		platform.Error(w, 403, "Current password is incorrect")
+	if !m.checkCurrentPassword(w, r, u.ID, in.Current) {
 		return
 	}
 	b, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
@@ -118,6 +116,9 @@ func (m *Module) password(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	if _, err = tx.Exec(r.Context(), "UPDATE users SET password_hash=$1,auth_epoch=auth_epoch+1 WHERE id=$2", string(b), u.ID); err == nil {
 		_, err = tx.Exec(r.Context(), "DELETE FROM sessions WHERE user_id=$1", u.ID)
+	}
+	if err == nil {
+		err = revokePersonalKeys(r.Context(), tx, u.ID)
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not update password")

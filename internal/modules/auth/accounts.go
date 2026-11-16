@@ -2,7 +2,8 @@ package auth
 
 import (
 	"context"
-	"golang.org/x/crypto/bcrypt"
+	"errors"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 	"strings"
 	"time"
@@ -22,7 +23,17 @@ func (m *Module) registerUser(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a username of 3–64 characters and password of 12–72 bytes")
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
+	// Cheap checks first: hashing is the expensive part (audit 2026-11 L-4).
+	var open bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT registration FROM auth_settings`).Scan(&open); err != nil || !open {
+		platform.Error(w, 403, "Registration is disabled")
+		return
+	}
+	hash, err := hashPublic(r.Context(), in.Password)
+	if errors.Is(err, errHashBusy) {
+		platform.Error(w, 503, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Registration failed")
 		return
@@ -283,4 +294,16 @@ func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "auth.api-key.revoke", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// revokeKeysSQL deletes a user's personal API keys: the keys they made
+// themselves, not service-account or federated keys (audit 2026-11 M-7).
+const revokeKeysSQL = `DELETE FROM auth_api_keys WHERE user_id::text=$1 AND source=''`
+
+// revokePersonalKeys ends a user's personal API keys when their password
+// is changed or reset, so a key minted from a stolen session does not
+// outlive the recovery.
+func revokePersonalKeys(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, revokeKeysSQL, id)
+	return err
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/bcrypt"
 	"wemanageit/internal/platform"
 )
 
@@ -233,7 +232,16 @@ func (m *Module) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a username of 3–64 characters and a password of 12–72 bytes")
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
+	var known bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth_invitations WHERE digest=$1)`, digest(r.PathValue("token"))).Scan(&known); err == nil && !known {
+		platform.Error(w, 404, "This invitation is invalid, used, revoked or expired")
+		return
+	}
+	hash, err := hashPublic(r.Context(), in.Password)
+	if errors.Is(err, errHashBusy) {
+		platform.Error(w, 503, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return

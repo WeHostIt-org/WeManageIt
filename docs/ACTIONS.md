@@ -422,7 +422,7 @@ DuckDB is a container runtime instead: its SQL runs in an in-memory DuckDB that 
 
 ### SSH
 
-The **SSH** runtime runs a shell script on another host from Core. Its **SSH host** names a shared secret with `host:`, `user:`, and `password:` or a PEM private key; `fingerprint: SHA256:…` pins the host key. Arguments arrive as `WMI_ARGS` (JSON) and as environment variables; the result is the last line printed as `WMI_RESULT {json}`. See [Workers](WORKERS.md#ssh-hosts).
+The **SSH** runtime runs a shell script on another host from Core. Its **SSH host** names a shared secret with `host:`, `user:`, and `password:` or a PEM private key, and `fingerprint: SHA256:…`, the host key it must present (required: without it the run stops and names the key the host showed). Arguments arrive as `WMI_ARGS` (JSON) and as environment variables; the result is the last line printed as `WMI_RESULT {json}`. See [Workers](WORKERS.md#ssh-hosts).
 
 ### Workers, priority and debounce
 

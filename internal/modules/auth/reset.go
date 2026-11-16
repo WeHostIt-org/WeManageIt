@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/bcrypt"
 
 	"wemanageit/internal/platform"
 )
@@ -291,7 +290,17 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Password must contain 12–72 bytes")
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), PasswordCost)
+	var known bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth_password_resets WHERE digest=$1 AND used_at IS NULL AND expires_at>now())`, digest(in.Token)).Scan(&known); err == nil && !known {
+		platform.Audit(m.DB, r, "auth.reset.confirm", "", "failed")
+		platform.Error(w, 400, "This reset link is invalid, used or expired. Ask for a new one.")
+		return
+	}
+	hash, err := hashPublic(r.Context(), in.Password)
+	if errors.Is(err, errHashBusy) {
+		platform.Error(w, 503, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
 		return
@@ -319,6 +328,9 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id::text=$1`, id)
+	}
+	if err == nil {
+		err = revokePersonalKeys(ctx, tx, id)
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM auth_challenges WHERE user_id::text=$1`, id)
@@ -393,9 +405,7 @@ func (m *Module) setEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	var hash string
-	if err := m.DB.QueryRow(r.Context(), "SELECT password_hash FROM users WHERE id=$1", u.ID).Scan(&hash); err != nil || (hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil) {
-		platform.Error(w, 403, "Current password is incorrect")
+	if !m.checkCurrentPassword(w, r, u.ID, in.Current) {
 		return
 	}
 	m.storeEmail(w, r, u.ID, email, "user.email")

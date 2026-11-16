@@ -5,13 +5,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
-	"wemanageit/internal/probe"
 	"wemanageit/internal/s3"
 )
 
@@ -131,14 +131,15 @@ func (r *graphRun) changed(ctx context.Context, c *NodeCall, op, resource string
 
 // integrationHTTP is the client the integration nodes reach services
 // with: never through a proxy or to metadata addresses, and without
-// following redirects. Private networks are allowed: the resources are
-// the workspace's own services.
-func (m *Module) integrationHTTP(timeout time.Duration) *http.Client {
+// following redirects. dialer decides private networks (audit 2026-11
+// M-4): only for resources an administrator saved, or the Flow settings'
+// private hosts (graphRun.egressDialer).
+func (m *Module) integrationHTTP(timeout time.Duration, dialer *net.Dialer) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
 			Proxy:                 nil,
-			DialContext:           probe.GuardedDialer(true, 15*time.Second).DialContext,
+			DialContext:           dialer.DialContext,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ResponseHeaderTimeout: 60 * time.Second,
 		},

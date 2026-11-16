@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/probe"
 )
 
 // PagingProvider is the email or SMS account that sends a team's, a
@@ -36,6 +37,9 @@ type PagingProvider struct {
 	Version    int               `json:"version"`
 
 	destination alerts.Destination
+	// adminSaved: an administrator saved it, so its SMTP server may be at
+	// a private address.
+	adminSaved bool
 }
 
 func (m *Module) registerProviders(private *http.ServeMux) {
@@ -60,14 +64,14 @@ func providerKind(channel, kind string) bool {
 	return false
 }
 
-const providerColumns = `p.id::text,p.name,p.scope,COALESCE(p.scope_id::text,''),COALESCE(g.name,w.name,''),p.channel,p.kind,p.enabled,p.destination,p.last_sent_at,p.last_error,p.version`
+const providerColumns = `p.id::text,p.name,p.scope,COALESCE(p.scope_id::text,''),COALESCE(g.name,w.name,''),p.channel,p.kind,p.enabled,p.destination,p.last_sent_at,p.last_error,p.version,p.admin_saved`
 
 const providerFrom = ` FROM incident_paging_providers p LEFT JOIN iam_groups g ON p.scope='team' AND g.id=p.scope_id LEFT JOIN workspaces w ON p.scope='workspace' AND w.id=p.scope_id`
 
 func (m *Module) scanProvider(row interface{ Scan(...any) error }) (PagingProvider, error) {
 	var p PagingProvider
 	var sealed string
-	err := row.Scan(&p.ID, &p.Name, &p.Scope, &p.ScopeID, &p.ScopeName, &p.Channel, &p.Kind, &p.Enabled, &sealed, &p.LastSentAt, &p.LastError, &p.Version)
+	err := row.Scan(&p.ID, &p.Name, &p.Scope, &p.ScopeID, &p.ScopeName, &p.Channel, &p.Kind, &p.Enabled, &sealed, &p.LastSentAt, &p.LastError, &p.Version, &p.adminSaved)
 	if err != nil {
 		return p, err
 	}
@@ -239,11 +243,11 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 		sealed := m.Vault.SealFor("incidents.provider", id, string(raw))
 		var err error
 		if before == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO incident_paging_providers(id,name,scope,scope_id,channel,kind,destination,enabled,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-				id, in.Name, in.Scope, nullID(in.ScopeID), in.Channel, in.Kind, sealed, enabled, v.user.ID)
+			_, err = tx.Exec(ctx, `INSERT INTO incident_paging_providers(id,name,scope,scope_id,channel,kind,destination,enabled,created_by,admin_saved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+				id, in.Name, in.Scope, nullID(in.ScopeID), in.Channel, in.Kind, sealed, enabled, v.user.ID, v.admin())
 		} else {
-			_, err = tx.Exec(ctx, `UPDATE incident_paging_providers SET name=$2,channel=$3,kind=$4,destination=$5,enabled=$6,version=version+1,updated_at=now() WHERE id::text=$1`,
-				id, in.Name, in.Channel, in.Kind, sealed, enabled)
+			_, err = tx.Exec(ctx, `UPDATE incident_paging_providers SET name=$2,channel=$3,kind=$4,destination=$5,enabled=$6,admin_saved=$7,version=version+1,updated_at=now() WHERE id::text=$1`,
+				id, in.Name, in.Channel, in.Kind, sealed, enabled, v.admin())
 		}
 		if err != nil {
 			var pg *pgconn.PgError
@@ -359,7 +363,7 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 		d.Fields["to"] = recipient
 	}
 	n := alerts.Notification{Event: "test", Alert: alerts.Alert{Title: "WeManageIt paging provider test: " + p.Name, Level: "info", Message: "Pages for this scope go out through this provider.", StartedAt: m.now(), Details: map[string]string{}}}
-	err = alerts.Send(ctx, m.pageClient(ctx), alerts.Alerter{Name: p.Name, Kind: p.Kind, Destination: d}, n)
+	err = alerts.Send(m.providerContext(ctx, p), m.pageClient(ctx), alerts.Alerter{Name: p.Name, Kind: p.Kind, Destination: d}, n)
 	m.providerResult(ctx, p.ID, err)
 	_ = m.recordTest(ctx, v.user.ID, "")
 	out := TestResult{OK: err == nil, Message: "Sent"}
@@ -368,6 +372,21 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "incident.provider.test", p.ID, map[bool]string{true: "success", false: "failed"}[out.OK])
 	platform.JSON(w, 200, out)
+}
+
+// providerContext has a provider's SMTP connections checked when they are
+// made: the host was checked when a non-administrator saved it, but a name
+// can resolve elsewhere later (audit 2026-11 L-12). Metadata addresses are
+// always refused; private ones unless an administrator saved the provider
+// or listed the host in Incident settings.
+func (m *Module) providerContext(ctx context.Context, p PagingProvider) context.Context {
+	allow := p.adminSaved
+	if !allow {
+		if s, err := m.settings(ctx, m.DB); err == nil && slices.Contains(s.PrivateHosts, strings.ToLower(p.destination.Host)) {
+			allow = true
+		}
+	}
+	return alerts.WithSMTPDialer(ctx, probe.GuardedDialer(allow, 15*time.Second))
 }
 
 func (m *Module) providerResult(ctx context.Context, id string, err error) {

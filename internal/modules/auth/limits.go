@@ -3,13 +3,16 @@ package auth
 import (
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
 )
@@ -179,6 +182,12 @@ const (
 	lockAfter = 5
 	lockBase  = 30 * time.Second
 	lockMax   = 15 * time.Minute
+	// lockAccountAfter failures for one name, from any number of
+	// networks, lock password sign-in for that name everywhere. Below it,
+	// password failures lock only the name from the network they came
+	// from (audit 2026-11 L-1): one stray guesser cannot keep an
+	// administrator out, and guessing from many networks still locks.
+	lockAccountAfter = 50
 )
 
 // Factors counted per account.
@@ -190,6 +199,11 @@ const (
 
 func passwordSubject(username string) string {
 	return "name:" + strings.ToLower(strings.TrimSpace(username))
+}
+
+// networkSubject is a name as typed from one address bucket.
+func networkSubject(username, bucket string) string {
+	return passwordSubject(username) + "@" + bucket
 }
 
 func userSubject(id string) string { return "user:" + id }
@@ -206,6 +220,11 @@ func (m *Module) accountLocked(ctx context.Context, subject, factor string) time
 // accountFailed counts a failure; at lockAfter failures in a row (within
 // an hour of each other) it locks the factor and alerts.
 func (m *Module) accountFailed(ctx context.Context, subject, factor, userID, label string) {
+	m.accountFailedAt(ctx, subject, factor, userID, label, lockAfter)
+}
+
+// accountFailedAt is accountFailed locking at after failures in a row.
+func (m *Module) accountFailedAt(ctx context.Context, subject, factor, userID, label string, after int) {
 	ctx = context.WithoutCancel(ctx)
 	var failures int
 	if err := m.DB.QueryRow(ctx, `INSERT INTO auth_failures(subject,factor,failures,last_failure) VALUES($1,$2,1,now())
@@ -213,13 +232,13 @@ func (m *Module) accountFailed(ctx context.Context, subject, factor, userID, lab
  RETURNING failures`, subject, factor).Scan(&failures); err != nil {
 		return
 	}
-	if failures < lockAfter {
+	if failures < after {
 		return
 	}
-	lock := lockDuration(failures)
+	lock := lockDuration(failures - after + lockAfter)
 	_, _ = m.DB.Exec(ctx, `UPDATE auth_failures SET locked_until=now()+make_interval(secs=>$3) WHERE subject=$1 AND factor=$2`, subject, factor, lock.Seconds())
 	_, _ = m.DB.Exec(ctx, `DELETE FROM auth_failures WHERE last_failure<now()-interval '1 day'`)
-	if failures == lockAfter && m.Notify != nil {
+	if failures == after && m.Notify != nil {
 		title := fmt.Sprintf("%s locked after %d failed attempts", label, failures)
 		_ = m.Notify(ctx, "identity:lock:"+subject+":"+factor, "warning", title,
 			fmt.Sprintf("Further attempts are refused for %s, then for longer after each new failure. Repeated failures from many addresses suggest someone is guessing.", lock),
@@ -289,4 +308,52 @@ func cookieValue(r *http.Request, name string) string {
 		return ""
 	}
 	return v
+}
+
+// factorCurrent counts wrong current passwords given to change a
+// password or email.
+const factorCurrent = "current-password"
+
+// checkCurrentPassword checks the signed-in person's current password for
+// a change, counting failures per account like sign-in does (audit
+// 2026-11 L-3): a fresh session cannot be used to guess the password.
+// It answers the request and returns false when the password is wrong or
+// the account is locked.
+func (m *Module) checkCurrentPassword(w http.ResponseWriter, r *http.Request, userID, current string) bool {
+	subject := userSubject(userID)
+	if left := m.accountLocked(r.Context(), subject, factorCurrent); left > 0 {
+		lockedError(w, left)
+		return false
+	}
+	var hash string
+	if err := m.DB.QueryRow(r.Context(), "SELECT password_hash FROM users WHERE id=$1", userID).Scan(&hash); err != nil || (hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil) {
+		m.accountFailed(r.Context(), subject, factorCurrent, userID, "Current-password check")
+		platform.Error(w, 403, "Current password is incorrect")
+		return false
+	}
+	m.accountSucceeded(r.Context(), subject, factorCurrent)
+	return true
+}
+
+// hashSlots bounds how many passwords requests that need no sign-in
+// (registration, invitations, reset links) hash at once, so bursts from
+// many addresses cannot use all of Core's CPU (audit 2026-11 L-4).
+var hashSlots = make(chan struct{}, max(2, runtime.NumCPU()/2))
+
+var errHashBusy = errors.New("Core is busy; try again in a moment")
+
+// hashPublic hashes a password for a request that needs no sign-in,
+// waiting at most a few seconds for a slot.
+func hashPublic(ctx context.Context, password string) ([]byte, error) {
+	t := time.NewTimer(5 * time.Second)
+	defer t.Stop()
+	select {
+	case hashSlots <- struct{}{}:
+	case <-t.C:
+		return nil, errHashBusy
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-hashSlots }()
+	return bcrypt.GenerateFromPassword([]byte(password), PasswordCost)
 }

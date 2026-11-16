@@ -119,3 +119,22 @@ func atoi(s string) int {
 	}
 	return n
 }
+
+// Audit 2026-11 L-13: special IPv4 ranges and IPv6 addresses that reach
+// IPv4 are classified by what they reach.
+func TestIsPrivateSpecialRanges(t *testing.T) {
+	for _, s := range []string{"0.1.2.3", "192.0.0.8", "198.18.0.1", "198.19.255.1", "240.0.0.1", "255.255.255.255",
+		"64:ff9b::7f00:1", "64:ff9b::a00:1", "64:ff9b:1::a9fe:a9fe", "2002:7f00:1::", "2002:c0a8:101::1", "2001:0:4136:e378::1"} {
+		if !IsPrivate(netip.MustParseAddr(s)) {
+			t.Errorf("%s counted as public", s)
+		}
+	}
+	for _, s := range []string{"8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "2606:4700::1111"} {
+		if IsPrivate(netip.MustParseAddr(s)) {
+			t.Errorf("%s counted as private", s)
+		}
+	}
+	if !IsMetadata(netip.MustParseAddr("64:ff9b::a9fe:a9fe")) {
+		t.Error("metadata through NAT64 not recognised")
+	}
+}

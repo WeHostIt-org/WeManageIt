@@ -194,21 +194,30 @@ func TestSignInLimitsBehindProxyAndPerAccount(t *testing.T) {
 	f.loginFrom(t, "administrator", testPassword, "203.0.113.1", 429)
 	f.loginFrom(t, "administrator", testPassword, "203.0.113.2", 200)
 
-	// Five failures for one account from five addresses lock it, even
-	// for the right password; then the lock is reported and alerted.
+	// Five failures for one account from one network lock it there, even
+	// for the right password, and alert; elsewhere the right password
+	// still signs in (audit 2026-11 L-1: a stray guesser cannot keep an
+	// administrator out).
+	f.m.limits.reset()
 	for i := 0; i < lockAfter; i++ {
-		f.loginFrom(t, "Administrator", "wrong-password-123", fmt.Sprint("198.51.100.", i+1), 401)
+		f.loginFrom(t, "Administrator", "wrong-password-123", "198.51.100.7", 401)
 	}
-	if w := f.loginFrom(t, "administrator", testPassword, "198.51.100.99", 429); w.Header().Get("Retry-After") == "" {
+	if w := f.loginFrom(t, "administrator", testPassword, "198.51.100.7", 429); w.Header().Get("Retry-After") == "" {
 		t.Fatal("no Retry-After")
 	}
 	if !seen.has("locked after 5 failed attempts") {
 		t.Fatalf("no lock alert: %v", seen.list)
 	}
-	for i := 0; i < lockAfter; i++ {
-		f.loginFrom(t, "ghost", "wrong-password-123", fmt.Sprint("192.0.2.", i+1), 401)
+	f.loginFrom(t, "administrator", testPassword, "198.51.100.8", 200)
+	// Guessing from many networks locks the name everywhere, and an
+	// unknown name behaves the same.
+	for _, name := range []string{"administrator", "ghost"} {
+		f.m.limits.reset()
+		for i := 0; i < lockAccountAfter; i++ {
+			f.loginFrom(t, name, "wrong-password-123", fmt.Sprintf("192.0.%d.%d", 2+i/200, 1+i%200), 401)
+		}
+		f.loginFrom(t, name, "wrong-password-123", "192.0.9.99", 429)
 	}
-	f.loginFrom(t, "ghost", "wrong-password-123", "192.0.2.99", 429)
 	// The lock lifts; success clears the count.
 	f.m.DB.Exec(context.Background(), `UPDATE auth_failures SET locked_until=now()-interval '1 second'`)
 	f.loginFrom(t, "administrator", testPassword, "198.51.100.99", 200)

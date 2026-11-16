@@ -112,7 +112,7 @@ func smtpResource(addr string, extra map[string]any) *fakeResources {
 	for k, x := range extra {
 		v[k] = x
 	}
-	return &fakeResources{res: map[string]credentials.Resource{"res": {ID: "res", Name: "mail", Type: "smtp", Values: v}}}
+	return &fakeResources{res: map[string]credentials.Resource{"res": {ID: "res", Name: "mail", Type: "smtp", Values: v, AdminSaved: true}}}
 }
 
 func TestSendEmailNode(t *testing.T) {

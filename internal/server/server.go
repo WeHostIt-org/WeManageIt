@@ -746,6 +746,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Uptime Kuma imports run as executions that call the API in process.
 	uptimeModule.Jobs = queue
 	uptimeModule.API = private
+	uptimeModule.StepUp = a.Recent
 	uptimeModule.Register(private)
 	uptimeModule.RegisterPublic(public)
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {

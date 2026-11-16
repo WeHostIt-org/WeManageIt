@@ -103,9 +103,12 @@ func (m *Module) runSSH(ctx context.Context, p payload, out io.Writer) ([]byte, 
 			return nil
 		}
 	} else {
+		// Without a pinned key, anyone on the path could pose as the host
+		// and receive the password, the script and its secrets (audit
+		// 2026-11 I-5). The run stops before authenticating and names the
+		// key the host showed, to check and add as fingerprint:.
 		config.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			fmt.Fprintf(out, "Host key %s accepted; add it to the secret as fingerprint: to pin it.\n", ssh.FingerprintSHA256(key))
-			return nil
+			return fmt.Errorf("the SSH secret has no fingerprint: line; the host showed %s: check it on the host (ssh-keygen -lf) and add fingerprint: %s to the secret", ssh.FingerprintSHA256(key), ssh.FingerprintSHA256(key))
 		}
 	}
 	dialer := net.Dialer{Timeout: 20 * time.Second}

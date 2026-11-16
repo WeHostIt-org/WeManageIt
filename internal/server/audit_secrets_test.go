@@ -50,6 +50,15 @@ func TestAuditSecretsNeverReachTheTrail(t *testing.T) {
 		"POST /api/registries":                      `{"name":"ghcr","username":"ada","secret":"SECRET-g1"}`,
 		"PUT /api/plugins/{id}/connection":          `{"values":{"endpoint":"https://x","apiPassphrase":"SECRET-c1","account":"SECRET-c2"}}`,
 		"PUT /api/vulnerabilities/policy":           `{"ai":{"provider":"anthropic","apiKey":"SECRET-v1"}}`,
+		// Audit 2026-11 M-3.
+		"POST /api/kubernetes/cloud":            `{"name":"gke","auth":{"provider":"gke","project":"p","serviceAccountJson":"{\"private_key\":\"SECRET-k1\"}"}}`,
+		"PUT /api/environments/{id}":            `{"name":"gke","kind":"kubernetes","tls":{"cloud":{"provider":"gke","serviceAccountJson":"SECRET-e1"},"token":"SECRET-e2"}}`,
+		"POST /api/environments":                `{"name":"eks","kind":"kubernetes","tls":{"cloud":{"provider":"eks","accessKeyId":"AKIA","secretAccessKey":"SECRET-e3"}}}`,
+		"POST /api/connection-resources":        `{"workspaceId":"w","name":"blob","type":"azure_blob","value":{"accountName":"acct","accountKey":"SECRET-cr1","container":"c"}}`,
+		"PUT /api/connection-resources/{id}":    `{"workspaceId":"w","name":"gcs","type":"gcs","value":{"bucket":"b","serviceAccountKey":"SECRET-cr2"}}`,
+		"POST /api/connection-resources#custom": `{"workspaceId":"w","name":"crm","type":"crm_api","value":{"endpoint":"https://crm","pin":"SECRET-cr3"}}`,
+		"POST /api/incident-providers":          `{"name":"sms","kind":"bearsms","destination":{"fields":{"hashKey":"SECRET-ip1","sender":"ops"}}}`,
+		"PUT /api/incident-providers/{id}":      `{"name":"sms","kind":"ooredoo","destination":{"fields":{"accessKey":"SECRET-ip2"}}}`,
 	} {
 		var in any
 		if err := json.Unmarshal([]byte(body), &in); err != nil {
@@ -63,5 +72,11 @@ func TestAuditSecretsNeverReachTheTrail(t *testing.T) {
 		if !strings.Contains(string(out), `"body":{`) {
 			t.Errorf("%s: the body was not kept: %s", route, out)
 		}
+	}
+	// A built-in type's other fields stay readable.
+	var in any
+	json.Unmarshal([]byte(`{"type":"azure_blob","value":{"accountName":"acct","accountKey":"k"}}`), &in)
+	if out, _ := json.Marshal(platform.RedactRoute("POST /api/connection-resources", in)); !strings.Contains(string(out), `"acct"`) {
+		t.Errorf("the account name was redacted: %s", out)
 	}
 }

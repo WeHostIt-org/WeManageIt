@@ -161,7 +161,7 @@ export function RuntimeFields({
         {rt?.kind === "ssh" && (
           <Field
             label="SSH host"
-            hint="A shared secret with host: host:port, user: name, and password: or a PEM private key; fingerprint: SHA256:… pins the host key."
+            hint="A shared secret with host: host:port, user: name, and password: or a PEM private key, and fingerprint: SHA256:…, the host key it must present."
           >
             <select
               value={settings.ssh ?? ""}

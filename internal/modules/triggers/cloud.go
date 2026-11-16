@@ -461,7 +461,7 @@ func containsFold(list []string, s string) bool {
 // run.
 func (m *Module) push(w http.ResponseWriter, r *http.Request) {
 	t, err := m.load(r.Context(), r.PathValue("id"))
-	if err != nil || t.Kind != "eventgrid" || !validToken(pushToken(r), t.token) {
+	if err != nil || t.Kind != "eventgrid" || !validToken(pushToken(r), m.tokenOf(t)) {
 		http.Error(w, "Not found", http.StatusNotFound)
 		return
 	}
