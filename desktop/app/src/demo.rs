@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -47,7 +47,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" => {
+        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -99,6 +99,14 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_step_up_text("Your security policy asks for a fresh check before you pull and redeploy authentik.".into());
                 s.set_step_up_mode(0);
                 s.set_step_up_open(true);
+            }
+            if which == "about" {
+                s.set_app_version(env!("CARGO_PKG_VERSION").into());
+                s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
+                s.set_update_version("0.2.0".into());
+                s.set_update_text("Version 0.2.0 is downloaded and verified. It installs when you quit.".into());
+                s.set_update_action("Restart to Update".into());
+                s.set_section(Section::About);
             }
             if which == "inbox" {
                 let item = |title: &str, level: &str, event: &str, at: &str| {

@@ -6,9 +6,10 @@
 //! the manifest names. Nothing outside a verified manifest is ever
 //! installed.
 //!
-//! Phase 0 checks and verifies; installing on quit (msiexec on Windows,
-//! replacing the AppImage or .app) arrives with the release jobs that publish
-//! the desktop section.
+//! The app checks the feed on start and once a day, downloads a newer
+//! release's file for this platform, checks its hash, and installs it once
+//! the app quits (msiexec on Windows, replacing the AppImage); macOS and
+//! Linux packages are opened for the person to install.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -114,6 +115,87 @@ impl Manifest {
     }
 }
 
+/// The release feed Core reads too: the latest GitLab release, whose
+/// description carries the signed manifest.
+pub const FEED: &str = "https://git.wehostit.org/api/v4/projects/wehostit_staff%2FWeManageIt/releases/permalink/latest";
+
+/// Finds the base64 manifest and signature in a release description, as
+/// Core does (`internal/modules/versions/manifest.go`).
+pub fn extract_release(description: &str) -> Option<(String, String)> {
+    fn find(text: &str, marker: &str) -> String {
+        let Some(i) = text.find(marker) else { return String::new() };
+        text[i + marker.len()..].trim_start_matches(' ').chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=')).collect()
+    }
+    let manifest = find(description, "wemanageit-release-manifest:");
+    let signature = find(description, "wemanageit-release-signature:");
+    (!manifest.is_empty() && !signature.is_empty()).then_some((manifest, signature))
+}
+
+/// Checks a base64 manifest from a release description against its
+/// signature with `key_pem`.
+pub fn verify_release(manifest_b64: &str, signature_b64: &str, key_pem: &str) -> Result<Manifest, UpdateError> {
+    let payload = STANDARD.decode(manifest_b64.trim()).map_err(|e| UpdateError::BadManifest(e.to_string()))?;
+    verify_manifest(&payload, signature_b64, key_pem)
+}
+
+/// A downloaded file's name, kept to its last path part so a manifest can
+/// never write outside the downloads folder.
+pub fn safe_file_name(asset: &Asset) -> Option<String> {
+    let name = asset.name.rsplit(['/', '\\']).next().unwrap_or_default();
+    (!name.is_empty() && name != "." && name != "..").then(|| name.to_string())
+}
+
+/// How this build installs an update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallKind {
+    /// Windows: `msiexec /i … /passive` once the app has quit.
+    Msi,
+    /// Linux AppImage: the file replaces the running AppImage on quit.
+    AppImage,
+    /// macOS and Linux packages: the downloaded file is opened for the
+    /// person to install (a signed .dmg; .deb and .rpm through the system's
+    /// installer).
+    Open,
+}
+
+pub fn install_kind() -> InstallKind {
+    if cfg!(target_os = "windows") {
+        InstallKind::Msi
+    } else if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some() {
+        InstallKind::AppImage
+    } else {
+        InstallKind::Open
+    }
+}
+
+/// Installs a downloaded, verified update after the app has quit. The
+/// caller checks the file against the manifest first.
+pub fn install(path: &std::path::Path) -> std::io::Result<()> {
+    match install_kind() {
+        InstallKind::Msi => {
+            std::process::Command::new("msiexec").arg("/i").arg(path).arg("/passive").spawn()?;
+        }
+        InstallKind::AppImage => {
+            let target = std::path::PathBuf::from(std::env::var_os("APPIMAGE").unwrap_or_default());
+            // Copy beside it, then rename over it: the running file is
+            // never half-written. The old AppImage is kept as .previous.
+            let staged = target.with_extension("update");
+            std::fs::copy(path, &staged)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
+            }
+            let _ = std::fs::rename(&target, target.with_extension("previous"));
+            std::fs::rename(&staged, &target)?;
+        }
+        InstallKind::Open => {
+            open::that_detached(path)?;
+        }
+    }
+    Ok(())
+}
+
 fn newer(candidate: &str, current: &str) -> bool {
     fn parts(v: &str) -> [u64; 3] {
         let mut out = [0; 3];
@@ -164,6 +246,22 @@ mod tests {
         let (sig, _) = signed("{}");
         assert_eq!(verify_manifest(b"{}", &sig, RELEASE_KEY), Err(UpdateError::BadSignature));
         assert_eq!(verify_manifest(b"{}", "not base64!", RELEASE_KEY), Err(UpdateError::BadSignature));
+    }
+
+    #[test]
+    fn reads_release_descriptions() {
+        let manifest =
+            format!(r#"{{"version":"9.0.0","desktop":{{"files":{{"{}":{{"name":"../x.msi","url":"https://e/x","sha256":"ab"}}}}}}}}"#, platform_key());
+        let (sig, pem) = signed(&manifest);
+        let b64 = STANDARD.encode(&manifest);
+        let description = format!("Notes\n\nwemanageit-release-manifest: {b64}\nwemanageit-release-signature: {sig}\n");
+        let (m, s) = extract_release(&description).unwrap();
+        assert_eq!((m.as_str(), s.as_str()), (b64.as_str(), sig.as_str()));
+        let release = verify_release(&m, &s, &pem).unwrap();
+        let asset = release.update_for("0.1.0").unwrap();
+        assert_eq!(safe_file_name(asset).as_deref(), Some("x.msi"));
+        assert!(extract_release("no manifest here").is_none());
+        assert_eq!(verify_release(&m, &s, RELEASE_KEY).unwrap_err(), UpdateError::BadSignature);
     }
 
     #[test]

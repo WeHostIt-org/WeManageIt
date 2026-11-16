@@ -47,6 +47,13 @@ export enum Section { overview, servers, server, containers, stacks, terminals, 
 export global AppState {
     in-out property <Page> page: Page.connect;
     in property <string> app-version;
+    // App updates: what the last check found; update-version is set once a
+    // newer release is downloaded and verified, with a button label in
+    // update-action.
+    in property <string> update-text: "Not checked yet.";
+    in property <string> update-version;
+    in property <string> update-action;
+    callback update-act();
 
     // Connect (mockup 01)
     in-out property <string> address;

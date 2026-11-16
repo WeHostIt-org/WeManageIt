@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts, about)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -20,6 +20,7 @@ mod password;
 mod rows;
 mod stepup;
 mod term;
+mod update;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -85,6 +86,9 @@ struct App {
     step_up: RefCell<Option<stepup::StepUp>>,
     // A password sign-in waiting for its authenticator code.
     code_challenge: RefCell<Option<wmi_desktop_core::signin::CodeChallenge>>,
+    // A downloaded, verified update, and the daily check.
+    update_file: RefCell<Option<std::path::PathBuf>>,
+    update_timer: slint::Timer,
     // The server page (mockup 04) and its tab.
     server: RefCell<Option<wmi_desktop_core::models::Environment>>,
     server_tab: Cell<i32>,
@@ -156,6 +160,8 @@ fn main() {
         seen: RefCell::new(None),
         step_up: RefCell::new(None),
         code_challenge: RefCell::new(None),
+        update_file: RefCell::new(None),
+        update_timer: slint::Timer::default(),
         server: RefCell::new(None),
         server_tab: Cell::new(0),
         preview_ids: RefCell::default(),
@@ -166,6 +172,7 @@ fn main() {
     stepup::wire(&app, &ui);
     password::wire(&app, &ui);
     menus::wire(&app, &ui);
+    update::wire(&app, &ui);
     app.show_saved(&ui);
 
     // Reconnect to the server used last, when its sign-in is in the keychain.
@@ -178,6 +185,7 @@ fn main() {
     if let Some(conn) = conn {
         let _ = conn.stop.send(true);
     }
+    app.install_on_quit();
 }
 
 /// `--exit-after N [--screenshot file]`, for smoke runs in CI.

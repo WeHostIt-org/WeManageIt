@@ -302,8 +302,8 @@ component StatusBar inherits Rectangle {
             version := Small {
                 height: parent.height;
                 vertical-alignment: center;
-                text: "Desktop " + AppState.app-version;
-                color: version-touch.has-hover ? Graphite.cyan : Graphite.muted;
+                text: "Desktop " + AppState.app-version + (AppState.update-version != "" ? " · Update " + AppState.update-version + " Ready" : "");
+                color: version-touch.has-hover || AppState.update-version != "" ? Graphite.cyan : Graphite.muted;
                 accessible-role: AccessibleRole.none;
             }
             version-touch := TouchArea {
@@ -378,6 +378,23 @@ component AboutPage inherits VerticalLayout {
             AboutRow {
                 label: "Desktop Version";
                 value: AppState.app-version;
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                AboutRow {
+                    label: "Updates";
+                    value: AppState.update-text;
+                }
+                if AppState.update-action != "": VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: AppState.update-action;
+                        primary: true;
+                        clicked => {
+                            AppState.update-act();
+                        }
+                    }
+                }
             }
             AboutRow {
                 label: "Server";
