@@ -567,6 +567,7 @@ impl App {
         }
         self.save_settings();
         self.connect(ui, address, client);
+        self.check_updates();
     }
 
     fn connect(&self, ui: &AppWindow, address: &str, client: Client) {

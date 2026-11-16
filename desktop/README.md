@@ -46,12 +46,15 @@ form.
 
 ## Updates
 
-On start and once a day the app reads the release feed (`updateFeed` in the
-settings file, or the WeManageIt release feed), verifies the signed release
-manifest with the built-in release key, and downloads this platform's file
-when the release is newer, keeping it only if its SHA-256 matches. An MSI or
-AppImage installs when the app quits; a .dmg, .deb or .rpm is opened for you
-to install. `noUpdateCheck: true` in the settings file turns the check off.
+After you sign in, and once a day, the app asks the server for the newest
+release it knows of (`GET /api/desktop/release`). Core passes on its release
+feed's signed manifest, and the installer itself, so the app works with a
+private release project whose token stays in Core. The app checks the
+manifest's signature with the release key it carries and keeps a download
+only if its SHA-256 matches. An MSI or AppImage installs when the app quits;
+a .dmg, .deb or .rpm is opened for you to install. `updateFeed` in the
+settings file reads a public latest-release API directly instead, and
+`noUpdateCheck: true` turns the check off.
 
 ## Installers
 

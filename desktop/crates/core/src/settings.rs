@@ -45,8 +45,8 @@ pub struct Settings {
     pub theme: Theme,
     pub more_contrast: bool,
     pub compact: bool,
-    /// Where to look for app updates; empty is the WeManageIt release
-    /// feed. A self-hosted mirror of the releases can go here.
+    /// A public latest-release API to read updates from; empty asks the
+    /// signed-in server, which passes on its own release feed.
     pub update_feed: String,
     /// True turns off the update check on start and once a day.
     pub no_update_check: bool,

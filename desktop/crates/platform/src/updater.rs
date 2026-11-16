@@ -115,10 +115,6 @@ impl Manifest {
     }
 }
 
-/// The release feed Core reads too: the latest GitLab release, whose
-/// description carries the signed manifest.
-pub const FEED: &str = "https://git.wehostit.org/api/v4/projects/wehostit_staff%2FWeManageIt/releases/permalink/latest";
-
 /// Finds the base64 manifest and signature in a release description, as
 /// Core does (`internal/modules/versions/manifest.go`).
 pub fn extract_release(description: &str) -> Option<(String, String)> {

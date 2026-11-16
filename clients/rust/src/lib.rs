@@ -371,6 +371,14 @@ impl Client {
         Ok(serde_json::from_value(self.call(method, path, query, body).await?)?)
     }
 
+    /// Downloads a file with a GET, such as `/api/desktop/release/file`,
+    /// following session rotation like any call. It takes the long timeout
+    /// streams have, since files can be large.
+    pub async fn download(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let response = self.send("GET", path, query, None, &[], true).await?;
+        Ok(response.bytes().await?.to_vec())
+    }
+
     /// Opens a Server-Sent Events stream, such as `/api/jobs/{id}/events`.
     pub async fn events(&self, path: &str, query: &[(&str, &str)]) -> Result<EventStream> {
         Ok(EventStream::new(self.send("GET", path, query, None, &[], true).await?))
