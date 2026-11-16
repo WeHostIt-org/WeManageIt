@@ -54,6 +54,14 @@ type Config struct {
 	// this server's sshd, or an add-on such as step-ca reached through the
 	// agent) and keep this server's SSH certificates in /etc/ssh/wemanageit.
 	Tunnel bool
+	// TunnelPorts, when set, are the only loopback ports tunnels may reach
+	// (sshd, a step-ca add-on); empty allows any (Security 18).
+	TunnelPorts []int
+	// DockerRestricted refuses Docker requests and Compose definitions that
+	// would give whoever controls Core the host: privileged containers, host
+	// paths, host namespaces, devices and added capabilities (Security 18;
+	// dockerpolicy.go). Off by default, so existing deployments keep working.
+	DockerRestricted bool
 	// Async checks in every CheckinInterval with a snapshot instead of holding a
 	// connection, and stays connected only while Core has work.
 	Async           bool
@@ -172,10 +180,13 @@ type Client struct {
 	renewBy     time.Time
 	signedTasks bool
 	seen        map[string]time.Time
+	seenMu      sync.Mutex // serialises writes of seen-tasks.json
 	artifacts   map[string]string
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
 	// obs collects metrics and logs once Core sends collection settings.
+	// ownName is the agent container's name, when it runs in one.
+	ownName string
 	obs     *observer
 	obsOnce sync.Once
 }
@@ -230,6 +241,7 @@ func New(config Config) (*Client, error) {
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
+	c.loadSeen()
 	if config.Uptime {
 		c.uptime = newUptime(c)
 	}
@@ -479,25 +491,22 @@ func (c *Client) writeState(identity agentprotocol.Identity) error {
 	return os.Rename(temp, c.config.StateFile)
 }
 
-// acceptTask decides whether to run a task from Core. With a pinned task
-// key, a signed task must verify (for this agent, unchanged, before its
-// deadline); once one has, or with -require-signed-tasks, unsigned tasks
-// are refused too. Before the key is pinned (an agent enrolled with an
-// older Core, until its next renewal) tasks are accepted as before. A task
-// ID runs at most once.
+// acceptTask decides whether to run a task from Core. Once a task key is
+// pinned, which a current Core sends at enrolment, every task must carry a
+// signature that verifies (for this agent, unchanged, before its deadline);
+// unsigned tasks are refused from the moment the key is stored (Security
+// 18). Only an agent enrolled with a Core from before task keys, which has
+// none, accepts unsigned tasks, and -require-signed-tasks refuses even
+// those. A task ID runs at most once, across restarts (seen.go).
 func (c *Client) acceptTask(task agentprotocol.Task) error {
 	c.mu.RLock()
 	id, encoded := c.identity.ID, c.identity.TaskKey
 	c.mu.RUnlock()
 	now := time.Now()
 	c.taskMu.Lock()
-	for tid, deadline := range c.seen {
-		if now.After(deadline) {
-			delete(c.seen, tid)
-		}
-	}
+	c.pruneSeen(now)
 	_, dup := c.seen[task.ID]
-	required := c.signedTasks || c.config.RequireSignedTasks
+	required := c.signedTasks || c.config.RequireSignedTasks || encoded != ""
 	wasSigned := c.signedTasks
 	c.taskMu.Unlock()
 	if dup || task.ID == "" {
@@ -510,15 +519,15 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 		}
 	} else {
 		pub, _ := base64.StdEncoding.DecodeString(encoded)
-		err := agentprotocol.VerifyTask(id, task, ed25519.PublicKey(pub), now)
-		switch {
-		case err == nil:
-			verified = true
-		case errors.Is(err, agentprotocol.ErrUnsignedTask) && !required:
-			// Verify-if-present phase: Core predates task signatures.
-		default:
+		if err := agentprotocol.VerifyTask(id, task, ed25519.PublicKey(pub), now); err != nil {
 			return err
 		}
+		// Core always signs an artifact's digest with the task; one
+		// without would be downloaded unchecked.
+		if task.Artifact && task.ArtifactSHA256 == "" {
+			return errors.New("task has an artifact but no signed digest for it")
+		}
+		verified = true
 	}
 	deadline := task.Deadline
 	if deadline.IsZero() || deadline.Sub(now) > 25*time.Hour {
@@ -531,14 +540,15 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	}
 	c.signedTasks = c.signedTasks || verified
 	c.taskMu.Unlock()
+	if err := c.saveSeen(); err != nil {
+		log.Printf("Could not record task %s as run: %v", task.ID, err)
+	}
 	if verified && !wasSigned {
 		c.mu.RLock()
 		identity := c.identity
 		c.mu.RUnlock()
 		if err := c.writeState(identity); err != nil {
 			log.Printf("Could not record that Core signs tasks: %v", err)
-		} else {
-			log.Print("Core signs its tasks; unsigned tasks are refused from now on")
 		}
 	}
 	return nil
@@ -571,12 +581,17 @@ func (c *Client) refreshTrust(ctx context.Context) {
 		return
 	}
 	var answer agentprotocol.Identity
-	if _, err := c.post(ctx, "trust", struct{}{}, &answer, true); err != nil {
+	_, got, err := c.send(ctx, "trust", struct{}{}, &answer, true)
+	if err != nil {
 		return
 	}
 	c.mu.RLock()
 	identity := c.identity
 	c.mu.RUnlock()
+	if err := c.answerTrusted(identity, answer, got); err != nil {
+		log.Printf("Ignoring Core's trust answer: %v; keeping the current trust", err)
+		return
+	}
 	changed := false
 	if answer.CoreCA != "" && answer.CoreCA != identity.CoreCA && c.caFile == nil {
 		identity.CoreCA, changed = answer.CoreCA, true
@@ -639,13 +654,29 @@ func (c *Client) postWith(ctx context.Context, client *http.Client, path string,
 }
 
 func (c *Client) post(ctx context.Context, path string, in, out any, signed bool) (int, error) {
+	status, _, err := c.send(ctx, path, in, out, signed)
+	return status, err
+}
+
+// reply is what an Identity answer (trust or renewal) needs to be checked:
+// the nonce of the request it answers and the chain Core presented on the
+// connection that carried it.
+type reply struct {
+	nonce string
+	chain []*x509.Certificate
+}
+
+// send is post that also returns the request's nonce and the connection's
+// certificate chain.
+func (c *Client) send(ctx context.Context, path string, in, out any, signed bool) (int, reply, error) {
+	var a reply
 	body, err := json.Marshal(in)
 	if err != nil {
-		return 0, err
+		return 0, a, err
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", c.config.Core+"/agent/v1/"+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, a, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if signed {
@@ -654,9 +685,10 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 		c.mu.RUnlock()
 		key, err := privateKey(identity)
 		if err != nil {
-			return 0, err
+			return 0, a, err
 		}
 		agentprotocol.Sign(req, body, identity.Certificate, key)
+		a.nonce = req.Header.Get("X-WMI-Nonce")
 		// Core shows which servers trust what for its certificate.
 		req.Header.Set("X-WMI-Agent-Trust", c.effectiveTrust())
 		// And a native upgrade that was rolled back.
@@ -667,12 +699,15 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 	res, err := c.http.Do(req)
 	if err != nil {
 		c.reached(0, err)
-		return 0, err
+		return 0, a, err
 	}
 	defer res.Body.Close()
+	if res.TLS != nil {
+		a.chain = res.TLS.PeerCertificates
+	}
 	c.reached(res.StatusCode, nil)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return res.StatusCode, fmt.Errorf("Core rejected %s (HTTP %d)", path, res.StatusCode)
+		return res.StatusCode, a, fmt.Errorf("Core rejected %s (HTTP %d)", path, res.StatusCode)
 	}
 	if signed {
 		// An upgraded agent that reaches Core confirms its upgrade.
@@ -681,7 +716,7 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 	if out != nil && res.StatusCode != 204 {
 		err = json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out)
 	}
-	return res.StatusCode, err
+	return res.StatusCode, a, err
 }
 func (c *Client) enroll(ctx context.Context) error {
 	raw, err := os.ReadFile(c.config.KeyFile)
@@ -727,8 +762,19 @@ func (c *Client) renew(ctx context.Context) error {
 		return err
 	}
 	var identity agentprotocol.Identity
-	if _, err = c.post(ctx, "renew", struct{ CSR string }{csr}, &identity, true); err != nil {
+	_, got, err := c.send(ctx, "renew", struct{ CSR string }{csr}, &identity, true)
+	if err != nil {
 		return err
+	}
+	// The new certificate is usable whoever sent it (it must match the new
+	// key, and Core checks it on every request), but Core's authority and
+	// task key come only from an answer the agent can trust.
+	c.mu.RLock()
+	current := c.identity
+	c.mu.RUnlock()
+	if err := c.answerTrusted(current, identity, got); err != nil {
+		log.Printf("Keeping Core's authority and task key from before the renewal: %v", err)
+		identity.CoreCA, identity.TaskKey = "", ""
 	}
 	identity.PrivateKey = base64.StdEncoding.EncodeToString(key)
 	return c.save(identity)
@@ -898,6 +944,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			err = errors.New("Invalid local engine path")
 		}
 		if err == nil {
+			err = c.checkDocker(task.Method, task.Path, task.Body)
+		}
+		if err == nil {
 			// A request body too large for the task, such as a volume archive,
 			// comes from Core as the task's artifact.
 			var body io.Reader = bytes.NewReader(task.Body)
@@ -932,12 +981,18 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			}
 		}
 	case "compose":
+		if err = c.checkCompose(task.Definition, nil); err != nil {
+			break
+		}
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
 			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
 		}
 	case "compose-v2":
+		if err = c.checkCompose(task.Definition, task.Body); err != nil {
+			break
+		}
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
@@ -960,11 +1015,17 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	// v3 is v2 from agents that check a working directory and moved bind
 	// mounts; Core sends Git Stacks only as v3.
 	case "compose-tree-v2", "compose-tree-v3":
-		err = c.composeTreeV2(ctx, task, out)
+		if err = c.refuseUnchecked("Git Stacks"); err == nil {
+			err = c.composeTreeV2(ctx, task, out)
+		}
 	case "compose-tree":
-		err = c.composeTree(ctx, task, out)
+		if err = c.refuseUnchecked("Compose projects from repositories"); err == nil {
+			err = c.composeTree(ctx, task, out)
+		}
 	case "build":
-		err = c.build(ctx, task, out)
+		if err = c.refuseUnchecked("image builds"); err == nil {
+			err = c.build(ctx, task, out)
+		}
 	case "backup":
 		err = c.backup(ctx, task, out, out.header)
 	case "os-update":

@@ -25,6 +25,7 @@ left for later.
 | 15 | [Workspace and workflow authorization](15-workspace-authorization.md) | Merged (!161) |
 | 16 | [Authorization delegation](16-authorization-delegation.md) (Procedure targets, granting what you hold, run tokens, unreviewed starts; review 2026-11-14) | Branch `claude/zen-colden-581ce0`, not merged |
 | 17 | [Deploy restrictions, Helm installs and the Kubernetes proxy](17-deploy-restrictions.md) (review 2026-11-14: H-6–H-9, M-14, M-16, I-3, I-4) | On branch, not merged |
+| 18 | [Agent trust](18-agent-trust.md) (review of 2026-11-14: verified artifacts, signed trust answers, no unsigned window, log paths, Docker restriction, transport limits) | On branch, not merged |
 
 Workstreams from 16 on fix findings from the second review (2026-11-14); their records cite
 its finding IDs (H-1, M-2, …).

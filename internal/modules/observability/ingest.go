@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -255,8 +256,21 @@ type AgentScrapeJob struct {
 	Interval int      `json:"intervalSeconds"`
 }
 
-// forbiddenPaths may never be read by agent log collection.
-var forbiddenPaths = []string{"/etc/shadow", "/etc/gshadow", "/root/.ssh", "/home/*/.ssh", "/etc/ssl/private", "/var/lib/wemanageit", "/etc/wemanageit", "/proc", "/sys"}
+// forbiddenPaths may never be read by agent log collection, whoever asks:
+// secret stores, root's home, the agent's own state, and Docker's container
+// directories, whose config.v2.json holds every container's environment
+// (Security 18; container logs come from the containers source instead).
+var forbiddenPaths = []string{"/etc/shadow", "/etc/gshadow", "/root", "/home/*/.ssh", "/home/*/.docker", "/etc/ssl/private", "/etc/docker", "/var/lib/docker/containers", "/run/secrets",
+	"/var/lib/wemanageit", "/var/lib/wemanageit-agent", "/etc/wemanageit", "/proc", "/sys"}
+
+// defaultAllowPaths is where log files may be read when a server's settings
+// name no allowed paths, and what a server's writers may allow themselves;
+// other paths need an administrator (Security 18).
+var defaultAllowPaths = []string{"/var/log"}
+
+// writerMayAllow reports whether p is inside the default allowlist, which
+// a server's writers may allow without an administrator.
+func writerMayAllow(p string) bool { return pathAllowed(p, defaultAllowPaths) }
 
 func forbiddenPath(p string) bool {
 	p = "/" + strings.Trim(p, "/")
@@ -311,6 +325,9 @@ func (m *Module) AgentConfigFor(ctx context.Context, environmentID string) Agent
 	} else {
 		// Default: containers and the journal, errors only (decision 11).
 		cfg.Sources = []AgentLogSource{{Kind: "containers"}, {Kind: "journald"}}
+	}
+	if len(cfg.AllowPaths) == 0 {
+		cfg.AllowPaths = defaultAllowPaths
 	}
 	cfg.Scrapes = m.agentScrapes(ctx, environmentID)
 	return cfg
@@ -387,7 +404,19 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "metricsIntervalSeconds: 10 to 300")
 		return
 	}
+	// Paths outside /var/log need an administrator: a server's writers could
+	// otherwise have the root agent ship any host file to Core. Paths an
+	// administrator allowed earlier may stay.
+	if in.AllowPaths == nil {
+		in.AllowPaths = []string{}
+	}
+	var stored []string
+	_ = m.DB.QueryRow(r.Context(), `SELECT allow_paths FROM obs_agent_logs WHERE environment_id=$1`, env).Scan(&stored)
 	for _, p := range in.AllowPaths {
+		if !isAdmin(r) && !writerMayAllow(p) && !slices.Contains(stored, p) {
+			platform.Error(w, 403, "allowPaths: only an administrator may allow paths outside /var/log ("+p+")")
+			return
+		}
 		if !strings.HasPrefix(p, "/") || strings.Contains(p, "..") {
 			platform.Error(w, 400, "allowPaths: absolute paths without ..")
 			return
@@ -401,8 +430,12 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 		switch s.Kind {
 		case "journald", "containers":
 		case "file":
+			allow := in.AllowPaths
+			if len(allow) == 0 {
+				allow = defaultAllowPaths
+			}
 			for _, p := range s.Paths {
-				if !pathAllowed(p, in.AllowPaths) {
+				if !pathAllowed(p, allow) {
 					platform.Error(w, 400, "sources: "+p+" is outside the allowed paths")
 					return
 				}

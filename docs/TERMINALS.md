@@ -53,7 +53,7 @@ Actions call it as `wmi.runCommandInTerminal(id, { command })`, and other client
 
 ## Enabling host shells on a server
 
-Host shells also need the agent's own switch, which is off by default: the agent runs as root, so a host shell is a root shell on that server. Container terminals need only the Docker socket the agent already uses.
+Host shells also need the agent's own switch, which is off by default: the agent runs as root, so a host shell is a root shell on that server. Container terminals need only the Docker socket the agent already uses. The switch limits a feature; it does not stop whoever controls Core from getting a root shell another way, such as a privileged container through the Docker socket. See [What the agent's options do and do not protect](AGENT-SETUP.md#what-the-agents-options-do-and-do-not-protect).
 
 1. Install [deploy/wemanageit-agent-terminal.conf](../deploy/wemanageit-agent-terminal.conf) as `/etc/systemd/system/wemanageit-agent.service.d/terminal.conf`.
 2. Run `systemctl daemon-reload && systemctl restart wemanageit-agent`.

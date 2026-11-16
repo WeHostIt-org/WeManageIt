@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -39,6 +40,8 @@ func main() {
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
 	flag.BoolVar(&config.Tunnel, "tunnel", os.Getenv("WMI_TUNNEL") == "true", "Allow Core to open TCP tunnels to this server's loopback ports (Terminals › SSH Login, step-ca through the agent) and to keep its SSH certificates in /etc/ssh/wemanageit")
+	tunnelPorts := flag.String("tunnel-ports", os.Getenv("WMI_TUNNEL_PORTS"), "Comma-separated loopback ports tunnels may reach, such as 22 (sshd) and a step-ca add-on's port; any port when empty")
+	flag.BoolVar(&config.DockerRestricted, "docker-restricted", os.Getenv("WMI_DOCKER_RESTRICTED") == "true", "Refuse privileged containers, host paths, host namespaces, devices, added capabilities, Docker plugins, Git Stacks and image builds from Core, so whoever controls Core does not get root on this server through Docker (see docs/AGENT-SETUP.md)")
 	flag.BoolVar(&config.Async, "async", false, "Check in on an interval with a snapshot instead of staying connected (for intermittent or outbound-only links)")
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
@@ -67,6 +70,16 @@ func main() {
 		if dir = strings.TrimSpace(dir); dir != "" {
 			config.StackDirs = append(config.StackDirs, dir)
 		}
+	}
+	for _, p := range strings.Split(*tunnelPorts, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		port, err := strconv.Atoi(p)
+		if err != nil || port < 1 || port > 65535 {
+			log.Fatalf("-tunnel-ports: %q is not a port", p)
+		}
+		config.TunnelPorts = append(config.TunnelPorts, port)
 	}
 	if *showVersion {
 		fmt.Println(version.Version)
