@@ -427,7 +427,8 @@ desktop-linux:
     - cargo build --release -p wemanageit-desktop $TARGET
     - python3 ci/icon.py target/icon.png
     - cargo deb -p wemanageit-desktop --no-build --no-strip $TARGET
-    - cargo generate-rpm -p wemanageit-desktop $TARGET
+    # -p is the package's folder for generate-rpm, not its name.
+    - cargo generate-rpm -p app $TARGET
     - sh ci/appimage.sh $ARCH
     - mkdir -p $CI_PROJECT_DIR/dist/linux-$ARCH
     - cp $OUT/release/wemanageit-desktop $OUT/debian/*.deb $OUT/generate-rpm/*.rpm target/*-$ARCH.AppImage $CI_PROJECT_DIR/dist/linux-$ARCH/
