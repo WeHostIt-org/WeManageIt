@@ -154,6 +154,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/versions/settings", m.save)
 	mux.HandleFunc("POST /api/versions/check", m.checkNow)
 	mux.HandleFunc("GET /api/desktop/release", m.desktopRelease)
+	mux.HandleFunc("GET /api/desktop/release/file", m.desktopDownload)
 	mux.HandleFunc("GET /api/telemetry", m.getTelemetry)
 	mux.HandleFunc("PUT /api/telemetry", m.saveTelemetry)
 	mux.HandleFunc("GET /api/telemetry/preview", m.previewTelemetry)

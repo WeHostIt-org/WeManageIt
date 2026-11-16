@@ -125,3 +125,27 @@ func TestForDesktop(t *testing.T) {
 		t.Fatalf("passed on without a key: %+v", got)
 	}
 }
+
+func TestDesktopFileFor(t *testing.T) {
+	payload := `{"version":"1.4.0","images":{},"desktop":{"files":{"windows-x86_64-msi":{"name":"WeManageIt-Desktop-1.4.0-x64.msi","url":"https://git.example/p/msi","sha256":"ab"},"linux-x86_64-appimage":{"name":"x","url":"http://git.example/p/x","sha256":"ab"}}}}`
+	pub, manifest, signature := signed(t, payload)
+	key, _ := parseKey(pub)
+	f, err := desktopFileFor(key, manifest, signature, "windows-x86_64-msi")
+	if err != nil || f.URL != "https://git.example/p/msi" {
+		t.Fatalf("file: %+v %v", f, err)
+	}
+	if _, err = desktopFileFor(key, manifest, signature, "linux-x86_64-appimage"); err == nil {
+		t.Fatal("an http address was accepted")
+	}
+	if _, err = desktopFileFor(key, manifest, signature, "macos-universal-dmg"); err == nil {
+		t.Fatal("a missing platform was found")
+	}
+	otherPub, _, _ := signed(t, "{}")
+	other, _ := parseKey(otherPub)
+	if _, err = desktopFileFor(other, manifest, signature, "windows-x86_64-msi"); err == nil {
+		t.Fatal("a manifest signed by another key was used")
+	}
+	if !sameHost("https://git.example/api/v4/x", "https://git.example/p/msi") || sameHost("https://git.example/x", "https://other.example/x") || sameHost("https://git.example/x", "http://git.example/x") {
+		t.Fatal("sameHost")
+	}
+}
