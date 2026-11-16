@@ -3,7 +3,7 @@
 //! ```text
 //! wemanageit-desktop                     the app
 //! wemanageit-desktop --version
-//! wemanageit-desktop --demo shell        sample data, no server (connect, wait, shell, terminal, executions, stepup, server, inbox, alerts)
+//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts)
 //!     [--screenshot out.png] [--exit-after 5]
 //! ```
 //!
@@ -16,6 +16,7 @@
 mod demo;
 mod menus;
 mod pages;
+mod password;
 mod rows;
 mod stepup;
 mod term;
@@ -82,6 +83,8 @@ struct App {
     seen: RefCell<Option<std::collections::HashSet<i64>>>,
     // Confirm It's You (stepup.rs).
     step_up: RefCell<Option<stepup::StepUp>>,
+    // A password sign-in waiting for its authenticator code.
+    code_challenge: RefCell<Option<wmi_desktop_core::signin::CodeChallenge>>,
     // The server page (mockup 04) and its tab.
     server: RefCell<Option<wmi_desktop_core::models::Environment>>,
     server_tab: Cell<i32>,
@@ -152,6 +155,7 @@ fn main() {
         poll: slint::Timer::default(),
         seen: RefCell::new(None),
         step_up: RefCell::new(None),
+        code_challenge: RefCell::new(None),
         server: RefCell::new(None),
         server_tab: Cell::new(0),
         preview_ids: RefCell::default(),
@@ -160,6 +164,7 @@ fn main() {
     wire(&app, &ui);
     pages::wire(&app, &ui);
     stepup::wire(&app, &ui);
+    password::wire(&app, &ui);
     menus::wire(&app, &ui);
     app.show_saved(&ui);
 

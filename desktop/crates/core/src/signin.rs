@@ -7,8 +7,9 @@
 //! When they allow it, the browser comes back to the loopback address with a
 //! one-time code, which [`BrowserSignIn::finish`] exchanges for a session.
 //!
-//! **Use an API Key** is the fallback for service accounts. **Sign In With
-//! Password** (a native form) comes in Phase 1.
+//! **Sign In With Password** is a native form for local and directory
+//! accounts: the password, then an authenticator or recovery code when the
+//! account has one. **Use an API Key** is the fallback for service accounts.
 
 use std::fmt;
 
@@ -150,6 +151,123 @@ pub async fn api_key(address: &str, key: &str) -> Result<Client, SignInError> {
     Ok(client)
 }
 
+/// **Sign In With Password**: local and directory accounts. The server
+/// answers a right password with a session, or (with a second factor set
+/// up) 202 and a short-lived challenge cookie that the authenticator code
+/// is sent with. The Rust client keeps no cookie jar, so this reads
+/// `Set-Cookie` itself.
+pub async fn password(address: &str, username: &str, password: &str) -> Result<PasswordStep, SignInError> {
+    let http = crate::http_client()?;
+    let response = post_auth(&http, address, "/api/auth/login", None, json!({"username": username.trim(), "password": password})).await?;
+    let status = response.status().as_u16();
+    let cookies = set_cookies(response.headers());
+    if status == 202 {
+        let flags: serde_json::Value = response.json().await.map_err(wemanageit::Error::Http)?;
+        let Some(challenge) = find_cookie(&cookies, "wmi_challenge") else {
+            return Err(SignInError::Browser("The server asked for a second factor without a challenge.".into()));
+        };
+        let totp = flags.get("totp").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        return Ok(PasswordStep::NeedsCode(CodeChallenge { address: address.to_string(), cookie: challenge, totp }));
+    }
+    finish_session(http, address, &cookies).await.map(PasswordStep::SignedIn)
+}
+
+/// What a right password led to.
+#[derive(Debug)]
+pub enum PasswordStep {
+    SignedIn(SignedIn),
+    /// The account has a second factor; ask for the code.
+    NeedsCode(CodeChallenge),
+}
+
+/// A pending second-factor challenge (five minutes, one use).
+#[derive(Clone)]
+pub struct CodeChallenge {
+    address: String,
+    cookie: (String, String),
+    /// False when the account has only passkeys, which need the browser.
+    pub totp: bool,
+}
+
+impl fmt::Debug for CodeChallenge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CodeChallenge").field("totp", &self.totp).finish_non_exhaustive()
+    }
+}
+
+impl CodeChallenge {
+    /// Sends an authenticator or recovery code.
+    pub async fn finish(&self, code: &str) -> Result<SignedIn, SignInError> {
+        let http = crate::http_client()?;
+        let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+        let response = post_auth(&http, &self.address, "/api/auth/factor/totp", Some(&self.cookie), json!({"code": code})).await?;
+        let cookies = set_cookies(response.headers());
+        finish_session(http, &self.address, &cookies).await
+    }
+}
+
+/// POSTs to a sign-in endpoint as the Rust client would (same Origin and
+/// `X-WMI-Request`), turning failures into [`wemanageit::Error::Api`].
+async fn post_auth(
+    http: &reqwest::Client,
+    address: &str,
+    path: &str,
+    cookie: Option<&(String, String)>,
+    body: serde_json::Value,
+) -> Result<reqwest::Response, SignInError> {
+    let url = reqwest::Url::parse(&format!("{}{path}", address.trim_end_matches('/'))).map_err(|e| wemanageit::Error::Config(e.to_string()))?;
+    let mut request = http.post(url.clone()).header("X-WMI-Request", "1").header(reqwest::header::ORIGIN, url.origin().ascii_serialization()).json(&body);
+    if let Some((name, value)) = cookie {
+        let mut v = reqwest::header::HeaderValue::from_str(&format!("{name}={value}")).map_err(|e| wemanageit::Error::Config(e.to_string()))?;
+        v.set_sensitive(true);
+        request = request.header(reqwest::header::COOKIE, v);
+    }
+    let response = request.send().await.map_err(wemanageit::Error::Http)?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    let text = response.text().await.unwrap_or_default();
+    let data: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+    let message = data
+        .get("error")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| status.canonical_reason().unwrap_or("request failed").to_string());
+    Err(SignInError::Api(wemanageit::Error::Api { status: status.as_u16(), message, body: data }))
+}
+
+/// The session cookie a sign-in set becomes the client's session; `/api/me`
+/// says who it is.
+async fn finish_session(http: reqwest::Client, address: &str, cookies: &[(String, String)]) -> Result<SignedIn, SignInError> {
+    let Some((cookie, token)) = find_cookie(cookies, "wmi_session") else {
+        return Err(SignInError::Browser("The server did not start a session.".into()));
+    };
+    let client = Client::with_auth(address, Auth::Session { cookie, token }, http)?;
+    let me = client.call("GET", "/api/me", &[], None).await?;
+    let text = |k: &str| me.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    Ok(SignedIn { user_id: text("id"), username: text("username"), role: text("role"), expires_at: String::new(), client })
+}
+
+/// The name and value of each `Set-Cookie`.
+fn set_cookies(headers: &reqwest::header::HeaderMap) -> Vec<(String, String)> {
+    headers
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|v| v.split(';').next())
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(n, v)| (n.trim().to_string(), v.trim().to_string()))
+        .collect()
+}
+
+/// A cookie by name, under its `__Host-` name or the plain one; an emptied
+/// cookie (a sign-out of the other name) does not count.
+fn find_cookie(cookies: &[(String, String)], name: &str) -> Option<(String, String)> {
+    let host = format!("__Host-{name}");
+    cookies.iter().find(|(n, v)| (*n == host || n == name) && !v.is_empty()).cloned()
+}
+
 /// Why signing in failed.
 #[derive(Debug)]
 pub enum SignInError {
@@ -216,6 +334,20 @@ mod tests {
         assert_eq!(q["user_code"], s.user_code);
         assert_eq!(q["device"], "KYLE-PC");
         assert!(!url.contains(&s.verifier));
+    }
+
+    #[test]
+    fn reads_sign_in_cookies() {
+        let mut h = reqwest::header::HeaderMap::new();
+        h.append(reqwest::header::SET_COOKIE, "wmi_challenge=; Path=/; Max-Age=0".parse().unwrap());
+        h.append(reqwest::header::SET_COOKIE, "__Host-wmi_challenge=abc; Path=/; HttpOnly; Secure".parse().unwrap());
+        h.append(reqwest::header::SET_COOKIE, "__Host-wmi_session=tok=en; Path=/".parse().unwrap());
+        let c = set_cookies(&h);
+        assert_eq!(find_cookie(&c, "wmi_challenge"), Some(("__Host-wmi_challenge".into(), "abc".into())));
+        assert_eq!(find_cookie(&c, "wmi_session"), Some(("__Host-wmi_session".into(), "tok=en".into())));
+        assert_eq!(find_cookie(&c, "other"), None);
+        let ch = CodeChallenge { address: "x".into(), cookie: ("n".into(), "secret".into()), totp: true };
+        assert!(!format!("{ch:?}").contains("secret"));
     }
 
     #[test]

@@ -191,7 +191,12 @@ export component ConnectPage inherits HorizontalLayout {
                     Button {
                         horizontal-stretch: 1;
                         text: "Sign In With Password";
-                        enabled: false;
+                        enabled: AppState.checked-ok && !AppState.busy;
+                        clicked => {
+                            AppState.password-mode = !AppState.password-mode;
+                            AppState.api-key-mode = false;
+                            AppState.error-text = "";
+                        }
                     }
                     Button {
                         horizontal-stretch: 1;
@@ -199,7 +204,83 @@ export component ConnectPage inherits HorizontalLayout {
                         enabled: AppState.checked-ok && !AppState.busy;
                         clicked => {
                             AppState.api-key-mode = !AppState.api-key-mode;
+                            AppState.password-mode = false;
+                            AppState.error-text = "";
                         }
+                    }
+                }
+                if AppState.password-mode && AppState.password-step == 0: VerticalLayout {
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Field {
+                            horizontal-stretch: 1;
+                            label: "User Name";
+                            autofocus: true;
+                            text <=> AppState.password-user;
+                        }
+                        Field {
+                            horizontal-stretch: 1;
+                            label: "Password";
+                            password: true;
+                            text <=> AppState.password-text;
+                            accepted => {
+                                AppState.connect-password();
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: end;
+                            Button {
+                                text: "Sign In";
+                                enabled: AppState.password-user != "" && AppState.password-text != "" && !AppState.busy;
+                                clicked => {
+                                    AppState.connect-password();
+                                }
+                            }
+                        }
+                    }
+                    Small {
+                        text: "For accounts on this server or its directory. Single sign-on and passkeys use Continue in Browser.";
+                    }
+                }
+                if AppState.password-mode && AppState.password-step == 1: VerticalLayout {
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Field {
+                            horizontal-stretch: 1;
+                            label: "Authenticator Code";
+                            placeholder: "6-digit code or recovery code";
+                            autofocus: true;
+                            text <=> AppState.password-code;
+                            accepted => {
+                                AppState.connect-code();
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: end;
+                            Button {
+                                text: "Verify";
+                                primary: true;
+                                enabled: AppState.password-code != "" && !AppState.busy;
+                                clicked => {
+                                    AppState.connect-code();
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: end;
+                            Button {
+                                text: "Back";
+                                enabled: !AppState.busy;
+                                clicked => {
+                                    AppState.password-back();
+                                }
+                            }
+                        }
+                    }
+                    Small {
+                        text: "Enter the code from your authenticator app, or one of your recovery codes.";
                     }
                 }
                 if AppState.api-key-mode: HorizontalLayout {
@@ -226,7 +307,7 @@ export component ConnectPage inherits HorizontalLayout {
                     }
                 }
                 Small {
-                    text: "Password sign-in arrives in a later update. An API key cannot open account and identity pages; the app says where it falls short.";
+                    text: "An API key cannot open account and identity pages; the app says where it falls short.";
                 }
                 if AppState.error-text != "": Text {
                     text: AppState.error-text;

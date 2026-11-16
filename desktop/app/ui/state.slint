@@ -58,6 +58,15 @@ export global AppState {
     in property <string> error-text;
     in-out property <bool> api-key-mode;
     in-out property <string> api-key;
+    // Sign In With Password: step 0 the user name and password, 1 the code.
+    in-out property <bool> password-mode;
+    in-out property <int> password-step;
+    in-out property <string> password-user;
+    in-out property <string> password-text;
+    in-out property <string> password-code;
+    callback connect-password();
+    callback connect-code();
+    callback password-back();
     in property <[SavedServerItem]> saved;
     in property <int> saved-current: -1;
     in property <string> keychain-name: "the system keychain";

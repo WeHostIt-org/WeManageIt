@@ -1,4 +1,4 @@
-//! `--demo connect|wait|shell|terminal|executions|stepup|server|inbox|alerts`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -229,6 +229,12 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_output_visible(true);
             s.set_section(Section::Executions);
             s.set_page(Page::Shell);
+        }
+        "password" => {
+            s.set_password_mode(true);
+            s.set_password_user("kim".into());
+            s.set_password_step(crate::password::CODE);
+            s.set_page(Page::Connect);
         }
         _ => s.set_page(Page::Connect),
     }
