@@ -28,6 +28,7 @@ export type NotifyEvent = {
   link: string;
   subject: { kind: string; id: string; name: string };
   fields: Record<string, string>;
+  dedupKey: string;
   receivedAt: string;
 };
 type Overview = {
@@ -224,10 +225,6 @@ export function NotificationsOverview({ user }: { user: User }) {
 
 // Pages of the workspace that later releases fill in, with what each holds.
 const upcoming = {
-  "Notification events":
-    "Every event from every source, with its trace through routes and deliveries.",
-  Routes:
-    "Which events go where: match, filter, wait, digest and send, step by step.",
   "Event types":
     "The kinds of event each source sends, with their fields and default severity.",
   Templates:

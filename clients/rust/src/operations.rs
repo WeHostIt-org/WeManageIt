@@ -13586,7 +13586,7 @@ impl Client {
 
     /// List notification events.
     ///
-    /// Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
+    /// Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). counts gives, by event ID, how many routes ran for it and how many deliveries were sent. Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
     ///
     /// `GET /api/notify/events` · requires operator or administrator.
     pub async fn list_notification_events(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13720,7 +13720,7 @@ impl Client {
 
     /// List notification routes.
     ///
-    /// In the order they are tried (priority, lowest first); trash=true lists those in Trash. Also the Notifications reading right.
+    /// In the order they are tried (priority, lowest first); trash=true lists those in Trash. Each carries sent7d (deliveries sent by its runs in the last 7 days) and channels (the name and kind of each Channel its Send steps name). Also the Notifications reading right.
     ///
     /// `GET /api/notify/routes` · requires operator or administrator.
     pub async fn list_notification_routes(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13791,7 +13791,7 @@ impl Client {
 
     /// Restore a notification route from Trash.
     ///
-    /// Also the Notifications managing right. Audited.
+    /// It comes back disabled. Also the Notifications managing right. Audited.
     ///
     /// `POST /api/notify/routes/{id}/restore` · requires administrator.
     pub async fn restore_notification_route_from_trash(&self, id: &str) -> Result<Value> {

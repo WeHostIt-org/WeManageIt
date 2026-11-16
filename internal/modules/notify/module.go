@@ -251,6 +251,9 @@ type EventPage struct {
 	Events []Event `json:"events"`
 	// NextBefore continues the list (before=NextBefore); 0 ends it.
 	NextBefore int64 `json:"nextBefore"`
+	// Counts, by event ID, are the routes that took each event and its
+	// deliveries sent.
+	Counts map[string]EventCount `json:"counts"`
 }
 
 func (m *Module) events(w http.ResponseWriter, r *http.Request) {
@@ -305,6 +308,10 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	}
 	if n < limit {
 		page.NextBefore = 0
+	}
+	if page.Counts, err = m.eventCounts(r.Context(), page.Events); err != nil {
+		platform.Error(w, 500, "Could not read events")
+		return
 	}
 	platform.JSON(w, 200, page)
 }

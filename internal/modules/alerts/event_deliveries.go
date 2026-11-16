@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -68,20 +69,28 @@ type ChannelDelivery struct {
 	StepID    string `json:"stepId"`
 	ChannelID string `json:"channelId"`
 	Channel   string `json:"channel"`
+	Kind      string `json:"kind"`
 	State     string `json:"state"`
 	Attempts  int    `json:"attempts"`
 	LastError string `json:"lastError"`
+	// NextAttempt is when a waiting or retrying delivery is tried next;
+	// SentAt is when a sent one went out.
+	NextAttempt *time.Time `json:"nextAttempt"`
+	SentAt      *time.Time `json:"sentAt"`
+	MaxAttempts int        `json:"maxAttempts"`
 }
 
 // EventDeliveries lists an event's deliveries.
 func (m *Module) EventDeliveries(ctx context.Context, eventID int64) ([]ChannelDelivery, error) {
-	rows, err := m.DB.Query(ctx, `SELECT d.id,coalesce(d.run_id,0),d.step_id,coalesce(d.alerter_id::text,''),coalesce(x.name,''),d.state,d.attempts,d.last_error
+	rows, err := m.DB.Query(ctx, `SELECT d.id,coalesce(d.run_id,0),d.step_id,coalesce(d.alerter_id::text,''),coalesce(x.name,''),coalesce(x.kind,''),d.state,d.attempts,d.last_error,
+ CASE WHEN d.state IN ('pending','failed') THEN d.next_attempt END,d.sent_at
  FROM alert_deliveries d LEFT JOIN alerters x ON x.id=d.alerter_id WHERE d.event_id=$1 ORDER BY d.id`, eventID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ChannelDelivery, error) {
 		var c ChannelDelivery
-		return c, row.Scan(&c.ID, &c.RunID, &c.StepID, &c.ChannelID, &c.Channel, &c.State, &c.Attempts, &c.LastError)
+		c.MaxAttempts = MaxAttempts
+		return c, row.Scan(&c.ID, &c.RunID, &c.StepID, &c.ChannelID, &c.Channel, &c.Kind, &c.State, &c.Attempts, &c.LastError, &c.NextAttempt, &c.SentAt)
 	})
 }

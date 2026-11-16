@@ -171,7 +171,7 @@ import SwarmPage from "./modules/swarm/Swarm";
 import Stacks from "./modules/stacks/Stacks";
 import { SharedValues } from "./modules/stacks/StackConfiguration";
 import Settings from "./modules/settings/Settings";
-import { leave } from "./lib/leave-guard";
+import { hasUnsaved, leave } from "./lib/leave-guard";
 import { leavesSettings, settingsHash } from "./lib/settings-catalog";
 import Audit from "./modules/settings/Audit";
 import {
@@ -271,6 +271,8 @@ import {
   type UpcomingPage,
 } from "./modules/notify/Notifications";
 import { Sources } from "./modules/notify/Sources";
+import { Events } from "./modules/notify/Events";
+import { Routes } from "./modules/notify/Routes";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
 import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
@@ -448,7 +450,16 @@ export default function App() {
       // changes asks first; staying puts the address back.
       const next = location.hash,
         back = shownHash.current;
-      if (pageRef.current === "Settings" && leavesSettings(back, next))
+      // Elsewhere, a page holding unsaved input (lib/leave-guard) asks before
+      // another page opens; moves within the page are its own to ask about.
+      const leavesPage =
+        pageRef.current !== "Settings" &&
+        hasUnsaved() &&
+        back.split("?")[0] !== next.split("?")[0];
+      if (
+        (pageRef.current === "Settings" && leavesSettings(back, next)) ||
+        leavesPage
+      )
         return leave(
           () => {
             shownHash.current = next;
@@ -769,9 +780,10 @@ export default function App() {
       .catch(() => undefined);
   }, [user?.id]);
   // guarded runs a navigation away from Settings once its unsaved changes
-  // are discarded (Settings asks); elsewhere it runs at once.
+  // are discarded (Settings asks), and from any other page holding unsaved
+  // input once that page has asked; otherwise it runs at once.
   function guarded(fn: () => void) {
-    if (pageRef.current === "Settings") leave(fn);
+    if (pageRef.current === "Settings" || hasUnsaved()) leave(fn);
     else fn();
   }
   // openSettings opens a Settings category, and a card in it, or the
@@ -2006,6 +2018,10 @@ export default function App() {
               )}
               {page === "Deliveries" && admin && <ChannelDeliveries />}
               {page === "Sources" && <Sources user={user} />}
+              {page === "Notification events" && <Events user={user} />}
+              {page === "Routes" && (
+                <Routes user={user} environments={environments} />
+              )}
               {(upcomingPages as Page[]).includes(page) && (
                 <Upcoming page={page as UpcomingPage} title={pageTitle(page)} />
               )}

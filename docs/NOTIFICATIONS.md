@@ -14,7 +14,9 @@ The workspace is being built in steps. This page describes what exists now. The 
 | **Channels** (administrators) | The Alerters, now called Channels: each one's provider, state (**Healthy**, **Failing** while it has deliveries retrying or given up, or **Paused**), direct rules and last delivery. **Add Channel**, edit, send a test and delete work as they did on the Alerts page. |
 | **Deliveries** (administrators) | The delivery queue: waiting, retrying, given up and sent, with **Retry Now**. |
 | **Sources** | Every source, with its kind, mode, state and events in the last 24 hours, and each source's page. See [Sources](#the-sources-page). |
-| Events, Routes, Event Types, Templates, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
+| **Events** | Every event from every source, newest first, and each event's page with its trace. See [The Events page](#the-events-page). |
+| **Routes** | Every route in the order they are tried, and the Route Editor with Simulate. See [The Routes page](#the-routes-page). |
+| Event Types, Templates, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
 
 Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
 
@@ -42,6 +44,18 @@ An event has:
 Alert test notifications are not recorded. Events are kept for **30 days**; the alerts themselves keep their own 90-day history.
 
 Recording events changes nothing about how alerts were already delivered. Alerters, the inbox, incident rules and Flow triggers work exactly as before; [routes](#routes) add to them.
+
+### The Events page
+
+The list shows every event, newest first, with its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**. Filter by event type (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; **Load Older** goes further back, up to 30 days.
+
+Each event's page has these tabs, with **Facts** beside them (event type, source, subject, deduplication key, alert and link):
+
+| Tab | Shows |
+|---|---|
+| **Trace** | Every route that took the event, with each step's decision and where its deliveries stand, then every enabled route that did not, with why. A run waiting in a Delay or Quiet Hours step has **Cancel Run** (operators); deliveries it already queued still go out. |
+| **Payload** | The event as recorded: title, body, action, subject, when it was received, and its fields. The raw request stays with the source, as a sample on its Mapping tab. |
+| **Deliveries** | What routes sent for the event: each Channel, the route, where it stands (**Waiting**, **Retrying** with the next try, **Given Up** or **Sent**), attempts and when it was sent. **Retry Now** stays on the Deliveries page. |
 
 ## Event types
 
@@ -143,7 +157,7 @@ Moving a source to **Trash** stops its endpoint; its events stay, and it keeps i
 
 ## Routes
 
-A **route** decides what happens to events: which ones it takes, and the steps they go through before reaching Channels. Routes are tried in **priority** order (lowest first). **Every route that matches runs**, unless an earlier matching route is marked **Stop Here**. The Routes page that edits them is a later step; for now they are managed through the [API](#api).
+A **route** decides what happens to events: which ones it takes, and the steps they go through before reaching Channels. Routes are tried in **priority** order (lowest first). **Every route that matches runs**, unless an earlier matching route is marked **Stop Here**. Administrators edit them on the [Routes page](#the-routes-page) or through the [API](#api).
 
 Routes add to Channels' **Direct Rules**, which keep working as before. A Channel whose direct rules select an alert still receives it directly, and also from any route that sends it there. Give a Channel direct rules that select nothing it should only hear about from routes.
 
@@ -179,6 +193,14 @@ Core routes new events within about 2 seconds, on the leader. Each matching rout
 A run waiting in a route that is changed, disabled or moved to Trash is **cancelled** when it resumes, rather than carried on with steps it did not start with. Operators can cancel a waiting run; deliveries it already queued still go out. Runs are kept with their event, for 30 days.
 
 **Simulate** shows what the routes, or one route, saved or being edited, would do with a recorded or made-up event, without sending or recording anything. Waits are noted and passed over.
+
+### The Routes page
+
+The list shows routes in the order they are tried, with what each **matches**, its **steps**, its **recipients** (the Channels its Send steps name), deliveries **sent in the last 7 days** and its state (**On** or **Off**). **Reorder** (administrators) turns the list into handles to drag, with Move Up and Move Down buttons, until **Save Order**. The **State** filter's **Trash** choice lists routes in Trash, with **Restore**.
+
+**Add Route** and each route open the **Route Editor**: the **Match** card, then the steps in order, with **+ Add Step** between them offering Filter, Delay, Throttle, Quiet Hours and Send. Clicking a card opens its settings in place, one at a time; a step's ⋯ menu moves it up or down or removes it. The Match card also holds the route's name, description and **Stop Here**; Allow and Block are folded away. Nothing applies until **Save Route**, and leaving with unsaved changes asks first. The header has **Disable** (or **Enable**) and **Move to Trash**: a route in Trash takes no events, its waiting runs are cancelled, and **Restore** brings it back disabled.
+
+**Simulate**, beside the steps, runs one of the latest 25 events through the route as it is being edited and shows each decision. Nothing is sent while simulating. People who are not administrators see routes read-only.
 
 ## Templates
 

@@ -34,6 +34,10 @@ type Route struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`
 	DeletedAt   *time.Time `json:"deletedAt"`
+	// Sent7d counts the deliveries its runs sent in the last 7 days, and
+	// Channels names the Channels its steps send to (in lists and reads).
+	Sent7d   int64                 `json:"sent7d"`
+	Channels map[string]ChannelRef `json:"channels"`
 }
 
 // Match selects events. Empty lists select everything.
@@ -343,6 +347,10 @@ func (m *Module) listRoutes(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []Route{}
 	}
+	if err := m.annotateRoutes(r.Context(), list); err != nil {
+		platform.Error(w, 500, "Could not read routes")
+		return
+	}
 	platform.JSON(w, 200, list)
 }
 
@@ -363,7 +371,12 @@ func (m *Module) getRoute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the route")
 		return
 	}
-	platform.JSON(w, 200, rt)
+	list := []Route{rt}
+	if err := m.annotateRoutes(r.Context(), list); err != nil {
+		platform.Error(w, 500, "Could not read the route")
+		return
+	}
+	platform.JSON(w, 200, list[0])
 }
 
 func (m *Module) createRoute(w http.ResponseWriter, r *http.Request) {
@@ -398,8 +411,7 @@ func (m *Module) createRoute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the route")
 		return
 	}
-	rt, _ := m.route(ctx, id)
-	platform.JSON(w, 201, rt)
+	platform.JSON(w, 201, m.annotated(ctx, id))
 }
 
 func (m *Module) updateRoute(w http.ResponseWriter, r *http.Request) {
@@ -459,8 +471,7 @@ func (m *Module) updateRoute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the route")
 		return
 	}
-	rt, _ := m.route(ctx, current.ID)
-	platform.JSON(w, 200, rt)
+	platform.JSON(w, 200, m.annotated(ctx, current.ID))
 }
 
 // trashRoute moves a route to Trash (DELETE) or restores it. Runs waiting
@@ -471,7 +482,7 @@ func (m *Module) trashRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	del := r.Method == "DELETE"
-	action, query := "notify.route.restore", `UPDATE notify_routes SET deleted_at=NULL,version=version+1,updated_at=now() WHERE id::text=$1 AND deleted_at IS NOT NULL RETURNING name`
+	action, query := "notify.route.restore", `UPDATE notify_routes SET deleted_at=NULL,enabled=false,version=version+1,updated_at=now() WHERE id::text=$1 AND deleted_at IS NOT NULL RETURNING name`
 	if del {
 		action, query = "notify.route.delete", `UPDATE notify_routes SET deleted_at=now(),version=version+1,updated_at=now() WHERE id::text=$1 AND deleted_at IS NULL RETURNING name`
 	}
@@ -490,8 +501,7 @@ func (m *Module) trashRoute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not change the route")
 		return
 	}
-	rt, _ := m.route(ctx, r.PathValue("id"))
-	platform.JSON(w, 200, rt)
+	platform.JSON(w, 200, m.annotated(ctx, r.PathValue("id")))
 }
 
 func (m *Module) orderRoutes(w http.ResponseWriter, r *http.Request) {
@@ -529,5 +539,11 @@ func (m *Module) orderRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, _ := m.routes(ctx, m.DB, false)
+	if list == nil {
+		list = []Route{}
+	}
+	if err := m.annotateRoutes(ctx, list); err != nil {
+		log.Printf("Notifications: route counts: %v", err)
+	}
 	platform.JSON(w, 200, list)
 }

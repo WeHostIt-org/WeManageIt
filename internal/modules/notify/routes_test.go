@@ -136,6 +136,21 @@ func TestRoutes(t *testing.T) {
 	if len(list.Deliveries) != 3 || list.Deliveries[0].EventID == 0 || list.Deliveries[0].AlertID != 0 || list.Deliveries[0].AlertTitle != "Retrying" {
 		t.Fatalf("deliveries %+v", list.Deliveries)
 	}
+	// Routes count their sends and name their Channels; events count the
+	// routes that took them and their deliveries sent.
+	var routes []Route
+	h.api("GET", "/api/notify/routes", nil, 200, &routes)
+	if routes[0].ID != orders.ID || routes[0].Sent7d != 1 || len(routes[0].Channels) != 2 || routes[0].Channels[ops].Name != "ops" || routes[0].Channels[ops].Kind != "webhook" {
+		t.Fatalf("route counts %+v", routes[0])
+	}
+	var page EventPage
+	h.api("GET", "/api/notify/events?source="+src.Source.ID, nil, 200, &page)
+	if c := page.Counts[strconv.FormatInt(page.Events[0].ID, 10)]; c.Routes != 1 || c.Sent != 1 {
+		t.Fatalf("event counts %+v", page.Counts)
+	}
+	if c := page.Counts[strconv.FormatInt(id, 10)]; c.Routes != 1 || c.Sent != 1 {
+		t.Fatalf("critical payment counts %+v", c)
+	}
 
 	// Delay with Cancel If Resolved: a resolution during the wait ends the run.
 	route(RouteInput{Name: "Disks", Match: Match{Types: []string{"shop.disk.*"}, Actions: []string{"open"}},
@@ -222,7 +237,7 @@ func TestRoutes(t *testing.T) {
 	// Order and Trash.
 	var ordered []Route
 	h.api("POST", "/api/notify/routes/order", RouteOrder{IDs: []string{pager.ID, orders.ID}}, 200, &ordered)
-	if ordered[0].ID != pager.ID || ordered[0].Priority != 10 {
+	if ordered[0].ID != pager.ID || ordered[0].Priority != 10 || ordered[1].Channels == nil {
 		t.Fatalf("ordered %+v", ordered[0])
 	}
 	h.api("DELETE", "/api/notify/routes/"+orders.ID, nil, 200, nil)
@@ -236,6 +251,15 @@ func TestRoutes(t *testing.T) {
 	if len(trash) != 1 {
 		t.Fatalf("trash %+v", trash)
 	}
+	// Restore brings a route back disabled, so it takes nothing until
+	// someone turns it on.
+	h.api("POST", "/api/notify/routes/"+orders.ID+"/restore", nil, 200, nil)
+	var restored Route
+	h.api("GET", "/api/notify/routes/"+orders.ID, nil, 200, &restored)
+	if restored.Enabled || restored.DeletedAt != nil {
+		t.Fatalf("restored %+v", restored)
+	}
+	h.api("DELETE", "/api/notify/routes/"+orders.ID, nil, 200, nil)
 
 	// Bad routes are refused with what to fix.
 	for _, in := range []RouteInput{
