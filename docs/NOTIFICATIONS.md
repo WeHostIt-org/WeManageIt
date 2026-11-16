@@ -16,7 +16,8 @@ The workspace is being built in steps. This page describes what exists now. The 
 | **Sources** | Every source, with its kind, mode, state and events in the last 24 hours, and each source's page. See [Sources](#the-sources-page). |
 | **Events** | Every event from every source, newest first, and each event's page with its trace. See [The Events page](#the-events-page). |
 | **Routes** | Every route in the order they are tried, and the Route Editor with Simulate. See [The Routes page](#the-routes-page). |
-| Event Types, Templates, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
+| **Templates** | What Channels receive for each event type and format, with a preview drawn the way each destination shows it. See [The Templates page](#the-templates-page). |
+| Event Types, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
 
 Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
 
@@ -204,7 +205,7 @@ The list shows routes in the order they are tried, with what each **matches**, i
 
 ## Templates
 
-A **template** sets the title (**Subject**) and text (**Body**) Channels receive for an event type, in one **format**. Without templates, Channels receive the standard text, exactly as they receive alerts. The Templates page is a later step; for now they are managed through the [API](#api).
+A **template** sets the title (**Subject**) and text (**Body**) Channels receive for an event type, in one **format**. Without templates, Channels receive the standard text, exactly as they receive alerts. Administrators edit them on the [Templates page](#the-templates-page) or through the [API](#api).
 
 | Format | Channels |
 |---|---|
@@ -233,6 +234,16 @@ A part left empty keeps the standard one, so a template can change only the subj
 | `table` | Fields as sorted `name: value` lines |
 
 A template that fails when it runs does not stop the send: the Channel receives the standard text, and the run's trace says **template-failed** with the error. **Preview** shows what a Channel of a format would receive for a recorded or made-up event: with the template being edited, a Send step's text, or the template that applies. It counts characters and SMS segments, and warns past Discord's 2000 characters, Telegram's 4096 and a Slack block's 3000. Some structured kinds (Teams cards and the incident tools) still build their own message from the title and text.
+
+### The Templates page
+
+The list on the left holds every event type and glob with a template, tagged with its formats. **Show Trash** lists templates in Trash, with **Restore** (refused while another template has the same event type and format).
+
+The editor has a tab per format: **Text**, **Markdown**, **Email**, **Discord**, **Slack**, **Webhook** and **Inbox**. Each tab names the Channels that receive that format. A format with no template says what those Channels get instead (a glob's template, the Text template, or the standard text) and offers to write one, such as **Write Discord Template**. A template is a **Subject** and a **Body**; **Insert Field** adds a field of the preview event where the cursor is.
+
+Beside the editor, the **preview** runs the template, as it is being edited, on one of the latest events of that type (or any event, or a made-up one when there are none). It is drawn as its destinations show it: a message bubble for Text with the SMS segment count, an email with its subject, a chat message for Markdown, Discord, Slack and Inbox, and the `title` and `body` of the JSON a webhook receives. It counts characters against Discord's, Telegram's and Slack's limits. A template that fails shows its error and the standard text, as it would be sent.
+
+**Add Template** (administrators) asks for an event type or glob and a format, then opens it empty; nothing is saved until **Save Template**. **Move to Trash** removes the open format's template, and Channels then get the next one that applies. Leaving with unsaved changes asks first. Others see templates and previews read-only. Send Test is not offered yet; Channels' own Send Test still sends their current text.
 
 ## Who can see it
 
@@ -264,7 +275,7 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | POST | `/api/notify/routes/simulate`, `/api/notify/routes/{id}/simulate` | operator, or Read notifications |
 | POST | `/api/notify/routes`, `/api/notify/routes/order`, `/api/notify/routes/{id}/restore` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/routes/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
-| GET | `/api/notify/templates` (`trash=true` for Trash), `/api/notify/templates/{id}` | operator, or Read notifications |
+| GET | `/api/notify/templates` (`trash=true` for Trash), `/api/notify/templates/{id}`, `/api/notify/templates/formats` (each format with the Channels that receive it) | operator, or Read notifications |
 | POST | `/api/notify/templates/preview` | operator, or Read notifications |
 | POST | `/api/notify/templates`, `/api/notify/templates/{id}/restore` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/templates/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |

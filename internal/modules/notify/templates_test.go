@@ -230,6 +230,20 @@ func TestTemplates(t *testing.T) {
 	if len(list) != 4 {
 		t.Fatalf("templates %+v", list)
 	}
+
+	// Each format names the Channels that receive it.
+	var uses []FormatUse
+	h.api("GET", "/api/notify/templates/formats", nil, 200, &uses)
+	got := map[string][]string{}
+	for _, u := range uses {
+		for _, c := range u.Channels {
+			got[u.Format] = append(got[u.Format], c.Name)
+		}
+	}
+	if len(uses) != len(Formats) || strings.Join(got["slack"], ",") != "slack" || strings.Join(got["discord"], ",") != "discord" ||
+		strings.Join(got["webhook"], ",") != "hook" || strings.Join(got["text"], ",") != "ntfy" || len(got["html"]) != 0 {
+		t.Fatalf("formats %+v", uses)
+	}
 }
 
 func decisions(r Run) string {

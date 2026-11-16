@@ -704,6 +704,7 @@ export type NotifyEvent = { action: string; alertId: number | null; body: string
 export type NotifyEventDetail = { action: string; alertId: number | null; body: string; dedupKey: string; deliveries: ({ attempts: number; channel: string; channelId: string; id: number; kind: string; lastError: string; maxAttempts: number; nextAttempt: string | null; runId: number; sentAt: string | null; state: string; stepId: string; })[] | null; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; runs: ({ createdAt: string; eventId: number; id: number; resumeAt: string | null; route: string; routeId: string; routeVersion: number; state: string; step: number; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; unmatched: ({ matched: boolean; reason: string; route: string; routeId: string; state: string; stopped: boolean; trace: ({ at: string; decision: string; detail: string; group: string; kind: string; stepId: string; })[] | null; })[] | null; };
 export type NotifyEventPage = { counts: Record<string, { routes: number; sent: number; }> | null; events: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; nextBefore: number; };
 export type NotifyEventType = { confirmed: boolean; defaultSeverity: string; description: string; key: string; label: string; origin: string; sourceId: string; };
+export type NotifyFormatUse = { channels: ({ enabled: boolean; id: string; kind: string; name: string; })[] | null; format: string; };
 export type NotifyMapPreview = { dropped: boolean; error: string; event: { body: string; dedupKey: string; fields: Record<string, string> | null; link: string; resolve: boolean; severity: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; } | null; };
 export type NotifyMapPreviewInput = { body?: unknown; headers?: Record<string, string> | null; mapping?: { body?: string; dedupKey?: string; dropWhen?: string; fields?: Record<string, string> | null; fieldsFrom?: string; link?: string; resolveWhen?: string; severity?: string; subjectId?: string; subjectKind?: string; subjectName?: string; title?: string; type?: string; } | null; sampleId?: number; };
 export type NotifyOverview = { bySeverity: Record<string, number> | null; eventTypes: number; events24h: number; recent: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; sources: number; };
@@ -9702,6 +9703,12 @@ export interface Operations {
    */
   createNotificationTemplate(body: NotifyTemplateInput): Promise<NotifyTemplate>;
   /**
+   * List template formats.
+   * Every format (text, markdown, html, discord, slack, webhook, inbox) with the Channels that receive it: their ID, name, kind and whether they are enabled. Also the Notifications reading right.
+   * `GET /api/notify/templates/formats` · requires operator or administrator.
+   */
+  listTemplateFormats(query?: Query): Promise<NotifyFormatUse[]>;
+  /**
    * Preview a notification template.
    * What a Channel of the format would receive for a recorded event (eventId) or a made-up one (event): with a Send step's text (stepSubject, stepBody), the template being edited (subject, body), or else the saved template that applies or the standard text. Gives characters, SMS segments, warnings about provider limits, and the error when the template fails (the standard text is then shown, as it would be sent). Nothing is sent. Also the Notifications reading right.
    * `POST /api/notify/templates/preview` · requires operator or administrator.
@@ -11415,6 +11422,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTableVersions: ["GET","/api/pipelines/{id}/snapshots",["id"],false],
   listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
+  listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],

@@ -13260,6 +13260,15 @@ class Operations:
         """
         return self.call("POST", "/api/notify/templates", None, body)
 
+    def list_template_formats(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List template formats.
+
+        Every format (text, markdown, html, discord, slack, webhook, inbox) with the Channels that receive it: their ID, name, kind and whether they are enabled. Also the Notifications reading right.
+
+        ``GET /api/notify/templates/formats`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/templates/formats", query, None)
+
     def preview_notification_template(self, body: Any) -> Any:
         """Preview a notification template.
 

@@ -13829,6 +13829,15 @@ impl Client {
         self.call("POST", "/api/notify/templates", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List template formats.
+    ///
+    /// Every format (text, markdown, html, discord, slack, webhook, inbox) with the Channels that receive it: their ID, name, kind and whether they are enabled. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/templates/formats` · requires operator or administrator.
+    pub async fn list_template_formats(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/templates/formats", query, None).await
+    }
+
     /// Preview a notification template.
     ///
     /// What a Channel of the format would receive for a recorded event (eventId) or a made-up one (event): with a Send step's text (stepSubject, stepBody), the template being edited (subject, body), or else the saved template that applies or the standard text. Gives characters, SMS segments, warnings about provider limits, and the error when the template fails (the standard text is then shown, as it would be sent). Nothing is sent. Also the Notifications reading right.

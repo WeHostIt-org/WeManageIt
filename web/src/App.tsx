@@ -273,6 +273,7 @@ import {
 import { Sources } from "./modules/notify/Sources";
 import { Events } from "./modules/notify/Events";
 import { Routes } from "./modules/notify/Routes";
+import { Templates } from "./modules/notify/Templates";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
 import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
@@ -2019,6 +2020,7 @@ export default function App() {
               {page === "Deliveries" && admin && <ChannelDeliveries />}
               {page === "Sources" && <Sources user={user} />}
               {page === "Notification events" && <Events user={user} />}
+              {page === "Templates" && <Templates user={user} />}
               {page === "Routes" && (
                 <Routes user={user} environments={environments} />
               )}

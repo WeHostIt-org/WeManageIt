@@ -18972,6 +18972,18 @@
     "Status": 201
   },
   {
+    "Name": "listTemplateFormats",
+    "Method": "GET",
+    "Path": "/api/notify/templates/formats",
+    "Title": "List template formats",
+    "Note": "Every format (text, markdown, html, discord, slack, webhook, inbox) with the Channels that receive it: their ID, name, kind and whether they are enabled. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyFormatUse[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "previewNotificationTemplate",
     "Method": "POST",
     "Path": "/api/notify/templates/preview",

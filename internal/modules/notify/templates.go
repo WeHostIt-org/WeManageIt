@@ -87,6 +87,7 @@ func validTemplate(in *TemplateInput) error {
 
 func (m *Module) registerTemplates(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notify/templates", m.listTemplates)
+	mux.HandleFunc("GET /api/notify/templates/formats", m.templateFormats)
 	mux.HandleFunc("POST /api/notify/templates", m.saveTemplate)
 	mux.HandleFunc("POST /api/notify/templates/preview", m.previewTemplate)
 	mux.HandleFunc("GET /api/notify/templates/{id}", m.getTemplate)
@@ -115,6 +116,54 @@ func (m *Module) listTemplates(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 500, "Could not read templates")
 		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// FormatUse is a template format with the Channels that receive it.
+type FormatUse struct {
+	Format   string       `json:"format"`
+	Channels []ChannelUse `json:"channels"`
+}
+
+// ChannelUse names a Channel that receives a format.
+type ChannelUse struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Enabled bool   `json:"enabled"`
+}
+
+// templateFormats lists every format with the Channels that use it, so
+// the Templates page can say whom a template reaches.
+func (m *Module) templateFormats(w http.ResponseWriter, r *http.Request) {
+	if !allowed(w, r) {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text,name,kind,enabled FROM alerters WHERE deleted_at IS NULL ORDER BY name`)
+	if err != nil {
+		platform.Error(w, 500, "Could not read Channels")
+		return
+	}
+	by := map[string][]ChannelUse{}
+	for rows.Next() {
+		var c ChannelUse
+		if err := rows.Scan(&c.ID, &c.Name, &c.Kind, &c.Enabled); err != nil {
+			rows.Close()
+			platform.Error(w, 500, "Could not read Channels")
+			return
+		}
+		f := formatOf(c.Kind)
+		by[f] = append(by[f], c)
+	}
+	rows.Close()
+	out := make([]FormatUse, 0, len(Formats))
+	for _, f := range Formats {
+		list := by[f]
+		if list == nil {
+			list = []ChannelUse{}
+		}
+		out = append(out, FormatUse{Format: f, Channels: list})
 	}
 	platform.JSON(w, 200, out)
 }

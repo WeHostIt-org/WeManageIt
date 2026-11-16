@@ -227,8 +227,6 @@ export function NotificationsOverview({ user }: { user: User }) {
 const upcoming = {
   "Event types":
     "The kinds of event each source sends, with their fields and default severity.",
-  Templates:
-    "How each event type reads in the inbox, email, chat, SMS and webhooks.",
   Subscribers:
     "People and outside contacts who receive notifications, with their audiences.",
   "Notification add-ons":
