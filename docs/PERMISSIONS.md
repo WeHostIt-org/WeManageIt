@@ -103,6 +103,7 @@ Rights grant features rather than resources:
 | Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |
 | Alerting and SLOs | Alert and recording rules, silences, SLOs and organization-wide annotations in Observe |
 | Incident management | Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team ([Incidents](INCIDENTS.md)); it never shows incidents its holder could not otherwise see |
+| Read notifications | The [Notifications](NOTIFICATIONS.md) workspace: its overview, event types and events; it never shows events about servers or resources its holder could not otherwise read |
 | Read instance settings | General, HTTPS, encryption status, telemetry, terminal, job, audit and permission settings, read-only |
 | Create servers | Adding servers, enrollment keys, clusters and Docker Swarms |
 | Create builds | Adding image builds |

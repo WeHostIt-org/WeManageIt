@@ -276,6 +276,12 @@ type Module struct {
 	// higher level ("escalate") or resolves ("resolve"), inside the
 	// transaction that writes it. Incidents queues its signals here.
 	OnChange func(ctx context.Context, tx pgx.Tx, id int64, event string) error
+	// OnEvent is told about every alert change that the Notifications
+	// workspace records as an event, inside the transaction that writes it:
+	// "open", "update" (any level change), "resolve", or "event" (a one-time
+	// event from Notify). It is separate from OnChange so that incidents and
+	// Flow triggers keep exactly the signals they had.
+	OnEvent func(ctx context.Context, tx pgx.Tx, id int64, action string) error
 	// RunbookLink is the best Runbook for an alert sent through an Alerter
 	// (package runbooks): its name and absolute address, or "".
 	RunbookLink func(ctx context.Context, alerter, alertType string) (name, url string)
@@ -362,6 +368,14 @@ INSERT INTO module_migrations VALUES('alerts',5);`); err != nil {
 		if _, err = tx.Exec(ctx, `ALTER TABLE alerts ADD COLUMN route uuid[] NOT NULL DEFAULT '{}',ADD COLUMN tags text[] NOT NULL DEFAULT '{}';
 ALTER TABLE alerters ADD COLUMN uptime_default boolean NOT NULL DEFAULT false;
 INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, notifySchema); err != nil {
 			return nil, err
 		}
 	}
@@ -558,6 +572,9 @@ func (m *Module) Raise(ctx context.Context, e Event) error {
 		if err == nil && m.OnChange != nil {
 			err = m.OnChange(ctx, tx, id, "open")
 		}
+		if err == nil {
+			err = m.event(ctx, tx, id, "open")
+		}
 	case err != nil:
 	case current != e.Level:
 		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4,details=$5,route=$6::uuid[],tags=$7 WHERE id=$1`, id, e.Level, e.Title, e.Message, details(e), list(e.Route), list(e.Tags))
@@ -566,6 +583,9 @@ func (m *Module) Raise(ctx context.Context, e Event) error {
 		}
 		if err == nil && m.OnChange != nil {
 			err = m.OnChange(ctx, tx, id, "escalate")
+		}
+		if err == nil {
+			err = m.event(ctx, tx, id, "update")
 		}
 	default:
 		return nil
@@ -608,6 +628,9 @@ func (m *Module) Resolve(ctx context.Context, key, message string) error {
 			return err
 		}
 	}
+	if err = m.event(ctx, tx, id, "resolve"); err != nil {
+		return err
+	}
 	if err = tx.Commit(ctx); err == nil {
 		m.signal()
 	}
@@ -637,10 +660,21 @@ func (m *Module) Notify(ctx context.Context, e Event) error {
 	if err = m.queue(ctx, tx, id, e, "open"); err != nil {
 		return err
 	}
+	if err = m.event(ctx, tx, id, "event"); err != nil {
+		return err
+	}
 	if err = tx.Commit(ctx); err == nil {
 		m.signal()
 	}
 	return err
+}
+
+// event tells OnEvent about a change, if it is set.
+func (m *Module) event(ctx context.Context, tx pgx.Tx, id int64, action string) error {
+	if m.OnEvent == nil {
+		return nil
+	}
+	return m.OnEvent(ctx, tx, id, action)
 }
 
 // ---- API -------------------------------------------------------------------

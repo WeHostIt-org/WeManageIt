@@ -700,6 +700,10 @@ export type NewKey = { id: string; key: string; };
 export type NewServiceKey = { expiresAt: string; id: string; key: string; oldExpiresAt: string | null; };
 export type NoteInput = { body: string; pinned?: boolean; };
 export type NotificationRules = { high?: ({ contactMethodId?: string; delayMinutes?: number; })[] | null; low?: ({ contactMethodId?: string; delayMinutes?: number; })[] | null; };
+export type NotifyEvent = { action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; };
+export type NotifyEventPage = { events: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; nextBefore: number; };
+export type NotifyEventType = { confirmed: boolean; defaultSeverity: string; description: string; key: string; label: string; origin: string; sourceId: string; };
+export type NotifyOverview = { bySeverity: Record<string, number> | null; eventTypes: number; events24h: number; recent: ({ action: string; alertId: number | null; body: string; dedupKey: string; fields: Record<string, string> | null; id: number; link: string; receivedAt: string; severity: string; source: string; sourceId: string; subject: { environmentId: string; id: string; kind: string; name: string; }; title: string; type: string; })[] | null; sources: number; };
 export type OAuthStart = { url: string; };
 export type OK = { ok: boolean; };
 export type ObserveAgentLogs = { allowPaths?: string[] | null; default?: boolean; environmentId?: string; metricsIntervalSeconds?: number; mode?: string; name?: string; redact?: boolean; sources?: ({ kind?: string; labels?: string[] | null; mode?: string; multilineStart?: string; paths?: string[] | null; units?: string[] | null; })[] | null; version?: number; };
@@ -9516,6 +9520,30 @@ export interface Operations {
    */
   saveYourNotificationSettings(body: InboxSettings): Promise<InboxSettings>;
   /**
+   * Read the Notifications overview.
+   * Events in the last 24 hours by severity, source and event type counts, and the 10 newest events you may read. Also the Notifications reading right.
+   * `GET /api/notify/overview` · requires operator or administrator.
+   */
+  readNotificationsOverview(query?: Query): Promise<NotifyOverview>;
+  /**
+   * List event types.
+   * Every event type routes and templates can select: WeManageIt's own (alert.<type>), plugins', and later sources'. Also the Notifications reading right.
+   * `GET /api/notify/event-types` · requires operator or administrator.
+   */
+  listEventTypes(query?: Query): Promise<NotifyEventType[]>;
+  /**
+   * List notification events.
+   * Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50) and before (continue from nextBefore; 0 ends). Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
+   * `GET /api/notify/events` · requires operator or administrator.
+   */
+  listNotificationEvents(query?: Query): Promise<NotifyEventPage>;
+  /**
+   * Read a notification event.
+   * 404 when it does not exist or is about a server or resource you cannot read. Also the Notifications reading right.
+   * `GET /api/notify/events/{id}` · requires operator or administrator.
+   */
+  readNotificationEvent(id: string, query?: Query): Promise<NotifyEvent>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -11014,6 +11042,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listEvaluationSCases: ["GET","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],false],
   listEvaluationSRuns: ["GET","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],false],
   listEventTriggers: ["GET","/api/triggers",[],false],
+  listEventTypes: ["GET","/api/notify/event-types",[],false],
   listEverySession: ["GET","/api/authentication/sessions",[],false],
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
@@ -11089,6 +11118,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
   listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
+  listNotificationEvents: ["GET","/api/notify/events",[],false],
   listOnCallSchedules: ["GET","/api/oncall/schedules",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listOverrides: ["GET","/api/oncall/schedules/{id}/overrides",["id"],false],
@@ -11454,6 +11484,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
+  readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
+  readNotificationsOverview: ["GET","/api/notify/overview",[],false],
   readObservabilitySettings: ["GET","/api/observe/settings",[],false],
   readOnCallSchedule: ["GET","/api/oncall/schedules/{id}",["id"],false],
   readOneWidgetSData: ["GET","/api/dashboards/data",[],false],

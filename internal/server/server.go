@@ -61,6 +61,7 @@ import (
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
 	"wemanageit/internal/modules/pipelines"
@@ -1425,6 +1426,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		approvals: approvalModule, canRead: a.CanRead, canRun: incidentModule.CanRun}.wire(runbookModule)
 	runbookModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
+	// Notifications: every alert change is also recorded as a notification
+	// event, in the alert's own transaction (docs/NOTIFICATIONS.md).
+	notifyModule, err := notify.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	alertModule.OnEvent = notifyModule.RecordAlert
+	notifyModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { notifyModule.Start(ctx); return nil })
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}

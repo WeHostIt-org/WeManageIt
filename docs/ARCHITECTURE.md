@@ -348,6 +348,8 @@ SAML providers (`saml.go`) are `auth_providers` rows of kind `saml` whose sealed
 
 ## Runbooks
 
+`internal/modules/notify` is the Notifications workspace engine. The alerts module's `OnEvent` hook records every alert change as a notification event in the alert's own transaction. It is separate from `OnChange`, so incidents and Flow triggers are unaffected. The module creates all of the workspace's tables in one migration, so its sources, routes, templates and subscribers can be built in parallel. Delivery stays in the alerts module. See [NOTIFICATIONS.md](NOTIFICATIONS.md).
+
 `internal/modules/runbooks` holds step-by-step procedures a person works through: instructions, checks, inputs, approvals and steps that run existing Actions, Procedures and Flows. A run is a record people advance, not a coordinating execution; only Run steps queue executions, through each item's own run path and as the person who runs the step. See [RUNBOOKS.md](RUNBOOKS.md).
 
 ## Teleport
