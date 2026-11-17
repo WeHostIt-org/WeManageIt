@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -323,5 +324,65 @@ func TestInstallSSHCertificates(t *testing.T) {
 	}
 	if install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); strings.Contains(install, "-tunnel") || strings.Contains(install, "/etc/ssh") {
 		t.Fatalf("install.conf keeps SSH certificates:\n%s", install)
+	}
+}
+
+// TestInstallDockerRestricted (Security 18, follow-up of 2026-11-17): new
+// installs run the agent with -docker-restricted unless told otherwise;
+// --update-options keeps what an installed agent runs with unless
+// --docker-restricted or --no-docker-restricted is given.
+func TestInstallDockerRestricted(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	conf := "etc/systemd/system/wemanageit-agent.service.d/install.conf"
+	h.write(conf, "[Service]\nExecStart=\n"+prefix+" -host-root /\n")
+	step := func(want string, args ...string) {
+		t.Helper()
+		out, err := h.run(nil, append([]string{"--update-options"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if got := h.read(conf); !strings.Contains(got, prefix+want+"\n") {
+			t.Fatalf("%v: install.conf:\n%s", args, got)
+		}
+	}
+	// An existing agent is not restricted by an update.
+	step(" -host-root / -uptime", "--host-management", "--uptime")
+	step(" -host-root / -docker-restricted", "--host-management", "--docker-restricted")
+	// Kept when not named, also from a hand-written -docker-restricted=true.
+	step(" -host-root / -uptime -docker-restricted", "--host-management", "--uptime")
+	h.write(conf, "[Service]\nExecStart=\n"+prefix+" -host-root / -docker-restricted=true -plugin-relay\n")
+	step(" -host-root / -docker-restricted -plugin-relay", "--host-management")
+	step(" -host-root / -plugin-relay", "--host-management", "--no-docker-restricted")
+	step(" -host-root / -plugin-relay", "--host-management")
+
+	// A new install turns it on: it says so when builds are asked for,
+	// which the restriction refuses. (--method bogus stops before
+	// anything is installed.)
+	install := func(args ...string) string {
+		out, _ := h.run([]string{"WMI_ONBOARDING_KEY=k"}, append([]string{"--core", "https://core.example.org", "--method", "bogus", "--builds"}, args...)...)
+		if !strings.Contains(out, "--method must be") {
+			t.Fatalf("%v: %s", args, out)
+		}
+		return out
+	}
+	if out := install(); !strings.Contains(out, "image builds are refused with the Docker restriction") {
+		t.Fatalf("new install without the restriction:\n%s", out)
+	}
+	if out := install("--no-docker-restricted"); strings.Contains(out, "Docker restriction") {
+		t.Fatalf("--no-docker-restricted:\n%s", out)
+	}
+	// managed_flags names it.
+	fn := regexp.MustCompile(`(?ms)^managed_flags\(\) \{.*?^\}$`).Find(installScript)
+	if fn == nil {
+		t.Fatal("managed_flags() not found in install.sh")
+	}
+	script := filepath.Join(t.TempDir(), "flags.sh")
+	os.WriteFile(script, []byte("docker_restricted=$1\n"+string(fn)+"\nmanaged_flags\n"), 0644)
+	for value, want := range map[string]string{"1": " -docker-restricted", "0": "", "": ""} {
+		out, err := exec.Command("sh", filepath.ToSlash(script), value).Output()
+		if err != nil || string(out) != want {
+			t.Fatalf("managed_flags with %q: %q %v", value, out, err)
+		}
 	}
 }

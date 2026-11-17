@@ -37,6 +37,11 @@
 #   --system-roots      also trust the system's certificate authorities for
 #                       Core when its own authority is pinned, as while Core
 #                       moves to a publicly trusted certificate
+#   --no-docker-restricted
+#                       let Core run privileged containers, host paths and
+#                       namespaces, Docker plugins and image builds here; new
+#                       installs refuse them (-docker-restricted) by default
+#   --docker-restricted refuse them (the default for new installs)
 #   --force             replace an existing installation and identity
 #
 # On a server whose systemd agent is already enrolled, without a key:
@@ -46,7 +51,9 @@
 #                       --system-roots, --ssh-certificates), keeping its
 #                       identity and any other flags, and restart it;
 #                       --projects and --stack-dirs replace its projects and
-#                       stack directories, which are kept otherwise
+#                       stack directories, which are kept otherwise;
+#                       --docker-restricted or --no-docker-restricted turns
+#                       -docker-restricted on or off, kept otherwise
 #   --upgrade           replace the agent with Core's version, keeping the
 #                       previous binary; it is put back if the new one does
 #                       not start
@@ -63,6 +70,9 @@ set -eu
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
 host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= projects= stack_dirs= mode=install
+# docker_restricted is 1 (on), 0 (off) or empty: on for a new install, and
+# what the agent runs with for --update-options (Security 18).
+docker_restricted=
 # WMI_INSTALL_ROOT moves the files --update-options and --upgrade change
 # under another directory, for the installer's tests.
 root=${WMI_INSTALL_ROOT:-}
@@ -230,6 +240,7 @@ managed_flags() {
 	[ -z "$uptime" ] || f="$f -uptime"
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"
+	[ "$docker_restricted" != 1 ] || f="$f -docker-restricted"
 	printf '%s' "$f"
 }
 
@@ -340,6 +351,8 @@ update_options() {
 		-host-root | -projects | -stack-dirs) skip=$t ;;
 		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
 		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots | -tunnel) ;;
+		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
+		-docker-restricted=*) [ -n "$docker_restricted" ] || docker_restricted=0 ;;
 		*) kept="$kept $t" ;;
 		esac
 	done
@@ -366,6 +379,9 @@ update_options() {
 	say "          now: ${after# }"
 	if [ -z "$system_roots" ] && grep -q '^WMI_SYSTEM_ROOTS=true' "$root/etc/wemanageit/agent.env" 2>/dev/null; then
 		echo "    WMI_SYSTEM_ROOTS=true in /etc/wemanageit/agent.env still applies"
+	fi
+	if [ "$docker_restricted" != 1 ] && grep -q '^WMI_DOCKER_RESTRICTED=true' "$root/etc/wemanageit/agent.env" 2>/dev/null; then
+		echo "    WMI_DOCKER_RESTRICTED=true in /etc/wemanageit/agent.env still applies"
 	fi
 	restart_agent && return 0
 	# The agent does not run with the new options: put the drop-ins back
@@ -580,6 +596,7 @@ install_docker() {
 		[ -z "$builds" ] || echo "      - -builds"
 		[ -z "$uptime" ] || echo "      - -uptime"
 		[ -z "$system_roots" ] || echo "      - -system-roots"
+		[ "$docker_restricted" != 1 ] || echo "      - -docker-restricted"
 		[ -z "$ca_file" ] || echo "      - -ca=/etc/wemanageit/core-ca.pem"
 		echo "    volumes:"
 		echo "      - /var/run/docker.sock:/var/run/docker.sock"
@@ -630,6 +647,8 @@ main() {
 		--os-updates) os_updates=1 host_management=1; shift ;;
 		--system-roots) system_roots=1; shift ;;
 		--ssh-certificates) ssh_certificates=1; shift ;;
+		--docker-restricted) docker_restricted=1; shift ;;
+		--no-docker-restricted) docker_restricted=0; shift ;;
 		--update-options) mode=update; shift ;;
 		--upgrade) mode=upgrade; shift ;;
 		--force) force=1; shift ;;
@@ -667,6 +686,12 @@ main() {
 		return
 	fi
 	[ -n "$key" ] || fail "the onboarding key is missing (WMI_ONBOARDING_KEY); copy the whole command from Add environment in Core"
+	# New installs refuse what would give Core the host through Docker
+	# unless told otherwise (docs/AGENT-SETUP.md).
+	[ -n "$docker_restricted" ] || docker_restricted=1
+	if [ "$docker_restricted" = 1 ] && [ -n "$builds" ] && [ "$method" != recovery ]; then
+		warn "image builds are refused with the Docker restriction; add --no-docker-restricted to allow them on this server"
+	fi
 	[ -n "$name" ] || name=$(uname -n)
 	if [ -n "$ca_file" ]; then
 		# Work on a copy only root can change, then check its digest.
