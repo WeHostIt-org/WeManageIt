@@ -128,7 +128,61 @@ No REST request or response shapes changed, so `docs/openapi.json` and the clien
 
 ## Not done here
 
-- **I-8, release signature in `install.sh`:** the installer still takes its checksum from Core over the same connection. Verifying the signed release manifest needs Core to serve it next to `SHA256SUMS` and `openssl` (or the downloaded agent's own check) in the script. That is a separate change.
 - **`-docker-restricted` by default:** a later release could make the restricted policy the default for new installs (an installer option), once Core shows which servers would be affected.
 - **Host writes with `-os-updates`:** `ProtectSystem=false` still lets a host write become root code execution. The documentation says so. Refusing writes to the agent's own state and to systemd and cron directories is a possible follow-up.
 - **Compose files inside archives:** Git Stacks and repository projects are refused under `-docker-restricted` rather than checked. Checking their files after extraction would let them run there.
+
+I-8 was done later; see the follow-up below.
+
+## Follow-up 2026-11-17: release signature in `install.sh` (I-8)
+
+**What was wrong.** `install.sh` checked the agent it downloaded against `SHA256SUMS`, which came from the same Core over the same connection. A compromised Core, or anyone who could change what it serves, could serve another agent with a checksum to match. The release job already signs a manifest naming each agent binary's SHA-256 ([04](04-release-integrity.md)), and agents check it before they upgrade themselves. The installer did not.
+
+**What changed.**
+
+- **Core serves its release's manifest** next to the binaries:
+  - `GET /agent/v1/download/manifest.json` is the JSON the release job signed;
+  - `GET /agent/v1/download/manifest.sig` is its signature, base64, as `cosign sign-blob` writes it.
+
+  Core serves only a manifest that verifies with its release key and names its own version. It looks in three places, in order:
+  1. the newest release from the last release check;
+  2. the copy it kept (`version_settings.own_manifest`, new);
+  3. its own release, fetched by tag from a GitLab or GitHub feed. Because the route is public, Core tries this at most once every ten minutes after a failure.
+
+  Development builds answer 404 and say why.
+- **The installer checks the signature.** Its key is `internal/releasekey/release-signing.pub`, written into `install.sh`, so it does not arrive with the download it checks. This follows the agents' own upgrade check, which uses the key the agent carries, never one sent with the release. The installer:
+  1. verifies the signature with `openssl`: `dgst -sha256 -verify` for ECDSA P-256, the release key's type, and `pkeyutl -rawin` for Ed25519, the other type `releasekey` accepts (OpenSSL 3.0 or later);
+  2. requires the agent's SHA-256 to be the one the manifest gives for the platform.
+
+  This covers the system service, `--upgrade` and `--method recovery`. `SHA256SUMS` is used only with the opt-out below.
+- **Where the key comes from.**
+  - Core serves the script unchanged, so it is the repository's `install.sh` at Core's version.
+  - A fork that sets `WMI_RELEASE_PUBLIC_KEY` on Core gets that key written into the script it serves.
+  - `--release-key FILE` names a key on the command line.
+- **The installer fails closed.** When the signature cannot be checked at all, the installer stops and installs nothing. That happens when `openssl` is missing (or too old for an Ed25519 key), when Core is a development build, or when Core has no manifest for its release.
+  - `--insecure-skip-signature` falls back to Core's `SHA256SUMS`, with a warning, as before this change. The name follows the existing `--insecure-skip-checksum`, which still installs whatever the checks say and now implies it.
+  - A signature that does not verify, or an agent the verified manifest does not name, is refused even with `--insecure-skip-signature`.
+- **No fallback to the agent's own check.** The finding suggested running the downloaded agent to check its release when `openssl` is missing. That is circular: the binary under test would decide whether it is genuine, and a forged one would say yes. The installer refuses instead.
+- **Tests:**
+  - `TestInstallReleaseSignature` runs the script against a fake Core with real `openssl`. It covers a genuine release, a manifest signed with another key, a manifest changed after signing, the built-in key, a platform the manifest does not name, and an unsigned Core with and without the opt-out. With OpenSSL 3 it also checks an Ed25519 key; with older versions, that such a key is refused as unverifiable.
+  - `TestInstallUpgrade` now runs against a signed release.
+  - `TestInstallScriptReleaseKey` checks that the script's key matches `internal/releasekey`, and the fork override.
+  - `TestInstallScriptAndBinaries` covers the two new downloads.
+  - `TestOwnRelease` and `TestTagFeed` cover how Core finds its manifest.
+
+**What users notice.**
+
+- After the download, install commands print *The agent matches the signed release X*.
+- A server without `openssl` stops with a message that names it. Install `openssl`, or pass `--insecure-skip-signature`.
+- On a development build of Core, systemd and recovery installs need `--insecure-skip-signature`.
+- A released Core whose feed is neither GitLab nor GitHub is in the same position while a newer release than its own is the newest. Check for releases while Core runs the newest release, or use the opt-out.
+- `--method docker` is unchanged: it pulls the agent image by tag, as before.
+- No REST request or response shape changed, so `docs/openapi.json` and the clients are unchanged.
+
+**Known limits.**
+
+- **The script still comes from Core.** A compromised Core can serve an `install.sh` with another key or no check at all. This change stops a genuine script from being given a forged agent, from Core's agent directory, a volume, a proxy or the connection. An installer taken from the repository at Core's release tag, and compared with what Core serves, does not depend on Core at all; [AGENT-SETUP.md](../AGENT-SETUP.md#release-signature-check) explains how.
+- **No downgrade protection.** A compromised Core can serve an older genuine release with its manifest, and the installer accepts it.
+- **Key rotation** needs a new script, just as it needs new agents.
+- **Native agent upgrades** still read only the newest release's manifest, not the copy kept here.
+- **Not tested here:** a release signed in CI. Test keys stand in for it, and the manifest has the form `scripts/release-sign.sh` writes. The script ran with OpenSSL 1.1.1, so only the ECDSA path, the one the release key uses, was verified end to end.

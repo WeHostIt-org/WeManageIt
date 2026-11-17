@@ -73,8 +73,11 @@ checksums.
   the registry name.
 - **Agent binaries.** The Core image builds `SHA256SUMS` next to the agent binaries in
   `/app/agents`, so the image signature covers both. Core serves the file at
-  `/agent/v1/download/SHA256SUMS`. `install.sh` checks the downloaded agent against it,
-  for both the systemd and recovery methods, and stops on a mismatch.
+  `/agent/v1/download/SHA256SUMS`. Since 2026-11-17, `install.sh` instead checks the
+  downloaded agent against the signed manifest of Core's release
+  (`/agent/v1/download/manifest.json` and `manifest.sig`) with the release key it
+  carries, and uses `SHA256SUMS` only with `--insecure-skip-signature`. See
+  [18, I-8](18-agent-trust.md#follow-up-2026-11-17-release-signature-in-installsh-i-8).
 
 Verifying an image by hand:
 
