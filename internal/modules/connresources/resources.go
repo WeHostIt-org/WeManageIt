@@ -427,9 +427,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "A resource named "+in.Name+" already exists in this workspace")
 		return
 	}
-	if err == nil && (IsCredentialType(in.Type) || IsCredentialType(previous.Type)) {
+	// Node resources (databases, object storage, mail, brokers) are noted
+	// too: Flow nodes reach private networks only with one an administrator
+	// saved (credentials.Resource.AdminSaved).
+	if isCredential := IsCredentialType(in.Type) || IsCredentialType(previous.Type); err == nil &&
+		(isCredential || IsNodeResourceType(in.Type) || IsNodeResourceType(previous.Type)) {
 		err = noteSaved(ctx, tx, id, u.Role == "admin" && !workspaces.Delegated(ctx),
-			previous.Type != in.Type || credentialKind(in.Type) == "oauth2" && oauthChanged(keep, value, in.Value) || exchanges(in.Type))
+			isCredential && (previous.Type != in.Type || credentialKind(in.Type) == "oauth2" && oauthChanged(keep, value, in.Value) || exchanges(in.Type)))
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the resource")
