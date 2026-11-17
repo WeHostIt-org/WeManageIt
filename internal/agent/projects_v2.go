@@ -46,6 +46,6 @@ func (c *Client) composeTreeV2(ctx context.Context, task agentprotocol.Task, out
 	if err != nil {
 		return err
 	}
-	m := &stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}
-	return m.ExecuteAgentGit(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.Options, environments.Environment{Endpoint: "unix://" + c.config.Socket}, out)
+	m := &stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs, ConfineFiles: c.config.DockerRestricted}
+	return m.ExecuteAgentGit(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.Options, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), out)
 }

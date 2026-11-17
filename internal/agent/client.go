@@ -1016,14 +1016,12 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.checkout(ctx, task, out)
 	// v3 is v2 from agents that check a working directory and moved bind
 	// mounts; Core sends Git Stacks only as v3.
+	// Under -docker-restricted their Compose files are checked after
+	// extraction (restrictProject).
 	case "compose-tree-v2", "compose-tree-v3":
-		if err = c.refuseUnchecked("Git Stacks"); err == nil {
-			err = c.composeTreeV2(ctx, task, out)
-		}
+		err = c.composeTreeV2(ctx, task, out)
 	case "compose-tree":
-		if err = c.refuseUnchecked("Compose projects from repositories"); err == nil {
-			err = c.composeTree(ctx, task, out)
-		}
+		err = c.composeTree(ctx, task, out)
 	case "build":
 		if err = c.refuseUnchecked("image builds"); err == nil {
 			err = c.build(ctx, task, out)
