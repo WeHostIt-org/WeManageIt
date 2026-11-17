@@ -227,6 +227,13 @@ export const settingsCategories: SettingsCategory[] = [
         "system roots",
         "agents",
       ]),
+      card("docker-restriction", "Docker Restriction", [
+        "docker-restricted",
+        "privileged containers",
+        "host paths",
+        "Check Connected Servers",
+        "agents",
+      ]),
       card("agent-certificates", "Agent Certificates", [
         "certificate authorities",
         "step-ca",

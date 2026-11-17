@@ -175,10 +175,11 @@ Three of the items this record left open, done in one change.
   - Stacks: inline ones with the agent's Compose check (`stacks.CheckAgentCompose`, shared with the agent), a Git Stack with the configuration Compose rendered at its last deploy. A Git Stack without one is listed as unchecked.
 
   An offline or sleeping server, or one already restricted, is not checked; the answer says why.
-- **Screen:** a Settings card below Agent Trust, proposed as a mockup. It is not built until approved.
+- **Screen:** **Settings → Security → Docker Restriction**, below Agent Trust (administrators): the counts, each server's state, and **Check Server** / **Check Connected Servers**, which list the containers, Swarm services and Stacks that would be refused, with the reasons. Servers that cannot be checked show why (offline, asleep between check-ins with **Wake**, already restricted, or the error).
 
 **The installer** turns `-docker-restricted` on for new installs (systemd and Docker container methods):
 - `--no-docker-restricted` turns it off; `--docker-restricted` names it explicitly.
+- The install command dialog has **Restrict Docker**, ticked by default; unticked, `POST /api/agents/install` gets `dockerRestricted: false` and the command carries `--no-docker-restricted`.
 - Existing installs are not changed: `--upgrade` keeps the options, and `--update-options` keeps the agent's `-docker-restricted` unless one of the two flags is given.
 - The agent's own default (`WMI_DOCKER_RESTRICTED` unset) is still off, so existing servers and agents set up by hand keep working.
 
@@ -189,11 +190,12 @@ Three of the items this record left open, done in one change.
 - **Agent protocol:** the `X-WMI-Agent-Restrictions` header.
 - **Host changes:** 403 for protected paths.
 - **Installer:** `--docker-restricted` and `--no-docker-restricted`.
+- **`POST /api/agents/install`:** `dockerRestricted` (default true; false adds `--no-docker-restricted`).
 
 `docs/openapi.json`, the clients and `internal/cli/operations.json` were regenerated.
 
 ## Not done here
 
 - **I-8, release signature in `install.sh`:** the installer still takes its checksum from Core over the same connection. Verifying the signed release manifest needs Core to serve it next to `SHA256SUMS` and `openssl` (or the downloaded agent's own check) in the script. That is a separate change.
-- **The Docker restriction screen:** the mockup of the Settings card awaits approval; the API behind it is done. The install command dialog has no option to turn the restriction off yet; until it has, add `--no-docker-restricted` to a generated command by hand.
+- **Turning the restriction on from Core:** the Docker Restriction card shows what it would refuse and the installer command to run, but Core cannot change an installed agent's options itself; an administrator runs `--update-options --docker-restricted` on the server (or edits the container agent's `compose.yaml`).
 - **Image builds under `-docker-restricted`:** still refused. Checking Dockerfiles and build options (`RUN --security=insecure`, entitlements, host networks) is not planned.

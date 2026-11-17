@@ -4,7 +4,7 @@ The **Servers** screen manages Linux hosts that connect outbound to Core over HT
 
 ## Install command
 
-The quickest way to add a Linux server: **Infrastructure → Environments → Connect Environment → Linux server (install script)**. Choose an optional server name (the host's name by default), tags, how to install the agent and what to allow, then **Generate Install Command** and run the command on the server:
+The quickest way to add a Linux server: **Infrastructure → Environments → Connect Environment → Linux server (install script)**. Choose an optional server name (the host's name by default), tags, how to install the agent and what to allow (**Restrict Docker** is ticked: untick it for a build server or for containers that mount the Docker socket, and the command gets `--no-docker-restricted`), then **Generate Install Command** and run the command on the server:
 
 ```sh
  export WMI_ONBOARDING_KEY='<key>'; curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core 'https://manage.example.org' --method systemd --name 'web-01'
@@ -98,7 +98,7 @@ Two options narrow this:
 
   Git Stacks and Compose projects from repositories run: the agent checks the configuration Compose resolves from their files (every Compose file, `include` and `extends`, with the env files) before anything runs, and refuses a project whose Compose files, included files or env files are outside the project, come from a remote include, or cannot be read. A Compose service with a local build context is refused, as builds are. Named volumes, ports and ordinary containers still work.
 
-  New installs turn it on (`--no-docker-restricted` turns it off). The agent's own default is off, and `--upgrade` and `--update-options` keep what an installed agent runs with, so existing servers keep working. Before turning it on for a server, see what it would refuse there: `GET /api/agents/docker-restriction` lists which servers run without it, and `GET /api/agents/{id}/docker-restriction` checks one server's containers, Swarm services and Stacks. Turn it on with `--update-options --docker-restricted` and the server's other options.
+  New installs turn it on (`--no-docker-restricted` turns it off). The agent's own default is off, and `--upgrade` and `--update-options` keep what an installed agent runs with, so existing servers keep working. Before turning it on for a server, see what it would refuse there in **Settings → Security → Docker Restriction**: it lists which Docker servers run without it (or with an agent too old to say), and **Check Server** or **Check Connected Servers** asks each connected server's Docker engine which containers, Swarm services and Stacks Core could no longer create or deploy, and why. Offline and sleeping servers are not checked; the card says so. The same is in `GET /api/agents/docker-restriction` and `GET /api/agents/{id}/docker-restriction`. Turn it on with `--update-options --docker-restricted` and the server's other options.
 - `-tunnel-ports 22,9000` (`WMI_TUNNEL_PORTS`) limits tunnels to sshd and, for example, a step-ca add-on.
 
 Even with both set, an agent running as root with Docker is only as trustworthy as Core. Treat Core, and the people who administer it, as root on every server it manages.
