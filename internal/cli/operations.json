@@ -5457,7 +5457,7 @@
     "Method": "GET",
     "Path": "/api/agents",
     "Title": "List managed servers",
-    "Note": "trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.",
+    "Note": "trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary; dockerRestricted is whether the agent runs with -docker-restricted, null for agents from before they reported it.",
     "Access": "user",
     "Input": "",
     "Output": "Agent[]",
@@ -5486,6 +5486,32 @@
     "Input": "AgentTrustInput",
     "Output": "AgentTrust",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listServersByDockerRestriction",
+    "Method": "GET",
+    "Path": "/api/agents/docker-restriction",
+    "Title": "List servers by Docker restriction",
+    "Note": "Every approved Docker server with whether its agent runs with -docker-restricted, as it reports (restricted: true, false, or null for agents from before they reported it, which run unrestricted unless set up by hand), with counts. Before the restriction becomes the default for new installs, shows which servers run without it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentDockerRestriction",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkServerAgainstDockerRestriction",
+    "Method": "GET",
+    "Path": "/api/agents/{id}/docker-restriction",
+    "Title": "Check a server against the Docker restriction",
+    "Note": "What an agent with -docker-restricted would refuse on this server: its containers (as Docker inspects them, were they created again; the agent's own container is left out) and Swarm services, and its Stacks, were they deployed again (a Git Stack with the configuration Compose rendered at its last deploy, else unchecked). Asks the server's Docker engine through its agent, so the server must be online and awake; otherwise, or when its agent already runs restricted, unchecked says why and findings is left out. 404 for an unknown, revoked or Kubernetes server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AgentDockerRestrictionCheck",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

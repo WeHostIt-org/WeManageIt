@@ -42,8 +42,12 @@ type Security struct {
 	DenyTeleport bool `json:"denyTeleport"`
 }
 
-// Restricted is returned when a restriction refuses an operation.
-type Restricted struct{ Environment, What string }
+// Restricted is returned when a restriction refuses an operation. Reasons
+// are the restrictions that refused it, one each; What joins them.
+type Restricted struct {
+	Environment, What string
+	Reasons           []string
+}
 
 func (e *Restricted) Error() string {
 	return e.Environment + " does not allow " + e.What + " (Environments → Security restrictions)"
@@ -78,7 +82,7 @@ func (s Security) refuse(env string, found map[string]bool) error {
 	if env == "" {
 		env = "This environment"
 	}
-	return &Restricted{Environment: env, What: strings.Join(names, ", ")}
+	return &Restricted{Environment: env, What: strings.Join(names, ", "), Reasons: names}
 }
 
 const (

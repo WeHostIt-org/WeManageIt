@@ -44,8 +44,10 @@ export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: 
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type AdoptDirectoriesInput = { apply?: boolean; };
 export type AdoptedDirectory = { id: string; message: string; name: string; outcome: string; workingDirectory: string; };
-export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; install: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
+export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; dockerRestricted: boolean; id: string; install: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
 export type AgentApprove = { fingerprint?: string; };
+export type AgentDockerRestriction = { restricted: number; servers: ({ asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; })[] | null; unknown: number; unrestricted: number; };
+export type AgentDockerRestrictionCheck = { checkedAt: string; findings: { checkedContainers: number; checkedServices: number; checkedStacks: number; containers: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; services: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; stacks: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; } | null; server: { asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; }; unchecked: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
 export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
@@ -3604,7 +3606,7 @@ export interface Operations {
   saveServerAlertThresholds(id: string, body: Thresholds): Promise<Thresholds>;
   /**
    * List managed servers.
-   * trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.
+   * trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary; dockerRestricted is whether the agent runs with -docker-restricted, null for agents from before they reported it.
    * `GET /api/agents` · requires any role.
    */
   listManagedServers(query?: Query): Promise<Agent[]>;
@@ -3620,6 +3622,18 @@ export interface Operations {
    * `PUT /api/agents/trust` · requires administrator.
    */
   setAgentTrust(body: AgentTrustInput): Promise<AgentTrust>;
+  /**
+   * List servers by Docker restriction.
+   * Every approved Docker server with whether its agent runs with -docker-restricted, as it reports (restricted: true, false, or null for agents from before they reported it, which run unrestricted unless set up by hand), with counts. Before the restriction becomes the default for new installs, shows which servers run without it.
+   * `GET /api/agents/docker-restriction` · requires administrator.
+   */
+  listServersByDockerRestriction(query?: Query): Promise<AgentDockerRestriction>;
+  /**
+   * Check a server against the Docker restriction.
+   * What an agent with -docker-restricted would refuse on this server: its containers (as Docker inspects them, were they created again; the agent's own container is left out) and Swarm services, and its Stacks, were they deployed again (a Git Stack with the configuration Compose rendered at its last deploy, else unchecked). Asks the server's Docker engine through its agent, so the server must be online and awake; otherwise, or when its agent already runs restricted, unchecked says why and findings is left out. 404 for an unknown, revoked or Kubernetes server.
+   * `GET /api/agents/{id}/docker-restriction` · requires administrator.
+   */
+  checkServerAgainstDockerRestriction(id: string, query?: Query): Promise<AgentDockerRestrictionCheck>;
   /**
    * Update server name and tags.
    * `PUT /api/agents/{id}` · requires administrator.
@@ -10638,6 +10652,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
@@ -11199,6 +11214,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
+  listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],

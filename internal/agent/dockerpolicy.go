@@ -32,9 +32,9 @@ import (
 //   - image builds, whose Dockerfiles the agent does not check.
 
 // strictDocker is the policy -docker-restricted enforces.
-var strictDocker = environments.Security{DenyBindMounts: true, DenyPrivileged: true, DenyHostNamespaces: true, DenyDevices: true, DenyCapabilities: true}
+var strictDocker = environments.AgentRestricted
 
-const restrictedServer = "This server (-docker-restricted)"
+const restrictedServer = environments.AgentRestrictedName
 
 var apiVersion = regexp.MustCompile(`^/v[0-9]+(\.[0-9]+)?(/|$)`)
 
@@ -110,27 +110,20 @@ func (c *Client) ownContainer(ref string) bool {
 }
 
 // checkCompose refuses a Compose definition (and a bundle's extra files)
-// -docker-restricted does not allow.
+// -docker-restricted does not allow (stacks.CheckAgentCompose, which Core
+// also uses to show what would be refused).
 func (c *Client) checkCompose(definition string, options []byte) error {
 	if !c.config.DockerRestricted {
 		return nil
 	}
-	files := []string{definition}
-	var values map[string]string
+	var opts *stacks.ExecutionOptions
 	if len(options) > 0 {
-		var opts stacks.ExecutionOptions
-		if json.Unmarshal(options, &opts) != nil {
+		opts = &stacks.ExecutionOptions{}
+		if json.Unmarshal(options, opts) != nil {
 			return errors.New("Invalid Compose options")
 		}
-		for _, f := range opts.Configuration.Files {
-			files = append(files, f.Content)
-		}
-		values = opts.Variables
-		if len(opts.Configuration.HostFiles) > 0 || opts.Configuration.EnvFile != "" {
-			return &environments.Restricted{Environment: restrictedServer, What: "Compose files from the host"}
-		}
 	}
-	return strictDocker.CheckCompose(restrictedServer, files, values)
+	return stacks.CheckAgentCompose(definition, opts)
 }
 
 // checkTerminal refuses terminals -docker-restricted does not allow: a

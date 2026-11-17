@@ -48,12 +48,12 @@ func (c *Client) composeTree(ctx context.Context, task agentprotocol.Task, out i
 	return m.ExecuteAgentTree(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.DockerConfig, c.restrictProject(env), out)
 }
 
-// restrictProject adds, under -docker-restricted, the checks the agent
-// runs for inline Compose definitions to a project deployed from its
-// repository's files: stacks checks the configuration Compose resolves from
-// the extracted files (every --file, include and extends, with the env
-// files) before anything runs, and refuses one it cannot render. With
-// Module.ConfineFiles, none of those files may lie outside the project.
+// restrictProject adds, under -docker-restricted, the agent's checks to the
+// environment a Compose task runs in, so stacks checks the configuration
+// Compose resolves (every --file, include and extends, with the env files)
+// before anything runs, and refuses one it cannot render. For a project
+// from its repository's files, Module.ConfineFiles also keeps every file
+// Compose reads inside the project.
 func (c *Client) restrictProject(env environments.Environment) environments.Environment {
 	if c.config.DockerRestricted {
 		env.Security = env.Security.Union(strictDocker)

@@ -255,6 +255,10 @@ func New(config Config) (*Client, error) {
 	c.identifyContainer()
 	c.identifyInstall()
 	c.install = agentprotocol.Install
+	agentprotocol.Restrictions = "none"
+	if config.DockerRestricted {
+		agentprotocol.Restrictions = "docker"
+	}
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -982,6 +986,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				}
 			}
 		}
+	// Under -docker-restricted, Compose definitions are checked as sent and,
+	// before anything runs, as Compose resolves them (restrictProject).
 	case "compose":
 		if err = c.checkCompose(task.Definition, nil); err != nil {
 			break
@@ -989,7 +995,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
 	case "compose-v2":
 		if err = c.checkCompose(task.Definition, task.Body); err != nil {
@@ -998,7 +1004,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
 	case "stats":
 		// Aggregate usage only; unlike host management this needs no -host-root.
