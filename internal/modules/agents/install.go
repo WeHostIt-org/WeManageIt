@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
@@ -17,6 +18,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
 )
 
@@ -71,7 +73,35 @@ func printable(s string) bool {
 func (m *Module) serveInstallScript(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(installScript)
+	_, _ = w.Write(scriptWithKey(installScript, os.Getenv(releasekey.Env)))
+}
+
+// scriptWithKey puts the release key a fork sets with
+// WMI_RELEASE_PUBLIC_KEY (PEM) in the installer, in place of the built-in
+// key it carries, so the script checks that fork's releases. Without the
+// variable, or with one that is not a key, the script is served unchanged:
+// the same bytes as install.sh in the repository at Core's version.
+func scriptWithKey(script []byte, override string) []byte {
+	override = strings.TrimSpace(override)
+	if override == "" {
+		return script
+	}
+	if _, err := releasekey.Parse([]byte(override)); err != nil || strings.Contains(override, "'") {
+		return script
+	}
+	const marker = "\nrelease_key='"
+	start := bytes.Index(script, []byte(marker))
+	if start < 0 {
+		return script
+	}
+	start += len(marker)
+	end := bytes.IndexByte(script[start:], '\'')
+	if end < 0 {
+		return script
+	}
+	out := append([]byte{}, script[:start]...)
+	out = append(out, override...)
+	return append(out, script[start+end:]...)
 }
 
 // serveAgentBinary serves the agent binary for a Linux platform from
@@ -82,7 +112,12 @@ func (m *Module) serveAgentBinary(w http.ResponseWriter, r *http.Request) {
 	if dir == "" {
 		dir = os.Getenv("AGENT_DIR")
 	}
-	// SHA256SUMS, built with the binaries, is what install.sh checks them by.
+	if name == "manifest.json" || name == "manifest.sig" {
+		m.serveReleaseManifest(w, r, name)
+		return
+	}
+	// SHA256SUMS, built with the binaries, is what install.sh checks them by
+	// when it is told not to check the release signature.
 	file := "wemanageit-agent-" + name
 	if name == "SHA256SUMS" {
 		file = name
@@ -99,6 +134,33 @@ func (m *Module) serveAgentBinary(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, path)
+}
+
+// serveReleaseManifest serves the signed manifest of the release Core runs
+// (manifest.json) or its signature (manifest.sig, base64), next to the
+// agent binaries. install.sh verifies the signature with the release key it
+// carries and checks the agent's SHA-256 against the manifest, so a Core or
+// connection that serves another binary cannot make it install one. A
+// development build, or a Core that has not found its release, answers 404
+// and says why.
+func (m *Module) serveReleaseManifest(w http.ResponseWriter, r *http.Request, name string) {
+	if m.ReleaseManifest == nil {
+		platform.Error(w, 404, "This Core serves no signed release manifest")
+		return
+	}
+	manifest, signature, err := m.ReleaseManifest(r.Context())
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if name == "manifest.sig" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte(signature + "\n"))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(manifest)
 }
 
 // createInstall creates a single-use onboarding key and the command that

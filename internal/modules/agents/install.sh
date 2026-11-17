@@ -54,9 +54,18 @@
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
 #   --ca-sha256 HASH    the SHA-256 digest FILE must have
+#   --release-key FILE  the release signing key (PEM) to check the agent's
+#                       release with, instead of the one in this script; for
+#                       a fork that signs its own releases
+#   --insecure-skip-signature
+#                       when the release signature cannot be checked (no
+#                       openssl, a development build of Core, no signed
+#                       release on Core), check the agent only against the
+#                       checksums Core serves (not recommended)
 #   --insecure-skip-checksum
-#                       install the downloaded agent even when Core serves no
-#                       checksum for it or it does not match (not recommended)
+#                       install the downloaded agent even when it does not
+#                       match its signed release or Core's checksum
+#                       (not recommended; implies --insecure-skip-signature)
 # See docs/AGENT-SETUP.md.
 set -eu
 
@@ -98,11 +107,27 @@ download() { # url file
 	return 1
 }
 
-# verify_agent FILE PLATFORM checks a downloaded agent against the
-# SHA256SUMS built into Core's image with the agent binaries, and refuses
-# it when the checksum is missing or differs, unless
-# --insecure-skip-checksum was given.
-skip_checksum=
+# The WeManageIt release signing key (internal/releasekey/release-signing.pub).
+# The release job signs a manifest naming the SHA-256 of each agent binary
+# Core serves, with this key; Core serves the manifest of its own release
+# at /agent/v1/download/manifest.json and the signature at manifest.sig.
+# The key is part of this script rather than downloaded: a Core or
+# connection that serves another agent cannot serve a matching signature.
+# Core replaces it only when WMI_RELEASE_PUBLIC_KEY gives a fork's key.
+release_key='-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExFd0/dMt93mwN2Vbab0QzHgeKT/0
+YOy6MUiKVs75lsF+XgQ/Q96KEzsB1zQM2JGtv2X5F9h4EqYBrGa0odKNqQ==
+-----END PUBLIC KEY-----'
+release_key_file=
+
+# verify_agent FILE PLATFORM checks a downloaded agent against the signed
+# manifest of the release Core runs and refuses it when the signature or
+# the SHA-256 does not match. When the signature cannot be checked at all
+# (no openssl, nothing signed on Core), it refuses too, unless
+# --insecure-skip-signature was given: then it checks the agent against the
+# SHA256SUMS built into Core's image with the agent binaries, as before.
+# --insecure-skip-checksum installs the agent whatever the checks say.
+skip_checksum= skip_signature=
 checksum_failed() {
 	if [ -n "$skip_checksum" ]; then
 		warn "$* (installing anyway: --insecure-skip-checksum)"
@@ -110,7 +135,68 @@ checksum_failed() {
 		fail "$*. Run the command again, or pass --insecure-skip-checksum to install it anyway"
 	fi
 }
+# signature_unavailable REASON returns 1 so the caller falls back to Core's
+# checksum when the signature check was skipped, and stops otherwise.
+signature_unavailable() {
+	if [ -n "$skip_signature" ] || [ -n "$skip_checksum" ]; then
+		warn "$*; checking the agent only against Core's checksum (--insecure-skip-signature)"
+		return 1
+	fi
+	fail "$*. The agent's release signature cannot be checked, so nothing was installed. See docs/AGENT-SETUP.md; --insecure-skip-signature checks the agent only against Core's checksum (not recommended)"
+}
+# verify_signed FILE PLATFORM checks FILE against the signed release
+# manifest; it returns 1 only when the check was skipped.
+verify_signed() {
+	command -v openssl >/dev/null 2>&1 || { signature_unavailable "openssl is not installed"; return 1; }
+	sigdir=$(mktemp -d)
+	if ! download "$core/agent/v1/download/manifest.json" "$sigdir/manifest.json" ||
+		! download "$core/agent/v1/download/manifest.sig" "$sigdir/manifest.sig"; then
+		rm -rf "$sigdir"
+		signature_unavailable "Core serves no signed release manifest (a development build, or Core has not found its release yet)"
+		return 1
+	fi
+	if [ -n "$release_key_file" ]; then
+		cat "$release_key_file" >"$sigdir/key.pem" || { rm -rf "$sigdir"; fail "cannot read $release_key_file"; }
+	else
+		printf '%s\n' "$release_key" >"$sigdir/key.pem"
+	fi
+	# cosign sign-blob writes the signature in base64: ECDSA P-256 over the
+	# manifest's SHA-256, or Ed25519 over the manifest, which openssl checks
+	# from 3.0 (pkeyutl -rawin).
+	if openssl pkey -pubin -in "$sigdir/key.pem" -noout -text 2>/dev/null | grep -qi ed25519 &&
+		! openssl pkeyutl -help 2>&1 | grep -q -- -rawin; then
+		rm -rf "$sigdir"
+		signature_unavailable "the release key is an Ed25519 key, which this openssl ($(openssl version 2>/dev/null)) cannot check; OpenSSL 3.0 or later can"
+		return 1
+	fi
+	ok=
+	if tr -d '\r\n' <"$sigdir/manifest.sig" | openssl base64 -d -A -out "$sigdir/manifest.der" 2>/dev/null && [ -s "$sigdir/manifest.der" ]; then
+		if openssl dgst -sha256 -verify "$sigdir/key.pem" -signature "$sigdir/manifest.der" "$sigdir/manifest.json" >/dev/null 2>&1 ||
+			openssl pkeyutl -verify -pubin -inkey "$sigdir/key.pem" -rawin -in "$sigdir/manifest.json" -sigfile "$sigdir/manifest.der" >/dev/null 2>&1; then
+			ok=1
+		fi
+	fi
+	if [ -z "$ok" ]; then
+		rm -rf "$sigdir"
+		checksum_failed "the release manifest Core serves is not signed with the WeManageIt release key"
+		return 0
+	fi
+	release=$(sed -n 's/^{"version":"\([^"]*\)".*/\1/p' "$sigdir/manifest.json")
+	want=$(grep -o "\"$2\":\"sha256:[0-9a-f]*\"" "$sigdir/manifest.json" | head -1 | sed 's/.*"sha256:\([0-9a-f]*\)"$/\1/')
+	rm -rf "$sigdir"
+	if [ -z "$want" ]; then
+		checksum_failed "the signed release ${release:-manifest} names no $2 agent"
+		return 0
+	fi
+	got=$(sha256sum "$1" | cut -d' ' -f1)
+	if [ "$got" = "$want" ]; then
+		say "The agent matches the signed release ${release:-manifest}"
+	else
+		checksum_failed "the downloaded agent is not the one release ${release:-manifest} signed"
+	fi
+}
 verify_agent() {
+	verify_signed "$1" "$2" && return 0
 	sums=$(mktemp)
 	if ! download "$core/agent/v1/download/SHA256SUMS" "$sums"; then
 		rm -f "$sums"
@@ -636,6 +722,8 @@ main() {
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
 		--insecure-skip-checksum) skip_checksum=1; shift ;;
+		--insecure-skip-signature) skip_signature=1; shift ;;
+		--release-key) release_key_file=${2:-}; shift 2 ;;
 		*) fail "unknown option $1" ;;
 		esac
 	done

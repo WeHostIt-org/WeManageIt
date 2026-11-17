@@ -1831,6 +1831,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth, versionModule.Vault = queue, env, registryModule.EngineAuth, vault
 	// Agents that run as the system service upgrade their own binary.
 	versionModule.NativeUpgrade = agentModule.NativeUpgrade
+	// install.sh checks the agent it downloads against the signed manifest of
+	// the release Core runs, which Core serves next to the binaries.
+	agentModule.ReleaseManifest = versionModule.OwnRelease
 	versionModule.Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
 	// up: the version (which tells what to attack) is for signed-in users.

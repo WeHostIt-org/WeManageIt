@@ -3,9 +3,13 @@ package agents
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +19,7 @@ import (
 	"strings"
 	"testing"
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/releasekey"
 )
 
 // The installer writes the same unit as deploy/wemanageit-agent.service.
@@ -60,6 +65,62 @@ func TestInstallScriptAndBinaries(t *testing.T) {
 	}
 	get("/agent/v1/download/linux-mips", 404)
 	get("/agent/v1/download/..%2Finstall.go", 404)
+
+	// The signed manifest of Core's release, next to the binaries. Without
+	// one (a development build), both answer 404 and say why.
+	get("/agent/v1/download/manifest.json", 404)
+	get("/agent/v1/download/manifest.sig", 404)
+	m.ReleaseManifest = func(context.Context) ([]byte, string, error) {
+		return nil, "", errors.New("This Core is a development build (dev), so it has no signed release")
+	}
+	if body := get("/agent/v1/download/manifest.sig", 404); !bytes.Contains(body, []byte("development build")) {
+		t.Fatalf("unsigned: %s", body)
+	}
+	manifest := `{"version":"1.22.0","binaries":{"linux-amd64":"sha256:` + strings.Repeat("a", 64) + `"}}`
+	m.ReleaseManifest = func(context.Context) ([]byte, string, error) { return []byte(manifest), "TUVVQ0lR", nil }
+	if body := get("/agent/v1/download/manifest.json", 200); string(body) != manifest {
+		t.Fatalf("manifest.json: %q", body)
+	}
+	if body := get("/agent/v1/download/manifest.sig", 200); string(body) != "TUVVQ0lR\n" {
+		t.Fatalf("manifest.sig: %q", body)
+	}
+	// Other names are still only the platforms and SHA256SUMS.
+	get("/agent/v1/download/manifest.txt", 404)
+}
+
+// The installer carries the built-in release key, so the script Core
+// serves is the one in the repository; a fork's WMI_RELEASE_PUBLIC_KEY
+// replaces it, and anything that is not a key leaves the script alone.
+func TestInstallScriptReleaseKey(t *testing.T) {
+	t.Setenv(releasekey.Env, "")
+	builtIn := strings.TrimSpace(strings.ReplaceAll(string(releasekey.BuiltIn()), "\r\n", "\n"))
+	script := strings.ReplaceAll(string(installScript), "\r\n", "\n")
+	if !strings.Contains(script, "\nrelease_key='"+builtIn+"'\n") {
+		t.Fatal("install.sh does not carry internal/releasekey/release-signing.pub")
+	}
+	if got := scriptWithKey(installScript, ""); !bytes.Equal(got, installScript) {
+		t.Fatal("the script changed without an override")
+	}
+	if got := scriptWithKey(installScript, "not a key"); !bytes.Equal(got, installScript) {
+		t.Fatal("the script changed with an invalid override")
+	}
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(pub)
+	fork := strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})))
+	got := string(scriptWithKey(installScript, fork+"\n"))
+	if !strings.Contains(got, "\nrelease_key='"+fork+"'\n") || strings.Contains(got, builtIn) {
+		t.Fatal("the fork's key did not replace the built-in one")
+	}
+	if len(got) != len(installScript)-len(builtIn)+len(fork) {
+		t.Fatal("more than the key changed")
+	}
+	// Served with the override.
+	t.Setenv(releasekey.Env, fork)
+	w := httptest.NewRecorder()
+	(&Module{}).serveInstallScript(w, httptest.NewRequest("GET", "/agent/v1/install.sh", nil))
+	if !strings.Contains(w.Body.String(), "\nrelease_key='"+fork+"'\n") {
+		t.Fatal("the served script lacks the fork's key")
+	}
 }
 
 func TestInstallCommandEnrollsOnce(t *testing.T) {

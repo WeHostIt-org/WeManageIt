@@ -57,6 +57,12 @@ type Module struct {
 	// AgentDir holds the agent binaries the install script downloads;
 	// AGENT_DIR when empty.
 	AgentDir string
+	// ReleaseManifest returns the signed manifest of the release Core runs
+	// (JSON) and its base64 signature (the versions module's OwnRelease).
+	// /agent/v1/download/manifest.json and manifest.sig serve them, and
+	// install.sh checks the agent it downloads against them. Nil serves
+	// neither.
+	ReleaseManifest func(ctx context.Context) (manifest []byte, signature string, err error)
 	// Uptime answers uptime agents' posts; nil refuses them.
 	Uptime UptimeHandler
 	// EnableVantage makes a server enrolled with an uptime key a vantage
