@@ -89,7 +89,7 @@ secret_detection:
 
 web-build:
   stage: build
-  image: node:24-alpine
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   script:
     - cd web
     - npm ci --ignore-scripts
@@ -104,7 +104,7 @@ web-build:
 # after a release; here it only checks that it builds.
 docs-bundle:
   stage: build
-  image: node:24-alpine
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   script:
     - cd web
     - npm ci --ignore-scripts
@@ -115,7 +115,7 @@ docs-bundle:
 
 agent-build:
   stage: build
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   script:
     # Every platform, with restic and rclone at pinned, checksum-verified versions.
     - apt-get update -qq && apt-get install -y -qq unzip bzip2 >/dev/null
@@ -138,7 +138,7 @@ agent-build:
 
 cli-build:
   stage: build
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   script:
     - mkdir -p dist/cli
     - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
@@ -156,7 +156,7 @@ cli-build:
 # each in its own job so no job's artifacts grow past the size limit.
 server-package:
   stage: build
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   needs: [web-build]
   parallel:
     matrix:
@@ -171,7 +171,7 @@ server-package:
 # The release planner, for the release job (which runs in a Docker image).
 release-tool:
   stage: build
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   script:
     - CGO_ENABLED=0 go build -trimpath -o dist/release ./cmd/release
   artifacts:
@@ -189,11 +189,11 @@ release-tool:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   services:
     # PostgreSQL 18 with pgvector, so vector stores' indexed searches are
     # tested (TestRAG); without it they search exactly.
-    - name: pgvector/pgvector:0.8.6-pg18-bookworm
+    - name: pgvector/pgvector:0.8.6-pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
       alias: postgres
       # A database restore replaces every table in one transaction, which
       # needs about 18,000 locks: more than the default lock table holds.
@@ -244,7 +244,7 @@ typescript-client:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: node:24-alpine
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   script:
     - cd clients/typescript
     - npm ci --ignore-scripts
@@ -287,7 +287,7 @@ terraform-provider:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   script:
     - cd integrations/terraform
     - go vet ./...
@@ -299,7 +299,7 @@ terraform-provider:
 govulncheck:
   stage: test
   dependencies: []
-  image: golang:1.26
+  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
   allow_failure: true
   # The scan takes a minute or two with warm caches. Without a limit, a
   # stalled module download or vulnerability database fetch held the job
@@ -323,7 +323,7 @@ govulncheck:
 npm-audit:
   stage: test
   dependencies: []
-  image: node:24-alpine
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   allow_failure: true
   script:
     # Reads the lock files only; nothing is installed.
@@ -353,7 +353,7 @@ ansible-collection:
 # this file.
 
 .desktop:
-  image: rust:1-bookworm
+  image: rust:1-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
     CARGO_TERM_COLOR: never
@@ -586,7 +586,8 @@ release:
     GIT_DEPTH: 0
     GIT_STRATEGY: clone
   script:
-    - apk add --no-cache git curl
+    # jq reads the pushed indexes (scripts/release-check-index.sh).
+    - apk add --no-cache git curl jq
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - git fetch --tags --force origin
     # Drop a redundant :443 from the registry address (as in
@@ -619,7 +620,9 @@ release:
     # and the three agent builds ran the runner out of memory and BuildKit
     # killed the web build. Cached steps are still reused across platforms.
     - printf '[worker.oci]\n  max-parallelism = 1\n' > /tmp/buildkitd.toml
-    - docker buildx create --use --name wmi --driver docker-container --buildkitd-config /tmp/buildkitd.toml
+    # The builder is buildx's default BuildKit image, pinned by digest: it
+    # runs every build step of the published images.
+    - docker buildx create --use --name wmi --driver docker-container --buildkitd-config /tmp/buildkitd.toml --driver-opt image=moby/buildkit:buildx-stable-1@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
     - |
       for image in server agent; do
         if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
@@ -634,15 +637,24 @@ release:
         # the index with "blob unknown to registry" for a platform manifest it
         # has just received, and keeps rejecting it on retries. Push each
         # platform under its own tag first, then build the index from those
-        # tags. See https://docs.gitlab.com/user/packages/container_registry/troubleshoot_container_registry/
+        # pushes. See https://docs.gitlab.com/user/packages/container_registry/troubleshoot_container_registry/
+        #
+        # Each push records the digest it produced (--metadata-file). The
+        # index is built from those digests, not from the platform tags, and
+        # scripts/release-check-index.sh then checks that it holds exactly
+        # their manifests before release-sign.sh signs it.
         sources=""
+        built=""
         for platform in $(echo "$IMAGE_PLATFORMS" | tr , ' '); do
           arch_tag="$name:$VERSION-$(echo "${platform#linux/}" | tr / -)"
+          meta="/tmp/wmi-$image-$(echo "${platform#linux/}" | tr / -).json"
           for attempt in 1 2 3; do
+            rm -f "$meta"
             if docker buildx build --file "$file" --platform "$platform" --build-arg VERSION="$VERSION" \
               --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
               --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
               --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
+              --metadata-file "$meta" \
               --tag "$arch_tag" --push .; then
               break
             fi
@@ -653,7 +665,14 @@ release:
             echo "Pushing $arch_tag failed (attempt $attempt); retrying in 20 seconds."
             sleep 20
           done
-          sources="$sources $arch_tag"
+          digest=$(grep -o '"containerimage.digest": *"sha256:[0-9a-f]\{64\}"' "$meta" | grep -o 'sha256:[0-9a-f]\{64\}' || true)
+          if ! echo "$digest" | grep -qx 'sha256:[0-9a-f]\{64\}'; then
+            echo "The build of $arch_tag reported no digest."
+            exit 1
+          fi
+          echo "Built $arch_tag as $digest."
+          built="$built $digest"
+          sources="$sources $name@$digest"
         done
         # Creating the index copies nothing, so retrying it is cheap.
         for attempt in 1 2 3 4 5; do
@@ -669,7 +688,11 @@ release:
           echo "Creating the $name index failed (attempt $attempt); retrying in 30 seconds."
           sleep 30
         done
+        index=$(sh scripts/release-check-index.sh "$name:$VERSION" $built) || exit 1
+        if [ "$image" = server ]; then SERVER_DIGEST=$index; else AGENT_DIGEST=$index; fi
       done
+    # The checked index digests, which release-sign.sh signs.
+    - export SERVER_DIGEST AGENT_DIGEST
     # Upload WeManageIt Desktop's installers from the desktop jobs and write
     # the manifest's desktop section, which signing includes.
     - sh scripts/release-desktop.sh release dist
@@ -700,7 +723,7 @@ release:
 # docs/RELEASES.md.
 publish-docs:
   stage: release
-  image: node:24-alpine
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   needs: [release, docs-bundle]
   resource_group: docs-publish
   script:

@@ -10,7 +10,12 @@
 #     Desktop's section, written by scripts/release-desktop.sh, is signed
 #     with it.
 #
-#   VERSION=1.4.0 SERVER_IMAGE=... AGENT_IMAGE=... sh scripts/release-sign.sh release
+#   VERSION=1.4.0 SERVER_IMAGE=... AGENT_IMAGE=... \
+#   SERVER_DIGEST=sha256:... AGENT_DIGEST=sha256:... sh scripts/release-sign.sh release
+#
+# SERVER_DIGEST and AGENT_DIGEST are the index digests that
+# scripts/release-check-index.sh printed after checking each index against
+# the digests the build reported. What a tag points to is never signed.
 #
 # COSIGN_PRIVATE_KEY (the key's contents, or a file variable's path) and
 # COSIGN_PASSWORD come from the protected release environment. Its public
@@ -24,6 +29,8 @@ dir=${1:-release}
 : "${VERSION:?must be exported (the release job exports it from release/release.env)}"
 : "${SERVER_IMAGE:?must be exported}"
 : "${AGENT_IMAGE:?must be exported}"
+: "${SERVER_DIGEST:?must be exported (the release job sets it from scripts/release-check-index.sh)}"
+: "${AGENT_DIGEST:?must be exported (the release job sets it from scripts/release-check-index.sh)}"
 COSIGN_VERSION=2.6.5
 pub=internal/releasekey/release-signing.pub
 
@@ -53,24 +60,22 @@ if ! grep -q 'BEGIN PUBLIC KEY' "$pub" || [ "$(grep -v '^$' "$bin/cosign.pub")" 
 	exit 1
 fi
 
-# The digest of a pushed multi-platform index: the hash of its raw manifest
-# or, failing that, the digest buildx reports. Either must name an index
-# (with "manifests") in the registry, so a platform manifest's digest or a
-# hash of altered bytes is never signed.
-digest_of() {
-	raw=sha256:$(docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1)
-	reported=$(docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | grep -o '"digest": *"sha256:[0-9a-f]\{64\}"' | head -1 | grep -o 'sha256:[0-9a-f]\{64\}' || true)
-	for d in $raw $reported; do
-		if docker buildx imagetools inspect --raw "${1%:*}@$d" 2>/dev/null | grep -q '"manifests"'; then
-			echo "$d"
-			return
-		fi
-	done
-	echo "cannot read the index digest of $1" >&2
-	exit 1
+# The checked index digests. Each must still name an index (with
+# "manifests") in the registry, so a platform manifest's digest is never
+# signed.
+indexed() {
+	if ! echo "$2" | grep -qx 'sha256:[0-9a-f]\{64\}'; then
+		echo "$2 is not a sha256 digest for $1." >&2
+		exit 1
+	fi
+	if ! docker buildx imagetools inspect --raw "$1@$2" | grep -q '"manifests"'; then
+		echo "$1@$2 is not a multi-platform index." >&2
+		exit 1
+	fi
+	echo "$2"
 }
-server=$(digest_of "$SERVER_IMAGE:$VERSION")
-agent=$(digest_of "$AGENT_IMAGE:$VERSION")
+server=$(indexed "$SERVER_IMAGE" "$SERVER_DIGEST")
+agent=$(indexed "$AGENT_IMAGE" "$AGENT_DIGEST")
 
 # Signatures in the registry, next to the images. They are not uploaded to
 # the public transparency log, which would publish the registry's names.
