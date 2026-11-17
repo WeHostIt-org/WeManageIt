@@ -25,7 +25,7 @@ import (
 
 	"wemanageit/internal/backup"
 	"wemanageit/internal/modules/jobs"
-	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/procedures/steps"
 	"wemanageit/internal/platform"
 )
 
@@ -176,7 +176,7 @@ func (m *Module) EnsureDefault(ctx context.Context) error {
 		}
 		return err
 	}
-	stages, _ := json.Marshal([]procedures.Stage{{Name: "Back up", Steps: []procedures.Step{{Action: "database.backup", Targets: []string{TargetID}, Tags: []string{}}}}})
+	stages, _ := json.Marshal([]steps.Stage{{Name: "Back up", Steps: []steps.Step{{Action: "database.backup", Targets: []string{TargetID}, Tags: []string{}}}}})
 	procedure, schedule := platform.ID(), platform.ID()
 	if _, err = tx.Exec(ctx, `INSERT INTO procedures(id,name,description,definition,owner_id) VALUES($1,$2,$3,$4,$5)`, procedure, DefaultName,
 		"Takes a gzip-compressed snapshot of Core's database and removes snapshots beyond the retention count. Add stages before or after it, or change its schedule.", stages, owner); err != nil {
@@ -205,8 +205,8 @@ func (m *Module) PrepareProcedure(ctx context.Context) (jobs.Prepared, error) {
 }
 
 // Targets lists Core's database for Procedures.
-func (m *Module) Targets(context.Context) ([]procedures.Target, error) {
-	return []procedures.Target{{ID: TargetID, Name: "Core database", Kind: "database", Tags: []string{}}}, nil
+func (m *Module) Targets(context.Context) ([]steps.Target, error) {
+	return []steps.Target{{ID: TargetID, Name: "Core database", Kind: "database", Tags: []string{}}}, nil
 }
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
