@@ -48,6 +48,7 @@ import {
   type RouteTrace,
   type Step,
   type StepKind,
+  type FlowChoice,
 } from "./routesModel";
 import "./notify.css";
 
@@ -492,6 +493,7 @@ function RouteEditor({
     [channels, setChannels] = useState<Channel[]>([]),
     [audiences, setAudiences] = useState<Audience[] | null>(null),
     [policies, setPolicies] = useState<Policy[]>([]),
+    [flows, setFlows] = useState<FlowChoice[] | null>(null),
     [open, setOpen] = useState<string>(isNew ? "match" : ""),
     [adding, setAdding] = useState(-1),
     [trashing, setTrashing] = useState(false),
@@ -526,6 +528,9 @@ function RouteEditor({
       api<Audience[]>("/notify/audiences")
         .then(setAudiences)
         .catch(() => setAudiences([]));
+      api<FlowChoice[]>("/flows")
+        .then(setFlows)
+        .catch(() => setFlows([]));
     }
   }, [id]);
   // Channel names for the cards: the route's own, then every Channel.
@@ -545,6 +550,12 @@ function RouteEditor({
     () => Object.fromEntries(policies.map((p) => [p.id, p.name])),
     [policies],
   );
+  const flowNames = useMemo(
+    () => Object.fromEntries((flows ?? []).map((f) => [f.id, f.name])),
+    [flows],
+  );
+  const runsAs = (s: Step) =>
+    flows?.find((f) => f.id === s.flowId)?.updatedBy ?? "";
   const editable = admin && !route?.deletedAt;
   const dirty =
     loaded && JSON.stringify(draftOf(route)) !== JSON.stringify(draft);
@@ -763,10 +774,10 @@ function RouteEditor({
               <Card
                 num={String(i + 1)}
                 title={stepLabel(s.kind)}
-                tag={stepTag(s, policyNames)}
+                tag={stepTag(s, policyNames, flows ? flowNames : undefined)}
                 open={open === s.id}
                 onOpen={editable ? () => setOpen(s.id) : undefined}
-                summary={stepSummary(s, names, groups)}
+                summary={stepSummary(s, names, groups, runsAs(s))}
                 menu={
                   editable && (
                     <StepMenu
@@ -791,6 +802,7 @@ function RouteEditor({
                   audiences={audiences}
                   groups={groups}
                   policies={policies}
+                  flows={flows}
                   onRemove={() => removeStep(i)}
                   onDone={() => setOpen("")}
                 />
@@ -1576,6 +1588,7 @@ function StepForm({
   audiences,
   groups,
   policies,
+  flows,
   onRemove,
   onDone,
 }: {
@@ -1586,6 +1599,7 @@ function StepForm({
   audiences: Audience[] | null;
   groups: Record<string, AudienceRef>;
   policies: Policy[];
+  flows: FlowChoice[] | null;
   onRemove: () => void;
   onDone: () => void;
 }) {
@@ -1776,6 +1790,9 @@ function StepForm({
       break;
     case "escalate":
       fields = <EscalateFields step={step} set={set} policies={policies} />;
+      break;
+    case "run_flow":
+      fields = <RunFlowFields step={step} set={set} flows={flows} />;
       break;
     case "send": {
       const chosen = step.channels ?? [];
@@ -2060,6 +2077,94 @@ function EscalateFields({
         label="Wait For Acknowledgement"
         hint="Hold the steps after this one until the incident is acknowledged, then run them (for example, a Send telling the team who has it). Off, they run at once."
       />
+    </>
+  );
+}
+
+// RunFlowFields are the Run Flow step's settings: the Flow, who it runs
+// as, and whether it has the Notification Event trigger it starts at.
+function RunFlowFields({
+  step,
+  set,
+  flows,
+}: {
+  step: Step;
+  set: (patch: Partial<Step>) => void;
+  flows: FlowChoice[] | null;
+}) {
+  const id = step.flowId ?? "";
+  const [ready, setReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    setReady(null);
+    if (!id) return;
+    let live = true;
+    api<{
+      kind?: string;
+      graph?: {
+        nodes?: { type: string; settings?: { disabled?: boolean } }[];
+      };
+    }>(`/flows/${encodeURIComponent(id)}`)
+      .then(
+        (f) =>
+          live &&
+          setReady(
+            !!f.graph?.nodes?.some(
+              (n) => n.type === "trigger.notify" && !n.settings?.disabled,
+            ),
+          ),
+      )
+      .catch(() => live && setReady(null));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  const flow = flows?.find((f) => f.id === id);
+  const missing = !!id && flows !== null && !flow;
+  const open = id && !missing && (
+    <a href={`#Flows?flow=${encodeURIComponent(id)}`} className="notify-small">
+      Open Flow
+    </a>
+  );
+  const hint = missing
+    ? "This Flow no longer exists: the step fails on each event."
+    : flow?.updatedBy
+      ? `Graph Flows with a Notification Event trigger. It runs as ${flow.updatedBy}, who last saved it.`
+      : "Graph Flows with a Notification Event trigger. It runs as whoever last saved the Flow.";
+  return (
+    <>
+      <Field label="Flow" hint={hint}>
+        <div className="notify-copy">
+          <select
+            value={id}
+            disabled={flows === null}
+            onChange={(e) => set({ flowId: e.target.value })}
+          >
+            <option value="">{flows === null ? "Loading…" : "No Flow"}</option>
+            {missing && <option value={id}>Missing Flow</option>}
+            {(flows ?? []).map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+          {open}
+        </div>
+      </Field>
+      {flow && ready === false && (
+        <p className="notify-small">
+          <Status tone="warn">No Notification Event Trigger</Status> Add one to
+          the Flow and save it, or the step fails on each event.
+        </p>
+      )}
+      <Field
+        label="The Flow Receives"
+        hint="One item: the event as templates read it, such as $json.fields.policy."
+      >
+        <code className="notify-mono">
+          type, severity, action, title, body, link, dedupKey, subject, fields,
+          source, receivedAt
+        </code>
+      </Field>
     </>
   );
 }

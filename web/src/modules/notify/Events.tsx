@@ -14,6 +14,7 @@ import {
   decisionTone,
   eventState,
   incidentNumber,
+  flowExecution,
   deliveryState,
   kindLabel,
   levels,
@@ -663,6 +664,17 @@ function RunRow({
               <Status tone={decisionTone(t.decision)}>
                 <span>
                   {t.kind === "run" ? "Run" : stepLabel(t.kind)}: {t.detail}
+                  {flowExecution(t) && (
+                    <>
+                      {" "}
+                      <a
+                        className="notify-small"
+                        href={`#Executions?job=${flowExecution(t)}`}
+                      >
+                        Open Execution
+                      </a>
+                    </>
+                  )}
                 </span>
               </Status>
             </li>

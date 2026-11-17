@@ -11,7 +11,8 @@ export type StepKind =
   | "quiet_hours"
   | "digest"
   | "send"
-  | "escalate";
+  | "escalate"
+  | "run_flow";
 export type Ref = { kind: string; id: string };
 export type Match = {
   types: string[];
@@ -48,6 +49,7 @@ export type Step = {
   joinMinutes?: number;
   resolveWithEvent?: boolean;
   waitForAck?: boolean;
+  flowId?: string;
 };
 /** Policy is an Incidents escalation policy, for the Escalate step. */
 export type Policy = {
@@ -228,7 +230,24 @@ export const stepKinds: { kind: StepKind; label: string; about: string }[] = [
     label: "Escalate",
     about: "Open an incident and page on-call.",
   },
+  {
+    kind: "run_flow",
+    label: "Run Flow",
+    about: "Start a Flow with the event as its input.",
+  },
 ];
+
+/** FlowChoice is a Flow as the Run Flow step's picker lists it. */
+export type FlowChoice = { id: string; name: string; updatedBy: string };
+
+/** flowExecution finds the execution a Run Flow step started in its trace
+ * detail ("Started X (execution ID)"). */
+export function flowExecution(
+  t: Pick<TraceEntry, "kind" | "decision" | "detail">,
+) {
+  if (t.kind !== "run_flow" || t.decision !== "ran-flow") return "";
+  return /\(execution ([0-9a-f-]{36})\)$/.exec(t.detail)?.[1] ?? "";
+}
 
 /** digestWindows are the Digest step's windows, in seconds. */
 export const digestWindows: [number, string][] = [
@@ -345,7 +364,13 @@ export function stepChip(s: Step) {
 }
 
 /** stepTag is the setting a card's title shows beside the step's name. */
-export function stepTag(s: Step, policies: Record<string, string> = {}) {
+export function stepTag(
+  s: Step,
+  policies: Record<string, string> = {},
+  flows: Record<string, string> = {},
+) {
+  if (s.kind === "run_flow")
+    return s.flowId ? (flows[s.flowId] ?? "Missing Flow") : "No Flow";
   if (s.kind === "digest") return duration(s.windowSeconds ?? 0);
   if (s.kind === "escalate")
     return s.policyId
@@ -413,8 +438,14 @@ export function stepSummary(
   s: Step,
   channels: Record<string, ChannelRef>,
   audiences: Record<string, AudienceRef> = {},
+  runsAs = "",
 ) {
   switch (s.kind) {
+    case "run_flow":
+      if (!s.flowId) return "No Flow chosen yet.";
+      return runsAs
+        ? `Start the Flow with the event as its input, as ${runsAs}.`
+        : "Start the Flow with the event as its input.";
     case "filter":
       return s.expression ? s.expression : "No expression yet.";
     case "delay":
@@ -595,6 +626,8 @@ export function newStep(kind: StepKind, id: string, zone = "UTC"): Step {
         joinMinutes: 60,
         resolveWithEvent: true,
       };
+    case "run_flow":
+      return { id, kind, flowId: "" };
   }
 }
 
@@ -693,6 +726,8 @@ export function decisionTone(decision: string): Tone {
     case "escalated":
     case "acknowledged":
     case "would-escalate":
+    case "ran-flow":
+    case "would-run-flow":
       return "good";
     case "waiting":
     case "held":

@@ -20,6 +20,8 @@ import {
   splitTypes,
   stepChip,
   stepSummary,
+  flowExecution,
+  decisionTone,
   type Route,
 } from "./routesModel";
 
@@ -200,4 +202,33 @@ test("deliveries read as on the Deliveries page", () => {
     "3 of 8",
   );
   assert.equal(attempts({ state: "sent", attempts: 1, maxAttempts: 8 }), "1");
+});
+
+test("Run Flow step: tag, summary, new step and execution link", () => {
+  const s = newStep("run_flow", "a");
+  assert.equal(s.flowId, "");
+  assert.equal(stepTag(s), "No Flow");
+  assert.equal(stepSummary(s, {}), "No Flow chosen yet.");
+  const f = { ...s, flowId: "f1" };
+  assert.equal(stepTag(f, {}, { f1: "Open Ticket" }), "Open Ticket");
+  assert.equal(stepTag(f, {}, {}), "Missing Flow");
+  assert.equal(stepChip(f), "Run Flow");
+  assert.equal(
+    stepSummary(f, {}, {}, "kyle"),
+    "Start the Flow with the event as its input, as kyle.",
+  );
+  const job = "0cbc88dd-1111-4222-8333-444455556666";
+  assert.equal(
+    flowExecution({
+      kind: "run_flow",
+      decision: "ran-flow",
+      detail: "Started Open Ticket (execution " + job + ")",
+    }),
+    job,
+  );
+  assert.equal(
+    flowExecution({ kind: "run_flow", decision: "failed", detail: "x" }),
+    "",
+  );
+  assert.equal(decisionTone("ran-flow"), "good");
 });

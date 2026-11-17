@@ -260,6 +260,8 @@ A **Run Flow** step starts a graph [Flow](FLOWS.md) at its **[Notification Event
 
 If the Flow is gone, has no enabled Notification Event trigger, or its last saver can no longer run it, the step is marked failed on the trace with why. So a Flow cannot start itself over and over, events a Flow's run raised (its alerts and its own executions ending) do not start Flows, and Run Flow steps start one Flow at most 30 times a minute. Simulating a route says which Flow it would start.
 
+In the Route Editor the step's **Flow** picker lists Flows by name and says whom the chosen one runs as; a Flow without an enabled Notification Event trigger is marked **No Notification Event Trigger**, and the route can still be saved. On an event's Trace, **Open Execution** opens the run the step started.
+
 ### Runs and traces
 
 Core routes new events within about 2 seconds, on the leader. Each matching route starts a **run**, which records every decision in its **trace**: matched, passed, stopped, waiting, held, throttled, digested, escalated, waiting-ack, acknowledged, sent, skipped, template-failed, cancelled or failed. Opening an event (`/api/notify/events/{id}`) shows its runs, its deliveries, and the enabled routes that do not take it, with why. Events recorded before routes existed are not routed.

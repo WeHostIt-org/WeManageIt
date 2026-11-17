@@ -15,6 +15,7 @@ The Flow's saved version is what starts; save the Flow for a change to take effe
 
 ## Limits and Errors
 
+- The trigger's panel in the builder lists the routes whose Run Flow step starts the Flow (**Used by**).
 - A Flow needs one enabled Notification Event trigger; a Run Flow step naming a Flow without one fails on the trace.
 - Events a Flow's run raised (its alerts and its own executions ending) do not start Flows, and Run Flow steps start one Flow at most 30 times a minute.
 
