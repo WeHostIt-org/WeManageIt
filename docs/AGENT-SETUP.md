@@ -17,6 +17,7 @@ The dialog waits and shows when the server has connected. The command:
 - when Core serves its own certificate (from its local authority, or another one public authorities do not trust), first fetches Core's authority from `GET /agent/v1/ca.pem` and accepts it only if its SHA-256 digest matches the one in the command. The script, the agent download and the agent's connection are then verified against it, and the agent keeps it (`/etc/wemanageit/core-ca.pem`, `-ca`). No certificate has to be copied by hand, and nothing skips verification.
 - when the address in the command answers with a publicly trusted certificate (a proxy in front of Core, say) and no Agent Trust choice says otherwise, instead verifies the script and the download against the system's authorities and adds `--system-roots`, so the agent, which still keeps the authority Core sends at enrolment, trusts both. Without it the agent would refuse that certificate after enrolling. Core checks the address at most hourly; choosing **Trust Only Core's Authority** on [Agent Trust](TLS.md#agent-trust) keeps the pinned command, and **Core Now Uses a Publicly Trusted Certificate** or **Stop Trusting the Private Authority** always adds `--system-roots`.
 - installs as a **system service** (`--method systemd`): it downloads the agent binary for the server's architecture (amd64, arm64 or armv7) from Core, which serves the binaries in its image (`AGENT_DIR`), installs `deploy/wemanageit-agent.service`, writes `/etc/wemanageit/agent.env` and the key, and adds a drop-in, `install.conf`, for the options chosen: `-host-root /` (`--host-management`), `-backups` (with `ProtectHome=read-only`), `-machine-backups` (machine images; implies `-backups`), `-builds`, `-projects /var/lib/wemanageit-agent/projects` (`--projects`, for Git Stacks), `-stack-dirs DIRS` (`--stack-dirs`, with `ReadWritePaths` for them; see [Adopted Stacks](#adopted-stacks-and-their-directories)), `-uptime` (**Run uptime checks**), `-os-updates` (**OS updates**, with `-host-root /` and `ProtectSystem=false`; `--os-updates`) and `-terminal` (with the sandbox lifted, as in `wemanageit-agent-terminal.conf`). `--system-roots` adds `-system-roots` (see [Agent Trust](TLS.md#agent-trust)).
+- checks the downloaded agent against the **signed release** before running it, for the system service, `--upgrade` and recovery ([below](#release-signature-check)).
 - or runs the agent once in a live system for a bare-metal restore (`--method recovery`; see [Backups](#backups)).
 - or as a **Docker container** (`--method docker`): it writes `/opt/wemanageit-agent/compose.yaml` like `compose.agent.yaml`, with the agent image at Core's version (`WMI_AGENT_IMAGE` on Core overrides it), and starts it. Run `docker login` for a private registry first. Host terminals need the system service.
 - waits up to two minutes for the agent to enrol, then deletes the key file. If it does not enrol, the command prints the agent's log.
@@ -24,6 +25,35 @@ The dialog waits and shows when the server has connected. The command:
 A server enrolled by an install command starts **waiting for approval** (see [Approval](#approval)): approve it in **Servers** before it gets tags and work.
 
 Running it again on an enrolled server stops with an error. To change the agent's options there, use `--update-options` ([below](#changing-an-agents-options)); to upgrade it, `--upgrade` ([Upgrades](UPGRADES.md#native-agents)); neither needs a key or enrols the server again. `--force` keeps a backup of the old identity and enrols the server again as a new server (revoke the old one in Servers). For other platforms, Kubernetes or more options, follow the manual steps below.
+
+### Release signature check
+
+Each release signs a manifest that names the SHA-256 of every agent binary Core serves ([release integrity](security/04-release-integrity.md)). Core serves the manifest of the release it runs next to the binaries, at `GET /agent/v1/download/manifest.json` and `manifest.sig`. The installer:
+
+1. checks the signature with `openssl` and the WeManageIt release key written into `install.sh` itself (the key in `internal/releasekey/release-signing.pub`, which agents also carry);
+2. requires the downloaded agent's SHA-256 to be the one the manifest gives for the server's platform;
+3. stops, installing nothing, when either check fails.
+
+So a Core or a connection that serves another agent cannot also serve a signature that matches it. Core's `SHA256SUMS` is no longer what the installer trusts.
+
+**What the server needs.** `openssl`, which most distributions install. Version 1.1.1 checks the WeManageIt release key (ECDSA P-256). A fork's Ed25519 key needs OpenSSL 3.0 or later. Live systems for `--method recovery` may need `openssl` installed first.
+
+**Where Core finds its manifest.** It uses the newest release from the last release check when that is Core's own version, and keeps it. Otherwise it asks the release feed for its own release by tag. This works for GitLab (`…/releases/permalink/latest`) and GitHub (`…/releases/latest`) feeds, at most once every ten minutes after a failure. A Core with another feed, or one that cannot reach it, has no manifest until it has checked for releases while it ran the newest release.
+
+**When the signature cannot be checked**, the installer stops and says why. This happens when:
+
+- `openssl` is missing;
+- Core is a development build, which has no signed release;
+- Core has not found its release's manifest.
+
+`--insecure-skip-signature` then checks the agent only against Core's `SHA256SUMS`, as installers did before, with a warning. That is no protection against a compromised Core. A signature that does not verify, or an agent that does not match a verified manifest, is always refused. Only `--insecure-skip-checksum` installs the agent anyway.
+
+**Which key the installer trusts.**
+
+- The script Core serves is the `install.sh` of Core's version in the repository, byte for byte, so you can compare the two.
+- A Core whose administrator set `WMI_RELEASE_PUBLIC_KEY` (a fork that signs its own releases) serves the script with that key instead.
+- `--release-key FILE` names the key on the command line.
+- For a check that does not depend on Core at all, fetch `install.sh` from the repository at Core's release tag, compare it, and run it with the same options. The script then holds the key, so a compromised Core can serve neither a matching script nor a matching agent.
 
 ## Docker container
 

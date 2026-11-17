@@ -48,7 +48,7 @@ Native upgrades need an agent that already has them and a release whose signed m
 curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --upgrade
 ```
 
-`--upgrade` downloads Core's agent, checks it against Core's checksums, keeps the previous binary as `wemanageit-agent.previous`, restarts the service and puts the previous binary back if the new one does not stay running. It reads Core's address from `/etc/wemanageit/agent.env` (or `--core`), and `--ca-file` when Core's certificate is not publicly trusted.
+`--upgrade` downloads Core's agent, checks it against the signed manifest of Core's release ([Release signature check](AGENT-SETUP.md#release-signature-check)), keeps the previous binary as `wemanageit-agent.previous`, restarts the service and puts the previous binary back if the new one does not stay running. It reads Core's address from `/etc/wemanageit/agent.env` (or `--core`), and `--ca-file` when Core's certificate is not publicly trusted.
 
 **Agents and Core's certificate.** Agents from 1.19 on that enrolled with Core's own authority trust only that authority for its certificate. Agents from before 1.19 also trusted the system's authorities; from this release on, an upgraded agent keeps doing so, so an upgrade never cuts it off (1.19 to 1.21 did, when Core had moved to a publicly trusted certificate). See [Agent Trust](TLS.md#agent-trust) before changing Core's certificate.
 
