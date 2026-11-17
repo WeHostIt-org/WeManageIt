@@ -488,6 +488,10 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 			if err != nil || wait {
 				return err
 			}
+		case "run_flow":
+			if err := m.runFlow(ctx, q, s, e, dry, add); err != nil {
+				return err
+			}
 		case "quiet_hours":
 			quiet, end := quietUntil(s, now)
 			switch {

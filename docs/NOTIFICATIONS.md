@@ -43,6 +43,17 @@ An event has:
 - **fields**: the alert's details, such as `Policy` and `Error` for backups;
 - a **deduplication key**: `alert:<alert key>`, the same for every event of one alert.
 
+WeManageIt's other events come from the same source, each recorded once it has happened:
+
+| Event types | When | Deduplication key |
+|---|---|---|
+| `job.failed`, `job.succeeded` | An execution ends: failed (or canceled) is a warning, succeeded resolves the last failure of the same kind and resource | `job/<kind>/<resource>` |
+| `backup.succeeded`, `backup.partial`, `backup.failed`, `backup.interrupted` | A backup policy's run ends; failed is critical, succeeded resolves | `backup/<policy>` |
+| `update.available` | An image update check finds a newer image for running containers, once per new image | none |
+| `incident.*`, `stack.*`, `procedure.*`, `runbook.*`, `approval.*` | The events Flows' WeManageIt Event trigger starts on ([WeManageIt nodes](FLOWS-WMI-NODES.md#wemanageit-event-trigger)), with the trigger's item as fields | `incident/<id>` (resolved resolves; an incident opening, reopening or escalating is critical at SEV1–2, warning at SEV3, info at SEV4), `stack/<id>` (a deploy or pull resolves a failure), `procedure/<id>` |
+
+Their links open WeManageIt's own page (the execution, Backups or Image Updates) at its public address.
+
 Alert test notifications are not recorded. Events are kept for **30 days**; the alerts themselves keep their own 90-day history.
 
 Recording events changes nothing about how alerts were already delivered. Alerters, the inbox, incident rules and Flow triggers work exactly as before; [routes](#routes) add to them.
@@ -63,7 +74,7 @@ Each event's page has these tabs, with **Facts** beside them (event type, source
 
 The catalogue lists every event type routes and templates can select. It holds:
 
-- **WeManageIt's own**: one per alert type, labelled as on the Alerts page;
+- **WeManageIt's own**: one per alert type, labelled as on the Alerts page, and the [other events](#events) above;
 - **plugins'**: added the first time a plugin raises an alert of a new type;
 - **sources'**: the types a preset sends (GitLab and Authentik), added when the first source of that preset is created;
 - **learned** ones: added, unconfirmed, the first time a webhook source sends a type nobody has listed (see [Sources](#sources)). An operator will confirm them on the Event Types page.
@@ -216,8 +227,9 @@ Route templates read `.type`, `.severity`, `.action`, `.title`, `.body`, `.link`
 | **[Digest](#digest)** | Collects events for a window and sends one message listing them. One per route. |
 | **Send** | Queues the event for up to 20 Channels and up to 20 [audiences](#subscribers-and-audiences). A Channel that is disabled, in Trash or gone is skipped, and the trace says so. Audiences reach each subscriber once, through their own contact methods, as their [preferences](#preferences) say; **Required** sends past their minimum level and mute, for notices such as security warnings. Its optional **Subject** and **Body** replace any [template](#templates). |
 | **[Escalate](#escalate)** | Opens an incident with an escalation policy, or joins the one open for the same group, and Incidents pages on-call until someone acknowledges. |
+| **[Run Flow](#run-flow)** | Starts a Flow with the event as its input, for anything a route cannot express. |
 
-Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link, in the standard text or a [template](#templates). Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise. Run Flow is a later step.
+Sends go on the same delivery queue as alerts, with the same retries, and appear on the **Deliveries** page with the event's title. A Channel receives the event as it would an alert: type, severity, title, body, subject, fields and link, in the standard text or a [template](#templates). Providers that group by key (PagerDuty, Opsgenie) receive the alert's own key for alert events, one key per deduplication key for source events, and one per event otherwise.
 
 ### Digest
 
@@ -242,6 +254,12 @@ An **Escalate** step hands the event to [Incidents](INCIDENTS.md): it opens an i
 
 Acknowledging the incident (or taking it to Investigating or Mitigated) marks every run that opened or joined it **acknowledged**, with by whom. The incident's page names the route that opened it and links each event. Resolutions do not open incidents, and neither do Incidents' own alerts (an incident opened, or one nobody could be paged for), so a route matching every event cannot open an incident about an incident. If the step's policy no longer exists, the incident opens with none, nobody is paged, and the trace says so. The Events list shows an event **In Digest** until its digest goes out, **Waiting For Acknowledgement** while an incident a route opened for it is open and unacknowledged, and **Acknowledged** after.
 
+### Run Flow
+
+A **Run Flow** step starts a graph [Flow](FLOWS.md) at its **[Notification Event](flow-nodes/notification-event.md)** trigger, with the event as the run's one item: `type`, `severity`, `action`, `title`, `body`, `link`, `dedupKey`, `subject`, `fields`, `source` and `receivedAt`, as templates read them, with `at` added. The run acts as whoever last saved the Flow, as WeManageIt Event triggers' runs do, and appears under the Flow's executions; the trace names the execution. The route goes on to its next step either way.
+
+If the Flow is gone, has no enabled Notification Event trigger, or its last saver can no longer run it, the step is marked failed on the trace with why. So a Flow cannot start itself over and over, events a Flow's run raised (its alerts and its own executions ending) do not start Flows, and Run Flow steps start one Flow at most 30 times a minute. Simulating a route says which Flow it would start.
+
 ### Runs and traces
 
 Core routes new events within about 2 seconds, on the leader. Each matching route starts a **run**, which records every decision in its **trace**: matched, passed, stopped, waiting, held, throttled, digested, escalated, waiting-ack, acknowledged, sent, skipped, template-failed, cancelled or failed. Opening an event (`/api/notify/events/{id}`) shows its runs, its deliveries, and the enabled routes that do not take it, with why. Events recorded before routes existed are not routed.
@@ -254,7 +272,7 @@ A run waiting in a route that is changed, disabled or moved to Trash is **cancel
 
 The list shows routes in the order they are tried, with what each **matches**, its **steps**, its **recipients** (how many Channels and audiences its Send steps name, such as "1 Channel · 3 audiences"; hover for their names), deliveries **sent in the last 7 days** and its state (**On** or **Off**). **Reorder** (administrators) turns the list into handles to drag, with Move Up and Move Down buttons, until **Save Order**. The **State** filter's **Trash** choice lists routes in Trash, with **Restore**.
 
-**Add Route** and each route open the **Route Editor**: the **Match** card, then the steps in order, with **+ Add Step** between them offering Filter, Delay, Throttle, Quiet Hours, Digest (once per route), Send and Escalate. Clicking a card opens its settings in place, one at a time; a Send step's **+ Add Audience** lists audiences by kind with how many each reaches now, and its **Required** box sends past subscribers' minimum level and mute; a step's ⋯ menu moves it up or down or removes it. The Match card also holds the route's name, description and **Stop Here**; Allow and Block are folded away. Nothing applies until **Save Route**, and leaving with unsaved changes asks first. The header has **Disable** (or **Enable**) and **Move to Trash**: a route in Trash takes no events, its waiting runs are cancelled, and **Restore** brings it back disabled.
+**Add Route** and each route open the **Route Editor**: the **Match** card, then the steps in order, with **+ Add Step** between them offering Filter, Delay, Throttle, Quiet Hours, Digest (once per route), Send, Escalate and Run Flow. Clicking a card opens its settings in place, one at a time; a Send step's **+ Add Audience** lists audiences by kind with how many each reaches now, and its **Required** box sends past subscribers' minimum level and mute; a step's ⋯ menu moves it up or down or removes it. The Match card also holds the route's name, description and **Stop Here**; Allow and Block are folded away. Nothing applies until **Save Route**, and leaving with unsaved changes asks first. The header has **Disable** (or **Enable**) and **Move to Trash**: a route in Trash takes no events, its waiting runs are cancelled, and **Restore** brings it back disabled.
 
 **Simulate**, beside the steps, runs one of the latest 25 events through the route as it is being edited and shows each decision. Nothing is sent while simulating. People who are not administrators see routes read-only.
 

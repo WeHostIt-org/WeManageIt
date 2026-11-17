@@ -91,6 +91,8 @@ type Ref struct {
 //     subscribers are reached through their own verified contact methods
 //     as their preferences say; Required sends past their minimum level
 //     and mute (not past their choice of formats or an unsubscribe).
+//   - run_flow: start the graph Flow FlowID at its Notification Event
+//     trigger with the event as its item.
 type Step struct {
 	ID                string   `json:"id"`
 	Kind              string   `json:"kind"`
@@ -119,6 +121,7 @@ type Step struct {
 	JoinMinutes      *int   `json:"joinMinutes,omitempty"`
 	ResolveWithEvent bool   `json:"resolveWithEvent,omitempty"`
 	WaitForAck       bool   `json:"waitForAck,omitempty"`
+	FlowID           string `json:"flowId,omitempty"`
 }
 
 // RouteInput creates or changes a route.
@@ -142,7 +145,7 @@ type RouteOrder struct {
 var (
 	refKind   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	stepKinds = []string{"filter", "delay", "throttle", "quiet_hours", "digest", "send", "escalate"}
+	stepKinds = []string{"filter", "delay", "throttle", "quiet_hours", "digest", "send", "escalate", "run_flow"}
 	actions   = []string{"open", "update", "resolve", "event"}
 )
 
@@ -244,7 +247,7 @@ var levelRank = map[string]int{"info": 1, "warning": 2, "critical": 3}
 
 func validStep(s *Step) error {
 	if !slices.Contains(stepKinds, s.Kind) {
-		return errors.New("kind must be filter, delay, throttle, quiet_hours, digest, send or escalate")
+		return errors.New("kind must be filter, delay, throttle, quiet_hours, digest, send, escalate or run_flow")
 	}
 	keep := Step{ID: s.ID, Kind: s.Kind}
 	switch s.Kind {
@@ -361,6 +364,11 @@ func validStep(s *Step) error {
 			return err
 		}
 		keep.Channels, keep.Audiences, keep.Required, keep.Subject, keep.Body = s.Channels, s.Audiences, s.Required, s.Subject, s.Body
+	case "run_flow":
+		if _, err := uuid.Parse(s.FlowID); err != nil {
+			return errors.New("flowId is a Flow's ID")
+		}
+		keep.FlowID = s.FlowID
 	}
 	*s = keep
 	return nil

@@ -52,7 +52,7 @@ func groupOf(s Step, e Event) (string, error) {
 // another.
 func fromIncidents(e Event) bool {
 	return e.SourceID == InternalSource &&
-		(e.Type == AlertType("incident") || e.Type == AlertType(alerts.IncidentUnrouted))
+		(e.Type == AlertType("incident") || e.Type == AlertType(alerts.IncidentUnrouted) || strings.HasPrefix(e.Type, "incident."))
 }
 
 // escalation is what an Escalate step asks Incidents for.

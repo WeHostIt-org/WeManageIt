@@ -1448,6 +1448,24 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Escalate steps open incidents; acknowledging or resolving one
 	// carries back to the route runs that opened or joined it.
 	notifyModule.Incidents = incidentModule
+	// WeManageIt's own events: Run Flow steps start Flows, and backup
+	// runs and image updates found are events (executions and Flow events
+	// are recorded in wireFlowNodes).
+	notifyModule.Flows = flowModule
+	if policyModule != nil {
+		policyModule.Finished = func(ctx context.Context, p backuppolicies.Policy, runID, status, message string) {
+			notifyModule.BackupEnded(ctx, p.ID, p.Name, p.Server, runID, status, message)
+		}
+	}
+	foundBefore := updateModule.OnFound
+	updateModule.OnFound = func(ctx context.Context, found []updates.Status) {
+		if foundBefore != nil {
+			foundBefore(ctx, found)
+		}
+		for _, s := range found {
+			notifyModule.UpdateFound(ctx, s.EnvironmentID, s.Environment, s.Image, s.RemoteDigest, s.Outdated)
+		}
+	}
 	incidentModule.Changed = chainIncident(incidentModule.Changed, func(ctx context.Context, c incidents.Change) {
 		var by string
 		if c.Event != "incident.resolved" {
@@ -1584,7 +1602,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// same calls made directly do.
 	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
-	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule)
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})

@@ -45,6 +45,8 @@ type Module struct {
 	Contacts Contacts
 	// Incidents opens incidents for Escalate steps.
 	Incidents Incidents
+	// Flows starts Flows for Run Flow steps (package flows).
+	Flows Flows
 	// OnCall is who an on-call schedule puts on call now (package
 	// incidents), for on-call audiences.
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
