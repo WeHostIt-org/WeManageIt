@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/filechannel"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/terminal"
 )
@@ -80,8 +81,13 @@ func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		conn.Close(websocket.StatusTryAgainLater, "terminal request expired")
 		return
 	}
+	kind := "agent-terminal"
+	var spec terminal.Spec
+	if json.Unmarshal(p.task.Body, &spec) == nil && spec.Mode == filechannel.Mode {
+		kind = "agent-files"
+	}
 	// The socket ends when the agent is revoked or removed, even mid-session.
-	forget := m.live().Add(platform.LiveSocket{Kind: "agent-terminal", Agent: id,
+	forget := m.live().Add(platform.LiveSocket{Kind: kind, Agent: id,
 		Check: func(ctx context.Context) error {
 			var revoked bool
 			if err := m.DB.QueryRow(ctx, `SELECT revoked FROM agents WHERE id::text=$1`, id).Scan(&revoked); err != nil || revoked {

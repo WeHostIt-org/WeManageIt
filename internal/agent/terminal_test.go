@@ -203,3 +203,54 @@ func TestTerminalsThroughAgent(t *testing.T) {
 	readTerminal(t, s, "host-tty")
 	s.Close()
 }
+
+// TestFileChannelThroughAgent opens file channels through a real enrolled
+// agent: SFTP over the signed WebSocket, confined to the host root, with the
+// read-only flag enforced by the agent.
+func TestFileChannelThroughAgent(t *testing.T) {
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "motd"), []byte("hello"), 0o644)
+	ctx, core, client, _ := startAgent(t, func(c *Client, _ *agents.Module) { c.config.HostRoot = root })
+	id := client.identity.ID
+	ro, err := core.Files(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := ro.Open("/motd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(f)
+	f.Close()
+	if string(b) != "hello" {
+		t.Fatalf("read %q", b)
+	}
+	if _, err = ro.OpenFile("/new", os.O_WRONLY|os.O_CREATE|os.O_TRUNC); err == nil {
+		t.Fatal("read-only channel wrote")
+	}
+	ro.Close()
+	rw, err := core.Files(ctx, id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rw.Close()
+	w, err := rw.OpenFile("/new", os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("written"))
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "new")); string(b) != "written" {
+		t.Fatalf("wrote %q", b)
+	}
+}
+
+// Without -host-root the agent refuses file channels, as the host task does.
+func TestFileChannelNeedsHostRoot(t *testing.T) {
+	ctx, core, client, _ := startAgent(t)
+	if _, err := core.Files(ctx, client.identity.ID, true); err == nil || !strings.Contains(err.Error(), "-host-root") {
+		t.Fatalf("channel without a host root: %v", err)
+	}
+}

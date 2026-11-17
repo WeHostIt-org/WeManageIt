@@ -15,7 +15,7 @@ import (
 // that access goes (see Live).
 type LiveSocket struct {
 	// Kind names the socket for logs: terminal, terminal-attach,
-	// kubernetes-exec, agent-terminal.
+	// kubernetes-exec, agent-terminal, agent-files (a file channel).
 	Kind string
 	// UserID is the person it runs for; Grant is what allowed it, re-checked
 	// with the registry's Permits: a delegation grant (server:<id>:execute:terminal,
