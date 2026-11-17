@@ -168,3 +168,111 @@ func TestLinksStayInsideRoot(t *testing.T) {
 		t.Fatalf("target changed: %q %v", b, err)
 	}
 }
+
+// A part file is committed with Write's checks: Create and Expect refuse,
+// a replaced file keeps its mode, and only a regular part file beside its
+// target is accepted.
+func TestCommitPart(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "srv", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	part := func(name, content string) string {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "srv", name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return "/srv/" + name
+	}
+	if !IsPart(".wmi-part-0123abcd") || IsPart(".wmi-part-ab") || IsPart(".wmi-part-../../x") || IsPart("file.txt") {
+		t.Fatal("IsPart")
+	}
+	p := part(".wmi-part-00000001", "one")
+	e, err := Commit(root, p, "/srv/a.txt", Change{Create: true})
+	if err != nil || e.Size != 3 {
+		t.Fatalf("commit %+v %v", e, err)
+	}
+	if _, err = os.Stat(filepath.Join(root, "srv", ".wmi-part-00000001")); !os.IsNotExist(err) {
+		t.Fatal("part still there")
+	}
+	p = part(".wmi-part-00000002", "two")
+	if _, err = Commit(root, p, "/srv/a.txt", Change{Create: true}); code(t, err) != 409 {
+		t.Fatal("create over an existing file")
+	}
+	if _, err = Commit(root, p, "/srv/a.txt", Change{Expect: sum("other")}); code(t, err) != 409 {
+		t.Fatal("stale edit committed")
+	}
+	if _, err = Commit(root, p, "/srv/sub/a.txt", Change{}); code(t, err) != 400 {
+		t.Fatal("part from another folder")
+	}
+	if _, err = Commit(root, "/srv/a.txt", "/srv/b.txt", Change{}); code(t, err) != 400 {
+		t.Fatal("committed a file that is not a part")
+	}
+	for _, target := range []string{"/", "/proc/x", "/sys/x", "/dev/x"} {
+		if _, err = Commit(root, p, target, Change{}); err == nil {
+			t.Errorf("committed to %s", target)
+		}
+	}
+	if _, err = Commit(root, p, "/srv/a.txt", Change{Expect: sum("one")}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "srv", "a.txt")); string(b) != "two" {
+		t.Fatalf("content %q", b)
+	}
+	if h, n, err := Hash(root, "/srv/a.txt", 0, -1); err != nil || n != 3 || h != sum("two") {
+		t.Fatalf("hash %s %d %v", h, n, err)
+	}
+	if h, n, err := Hash(root, "/srv/a.txt", 1, 1); err != nil || n != 1 || h != sum("w") {
+		t.Fatalf("hash range %s %d %v", h, n, err)
+	}
+	if _, _, err := Hash(root, "/srv", 0, -1); code(t, err) != 400 {
+		t.Fatal("hashed a folder")
+	}
+	p = part(".wmi-part-00000003", "three")
+	if err = RemovePart(root, "/srv/a.txt"); code(t, err) != 400 {
+		t.Fatal("removed a file that is not a part")
+	}
+	if err = RemovePart(root, p); err != nil {
+		t.Fatal(err)
+	}
+	if err = RemovePart(root, p); err != nil {
+		t.Fatal("removing a missing part:", err)
+	}
+	if runtime.GOOS != "windows" {
+		if err = os.Chmod(filepath.Join(root, "srv", "a.txt"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		p = part(".wmi-part-00000004", "four")
+		if _, err = Commit(root, p, "/srv/a.txt", Change{}); err != nil {
+			t.Fatal(err)
+		}
+		if info, _ := os.Stat(filepath.Join(root, "srv", "a.txt")); info.Mode().Perm() != 0o640 {
+			t.Fatalf("replaced mode %v", info.Mode())
+		}
+	}
+}
+
+// A link named as a part file is never followed: committing it is refused
+// and removing it removes the link, not its target.
+func TestPartLinks(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	victim := filepath.Join(outside, "keep.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(root, ".wmi-part-11111111")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if _, err := Commit(root, "/.wmi-part-11111111", "/a.txt", Change{}); code(t, err) != 400 {
+		t.Fatalf("committed a link: %v", err)
+	}
+	if _, _, err := Hash(root, "/.wmi-part-11111111", 0, -1); err == nil {
+		t.Fatal("hashed through a link out of the root")
+	}
+	if err := RemovePart(root, "/.wmi-part-11111111"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(victim); err != nil || string(b) != "keep" {
+		t.Fatalf("target changed: %q %v", b, err)
+	}
+}

@@ -397,6 +397,59 @@ func Read(root, p string) (*File, error) {
 	return &File{Path: clean, Name: path.Base(clean), Size: int64(len(content)), Modified: info.ModTime().UTC(), SHA256: hex.EncodeToString(sum[:]), Content: content}, nil
 }
 
+// Hash returns the SHA-256 (hex) of length bytes of a regular file from
+// offset, or of everything from offset when length is negative, and how many
+// bytes it covered. The file channel uses it to verify an upload before it
+// is committed.
+func Hash(root, p string, offset, length int64) (string, int64, error) {
+	_, rel, err := relative(p)
+	if err != nil {
+		return "", 0, err
+	}
+	if offset < 0 {
+		return "", 0, &Error{400, "Offset must not be negative"}
+	}
+	r, err := open(root)
+	if err != nil {
+		return "", 0, err
+	}
+	defer r.Close()
+	f, err := r.Open(rel)
+	if err != nil {
+		return "", 0, fileError(err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", 0, fileError(err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", 0, &Error{400, "Only regular files can be hashed"}
+	}
+	var src io.Reader = io.NewSectionReader(f, offset, 1<<62)
+	if length >= 0 {
+		src = io.LimitReader(src, length)
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, src)
+	if err != nil {
+		return "", 0, fileError(err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// OpenRoot opens the host root for the file channel's reads, which os.Root
+// confines to it: neither ".." nor a link may leave it.
+func OpenRoot(root string) (*os.Root, error) { return open(root) }
+
+// Relative cleans an absolute host path and returns it with its form
+// relative to the host root ("." for the root itself).
+func Relative(p string) (clean, rel string, err error) { return relative(p) }
+
+// FileError turns a file system error from a read into a host error with
+// its status ("Path not found", "Path or link leaves the host root" …).
+func FileError(err error) error { return fileError(err) }
+
 // Status is how long the host has run and whether it needs a restart.
 // RebootRequired comes from the distribution's own flag
 // (/run/reboot-required on Debian and Ubuntu, with the packages asking for

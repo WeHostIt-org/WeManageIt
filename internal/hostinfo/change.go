@@ -161,35 +161,9 @@ func Write(root, p string, c Change, src io.Reader) (*Entry, error) {
 		return nil, err
 	}
 	defer r.Close()
-	mode, err := parseMode(c.Mode, 0o644)
+	mode, existing, err := writeTarget(r, rel, c)
 	if err != nil {
 		return nil, err
-	}
-	existing, err := r.Stat(rel)
-	switch {
-	case err == nil:
-		if !existing.Mode().IsRegular() {
-			return nil, &Error{400, "Only regular files can be written"}
-		}
-		if c.Create {
-			return nil, changeError(fs.ErrExist)
-		}
-		if c.Expect != "" {
-			got, err := digest(r, rel)
-			if err != nil {
-				return nil, changeError(err)
-			}
-			if got != c.Expect {
-				return nil, &Error{409, "The file changed since it was opened. Reload it before saving."}
-			}
-		}
-		mode = existing.Mode().Perm() | existing.Mode()&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky)
-	case errors.Is(err, fs.ErrNotExist):
-		if c.Expect != "" {
-			return nil, &Error{409, "The file was deleted since it was opened"}
-		}
-	default:
-		return nil, changeError(err)
 	}
 	var suffix [6]byte
 	_, _ = rand.Read(suffix[:])
@@ -214,17 +188,172 @@ func Write(root, p string, c Change, src io.Reader) (*Entry, error) {
 	if n > MaxUploadBytes {
 		return nil, &Error{400, fmt.Sprintf("File exceeds the %d MiB upload limit", MaxUploadBytes>>20)}
 	}
-	if err = r.Chmod(tmp, mode); err != nil {
-		return nil, changeError(err)
+	if err = place(r, tmp, rel, mode, existing); err != nil {
+		return nil, err
+	}
+	done = true
+	return entryOf(r, rel), nil
+}
+
+// writeTarget checks that rel may be written as c asks (a regular file or
+// nothing; not there for Create; unchanged since it was opened for Expect)
+// and returns the mode the new content gets and the file it replaces.
+func writeTarget(r *os.Root, rel string, c Change) (fs.FileMode, fs.FileInfo, error) {
+	mode, err := parseMode(c.Mode, 0o644)
+	if err != nil {
+		return 0, nil, err
+	}
+	existing, err := r.Stat(rel)
+	switch {
+	case err == nil:
+		if !existing.Mode().IsRegular() {
+			return 0, nil, &Error{400, "Only regular files can be written"}
+		}
+		if c.Create {
+			return 0, nil, changeError(fs.ErrExist)
+		}
+		if c.Expect != "" {
+			got, err := digest(r, rel)
+			if err != nil {
+				return 0, nil, changeError(err)
+			}
+			if got != c.Expect {
+				return 0, nil, &Error{409, "The file changed since it was opened. Reload it before saving."}
+			}
+		}
+		mode = existing.Mode().Perm() | existing.Mode()&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky)
+		return mode, existing, nil
+	case errors.Is(err, fs.ErrNotExist):
+		if c.Expect != "" {
+			return 0, nil, &Error{409, "The file was deleted since it was opened"}
+		}
+		return mode, nil, nil
+	default:
+		return 0, nil, changeError(err)
+	}
+}
+
+// place gives the finished temporary file tmp its mode (and the owner of
+// the file it replaces) and renames it over rel.
+func place(r *os.Root, tmp, rel string, mode fs.FileMode, existing fs.FileInfo) error {
+	if err := r.Chmod(tmp, mode); err != nil {
+		return changeError(err)
 	}
 	if existing != nil {
 		keepOwner(r, tmp, existing)
 	}
-	if err = r.Rename(tmp, rel); err != nil {
+	if err := r.Rename(tmp, rel); err != nil {
+		return changeError(err)
+	}
+	return nil
+}
+
+// PartPrefix starts the name of a part file: an upload in progress, kept
+// hidden beside its target until Commit renames it into place (the file
+// channel; docs/design/file-sharing.md §7).
+const PartPrefix = ".wmi-part-"
+
+// IsPart reports whether a file name is a part file's: PartPrefix and 8 to
+// 64 letters, digits or dashes.
+func IsPart(name string) bool {
+	id, ok := strings.CutPrefix(name, PartPrefix)
+	if !ok || len(id) < 8 || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// Changeable checks that p may be changed, with the rules every change here
+// follows (never the root itself, never the kernel's pseudo-filesystems),
+// and returns its clean form and its path relative to the host root. The
+// file channel calls it for every change it makes.
+func Changeable(p string) (clean, rel string, err error) {
+	return changeable(p)
+}
+
+// partOf checks a part file's path: changeable, named as a part file and,
+// when target is set, in the same folder as target (both relative).
+func partOf(part, target string) (string, error) {
+	_, rel, err := changeable(part)
+	if err != nil {
+		return "", err
+	}
+	if !IsPart(path.Base(rel)) {
+		return "", &Error{400, "Not an upload part file"}
+	}
+	if target != "" && path.Dir(rel) != path.Dir(target) {
+		return "", &Error{400, "An upload part must be in the same folder as its file"}
+	}
+	return rel, nil
+}
+
+// Commit puts a finished part file, written beside p, in place of p, with
+// the checks and guarantees of Write: c.Create refuses to replace a file,
+// c.Expect refuses a file changed since it was opened, and a replaced file
+// keeps its mode and owner. The part must be a regular file; a link named
+// as one is refused, never followed.
+func Commit(root, part, p string, c Change) (*Entry, error) {
+	_, rel, err := changeable(p)
+	if err != nil {
+		return nil, err
+	}
+	partRel, err := partOf(part, rel)
+	if err != nil {
+		return nil, err
+	}
+	r, err := open(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	info, err := r.Lstat(partRel)
+	if err != nil {
 		return nil, changeError(err)
 	}
-	done = true
+	if !info.Mode().IsRegular() {
+		return nil, &Error{400, "An upload part must be a regular file"}
+	}
+	mode, existing, err := writeTarget(r, rel, c)
+	if err != nil {
+		return nil, err
+	}
+	if err = place(r, partRel, rel, mode, existing); err != nil {
+		return nil, err
+	}
 	return entryOf(r, rel), nil
+}
+
+// RemovePart removes an abandoned part file: only a file named as one,
+// never a folder, and a link itself rather than what it points to.
+func RemovePart(root, part string) error {
+	partRel, err := partOf(part, "")
+	if err != nil {
+		return err
+	}
+	r, err := open(root)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	info, err := r.Lstat(partRel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return changeError(err)
+	}
+	if info.IsDir() {
+		return &Error{400, "An upload part must be a regular file"}
+	}
+	if err = r.Remove(partRel); err != nil {
+		return changeError(err)
+	}
+	return nil
 }
 
 func digest(r *os.Root, rel string) (string, error) {
