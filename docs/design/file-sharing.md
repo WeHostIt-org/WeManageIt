@@ -1,9 +1,10 @@
 # File Sharing: shares, Share Users, protocol servers and transfers
 
-> **Status:** Proposed, not built. Decisions agreed with Kyle on 2026-11-17 (listed as **Agreed** below); everything
-> marked **Proposed** is my recommendation and still needs a yes. Mockups: `G:\wmi-tmp\file-sharing-workspace\`
-> (outside the repository until approved, then copied here beside this file with their PNG exports, as the
-> [library rules](README.md#maintenance) ask).
+> **Status:** Approved by Kyle on 2026-11-17, not built. The brainstorm decisions (marked **Agreed**) and every
+> recommendation of the first draft, including the answers to its questions, are approved; they are recorded in
+> [§19](#19-decisions-of-2026-11-17). One point is still open (§19). The mockups in
+> `G:\wmi-tmp\file-sharing-workspace\` are approved as they are; they are to be copied here beside this file with
+> their PNG exports, as the [library rules](README.md#maintenance) ask.
 
 Builds on the [Files Manager](files-manager.md) design and [Files](../FILES.md) (the admin-only Files tab), the
 [Status monitoring](status-monitoring.md) design (custom hostnames with certificates), [High availability](../HIGH-AVAILABILITY.md),
@@ -40,8 +41,8 @@ Builds on the [Files Manager](files-manager.md) design and [Files](../FILES.md) 
   never followed out of a share, `os.Root` containment and the Security 19 protected paths, the probe egress guard for
   client connections, and listeners on the active Core with standbys forwarding (§17).
 
-**Questions for you** are in [§19](#19-questions-for-kyle). **What the code makes hard, and what I advise against**, is
-in [§18](#18-what-the-code-makes-hard-and-what-i-advise-against).
+**Decisions of 2026-11-17** are in [§19](#19-decisions-of-2026-11-17). **What the code makes hard, and what was
+decided because of it**, is in [§18](#18-what-the-code-makes-hard-and-the-decisions-taken).
 
 ---
 
@@ -61,7 +62,7 @@ in [§18](#18-what-the-code-makes-hard-and-what-i-advise-against).
 | Non-HTTP listener | `internal/modules/triggers/email.go`, `cmd/server/main.go` | The SMTP trigger listener (`WMI_SMTP_ADDR`) is the only non-HTTP listener, and it runs in leader work only. Core's HTTPS port sniffs plain HTTP (`server.Sniff`). | The pattern for protocol listeners (§6.1, §17). |
 | High availability | `cmd/server/main.go` (`platform.Lead`), `internal/modules/replicas/replicas.go`, `docs/HIGH-AVAILABILITY.md` | One active Core holds agents, terminals and tasks; standbys forward HTTP to it, signed with a key from the master key, keeping the client's address. | Listeners and forwarding for protocols (§17). |
 | Egress guard | `internal/probe/dial.go` (`GuardedDial`), `flows/egress.go`, Security 19 M-4 | Metadata always refused; private networks only for administrator-saved resources or Flow private hosts. | Every client connection (§12.1). |
-| Object storage | `internal/modules/storage`, `flows/storagenode.go` | S3 (and compatible), Azure and GCS storage and the Object Storage node. | A source and target kind for Transfer Jobs; not a share source in the first version (question 12). |
+| Object storage | `internal/modules/storage`, `flows/storagenode.go` | S3 (and compatible), Azure and GCS storage and the Object Storage node. | A source and target kind for Transfer Jobs; not a share source in the first version (§19, decision 12). |
 | Flows and schedules | `internal/modules/flows` (`registerNode`), `internal/modules/schedules` | Nodes, run history, alerts on failure, schedules. | The **File Transfer** node and the job schedule (§12.3). |
 | Rights | `auth/permissions.go` | Named rights (`incidents.manage`, `backup.operate` …) matched to routes. | A new right `files.share` (§14). |
 | Migrations | `module_migrations(module, version)` as in `incidents/schema.go` | Per-module numbered versions. | Module `fileshare`, versions 1–8 (§5). |
@@ -71,11 +72,11 @@ in [§18](#18-what-the-code-makes-hard-and-what-i-advise-against).
 
 | Term | Meaning |
 |---|---|
-| **Share** | A named pointer to a place holding files, with a slug (`finance-drop`), a source, grants, links, protocol options and a quota. Shares are instance-level, not in a workspace (question 1). |
+| **Share** | A named pointer to a place holding files, with a slug (`finance-drop`), a source, grants, links, protocol options and a quota. Shares are instance-level, not in a workspace (§19, decision 1). |
 | **Source** | Where the files are: `folder` (a path on an agent host), `mount` (a whole disk or mount point on an agent host), `volume` (a Docker volume on an agent's Docker), `remote` (a path on a File Connection). |
 | **Grant** | Gives one principal a level on one share, with optional expiry, IP allowlist and allowed protocols. |
 | **Principal** | A user (any kind: person, Share User, not service accounts in v1), a WeManageIt group (`iam_groups`), or a directory group (an SSO or LDAP provider plus a group name as the provider reports it). |
-| **Level** | **Read** (list, download), **Upload Only** (list only what they uploaded in this session, upload; no overwrite, no download), **Read And Write** (also overwrite, rename, make folders, delete), **Manage** (also create links and grant others up to their own level, never Manage itself unless they are a `files.share` holder; question 6). |
+| **Level** | **Read** (list, download), **Upload Only** (list only what they uploaded in this session, upload; no overwrite, no download), **Read And Write** (also overwrite, rename, make folders, delete), **Manage** (also create links and grant existing accounts and groups up to Read And Write; never Manage, and no new Share Users; §19, decision 6). |
 | **Share User** | An account of kind `share`. Signs in only to the File Share page and the protocols. |
 | **File access password / SSH key** | The secrets a person uses on protocols. Local Share Users may use their account password instead (§9.2). |
 | **Link** | A public web link to a share or one folder or file in it, or an upload-only drop box. |
@@ -103,7 +104,7 @@ in [§18](#18-what-the-code-makes-hard-and-what-i-advise-against).
 ```
 
 Every front end (SFTP, SCP, WebDAV, FTPS, the File Share page, links, the LAN connector, the File Transfer node)
-talks to one interface, `fileshare.FS` (proposed), which is resolved per request from the share and the caller's
+talks to one interface, `fileshare.FS`, which is resolved per request from the share and the caller's
 grant:
 
 ```go
@@ -128,20 +129,20 @@ allows the operation → path is clean and inside the share → quota → source
 
 | Source | Fields | Needs | Notes |
 |---|---|---|---|
-| **Folder on an agent host** | Server, Path (absolute) | Host Management on; **Allow File Changes** on for any grant above Read and for public upload. | Path is checked by the agent with `os.Root` under `-host-root`; Core refuses `/`, `/proc`, `/sys`, `/dev` and, **Proposed**, the Security 19 protected list (`/etc`, `/root`, `/boot`, `/run`, `/var/run`, `/var/lib/docker`, `/var/lib/containerd`, `/var/lib/postgresql`, `/var/lib/wemanageit`) and anything containing them, unless an instance administrator ticks **Allow System Folder** with step-up. |
+| **Folder on an agent host** | Server, Path (absolute) | Host Management on; **Allow File Changes** on for any grant above Read and for public upload. | Path is checked by the agent with `os.Root` under `-host-root`; Core refuses `/`, `/proc`, `/sys`, `/dev` and the Security 19 protected list (`/etc`, `/root`, `/boot`, `/run`, `/var/run`, `/var/lib/docker`, `/var/lib/containerd`, `/var/lib/postgresql`, `/var/lib/wemanageit`) and anything containing them, unless an instance administrator ticks **Allow System Folder** with step-up. |
 | **Whole disk or mount** | Server, Mount (picked from `hostinfo.Disks` and the host's mounts) | Same switches. | Stored as a path plus the mount's identity (filesystem UUID when known), so a disk mounted elsewhere after a reboot is noticed: the share shows *Mount Changed* and refuses access until confirmed. `/` itself is refused. |
-| **Docker volume** | Server, Volume | Same switches; a Docker endpoint on the agent. | **Proposed:** Core asks the agent's Docker for the volume's `Mountpoint` (`GET /volumes/{name}` through the `docker` task) and serves that path through the file channel, which must be visible under `-host-root`. Agents installed as a container with `/:/host:ro` give **read-only** volume shares only (§18). Local-driver volumes only; others are refused (question 2). |
+| **Docker volume** | Server, Volume | Same switches; a Docker endpoint on the agent. | Core asks the agent's Docker for the volume's `Mountpoint` (`GET /volumes/{name}` through the `docker` task) and serves that path through the file channel, which must be visible under `-host-root`. Agents installed as a container with `/:/host:ro` give **read-only** volume shares only (§18). Local-driver volumes only; others are refused (§19, decision 2). |
 | **Remote location** | File Connection, Path | The connection (§12.1). | WeManageIt is a gateway: users authenticate to WeManageIt, Core authenticates to the remote server with the connection's Credential. Shown with a **Gateway** tag. |
 
 Common share fields: Name, Slug (lowercase, unique, used in paths), Description, Read Only (caps every grant at
-Read), Quota (bytes, optional), Max File Size (optional, **Proposed**), Protocols (which server protocols may reach
+Read), Quota (bytes, optional), Max File Size (optional), Protocols (which server protocols may reach
 it at all), Anonymous (§11.4), Hidden Files (show or hide dot files; part files are always hidden).
 
-**Quota (Proposed):** counted by WeManageIt, not by the filesystem. A share's usage is measured by a scan task when it
+**Quota:** counted by WeManageIt, not by the filesystem. A share's usage is measured by a scan task when it
 is created and every hour (`du`-like walk in the agent's channel handler, capped at 1 million entries), and adjusted by
 every write WeManageIt makes in between. An upload that would cross the quota is refused before it starts when the size
 is known (WebDAV, the web page, FTPS `ALLO`) and stopped when it crosses during the write (SFTP). Writes made outside
-WeManageIt are seen at the next scan. Question 3.
+WeManageIt are seen at the next scan (§19, decision 3).
 
 **Archive, never delete (house rule):** a share is archived, which revokes its links and refuses all access at once,
 and can be restored. Its grants and history stay.
@@ -205,8 +206,8 @@ CREATE TABLE file_transfers(
 CREATE INDEX file_transfers_share_at ON file_transfers(share_id, at DESC);
 ```
 
-`file_transfers` is the Activity tab's source (fast, pruned after 90 days, **Proposed**); the sealed audit trail gets
-one entry per transfer as well (§16.4, question 4).
+`file_transfers` is the Activity tab's source (fast, pruned after 90 days); the sealed audit trail gets
+one entry per transfer as well (§16.4; §19, decision 4).
 
 ### 5.3 Version 3 (phase F3): Share Users and file access secrets
 
@@ -282,7 +283,7 @@ CREATE TABLE file_connections(
 ALTER TABLE file_shares ADD CONSTRAINT file_shares_connection FOREIGN KEY (connection_id) REFERENCES file_connections(id) ON DELETE RESTRICT;
 ```
 
-`ssh_servers` stays as it is. **Proposed:** the File Connections page also lists SSH Servers as SFTP connections
+`ssh_servers` stays as it is. The File Connections page also lists SSH Servers as SFTP connections
 (read-through, not migrated), so there is one list of places WeManageIt reaches as a client.
 
 ### 5.7 Version 7 (phase F7): Transfer Jobs
@@ -320,12 +321,12 @@ ALTER TABLE file_access_secrets ADD COLUMN nt_hash text NOT NULL DEFAULT '';   -
 
 | Protocol | Listener | Default | Notes |
 |---|---|---|---|
-| SFTP and SCP | One TCP port, `x/crypto/ssh` server; subsystem `sftp` served by `pkg/sftp`'s `RequestServer`; `exec scp -t/-f` handled by a small SCP implementation | Off; `:2222` when turned on | **Proposed:** port 2222 so it never fights the host's sshd. SCP is a switch under SFTP (on by default once SFTP is on), because OpenSSH 9's `scp` already speaks SFTP and only `scp -O` needs the old protocol. |
-| WebDAV | **Core's HTTPS port**, path `/dav/` (`golang.org/x/net/webdav` with a custom `FileSystem` and `LockSystem`) | Off | **Proposed:** no new port. It gets Core's certificate, `server.Sniff`, the HTTP limits and standby forwarding for free. An optional own port can come later. Refused on plain-HTTP Cores (`TLS=off`) unless `SECURE_COOKIES=true` says a TLS proxy is in front. |
-| FTPS | Explicit TLS on `:2121` (AUTH TLS), optional implicit on `:990`; passive data ports `50000–50099` | Off | Library `github.com/fclairamb/ftpserverlib` (MIT, **Proposed**). Plain FTP is refused (`534`/`530` before `USER`) unless **Allow Plain FTP** is on (§16.3). |
+| SFTP and SCP | One TCP port, `x/crypto/ssh` server; subsystem `sftp` served by `pkg/sftp`'s `RequestServer`; `exec scp -t/-f` handled by a small SCP implementation | Off; `:2222` when turned on | Port 2222 so it never fights the host's sshd. SCP is a switch under SFTP (on by default once SFTP is on), because OpenSSH 9's `scp` already speaks SFTP and only `scp -O` needs the old protocol. |
+| WebDAV | **Core's HTTPS port**, path `/dav/` (`golang.org/x/net/webdav` with a custom `FileSystem` and `LockSystem`) | Off | No new port. It gets Core's certificate, `server.Sniff`, the HTTP limits and standby forwarding for free. An optional own port can come later. Refused on plain-HTTP Cores (`TLS=off`) unless `SECURE_COOKIES=true` says a TLS proxy is in front. |
+| FTPS | Explicit TLS on `:2121` (AUTH TLS), optional implicit on `:990`; passive data ports `50000–50099` | Off | Library `github.com/fclairamb/ftpserverlib` (MIT). Plain FTP is refused (`534`/`530` before `USER`) unless **Allow Plain FTP** is on (§16.3). |
 | SMB, NFS | **Never on Core.** On connector agents only (§8) | Off | |
 
-Each listener is a `fileshare.Listener` started from `leaderWork` (like the SMTP trigger) and, **Proposed**, also on
+Each listener is a `fileshare.Listener` started from `leaderWork` (like the SMTP trigger) and also on
 standbys as a forwarder (§17). Every listener:
 
 - has a connection cap (default 256 per protocol, 16 per client address), an idle timeout (10 minutes) and a
@@ -343,7 +344,7 @@ loop watches `file_protocols` (LISTEN/NOTIFY with a 30-second poll fallback, as 
 - **SSH host key:** an Ed25519 key generated on first enable, sealed in `file_protocols.host_key`, the same on every
   Core (so failover does not change it). The Protocols page shows `SHA256:…` and the `known_hosts` line, with
   **Rotate Host Key** (step-up; the old key is offered alongside for 7 days with the OpenSSH `hostkeys-00@openssh.com`
-  extension, **Proposed**). An RSA 3072 key can be added for old clients (off by default).
+  extension). An RSA 3072 key can be added for old clients (off by default).
 - **TLS (FTPS):** Core's own certificate (`app.Certificates.TLSConfig()`), so ACME renewals apply; or a certificate
   picked from **Settings → HTTPS** for a dedicated name (`files.example.com`). TLS 1.2 minimum. FTPS requires TLS on
   the data channel too (`PROT P`) and TLS session reuse between control and data (the defence against data-channel
@@ -368,7 +369,7 @@ or suspending an account cuts the session within a minute), the client address a
 
 - **Namespace.** Every protocol shows the same tree: `/` lists the shares the account may use over that protocol and
   from that address, as folders named by slug; `/finance-drop/2026/q3.xlsx` is `q3.xlsx` under the share's
-  `2026` folder. `/` is read-only. **Proposed:** an account with a single share can set **Open Directly In** (a
+  `2026` folder. `/` is read-only. An account with a single share can set **Open Directly In** (a
   per-account option) so `/` is that share, for clients that cannot change folder.
 - **WebDAV** URLs are `https://core.example.com/dav/<slug>/<path>`; `/dav/` lists shares.
 - **Paths** are cleaned once (`path.Clean`, no `..` after cleaning, no NUL, at most 4096 bytes and 255 per name, no
@@ -401,7 +402,7 @@ in one GET, capped at 64 MiB. Each operation pays a long-poll round trip. That c
     the share (links inside the share are shown as links and never followed for writes; reads of a link that resolves
     outside fail with "Permission denied");
   - `readOnly` refuses every write request in the agent itself;
-  - the hostinfo refusals stay (root itself, `/proc`, `/sys`, `/dev`), and **Proposed** the agent refuses the
+  - the hostinfo refusals stay (root itself, `/proc`, `/sys`, `/dev`), and the agent refuses the
     Security 19 protected list unless the spec says `allowSystem` (signed, so only Core can say it);
   - writes go to a hidden part file `.wmi-part-<id>` in the same folder; `Commit` (SFTP `close` after a full write,
     or an explicit extended request `wmi-commit@wemanageit`) renames it into place keeping mode and owner of a
@@ -409,11 +410,11 @@ in one GET, capped at 64 MiB. Each operation pays a long-poll round trip. That c
   - extended requests: `wmi-hash@wemanageit` (SHA-256 of a range, for verify and resume), `wmi-usage@wemanageit`
     (quota scan), `statvfs@openssh.com`.
 - **Core runs `pkg/sftp`'s client** on its end, with concurrent reads and writes (`UseConcurrentReads`,
-  `UseConcurrentWrites`, 64 outstanding requests, 256 KiB packets **Proposed**) for throughput over high-latency links.
+  `UseConcurrentWrites`, 64 outstanding requests, 256 KiB packets) for throughput over high-latency links.
 - **The spec is signed** like every task (`FilesSpec{Root, ReadOnly, AllowSystem, Share, Session, IdleSeconds}`), so
   the agent checks it came from Core.
 - **Lifetime:** a channel closes after 2 minutes idle; at most 8 channels per agent (a limit on the agent too,
-  `-files-channels`, **Proposed**), queued fairly per share beyond that.
+  `-files-channels`), queued fairly per share beyond that.
 - **Agent version gate:** an agent that answers "Unknown terminal mode" gets *Upgrade this server's agent to share
   files*; the old task path keeps working for the Files tab.
 - **Containment in depth:** the agent enforces the root and read-only flags it was given; Core enforces grants,
@@ -454,13 +455,13 @@ the 8 MiB / 64 MiB limits (the 1 MiB editor limit stays), with resumable uploads
 
 - **Agreed:** SMB and NFS are never exposed on Core's public address. An agent on the customer's network presents the
   shares it is given to that LAN, and carries the traffic to Core through its existing encrypted connection.
-- **Proposed transport:** the connector is a long-lived terminal-mode task **`connector`**: the agent opens a signed
-  WebSocket to Core and runs a multiplexed stream protocol over it (yamux-style framing, **Proposed**
-  `github.com/hashicorp/yamux`, MPL-2.0, or a 200-line in-house framing). On the agent, the SMB or NFS front end turns
+- **Transport:** the connector is a long-lived terminal-mode task **`connector`**: the agent opens a signed
+  WebSocket to Core and runs a multiplexed stream protocol over it (yamux-style framing:
+  `github.com/hashicorp/yamux`, MPL-2.0, or a 200-line in-house framing, chosen when phase F10 starts). On the agent, the SMB or NFS front end turns
   each client operation into a call on a `fileshare.FS` that lives on **Core**, reached over that stream. Core does the
   sign-in check, grants, quota and audit, exactly as for Core's own listeners. The agent is a protocol front end, not
   a decision maker.
-- **Shortcut for local data (Proposed):** when the share's source is on the connector agent itself, data still
+- **Local data:** when the share's source is on the connector agent itself, data still
   flows through Core in v1 (one path, one audit, one permission check). A later optimisation can let the agent serve
   reads locally after Core authorises each open.
 
@@ -479,10 +480,10 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 
 ### 8.3 SMB
 
-- **Library (Proposed, question 8):** there is no mature pure-Go SMB2/3 server. Options: (a) adopt and harden a Go SMB2
-  server (for example the `go-smb2` server fork used by `macos-fuse-t`), (b) run Samba in a container next to the agent
-  with a WeManageIt VFS module — far more moving parts. I recommend (a) with SMB 3.1.1 only, signing and encryption
-  required, SMB1 never, and a fuzzing harness before release.
+- **Library (§19, decision 8):** there is no mature pure-Go SMB2/3 server. Decided: adopt and harden a Go SMB2 server
+  (for example the `go-smb2` server fork used by `macos-fuse-t`) with SMB 3.1.1 only, signing and encryption required,
+  SMB1 never, and a fuzzing harness before release. Samba in a container next to the agent was rejected (far more
+  moving parts). SMB is the last phase and is dropped in favour of WebDAV mounts if the library work does not hold up.
 - **Authentication:** NTLMv2 verifies a challenge-response computed from the **NT hash** of the password. A bcrypt hash
   cannot check it, and an LDAP directory password cannot be checked live (the server never sees it). So SMB needs:
   - an **SMB password** per account: the file access password, whose NT hash is kept sealed when the person sets or
@@ -494,11 +495,11 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 
 ### 8.4 NFS
 
-- **Library (Proposed):** `github.com/willscott/go-nfs` (Apache-2.0, NFSv3 over a `billy.Filesystem`) on the agent.
+- **Library:** `github.com/willscott/go-nfs` (Apache-2.0, NFSv3 over a `billy.Filesystem`) on the agent.
 - **No per-user authentication** in NFSv3 (`AUTH_SYS` trusts the client's claimed uid). So NFS access is per **client
   network**, not per person: the connector's NFS export of a share is a grant to a CIDR, with all access squashed to one
-  identity (the share's NFS identity, a Share User or a service identity chosen by the administrator, **Proposed**),
-  read-only by default. This differs from every other protocol (question 9).
+  identity (the share's NFS identity, a Share User or a service identity chosen by the administrator),
+  read-only by default. This differs from every other protocol (§19, decision 9).
 - NFSv4 with Kerberos is later, if ever.
 
 ## 9. Share Users and sign-in
@@ -532,7 +533,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 - An LDAP or AD provider can be marked **Share Users From This Directory** (policy flag `shareUsers`, like `guests`).
   A directory account signing in to the File Share page becomes (or links to) a Share User.
 - **Protocols:** the directory password, checked **live** with the existing `directorySearch` (bind as the user) on
-  every sign-in, with a 60-second positive cache keyed on a hash of the password (**Proposed**, so an SFTP client that
+  every sign-in, with a 60-second positive cache keyed on a hash of the password (so an SFTP client that
   opens 8 connections does not cause 8 binds). Directory groups refresh from `RunDirectorySync` and on each live bind.
 - A disabled directory account fails the next bind; the cache keeps a session open for at most 60 seconds more.
 
@@ -540,11 +541,11 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 
 - The **address limiter** (`limiter.hit`, per address or IPv6 /64) is the same instance the web sign-in uses, so
   attempts over SFTP, FTPS, WebDAV and the web all count together for one address.
-- The **account counter** is the same `auth_failures` table. **Proposed:** protocols use their own factor
+- The **account counter** is the same `auth_failures` table. Protocols use their own factor
   (`files`), so 10 wrong SFTP passwords lock that account's **protocol** sign-in with the same growing lockout and
   identity alert, but do not lock the person out of the web app (otherwise anyone who can reach port 2222 can lock an
   administrator out of the web UI). The web password factor still counts protocol failures that used the account
-  password (local Share Users). Question 7.
+  password (local Share Users). §19, decision 7.
 - Unknown usernames behave like real ones (same timing: a dummy bcrypt compare; same messages).
 - **SSH keys** are not rate limited per account (a wrong key costs nothing), but an address offering more than 20
   keys in one minute is limited.
@@ -553,7 +554,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 
 - **Agreed:** a regular user who signs in with SSO (OIDC, SAML) or has two-factor uses a **file access password** or
   an **SSH key** on protocols, never the web password.
-- **Proposed (question 10):** apply that to every regular user, with or without two-factor. Protocols cannot ask for a
+- **Decided (§19, decision 10):** this applies to every regular user, with or without two-factor. Protocols cannot ask for a
   second factor, so the web password on a protocol is a way around two-factor policy and around step-up; a separate
   secret is also revocable without touching web access.
 - SSO users (regular or Share User) set their file access password and keys on the File Share page after signing in
@@ -575,7 +576,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 
 ### 10.1 Where it is
 
-- **Default:** `https://core.example.com/files/` (path configurable once, **Proposed**). A second Vite entry
+- **Default:** `https://core.example.com/files/` (path configurable once). A second Vite entry
   (`web/files.html`, `web/src/files-portal/`) builds a small React app that reuses the Graphite tokens, the
   `FileManager` table and `paths.ts`, not the main shell. Its API is `/files-api/…`.
 - **Optional hostname** (`files.example.com`) with its own certificate, proved and served as status domains are
@@ -590,7 +591,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
    `file_page_settings`.
 2. **My Shares:** cards or rows per share with level, expiry, size and quota, and **Open**.
 3. **File Browser:** breadcrumb, Upload (drag and drop, resumable), New Folder, Download (files; folders as a streamed
-   zip, **Proposed**, capped at 10 GiB), Rename, Move, Delete (with the Files tab's confirmation rules), **Share Link**
+   zip, capped at 10 GiB), Rename, Move, Delete (with the Files tab's confirmation rules), **Share Link**
    for Manage grants, and a quota bar.
 4. **My Access:** file access password (set, generate, revoke, expiry), SSH keys (add with name and optional expiry,
    fingerprint, last used, revoke), and **Connect** instructions per protocol the account may use: host, port,
@@ -601,7 +602,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 ### 10.3 Sessions
 
 The same `sessions` table and cookie; a Share User session is limited by `shareAllowed`. `SameSite=Strict`, the
-`__Host-` prefix when Secure. Idle timeout 30 minutes and absolute 12 hours (**Proposed**, shorter than the app's).
+`__Host-` prefix when Secure. Idle timeout 30 minutes and absolute 12 hours (shorter than the app's).
 
 ### 10.4 Custom hostname
 
@@ -617,13 +618,13 @@ paths answer; the main app, `/api/`, agents, SCIM and webhooks are not found the
 
 | Kind | Shows | Can |
 |---|---|---|
-| **Files** (folder) | A file-list page: name, size, modified; breadcrumbs below the linked folder | Download files (and the folder as zip, **Proposed**); upload if **Allow Upload** is on (into the linked folder, never overwriting) |
+| **Files** (folder) | A file-list page: name, size, modified; breadcrumbs below the linked folder | Download files (and the folder as zip); upload if **Allow Upload** is on (into the linked folder, never overwriting) |
 | **Files** (one file) | The file's name, size and a Download button | Download |
 | **Drop Box** | An upload form only, with an optional message from the owner and the size limit | Upload; never list or download; the uploader sees only what they uploaded in this page visit |
 
 ### 11.2 Options
 
-Expiry (required; default 7 days, at most the creator's grant expiry and at most 365 days, **Proposed**), Password
+Expiry (required; default 7 days, at most the creator's grant expiry and at most 365 days; §19, decision 14), Password
 (optional; bcrypt), Download Limit (counts completed downloads of any file; the link stops at the limit), Upload Size
 Limit (drop box), Label, **Notify Me** (an email or the creator's notification rules when someone uploads or the
 limit is reached).
@@ -634,14 +635,14 @@ limit is reached).
   **Copy**; the list shows the label and the last 4 characters.
 - URL `https://files.example.com/s/<token>`. The token is in the path so direct downloads and `curl` work; the pages
   send `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and Core's request logging
-  and the audit trail redact `/s/<token>` to its hint (`/s/…k3Q9`), **Proposed**.
+  and the audit trail redact `/s/<token>` to its hint (`/s/…k3Q9`).
 - A password-protected link sets a short-lived cookie (`__Host-wms`, 1 hour, bound to the link id) after the password
   is accepted. Password attempts use the address limiter and a per-link counter: 10 failures lock the link for 15
   minutes and notify its creator.
 - Links act **as their creator while they still may**: if the creator's grant is revoked, expires or drops below the
   level the link needs (Read for files, Upload Only for drop boxes), the link stops working (the run links rule).
 - Downloads are served with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff` (never rendered
-  inline from Core's origin, so an uploaded HTML file cannot run script there), **Proposed**. A preview pane for images
+  inline from Core's origin, so an uploaded HTML file cannot run script there). A preview pane for images
   and PDFs can come later from a sandboxed origin.
 - Uploads through links are written as `name (2).ext` on a clash, never overwrite, and are recorded with the link and
   the uploader's address.
@@ -652,8 +653,8 @@ limit is reached).
   Username `anonymous` (any password, or none). Anonymous upload over protocols only when an administrator explicitly
   allows it per share (switch **Allow Anonymous Upload Over Protocols**, step-up, with a warning); otherwise anonymous
   upload is only through a drop-box link.
-- Anonymous sessions see only the shares that allow anonymous access, have their own connection cap (32 total,
-  **Proposed**) and a per-address bandwidth cap (question 11).
+- Anonymous sessions see only the shares that allow anonymous access, have their own connection cap (32 total)
+  and a per-address bandwidth cap whose default is still open (§19, Still open).
 
 ## 12. Client connections and transfer jobs
 
@@ -661,14 +662,14 @@ limit is reached).
 
 - Protocols in order: **SFTP** (exists, through SSH Servers and `ssh` Credentials), **FTPS** (`github.com/jlaffaye/ftp`,
   ISC, explicit and implicit TLS, pinned certificate option), **WebDAV** (`github.com/studio-b12/gowebdav`, BSD-3, or a
-  small in-house PROPFIND client, **Proposed**), then **SMB** (`github.com/hirochachacha/go-smb2` client, BSD-2) and
+  small in-house PROPFIND client, chosen when phase F6 starts), then **SMB** (`github.com/hirochachacha/go-smb2` client, BSD-2) and
   **NFS** (`github.com/vmware/go-nfs-client`, BSD-2/Apache). S3, Azure and GCS already exist as storage.
 - Credentials are ordinary Credentials (`ssh`, a new `password` use for FTPS/WebDAV/SMB, client certificates
   optional), opened as the user who uses them, recorded in the Credential's history, as SSH Servers do.
 - **Egress guard** (Agreed, Security 19 M-4): every dial goes through `probe.GuardedDial`, after resolution; metadata
   addresses are never reachable; private, loopback, link-local and CGNAT addresses only for connections an instance
   administrator saved (`admin_saved`), or through an agent (**Via Server**, `via_environment_id`: the connection is
-  dialled through that agent's `-tunnel`, for remote servers only that LAN can reach, **Proposed**).
+  dialled through that agent's `-tunnel`, for remote servers only that LAN can reach).
 - **Browse** in the File Connections page with the same `FileManager` table, admin-only (like SSH Servers), and use
   a connection as a share source (§4) or a Transfer Job end.
 
@@ -685,14 +686,14 @@ did what (§16.4).
   Connection or a storage location, each with a path), Mode (**Copy**, **Move**, **Sync**), filters (include and
   exclude globs, newer than, larger than), **Overwrite** (never, if newer, always), **Verify** (size, or SHA-256 when
   both ends support it), **Mirror Deletions** (sync only, off by default; deleted files go to the target's
-  `.wmi-trash/<date>/` instead of being removed, **Proposed**), **Dry Run**. Output: counts, bytes, and a list of
+  `.wmi-trash/<date>/` instead of being removed; §19, decision 16), **Dry Run**. Output: counts, bytes, and a list of
   failures. It runs on Core's worker (the node runs where Flows run today; agent-to-agent copies stream Core-in-the-
   middle through both channels).
 - **The editor in File Sharing → Transfer Jobs** is a form, not the Flow builder: name, source, target, mode, options,
   schedule (every N minutes or hours, daily at, weekly on, cron), alert on failure, and **Run Now**. Saving creates or
   updates a Flow named `Transfer: <name>` in the chosen workspace with one File Transfer node and a schedule. **Open In
   Flow Builder** is there for people who want more steps; once edited there, the form shows *Edited In Flow Builder*
-  and becomes read-only (**Proposed**).
+  and becomes read-only.
 - **Run as:** the job's owner; the run is refused if the owner lost access to either end. Each run's transfers are in
   `file_transfers` with `protocol = 'job'`.
 - **Resume:** a job interrupted mid-file continues from the part file on the next run.
@@ -714,7 +715,7 @@ did what (§16.4).
 | **Read / Upload Only / Read And Write grant** | Use the share as the level allows; make links only with Manage. |
 | **Share User** | The File Share page and protocols, only for granted shares. Nothing in the main app. |
 
-Workspace roles do not apply: shares are instance-level (question 1). The audit right (`audit.read`) reads every
+Workspace roles do not apply: shares are instance-level (§19, decision 1). The audit right (`audit.read`) reads every
 share's Activity.
 
 ## 15. HTTP API
@@ -803,7 +804,7 @@ share's Activity.
 |---|---|---|
 | **Core** | Everything under `-host-root` on every agent with Host Management (it can today through the Files tab and the `host` task); every remote location through saved Credentials; every share's data passing through it. It **cannot** open a LAN listener on an agent whose installer did not set `-file-connector` (§8.2). | — |
 | **A share's agent** | That host's files (it is root there); it can serve false content to people reading that share, and see what is uploaded to it. | Other agents' files, other shares, Credentials (they never leave Core), passwords (sign-in checks happen on Core). |
-| **A connector agent** | The SMB/NFS traffic it carries: the files of every share it presents, in both directions, and SMB challenge-responses (not NT hashes: Core verifies). | Shares it does not present. **Proposed:** a connector presents only shares an administrator listed on it, and the page warns when one of them lives on another server ("traffic for this share will pass through *nas-gw-01*"). |
+| **A connector agent** | The SMB/NFS traffic it carries: the files of every share it presents, in both directions, and SMB challenge-responses (not NT hashes: Core verifies). | Shares it does not present. A connector presents only shares an administrator listed on it, and the page warns when one of them lives on another server ("traffic for this share will pass through *nas-gw-01*"); §19, decision 13. |
 | **A Share User account** | Granted shares at the granted level, within the grant's addresses and protocols. | The main app and API (`shareAllowed`), other shares (paths are per share; `/` lists only theirs). |
 | **A link token** | That link's folder or file, at the link's level, until expiry, revocation or download limit. | Anything above the linked folder; anything once the creator's grant ends. |
 
@@ -818,7 +819,7 @@ share's Activity.
   download limits, revocation, act-as-creator (§11.3).
 - **Uploaded content as an attack on viewers:** downloads always as attachments with `nosniff`; the File Share page has
   a strict CSP (`default-src 'self'`, no inline script) (§11.3).
-- **Zip bombs / huge folders:** folder zips are streamed, capped at 10 GiB and 100,000 entries (**Proposed**).
+- **Zip bombs / huge folders:** folder zips are streamed, capped at 10 GiB and 100,000 entries.
 - **Resource exhaustion:** connection caps per protocol and per address; channel caps per agent; upload part files
   count against quota; part files expire after 24 hours; listings paged (5000 per page as today).
 - **SSRF through File Connections:** §12.1; the remote host is re-checked on every dial (DNS rebinding cannot pass).
@@ -828,14 +829,14 @@ share's Activity.
   no cookies accepted on `/dav/` (Basic only), so no CSRF.
 - **Data at rest** is the source's business (agent disks, remote servers). WeManageIt keeps no copies except part files
   and Core-side staging for Core-to-Core-in-the-middle transfers (in `DATA_DIR/fileshare/staging`, never on C:-style
-  small system disks: the path is configurable, **Proposed**).
+  small system disks: the path is configurable).
 
 ### 16.3 Plain FTP
 
 Plain FTP sends usernames, passwords and files in the clear. **Allow Plain FTP** (step-up) is off by default and, when
-on, is still refused for administrators, for accounts with two-factor, and for SSO accounts (**Proposed**: only
-accounts whose grants all say `ftp` is allowed, and anonymous read). The Protocols page and the Encryption status card
-(`encryption-in-transit.md`) show it as *Not Encrypted*. I advise using it only for anonymous read-only shares (§18).
+on, serves **anonymous read-only access only**: a named account (any kind) is refused before `PASS` on a plain
+connection and told to use FTPS, and anonymous upload is never offered without TLS. The Protocols page and the
+Encryption status card (`encryption-in-transit.md`) show it as *Not Encrypted* (§18, decision 5).
 
 ### 16.4 Audit actions
 
@@ -849,12 +850,12 @@ All `Category` values as the audit module's categories.
 | `fileshare.user.create`, `.update`, `.suspend`, `.resume`, `.expire` | identity | Share Users |
 | `fileshare.secret.create`, `.revoke` | identity | File access passwords and keys (never the value) |
 | `fileshare.signin`, `fileshare.signin.failed`, `fileshare.signin.locked` | authentication | Protocol sign-ins (with protocol, address, method) |
-| `fileshare.download`, `.upload`, `.mkdir`, `.rename`, `.move`, `.delete` | access / change | **Every transfer and change** (Agreed): one entry per file, at the end of the transfer, with share, path, bytes, protocol, session, address, outcome (partial transfers say so). Listings are not audited (**Proposed**). |
+| `fileshare.download`, `.upload`, `.mkdir`, `.rename`, `.move`, `.delete` | access / change | **Every transfer and change** (Agreed): one entry per file, at the end of the transfer, with share, path, bytes, protocol, session, address, outcome (partial transfers say so). Listings are not audited (§19, decision 4). |
 | `fileshare.protocol.update`, `.hostkey.rotate`, `fileshare.connector.create`, `.update` | change | Settings |
 | `fileshare.connection.create`, `.update`, `fileshare.job.create`, `.update`, `.run` | change / execution | Client side |
 
-Volume: one audit entry per file can be large for sync jobs and SFTP mirrors. **Proposed:** a Transfer Job run writes
-one audit entry per run with its counts, and per-file rows only to `file_transfers` (question 4).
+Volume: one audit entry per file can be large for sync jobs and SFTP mirrors. So a Transfer Job run writes
+one audit entry per run with its counts, and per-file rows only to `file_transfers` (§19, decision 4).
 
 ### 16.5 Tests (each phase)
 
@@ -870,8 +871,8 @@ one audit entry per run with its counts, and per-file rows only to `file_transfe
 
 - Agents, their tasks and file channels live on the **active Core** (`m.tasks` is in memory). So file sessions must
   end there.
-- **Agreed default:** protocol listeners run on the active Core.
-- **Proposed better pattern:** listeners also run on **standbys**, which forward each accepted TCP connection to the
+- **Agreed default:** protocol sessions are served by the active Core.
+- **Decided (§19, decision 15):** listeners also run on **standbys**, which forward each accepted TCP connection to the
   active Core's advertised address over TLS (the same certificate check as HTTP forwarding), with a signed preamble
   (listener, client address, time; key derived from the master key as `replicas.sign` does). The active Core checks
   the signature and uses the original client address for limits, allowlists and Activity. Then a load balancer can send
@@ -884,69 +885,85 @@ one audit entry per run with its counts, and per-file rows only to `file_transfe
   the agent or remote server, not on Core). The SSH host key is the same on every Core, so clients do not warn.
 - **LAN connectors** reconnect to the new active Core like every agent connection.
 
-## 18. What the code makes hard, and what I advise against
+## 18. What the code makes hard, and the decisions taken
+
+Decided on 2026-11-17. Points 2 to 7 change or tighten the brainstorm decisions; each says why.
 
 1. **The 8 MiB / 64 MiB caps and task-per-request transport** make agent shares impossible without the file channel.
-   Agreed as step one (§7); the channel reuses the signed WebSocket of terminals and tunnels, so no transport change.
+   So the channel is step one (§7); it reuses the signed WebSocket of terminals and tunnels, so the transport does not
+   change.
 2. **SMB and NFS on agents make the agent listen,** which the agent model (`transport.go`, Security 18) has never
-   allowed. I recommend the local `-file-connector` option that Core cannot set, private bind addresses enforced by
-   the agent, and a required client allowlist (§8.2).
-3. **SMB has no good Go server library and needs password-equivalent NT hashes.** NTLM cannot verify bcrypt hashes
-   or LDAP passwords live. Expect SMB to be the most expensive and riskiest phase. I would keep it last and be ready to
-   drop it in favour of WebDAV (which Windows and macOS mount natively) if the library work does not hold up.
-4. **NFSv3 has no user authentication.** Per-person grants cannot apply; access is by client network, squashed to one
-   identity. I advise presenting NFS shares read-only unless the network is trusted (§8.4).
-5. **Plain FTP** exposes passwords. I advise against allowing it for any named account; allow it for anonymous
-   read-only shares at most (§16.3).
-6. **Lockout shared with the web** lets anyone who reaches an open SFTP port lock an administrator out of the web app.
-   I advise sharing the address limiter and the failures table, but counting protocol failures under their own factor
-   (§9.4, question 7).
-7. **Local users' web passwords on protocols** bypass two-factor policy and step-up. I advise a file access password or
-   key for all regular users, not only those with SSO or two-factor (§9.5, question 10).
+   allowed. So the LAN connector is switched on only by the local agent option `-file-connector`, which Core cannot
+   set; the agent binds only to private addresses and requires a client allowlist (§8.2). A compromised Core cannot
+   open ports on servers whose owner did not agree.
+3. **SMB has no good Go server library and needs password-equivalent NT hashes.** NTLM cannot verify bcrypt hashes or
+   LDAP passwords live. So SMB is the last phase, uses sealed NT hashes verified only on Core, and is dropped in favour
+   of WebDAV (which Windows and macOS mount natively) if the library work does not hold up (§8.3).
+4. **NFSv3 has no user authentication.** Per-person grants cannot apply. So NFS access is per client network,
+   squashed to one identity, and read-only by default (§8.4).
+5. **Plain FTP exposes passwords.** So plain FTP, when an administrator allows it at all, serves anonymous read-only
+   access only; named accounts must use FTPS (§16.3).
+6. **Lockout fully shared with the web** would let anyone who reaches an open SFTP port lock an administrator out of
+   the web app. So protocols share the address limiter and the `auth_failures` table with web sign-in, but count
+   account failures under their own factor `files` (§9.4).
+7. **Web passwords on protocols** bypass two-factor policy and step-up. So every regular user, with or without
+   two-factor or SSO, uses a file access password or an SSH key on protocols, never the web password (§9.5). Local
+   Share Users may still use their account password while they have no two-factor (§9.2).
 8. **Docker volumes** are only reachable through the host path; container-installed agents mount the host read-only
    and the systemd unit protects `/var/lib/docker` from writes, so writable volume shares need agent installation
-   changes (§7.3).
+   changes (§7.3). Decided: host path, local-driver volumes only (§19, decision 2).
 9. **`users.role` is `NOT NULL`**: Share Users store `viewer` like guests. Any code that checks `Role` without the
    kind gate would treat them as viewers. The `shareAllowed` gate in `authorize` and the route walk test (§16.5) are
-   what make this safe; they must land with version 3, before any Share User can exist.
-10. **"Every transfer audited"** in the hash-chained audit trail could grow fast for sync jobs and mirrors. I advise
-    per-file rows in `file_transfers` and per-run summaries for jobs in the audit trail (question 4).
-11. **FTPS and HA:** passive data ports cannot be forwarded by standbys cleanly; FTPS stays active-only (§17).
+   what make this safe; they land with version 3, before any Share User can exist.
+10. **"Every transfer audited"** in the hash-chained audit trail could grow fast for sync jobs and mirrors. So
+    protocol and web transfers get one audit entry per file, Transfer Jobs one per run, and per-file rows go to
+    `file_transfers` (§19, decision 4).
+11. **FTPS and HA:** passive data ports cannot be forwarded by standbys cleanly, so FTPS stays on the active Core only
+    (§17).
 12. **Quota on agent folders** cannot be exact without filesystem quotas; WeManageIt's count plus hourly scans is
-    approximate for writes made outside it (question 3).
+    approximate for writes made outside it (§19, decision 3).
 
-## 19. Questions for Kyle
+## 19. Decisions of 2026-11-17
 
-1. **Instance-level shares?** I propose shares are instance-level (no workspace) and managed with the new right
-   `files.share`. Or should a share belong to a workspace, so workspace admins manage their own?
-2. **Docker volumes:** host path through the file channel (proposed; local-driver volumes only), or a helper container
-   that mounts the volume (works for any driver, but starts containers on the server)?
-3. **Quota:** approximate (WeManageIt's count plus hourly scans), as proposed? Or only on remote shares, or not in v1?
-4. **Audit volume:** one audit entry per file for protocol and web transfers, and one per run for Transfer Jobs (with
-   per-file rows in `file_transfers`), as proposed? And listings not audited?
-5. **Ports:** SFTP/SCP on 2222 and WebDAV on Core's HTTPS port under `/dav/` (no new port), FTPS on 2121 with
-   passive 50000–50099?
-6. **Manage grants:** may a Manage holder grant Manage to others, and may they create Share Users (invite by email),
-   or only grant existing accounts up to Read And Write (proposed)?
-7. **Lockout factor:** protocol failures under their own `files` factor (same table, same address limiter), so a
-   flood on SFTP cannot lock someone out of the web (proposed)?
-8. **SMB implementation:** a hardened Go SMB 3.1.1 server on the agent (proposed), Samba in a container, or drop SMB
-   in favour of WebDAV mounts? And is storing sealed NT hashes for SMB acceptable?
-9. **NFS:** per client network with one squashed identity, read-only by default (proposed), acceptable as the NFS
-   model?
-10. **File access passwords for everyone:** require a file access password or key for every regular user on protocols
-    (proposed), or allow the web password for local users without two-factor (the agreed minimum)?
-11. **Anonymous protocol access:** caps of 32 connections in total and a per-address bandwidth cap — what default
-    bandwidth, or none?
-12. **Object storage as a share source** (a bucket behind SFTP/WebDAV): later (proposed), or in the first gateway
-    phase?
-13. **Connector reach:** may a connector present shares that live on other servers (traffic passes through it), or
-    only shares on its own host?
-14. **Link limits:** expiry required with a 365-day maximum and a 7-day default (proposed)?
-15. **HA:** standbys forward SFTP connections to the active Core (proposed), or active-only as agreed?
-16. **Mirror deletions in sync jobs:** move to `.wmi-trash/<date>/` on the target (proposed) rather than delete?
+Kyle approved the mockups and every recommendation of the first draft ("I approve the mockups and all your
+proposals"). The draft's questions were answered with its proposals:
 
-## 20. Build plan (after approval)
+1. **Shares are instance-level** (no workspace), managed with the new right `files.share` (§2, §14).
+2. **Docker volumes** are served through the host path in the file channel; local-driver volumes only (§4, §7.3).
+3. **Quota** is approximate: WeManageIt's own count plus hourly scans (§4).
+4. **Audit:** one audit entry per file for protocol and web transfers, one per run for Transfer Jobs, per-file rows in
+   `file_transfers`; listings are not audited (§16.4).
+5. **Ports:** SFTP and SCP on 2222; WebDAV on Core's HTTPS port under `/dav/`; FTPS on 2121 with passive ports
+   50000–50099 (§6.1).
+6. **Manage grants** may grant existing accounts and groups up to Read And Write; they cannot grant Manage or create
+   Share Users (§2, §14).
+7. **Lockout:** protocol failures count under their own factor `files`, in the same table and behind the same
+   address limiter as web sign-in (§9.4).
+8. **SMB:** a hardened Go SMB 3.1.1 server on the agent, with sealed NT hashes; last phase, dropped for WebDAV if it
+   does not hold up (§8.3).
+9. **NFS:** per client network, squashed to one identity, read-only by default (§8.4).
+10. **File access passwords:** every regular user uses a file access password or an SSH key on protocols, never the web
+    password (§9.5).
+11. **Anonymous protocol access:** at most 32 anonymous connections in total, and a per-address bandwidth cap (§11.4).
+12. **Object storage as a share source** is later (§13).
+13. **Connectors** present only shares an administrator listed on them; a share on another server may be listed, and
+    the page warns that its traffic passes through the connector (§16.1).
+14. **Links:** expiry required, default 7 days, at most 365 days and the creator's grant expiry (§11.2).
+15. **HA:** listeners run on every Core; standbys forward SFTP and SCP connections to the active Core with a signed
+    preamble carrying the client address; FTPS stays on the active Core only (§17).
+16. **Mirror deletions** in sync jobs move files to `.wmi-trash/<date>/` on the target instead of deleting them (§12.3).
+
+Also approved: the six points in §18 (2 to 7) that change or tighten the brainstorm decisions, and the mockups in
+`G:\wmi-tmp\file-sharing-workspace\` as they are.
+
+### Still open
+
+- **Anonymous bandwidth cap default** (decision 11): the draft asked for a value and proposed none. It is to be set
+  before phase F5 (anonymous read) ships.
+- **Library picks left to the phase** (not product decisions): the connector's stream framing (`yamux` or in-house,
+  F10) and the WebDAV client (`gowebdav` or in-house, F6).
+
+## 20. Build plan
 
 Each phase is its own branch and merge request, shippable alone, with user docs (`docs/FILE-SHARING.md`), catalog
 entries, tests and the README status row updated.
@@ -956,14 +973,14 @@ entries, tests and the README status row updated.
 | **F1 Streaming file channel** | Module `fileshare` with migration v1 (`file_upload_parts`); terminal mode `files` on the agent with `pkg/sftp` `RequestServer` handlers over `os.Root`; Core SFTP client pool; part files, resume, hash extension; Files tab switched to it (no 8 MiB / 64 MiB limits for capable agents); agent version gate. | Large and resumable files in the existing Files tab. |
 | **F2 Shares and grants** | Migration v2; the File Sharing workspace (Shares, share detail with Access and Activity tabs); grants to users and groups; the resolver and `FS` interface; regular users browse granted shares in a minimal File Share page at `/files`. Right `files.share`. | Admins share folders, mounts and volumes with colleagues on the web. |
 | **F3 Share Users and the File Share page** | Migration v3; `kind = 'share'`, `shareAllowed` and the route walk test (first commit of the phase); Share Users page and dialog (local, LDAP, SSO); directory-group grants; My Access (file access password, SSH keys); redirect from the main sign-in. | External people get accounts that reach only their shares. |
-| **F4 SFTP and SCP server** | Migration v4 (`file_protocols`, `file_page_settings`); SSH listener with host key, limits, lockout factor, anonymous off; SCP; Protocols page; standby forwarding (if question 15 is yes). | Share access from any SFTP client. |
+| **F4 SFTP and SCP server** | Migration v4 (`file_protocols`, `file_page_settings`); SSH listener with host key, limits, lockout factor, anonymous off; SCP; Protocols page; standby forwarding. | Share access from any SFTP client. |
 | **F5 WebDAV server and links** | `/dav/` with `x/net/webdav`; migration v5 links; public link pages (files, file, drop box, password); anonymous read over protocols. | Mapped drives and public links. |
 | **F6 File Connections (client) and gateway shares** | Migration v6; FTPS and WebDAV clients, SFTP from SSH Servers; egress guard; Via Server; remote-location shares. | WeManageIt as a gateway in front of other servers. |
 | **F7 Transfer Jobs** | Migration v7; File Transfer node; Transfer Jobs page and editor; schedules, alerts, run history. | Scheduled copy, move and sync. |
 | **F8 FTPS server** | `ftpserverlib`; explicit and implicit TLS; passive range; plain FTP switch and its limits. | FTPS for legacy clients. |
 | **F9 File Share hostname** | `file_page_settings` hostname, proof, certificate, `FileHosts`. | `files.example.com`. |
 | **F10 LAN connector: NFS** | Migration v8; agent option `-file-connector`; connector task and stream; go-nfs on the agent; Connectors panel. NFS client for File Connections. | NFS on the customer LAN. |
-| **F11 LAN connector: SMB** | SMB server on the agent (question 8), NT hashes, SMB client for File Connections. | SMB on the customer LAN. |
+| **F11 LAN connector: SMB** | Hardened Go SMB server on the agent (§19, decision 8; dropped for WebDAV if it does not hold up), NT hashes, SMB client for File Connections. | SMB on the customer LAN. |
 | **Later** | §13. | |
 
 Each phase that adds a dependency starts with a licence check and reports the Core and agent binary size difference

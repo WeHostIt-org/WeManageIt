@@ -34,7 +34,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [OpenBao](openbao.md) | Built (v1.22.0, parts a to c); phase (d) not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
 | [step-ca](step-ca.md) | Built (v1.22.0) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
 | [Teleport](teleport.md) | Built (v1.22.0), except T5 | [Teleport](../TELEPORT.md) |
-| [File Sharing](file-sharing.md) | Proposed, not built (decisions agreed 2026-11-17) | None yet |
+| [File Sharing](file-sharing.md) | Approved (2026-11-17), not built; mockups approved | None yet |
 
 ## Approved Graphite evolution
 
@@ -91,7 +91,7 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 
 ## File Sharing
 
-[file-sharing.md](file-sharing.md) proposes the File Sharing workspace: shares of agent folders, mounts, Docker volumes and remote locations; Share Users and their File Share page; SFTP, SCP, WebDAV and FTPS servers on Core and SMB and NFS through LAN connectors; public links; client connections and Transfer Jobs; and the streaming file channel between Core and agents that comes first.
+[file-sharing.md](file-sharing.md) designs the File Sharing workspace (approved 2026-11-17, not built): shares of agent folders, mounts, Docker volumes and remote locations; Share Users and their File Share page; SFTP, SCP, WebDAV and FTPS servers on Core and SMB and NFS through LAN connectors; public links; client connections and Transfer Jobs; and the streaming file channel between Core and agents that comes first.
 
 ## Maintenance
 
