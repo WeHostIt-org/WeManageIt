@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/platform"
 )
@@ -323,9 +324,18 @@ func (m *Module) outbound(ctx context.Context, add func(Check)) {
 		}
 	}
 	// Sealed settings with a URL or a mail security mode.
-	for _, s := range []struct{ id, name, query, page string }{
-		{"alerters", "Alert destinations", `SELECT name,destination FROM alerters WHERE enabled ORDER BY name`, "Alerts"},
-		{"plugins", "Plugin connections", `SELECT id,connection FROM plugins WHERE connection<>'' ORDER BY id`, "Plugins"},
+	for _, s := range []struct {
+		id, name, query, page string
+		open                  func(row, sealed string) (string, error)
+	}{
+		// Alerter destinations are bound to their row (alerts.DestinationPurpose).
+		{"alerters", "Alert destinations", `SELECT id::text,name,destination FROM alerters WHERE enabled ORDER BY name`, "Alerts",
+			func(row, sealed string) (string, error) {
+				plain, _, err := alerts.OpenDestination(m.Vault, row, sealed)
+				return plain, err
+			}},
+		{"plugins", "Plugin connections", `SELECT id,id,connection FROM plugins WHERE connection<>'' ORDER BY id`, "Plugins",
+			func(_, sealed string) (string, error) { return m.Vault.Open(sealed) }},
 	} {
 		rows, err := m.DB.Query(ctx, s.query)
 		if err != nil {
@@ -334,11 +344,11 @@ func (m *Module) outbound(ctx context.Context, add func(Check)) {
 		var plain []string
 		total := 0
 		for rows.Next() {
-			var name, sealed string
-			if rows.Scan(&name, &sealed) != nil {
+			var row, name, sealed string
+			if rows.Scan(&row, &name, &sealed) != nil {
 				continue
 			}
-			opened, err := m.Vault.Open(sealed)
+			opened, err := s.open(row, sealed)
 			if err != nil {
 				continue
 			}

@@ -1,0 +1,11 @@
+{
+  "login-failed": {"action":"login_failed","severity":"warning","body":"Notification from event 'login_failed'","user":"AnonymousUser","client_ip":"203.0.113.9",
+    "context":{"username":"akadmin","stage":{"pk":"3a1b","app":"authentik_stages_password","name":"default-authentication-password","model_name":"passwordstage"},"password":"********************"}},
+  "model-created": {"action":"model_created","severity":"notice","body":"Notification from event 'model_created'","user":"akadmin","client_ip":"192.0.2.10",
+    "context":{"model":{"pk":42,"app":"authentik_core","name":"New Group","model_name":"group"},"http_request":{"path":"/api/v3/core/groups/","method":"POST"}}},
+  "update-available": {"action":"update_available","severity":"alert","body":"New version 2025.10.1 available!","user":"","client_ip":"",
+    "context":{"new_version":"2025.10.1","message":"New version 2025.10.1 available!"}},
+  "secret-view": {"action":"secret_view","severity":"notice","body":"Notification from event 'secret_view'","user":"akadmin","client_ip":"192.0.2.10","context":{}},
+  "default-body": {"body":"Test Notification from transport WeManageIt","severity":"notice","user_email":"root@localhost","user_username":"akadmin",
+    "event_user_email":"","event_user_username":""}
+}

@@ -145,10 +145,18 @@ export default function Marketplace({
     [view, setView] = useState<View>({ kind: "discover" }),
     [query, setQuery] = useState(""),
     [sort, setSort] = useState<"name" | "trust">("name"),
-    [selected, setSelected] = useState<string | null>(null),
+    [selected, setSelected] = useState<string | null>(
+      () =>
+        (history.state as { marketplacePlugin?: string } | null)
+          ?.marketplacePlugin ?? null,
+    ),
     [addons, setAddons] = useState<AddonList | null>(null),
     [addonError, setAddonError] = useState(""),
-    [selectedAddon, setSelectedAddon] = useState<string | null>(null),
+    [selectedAddon, setSelectedAddon] = useState<string | null>(
+      () =>
+        (history.state as { marketplaceAddon?: string } | null)
+          ?.marketplaceAddon ?? null,
+    ),
     [reviewing, setReviewing] = useState<{
       offer: Offer;
       installed?: Installed;

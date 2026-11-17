@@ -36,6 +36,26 @@ type Notification struct {
 	Links []Link `json:"links,omitempty"`
 	// Attachments are files only email carries (see Attachment).
 	Attachments []Attachment `json:"-"`
+	// Key, when set, replaces wmi-<alert ID> as the deduplication key
+	// providers receive: Notifications events use their own.
+	Key string `json:"key,omitempty"`
+	// Title and Body, when set, replace the standard title and text: a
+	// Notifications template rendered for the Channel's format.
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
+	// FromName, when set, is the name email carries as its sender (the
+	// Notifications sender name, for external subscribers).
+	FromName string `json:"fromName,omitempty"`
+}
+
+type fromNameKey struct{}
+
+// WithFromName makes email sent with ctx carry name as its sender's name.
+func WithFromName(ctx context.Context, name string) context.Context {
+	if name == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, fromNameKey{}, name)
 }
 
 // Link is an action in a notification. Kind is acknowledge, open or
@@ -47,6 +67,9 @@ type Link struct {
 }
 
 func (n Notification) title() string {
+	if n.Title != "" {
+		return n.Title
+	}
 	prefix := map[string]string{"info": "ℹ️", "warning": "⚠️", "critical": "🔴"}[n.Alert.Level]
 	switch n.Event {
 	case "resolve":
@@ -57,7 +80,13 @@ func (n Notification) title() string {
 	return prefix + " " + strings.ToUpper(n.Alert.Level) + ": " + n.Alert.Title
 }
 
+// Preview is the title and text a Channel would receive for n.
+func Preview(n Notification) (title, body string) { return n.title(), n.body() }
+
 func (n Notification) body() string {
+	if n.Body != "" {
+		return n.Body
+	}
 	lines := []string{}
 	if n.Alert.Message != "" {
 		lines = append(lines, n.Alert.Message)
@@ -91,19 +120,23 @@ func (m *Module) Deliver(ctx context.Context) error {
 	for {
 		rows, err := m.DB.Query(ctx, `UPDATE alert_deliveries SET next_attempt=now()+interval '5 minutes' WHERE id IN (
  SELECT id FROM alert_deliveries WHERE state IN ('pending','failed') AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
- RETURNING id,alert_id,alerter_id,event,attempts`)
+ RETURNING id,coalesce(alert_id,0),coalesce(alerter_id::text,''),coalesce(contact_method_id::text,''),event,attempts,rendered`)
 		if err != nil {
 			return err
 		}
 		type due struct {
 			id, alert      int64
 			alerter, event string
-			attempts       int
+			// contact is a subscriber's contact method, sent through SendContact.
+			contact  string
+			attempts int
+			// rendered is a Notifications event's notification (alert 0).
+			rendered []byte
 		}
 		batch := []due{}
 		for rows.Next() {
 			var d due
-			if err = rows.Scan(&d.id, &d.alert, &d.alerter, &d.event, &d.attempts); err != nil {
+			if err = rows.Scan(&d.id, &d.alert, &d.alerter, &d.contact, &d.event, &d.attempts, &d.rendered); err != nil {
 				rows.Close()
 				return err
 			}
@@ -125,18 +158,38 @@ func (m *Module) Deliver(ctx context.Context) error {
 			byID[a.ID] = a
 		}
 		for _, d := range batch {
-			var a Alert
-			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details
+			var n Notification
+			if d.alert == 0 {
+				// A Notifications event, sent as the route decided.
+				if err = json.Unmarshal(d.rendered, &n); err == nil {
+					n.Event = d.event
+					n.Links = append(n.Links, m.links(ctx)...)
+				} else {
+					err = errors.New("the stored notification could not be read")
+				}
+			} else {
+				var a Alert
+				err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details
  FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details)
+				n = Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
+			}
+			a := n.Alert
 			alerter, ok := byID[d.alerter]
-			if err == nil && !ok {
+			switch {
+			case err != nil:
+			case d.contact != "" && m.SendContact == nil:
+				err = errors.New("contact methods cannot be reached")
+			case d.contact != "":
+				sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				err = m.SendContact(sendCtx, d.contact, n)
+				cancel()
+			case !ok:
 				err = errors.New("the Alerter was removed")
 			}
-			n := Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
-			if err == nil && alerter.Kind == "email" {
+			if err == nil && alerter.Kind == "email" && d.alert != 0 {
 				n.Attachments, err = m.attachments(ctx, a.ID)
 			}
-			if err == nil {
+			if err == nil && d.contact == "" {
 				sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 				err = m.send(sendCtx, alerter, n)
 				cancel()
@@ -285,6 +338,9 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 	if k := kindOf(a.Kind); k != nil {
 		return k.Send(ctx, m, d.Fields, n)
 	}
+	if strings.HasPrefix(a.Kind, "plugin:") {
+		return errors.New("The plugin that provides this Channel is not installed")
+	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
 }
 
@@ -385,6 +441,9 @@ func (m *Module) emailWith(ctx context.Context, d Destination, subject, body str
 	from, err := mail.ParseAddress(d.From)
 	if err != nil {
 		return err
+	}
+	if name, _ := ctx.Value(fromNameKey{}).(string); name != "" {
+		from.Name = name
 	}
 	if err = c.Mail(from.Address); err != nil {
 		return err

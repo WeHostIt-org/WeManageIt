@@ -38,7 +38,7 @@ func opsKey(n Notification) string {
 	if n.Event == "test" || n.Alert.ID == 0 {
 		return fmt.Sprintf("wmi-test-%d", n.Alert.StartedAt.Unix())
 	}
-	return fmt.Sprintf("wmi-%d", n.Alert.ID)
+	return n.key()
 }
 
 // opsCut shortens s to at most max characters, ending with an ellipsis.

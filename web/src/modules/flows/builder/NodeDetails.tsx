@@ -1425,6 +1425,9 @@ function SettingsPane({
       {spec?.plugin && spec.trigger && flowId && (
         <HookInfo flowId={flowId} node={node.id} />
       )}
+      {node.type === "trigger.notify" && flowId && (
+        <NotifyUsedBy flowId={flowId} />
+      )}
       {node.type === SCHEDULE && (
         <ScheduleSettings
           node={node}
@@ -1987,4 +1990,57 @@ function ago(at: string): string {
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return new Date(at).toLocaleString();
+}
+
+// NotifyUsedBy lists the notification routes whose Run Flow step starts
+// this Flow, for a Notification Event trigger.
+function NotifyUsedBy({ flowId }: { flowId: string }) {
+  const [routes, setRoutes] = useState<{ id: string; name: string }[] | null>(
+    null,
+  );
+  useEffect(() => {
+    let live = true;
+    api<
+      {
+        id: string;
+        name: string;
+        steps: { kind: string; flowId?: string }[];
+      }[]
+    >("/notify/routes")
+      .then(
+        (rs) =>
+          live &&
+          setRoutes(
+            rs.filter((r) =>
+              r.steps.some((s) => s.kind === "run_flow" && s.flowId === flowId),
+            ),
+          ),
+      )
+      .catch(() => live && setRoutes(null));
+    return () => {
+      live = false;
+    };
+  }, [flowId]);
+  if (!routes) return null;
+  return (
+    <p className="muted small">
+      {routes.length === 0 ? (
+        <>
+          No notification route starts this Flow yet. Add a Run Flow step to one
+          in <a href="#Routes">Routes</a>.
+        </>
+      ) : (
+        <>
+          Used by:{" "}
+          {routes.map((r, i) => (
+            <Fragment key={r.id}>
+              {i > 0 && ", "}
+              route{" "}
+              <a href={`#Routes?route=${encodeURIComponent(r.id)}`}>{r.name}</a>
+            </Fragment>
+          ))}
+        </>
+      )}
+    </p>
+  );
 }

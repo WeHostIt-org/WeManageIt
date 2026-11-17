@@ -211,7 +211,7 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 				log.Printf("Flows: %s not passed to Flow %s: more than 20 events a second", e.Type, ef.flow.Name)
 				break
 			}
-			if err := m.startOnEvent(ctx, ef.flow, n, e, data, chain); err != nil {
+			if _, err := m.startOnEvent(ctx, ef.flow, n, e, data, chain); err != nil {
 				log.Printf("Flows: %s did not start Flow %s: %v", e.Type, ef.flow.Name, err)
 				continue
 			}
@@ -318,40 +318,40 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 
 // startOnEvent starts a run of f at trigger node n, as whoever last saved
 // f, who needs run access to it.
-func (m *Module) startOnEvent(ctx context.Context, f Flow, n Node, e Event, data map[string]any, chain []string) error {
+func (m *Module) startOnEvent(ctx context.Context, f Flow, n Node, e Event, data map[string]any, chain []string) (string, error) {
 	octx, u, err := m.runOwnerNamed(ctx, m.DB, f.UpdatedBy, f.ID)
 	owner := ownRole(octx, u)
 	if err != nil {
 		m.blocked(ctx, platform.User{Username: f.UpdatedBy}, f.ID, "", n.Name+": "+err.Error())
-		return fmt.Errorf("%s, who last saved it, can no longer run it; save it again", orName(f.UpdatedBy, "whoever saved it"))
+		return "", fmt.Errorf("%s, who last saved it, can no longer run it; save it again", orName(f.UpdatedBy, "whoever saved it"))
 	}
 	if e.Kind != "" && e.ID != "" && m.WMI != nil && m.WMI.CanRead != nil && !m.WMI.CanRead(ctx, u.ID, e.Kind, e.ID) {
-		return fmt.Errorf("%s may not read the %s the event is about", u.Username, e.Kind)
+		return "", fmt.Errorf("%s may not read the %s the event is about", u.Username, e.Kind)
 	}
 	p, err := m.planFlow(ctx, f, nil, false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := subFlowsAllowed(ctx, m.DB, owner, p); err != nil {
 		m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
-		return err
+		return "", err
 	}
 	p.Input, p.Trigger = data, n.ID
 	p.Chain = append(slices.Clone(chain), f.ID)
 	ctx = platform.WithChangeOrigin(octx, platform.OriginAutomation)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback(ctx)
 	if err := actions.CheckReviewed(ctx, tx, owner, m.editors(ctx, f, p)); err != nil {
 		m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
-		return err
+		return "", err
 	}
 	j, err := m.enqueueRun(ctx, tx, u, f, p, "Flow: "+f.Name+" ("+e.Type+")")
 	if err != nil {
-		return err
+		return "", err
 	}
 	m.started(ctx, tx, owner, f.ID, j.ID, n.Name)
-	return tx.Commit(ctx)
+	return j.ID, tx.Commit(ctx)
 }

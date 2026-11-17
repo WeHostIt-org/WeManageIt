@@ -72,7 +72,7 @@ The API is `GET /api/health/instance` (the checks as this Core last saw them, an
 
 ## Alerters
 
-Administrators add Alerters under **Alerts → Add Alerter**:
+Alerters are the **Channels** of the [Notifications](NOTIFICATIONS.md) workspace. Administrators add them under **Notifications → Channels → Add Channel** (they used to be a tab of the Alerts page):
 
 | Destination | Settings |
 |---|---|
@@ -91,7 +91,7 @@ A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`)
 
 ### Destinations
 
-Besides the destinations above, Alerters reach every service Uptime Kuma supports. Pick one under **Add Alerter**; the form shows its settings, hints and a link to the provider's own setup page. Tokens, keys, passwords and webhook addresses that carry a token are stored encrypted and never returned.
+Besides the destinations above, Alerters reach every service Uptime Kuma supports. Pick one under **Add Channel**; the form shows its settings, hints and a link to the provider's own setup page. Tokens, keys, passwords and webhook addresses that carry a token are stored encrypted and never returned.
 
 | Group | Native destinations |
 |---|---|
@@ -130,11 +130,11 @@ Notifications are queued with the alert and sent by Core's worker within a few s
 - **exhausted**: all 8 attempts failed; it stays until an administrator retries it;
 - **sent**.
 
-**Alerts → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
+**Notifications → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token. Deliveries of routes (not of alerts) are kept as long as [Notification Settings](NOTIFICATIONS.md#settings) say: 90 days by default, with their message text for 7.
 
 ## Notification inbox
 
-Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. Opening a notification marks it read and shows the alerts; **Mark All Read** clears the count. Each person chooses, under **Settings** in the inbox, the minimum level (warning and critical by default) and the alert types that reach them (every type when none is ticked). Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
+Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. Opening a notification marks it read and shows the alerts; **Mark All Read** clears the count. Each person chooses what reaches them on **My Notifications** (see [NOTIFICATIONS.md](NOTIFICATIONS.md#the-inbox-and-my-notifications)): by default, warning and critical alerts of every type. Alerts about a server or resource you cannot read are left out of your inbox. Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
 
 ## Roles
 
@@ -145,10 +145,11 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/alerts?state=open\|all&limit=` | any role |
-| GET | `/api/notifications?unread=true&limit=` (0–200, default 30): your inbox and unread count | any role |
+| GET | `/api/notifications?tab=all|unread|archived&limit=` (0–200, default 30): your inbox and unread count | any role |
 | GET | `/api/alert-deliveries?state=unsent\|pending\|failed\|exhausted\|sent` | admin |
 | POST | `/api/alert-deliveries/{id}/retry` | admin |
 | POST | `/api/notifications/{id}/read`, `/api/notifications/read` (all) | any role |
+| POST | `/api/notifications/{id}/unread`, `/archive`, `/unarchive`, `/snooze` (`minutes`, default 60) | any role |
 | GET, PUT | `/api/notifications/settings` (`minLevel`, `types`) | any role |
 | POST | `/api/alerts/{id}/resolve` | operator |
 | GET, POST | `/api/alerters` | admin |

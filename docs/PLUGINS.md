@@ -943,6 +943,91 @@ A service with several data centres names them with a select field. A host in `h
 fields, such as `www.zohoapis.{dc}`; every choice must also be in `egress`, and a Credential is only sent to the host its
 choice makes. The OAuth2 addresses take the same field: `https://accounts.zoho.{dc}/oauth/v2/token`.
 
+## Notifications (API 8)
+
+Plugin API 8 lets a plugin add to Notifications: event types for the catalog, kinds of source someone can add under
+Notifications › Sources, Channel providers under Add Channel, and default templates for its event types. They go in
+`contributes.notify`:
+
+```jsonc
+"api": 8,
+"category": "notifications",
+"contributes": {
+  "notify": {
+    "eventTypes": [
+      { "key": "pterodactyl.server.offline", "label": "Server Offline", "severity": "critical",
+        "fields": [{ "name": "server", "label": "Server" }], "example": { "title": "mc-1 is offline" } }
+    ],
+    "sources": [
+      { "id": "panel", "label": "Pterodactyl Panel", "mode": "poll",
+        "settings": [
+          { "name": "url", "label": "Panel Address", "type": "url", "required": true, "egress": true },
+          { "name": "apiKey", "label": "API Key", "type": "secret", "required": true }
+        ],
+        "poll": { "handler": "poll", "intervalSec": 60 },
+        "setup": "docs/setup.md",
+        "eventTypes": ["pterodactyl.server.offline"] }
+    ],
+    "providers": [
+      { "id": "hookshot", "label": "Matrix Hookshot", "group": "chat", "formats": ["markdown", "text"],
+        "fields": [
+          { "name": "url", "label": "Webhook Address", "type": "url", "required": true, "egress": true },
+          { "name": "token", "label": "Token", "type": "secret" }
+        ],
+        "send": "send" }
+    ],
+    "templates": [
+      { "eventType": "pterodactyl.server.offline", "format": "markdown", "subject": "{{.title}}",
+        "body": "**{{.fields.server}}** is offline." }
+    ]
+  }
+}
+```
+
+**Event types** have dotted lowercase keys (`alert.` and `wemanageit.` are WeManageIt's own), a label, a default
+severity (`info`, `warning` or `critical`) and the fields their events carry. They join the catalog when the plugin is
+installed or updated, with origin Plugin.
+
+**Sources** are `poll` or `webhook`, with up to 30 settings (`text`, `url`, `secret`, `number`, `select`, `boolean` or
+`textarea`). Someone adding a source of the kind fills them in; secret settings are sealed and never shown again.
+
+- A **poll** source names a read handler and how often it runs (`intervalSec`, 30–86400, default 60). The handler gets
+  `{settings, state, source}` and returns `{events, state}`. `state` is what it returned last time (up to 64 KiB), so it
+  can remember what it has seen. A poll that fails, or returns an event Core cannot read, shows as the source's last
+  error.
+- A **webhook** source has an endpoint like any other source. `webhook.verification` and `webhook.mapping` are
+  Notifications' own (see [NOTIFICATIONS.md](NOTIFICATIONS.md)); Core checks them when the plugin is installed. A
+  read `webhook.handler` may map requests instead: it gets `{body, headers, query, settings, source}` and returns
+  `{events}`, none to drop the request.
+- `setup` is a Markdown file in the plugin, shown on the source's Setup tab.
+
+An event a handler returns is `{type, title, body, severity, link, subject: {kind, id, name}, fields, dedupKey,
+resolve}`, up to 100 at a time, checked and trimmed as a mapping's output is. A field that is not a string is kept as
+JSON.
+
+**Providers** are kinds of Channel, named `plugin:<plugin>:<provider>`. The delivery worker, retries and the delivery
+log treat them as built-in kinds. `group` sorts them in Add Channel (`chat`, `incident`, `push`, `sms`, `email`,
+`automation` or `other`); the first of `formats` is the format Notifications renders templates in for them. The write
+handler `send` gets `{message: {title, body, format, severity, event, key, links}, fields}` and should throw when the
+service refuses the message, so the delivery is retried.
+
+**Templates** are default templates for the plugin's event types, one per event type and format. Each is added once;
+someone may change it, and one moved to Trash is not added again.
+
+### What Notifications handlers may do
+
+Core runs poll, webhook and send handlers itself. They act for nobody, need no plugin connection, and call no
+WeManageIt operations. A handler reaches **only the hosts in settings marked `egress`**, on the port the address names
+(443 for https, 80 for http). Every provider marks the setting holding the address it sends to; an egress setting is a
+required url or text setting naming one host. An address someone typed may be on a private network or this machine,
+as with connection fields; cloud metadata addresses never are. Secret settings reach only the handler: they never
+appear in Core's logs, and any error the handler throws has them replaced with `••••` before it is recorded.
+
+Uninstalling a plugin leaves its sources and Channels in place. Its poll sources say the plugin is not installed, and
+deliveries to its Channels fail until it is installed again.
+
+Existing API 4 events and `ctx.alerts.raise` keep working: they arrive as events from the WeManageIt source.
+
 ## API
 
 | Route | Does |

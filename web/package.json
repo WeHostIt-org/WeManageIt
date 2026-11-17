@@ -79,7 +79,8 @@
     "test:websites-preview": "node tests/websites-preview.mjs",
     "test:tabs": "node tests/tab-strip.mjs",
     "test:settings": "node tests/settings.mjs",
-    "test:coediting": "node tests/coediting.mjs"
+    "test:coediting": "node tests/coediting.mjs",
+    "test:notifications": "node tests/notifications.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

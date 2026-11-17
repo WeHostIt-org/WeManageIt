@@ -208,4 +208,16 @@ CREATE INDEX incident_proposals_incident ON incident_proposals(incident_id, crea
 	// providers count as their creator's.
 	`ALTER TABLE incident_paging_providers ADD COLUMN admin_saved boolean NOT NULL DEFAULT false;
 UPDATE incident_paging_providers p SET admin_saved=true FROM users u WHERE u.id=p.created_by AND u.role='admin';`,
+	// 6: Notifications' external subscribers (people without accounts) own
+	// contact methods too: a method belongs to a user or a subscriber.
+	`ALTER TABLE contact_methods ADD COLUMN subscriber_id uuid, ALTER COLUMN user_id DROP NOT NULL,
+ ADD CONSTRAINT contact_methods_owner CHECK((user_id IS NULL) <> (subscriber_id IS NULL));
+CREATE INDEX contact_methods_subscriber ON contact_methods(subscriber_id) WHERE subscriber_id IS NOT NULL;
+ALTER TABLE incident_contact_tests ADD COLUMN subscriber_id uuid, ALTER COLUMN user_id DROP NOT NULL;
+CREATE INDEX incident_contact_tests_subscriber ON incident_contact_tests(subscriber_id, at) WHERE subscriber_id IS NOT NULL;`,
+	// 7: Notifications' Escalate step opens and joins incidents with
+	// notification events as signals, and names the route that opened one.
+	`ALTER TABLE incident_signals ADD COLUMN notify_event_id bigint, ADD COLUMN resolved_at timestamptz;
+CREATE INDEX incident_signals_notify ON incident_signals(notify_event_id) WHERE notify_event_id IS NOT NULL;
+ALTER TABLE incidents ADD COLUMN notify_route text NOT NULL DEFAULT '';`,
 }

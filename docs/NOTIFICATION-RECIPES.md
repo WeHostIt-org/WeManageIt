@@ -85,6 +85,16 @@ Use the **Discord** Alerter kind with a channel webhook URL (Channel settings �
 3. **Filter by Zapier**: continue only if `type` (or `alert__type`) exactly matches `backup_run` and `event` exactly matches `open`.
 4. Act: create a ticket, send an SMS for `critical`, or append a row to a spreadsheet with `policy`, `level` and `error`.
 
+## Notices to customers
+
+To tell people without accounts, such as customers, about maintenance or an outage:
+
+1. Under **Notifications → Settings**, set **Public Sender Name** to the name customers know (such as "WeHostIt Notifications").
+2. Under **Notifications → Subscribers**, **Add External Subscriber** for each customer, with their customer number as **Reference**, and add them to a list such as **Customers**. On each one's page, **Add Contact Method** and **Verify** it: the customer reads you the code sent to their address.
+3. Add a route that matches the events to announce (for example `website.maintenance.*` from your website's source) with a **Send** step to the **Customers** audience. Tick **Required** for notices they must get whatever their preferences.
+
+Each message ends with an Unsubscribe link for the method it went to. The subscriber's **Deliveries** tab shows what was sent; **Resubscribe** turns a method back on only when the customer asks.
+
 ## Testing a recipe
 
 **Test** on an Alerter sends an `event: "test"` notification. Then trigger a real one: run a backup policy whose repository is unreachable (a `backup_run` failure), run it again once reachable (the resolution), or send a vulnerability report. Each alert's deliveries, and **Alerts → Deliveries**, show whether the tool accepted them.

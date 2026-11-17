@@ -491,6 +491,9 @@ func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backu
 	if m.RunEnded != nil {
 		m.RunEnded(status)
 	}
+	if m.Finished != nil {
+		m.Finished(context.WithoutCancel(ctx), p, runID, status, message)
+	}
 	// The catalog follows what the run and its retention changed.
 	if result != nil {
 		ours := []string{}

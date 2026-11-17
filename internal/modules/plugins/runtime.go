@@ -415,13 +415,18 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 			return Result{}, fmt.Errorf("The plugin sandbox could not be prepared: %v", err)
 		}
 	}
-	g, err := m.grantCall(ctx, b.Manifest.ID, b.Manifest, values)
-	if err != nil {
+	inv, _ := invocationFrom(ctx)
+	var g grant
+	if inv.NotifyHosts != nil {
+		// A Notifications handler reaches only the hosts its source or
+		// Channel names (API 8, notify8.go), which an administrator typed
+		// and so may be on a private network; it gets no Core token.
+		g = grant{Direct: inv.NotifyHosts, Named: true, revoke: func() {}}
+	} else if g, err = m.grantCall(ctx, b.Manifest.ID, b.Manifest, values); err != nil {
 		return Result{Error: err.Error()}, nil
 	}
 	defer g.revoke()
 	call := map[string]any{"file": h.File, "export": h.Export, "handler": name, "args": args, "connection": connection, "core": g.Core}
-	inv, _ := invocationFrom(ctx)
 	inv.Plugin = b.Manifest
 	if b.Manifest.API >= 3 {
 		call["host"] = m.hostInput(ctx, inv)

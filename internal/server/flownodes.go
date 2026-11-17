@@ -16,20 +16,28 @@ import (
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/runbooks"
 )
 
 // wireFlowNodes gives Flows' WeManageIt nodes Core's API (authorized and
 // audited, as MCP's calls are) and feeds WeManageIt Event triggers from
-// incidents, alerts, executions, Runbook runs and approvals.
+// incidents, alerts, executions, Runbook runs and approvals, which are
+// also Notifications' events.
 func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.Module, queue *jobs.Module,
-	incidentModule *incidents.Module, alertModule *alerts.Module, runbookModule *runbooks.Module, approvalModule *approvals.Module) {
+	incidentModule *incidents.Module, alertModule *alerts.Module, runbookModule *runbooks.Module, approvalModule *approvals.Module, n *notify.Module) {
 	f.WMI = &flows.WMI{API: api, Can: a.Can, CanRead: a.CanRead}
+	// Each event starts the Flows it triggers and is recorded as a
+	// notification event from the WeManageIt source.
+	fire := func(ctx context.Context, e flows.Event) {
+		f.Fire(ctx, e)
+		n.FlowEvent(ctx, e.Type, e.Data)
+	}
 
 	incidentModule.Changed = chainIncident(incidentModule.Changed, func(ctx context.Context, c incidents.Change) {
 		var workspace string
 		_ = db.QueryRow(ctx, `SELECT COALESCE(workspace_id::text,'') FROM incidents WHERE id::text=$1`, c.ID).Scan(&workspace)
-		f.Fire(ctx, flows.Event{Type: c.Event, WorkspaceID: workspace, Data: map[string]any{
+		fire(ctx, flows.Event{Type: c.Event, WorkspaceID: workspace, Data: map[string]any{
 			"id": c.ID, "number": c.Number, "title": c.Title, "severity": c.Severity, "state": c.State, "url": c.URL}})
 	})
 
@@ -52,6 +60,7 @@ func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.
 		if db.QueryRow(ctx, `SELECT resource,label FROM jobs WHERE id::text=$1`, id).Scan(&resource, &label) != nil {
 			return
 		}
+		n.JobEnded(ctx, id, kind, state, resource, label)
 		data := map[string]any{"job": id, "kind": kind, "state": state, "label": label}
 		switch {
 		case kind == "compose.deploy" || kind == "compose.pull":
@@ -71,7 +80,7 @@ func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.
 					}
 				}
 			}
-			f.Fire(ctx, e)
+			fire(ctx, e)
 		case kind == "procedure.run":
 			e := flows.Event{Type: "procedure.failed", Data: data}
 			if state == "succeeded" {
@@ -81,7 +90,7 @@ func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.
 				data["procedureId"] = pid
 				data["procedure"] = strings.TrimSuffix(label, " · webhook")
 			}
-			f.Fire(ctx, e)
+			fire(ctx, e)
 		}
 	}
 
@@ -94,11 +103,11 @@ func wireFlowNodes(db *pgxpool.Pool, f *flows.Module, api http.Handler, a *auth.
 		if run.Incident != nil {
 			data["incident"] = run.Incident
 		}
-		f.Fire(ctx, flows.Event{Type: "runbook." + run.State, WorkspaceID: run.WorkspaceID, Data: data})
+		fire(ctx, flows.Event{Type: "runbook." + run.State, WorkspaceID: run.WorkspaceID, Data: data})
 	}
 
 	approvalModule.Answered = func(ctx context.Context, ap approvals.Approval) {
-		f.Fire(ctx, flows.Event{Type: "approval." + ap.State, WorkspaceID: ap.WorkspaceID, Data: map[string]any{
+		fire(ctx, flows.Event{Type: "approval." + ap.State, WorkspaceID: ap.WorkspaceID, Data: map[string]any{
 			"id": ap.ID, "kind": ap.Kind, "title": ap.Title, "source": ap.SourceName, "state": ap.State,
 			"responder": ap.Responder, "message": ap.Message}})
 	}

@@ -31,7 +31,7 @@ const tones: Record<Delivery["state"], string> = {
   sent: "good",
 };
 
-// Deliveries shows administrators how notifications to Alerters are
+// Deliveries shows administrators how notifications to Channels are
 // going: waiting, retrying with backoff, given up, or sent, and retries
 // those that failed.
 export function Deliveries() {
@@ -92,7 +92,7 @@ export function Deliveries() {
             <thead>
               <tr>
                 <th>ALERT</th>
-                <th>ALERTER</th>
+                <th>CHANNEL</th>
                 <th>STATE</th>
                 <th>ATTEMPTS</th>
                 <th />
