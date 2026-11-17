@@ -733,3 +733,22 @@
   flex-wrap: wrap;
   gap: 6px 14px;
 }
+
+/* Add-Ons (N13). */
+.notify-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+a.kind-tag {
+  text-decoration: none;
+}
+a.kind-tag:hover {
+  color: var(--action);
+}
+.notify-markdown > :first-child {
+  margin-top: 0;
+}
+.notify-markdown > :last-child {
+  margin-bottom: 0;
+}

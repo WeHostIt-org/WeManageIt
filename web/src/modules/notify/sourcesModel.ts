@@ -49,7 +49,34 @@ export type Source = {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+  // Plugin sources (plugin API 8): settings without secrets, the secret
+  // settings that are set, when a poll source was last checked, and
+  // whether its plugin is missing.
+  settings?: Record<string, string>;
+  secretSettings?: string[];
+  polledAt?: string;
+  pluginMissing?: boolean;
 };
+
+// PluginSetting is a setting a plugin's kind of source or Channel asks for.
+export type PluginSetting = {
+  name: string;
+  label: string;
+  type:
+    "text" | "url" | "secret" | "number" | "select" | "boolean" | "textarea";
+  required?: boolean;
+  hint?: string;
+  placeholder?: string;
+  options?: string[];
+  default?: string;
+  egress?: boolean;
+};
+
+// settingHint is a plugin setting's hint, with what an egress setting
+// allows.
+export function settingHint(s: PluginSetting, egress: string) {
+  return [s.hint, s.egress ? egress : ""].filter(Boolean).join(" ");
+}
 
 export const methods: [Verification["method"], string][] = [
   ["hmac", "Signature (HMAC SHA-256)"],
@@ -94,14 +121,23 @@ export function replayGuard(v: Verification) {
 }
 
 export type SourceState =
-  "Receiving" | "Idle" | "Rejecting" | "Paused" | "In Trash";
+  | "Receiving"
+  | "Idle"
+  | "Rejecting"
+  | "Failing"
+  | "Plugin Not Installed"
+  | "Paused"
+  | "In Trash";
 // sourceState is what the list's State column shows. A source is Rejecting
 // while its last request was refused, Receiving with an event in the last
-// 24 hours, and Idle otherwise.
+// 24 hours, and Idle otherwise. A poll source whose last check failed is
+// Failing, and a plugin source without its plugin Plugin Not Installed.
 export function sourceState(s: Source, now = Date.now()): SourceState {
   if (s.deletedAt) return "In Trash";
   if (!s.enabled) return "Paused";
+  if (s.pluginMissing) return "Plugin Not Installed";
   if (s.lastError.startsWith("Rejected")) return "Rejecting";
+  if (s.mode === "poll" && s.lastError) return "Failing";
   if (s.lastEventAt && now - Date.parse(s.lastEventAt) < 24 * 3600 * 1000)
     return "Receiving";
   return "Idle";

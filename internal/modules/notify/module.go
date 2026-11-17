@@ -54,6 +54,9 @@ type Module struct {
 	// Plugins are installed plugins' sources, providers, event types and
 	// templates (plugin API 8, plugins.go).
 	Plugins Plugins
+	// AddOnState is a Core add-on's overall state (package addons), for
+	// the Add-Ons tab.
+	AddOnState func(ctx context.Context, addon string) string
 	// Base is Core's public address, for sources' endpoints.
 	Base   func(context.Context) string
 	Now    func() time.Time
@@ -139,6 +142,7 @@ func (m *Module) now() time.Time {
 // Register adds the API.
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notify/overview", m.overview)
+	mux.HandleFunc("GET /api/notify/add-ons", m.addOns)
 	mux.HandleFunc("GET /api/notify/event-types", m.eventTypes)
 	mux.HandleFunc("GET /api/notify/events", m.events)
 	mux.HandleFunc("GET /api/notify/events/{id}", m.event)

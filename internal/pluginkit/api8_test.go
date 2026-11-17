@@ -96,3 +96,31 @@ func TestAPI8Problems(t *testing.T) {
 		}
 	}
 }
+
+// A manifest's digest must survive Postgres jsonb, which stores object keys
+// in its own order: plugin uploads are staged as jsonb and checked by
+// digest when installed.
+func TestAPI8DigestKeyOrder(t *testing.T) {
+	raw, err := os.ReadFile("testdata/notify/plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := json.Marshal(m)
+	// Reverse the mapping's keys, as jsonb's shorter-key-first order does.
+	reordered := strings.Replace(string(stored), `"mapping":{"title":"{{.body.title}}","type":"panel.server.{{.body.state}}"}`,
+		`"mapping":{"type":"panel.server.{{.body.state}}","title":"{{.body.title}}"}`, 1)
+	if reordered == string(stored) {
+		t.Fatalf("the test did not reorder the mapping: %s", stored)
+	}
+	var back Manifest
+	if err := json.Unmarshal([]byte(reordered), &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Digest() != m.Digest() {
+		t.Fatal("the digest depends on key order")
+	}
+}

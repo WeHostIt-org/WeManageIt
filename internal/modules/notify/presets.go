@@ -28,6 +28,10 @@ type Preset struct {
 	Setup      string                    `json:"setup,omitempty"`
 	// Problem says why a plugin's preset cannot be used.
 	Problem string `json:"problem,omitempty"`
+	// PluginVersion is the plugin's version and IntervalSec how often a
+	// poll source is checked.
+	PluginVersion string `json:"pluginVersion,omitempty"`
+	IntervalSec   int    `json:"intervalSec,omitempty"`
 	// handler is the plugin's poll or webhook handler; interval is how
 	// often a poll runs, in seconds.
 	handler  string

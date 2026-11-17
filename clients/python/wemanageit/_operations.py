@@ -13082,6 +13082,15 @@ class Operations:
         """
         return self.call("GET", "/api/notify/overview", query, None)
 
+    def list_notification_add_ons(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List notification add-ons.
+
+        Installed plugins that add to Notifications (plugin API 8), with what each adds (sources, providers, eventTypes, templates) and how many sources and Channels made from it are in use (Trash left out), and the Core add-ons that run a notification service (Apprise, ntfy) with their state: not-installed, pending, installing, installed, running or unhealthy. Also the Notifications reading right.
+
+        ``GET /api/notify/add-ons`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/add-ons", query, None)
+
     def list_event_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List event types.
 

@@ -27,10 +27,11 @@ import (
 
 // Plugin is an installed plugin's Notifications contributions.
 type Plugin struct {
-	ID      string
-	Name    string
-	Version string
-	Notify  pluginkit.Notify
+	ID        string
+	Name      string
+	Publisher string
+	Version   string
+	Notify    pluginkit.Notify
 	// Setup holds the Markdown files the plugin's sources name.
 	Setup map[string]string
 }
@@ -110,7 +111,7 @@ func (m *Module) pluginPresets(ctx context.Context) []Preset {
 		}
 		for _, s := range p.Notify.Sources {
 			pr := Preset{Key: pluginkit.NotifyKind(p.ID, s.ID), Name: s.Label, Description: s.Description, Guide: []string{},
-				Plugin: p.ID, PluginName: p.Name, Mode: s.Mode, Settings: s.Settings, Setup: p.Setup[s.Setup]}
+				Plugin: p.ID, PluginName: p.Name, PluginVersion: p.Version, Mode: s.Mode, Settings: s.Settings, Setup: p.Setup[s.Setup]}
 			for _, k := range s.EventTypes {
 				t := types[k]
 				pr.EventTypes = append(pr.EventTypes, PresetType{Key: t.Key, Label: t.Label, Description: t.Description, DefaultSeverity: cmpOr(t.Severity, "info")})
@@ -118,14 +119,15 @@ func (m *Module) pluginPresets(ctx context.Context) []Preset {
 			switch {
 			case s.Poll != nil:
 				pr.handler, pr.interval = s.Poll.Handler, s.Poll.Interval()
+				pr.IntervalSec = pr.interval
 			case s.Webhook != nil:
 				pr.handler = s.Webhook.Handler
 				pr.Verification = Verification{Method: "hmac"}
-				if len(s.Webhook.Verification) > 0 && json.Unmarshal(s.Webhook.Verification, &pr.Verification) != nil {
+				if len(s.Webhook.Verification) > 0 && s.Webhook.Decode(s.Webhook.Verification, &pr.Verification) != nil {
 					pr.Problem = "The plugin's webhook verification cannot be read"
 				}
 				pr.Mapping = genericMapping()
-				if len(s.Webhook.Mapping) > 0 && json.Unmarshal(s.Webhook.Mapping, &pr.Mapping) != nil {
+				if len(s.Webhook.Mapping) > 0 && s.Webhook.Decode(s.Webhook.Mapping, &pr.Mapping) != nil {
 					pr.Problem = "The plugin's webhook mapping cannot be read"
 				}
 				if err := pr.Verification.normalize(); err != nil && pr.Problem == "" {
@@ -557,7 +559,7 @@ func (m *Module) PluginKinds() []*alerts.Kind {
 	out := []*alerts.Kind{}
 	for _, p := range m.plugins(ctx) {
 		for _, prov := range p.Notify.Providers {
-			k := &alerts.Kind{Name: pluginkit.NotifyKind(p.ID, prov.ID), Label: prov.Label, Group: prov.Group, Docs: prov.Docs, Plugin: p.Name}
+			k := &alerts.Kind{Name: pluginkit.NotifyKind(p.ID, prov.ID), Label: prov.Label, Group: prov.Group, Docs: prov.Docs, Plugin: p.Name, PluginVersion: p.Version}
 			if len(prov.Formats) > 0 {
 				k.Format = prov.Formats[0]
 			}
@@ -567,7 +569,7 @@ func (m *Module) PluginKinds() []*alerts.Kind {
 					typ = "bool"
 				}
 				k.Fields = append(k.Fields, alerts.KindField{Key: f.Name, Label: f.Label, Type: typ, Required: f.Required, Options: f.Options,
-					Hint: f.Hint, Placeholder: f.Placeholder, Default: f.Default})
+					Hint: f.Hint, Placeholder: f.Placeholder, Default: f.Default, Egress: f.Egress})
 			}
 			plugin, prov, format := p.ID, prov, k.Format
 			k.Validate = func(f map[string]string) error {

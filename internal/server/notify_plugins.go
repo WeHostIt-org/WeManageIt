@@ -19,7 +19,7 @@ func (n notifyPlugins) NotifyPlugins(ctx context.Context) ([]notify.Plugin, erro
 	}
 	out := make([]notify.Plugin, 0, len(list))
 	for _, p := range list {
-		out = append(out, notify.Plugin{ID: p.ID, Name: p.Name, Version: p.Version, Notify: p.Notify, Setup: p.Setup})
+		out = append(out, notify.Plugin{ID: p.ID, Name: p.Name, Publisher: p.Publisher, Version: p.Version, Notify: p.Notify, Setup: p.Setup})
 	}
 	return out, nil
 }

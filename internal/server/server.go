@@ -1461,6 +1461,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and templates; their providers are Channel kinds like the built-in
 	// ones.
 	notifyModule.Plugins = notifyPlugins{pluginModule}
+	notifyModule.AddOnState = func(ctx context.Context, addon string) string {
+		list, err := addonModule.Deployments(ctx, addon)
+		if err != nil {
+			return "not-installed"
+		}
+		return addons.Overall(list)
+	}
 	alerts.SetDynamicKinds(notifyModule.PluginKinds)
 	notifyModule.Register(private)
 	notifyModule.RegisterPublic(public)

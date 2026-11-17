@@ -84,11 +84,22 @@ type NotifyPoll struct {
 
 // NotifyWebhook is how Core checks and maps a webhook source's requests.
 // Verification and Mapping are Notifications' own (docs/NOTIFICATIONS.md);
-// Core checks them when the plugin is installed.
+// Core checks them when the plugin is installed. They are maps, not raw
+// JSON, so the manifest's digest survives being stored as jsonb (which
+// reorders keys).
 type NotifyWebhook struct {
-	Verification json.RawMessage `json:"verification,omitempty"`
-	Mapping      json.RawMessage `json:"mapping,omitempty"`
-	Handler      string          `json:"handler,omitempty"`
+	Verification map[string]any `json:"verification,omitempty"`
+	Mapping      map[string]any `json:"mapping,omitempty"`
+	Handler      string         `json:"handler,omitempty"`
+}
+
+// Decode reads a webhook's verification or mapping into v.
+func (w NotifyWebhook) Decode(part map[string]any, v any) error {
+	b, err := json.Marshal(part)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
 }
 
 // NotifyProvider is a kind of Channel: Send, a write handler, gets the
@@ -265,14 +276,8 @@ func (m *Manifest) api8Problems(files map[string]bool, handler func(where, name,
 				var v struct {
 					Method string `json:"method"`
 				}
-				if json.Unmarshal(s.Webhook.Verification, &v) != nil || !slices.Contains(NotifyVerifyMethods, v.Method) {
+				if s.Webhook.Decode(s.Webhook.Verification, &v) != nil || !slices.Contains(NotifyVerifyMethods, v.Method) {
 					bad("%s: webhook.verification.method is one of %s", w, strings.Join(NotifyVerifyMethods, ", "))
-				}
-			}
-			if len(s.Webhook.Mapping) > 0 {
-				var mp map[string]any
-				if json.Unmarshal(s.Webhook.Mapping, &mp) != nil {
-					bad("%s: webhook.mapping is an object", w)
 				}
 			}
 		default:

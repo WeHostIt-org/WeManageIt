@@ -21,10 +21,11 @@ import (
 
 // NotifyPlugin is an installed plugin with Notifications contributions.
 type NotifyPlugin struct {
-	ID      string
-	Name    string
-	Version string
-	Notify  pluginkit.Notify
+	ID        string
+	Name      string
+	Publisher string
+	Version   string
+	Notify    pluginkit.Notify
 	// Setup holds the Markdown files the plugin's sources name.
 	Setup map[string]string
 }
@@ -41,7 +42,7 @@ func (m *Module) NotifyPlugins(ctx context.Context) ([]NotifyPlugin, error) {
 		if mf.API < 8 || mf.Contributes == nil || mf.Contributes.Notify == nil {
 			continue
 		}
-		np := NotifyPlugin{ID: p.ID, Name: mf.Name, Version: p.Version, Notify: *mf.Contributes.Notify, Setup: map[string]string{}}
+		np := NotifyPlugin{ID: p.ID, Name: mf.Name, Publisher: mf.Publisher, Version: p.Version, Notify: *mf.Contributes.Notify, Setup: map[string]string{}}
 		var b *pluginkit.Bundle
 		for _, s := range np.Notify.Sources {
 			if s.Setup == "" {

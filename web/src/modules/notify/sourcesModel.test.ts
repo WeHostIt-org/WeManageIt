@@ -56,6 +56,14 @@ test("a source's state follows Trash, pause, refusals and recent events", () => 
     "Paused",
   );
   assert.equal(
+    sourceState(source({ mode: "poll", lastError: "401 Unauthorized" }), now),
+    "Failing",
+  );
+  assert.equal(
+    sourceState(source({ mode: "poll", pluginMissing: true }), now),
+    "Plugin Not Installed",
+  );
+  assert.equal(
     sourceState(source({ deletedAt: recent, enabled: false }), now),
     "In Trash",
   );

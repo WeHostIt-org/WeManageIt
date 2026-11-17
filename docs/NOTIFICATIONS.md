@@ -17,7 +17,8 @@ The workspace is being built in steps. This page describes what exists now. The 
 | **Events** | Every event from every source, newest first, and each event's page with its trace. See [The Events page](#the-events-page). |
 | **Routes** | Every route in the order they are tried, and the Route Editor with Simulate. See [The Routes page](#the-routes-page). |
 | **Templates** | What Channels receive for each event type and format, with a preview drawn the way each destination shows it. See [The Templates page](#the-templates-page). |
-| Event Types, Subscribers, Add-Ons, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
+| **Add-Ons** | Installed plugins that add to Notifications (plugin API 8), with what each adds (Source Kinds, Channel Kinds, Event Types, Templates), how many sources and Channels made from it are in use and whether the Marketplace has a newer version; and the Core add-ons that run a notification service (Apprise, ntfy) with their state. Installing, updating and removing stay in the Marketplace. |
+| Event Types, Subscribers, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
 
 Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
 
@@ -73,7 +74,7 @@ Event types are never removed. One that stops being raised simply receives no mo
 
 A **source** is where events come from. **WeManageIt** is built in and cannot be changed or removed. Every other source is a **webhook**: senders post to `https://<Core>/hooks/notify/<slug>`, and Core checks the request, maps the payload to an event and records it. They are managed on the [Sources page](#the-sources-page) or through the [API](#api).
 
-Installed plugins (plugin API 8) add kinds of source of their own: webhooks with the plugin's verification and mapping, or **poll** sources, which take no requests. Core runs the plugin's poll handler on its interval with the source's settings and records the events it returns. Plugins also add their event types to the catalog, Channel kinds to Add Channel and default templates; see [PLUGINS.md](PLUGINS.md#notifications-api-8).
+Installed plugins (plugin API 8) add kinds of source of their own: webhooks with the plugin's verification and mapping, or **poll** sources, which take no requests. Core runs the plugin's poll handler on its interval with the source's settings and records the events it returns. A poll source's Setup tab shows the plugin's guide, its settings (a secret left empty keeps the saved one) and its checks: how often, the last check, the last event and the last error. Without its plugin, a source says **Plugin Not Installed** and is kept as it was; a poll source whose last check failed reads **Failing**. Plugins also add their event types to the catalog, Channel kinds to Add Channel and default templates; see [PLUGINS.md](PLUGINS.md#notifications-api-8).
 
 ### Creating a source
 

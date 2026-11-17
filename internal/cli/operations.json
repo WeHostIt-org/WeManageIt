@@ -18722,6 +18722,18 @@
     "Status": 200
   },
   {
+    "Name": "listNotificationAddOns",
+    "Method": "GET",
+    "Path": "/api/notify/add-ons",
+    "Title": "List notification add-ons",
+    "Note": "Installed plugins that add to Notifications (plugin API 8), with what each adds (sources, providers, eventTypes, templates) and how many sources and Channels made from it are in use (Trash left out), and the Core add-ons that run a notification service (Apprise, ntfy) with their state: not-installed, pending, installing, installed, running or unhealthy. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyAddOns",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEventTypes",
     "Method": "GET",
     "Path": "/api/notify/event-types",

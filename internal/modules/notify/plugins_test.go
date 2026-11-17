@@ -162,6 +162,23 @@ func TestPluginSources(t *testing.T) {
 	if !strings.Contains(s.LastError, "is not a valid key") {
 		t.Fatalf("a bad event is the source's error: %q", s.LastError)
 	}
+	if s.PolledAt == nil || s.PluginMissing {
+		t.Fatalf("poll fields: %+v", s)
+	}
+
+	// The Add-Ons tab counts what the plugin adds and what is in use.
+	h.nm.AddOnState = func(_ context.Context, addon string) string {
+		if addon == "apprise" {
+			return "running"
+		}
+		return "not-installed"
+	}
+	var addOns AddOns
+	h.api("GET", "/api/notify/add-ons", nil, 200, &addOns)
+	if len(addOns.Plugins) != 1 || addOns.Plugins[0].Sources != 2 || addOns.Plugins[0].Providers != 1 || addOns.Plugins[0].SourcesInUse != 1 ||
+		addOns.Plugins[0].EventTypes != 2 || len(addOns.Core) != 2 || addOns.Core[0].State != "running" || addOns.Core[1].State != "not-installed" {
+		t.Fatalf("add-ons: %+v", addOns)
+	}
 
 	// A secret left empty keeps the saved one.
 	h.api("PUT", "/api/notify/sources/"+s.ID, map[string]any{"name": "Game Panel", "version": s.Version,
@@ -215,7 +232,7 @@ func TestPluginSources(t *testing.T) {
 	h.nm.ForgetPlugins()
 	h.nm.pollPlugins(ctx)
 	h.api("GET", "/api/notify/sources/"+s.ID, nil, 200, &s)
-	if !strings.Contains(s.LastError, "not installed") {
+	if !strings.Contains(s.LastError, "not installed") || !s.PluginMissing {
 		t.Fatalf("missing plugin: %q", s.LastError)
 	}
 }

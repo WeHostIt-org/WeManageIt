@@ -148,6 +148,7 @@ import {
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
 import { MyNotifications } from "./modules/notify/MyNotifications";
+import { AddOns as NotifyAddOns } from "./modules/notify/AddOns";
 import Inventory from "./modules/inventory/Inventory";
 import ServiceMap from "./modules/inventory/ServiceMap";
 import Hardware from "./modules/inventory/Hardware";
@@ -2027,6 +2028,9 @@ export default function App() {
               {page === "Notification events" && <Events user={user} />}
               {page === "Templates" && <Templates user={user} />}
               {page === "My notifications" && <MyNotifications />}
+              {page === "Notification add-ons" && (
+                <NotifyAddOns admin={admin} />
+              )}
               {page === "Routes" && (
                 <Routes user={user} environments={environments} />
               )}

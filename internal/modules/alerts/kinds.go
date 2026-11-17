@@ -29,6 +29,9 @@ type KindField struct {
 	Default string `json:"default,omitempty"`
 	// Multiline lets a secret span lines (headers).
 	Multiline bool `json:"multiline,omitempty"`
+	// Egress marks the field naming the one host a plugin's provider may
+	// reach (plugin API 8).
+	Egress bool `json:"egress,omitempty"`
 }
 
 // Kind describes a destination: its settings and how it sends.
@@ -54,6 +57,8 @@ type Kind struct {
 	Format string `json:"format,omitempty"`
 	// Plugin names the plugin that provides the kind (plugin API 8).
 	Plugin string `json:"plugin,omitempty"`
+	// PluginVersion is that plugin's version.
+	PluginVersion string `json:"pluginVersion,omitempty"`
 }
 
 // dynamicKinds lists kinds that come and go while Core runs: the

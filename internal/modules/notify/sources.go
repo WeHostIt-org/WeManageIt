@@ -66,6 +66,10 @@ type Source struct {
 	// SecretSettings name the secret ones that are set (plugin API 8).
 	Settings       map[string]string `json:"settings,omitempty"`
 	SecretSettings []string          `json:"secretSettings,omitempty"`
+	// PolledAt is when a poll source was last checked; PluginMissing is
+	// set when the plugin a source comes from is not installed.
+	PolledAt      *time.Time `json:"polledAt,omitempty"`
+	PluginMissing bool       `json:"pluginMissing,omitempty"`
 }
 
 // SourceInput creates or changes a source.
@@ -150,13 +154,13 @@ func (m *Module) registerSources(mux *http.ServeMux) {
 }
 
 const sourceColumns = `id::text,slug,name,description,kind,mode,enabled,verification,mapping,allow_cidrs::text[],rate_per_min,secret IS NOT NULL,
- secret_previous_until,last_event_at,last_error,rejected_count,version,created_at,updated_at,deleted_at,poll`
+ secret_previous_until,last_event_at,last_error,rejected_count,version,created_at,updated_at,deleted_at,poll,polled_at`
 
 func (m *Module) scanSource(ctx context.Context, row pgx.Row) (Source, error) {
 	var s Source
 	var conf pollConfig
 	err := row.Scan(&s.ID, &s.Slug, &s.Name, &s.Description, &s.Kind, &s.Mode, &s.Enabled, &s.Verification, &s.Mapping, &s.AllowCIDRs, &s.RatePerMin,
-		&s.HasSecret, &s.PreviousSecretUntil, &s.LastEventAt, &s.LastError, &s.RejectedCount, &s.Version, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt, &conf)
+		&s.HasSecret, &s.PreviousSecretUntil, &s.LastEventAt, &s.LastError, &s.RejectedCount, &s.Version, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt, &conf, &s.PolledAt)
 	if strings.HasPrefix(s.Kind, "plugin:") {
 		s.Settings, s.SecretSettings = conf.Settings, conf.Secrets
 		if s.Settings == nil {
@@ -235,6 +239,12 @@ func (m *Module) listSources(w http.ResponseWriter, r *http.Request) {
 
 // countEvents fills in Events24h for sources.
 func (m *Module) countEvents(ctx context.Context, list []Source) error {
+	for i, s := range list {
+		if strings.HasPrefix(s.Kind, "plugin:") {
+			_, ok := m.preset(ctx, s.Kind)
+			list[i].PluginMissing = !ok
+		}
+	}
 	ids := make([]string, len(list))
 	for i, s := range list {
 		ids[i] = s.ID

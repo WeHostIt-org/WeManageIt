@@ -229,8 +229,6 @@ const upcoming = {
     "The kinds of event each source sends, with their fields and default severity.",
   Subscribers:
     "People and outside contacts who receive notifications, with their audiences.",
-  "Notification add-ons":
-    "Plugins and Core add-ons that bring more sources and providers.",
   "Notification settings":
     "Retention, digest windows, inbound limits and the sender name.",
 } as const;

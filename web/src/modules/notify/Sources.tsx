@@ -12,6 +12,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { eventStatus, type NotifyEvent } from "./Notifications";
+import { Markdown } from "../actions/ResultView";
 import {
   describeVerification,
   methods,
@@ -19,10 +20,17 @@ import {
   slugFrom,
   sourceState,
   type Mapping,
+  type PluginSetting,
   type Source,
   type SourceState,
   type Verification,
 } from "./sourcesModel";
+import {
+  initialSettings,
+  PollSetupTab,
+  pluginTag,
+  SettingFields,
+} from "./PluginSources";
 import "./notify.css";
 
 // Sources (docs/NOTIFICATIONS.md#sources): where events come from. The list,
@@ -37,6 +45,16 @@ type Preset = {
   mapping: Mapping;
   payload?: string;
   guide: string[];
+  // Plugin presets (plugin API 8).
+  mode?: "webhook" | "poll";
+  eventTypes?: { key: string; label: string }[];
+  plugin?: string;
+  pluginName?: string;
+  pluginVersion?: string;
+  settings?: PluginSetting[];
+  setup?: string;
+  problem?: string;
+  intervalSec?: number;
 };
 type SourceSecret = { source: Source; secret: string; endpoint: string };
 type Sample = {
@@ -70,6 +88,8 @@ const stateTones: Record<SourceState, Tone> = {
   Receiving: "good",
   Idle: "neutral",
   Rejecting: "warn",
+  Failing: "bad",
+  "Plugin Not Installed": "warn",
   Paused: "neutral",
   "In Trash": "unknown",
 };
@@ -87,7 +107,23 @@ function modeName(s: Source) {
 }
 function kindName(s: Source, presets: Preset[]) {
   if (s.mode === "internal") return "Built In";
-  return presets.find((p) => p.key === s.kind)?.name ?? s.kind;
+  const p = presets.find((p) => p.key === s.kind);
+  if (p) return p.pluginName ?? p.name;
+  // A plugin that is not installed: plugin:<plugin>:<source>.
+  return s.kind.startsWith("plugin:") ? s.kind.split(":")[1] : s.kind;
+}
+// KindTags is a source's kind, tagged Plugin when a plugin provides it.
+function KindTags({ s, presets }: { s: Source; presets: Preset[] }) {
+  return (
+    <span className="notify-tags">
+      <span className="kind-tag">{kindName(s, presets)}</span>
+      {s.kind.startsWith("plugin:") && <span className="kind-tag">Plugin</span>}
+    </span>
+  );
+}
+// pollWords says how often a poll source is checked.
+function pollWords(p?: Preset) {
+  return p?.intervalSec ? `Poll, every ${p.intervalSec} s` : "Poll";
 }
 
 type Route = { source: string; tab: string };
@@ -163,6 +199,8 @@ const stateFilters = [
   "Receiving",
   "Idle",
   "Rejecting",
+  "Failing",
+  "Plugin Not Installed",
   "Paused",
   "Trash",
 ] as const;
@@ -312,7 +350,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
                       </a>
                     </td>
                     <td>
-                      <span className="kind-tag">{kindName(s, presets)}</span>
+                      <KindTags s={s} presets={presets} />
                     </td>
                     <td>{modeName(s)}</td>
                     <td>
@@ -343,9 +381,9 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
         <AddSource
           presets={presets}
           onClose={() => setAdding(false)}
-          onOpen={(id) => {
+          onOpen={(id, tab = "mapping") => {
             setAdding(false);
-            openSource(id, "mapping");
+            openSource(id, tab);
           }}
           onAdded={() => void load()}
         />
@@ -447,7 +485,7 @@ function AddSource({
 }: {
   presets: Preset[];
   onClose: () => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, tab?: string) => void;
   onAdded: () => void;
 }) {
   const [preset, setPreset] = useState<Preset | null>(null),
@@ -460,6 +498,7 @@ function AddSource({
     [verification, setVerification] = useState<Verification>({
       method: "hmac",
     }),
+    [settings, setSettings] = useState<Record<string, string>>({}),
     [ownSecret, setOwnSecret] = useState(false),
     [secret, setSecret] = useState(""),
     [taken, setTaken] = useState<string[]>([]),
@@ -475,7 +514,13 @@ function AddSource({
       .then(([a, b]) => setTaken([...a, ...b].map((s) => s.slug)))
       .catch(() => setTaken([]));
   }, []);
-  const generic = preset?.key === "generic";
+  const generic = preset?.key === "generic",
+    poll = preset?.mode === "poll";
+  function pick(p: Preset) {
+    setPreset(p);
+    setVerification(p.verification);
+    setSettings(initialSettings(p.settings));
+  }
   const shown = presets.filter((p) =>
     (p.name + " " + p.description).toLowerCase().includes(search.toLowerCase()),
   );
@@ -487,15 +532,18 @@ function AddSource({
     try {
       const out = await api<SourceSecret>("/notify/sources", "POST", {
         name,
-        slug,
+        slug: poll ? undefined : slug,
         description,
         preset: preset.key,
         verification: generic ? verification : undefined,
-        secret: ownSecret ? secret : undefined,
+        secret: ownSecret && !poll ? secret : undefined,
+        settings: preset.settings?.length ? settings : undefined,
       });
-      setDone(out);
       setError("");
       onAdded();
+      // A polled source has no address or secret to show.
+      if (poll) return onOpen(out.source.id, "setup");
+      setDone(out);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -534,18 +582,24 @@ function AddSource({
               className={
                 preset?.key === p.key ? "notify-preset on" : "notify-preset"
               }
-              onClick={() => {
-                setPreset(p);
-                setVerification(p.verification);
-              }}
+              disabled={!!p.problem}
+              title={p.problem}
+              onClick={() => pick(p)}
               onDoubleClick={() => {
-                setPreset(p);
-                setVerification(p.verification);
+                pick(p);
                 setStep(2);
               }}
             >
-              <strong>{p.name}</strong>
-              <span>{p.description}</span>
+              <strong>
+                {p.name}
+                {p.plugin && (
+                  <>
+                    {" "}
+                    <span className="kind-tag">Plugin</span>
+                  </>
+                )}
+              </strong>
+              <span>{p.problem || p.description}</span>
             </button>
           ))}
           {shown.length === 0 && (
@@ -569,6 +623,11 @@ function AddSource({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="notify-form">
+          {preset.plugin && (
+            <p>
+              <span className="kind-tag">{pluginTag(preset)}</span>
+            </p>
+          )}
           <Field label="Name">
             <input
               value={name}
@@ -581,27 +640,29 @@ function AddSource({
               }}
             />
           </Field>
-          <Field
-            label="Address"
-            hint={
-              slugTaken
-                ? "Another source (perhaps in Trash) uses this address."
-                : "Lowercase letters, digits and hyphens. Senders post to /hooks/notify/" +
-                  (slug || "…") +
-                  "."
-            }
-          >
-            <input
-              value={slug}
-              required
-              pattern="[a-z0-9][a-z0-9\-]{1,62}"
-              aria-invalid={slugTaken || undefined}
-              onChange={(e) => {
-                setSlug(e.target.value);
-                setSlugEdited(true);
-              }}
-            />
-          </Field>
+          {!poll && (
+            <Field
+              label="Address"
+              hint={
+                slugTaken
+                  ? "Another source (perhaps in Trash) uses this address."
+                  : "Lowercase letters, digits and hyphens. Senders post to /hooks/notify/" +
+                    (slug || "…") +
+                    "."
+              }
+            >
+              <input
+                value={slug}
+                required
+                pattern="[a-z0-9][a-z0-9\-]{1,62}"
+                aria-invalid={slugTaken || undefined}
+                onChange={(e) => {
+                  setSlug(e.target.value);
+                  setSlugEdited(true);
+                }}
+              />
+            </Field>
+          )}
           <Field label="Description">
             <input
               value={description}
@@ -610,7 +671,27 @@ function AddSource({
               onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
-          {generic ? (
+          {preset.settings && preset.settings.length > 0 && (
+            <SettingFields
+              settings={preset.settings}
+              values={settings}
+              onChange={setSettings}
+              isNew
+            />
+          )}
+          {poll ? (
+            <Facts
+              items={[
+                ["Checks", `Every ${preset.intervalSec ?? 60} seconds`],
+                [
+                  "Event Types",
+                  preset.eventTypes?.length
+                    ? preset.eventTypes.map((t) => t.label).join(", ")
+                    : undefined,
+                ],
+              ]}
+            />
+          ) : generic ? (
             <VerificationFields v={verification} onChange={setVerification} />
           ) : (
             <Facts
@@ -620,28 +701,30 @@ function AddSource({
               ]}
             />
           )}
-          <fieldset className="notify-choice">
-            <legend>Secret</legend>
-            <label className="check">
-              <input
-                type="radio"
-                name="secret"
-                checked={!ownSecret}
-                onChange={() => setOwnSecret(false)}
-              />
-              Generate a secret
-            </label>
-            <label className="check">
-              <input
-                type="radio"
-                name="secret"
-                checked={ownSecret}
-                onChange={() => setOwnSecret(true)}
-              />
-              Use one the sender already has
-            </label>
-          </fieldset>
-          {ownSecret && (
+          {!poll && (
+            <fieldset className="notify-choice">
+              <legend>Secret</legend>
+              <label className="check">
+                <input
+                  type="radio"
+                  name="secret"
+                  checked={!ownSecret}
+                  onChange={() => setOwnSecret(false)}
+                />
+                Generate a secret
+              </label>
+              <label className="check">
+                <input
+                  type="radio"
+                  name="secret"
+                  checked={ownSecret}
+                  onChange={() => setOwnSecret(true)}
+                />
+                Use one the sender already has
+              </label>
+            </fieldset>
+          )}
+          {ownSecret && !poll && (
             <Field label="Secret" hint="At least 16 characters.">
               <input
                 type="password"
@@ -653,10 +736,12 @@ function AddSource({
               />
             </Field>
           )}
-          <p className="muted small">
-            Any address may send, up to 60 requests a minute. Change the limits
-            later on the Setup tab.
-          </p>
+          {!poll && (
+            <p className="muted small">
+              Any address may send, up to 60 requests a minute. Change the
+              limits later on the Setup tab.
+            </p>
+          )}
         </div>
         <div className="form-actions notify-split-actions">
           <button type="button" onClick={() => setStep(1)}>
@@ -666,7 +751,7 @@ function AddSource({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || slugTaken}>
+          <button className="primary" disabled={busy || (!poll && slugTaken)}>
             Add Source
           </button>
         </div>
@@ -774,7 +859,7 @@ function SourcePage({
       const s = await api<Source>(`/notify/sources/${id}`);
       setSource(s);
       setDraft((d) => (d && !reset ? d : draftOf(s)));
-      if (s.mode !== "internal") {
+      if (s.mode === "webhook") {
         const list = await api<Sample[]>(`/notify/sources/${id}/samples`);
         setSamples(list);
         setSample((cur) =>
@@ -789,23 +874,30 @@ function SourcePage({
   useEffect(() => {
     void load(true);
   }, [id]);
-  const internal = source?.mode === "internal";
+  const internal = source?.mode === "internal",
+    polled = source?.mode === "poll";
   const tabs = internal
     ? [
         { id: "types", label: "Event Types" },
         { id: "events", label: "Events" },
       ]
-    : [
-        { id: "setup", label: "Setup" },
-        { id: "mapping", label: "Mapping" },
-        { id: "types", label: "Event Types" },
-        { id: "events", label: "Events" },
-        {
-          id: "rejected",
-          label: "Rejected",
-          badge: source ? source.rejectedCount : undefined,
-        },
-      ];
+    : polled
+      ? [
+          { id: "setup", label: "Setup" },
+          { id: "types", label: "Event Types" },
+          { id: "events", label: "Events" },
+        ]
+      : [
+          { id: "setup", label: "Setup" },
+          { id: "mapping", label: "Mapping" },
+          { id: "types", label: "Event Types" },
+          { id: "events", label: "Events" },
+          {
+            id: "rejected",
+            label: "Rejected",
+            badge: source ? source.rejectedCount : undefined,
+          },
+        ];
   const active = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
   if (!source || !draft)
     return (
@@ -838,7 +930,9 @@ function SourcePage({
       setBusy(false);
     }
   }
-  const put = (body: Draft & { enabled: boolean }) =>
+  const put = (
+    body: Draft & { enabled: boolean; settings?: Record<string, string> },
+  ) =>
     api<Source>(`/notify/sources/${source.id}`, "PUT", {
       ...body,
       version: source.version,
@@ -876,6 +970,21 @@ function SourcePage({
       await load();
     });
   const preset = presets.find((p) => p.key === source.kind);
+  const saveSettings = async (settings: Record<string, string>) => {
+    let ok = false;
+    await act(async () => {
+      const s = await put({
+        ...draftOf(source),
+        enabled: source.enabled,
+        settings,
+      });
+      setSource(s);
+      setDraft(draftOf(s));
+      setNotice("Settings saved.");
+      ok = true;
+    });
+    return ok;
+  };
   return (
     <div className="workspace-page notify-page">
       <ResourceHeader
@@ -886,6 +995,14 @@ function SourcePage({
         title={source.name}
         meta={
           <>
+            {source.kind.startsWith("plugin:") && (
+              <>
+                <KindTags s={source} presets={presets} />
+                {" · "}
+                {polled ? pollWords(preset) : "Webhook"}
+                {" · "}
+              </>
+            )}
             <StateText s={source} /> · {source.events24h}{" "}
             {source.events24h === 1 ? "event" : "events"} in 24 h
           </>
@@ -909,24 +1026,26 @@ function SourcePage({
             </button>
           ) : (
             <>
-              <button
-                disabled={busy || samples.length === 0}
-                title={
-                  samples.length === 0
-                    ? "Send a request to the endpoint first"
-                    : "Send the selected sample through the source"
-                }
-                onClick={() => void test()}
-              >
-                Send Test
-              </button>
+              {!polled && (
+                <button
+                  disabled={busy || samples.length === 0}
+                  title={
+                    samples.length === 0
+                      ? "Send a request to the endpoint first"
+                      : "Send the selected sample through the source"
+                  }
+                  onClick={() => void test()}
+                >
+                  Send Test
+                </button>
+              )}
               <button disabled={busy || dirty} onClick={() => void pause()}>
                 {source.enabled ? "Pause" : "Resume"}
               </button>
               <button disabled={busy} onClick={() => setTrashing(true)}>
                 Move to Trash
               </button>
-              {(active === "setup" || active === "mapping") && (
+              {!polled && (active === "setup" || active === "mapping") && (
                 <button
                   className="primary"
                   disabled={busy || !dirty}
@@ -970,7 +1089,16 @@ function SourcePage({
         active={active}
         onChange={(t) => openSource(source.id, t)}
       >
-        {active === "setup" && (
+        {active === "setup" && polled && (
+          <PollSetupTab
+            source={source}
+            preset={preset}
+            editable={editable && !source.pluginMissing}
+            busy={busy}
+            onSave={saveSettings}
+          />
+        )}
+        {active === "setup" && !polled && (
           <SetupTab
             source={source}
             draft={draft}
@@ -1150,7 +1278,11 @@ function SetupTab({
           </div>
         </Panel>
         <Panel title="Setup Guide">
-          {preset?.guide?.length ? (
+          {preset?.setup ? (
+            <div className="notify-markdown">
+              <Markdown source={preset.setup} />
+            </div>
+          ) : preset?.guide?.length ? (
             <ol className="notify-guide">
               {preset.guide.map((g) => (
                 <li key={g}>{g}</li>

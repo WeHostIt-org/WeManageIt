@@ -5071,6 +5071,9 @@
                     "default": {
                       "type": "string"
                     },
+                    "egress": {
+                      "type": "boolean"
+                    },
                     "hint": {
                       "type": "string"
                     },
@@ -5128,6 +5131,9 @@
             "type": "string"
           },
           "plugin": {
+            "type": "string"
+          },
+          "pluginVersion": {
             "type": "string"
           },
           "preset": {
@@ -62376,8 +62382,28 @@
                                                           "handler": {
                                                             "type": "string"
                                                           },
-                                                          "mapping": {},
-                                                          "verification": {}
+                                                          "mapping": {
+                                                            "anyOf": [
+                                                              {
+                                                                "additionalProperties": {},
+                                                                "type": "object"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "verification": {
+                                                            "anyOf": [
+                                                              {
+                                                                "additionalProperties": {},
+                                                                "type": "object"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          }
                                                         },
                                                         "type": "object"
                                                       },
@@ -65923,8 +65949,28 @@
                                                           "handler": {
                                                             "type": "string"
                                                           },
-                                                          "mapping": {},
-                                                          "verification": {}
+                                                          "mapping": {
+                                                            "anyOf": [
+                                                              {
+                                                                "additionalProperties": {},
+                                                                "type": "object"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "verification": {
+                                                            "anyOf": [
+                                                              {
+                                                                "additionalProperties": {},
+                                                                "type": "object"
+                                                              },
+                                                              {
+                                                                "type": "null"
+                                                              }
+                                                            ]
+                                                          }
                                                         },
                                                         "type": "object"
                                                       },
@@ -69649,6 +69695,86 @@
         },
         "type": "object"
       },
+      "NotifyAddOns": {
+        "additionalProperties": false,
+        "properties": {
+          "core": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plugins": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "channelsInUse": {
+                      "type": "integer"
+                    },
+                    "eventTypes": {
+                      "type": "integer"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "providers": {
+                      "type": "integer"
+                    },
+                    "publisher": {
+                      "type": "string"
+                    },
+                    "sources": {
+                      "type": "integer"
+                    },
+                    "sourcesInUse": {
+                      "type": "integer"
+                    },
+                    "templates": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "NotifyAudience": {
         "additionalProperties": false,
         "properties": {
@@ -72391,6 +72517,20 @@
           "name": {
             "type": "string"
           },
+          "pluginMissing": {
+            "type": "boolean"
+          },
+          "polledAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "previousSecretUntil": {
             "anyOf": [
               {
@@ -72689,6 +72829,9 @@
               }
             ]
           },
+          "intervalSec": {
+            "type": "integer"
+          },
           "key": {
             "type": "string"
           },
@@ -72760,6 +72903,9 @@
             "type": "string"
           },
           "pluginName": {
+            "type": "string"
+          },
+          "pluginVersion": {
             "type": "string"
           },
           "problem": {
@@ -72989,6 +73135,20 @@
               },
               "name": {
                 "type": "string"
+              },
+              "pluginMissing": {
+                "type": "boolean"
+              },
+              "polledAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "previousSecretUntil": {
                 "anyOf": [
@@ -82314,8 +82474,28 @@
                                                 "handler": {
                                                   "type": "string"
                                                 },
-                                                "mapping": {},
-                                                "verification": {}
+                                                "mapping": {
+                                                  "anyOf": [
+                                                    {
+                                                      "additionalProperties": {},
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "verification": {
+                                                  "anyOf": [
+                                                    {
+                                                      "additionalProperties": {},
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
                                               },
                                               "type": "object"
                                             },
@@ -87027,8 +87207,28 @@
                                                 "handler": {
                                                   "type": "string"
                                                 },
-                                                "mapping": {},
-                                                "verification": {}
+                                                "mapping": {
+                                                  "anyOf": [
+                                                    {
+                                                      "additionalProperties": {},
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "verification": {
+                                                  "anyOf": [
+                                                    {
+                                                      "additionalProperties": {},
+                                                      "type": "object"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
                                               },
                                               "type": "object"
                                             },
@@ -262934,6 +263134,128 @@
           "notifications"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/notify/add-ons": {
+      "get": {
+        "description": "Installed plugins that add to Notifications (plugin API 8), with what each adds (sources, providers, eventTypes, templates) and how many sources and Channels made from it are in use (Trash left out), and the Core add-ons that run a notification service (Apprise, ntfy) with their state: not-installed, pending, installing, installed, running or unhealthy. Also the Notifications reading right.",
+        "operationId": "get_api_notify_add_ons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifyAddOns"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List notification add-ons",
+        "tags": [
+          "notify"
+        ],
+        "x-access": "operator"
       }
     },
     "/api/notify/audiences": {
