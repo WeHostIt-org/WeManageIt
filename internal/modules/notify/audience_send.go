@@ -136,6 +136,7 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 		for _, t := range targets {
 			n := message(t.contact.Kind)
 			if sub.Kind == "external" {
+				n.FromName = m.senderName(ctx)
 				if link := m.unsubscribeLink(ctx, sub.ID, t.contact.ID); link != "" {
 					n.Links = append(n.Links, alerts.Link{Kind: "unsubscribe", Label: "Unsubscribe", URL: link})
 				}
@@ -179,7 +180,8 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 
 // digestRelease is when a subscriber's digest through a contact method
 // goes out: with the digest already collecting, or after the window
-// (15m, 1h), or at the next 08:00 in their time zone (daily).
+// (15m, 1h), or at the next daily digest time (Settings, 08:00 unless
+// changed) in their time zone (daily).
 func (m *Module) digestRelease(ctx context.Context, q queryer, sub Subscriber, prefs Preferences, contactID, digest string, window time.Duration, now time.Time) (time.Time, error) {
 	var at time.Time
 	err := q.QueryRow(ctx, `SELECT release_at FROM notify_held WHERE subscriber_id=$1 AND contact_method_id=$2 AND reason='digest' AND released_at IS NULL ORDER BY release_at LIMIT 1`, sub.ID, contactID).Scan(&at)
@@ -208,7 +210,8 @@ func (m *Module) digestRelease(ctx context.Context, q queryer, sub Subscriber, p
 		loc = time.UTC
 	}
 	t := now.In(loc)
-	next := time.Date(t.Year(), t.Month(), t.Day(), 8, 0, 0, 0, loc)
+	hm, _ := time.Parse("15:04", m.Settings(ctx).DailyDigestAt)
+	next := time.Date(t.Year(), t.Month(), t.Day(), hm.Hour(), hm.Minute(), 0, 0, loc)
 	if !next.After(t) {
 		next = next.AddDate(0, 0, 1)
 	}

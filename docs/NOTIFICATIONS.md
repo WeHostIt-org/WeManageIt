@@ -18,7 +18,9 @@ The workspace is being built in steps. This page describes what exists now. The 
 | **Routes** | Every route in the order they are tried, and the Route Editor with Simulate. See [The Routes page](#the-routes-page). |
 | **Templates** | What Channels receive for each event type and format, with a preview drawn the way each destination shows it. See [The Templates page](#the-templates-page). |
 | **Add-Ons** | Installed plugins that add to Notifications (plugin API 8), with what each adds (Source Kinds, Channel Kinds, Event Types, Templates), how many sources and Channels made from it are in use and whether the Marketplace has a newer version; and the Core add-ons that run a notification service (Apprise, ntfy) with their state. Installing, updating and removing stay in the Marketplace. |
-| Event Types, Subscribers, Settings | Placeholders that say what each page will hold. They are filled in by later steps of the build. |
+| **Subscribers** | People and external subscribers with their contact methods, preferences and deliveries, and the audiences Send steps reach. See [The Subscribers page](#the-subscribers-page). |
+| **Settings** | Retention, digests, inbound limits and the public sender name. See [Settings](#settings). |
+| Event Types | A placeholder that says what the page will hold. It is filled in by a later step of the build. |
 
 Channels and Deliveries used to be tabs of the Alerts page, which now lists alerts only. Old links still work: `#Alerters` and `#Alerts?tab=alerters` open Channels, and `#Alert deliveries` and `#Alerts?tab=deliveries` open Deliveries.
 
@@ -54,13 +56,13 @@ WeManageIt's other events come from the same source, each recorded once it has h
 
 Their links open WeManageIt's own page (the execution, Backups or Image Updates) at its public address.
 
-Alert test notifications are not recorded. Events are kept for **30 days**; the alerts themselves keep their own 90-day history.
+Alert test notifications are not recorded. Events are kept for **30 days** unless [Settings](#settings) say otherwise (7 to 90); the alerts themselves keep their own 90-day history.
 
 Recording events changes nothing about how alerts were already delivered. Alerters, the inbox, incident rules and Flow triggers work exactly as before; [routes](#routes) add to them.
 
 ### The Events page
 
-The list shows every event, newest first, with its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**. Filter by event type (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; **Load Older** goes further back, up to 30 days.
+The list shows every event, newest first, with its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**. Filter by event type (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; **Load Older** goes further back, as far as events are kept.
 
 Each event's page has these tabs, with **Facts** beside them (event type, source, subject, deduplication key, alert and link):
 
@@ -266,7 +268,7 @@ In the Route Editor the step's **Flow** picker lists Flows by name and says whom
 
 Core routes new events within about 2 seconds, on the leader. Each matching route starts a **run**, which records every decision in its **trace**: matched, passed, stopped, waiting, held, throttled, digested, escalated, waiting-ack, acknowledged, sent, skipped, template-failed, cancelled or failed. Opening an event (`/api/notify/events/{id}`) shows its runs, its deliveries, and the enabled routes that do not take it, with why. Events recorded before routes existed are not routed.
 
-A run waiting in a route that is changed, disabled or moved to Trash is **cancelled** when it resumes, rather than carried on with steps it did not start with. Operators can cancel a waiting run; deliveries it already queued still go out. Runs are kept with their event, for 30 days.
+A run waiting in a route that is changed, disabled or moved to Trash is **cancelled** when it resumes, rather than carried on with steps it did not start with. Operators can cancel a waiting run; deliveries it already queued still go out. Runs are kept with their event.
 
 **Simulate** shows what the routes, or one route, saved or being edited, would do with a recorded or made-up event, without sending or recording anything. Waits are noted and passed over.
 
@@ -324,7 +326,7 @@ Beside the editor, the **preview** runs the template, as it is being edited, on 
 
 A **subscriber** is someone notifications reach through their own contact methods:
 
-- **People** with an account are subscribers automatically, named by their username. They keep their own contact methods under My on-call, as for incident pages, and will set their own preferences on My Notifications.
+- **People** with an account are subscribers automatically, named by their username. They keep their own contact methods under My on-call, as for incident pages, and set their own preferences on My Notifications.
 - **External subscribers** are people without accounts, such as customers. Those who manage notifications add them with a name, an optional **reference** (their ID elsewhere, such as a customer number), a locale and a time zone, and keep their contact methods and preferences. They never sign in. Moving one to Trash stops every route reaching them; **Restore** brings them back.
 
 External subscribers' contact methods are the same kinds as people's (email, SMS, ntfy, Gotify, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise and webhooks), stored the same way: write-only, sealed, shown only as a hint. Email and SMS are verified with a 6-digit code sent to the address itself, which the subscriber passes on to whoever added it; other kinds are verified by a test that succeeds. Only verified methods are used. Email and SMS go out through the paging provider for the instance, or the instance's mail settings, as people's pages do.
@@ -364,7 +366,43 @@ Which alerts reach an inbox is decided by the person's preferences, as event typ
 
 ### Unsubscribing
 
-Every message to an external subscriber carries an **Unsubscribe** link, `https://<Core>/u/<token>`, signed for that subscriber and contact method; it does not expire. Unsubscribing stops every notification to that method, and is audited as `notify.unsubscribe`. The link opens a small page that names the contact method by its kind and hint (never the full address) and asks first: opening it changes nothing, and **Unsubscribe** does. A used link shows that it is done; a forged link, or one for a removed method, says it is not valid. Only an administrator can turn an unsubscribed method back on. Scripts can `POST /u/<token>` directly.
+Every message to an external subscriber carries an **Unsubscribe** link, `https://<Core>/u/<token>`, signed for that subscriber and contact method; it does not expire. Unsubscribing stops every notification to that method, and is audited as `notify.unsubscribe`. The link opens a small page that names the contact method by its kind and hint (never the full address) and asks first: opening it changes nothing, and **Unsubscribe** does. A used link shows that it is done; a forged link, or one for a removed method, says it is not valid. Only an administrator can turn an unsubscribed method back on, with **Resubscribe** on the subscriber's page; it is audited as `notify.resubscribe`. Scripts can `POST /u/<token>` directly.
+
+The page and the email From name use the **Public Sender Name** from [Settings](#settings), or "WeManageIt" when it is empty.
+
+### The Subscribers page
+
+**Subscribers** has two tabs.
+
+**People** lists every subscriber, people and external ones, with their **Kind** (Person or External), the kinds of their verified **contact methods** (with how many are unsubscribed), quiet hours, audiences and **State**: **Receiving**, **Muted Until** a time, **Unreachable** (no verified contact method still sent to; people are still reached by their inbox) or **In Trash**. Search finds a name or reference; filter by Kind and State, where **In Trash** lists trashed subscribers with **Restore**. **Add External Subscriber** asks for a name, an optional reference, language and time zone, and lists to add them to.
+
+Each subscriber's page has **Contact Methods**, **Preferences** and **Deliveries** tabs beside a **Details** panel:
+
+- An external subscriber's contact methods show their kind, a masked hint (never the full address), whether they are verified or unsubscribed (and when) and when they were last sent to. Administrators add one, **Verify** it (a code goes to the address; the subscriber passes it on), **Send Test**, **Resubscribe** an unsubscribed one (after confirming) and **Remove** one. A person's contact methods are shown read-only, to administrators only: the person manages them on My Notifications and My On-call.
+- Preferences are the same table as on My Notifications, without the Inbox column for external subscribers. Administrators change an external subscriber's, with **Add Row**, quiet hours and one **Save**; leaving with unsaved changes asks first. A person's preferences are read-only here.
+- Deliveries lists the last 200 messages to the subscriber's contact methods, with the event, where each went and its state. Inbox messages stay on the person's bell.
+
+The header has **Edit** and **Move to Trash** for an external subscriber (or **Restore** when trashed), and **Open User** for a person.
+
+**Audiences** lists audiences with their kind, what they **follow** (a group, a schedule, a resource, or Hand-made for a list), whom they **reach now** and the routes whose Send steps **use** them. Filter by kind and state; **In Trash** lists trashed audiences with **Restore**. Administrators add an audience with **Add Audience** (a name, a kind and what it follows: members for a list, a group, a schedule, or a resource kind and resource ID) and click one to edit it or move it to Trash, which warns which routes use it. The Route Editor's **+ Add Audience** menu links here.
+
+Operators and those with the Read notifications right see both tabs read-only.
+
+## Settings
+
+**Settings** holds the workspace's own settings. Administrators (and those with Manage notifications) change them with one **Save**, which asks before leaving with unsaved changes; others see them read-only. Saving is audited as `notify.settings.update`, and two people saving at once get a conflict rather than overwriting each other.
+
+| Setting | Default | What it changes |
+|---|---|---|
+| **Keep Events And Their Traces** | 30 days (7 to 90) | How long events, their runs and traces are kept. Alerts are kept separately. |
+| **Keep Sent Messages** | 7 days (1 to 30) | How long the rendered text of each route delivery is kept; after that the delivery record stays without it. |
+| **Keep Delivery Records** | 90 days (30 to 365) | How long finished route deliveries (sent, given up, cancelled, suppressed) are kept. Alert deliveries stay with their alert. |
+| **New Digest Steps Start At** | 1 hour | The window a newly added Digest step has. Existing steps keep theirs. |
+| **Daily Digests Go Out At** | 08:00 | When daily digests go out, in each subscriber's own time zone. |
+| **New Sources Accept Up To** | 60 a minute (1 to 6000) | The rate limit a newly added source starts with. Each source can change its own. |
+| **Public Sender Name** | WeManageIt | Shown to external subscribers: the email From name and the Unsubscribe page's title. Up to 80 characters, without line breaks, `<`, `>`, `"` or `@`. |
+
+Email and SMS to subscribers go out through the instance's mail server and the SMS provider in Incident Settings.
 
 ## Who can see it
 
@@ -373,7 +411,7 @@ Every message to an external subscriber carries an **Unsubscribe** link, `https:
 | Operators and administrators | The overview, event types, events with their runs and deliveries, sources, their samples and refused requests (never secrets), routes and templates, simulating routes and previewing templates. Operators can also cancel waiting runs. |
 | Anyone with the **Read notifications** right | The same, without the operator role, except cancelling runs |
 | Anyone with the **Retry notifications** right | Cancelling waiting runs |
-| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, routes, templates, audiences and external subscribers (with their contact methods and preferences), rotating secrets, previewing mappings and ordering routes |
+| Administrators, and anyone with the **Manage notifications** right | Creating, changing, testing and trashing sources, routes, templates, audiences and external subscribers (with their contact methods and preferences), resubscribing contact methods, changing Settings, rotating secrets, previewing mappings and ordering routes |
 | Everyone | Their own inbox under the bell (see [Alerts](ALERTS.md#notification-inbox)) |
 
 Events about a server, stack, Swarm or uptime monitor are shown only to people who can read it. Events about no resource (Core itself) are shown to everyone who can open the workspace.
@@ -403,6 +441,10 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 | GET | `/api/notify/subscribers` (`kind=`, `q=`, `trash=1`), `/api/notify/subscribers/{id}`, `/{id}/preferences`, `/{id}/contact-methods` | operator, or Read notifications |
 | POST | `/api/notify/subscribers`, `/{id}/restore`, `/{id}/contact-methods`, `/{id}/contact-methods/{cid}/verify`, `/{id}/contact-methods/{cid}/test` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/subscribers/{id}` (DELETE moves it to Trash), `/{id}/preferences` (PUT), `/{id}/contact-methods/{cid}` | administrator, or Manage notifications |
+| GET | `/api/notify/subscriber-summaries` (each subscriber's verified contact kinds, unsubscribes, quiet hours, mute, audiences and whether they are reachable), `/api/notify/subscribers/{id}/unsubscribes`, `/{id}/deliveries` (the last 200) | operator, or Read notifications |
+| POST | `/api/notify/subscribers/{id}/unsubscribes/{cid}/undo` (resubscribe an external subscriber's contact method) | administrator, or Manage notifications |
+| GET | `/api/notify/settings` | operator, or Read notifications |
+| PUT | `/api/notify/settings` (with the `version` read; a stale one is refused with 409) | administrator, or Manage notifications |
 | GET | `/api/notify/audiences` (`trash=1`), `/api/notify/audiences/{id}`, `/{id}/resolve` | operator, or Read notifications |
 | POST | `/api/notify/audiences`, `/api/notify/audiences/{id}/restore` | administrator, or Manage notifications |
 | PUT, DELETE | `/api/notify/audiences/{id}` (DELETE moves it to Trash) | administrator, or Manage notifications |
@@ -423,7 +465,7 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 - hiding events about resources the person cannot read;
 - refusing viewers;
 - the overview;
-- pruning after 30 days, which leaves alerts in place.
+- pruning after the kept days, which leaves alerts in place.
 
 Sources are covered on PostgreSQL by:
 
@@ -450,5 +492,6 @@ Digest and Escalate are covered on PostgreSQL by `TestDigestAndEscalate`, with a
 
 `internal/modules/alerts` `TestDestinationsBoundToRow` checks that Channel destinations saved the old way still open, are re-encrypted for their row when Core starts (once), and stop opening when copied to another Channel. `internal/modules/encryption` `TestReport` reads both kinds.
 - `TestSubscribersAndAudiences`: people as automatic subscribers, external subscribers with versions, Trash and restore, contact methods passed to incidents (refused for people), preference checks, audiences of every kind and whom they reach, and a route sending to audiences: minimum levels, mute and Required, one unsubscribe link per message, a forged token refused, an unsubscribed method left out, quiet hours holding and releasing, critical events passing, and an hourly digest sent as one message with its unsubscribe link.
+- `TestNotifySettings`: defaults, refused values, saving with versions and a conflict, the sender name, a new source's rate limit, the daily digest time in a subscriber's zone, pruning by the kept days, the Subscribers page's summaries, unsubscribes, resubscribing (refused for a method that is not unsubscribed, and audited) and deliveries.
 - `TestPreferenceRows`: the most specific preference row wins, and contact kinds fall under their formats.
 - `TestInbox`: old inbox settings carried over on upgrade and kept in preferences, alerts reaching inboxes by preferences, a route reaching a person's inbox without a contact method (with its source, route and link), snooze, archive, unarchive and unread, mute (kept when preferences are saved) and Required routes passing it.

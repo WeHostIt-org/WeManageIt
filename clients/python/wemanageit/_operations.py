@@ -13523,6 +13523,61 @@ class Operations:
         """
         return self.call("POST", self._path("/api/notify/subscribers/{id}/contact-methods/{cid}/test", {"id": id, "cid": cid}), None, None)
 
+    def summarize_notification_subscribers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Summarize notification subscribers.
+
+        Subscriber ID to contacts (kinds of verified contact methods still sent to, never addresses), unsubscribed (count), quietHours (HH:MM–HH:MM or empty), mutedUntil, audiences reaching them now (such as List · Customers) and reachable (false for an external subscriber with no method still sent to). Also the Notifications reading right.
+
+        ``GET /api/notify/subscriber-summaries`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/subscriber-summaries", query, None)
+
+    def list_external_subscriber_s_unsubscribed_contact_methods(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an external subscriber's unsubscribed contact methods.
+
+        contactMethodId and at, for the methods the subscriber turned off from a message's Unsubscribe link. Also the Notifications reading right.
+
+        ``GET /api/notify/subscribers/{id}/unsubscribes`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/notify/subscribers/{id}/unsubscribes", {"id": id}), query, None)
+
+    def resubscribe_external_subscriber_s_contact_method(self, id: str, cid: str) -> Any:
+        """Resubscribe an external subscriber's contact method.
+
+        Sends to the method again. 404 when it is not unsubscribed. Also the Notifications managing right. Audited.
+
+        ``POST /api/notify/subscribers/{id}/unsubscribes/{cid}/undo`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/notify/subscribers/{id}/unsubscribes/{cid}/undo", {"id": id, "cid": cid}), None, None)
+
+    def list_subscriber_s_deliveries(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a subscriber's deliveries.
+
+        The last 200 messages to the subscriber's contact methods, newest first: event, title, target (the method's label and kind), state, attempts and last error. Also the Notifications reading right.
+
+        ``GET /api/notify/subscribers/{id}/deliveries`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/notify/subscribers/{id}/deliveries", {"id": id}), query, None)
+
+    def read_notifications_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Notifications settings.
+
+        eventDays (7–90, default 30), messageDays (1–30, 7), deliveryDays (30–365, 90), digestSeconds (a new Digest step's window, 3600), dailyDigestAt (HH:MM in each subscriber's time zone, 08:00), sourceRatePerMin (a new source's limit, 60) and senderName (what external subscribers see; empty is WeManageIt). Also the Notifications reading right.
+
+        ``GET /api/notify/settings`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/settings", query, None)
+
+    def change_notifications_settings(self, body: Any) -> Any:
+        """Change the Notifications settings.
+
+        All fields, with the current version (0 before the first save; 409 when it changed). Retention applies at the next hourly prune. Also the Notifications managing right. Audited.
+
+        ``PUT /api/notify/settings`` · requires administrator.
+        Body schema: ``NotifySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/notify/settings", None, body)
+
     def list_notification_audiences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List notification audiences.
 

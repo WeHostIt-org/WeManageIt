@@ -325,9 +325,13 @@ export function MyOnCall() {
 export function AddContact({
   onClose,
   onSaved,
+  base = "/me/contact-methods",
 }: {
   onClose: () => void;
   onSaved: () => void;
+  // base is where the method is added: your own, or an external
+  // subscriber's (Notifications).
+  base?: string;
 }) {
   const [kind, setKind] = useState("email");
   const [label, setLabel] = useState("");
@@ -339,7 +343,7 @@ export function AddContact({
     const sent: Record<string, string> = {};
     keys.forEach((k) => fields[k] && (sent[k] = fields[k]));
     try {
-      await api("/me/contact-methods", "POST", { kind, label, fields: sent });
+      await api(base, "POST", { kind, label, fields: sent });
       onSaved();
     } catch (err) {
       setError(message(err));
@@ -416,17 +420,19 @@ export function Verify({
   method,
   onClose,
   onSaved,
+  base = "/me/contact-methods",
 }: {
   method: ContactMethod;
   onClose: () => void;
   onSaved: () => void;
+  base?: string;
 }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
-      await api(`/me/contact-methods/${method.id}/verify`, "POST", { code });
+      await api(`${base}/${method.id}/verify`, "POST", { code });
       onSaved();
     } catch (err) {
       setError(message(err));

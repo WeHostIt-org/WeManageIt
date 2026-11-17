@@ -20,24 +20,27 @@ var kindNames = map[string]string{
 
 var unsubscribePage = template.Must(template.New("unsubscribe").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
-<title>{{.Heading}}</title>
+<title>{{.Heading}} · {{.Sender}}</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;background:#f6f7f9;color:#1b1f24}main{max-width:420px;margin:0 auto;background:#fff;border:1px solid #d8dde3;border-radius:10px;padding:20px}
 h1{font-size:20px;margin:0 0 8px}p{margin:8px 0}.meta{color:#57606a;font-size:14px}button{font:inherit;font-weight:600;width:100%;padding:12px;border:0;border-radius:8px;background:#1f6feb;color:#fff;margin-top:12px;cursor:pointer}
 @media (prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}main{background:#161b22;border-color:#30363d}.meta{color:#8b949e}}</style></head>
 <body><main><h1>{{.Heading}}</h1>
-{{if .Form}}<p>Stop notifications from WeManageIt to <strong>{{.Method}}</strong>?</p><p class="meta">Other ways you are reached are not changed.</p>
+{{if .Form}}<p>Stop notifications from {{.Sender}} to <strong>{{.Method}}</strong>?</p><p class="meta">Other ways you are reached are not changed.</p>
 <form method="post"><input type="hidden" name="t" value="{{.At}}"><input type="hidden" name="n" value="{{.Nonce}}"><button type="submit">Unsubscribe</button></form>
-{{else if .Method}}<p><strong>{{.Method}}</strong> will get no more notifications from WeManageIt.</p><p class="meta">Changed your mind? Ask whoever added you to turn it back on.</p>
+{{else if .Method}}<p><strong>{{.Method}}</strong> will get no more notifications from {{.Sender}}.</p><p class="meta">Changed your mind? Ask whoever added you to turn it back on.</p>
 {{else}}<p>{{.Message}}</p>{{end}}
 </main></body></html>`))
 
 type unsubscribeView struct {
 	Heading, Method, Message, Nonce string
-	At                              int64
-	Form                            bool
+	// Sender is the Notifications sender name (Settings).
+	Sender string
+	At     int64
+	Form   bool
 }
 
 func (m *Module) renderUnsubscribe(w http.ResponseWriter, status int, v unsubscribeView) {
+	v.Sender = m.senderName(context.Background())
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")

@@ -433,6 +433,9 @@ func (m *Module) createSource(w http.ResponseWriter, r *http.Request) {
 	if in.Preset == "" {
 		in.Preset = "generic"
 	}
+	if in.RatePerMin == 0 {
+		in.RatePerMin = m.Settings(ctx).SourceRatePerMin
+	}
 	p, ok := m.preset(ctx, in.Preset)
 	switch {
 	case !ok:

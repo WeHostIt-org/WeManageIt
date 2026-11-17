@@ -464,6 +464,11 @@ func (m *Module) permissions(ctx context.Context, principal, kind string) ([]Per
 	return out, nil
 }
 
+// ResourceName reads a resource's name, or "" when it is not one resource.
+func (m *Module) ResourceName(ctx context.Context, kind, id string) string {
+	return m.resourceName(ctx, kind, id)
+}
+
 // resourceName reads a resource's name, or "" when it is not one resource.
 func (m *Module) resourceName(ctx context.Context, kind, id string) string {
 	k, ok := kindOf(kind)

@@ -130,7 +130,7 @@ Notifications are queued with the alert and sent by Core's worker within a few s
 - **exhausted**: all 8 attempts failed; it stays until an administrator retries it;
 - **sent**.
 
-**Notifications → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
+**Notifications → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token. Deliveries of routes (not of alerts) are kept as long as [Notification Settings](NOTIFICATIONS.md#settings) say: 90 days by default, with their message text for 7.
 
 ## Notification inbox
 

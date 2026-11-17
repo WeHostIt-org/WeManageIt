@@ -492,6 +492,7 @@ function RouteEditor({
     [draft, setDraft] = useState<RouteDraft>(() => draftOf(null)),
     [channels, setChannels] = useState<Channel[]>([]),
     [audiences, setAudiences] = useState<Audience[] | null>(null),
+    [digestSeconds, setDigestSeconds] = useState(3600),
     [policies, setPolicies] = useState<Policy[]>([]),
     [flows, setFlows] = useState<FlowChoice[] | null>(null),
     [open, setOpen] = useState<string>(isNew ? "match" : ""),
@@ -532,6 +533,9 @@ function RouteEditor({
         .then(setFlows)
         .catch(() => setFlows([]));
     }
+    api<{ digestSeconds: number }>("/notify/settings")
+      .then((s) => setDigestSeconds(s.digestSeconds))
+      .catch(() => setDigestSeconds(3600));
   }, [id]);
   // Channel names for the cards: the route's own, then every Channel.
   const names = useMemo(() => {
@@ -655,7 +659,12 @@ function RouteEditor({
   };
   const addStep = (at: number, kind: StepKind) => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const s = newStep(kind, newStepId(draft.steps.map((x) => x.id)), zone);
+    const s = newStep(
+      kind,
+      newStepId(draft.steps.map((x) => x.id)),
+      zone,
+      digestSeconds,
+    );
     const steps = draft.steps.slice();
     steps.splice(at, 0, s);
     setDraft({ ...draft, steps });
@@ -1080,10 +1089,7 @@ function AddAudience({
           {audiences === null ? (
             <p className="muted notify-small">Loading…</p>
           ) : live.length === 0 ? (
-            <p className="muted notify-small">
-              No audiences yet. They are added through the API or CLI until the
-              Subscribers page arrives.
-            </p>
+            <p className="muted notify-small">No audiences yet.</p>
           ) : shown.length === 0 ? (
             <p className="muted notify-small">No audience matches.</p>
           ) : (
@@ -1119,6 +1125,9 @@ function AddAudience({
               );
             })
           )}
+          <a className="notify-menu-foot" href="#Subscribers?tab=audiences">
+            Manage Audiences in Subscribers
+          </a>
         </div>
       )}
     </div>

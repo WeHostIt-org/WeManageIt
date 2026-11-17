@@ -108,6 +108,7 @@ func (m *Module) SendToContact(ctx context.Context, id string, n alerts.Notifica
 	if n.Body != "" {
 		n.Alert.Message = n.Body
 	}
+	ctx = alerts.WithFromName(ctx, n.FromName)
 	if err = m.sendContact(ctx, ownerID, "", kind, f, n); err != nil {
 		msg := scrub(err.Error())
 		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result=$2 WHERE id::text=$1`, id, msg)

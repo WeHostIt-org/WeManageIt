@@ -227,10 +227,6 @@ export function NotificationsOverview({ user }: { user: User }) {
 const upcoming = {
   "Event types":
     "The kinds of event each source sends, with their fields and default severity.",
-  Subscribers:
-    "People and outside contacts who receive notifications, with their audiences.",
-  "Notification settings":
-    "Retention, digest windows, inbound limits and the sender name.",
 } as const;
 export type UpcomingPage = keyof typeof upcoming;
 export const upcomingPages = Object.keys(upcoming) as UpcomingPage[];

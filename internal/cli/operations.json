@@ -19352,6 +19352,85 @@
     "Status": 200
   },
   {
+    "Name": "summarizeNotificationSubscribers",
+    "Method": "GET",
+    "Path": "/api/notify/subscriber-summaries",
+    "Title": "Summarize notification subscribers",
+    "Note": "Subscriber ID to contacts (kinds of verified contact methods still sent to, never addresses), unsubscribed (count), quietHours (HH:MM–HH:MM or empty), mutedUntil, audiences reaching them now (such as List · Customers) and reachable (false for an external subscriber with no method still sent to). Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySubscriberSummaries",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listExternalSubscriberSUnsubscribedContactMethods",
+    "Method": "GET",
+    "Path": "/api/notify/subscribers/{id}/unsubscribes",
+    "Title": "List an external subscriber's unsubscribed contact methods",
+    "Note": "contactMethodId and at, for the methods the subscriber turned off from a message's Unsubscribe link. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifyUnsubscribe[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resubscribeExternalSubscriberSContactMethod",
+    "Method": "POST",
+    "Path": "/api/notify/subscribers/{id}/unsubscribes/{cid}/undo",
+    "Title": "Resubscribe an external subscriber's contact method",
+    "Note": "Sends to the method again. 404 when it is not unsubscribed. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "cid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSubscriberSDeliveries",
+    "Method": "GET",
+    "Path": "/api/notify/subscribers/{id}/deliveries",
+    "Title": "List a subscriber's deliveries",
+    "Note": "The last 200 messages to the subscriber's contact methods, newest first: event, title, target (the method's label and kind), state, attempts and last error. Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySubscriberDelivery[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readNotificationsSettings",
+    "Method": "GET",
+    "Path": "/api/notify/settings",
+    "Title": "Read the Notifications settings",
+    "Note": "eventDays (7–90, default 30), messageDays (1–30, 7), deliveryDays (30–365, 90), digestSeconds (a new Digest step's window, 3600), dailyDigestAt (HH:MM in each subscriber's time zone, 08:00), sourceRatePerMin (a new source's limit, 60) and senderName (what external subscribers see; empty is WeManageIt). Also the Notifications reading right.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "NotifySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeNotificationsSettings",
+    "Method": "PUT",
+    "Path": "/api/notify/settings",
+    "Title": "Change the Notifications settings",
+    "Note": "All fields, with the current version (0 before the first save; 409 when it changed). Retention applies at the next hourly prune. Also the Notifications managing right. Audited.",
+    "Access": "admin",
+    "Input": "NotifySettings",
+    "Output": "NotifySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listNotificationAudiences",
     "Method": "GET",
     "Path": "/api/notify/audiences",

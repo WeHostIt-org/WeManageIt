@@ -389,11 +389,12 @@ export function MyNotifications() {
   );
 }
 
-function PreferenceLine({
+export function PreferenceLine({
   row,
   def,
   reachable,
   isDefault = false,
+  noInbox = false,
   onChange,
   onRemove,
 }: {
@@ -401,6 +402,8 @@ function PreferenceLine({
   def: PreferenceRow;
   reachable: string[];
   isDefault?: boolean;
+  /** noInbox leaves out the Inbox column, for external subscribers. */
+  noInbox?: boolean;
   onChange: (row: PreferenceRow) => void;
   onRemove?: () => void;
 }) {
@@ -434,21 +437,23 @@ function PreferenceLine({
           ))}
         </select>
       </td>
-      {formats.map((f) => {
-        const missing = !reachable.includes(f.id);
-        return (
-          <td key={f.id} className="notify-matrix-box">
-            <input
-              type="checkbox"
-              aria-label={`${f.label} for ${name}`}
-              title={missing ? "Add a contact method" : undefined}
-              className={missing ? "notify-dim" : undefined}
-              checked={on.includes(f.id)}
-              onChange={() => onChange(toggleFormat(row, def, f.id))}
-            />
-          </td>
-        );
-      })}
+      {formats
+        .filter((f) => !noInbox || f.id !== "inbox")
+        .map((f) => {
+          const missing = !reachable.includes(f.id);
+          return (
+            <td key={f.id} className="notify-matrix-box">
+              <input
+                type="checkbox"
+                aria-label={`${f.label} for ${name}`}
+                title={missing ? "Add a contact method" : undefined}
+                className={missing ? "notify-dim" : undefined}
+                checked={on.includes(f.id)}
+                onChange={() => onChange(toggleFormat(row, def, f.id))}
+              />
+            </td>
+          );
+        })}
       <td>
         <select
           aria-label={`Digest for ${name}`}
@@ -481,7 +486,7 @@ function PreferenceLine({
   );
 }
 
-function QuietHoursField({
+export function QuietHoursField({
   value,
   editing,
   onEdit,
@@ -646,7 +651,7 @@ function MuteMenu({
   );
 }
 
-function AddRow({
+export function AddRow({
   taken,
   onClose,
   onAdd,

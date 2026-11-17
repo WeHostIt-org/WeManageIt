@@ -752,3 +752,47 @@ a.kind-tag:hover {
 .notify-markdown > :last-child {
   margin-bottom: 0;
 }
+
+/* Subscribers and Notification Settings (N16). */
+.notify-subscriber {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  gap: var(--gap);
+  align-items: start;
+}
+.notify-subscriber > div {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .notify-subscriber {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.notify-left {
+  margin-right: auto;
+}
+.notify-menu-foot {
+  display: block;
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--divider);
+  font-size: 0.8125rem;
+}
+.notify-settings {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.notify-settings .notify-form input[type="number"],
+.notify-settings .notify-form input[type="time"],
+.notify-settings .notify-form select {
+  max-width: 220px;
+}
+.notify-settings .notify-form input:not([type]) {
+  max-width: 420px;
+}

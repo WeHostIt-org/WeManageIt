@@ -28,7 +28,9 @@ type Audience struct {
 	// Members are a list's subscribers.
 	Members []string `json:"members"`
 	// Reaches is how many subscribers it reaches now (in lists).
-	Reaches   *int       `json:"reaches,omitempty"`
+	Reaches *int `json:"reaches,omitempty"`
+	// Follows names what a group, on-call or resource audience follows.
+	Follows   string     `json:"follows,omitempty"`
 	Version   int        `json:"version"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`
@@ -111,6 +113,7 @@ func (m *Module) listAudiences(w http.ResponseWriter, r *http.Request) {
 				n := len(ids)
 				out[i].Reaches = &n
 			}
+			out[i].Follows = m.follows(r.Context(), out[i])
 		}
 	}
 	platform.JSON(w, 200, out)
@@ -125,6 +128,7 @@ func (m *Module) getAudience(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Audience not found")
 		return
 	}
+	a.Follows = m.follows(r.Context(), a)
 	platform.JSON(w, 200, a)
 }
 

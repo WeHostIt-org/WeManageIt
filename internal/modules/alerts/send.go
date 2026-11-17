@@ -43,6 +43,19 @@ type Notification struct {
 	// Notifications template rendered for the Channel's format.
 	Title string `json:"title,omitempty"`
 	Body  string `json:"body,omitempty"`
+	// FromName, when set, is the name email carries as its sender (the
+	// Notifications sender name, for external subscribers).
+	FromName string `json:"fromName,omitempty"`
+}
+
+type fromNameKey struct{}
+
+// WithFromName makes email sent with ctx carry name as its sender's name.
+func WithFromName(ctx context.Context, name string) context.Context {
+	if name == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, fromNameKey{}, name)
 }
 
 // Link is an action in a notification. Kind is acknowledge, open or
@@ -417,6 +430,9 @@ func (m *Module) emailWith(ctx context.Context, d Destination, subject, body str
 	from, err := mail.ParseAddress(d.From)
 	if err != nil {
 		return err
+	}
+	if name, _ := ctx.Value(fromNameKey{}).(string); name != "" {
+		from.Name = name
 	}
 	if err = c.Mail(from.Address); err != nil {
 		return err

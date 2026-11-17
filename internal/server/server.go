@@ -1445,6 +1445,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	notifyModule.Contacts = incidentModule
 	notifyModule.OnCall = incidentModule.OnCallNow
 	notifyModule.Concerned = a.Concerned
+	notifyModule.ResourceName = a.ResourceName
 	// Escalate steps open incidents; acknowledging or resolving one
 	// carries back to the route runs that opened or joined it.
 	notifyModule.Incidents = incidentModule

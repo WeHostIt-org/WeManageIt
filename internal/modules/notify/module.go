@@ -26,7 +26,7 @@ import (
 // InternalSource is the built-in WeManageIt source. It cannot be removed.
 const InternalSource = "00000000-0000-4000-8000-00000000a1e7"
 
-// Retention is how long events are kept.
+// Retention is how long events are kept unless Settings say otherwise.
 const Retention = 30 * 24 * time.Hour
 
 // ReadRight lets people without the operator role read the workspace.
@@ -53,6 +53,9 @@ type Module struct {
 	// Concerned is who has a permission on one resource (package auth), for
 	// resource audiences.
 	Concerned func(ctx context.Context, kind, id string) ([]string, error)
+	// ResourceName names one resource (package auth), for what a resource
+	// audience follows.
+	ResourceName func(ctx context.Context, kind, id string) string
 	// Plugins are installed plugins' sources, providers, event types and
 	// templates (plugin API 8, plugins.go).
 	Plugins Plugins
@@ -125,6 +128,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaSettings); err != nil {
+			return nil, err
+		}
+	}
 	if err = syncCore(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -153,6 +164,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerTemplates(mux)
 	m.registerSubscribers(mux)
 	m.registerAudiences(mux)
+	m.registerSettings(mux)
+	m.registerSubscribersPage(mux)
 }
 
 // Start prunes events older than Retention every hour, and routes events
@@ -194,8 +207,19 @@ func (m *Module) Start(ctx context.Context) {
 	}()
 }
 
+// prune drops what Settings no longer keep: events (with their runs),
+// sent messages' rendered text, and finished delivery records of events.
+// Deliveries of alerts' direct rules go with their alert, as before.
 func (m *Module) prune(ctx context.Context) error {
-	_, err := m.DB.Exec(ctx, `DELETE FROM notify_events WHERE received_at < $1`, m.now().Add(-Retention))
+	s, now := m.Settings(ctx), m.now()
+	day := 24 * time.Hour
+	_, err := m.DB.Exec(ctx, `DELETE FROM notify_events WHERE received_at < $1`, now.Add(-time.Duration(s.EventDays)*day))
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `UPDATE alert_deliveries SET rendered=NULL WHERE rendered IS NOT NULL AND created_at < $1`, now.Add(-time.Duration(s.MessageDays)*day))
+	}
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `DELETE FROM alert_deliveries WHERE alert_id IS NULL AND event_id IS NOT NULL AND state IN ('sent','exhausted','cancelled','suppressed') AND created_at < $1`, now.Add(-time.Duration(s.DeliveryDays)*day))
+	}
 	if err == nil {
 		_, err = m.DB.Exec(ctx, `DELETE FROM notify_seen WHERE seen_at < $1`, m.now().Add(-SeenWindow))
 	}

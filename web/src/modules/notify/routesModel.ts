@@ -307,6 +307,7 @@ export const stepLabel = (k: string) =>
 const kindLabels: Record<string, string> = {
   webhook: "Webhook",
   email: "Email",
+  sms: "SMS",
   slack: "Slack",
   discord: "Discord",
   telegram: "Telegram",
@@ -588,8 +589,14 @@ export function newStepId(taken: string[]) {
   }
 }
 
-/** newStep is a step of the kind with the settings it starts with. */
-export function newStep(kind: StepKind, id: string, zone = "UTC"): Step {
+/** newStep is a step of the kind with the settings it starts with; a
+ * Digest step's window comes from Notification Settings. */
+export function newStep(
+  kind: StepKind,
+  id: string,
+  zone = "UTC",
+  digestSeconds = 3600,
+): Step {
   switch (kind) {
     case "filter":
       return { id, kind, expression: "" };
@@ -611,7 +618,7 @@ export function newStep(kind: StepKind, id: string, zone = "UTC"): Step {
       return {
         id,
         kind,
-        windowSeconds: 3600,
+        windowSeconds: digestSeconds,
         criticalOverrides: true,
         cancelIfResolved: true,
       };
