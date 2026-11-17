@@ -132,6 +132,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		// AutoApprove lets the server receive work without an
 		// administrator's approval (never for recovery servers).
 		AutoApprove bool
+		// DockerRestricted keeps the agent from giving Core the host
+		// through Docker (-docker-restricted, Security 18). New installs
+		// get it unless it is false, which adds --no-docker-restricted.
+		DockerRestricted *bool
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -247,6 +251,9 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 			if f.on {
 				args = append(args, f.flag)
 			}
+		}
+		if in.DockerRestricted != nil && !*in.DockerRestricted {
+			args = append(args, "--no-docker-restricted")
 		}
 	}
 	// When the address answers with a publicly trusted certificate (a proxy

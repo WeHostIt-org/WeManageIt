@@ -2097,6 +2097,8 @@ pub struct AgentInstallInput {
     pub builds: ::std::option::Option<bool>,
     #[serde(rename = "core", skip_serializing_if = "::std::option::Option::is_none")]
     pub core: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dockerRestricted", skip_serializing_if = "::std::option::Option::is_none")]
+    pub docker_restricted: ::std::option::Option<bool>,
     #[serde(rename = "hostManagement", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_management: ::std::option::Option<bool>,
     #[serde(rename = "hours", skip_serializing_if = "::std::option::Option::is_none")]
