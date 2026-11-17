@@ -84,9 +84,9 @@ This workstream fixes the Core ↔ agent findings of the 2026-11-14 security rev
   - privileged execs;
   - execs, terminals, archive uploads and other changes in the agent's own container;
   - Docker plugins;
-  - Git Stacks, Compose projects from repositories and image builds, whose files arrive in an archive the agent does not check.
+  - Git Stacks, Compose projects from repositories and image builds, whose files arrive in an archive the agent does not check. Since the [follow-up of 2026-11-17](#follow-up-of-2026-11-17), Git Stacks and repository projects are checked instead.
 - **`-tunnel-ports`** (`WMI_TUNNEL_PORTS`, comma-separated) limits tunnels to the listed loopback ports, such as 22 and a step-ca add-on's port. Empty allows any, as before.
-- **Why off by default:** turning restrictions on would break existing servers whose containers use bind mounts or host networking. An administrator who wants the boundary sets both options. The installer keeps them through `--update-options`.
+- **Why off by default:** turning restrictions on would break existing servers whose containers use bind mounts or host networking. An administrator who wants the boundary sets both options. The installer keeps them through `--update-options`. New installs get `-docker-restricted` by default since the [follow-up of 2026-11-17](#follow-up-of-2026-11-17).
 
 ## Agent transport limits (L-9)
 
@@ -126,9 +126,74 @@ This workstream fixes the Core ↔ agent findings of the 2026-11-14 security rev
 
 No REST request or response shapes changed, so `docs/openapi.json` and the clients are unchanged.
 
+## Follow-up of 2026-11-17
+
+Three of the items this record left open, done in one change.
+
+### Host writes with `-os-updates`
+
+**Finding:** with `-os-updates` (and `-terminal`), the agent's unit runs with `ProtectSystem=false`. A host file write from Core could then add a systemd unit or a cron job, or replace the agent's identity or binary, and run code as root. Even the default unit (`ProtectSystem=strict`) left the agent's own state writable.
+
+**Now:**
+- Host changes (write, new folder, rename, delete, permissions) refuse, with 403, a path that is, lies inside or contains a protected one (so renaming or deleting `/etc` is refused too). Protected:
+  - the agent's state, configuration and binary: `/var/lib/wemanageit-agent`, `/etc/wemanageit`, `/usr/local/bin/wemanageit-agent`, and wherever its identity, key, CA file and executable are when they lie inside the host root;
+  - systemd and udev: `/etc/systemd`, `/run/systemd`, `/etc/xdg/systemd`, `/etc/udev`, `/run/udev`;
+  - other ways a program starts as root at boot: `/etc/init.d`, `/etc/rc.d`, `/etc/rc.local`, `/etc/init`, `/etc/inittab`, `/etc/local.d`, `/etc/runlevels`;
+  - cron, anacron and at: `/etc/crontab`, `/etc/cron.*`, `/etc/anacrontab`, `/etc/periodic`, `/var/spool/cron`, `/var/spool/anacron`, `/var/spool/at`;
+  - hooks of the package managers `-os-updates` runs: `/etc/apt/apt.conf(.d)`, `/etc/dpkg/dpkg.cfg(.d)`, `/etc/dnf/plugins`, `/etc/yum/pluginconf.d`, `/etc/pacman.d/hooks`;
+  - the loader's preload files: `/etc/ld.so.preload`, `/etc/ld.so.conf(.d)`;
+  - Docker's configuration and data: `/etc/docker`, `/var/lib/docker`, `/var/lib/containerd`;
+  - programs and libraries, which the default unit keeps read-only: `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/efi`.
+- **Links:** a path is checked as given and with its folders' symbolic links resolved inside the host root (absolute links from the host root), as `internal/sandbox` checks protected paths. A path whose links cannot be followed is refused. The last name is not followed: changes replace or remove a link, never its target.
+- This applies whatever the agent's options. Under the default unit, most of these paths were read-only already.
+- **Not a boundary:** other files (sudoers, PAM, SSH keys, shell profiles) still give root to whoever may write them, and with `-os-updates` Core still upgrades packages as root. [AGENT-SETUP.md](../AGENT-SETUP.md#what-the-agents-options-do-and-do-not-protect) says so.
+
+### Compose files inside archives
+
+**Finding:** under `-docker-restricted`, Git Stacks and Compose projects from repositories were refused outright, because their Compose files arrive in an archive the agent did not check.
+
+**Now** they run, with the agent's checks:
+- **Resolved configuration:** the agent adds its Environment Security restrictions (`environments.AgentRestricted`) to the project's environment. Before anything runs, the configuration Compose resolves from the extracted files (`docker compose config`) is checked, as for Core's restricted environments (security record 17, H-7). It has every `--file`, every `include` and `extends`, and the env files applied. A project Compose cannot render is refused.
+- **Files stay inside the project** (`stacks.Module.ConfineFiles`): every file Compose would read must be a regular file inside the project directory, with links followed only inside it:
+  - the `--file` and `--env-file` files;
+  - files they `include` or `extends` from, followed to any depth;
+  - the `env_file` and `label_file` files they name.
+
+  Otherwise a resolved configuration could carry a host file's content (`env_file: /etc/shadow`) into a container.
+- **Refused because they cannot be checked:** remote includes (Git, OCI, URLs), paths with variables or `~`, and files that cannot be read.
+- **Inline Compose:** `compose` and `compose-v2` tasks get the same resolved check. A Stack environment file is therefore no longer refused as "Compose files from the host"; only host Compose files are.
+- **Still refused:** image builds. A Compose service with a local build context fails the bind mount check (`local build contexts`).
+
+### `-docker-restricted` for new installs
+
+**Core shows which servers would be affected:**
+- Agents report whether they run with `-docker-restricted` in a new header, `X-WMI-Agent-Restrictions` (`docker` or `none`). Core keeps it in `agents.docker_restricted`, NULL for agents from before this release.
+- **`GET /api/agents/docker-restriction`** (administrators) lists the approved Docker servers with what their agents report, with counts.
+- **`GET /api/agents/{id}/docker-restriction`** checks one connected server. It asks the server's Docker engine through its agent and applies the agent's own policy to:
+  - containers as Docker inspects them, as if created again (leaving out the cgroup namespace Docker fills in, and the agent's own container);
+  - Swarm services, on a manager;
+  - Stacks: inline ones with the agent's Compose check (`stacks.CheckAgentCompose`, shared with the agent), a Git Stack with the configuration Compose rendered at its last deploy. A Git Stack without one is listed as unchecked.
+
+  An offline or sleeping server, or one already restricted, is not checked; the answer says why.
+- **Screen:** a Settings card below Agent Trust, proposed as a mockup. It is not built until approved.
+
+**The installer** turns `-docker-restricted` on for new installs (systemd and Docker container methods):
+- `--no-docker-restricted` turns it off; `--docker-restricted` names it explicitly.
+- Existing installs are not changed: `--upgrade` keeps the options, and `--update-options` keeps the agent's `-docker-restricted` unless one of the two flags is given.
+- The agent's own default (`WMI_DOCKER_RESTRICTED` unset) is still off, so existing servers and agents set up by hand keep working.
+
+### API changes
+
+- **`GET /api/agents`:** `dockerRestricted` (true, false or null).
+- **New:** `GET /api/agents/docker-restriction` and `GET /api/agents/{id}/docker-restriction` (administrators).
+- **Agent protocol:** the `X-WMI-Agent-Restrictions` header.
+- **Host changes:** 403 for protected paths.
+- **Installer:** `--docker-restricted` and `--no-docker-restricted`.
+
+`docs/openapi.json`, the clients and `internal/cli/operations.json` were regenerated.
+
 ## Not done here
 
 - **I-8, release signature in `install.sh`:** the installer still takes its checksum from Core over the same connection. Verifying the signed release manifest needs Core to serve it next to `SHA256SUMS` and `openssl` (or the downloaded agent's own check) in the script. That is a separate change.
-- **`-docker-restricted` by default:** a later release could make the restricted policy the default for new installs (an installer option), once Core shows which servers would be affected.
-- **Host writes with `-os-updates`:** `ProtectSystem=false` still lets a host write become root code execution. The documentation says so. Refusing writes to the agent's own state and to systemd and cron directories is a possible follow-up.
-- **Compose files inside archives:** Git Stacks and repository projects are refused under `-docker-restricted` rather than checked. Checking their files after extraction would let them run there.
+- **The Docker restriction screen:** the mockup of the Settings card awaits approval; the API behind it is done. The install command dialog has no option to turn the restriction off yet; until it has, add `--no-docker-restricted` to a generated command by hand.
+- **Image builds under `-docker-restricted`:** still refused. Checking Dockerfiles and build options (`RUN --security=insecure`, entitlements, host networks) is not planned.
