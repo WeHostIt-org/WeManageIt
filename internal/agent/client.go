@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -226,6 +227,7 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	protectOwnFiles(config)
 	useBundled(&config)
 	var caFile []byte
 	if config.CAFile != "" {
@@ -1152,6 +1154,42 @@ func hostResult(root, action, path string) (int, []byte) {
 		return fail(500, "The agent could not encode host information")
 	}
 	return 200, b
+}
+
+// protectOwnFiles keeps host changes away from the agent's identity, keys
+// and executable wherever they are (hostinfo also refuses their usual
+// places): a write there would let Core replace who the agent trusts or
+// what runs as root. They are protected as host paths, so only when they
+// lie inside the host root.
+func protectOwnFiles(config Config) {
+	if config.HostRoot == "" {
+		return
+	}
+	own := []string{filepath.Dir(config.StateFile), config.KeyFile, config.CAFile}
+	if exe, err := os.Executable(); err == nil {
+		own = append(own, exe)
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			own = append(own, real)
+		}
+	}
+	for _, p := range own {
+		if hp, ok := hostPathOf(config.HostRoot, p); ok {
+			hostinfo.Protect(hp)
+		}
+	}
+}
+
+// hostPathOf returns the host path of the agent's path p when it lies
+// inside root.
+func hostPathOf(root, p string) (string, bool) {
+	if p == "" || !filepath.IsAbs(p) {
+		return "", false
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return path.Clean("/" + filepath.ToSlash(rel)), true
 }
 
 // hostChange applies a host file change (hostinfo.Change in the signed
