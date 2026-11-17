@@ -363,6 +363,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	stackModule.Register(private)
+	agentModule.RestrictionFindings = stackModule.RestrictionFindings
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
 	if err != nil {
 		return nil, err

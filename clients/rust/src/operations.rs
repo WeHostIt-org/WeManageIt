@@ -3832,7 +3832,7 @@ impl Client {
 
     /// List managed servers.
     ///
-    /// trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.
+    /// trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary; dockerRestricted is whether the agent runs with -docker-restricted, null for agents from before they reported it.
     ///
     /// `GET /api/agents` · requires any role.
     pub async fn list_managed_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -3857,6 +3857,24 @@ impl Client {
     /// Body schema: `AgentTrustInput` in the OpenAPI contract.
     pub async fn set_agent_trust<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/agents/trust", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List servers by Docker restriction.
+    ///
+    /// Every approved Docker server with whether its agent runs with -docker-restricted, as it reports (restricted: true, false, or null for agents from before they reported it, which run unrestricted unless set up by hand), with counts. Before the restriction becomes the default for new installs, shows which servers run without it.
+    ///
+    /// `GET /api/agents/docker-restriction` · requires administrator.
+    pub async fn list_servers_by_docker_restriction(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agents/docker-restriction", query, None).await
+    }
+
+    /// Check a server against the Docker restriction.
+    ///
+    /// What an agent with -docker-restricted would refuse on this server: its containers (as Docker inspects them, were they created again; the agent's own container is left out) and Swarm services, and its Stacks, were they deployed again (a Git Stack with the configuration Compose rendered at its last deploy, else unchecked). Asks the server's Docker engine through its agent, so the server must be online and awake; otherwise, or when its agent already runs restricted, unchecked says why and findings is left out. 404 for an unknown, revoked or Kubernetes server.
+    ///
+    /// `GET /api/agents/{id}/docker-restriction` · requires administrator.
+    pub async fn check_server_against_docker_restriction(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/agents/{id}/docker-restriction", &[("id", id)]), query, None).await
     }
 
     /// Update server name and tags.
@@ -3928,7 +3946,7 @@ impl Client {
 
     /// Create an agent install command.
     ///
-    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
     ///
     /// `POST /api/agents/install` · requires administrator.
     ///

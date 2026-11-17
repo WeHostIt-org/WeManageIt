@@ -164,6 +164,45 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 	}
 }
 
+// TestInstallCommandDockerRestricted: new installs run with
+// -docker-restricted, the script's default, unless dockerRestricted is
+// false, which adds --no-docker-restricted (not for recovery).
+func TestInstallCommandDockerRestricted(t *testing.T) {
+	_, mux := fixture(t)
+	command := func(in map[string]any) string {
+		t.Helper()
+		var out struct{ Command string }
+		if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", in, "admin", 201), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Command
+	}
+	for _, method := range []string{"systemd", "docker"} {
+		for _, on := range []any{nil, true} {
+			in := map[string]any{"core": "https://manage.example.org", "method": method, "builds": true}
+			if on != nil {
+				in["dockerRestricted"] = on
+			}
+			if c := command(in); strings.Contains(c, "docker-restricted") || !strings.HasSuffix(c, " --builds") {
+				t.Fatalf("%s, dockerRestricted %v: %q", method, on, c)
+			}
+		}
+		c := command(map[string]any{"core": "https://manage.example.org", "method": method, "builds": true, "dockerRestricted": false})
+		if !strings.HasSuffix(c, " --builds --no-docker-restricted") {
+			t.Fatalf("%s, unrestricted: %q", method, c)
+		}
+	}
+	if c := command(map[string]any{"core": "https://manage.example.org", "method": "recovery", "dockerRestricted": false}); strings.Contains(c, "docker-restricted") {
+		t.Fatalf("recovery: %q", c)
+	}
+	// The script turns the restriction on when neither flag is given.
+	for _, s := range []string{`--no-docker-restricted) docker_restricted=0`, `[ -n "$docker_restricted" ] || docker_restricted=1`} {
+		if !bytes.Contains(installScript, []byte(s)) {
+			t.Errorf("install.sh lacks %s", s)
+		}
+	}
+}
+
 // TestInstallCommandPinsCoreAuthority: with a Core certificate public roots
 // do not trust, the command fetches Core's authority, accepts it only with
 // its digest, and verifies the script, the download and the agent with it.

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
 )
 
@@ -95,6 +96,10 @@ type Module struct {
 	// Trust checks against the system's authorities; nil skips the check.
 	PublicURL func(context.Context) string
 	probe     trustProbe
+	// RestrictionFindings finds what -docker-restricted would refuse on a
+	// Docker server (the stacks module's RestrictionFindings); nil
+	// leaves servers unchecked (restriction.go).
+	RestrictionFindings func(ctx context.Context, environmentID string) (environments.RestrictionFindings, error)
 }
 
 const schema = `
@@ -158,6 +163,9 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS trust_problem_at timestamptz;
 -- agent reports ('<upgrade id>:rolled-back').
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS install text NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS upgrade_note text NOT NULL DEFAULT '';
+-- Whether the agent runs with -docker-restricted, as it reports; NULL for
+-- agents from before they reported it (Security 18, 2026-11-17).
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS docker_restricted boolean;
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.
@@ -276,6 +284,8 @@ func digest(s string) string                   { h := sha256.Sum256([]byte(s)); 
 func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/agents", m.list)
 	private.HandleFunc("GET /api/agents/trust", m.getTrust)
+	private.HandleFunc("GET /api/agents/docker-restriction", m.dockerRestriction)
+	private.HandleFunc("GET /api/agents/{id}/docker-restriction", m.checkDockerRestriction)
 	private.HandleFunc("PUT /api/agents/trust", m.setTrust)
 	private.HandleFunc("GET /api/agents/trust-anchors", m.listAnchors)
 	private.HandleFunc("POST /api/agents/trust-anchors/{id}/{action}", m.anchorAction)
@@ -300,7 +310,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.transport,
- a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen,a.trust_mode,a.trust_problem,a.trust_problem_at,a.install FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
+ a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen,a.trust_mode,a.trust_problem,a.trust_problem_at,a.install,a.docker_restricted FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load servers")
 		return
@@ -316,7 +326,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var kind, mode, transport, fp, purpose, trust, problem, install string
 		var seconds int
 		var snapshotAt, mtlsSeen, problemAt *time.Time
-		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen, &trust, &problem, &problemAt, &install) != nil {
+		var dockerRestricted *bool
+		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen, &trust, &problem, &problemAt, &install, &dockerRestricted) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
 		}
@@ -331,7 +342,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		c := connection{name: name, mode: mode}
 		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id), "transport": transport,
 			"approved": approved, "pendingTags": pendingTags, "fingerprint": fp, "recovery": purpose == "recovery", "requireMtls": requireMTLS, "mtlsSeen": mtlsSeen,
-			"trustMode": trust, "trustProblem": currentProblem(problem, problemAt, seen), "install": install})
+			"trustMode": trust, "trustProblem": currentProblem(problem, problemAt, seen), "install": install, "dockerRestricted": dockerRestricted})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load servers")

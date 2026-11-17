@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -226,6 +227,7 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	protectOwnFiles(config)
 	useBundled(&config)
 	var caFile []byte
 	if config.CAFile != "" {
@@ -253,6 +255,10 @@ func New(config Config) (*Client, error) {
 	c.identifyContainer()
 	c.identifyInstall()
 	c.install = agentprotocol.Install
+	agentprotocol.Restrictions = "none"
+	if config.DockerRestricted {
+		agentprotocol.Restrictions = "docker"
+	}
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -980,6 +986,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				}
 			}
 		}
+	// Under -docker-restricted, Compose definitions are checked as sent and,
+	// before anything runs, as Compose resolves them (restrictProject).
 	case "compose":
 		if err = c.checkCompose(task.Definition, nil); err != nil {
 			break
@@ -987,7 +995,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
 	case "compose-v2":
 		if err = c.checkCompose(task.Definition, task.Body); err != nil {
@@ -996,7 +1004,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
 	case "stats":
 		// Aggregate usage only; unlike host management this needs no -host-root.
@@ -1014,14 +1022,12 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.checkout(ctx, task, out)
 	// v3 is v2 from agents that check a working directory and moved bind
 	// mounts; Core sends Git Stacks only as v3.
+	// Under -docker-restricted their Compose files are checked after
+	// extraction (restrictProject).
 	case "compose-tree-v2", "compose-tree-v3":
-		if err = c.refuseUnchecked("Git Stacks"); err == nil {
-			err = c.composeTreeV2(ctx, task, out)
-		}
+		err = c.composeTreeV2(ctx, task, out)
 	case "compose-tree":
-		if err = c.refuseUnchecked("Compose projects from repositories"); err == nil {
-			err = c.composeTree(ctx, task, out)
-		}
+		err = c.composeTree(ctx, task, out)
 	case "build":
 		if err = c.refuseUnchecked("image builds"); err == nil {
 			err = c.build(ctx, task, out)
@@ -1152,6 +1158,42 @@ func hostResult(root, action, path string) (int, []byte) {
 		return fail(500, "The agent could not encode host information")
 	}
 	return 200, b
+}
+
+// protectOwnFiles keeps host changes away from the agent's identity, keys
+// and executable wherever they are (hostinfo also refuses their usual
+// places): a write there would let Core replace who the agent trusts or
+// what runs as root. They are protected as host paths, so only when they
+// lie inside the host root.
+func protectOwnFiles(config Config) {
+	if config.HostRoot == "" {
+		return
+	}
+	own := []string{filepath.Dir(config.StateFile), config.KeyFile, config.CAFile}
+	if exe, err := os.Executable(); err == nil {
+		own = append(own, exe)
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			own = append(own, real)
+		}
+	}
+	for _, p := range own {
+		if hp, ok := hostPathOf(config.HostRoot, p); ok {
+			hostinfo.Protect(hp)
+		}
+	}
+}
+
+// hostPathOf returns the host path of the agent's path p when it lies
+// inside root.
+func hostPathOf(root, p string) (string, bool) {
+	if p == "" || !filepath.IsAbs(p) {
+		return "", false
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return path.Clean("/" + filepath.ToSlash(rel)), true
 }
 
 // hostChange applies a host file change (hostinfo.Change in the signed

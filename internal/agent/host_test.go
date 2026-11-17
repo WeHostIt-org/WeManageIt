@@ -43,3 +43,22 @@ func TestHostRootMustBeAbsolute(t *testing.T) {
 		t.Fatal("relative host root accepted")
 	}
 }
+
+func TestOwnFilesAreHostPaths(t *testing.T) {
+	root := t.TempDir()
+	for _, tc := range []struct {
+		p, want string
+		ok      bool
+	}{
+		{filepath.Join(root, "var", "lib", "x", "identity.json"), "/var/lib/x/identity.json", true},
+		{root, "/", true},
+		{filepath.Join(filepath.Dir(root), "elsewhere"), "", false},
+		{"", "", false},
+		{"relative", "", false},
+	} {
+		got, ok := hostPathOf(root, tc.p)
+		if got != tc.want || ok != tc.ok {
+			t.Fatalf("%q: %q %v", tc.p, got, ok)
+		}
+	}
+}

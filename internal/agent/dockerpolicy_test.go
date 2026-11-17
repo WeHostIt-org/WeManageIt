@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/terminal"
 )
 
@@ -65,8 +66,17 @@ func TestDockerRestricted(t *testing.T) {
 	if err := strict.checkCompose("services:\n  web:\n    image: nginx\n", opts); err == nil {
 		t.Fatal("bind mount in a bundle override accepted")
 	}
-	if strict.refuseUnchecked("Git Stacks") == nil || open.refuseUnchecked("Git Stacks") != nil {
+	if strict.refuseUnchecked("image builds") == nil || open.refuseUnchecked("image builds") != nil {
 		t.Fatal("unchecked archives")
+	}
+	// Projects from repositories run with the same checks, on the files
+	// Compose resolves after extraction (stacks.confineProjectFiles).
+	env := strict.restrictProject(environments.Environment{Security: environments.Security{DenyTerminals: true}})
+	if env.Security != strictDocker.Union(environments.Security{DenyTerminals: true}) || env.Name != restrictedServer {
+		t.Fatalf("restricted project environment: %+v", env)
+	}
+	if env := open.restrictProject(environments.Environment{}); env.Security.Any() {
+		t.Fatalf("unrestricted project environment: %+v", env)
 	}
 	if strict.checkExecTerminal("wemanageit-agent") == nil || strict.checkExecTerminal("web") != nil {
 		t.Fatal("terminal in the agent's own container")

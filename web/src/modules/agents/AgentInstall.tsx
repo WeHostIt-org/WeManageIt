@@ -27,7 +27,10 @@ export default function AgentInstall({
     [connected, setConnected] = useState<Host | null>(null),
     [copied, setCopied] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    // New installs restrict Docker unless unticked (Security 18).
+    [restricted, setRestricted] = useState(true),
+    [builds, setBuilds] = useState(false);
   // Servers enrolled before the command was made; a new one is ours.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -66,7 +69,8 @@ export default function AgentInstall({
           hours: Number(f.get("hours")),
           hostManagement: f.get("hostManagement") === "on",
           backups: f.get("backups") === "on",
-          builds: f.get("builds") === "on",
+          builds,
+          dockerRestricted: restricted,
           uptime: f.get("uptime") === "on",
           terminal: method === "systemd" && f.get("terminal") === "on",
           osUpdates: method === "systemd" && f.get("osUpdates") === "on",
@@ -202,9 +206,19 @@ export default function AgentInstall({
           </span>
         </label>
         <label className="check">
-          <input type="checkbox" name="builds" />
+          <input
+            type="checkbox"
+            checked={builds}
+            onChange={(e) => setBuilds(e.target.checked)}
+          />
           <span>
             <strong>Image builds</strong> · build images on this Server
+            {builds && restricted && (
+              <small className="context-problem">
+                Refused while Docker is restricted; untick Restrict Docker for a
+                build server.
+              </small>
+            )}
           </span>
         </label>
         <label className="check">
@@ -260,6 +274,21 @@ export default function AgentInstall({
                 Needs the system service.
               </small>
             )}
+          </span>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={restricted}
+            onChange={(e) => setRestricted(e.target.checked)}
+          />
+          <span>
+            <strong>Restrict Docker</strong> · refuse privileged containers,
+            host paths and host namespaces, Docker plugins and image builds from
+            Core (<code>--docker-restricted</code>, the default). Untick to
+            allow them (<code>--no-docker-restricted</code>); needed for
+            containers such as Traefik that mount the Docker socket, and for
+            image builds on this Server.
           </span>
         </label>
       </fieldset>
