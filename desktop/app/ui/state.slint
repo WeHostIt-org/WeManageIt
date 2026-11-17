@@ -1,0 +1,223 @@
+// The app's state and actions, shared by every page. Rust sets the
+// properties and handles the callbacks (src/main.rs, src/pages.rs).
+import { TableColumn, TableRow, TableMenuItem } from "components/data-table.slint";
+import { TermRow } from "components/terminal-view.slint";
+
+export struct Chip {
+    text: string,
+    tone: int,
+}
+
+export struct SavedServerItem {
+    name: string,
+    detail: string,
+    tone: int,
+}
+
+// A toolbar button on a list page. needs-row buttons act on the selected
+// row and are disabled without one.
+export struct ActionItem {
+    id: string,
+    label: string,
+    primary: bool,
+    needs-row: bool,
+}
+
+// A count on the Overview. tone 0 is plain; 1–4 colour the value (good,
+// warning, bad, accent).
+export struct Stat {
+    label: string,
+    value: string,
+    detail: string,
+    tone: int,
+}
+
+// An unread notification in the top bar's popover. tone as Dot: 1 good,
+// 2 warning, 3 bad.
+export struct InboxPreview {
+    title: string,
+    detail: string,
+    tone: int,
+}
+
+// A row in the search panel: a type's label (header) or one of its hits.
+// index numbers the hits for the selection; here is false for a hit that
+// opens in the browser.
+export struct SearchRow {
+    header: bool,
+    title: string,
+    detail: string,
+    index: int,
+    here: bool,
+}
+
+export enum Page { connect, waiting, shell }
+
+export enum Section { overview, servers, server, containers, stacks, terminals, executions, alerts, notifications, about, appearance, later }
+
+export global AppState {
+    in-out property <Page> page: Page.connect;
+    in property <string> app-version;
+    // App updates: what the last check found; update-version is set once a
+    // newer release is downloaded and verified, with a button label in
+    // update-action.
+    in property <string> update-text: "Not checked yet.";
+    in property <string> update-version;
+    in property <string> update-action;
+    callback update-act();
+
+    // Connect (mockup 01)
+    in-out property <string> address;
+    in-out property <string> server-name;
+    in property <[Chip]> chips;
+    in property <string> check-text: "Enter the address and choose Check.";
+    in property <bool> checked-ok;
+    in property <bool> busy;
+    in property <string> error-text;
+    in-out property <bool> api-key-mode;
+    in-out property <string> api-key;
+    // Sign In With Password: step 0 the user name and password, 1 the code.
+    in-out property <bool> password-mode;
+    in-out property <int> password-step;
+    in-out property <string> password-user;
+    in-out property <string> password-text;
+    in-out property <string> password-code;
+    callback connect-password();
+    callback connect-code();
+    callback password-back();
+    in property <[SavedServerItem]> saved;
+    in property <int> saved-current: -1;
+    in property <string> keychain-name: "the system keychain";
+    // True on macOS, where shortcuts say ⌘.
+    in property <bool> platform-mac;
+
+    // Appearance (saved in the settings file): theme 0 System, 1 Light,
+    // 2 Dark; more contrast; compact density.
+    in-out property <int> theme-choice: 2;
+    in-out property <bool> more-contrast-choice;
+    in-out property <bool> compact-choice;
+    callback appearance-changed();
+    // The account menu under the avatar.
+    in-out property <bool> account-open;
+    callback check(string);
+    callback continue-in-browser();
+    callback connect-api-key();
+    callback open-saved(int);
+    callback add-server();
+
+    // Waiting for the browser (mockup 02)
+    in property <string> user-code;
+    in property <string> waiting-host;
+    in property <string> waiting-text;
+    callback copy-link();
+    callback open-browser-again();
+    callback cancel-waiting();
+
+    // The shell (mockup 03)
+    in property <Section> section: Section.servers;
+    in property <string> server-label;
+    in property <string> server-host;
+    in property <string> username;
+    in property <string> role-label;
+    in property <string> initials;
+    // 0 connecting, 1 live, 2 reconnecting.
+    in property <int> live-state;
+    in property <string> server-version-text;
+    // Where the settings file lives, for About.
+    in property <string> settings-location;
+    in property <int> server-count;
+    in property <int> open-alerts;
+    in property <int> unread-count;
+    callback choose-section(Section);
+    // The top bar: the server switcher and the notifications popover.
+    in-out property <bool> switcher-open;
+    in-out property <bool> inbox-open;
+    in property <[InboxPreview]> inbox-preview;
+    callback switch-server(int);
+    callback inbox-item(int);
+    callback inbox-read-all();
+
+    // Ctrl/⌘K search (mockup 03's box). search-selected is a hit's index.
+    in-out property <string> search-text;
+    in-out property <bool> search-open;
+    in property <[SearchRow]> search-rows;
+    in property <int> search-hit-count;
+    in-out property <int> search-selected;
+    in property <string> search-status;
+    callback search-edited(string);
+    // A hit (-1 for the full search page), and whether to use the browser.
+    callback search-open-row(int, bool);
+    callback refresh();
+    callback open-in-browser();
+    callback sign-out();
+
+    // The list page every section uses (mockups 03, 04, 06, 07).
+    in property <string> list-area;
+    in property <string> list-title;
+    in property <string> list-description;
+    // A tag beside the title (a server page's state) and buttons in the
+    // heading. Header buttons call list-action with row -1.
+    in property <string> list-tag;
+    in property <int> list-tag-tone;
+    in property <[ActionItem]> list-header-actions;
+    in property <[TableColumn]> list-columns;
+    in property <[TableRow]> list-rows;
+    in property <string> list-empty: "Nothing to show.";
+    in property <string> list-summary;
+    in property <string> list-hint;
+    in property <[string]> list-tabs;
+    in-out property <int> list-tab;
+    in property <[ActionItem]> list-actions;
+    // Per-row buttons (mockup 07) and the ⋮ menu (mockups 03, 04). Both call
+    // list-action: the button with "row-button", the menu with its item's id.
+    in property <length> list-button-width;
+    in property <[TableMenuItem]> list-menu;
+    in property <[Stat]> stats;
+    in-out property <string> list-filter;
+    in property <string> list-filter-placeholder: "Filter";
+    in-out property <int> list-selected: -1;
+    callback list-tab-chosen(int);
+    callback list-filter-edited(string);
+    callback list-selected-changed(int);
+    callback list-activated(int);
+    callback list-action(string, int);
+
+    // The split pane under the list: container logs or an execution's output.
+    in property <bool> output-visible;
+    in property <string> output-title;
+    in property <string> output-subtitle;
+    in property <string> output-text;
+    in property <[ActionItem]> output-actions;
+    callback output-action(string);
+    callback output-close();
+
+    // Confirm It's You (mockup 09). mode: 0 authenticator code, 1 password,
+    // 2 browser only (passkeys and single sign-on), 3 waiting for the browser.
+    in property <bool> step-up-open;
+    in property <string> step-up-text;
+    in property <int> step-up-mode;
+    in property <bool> step-up-busy;
+    in property <string> step-up-error;
+    in-out property <string> step-up-input;
+    callback step-up-confirm();
+    callback step-up-browser();
+    callback step-up-cancel();
+
+    // Terminals (mockup 08). The terminal shows when term-open is true.
+    in property <bool> term-open;
+    in property <string> term-title;
+    in property <string> term-status;
+    in property <[TermRow]> term-rows;
+    // One tab per open terminal; term-current is the chosen one.
+    in property <[string]> term-tabs;
+    in property <int> term-current;
+    in property <string> term-viewers;
+    callback term-tab-chosen(int);
+    callback term-tab-close(int);
+    callback term-new();
+    callback term-input(string, bool);
+    callback term-copy();
+    callback term-paste();
+    callback term-detach();
+    callback term-close();
+}

@@ -1,0 +1,276 @@
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! server, for screenshots and smoke runs in CI.
+
+use slint::{ComponentHandle, ModelRc, VecModel};
+use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentConnection, InboxItem, Job};
+use wmi_desktop_terminal::Terminal;
+
+use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+
+fn sample_servers() -> Vec<Environment> {
+    let server = |id: &str, name: &str, endpoint: &str, kind: &str, mode: &str, asleep: bool, tags: &[&str]| Environment {
+        id: id.into(),
+        name: name.into(),
+        endpoint: endpoint.into(),
+        kind: kind.into(),
+        tags: Some(tags.iter().map(|t| t.to_string()).collect()),
+        connection: Some(EnvironmentConnection { mode: mode.into(), asleep, last_seen: "2026-11-15 09:41".into() }),
+    };
+    vec![
+        server("1", "core-01", "unix:///var/run/docker.sock", "local", "direct", false, &["core"]),
+        server("2", "web-01", "tcp://10.0.0.11:2376", "docker", "agent", false, &["prod", "eu-west"]),
+        server("3", "web-02", "tcp://10.0.0.12:2376", "docker", "agent", false, &["prod", "eu-west"]),
+        server("4", "build-01", "edge", "podman", "edge", true, &["ci"]),
+        server("5", "k8s-prod", "https://10.0.1.1:6443", "kubernetes", "agent", false, &["prod"]),
+    ]
+}
+
+pub fn show(ui: &AppWindow, which: &str) {
+    let s = ui.global::<AppState>();
+    s.set_saved(ModelRc::new(VecModel::from(vec![
+        SavedServerItem { name: "Production".into(), detail: "wmi.example.com · signed out".into(), tone: 0 },
+        SavedServerItem { name: "Lab".into(), detail: "lab.example.com · signed out".into(), tone: 0 },
+    ])));
+    s.set_address("https://wmi.example.com".into());
+    s.set_server_name("Production".into());
+    s.set_chips(ModelRc::new(VecModel::from(vec![
+        Chip { text: "HTTPS".into(), tone: 1 },
+        Chip { text: "WeManageIt Server".into(), tone: 1 },
+        Chip { text: "API Compatible".into(), tone: 1 },
+    ])));
+    s.set_check_text("Ready to sign in.".into());
+    s.set_checked_ok(true);
+    match which {
+        "wait" => {
+            s.set_user_code("K7Q-4MX".into());
+            s.set_waiting_host("wmi.example.com".into());
+            s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
+            s.set_page(Page::Waiting);
+        }
+        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+            s.set_server_label("Production".into());
+            s.set_server_host("wmi.example.com".into());
+            s.set_username("kim".into());
+            s.set_initials("KI".into());
+            s.set_role_label("Administrator".into());
+            s.set_live_state(1);
+            s.set_server_version_text("Server 4.2.0 · API compatible".into());
+            let list = sample_servers();
+            s.set_server_count(list.len() as i32);
+            s.set_open_alerts(2);
+            s.set_unread_count(3);
+            s.set_list_area("Infrastructure".into());
+            s.set_list_title("Servers".into());
+            s.set_list_description("Hosts WeManageIt manages through an agent or a Docker endpoint.".into());
+            s.set_list_filter_placeholder("Filter servers".into());
+            s.set_list_summary(format!("{} shown · updated live", list.len()).into());
+            s.set_list_hint("Enter opens a server · ↑ and ↓ move the selection".into());
+            s.set_list_actions(ModelRc::new(VecModel::from(vec![ActionItem {
+                id: "terminal".into(),
+                label: "Open Terminal".into(),
+                primary: false,
+                needs_row: true,
+            }])));
+            s.set_list_columns(rows::server_columns());
+            s.set_list_rows(rows::server_rows(&list));
+            if which == "terminal" {
+                let mut term = Terminal::new(100, 24);
+                term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ docker ps\r\n");
+                term.feed(b"CONTAINER ID   IMAGE          STATUS\r\n");
+                term.feed(b"3f2a9c1d4b5e   nginx:1.27     \x1b[32mUp 3 days\x1b[0m\r\n");
+                term.feed(b"9b8e7d6c5a4f   postgres:17    \x1b[33mRestarting\x1b[0m\r\n");
+                term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ ");
+                let rows: Vec<_> = term.screen().iter().map(rows::term_row).collect();
+                s.set_term_rows(ModelRc::new(VecModel::from(rows)));
+                s.set_term_tabs(ModelRc::new(VecModel::from(vec![
+                    slint::SharedString::from(crate::term::tab_title("core-01", "", "", "/bin/bash")),
+                    crate::term::tab_title("web-01", "authentik-worker", "", "/bin/sh").into(),
+                ])));
+                s.set_term_current(0);
+                s.set_term_viewers(crate::term::viewers_text(0).into());
+                s.set_term_title("core-01 · Host Shell".into());
+                s.set_term_status("Connected".into());
+                s.set_term_open(true);
+                s.set_section(Section::Terminals);
+            } else {
+                s.set_section(Section::Servers);
+            }
+            if which == "stepup" {
+                s.set_step_up_text("Your security policy asks for a fresh check before you pull and redeploy authentik.".into());
+                s.set_step_up_mode(0);
+                s.set_step_up_open(true);
+            }
+            if which == "search" {
+                let answer = serde_json::json!({"groups": [
+                    {"type": "server", "label": "Servers", "hits": [{"type": "server", "id": "e1", "name": "docker-01", "detail": "10.0.10.21 · production"}]},
+                    {"type": "container", "label": "Containers", "more": true, "hits": [
+                        {"type": "container", "id": "c1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}], "detail": "gitlab/gitlab-ce:18.5.1-ce.0", "nav": {"environmentId": "e1"}},
+                        {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}}
+                    ]},
+                    {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}]}]},
+                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.wehostit.org", "detail": "HTTPS · up 99.98%"}]}
+                ]});
+                let (rows, hits) = crate::search::rows(&answer);
+                s.set_search_text("gitlab".into());
+                s.set_search_hit_count(hits.len() as i32);
+                s.set_search_rows(ModelRc::new(VecModel::from(rows)));
+                s.set_search_selected(1);
+                s.set_search_open(true);
+            }
+            if which == "appearance" {
+                s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
+                s.set_theme_choice(1);
+                s.set_compact_choice(true);
+                s.set_section(Section::Appearance);
+                s.set_account_open(true);
+            }
+            if which == "light" {
+                s.set_theme_choice(1);
+            }
+            if which == "about" {
+                s.set_app_version(env!("CARGO_PKG_VERSION").into());
+                s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
+                s.set_update_version("0.2.0".into());
+                s.set_update_text("Version 0.2.0 is downloaded and verified. It installs when you quit.".into());
+                s.set_update_action("Restart to Update".into());
+                s.set_section(Section::About);
+            }
+            if which == "inbox" {
+                let item = |title: &str, level: &str, event: &str, at: &str| {
+                    crate::menus::preview(&InboxItem {
+                        title: title.into(),
+                        level: level.into(),
+                        event: event.into(),
+                        created_at: at.into(),
+                        ..Default::default()
+                    })
+                };
+                let list = vec![
+                    item("backup-01 is offline", "critical", "opened", "2026-11-15T12:02:00Z"),
+                    item("gitlab is unhealthy", "warning", "opened", "2026-11-15T11:48:00Z"),
+                    item("docker-02 disk space", "info", "resolved", "2026-11-15T09:12:00Z"),
+                ];
+                s.set_inbox_preview(ModelRc::new(VecModel::from(list)));
+                s.set_inbox_open(true);
+            }
+            if which == "alerts" {
+                let alert = |id: i64, title: &str, message: &str, level: &str, env: &str, kind: &str, name: &str, at: &str| Alert {
+                    id,
+                    title: title.into(),
+                    message: message.into(),
+                    level: level.into(),
+                    environment: env.into(),
+                    environment_id: if env.is_empty() { String::new() } else { format!("e-{env}") },
+                    resource_kind: kind.into(),
+                    resource_name: name.into(),
+                    started_at: at.into(),
+                    ..Default::default()
+                };
+                let list = [
+                    alert(1, "Server offline", "No agent heartbeat for 2 h", "critical", "backup-01", "environment", "backup-01", "2026-11-15T12:02:00Z"),
+                    alert(2, "Container unhealthy", "gitlab health check failing", "warning", "docker-01", "container", "gitlab", "2026-11-15T11:48:00Z"),
+                    alert(3, "Memory above 85%", "7.1 of 8 GB for 10 min", "warning", "mail-01", "environment", "mail-01", "2026-11-15T10:31:00Z"),
+                    alert(4, "Backup older than 26 h", "Policy: nightly-volumes", "warning", "", "backup", "nightly-volumes", "2026-11-15T08:00:00Z"),
+                ];
+                s.set_list_area("Alerts".into());
+                s.set_list_title("Alerts".into());
+                s.set_list_description("Open alerts first, then the most recent. Delivery to this app follows your notification settings.".into());
+                s.set_list_tabs(ModelRc::new(VecModel::from(vec!["Open".into(), "Resolved".into(), "All".into()])));
+                s.set_list_columns(rows::alert_columns());
+                s.set_list_rows(rows::model(list.iter().map(rows::alert_row).collect()));
+                s.set_list_summary("4 shown · updated live".into());
+                crate::pages::set_row_extras(&s, Section::Alerts, 0);
+                s.set_section(Section::Alerts);
+            }
+            if which == "server" {
+                let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
+                    id: id.into(),
+                    names: vec![format!("/{name}")],
+                    image: image.into(),
+                    state: state.into(),
+                    status: status.into(),
+                    labels: [("com.docker.compose.project".to_string(), stack.to_string())].into_iter().filter(|(_, v)| !v.is_empty()).collect(),
+                };
+                let list = [
+                    container("a3f91c2e7b10", "authentik-server", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),
+                    container("9e02d1a4c5f3", "authentik-worker", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),
+                    container("c4e8f1027d66", "gitlab", "gitlab/gitlab-ce:18.5.1-ce.0", "running", "Up 2 hours (unhealthy)", "gitlab"),
+                    container("0d71c6e2b893", "uptime-probe", "wemanageit/probe:3.42", "exited", "Exited (0) 3 days ago", ""),
+                ];
+                s.set_list_area("Infrastructure › Servers".into());
+                s.set_list_title("web-01".into());
+                s.set_list_description("tcp://10.0.0.11:2376 · Docker · Agent · last heard 09:41".into());
+                s.set_list_tag("Online".into());
+                s.set_list_tag_tone(1);
+                s.set_list_header_actions(ModelRc::new(VecModel::from(vec![ActionItem {
+                    id: "server-terminal".into(),
+                    label: "Open Terminal".into(),
+                    primary: false,
+                    needs_row: false,
+                }])));
+                s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::SERVER_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+                let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: true };
+                s.set_list_actions(ModelRc::new(VecModel::from(vec![
+                    act("start", "Start"),
+                    act("stop", "Stop"),
+                    act("restart", "Restart"),
+                    act("logs", "Logs"),
+                    act("terminal", "Open Terminal"),
+                ])));
+                s.set_list_filter_placeholder("Filter containers".into());
+                s.set_list_columns(rows::container_columns());
+                s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
+                s.set_list_summary("4 shown · updated live".into());
+                crate::pages::set_row_extras(&s, Section::Server, 0);
+                s.set_section(Section::Server);
+            }
+            s.set_page(Page::Shell);
+        }
+        "executions" => {
+            s.set_server_label("Production".into());
+            s.set_server_host("wmi.example.com".into());
+            s.set_username("kim".into());
+            s.set_initials("KI".into());
+            s.set_live_state(1);
+            let job = |id: &str, label: &str, kind: &str, state: &str, resource: &str| Job {
+                id: id.into(),
+                label: label.into(),
+                kind: kind.into(),
+                state: state.into(),
+                resource: resource.into(),
+                actor: "kim".into(),
+                created_at: "2026-11-15T14:02:00Z".into(),
+                ..Default::default()
+            };
+            let jobs = [
+                job("1", "Redeploy authentik", "stack.deploy", "running", "docker-01 › authentik"),
+                job("2", "Restic backup: volumes", "backup.run", "running", "docker-02"),
+                job("3", "Pull images authentik", "stack.pull", "succeeded", "docker-01 › authentik"),
+                job("4", "Upgrade agent", "agent.upgrade", "failed", "backup-01"),
+            ];
+            s.set_list_area("Automation".into());
+            s.set_list_title("Executions".into());
+            s.set_list_description("Every queued, running and finished job, newest first.".into());
+            s.set_list_tabs(ModelRc::new(VecModel::from(vec!["All".into(), "Running".into(), "Failed".into()])));
+            s.set_list_columns(rows::job_columns());
+            s.set_list_rows(rows::model(jobs.iter().map(rows::job_row).collect()));
+            s.set_list_selected(0);
+            s.set_list_summary("4 shown · updated live".into());
+            s.set_output_title("Redeploy authentik".into());
+            s.set_output_subtitle("stack.deploy · Running · started by kim".into());
+            s.set_output_text(
+                "Pulling server (ghcr.io/goauthentik/server:2026.8.2)…\nRecreating authentik-server … done\nRecreating authentik-worker …".into(),
+            );
+            s.set_output_visible(true);
+            s.set_section(Section::Executions);
+            s.set_page(Page::Shell);
+        }
+        "password" => {
+            s.set_password_mode(true);
+            s.set_password_user("kim".into());
+            s.set_password_step(crate::password::CODE);
+            s.set_page(Page::Connect);
+        }
+        _ => s.set_page(Page::Connect),
+    }
+}

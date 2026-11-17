@@ -1,0 +1,741 @@
+// The app shell (mockup 03): top bar, sidebar by workspace area, the page,
+// and a status bar with live-update state, server version and API
+// compatibility. Most sections share the list page (list.slint); pages from
+// later phases open in the browser.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { LineEdit } from "std-widgets.slint";
+import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
+import { ListPage } from "list.slint";
+import { SearchPanel } from "menus.slint";
+import { AppearancePage } from "appearance.slint";
+import { TerminalView } from "../components/terminal-view.slint";
+import { AppState, Section } from "../state.slint";
+
+// The notifications bell with the unread count (mockup 07).
+component Bell inherits Rectangle {
+    width: 34px;
+    height: 34px;
+    border-radius: Tokens.radius;
+    background: touch.has-hover || AppState.inbox-open ? Graphite.panel-raised : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: "Notifications, \{AppState.unread-count} unread";
+    accessible-action-default => {
+        AppState.switcher-open = false;
+        AppState.inbox-open = !AppState.inbox-open;
+    }
+    Path {
+        x: 9px;
+        y: 8px;
+        width: 16px;
+        height: 18px;
+        viewbox-width: 16;
+        viewbox-height: 18;
+        commands: "M8 1.5 C5.2 1.5 3.5 3.6 3.5 6.2 L3.5 10 L2 12.5 L14 12.5 L12.5 10 L12.5 6.2 C12.5 3.6 10.8 1.5 8 1.5 Z M6.3 14.5 C6.6 15.7 7.2 16.3 8 16.3 C8.8 16.3 9.4 15.7 9.7 14.5";
+        stroke: Graphite.secondary;
+        stroke-width: 1.5px;
+        fill: transparent;
+    }
+    if AppState.unread-count > 0: Rectangle {
+        x: 18px;
+        y: 3px;
+        width: max(16px, badge.preferred-width + 8px);
+        height: 16px;
+        border-radius: 8px;
+        background: Graphite.pink;
+        badge := Text {
+            text: AppState.unread-count > 99 ? "99+" : "\{AppState.unread-count}";
+            color: #ffffff;
+            font-size: 10.5px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            AppState.switcher-open = false;
+            AppState.inbox-open = !AppState.inbox-open;
+        }
+    }
+}
+
+component TopBar inherits Rectangle {
+    // Where the search box sits, for the results under it.
+    out property <length> search-x: search-box.absolute-position.x;
+    in property <bool> mac: AppState.platform-mac;
+    public function focus-search() {
+        field.focus();
+        field.select-all();
+    }
+    height: 52px;
+    background: Graphite.panel;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        Wordmark {}
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+            width: switcher.preferred-width;
+            height: 34px;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            background: switcher-touch.has-hover ? Graphite.panel-raised : transparent;
+            accessible-role: AccessibleRole.combobox;
+            accessible-label: "Server " + AppState.server-label + ", " + AppState.server-host;
+            accessible-action-default => {
+                AppState.switcher-open = !AppState.switcher-open;
+            }
+            switcher-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.inbox-open = false;
+                    AppState.switcher-open = !AppState.switcher-open;
+                }
+            }
+            switcher := HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Dot {
+                        tone: AppState.live-state == 1 ? 1 : 2;
+                    }
+                }
+                Text {
+                    text: AppState.server-label;
+                    color: Graphite.foreground;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+                Text {
+                    text: AppState.server-host;
+                    color: Graphite.muted;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 9px;
+                        height: 6px;
+                        viewbox-width: 9;
+                        viewbox-height: 6;
+                        commands: "M1 1 L4.5 4.5 L8 1";
+                        stroke: Graphite.muted;
+                        stroke-width: 1.5px;
+                    }
+                }
+            }
+            }
+        }
+        // Ctrl/⌘K search (mockup 03). Typing opens the results under it;
+        // ↑ and ↓ move, Enter opens, Ctrl+Enter searches in the browser,
+        // Esc closes.
+        VerticalLayout {
+            alignment: center;
+            search-box := Rectangle {
+                width: 460px;
+                height: 34px;
+                keys := FocusScope {
+                    capture-key-pressed(event) => {
+                        if event.text == Key.Escape && AppState.search-open {
+                            AppState.search-open = false;
+                            return accept;
+                        }
+                        if !AppState.search-open {
+                            return reject;
+                        }
+                        if event.text == Key.DownArrow {
+                            AppState.search-selected = min(AppState.search-hit-count - 1, AppState.search-selected + 1);
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow {
+                            AppState.search-selected = max(0, AppState.search-selected - 1);
+                            return accept;
+                        }
+                        if event.text == Key.Return {
+                            AppState.search-open-row(AppState.search-hit-count > 0 ? AppState.search-selected : -1, event.modifiers.control || event.modifiers.meta);
+                            return accept;
+                        }
+                        reject
+                    }
+                    field := LineEdit {
+                        width: 100%;
+                        height: 100%;
+                        placeholder-text: "Search Servers, Stacks, Containers, Executions…";
+                        text <=> AppState.search-text;
+                        accessible-label: "Search";
+                        edited(text) => {
+                            AppState.search-edited(text);
+                        }
+                    }
+                }
+                // The shortcut, inside the box at the right.
+                if AppState.search-text == "": Rectangle {
+                    x: parent.width - self.width - 8px;
+                    y: (parent.height - self.height) / 2;
+                    width: chip.preferred-width + 12px;
+                    height: 20px;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    chip := Text {
+                        text: root.mac ? "⌘ K" : "Ctrl K";
+                        color: Graphite.muted;
+                        font-size: 11.5px;
+                        font-family: "Consolas";
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.none;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Open in Browser";
+                clicked => {
+                    AppState.open-in-browser();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Bell { }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+            width: 34px;
+            height: 34px;
+            border-radius: 17px;
+            background: Graphite.selected;
+            border-width: account-touch.has-hover || AppState.account-open ? 1px : 0px;
+            border-color: Graphite.cyan;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "Account menu, signed in as " + AppState.username;
+            accessible-action-default => {
+                AppState.account-open = !AppState.account-open;
+            }
+            account-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.switcher-open = false;
+                    AppState.inbox-open = false;
+                    AppState.account-open = !AppState.account-open;
+                }
+            }
+            Text {
+                text: AppState.initials;
+                color: Graphite.cyan;
+                font-weight: 700;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Tokens.divider;
+    }
+}
+
+component Sidebar inherits Rectangle {
+    width: 224px;
+    background: Graphite.panel;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 2px;
+        NavItem {
+            text: "Overview";
+            active: AppState.section == Section.overview;
+            clicked => { AppState.choose-section(Section.overview); }
+        }
+        SectionLabel { text: "INFRASTRUCTURE"; }
+        NavItem {
+            text: "Servers";
+            count: AppState.server-count > 0 ? "\{AppState.server-count}" : "";
+            active: AppState.section == Section.servers || AppState.section == Section.server;
+            clicked => { AppState.choose-section(Section.servers); }
+        }
+        NavItem {
+            text: "Containers";
+            active: AppState.section == Section.containers;
+            clicked => { AppState.choose-section(Section.containers); }
+        }
+        NavItem {
+            text: "Compose Stacks";
+            active: AppState.section == Section.stacks;
+            clicked => { AppState.choose-section(Section.stacks); }
+        }
+        NavItem {
+            text: "Terminals";
+            active: AppState.section == Section.terminals;
+            clicked => { AppState.choose-section(Section.terminals); }
+        }
+        SectionLabel { text: "AUTOMATION"; }
+        NavItem {
+            text: "Executions";
+            active: AppState.section == Section.executions;
+            clicked => { AppState.choose-section(Section.executions); }
+        }
+        SectionLabel { text: "ALERTS"; }
+        NavItem {
+            text: "Alerts";
+            count: AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
+            active: AppState.section == Section.alerts;
+            clicked => { AppState.choose-section(Section.alerts); }
+        }
+        NavItem {
+            text: "Notifications";
+            count: AppState.unread-count > 0 ? "\{AppState.unread-count}" : "";
+            active: AppState.section == Section.notifications;
+            clicked => { AppState.choose-section(Section.notifications); }
+        }
+        SectionLabel { text: "LATER PHASES"; }
+        for name in ["Backups", "Security & Access", "Status & Incidents", "Observe"]: NavItem {
+            text: name;
+            dimmed: true;
+            clicked => {
+                AppState.choose-section(Section.later);
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+        Rectangle {
+            height: 1px;
+            background: Tokens.divider;
+        }
+        HorizontalLayout {
+            padding-top: 10px;
+            padding-left: 10px;
+            spacing: 6px;
+            Small {
+                horizontal-stretch: 1;
+                text: "Signed in as " + AppState.username + " · " + AppState.role-label;
+            }
+        }
+        Button {
+            text: "Sign Out";
+            clicked => {
+                AppState.sign-out();
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Tokens.divider;
+    }
+}
+
+component StatusBar inherits Rectangle {
+    height: 28px;
+    background: Graphite.panel;
+    Rectangle {
+        height: 1px;
+        y: 0px;
+        background: Tokens.divider;
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 18px;
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Dot {
+                    tone: AppState.live-state == 1 ? 1 : 2;
+                }
+            }
+            Small {
+                vertical-alignment: center;
+                text: AppState.live-state == 1 ? "Live updates connected" : AppState.live-state == 0 ? "Connecting live updates…" : "Reconnecting live updates…";
+            }
+        }
+        Small {
+            vertical-alignment: center;
+            text: AppState.server-version-text;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        Rectangle {
+            width: version.preferred-width;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "About WeManageIt Desktop " + AppState.app-version;
+            accessible-action-default => {
+                AppState.choose-section(Section.about);
+            }
+            version := Small {
+                height: parent.height;
+                vertical-alignment: center;
+                text: "Desktop " + AppState.app-version + (AppState.update-version != "" ? " · Update " + AppState.update-version + " Ready" : "");
+                color: version-touch.has-hover || AppState.update-version != "" ? Graphite.cyan : Graphite.muted;
+                accessible-role: AccessibleRole.none;
+            }
+            version-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.choose-section(Section.about);
+                }
+            }
+        }
+    }
+}
+
+component Placeholder inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text: "This page is coming to the desktop app. Until then it opens in your browser.";
+    spacing: 12px;
+    alignment: start;
+    Heading {
+        text: root.title;
+    }
+    Body {
+        text: root.text;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Open in Browser";
+            primary: true;
+            clicked => {
+                AppState.open-in-browser();
+            }
+        }
+    }
+}
+
+// About: versions, where settings live, and licenses.
+component AboutRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 16px;
+    Text {
+        width: 180px;
+        text: root.label;
+        color: Graphite.muted;
+        font-size: 14px;
+        accessible-role: AccessibleRole.none;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.value;
+        color: Graphite.foreground;
+        font-size: 14px;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.label + ": " + root.value;
+    }
+}
+
+component AboutPage inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Heading {
+        text: "About WeManageIt Desktop";
+    }
+    Body {
+        text: "The native WeManageIt client. It talks to WeManageIt Core through the same API as the web app and keeps sign-ins only in " + AppState.keychain-name + ".";
+    }
+    Panel {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            AboutRow {
+                label: "Desktop Version";
+                value: AppState.app-version;
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                AboutRow {
+                    label: "Updates";
+                    value: AppState.update-text;
+                }
+                if AppState.update-action != "": VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: AppState.update-action;
+                        primary: true;
+                        clicked => {
+                            AppState.update-act();
+                        }
+                    }
+                }
+            }
+            AboutRow {
+                label: "Server";
+                value: AppState.server-label + " (" + AppState.server-host + ") · " + AppState.server-version-text;
+            }
+            AboutRow {
+                label: "Settings File";
+                value: AppState.settings-location;
+            }
+            AboutRow {
+                label: "License";
+                value: "GNU Affero General Public License 3.0";
+            }
+            AboutRow {
+                label: "Built With";
+                value: "Slint (GNU GPL 3.0) and open-source Rust libraries under the MIT, Apache 2.0 and similar licenses.";
+            }
+        }
+    }
+}
+
+// An attached terminal (mockup 08): the screen, with Detach and Close
+// Session.
+// A terminal tab with its × (detach). The font has no × glyph, so it is
+// drawn.
+component TermTab inherits Rectangle {
+    in property <string> title;
+    in property <bool> current;
+    callback chosen;
+    callback close;
+    height: 32px;
+    width: row.preferred-width;
+    border-radius: Tokens.radius;
+    background: root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+    accessible-role: AccessibleRole.tab;
+    accessible-label: root.title;
+    accessible-action-default => {
+        root.chosen();
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.chosen();
+        }
+    }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 6px;
+        Text {
+            text: root.title;
+            color: root.current ? Graphite.cyan : Graphite.foreground;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        x := Rectangle {
+            width: 20px;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "Detach " + root.title;
+            accessible-action-default => {
+                root.close();
+            }
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 4px;
+                background: close-touch.has-hover ? Graphite.panel-raised : transparent;
+            }
+            Path {
+                width: 8px;
+                height: 8px;
+                viewbox-width: 8;
+                viewbox-height: 8;
+                stroke: close-touch.has-hover ? Graphite.foreground : Graphite.muted;
+                stroke-width: 1.5px;
+                commands: "M 0 0 L 8 8 M 8 0 L 0 8";
+            }
+            close-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.close();
+                }
+            }
+        }
+    }
+}
+
+component TerminalPane inherits VerticalLayout {
+    spacing: 10px;
+    Small {
+        text: "Infrastructure › Terminals";
+    }
+    // Tabs: one per open terminal, then New Terminal (mockup 08).
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for tab[i] in AppState.term-tabs: TermTab {
+            title: tab;
+            current: i == AppState.term-current;
+            chosen => {
+                AppState.term-tab-chosen(i);
+                term.focus();
+            }
+            close => {
+                AppState.term-tab-close(i);
+            }
+        }
+        Rectangle {
+            height: 32px;
+            width: new-label.preferred-width + 24px;
+            border-radius: Tokens.radius;
+            background: new-touch.has-hover ? Graphite.panel-raised : transparent;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "New Terminal";
+            accessible-action-default => {
+                AppState.term-new();
+            }
+            new-label := Text {
+                text: "+ New Terminal";
+                color: Graphite.muted;
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            new-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.term-new();
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Heading {
+                text: AppState.term-title;
+            }
+            Small {
+                text: AppState.term-status;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Small {
+                text: AppState.term-viewers;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Detach";
+                clicked => {
+                    AppState.term-detach();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Close Session";
+                clicked => {
+                    AppState.term-close();
+                }
+            }
+        }
+    }
+    term := TerminalView {
+        vertical-stretch: 1;
+        rows: AppState.term-rows;
+        input(text, ctrl) => {
+            AppState.term-input(text, ctrl);
+        }
+        copy => {
+            AppState.term-copy();
+        }
+        paste => {
+            AppState.term-paste();
+        }
+    }
+    // The footer line (mockup 08).
+    HorizontalLayout {
+        spacing: 10px;
+        Small {
+            horizontal-stretch: 1;
+            text: "120 × 32 · UTF-8 · xterm-256color · Ctrl+Shift+C / V to copy and paste";
+            overflow: elide;
+        }
+        Small {
+            text: "Sessions live on the server: detach and reattach from any client";
+            overflow: elide;
+        }
+    }
+    init => {
+        term.focus();
+    }
+}
+
+export component ShellPage inherits Rectangle {
+    // Ctrl/⌘K anywhere in the shell goes to the search box. Keys the
+    // focused page leaves unhandled come up to here.
+    shortcuts := FocusScope {
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") {
+                top.focus-search();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            top := TopBar {}
+            HorizontalLayout {
+                vertical-stretch: 1;
+                Sidebar {}
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    padding: Tokens.page-padding;
+                    if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
+                        vertical-stretch: 1;
+                    }
+                    if (AppState.section == Section.overview || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                        vertical-stretch: 1;
+                    }
+                    if AppState.section == Section.appearance: AppearancePage {
+                        vertical-stretch: 1;
+                    }
+                    if AppState.section == Section.about: AboutPage {
+                        vertical-stretch: 1;
+                    }
+                    if AppState.section == Section.later: Placeholder {
+                        title: "Opened in Your Browser";
+                        text: "This part of WeManageIt comes to the desktop app in a later phase. It is open in your browser.";
+                    }
+                }
+            }
+            StatusBar {}
+        }
+    }
+    // The search results float under the box; a click elsewhere below the
+    // top bar closes them.
+    if AppState.search-open: TouchArea {
+        y: 52px;
+        height: parent.height - 52px;
+        clicked => {
+            AppState.search-open = false;
+        }
+    }
+    if AppState.search-open: SearchPanel {
+        x: top.search-x - root.absolute-position.x;
+        y: 48px;
+    }
+    init => {
+        shortcuts.focus();
+    }
+}

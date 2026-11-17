@@ -254,10 +254,16 @@ rust-client:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
+  # Starts at once, without waiting for the build stage.
+  needs: []
   image: rust:1
   script:
     - cd clients/rust
     - cargo test
+    - cargo test --features websocket
+    # The generated models are too large to compile with codegen on these
+    # runners; type-check them (and their test) one crate at a time.
+    - cargo check --all-features --tests -j 1
 
 python-client:
   stage: test
@@ -337,6 +343,185 @@ ansible-collection:
     - ansible-playbook --syntax-check tests/integration/modules.yml tests/integration/role.yml
     - for m in environment stack call; do ansible-doc -t module wemanageit.wemanageit.$m > /dev/null; done
 
+# Desktop ---------------------------------------------------------------------
+#
+# WeManageIt Desktop (desktop/, Rust + Slint). Every installer is built on
+# Linux runners: .deb, .rpm and AppImage for x86_64 and arm64, and the
+# Windows .exe, .msi (wixl) and .zip by cross-compiling. macOS needs a Mac
+# runner (tag macos) and runs only by hand until one exists. The jobs run on
+# the default branch and on branches that change the app, its Rust client or
+# this file.
+
+.desktop:
+  image: rust:1-bookworm
+  variables:
+    CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
+    CARGO_TERM_COLOR: never
+  cache:
+    key: desktop-$CI_JOB_NAME_SLUG
+    paths:
+      - .cargo-home/bin
+      - .cargo-home/registry
+      - desktop/target
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - changes:
+        paths:
+          - desktop/**/*
+          - clients/rust/**/*
+          - .gitlab-ci.yml
+        compare_to: refs/heads/main
+  before_script:
+    - export PATH="$CARGO_HOME/bin:$PATH"
+    - rustc --version && cargo --version
+    - cd desktop
+
+desktop-check:
+  extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
+  stage: test
+  script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libfontconfig-dev libxkbcommon-dev libdbus-1-dev pkg-config >/dev/null
+    - rustup component add rustfmt clippy
+    # On a formatting failure the job keeps the fix as desktop/fmt.diff.
+    # The workspace's own crates only: --all would also format the Rust
+    # client (a path dependency) with this folder's rustfmt.toml.
+    - FMT="-p wemanageit-desktop -p wmi-desktop-core -p wmi-desktop-platform -p wmi-desktop-terminal"
+    - cargo fmt --check $FMT || { cargo fmt $FMT && git diff -- . > fmt.diff; exit 1; }
+    - cargo clippy --workspace --all-targets -- -D warnings
+    - cargo test --workspace
+  artifacts:
+    when: always
+    paths:
+      - desktop/fmt.diff
+      - desktop/Cargo.lock
+    expire_in: 2 weeks
+
+desktop-linux:
+  extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
+  stage: build
+  parallel:
+    matrix:
+      - ARCH: [x86_64, aarch64]
+  script:
+    - |
+      if [ "$ARCH" = aarch64 ]; then
+        # Debian's arm64 cross toolchain and arm64 -dev packages (multiarch).
+        dpkg --add-architecture arm64
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config file python3 desktop-file-utils libfontconfig-dev:arm64 libxkbcommon-dev:arm64 libdbus-1-dev:arm64 >/dev/null
+        rustup target add aarch64-unknown-linux-gnu
+        export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+        export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+        TARGET="--target aarch64-unknown-linux-gnu"; OUT=target/aarch64-unknown-linux-gnu
+      else
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends libfontconfig-dev libxkbcommon-dev libdbus-1-dev pkg-config file python3 desktop-file-utils >/dev/null
+        TARGET=""; OUT=target
+      fi
+    - command -v cargo-deb || cargo install --locked cargo-deb
+    - command -v cargo-generate-rpm || cargo install --locked cargo-generate-rpm
+    - cargo build --release -p wemanageit-desktop $TARGET
+    - python3 ci/icon.py target/icon.png
+    - cargo deb -p wemanageit-desktop --no-build --no-strip $TARGET
+    # -p is the package's folder for generate-rpm, not its name.
+    - cargo generate-rpm -p app $TARGET
+    - sh ci/appimage.sh $ARCH
+    - mkdir -p $CI_PROJECT_DIR/dist/linux-$ARCH
+    # The packagers write under target/ or target/<triple>/ depending on the
+    # tool and --target, sometimes in both; take what this run made
+    # (target/ is cached), one file of each name.
+    - cp $OUT/release/wemanageit-desktop $CI_PROJECT_DIR/dist/linux-$ARCH/
+    - |
+      for f in $(find target -newer target/icon.png \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)); do
+        [ -e "$CI_PROJECT_DIR/dist/linux-$ARCH/$(basename "$f")" ] || cp "$f" "$CI_PROJECT_DIR/dist/linux-$ARCH/"
+      done
+    - ls $CI_PROJECT_DIR/dist/linux-$ARCH/*.deb $CI_PROJECT_DIR/dist/linux-$ARCH/*.rpm $CI_PROJECT_DIR/dist/linux-$ARCH/*.AppImage
+    - file $CI_PROJECT_DIR/dist/linux-$ARCH/wemanageit-desktop
+    - ls -l $CI_PROJECT_DIR/dist/linux-$ARCH
+  artifacts:
+    paths: [dist/]
+    expire_in: 2 weeks
+
+desktop-windows:
+  extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
+  stage: build
+  script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 msitools wixl zip file >/dev/null
+    - rustup target add x86_64-pc-windows-gnu
+    - cargo build --release -p wemanageit-desktop --target x86_64-pc-windows-gnu
+    - version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+    - wixl --arch x64 -D Version=$version -o target/WeManageIt-Desktop-$version-x64.msi packaging/windows/wemanageit-desktop.wxs
+    - mkdir -p $CI_PROJECT_DIR/dist/windows-x64
+    - cp target/x86_64-pc-windows-gnu/release/wemanageit-desktop.exe target/WeManageIt-Desktop-$version-x64.msi $CI_PROJECT_DIR/dist/windows-x64/
+    - (cd $CI_PROJECT_DIR/dist/windows-x64 && zip -q WeManageIt-Desktop-$version-x64.zip wemanageit-desktop.exe)
+    - file $CI_PROJECT_DIR/dist/windows-x64/wemanageit-desktop.exe
+    - ls -l $CI_PROJECT_DIR/dist/windows-x64
+  artifacts:
+    paths: [dist/]
+    expire_in: 2 weeks
+
+# Runs the x86_64 build on a newer desktop distribution under Xvfb: every
+# demo page starts, draws and exits, and the screenshots are kept.
+desktop-smoke:
+  extends: .desktop
+  stage: test
+  image: ubuntu:24.04
+  cache: []
+  needs:
+    - job: desktop-linux
+      parallel:
+        matrix:
+          - ARCH: x86_64
+  script:
+    - apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth fonts-dejavu-core $(ls $CI_PROJECT_DIR/dist/linux-x86_64/*.deb) >/dev/null
+    - sh ci/smoke-x11.sh /usr/bin/wemanageit-desktop $CI_PROJECT_DIR/smoke
+  before_script:
+    - cd desktop
+  artifacts:
+    when: always
+    paths: [smoke/]
+    expire_in: 2 weeks
+
+# Needs a Mac runner with Xcode's command line tools and Rust; unsigned
+# until the notarisation keys exist.
+desktop-macos:
+  extends: .desktop
+  # Uses no other job's artifacts.
+  dependencies: []
+  stage: build
+  cache: []
+  tags: [macos]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+    - changes:
+        paths:
+          - desktop/**/*
+        compare_to: refs/heads/main
+      when: manual
+      allow_failure: true
+  script:
+    - rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    - cargo build --release -p wemanageit-desktop --target aarch64-apple-darwin
+    - cargo build --release -p wemanageit-desktop --target x86_64-apple-darwin
+    - version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+    - app=target/WeManageIt.app
+    - mkdir -p $app/Contents/MacOS
+    - lipo -create -output $app/Contents/MacOS/wemanageit-desktop target/aarch64-apple-darwin/release/wemanageit-desktop target/x86_64-apple-darwin/release/wemanageit-desktop
+    - sed "s/VERSION/$version/g" packaging/macos/Info.plist > $app/Contents/Info.plist
+    - hdiutil create -volname WeManageIt -srcfolder $app -ov -format UDZO target/WeManageIt-Desktop-$version.dmg
+    - mkdir -p $CI_PROJECT_DIR/dist/macos && cp target/WeManageIt-Desktop-$version.dmg $CI_PROJECT_DIR/dist/macos/
+  artifacts:
+    paths: [dist/]
+    expire_in: 2 weeks
+
 # Images ---------------------------------------------------------------------
 
 # Pinned by digest (docker:28 and docker:28-dind are the same image); update
@@ -391,12 +576,17 @@ release:
   environment:
     name: release
     deployment_tier: production
-  dependencies: [release-tool]
+  # dist/ from the desktop jobs: the installers the release publishes.
+  dependencies:
+    - release-tool
+    - "desktop-linux: [x86_64]"
+    - "desktop-linux: [aarch64]"
+    - desktop-windows
   variables:
     GIT_DEPTH: 0
     GIT_STRATEGY: clone
   script:
-    - apk add --no-cache git
+    - apk add --no-cache git curl
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - git fetch --tags --force origin
     # Drop a redundant :443 from the registry address (as in
@@ -480,6 +670,9 @@ release:
           sleep 30
         done
       done
+    # Upload WeManageIt Desktop's installers from the desktop jobs and write
+    # the manifest's desktop section, which signing includes.
+    - sh scripts/release-desktop.sh release dist
     # Sign both images and add their signed digests to the release notes,
     # which in-app upgrades require.
     - sh scripts/release-sign.sh release
@@ -493,6 +686,7 @@ release:
       - release/release.env
       - release/manifest.json
       - release/manifest.sig
+      - release/desktop.json
     reports:
       dotenv: release/release.env
   rules:

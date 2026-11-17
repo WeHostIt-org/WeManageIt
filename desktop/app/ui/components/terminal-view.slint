@@ -1,0 +1,85 @@
+// A terminal screen: rows of styled runs from wmi-desktop-terminal. The
+// model is long-lived and only changed rows are replaced, so unchanged rows
+// keep their laid-out text.
+import { Tokens } from "../theme/tokens.slint";
+import { Graphite } from "../theme/graphite.slint";
+
+export struct TermRun {
+    text: string,
+    fg: color,
+    bg: color,
+    bold: bool,
+}
+
+export struct TermRow {
+    runs: [TermRun],
+}
+
+export component TerminalView inherits Rectangle {
+    in property <[TermRow]> rows;
+    in property <length> line-height: 18px;
+    in property <length> font-size: 13px;
+    // The key text and whether Control was held.
+    callback input(string, bool);
+    // Ctrl+Shift+C and Ctrl+Shift+V.
+    callback copy();
+    callback paste();
+    background: Tokens.terminal-bg;
+    border-radius: Tokens.radius;
+    clip: true;
+    accessible-role: AccessibleRole.text-input;
+    accessible-label: "Terminal";
+    forward-focus: focus;
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.modifiers.control && event.modifiers.shift && (event.text == "c" || event.text == "C") {
+                root.copy();
+                return accept;
+            }
+            if event.modifiers.control && event.modifiers.shift && (event.text == "v" || event.text == "V") {
+                root.paste();
+                return accept;
+            }
+            root.input(event.text, event.modifiers.control);
+            accept
+        }
+    }
+    TouchArea {
+        mouse-cursor: text;
+        clicked => {
+            focus.focus();
+        }
+    }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 0px;
+        alignment: start;
+        for row in root.rows: HorizontalLayout {
+            spacing: 0px;
+            alignment: start;
+            height: root.line-height;
+            for run in row.runs: Rectangle {
+                width: t.preferred-width;
+                height: root.line-height;
+                background: run.bg;
+                t := Text {
+                    height: parent.height;
+                    text: run.text;
+                    color: run.fg;
+                    font-family: Tokens.mono;
+                    font-size: root.font-size;
+                    font-weight: run.bold ? 700 : 400;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+        }
+    }
+    Rectangle {
+        visible: focus.has-focus;
+        border-radius: Tokens.radius;
+        border-width: 1px;
+        border-color: Graphite.cyan;
+    }
+}

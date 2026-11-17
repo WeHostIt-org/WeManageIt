@@ -1,0 +1,720 @@
+//! WeManageIt Desktop.
+//!
+//! ```text
+//! wemanageit-desktop                     the app
+//! wemanageit-desktop --version
+//! wemanageit-desktop --demo shell        sample data, no server (connect, password, wait, shell, terminal, executions, stepup, server, inbox, alerts, about, search, appearance, light)
+//!     [--screenshot out.png] [--exit-after 5]
+//! ```
+//!
+//! The UI runs on the main thread; network work runs on a Tokio runtime and
+//! comes back with `slint::invoke_from_event_loop`. Secrets go to the OS
+//! keychain only and are never printed.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod demo;
+mod menus;
+mod pages;
+mod password;
+mod rows;
+mod search;
+mod stepup;
+mod term;
+mod update;
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use tokio::sync::watch;
+use wemanageit::{Auth, Client};
+use wmi_desktop_core::live::{LiveState, Router};
+use wmi_desktop_core::server::{self, Compatibility};
+use wmi_desktop_core::settings::{settings_path, SavedServer, Settings, Theme};
+use wmi_desktop_core::signin::{self, BrowserSignIn, Callback};
+use wmi_desktop_platform::keychain::{Keychain, Secret};
+use wmi_desktop_platform::loopback::Loopback;
+
+slint::include_modules!();
+
+/// How long the browser has to come back.
+const BROWSER_WAIT: Duration = Duration::from_secs(300);
+
+/// A signed-in server.
+struct Connection {
+    address: String,
+    client: Client,
+    router: Router,
+    stop: watch::Sender<bool>,
+}
+
+/// A browser sign-in in progress.
+struct Pending {
+    url: String,
+    cancel: Arc<AtomicBool>,
+    deadline: Instant,
+}
+
+struct App {
+    ui: slint::Weak<AppWindow>,
+    rt: tokio::runtime::Runtime,
+    settings: RefCell<Settings>,
+    settings_file: Option<PathBuf>,
+    keychain: Keychain,
+    conn: RefCell<Option<Connection>>,
+    pending: RefCell<Option<Pending>>,
+    ticker: slint::Timer,
+    // The list pages (pages.rs).
+    data: RefCell<pages::Data>,
+    visible: RefCell<Vec<usize>>,
+    generation: Cell<u64>,
+    pane: RefCell<Option<pages::Pane>>,
+    pane_stop: RefCell<Option<watch::Sender<bool>>>,
+    // The open terminals, one per tab, and the chosen tab.
+    terms: RefCell<Vec<term::Session>>,
+    term_current: Cell<usize>,
+    reload: slint::Timer,
+    poll: slint::Timer,
+    // Inbox items already seen, so only new ones raise an OS notification.
+    // None until the first fetch after connecting.
+    seen: RefCell<Option<std::collections::HashSet<i64>>>,
+    // Confirm It's You (stepup.rs).
+    step_up: RefCell<Option<stepup::StepUp>>,
+    // A password sign-in waiting for its authenticator code.
+    code_challenge: RefCell<Option<wmi_desktop_core::signin::CodeChallenge>>,
+    // A downloaded, verified update, and the daily check.
+    update_file: RefCell<Option<std::path::PathBuf>>,
+    update_timer: slint::Timer,
+    // Search: the latest query's number (older answers are dropped), the
+    // pause before asking, and the hits shown.
+    search_generation: Cell<u64>,
+    search_timer: slint::Timer,
+    search_hits: RefCell<Vec<search::Hit>>,
+    // The server page (mockup 04) and its tab.
+    server: RefCell<Option<wmi_desktop_core::models::Environment>>,
+    server_tab: Cell<i32>,
+    // The notifications popover's items, by row.
+    preview_ids: RefCell<Vec<i64>>,
+}
+
+thread_local! {
+    static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with the app on the UI thread, from any thread.
+fn on_ui(f: impl FnOnce(&Rc<App>, &AppWindow) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        let app = APP.with(|a| a.borrow().clone());
+        if let Some(app) = app {
+            if let Some(ui) = app.ui.upgrade() {
+                f(&app, &ui);
+            }
+        }
+    });
+}
+
+fn arg(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--version") {
+        println!("WeManageIt Desktop {}", wmi_desktop_core::APP_VERSION);
+        return;
+    }
+    let ui = AppWindow::new().expect("create the window");
+    let state = ui.global::<AppState>();
+    state.set_app_version(wmi_desktop_core::APP_VERSION.into());
+    state.set_keychain_name(wmi_desktop_platform::keychain_name().into());
+    state.set_platform_mac(cfg!(target_os = "macos"));
+
+    let _quit = exit_after(&ui, &args);
+    if let Some(which) = arg(&args, "--demo") {
+        demo::show(&ui, &which);
+        ui.run().expect("run the window");
+        return;
+    }
+
+    let settings_file = wmi_desktop_platform::config_dir().map(|d| settings_path(&d));
+    let settings = settings_file.as_deref().map(Settings::load).unwrap_or_default();
+    state.set_settings_location(
+        settings_file.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not saved: no config folder was found.".into()).into(),
+    );
+    let app = Rc::new(App {
+        ui: ui.as_weak(),
+        rt: tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime"),
+        settings: RefCell::new(settings),
+        settings_file,
+        keychain: Keychain,
+        conn: RefCell::new(None),
+        pending: RefCell::new(None),
+        ticker: slint::Timer::default(),
+        data: RefCell::default(),
+        visible: RefCell::default(),
+        generation: Cell::new(0),
+        pane: RefCell::new(None),
+        pane_stop: RefCell::new(None),
+        terms: RefCell::new(Vec::new()),
+        term_current: Cell::new(0),
+        reload: slint::Timer::default(),
+        poll: slint::Timer::default(),
+        seen: RefCell::new(None),
+        step_up: RefCell::new(None),
+        code_challenge: RefCell::new(None),
+        update_file: RefCell::new(None),
+        update_timer: slint::Timer::default(),
+        search_generation: Cell::new(0),
+        search_timer: slint::Timer::default(),
+        search_hits: RefCell::default(),
+        server: RefCell::new(None),
+        server_tab: Cell::new(0),
+        preview_ids: RefCell::default(),
+    });
+    APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+    wire(&app, &ui);
+    pages::wire(&app, &ui);
+    stepup::wire(&app, &ui);
+    password::wire(&app, &ui);
+    menus::wire(&app, &ui);
+    update::wire(&app, &ui);
+    search::wire(&app, &ui);
+    app.show_saved(&ui);
+
+    // Reconnect to the server used last, when its sign-in is in the keychain.
+    let last = app.settings.borrow().last_server.clone();
+    if let Some(i) = app.settings.borrow().servers.iter().position(|s| s.address == last) {
+        app.open_saved(&ui, i);
+    }
+    ui.run().expect("run the window");
+    let conn = app.conn.borrow_mut().take();
+    if let Some(conn) = conn {
+        let _ = conn.stop.send(true);
+    }
+    app.install_on_quit();
+}
+
+/// `--exit-after N [--screenshot file]`, for smoke runs in CI.
+fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
+    let timer = slint::Timer::default();
+    if let Some(secs) = arg(args, "--exit-after") {
+        let secs: u64 = secs.parse().unwrap_or(5);
+        let shot = arg(args, "--screenshot");
+        let weak = ui.as_weak();
+        timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
+            if let (Some(path), Some(ui)) = (shot.as_ref(), weak.upgrade()) {
+                match ui.window().take_snapshot() {
+                    Ok(img) => match save_png(path, img.width(), img.height(), img.as_bytes()) {
+                        Ok(()) => println!("screenshot saved: {path}"),
+                        Err(e) => eprintln!("screenshot failed: {e}"),
+                    },
+                    Err(e) => eprintln!("screenshot failed: {e}"),
+                }
+            }
+            let _ = slint::quit_event_loop();
+        });
+    }
+    timer
+}
+
+fn save_png(path: &str, w: u32, h: u32, rgba: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let file = std::fs::File::create(path)?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(rgba)?;
+    Ok(())
+}
+
+fn host_of(address: &str) -> String {
+    address.split("://").nth(1).unwrap_or(address).split('/').next().unwrap_or(address).to_string()
+}
+
+fn role_label(role: &str) -> &'static str {
+    match role {
+        "admin" => "Administrator",
+        "operator" => "Operator",
+        _ => "Viewer",
+    }
+}
+
+fn initials(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().to_uppercase()
+}
+
+fn chip(text: &str, tone: i32) -> Chip {
+    Chip { text: text.into(), tone }
+}
+
+fn wire(app: &Rc<App>, ui: &AppWindow) {
+    let state = ui.global::<AppState>();
+    {
+        let settings = app.settings.borrow();
+        state.set_theme_choice(match settings.theme {
+            Theme::System => 0,
+            Theme::Light => 1,
+            Theme::Dark => 2,
+        });
+        state.set_more_contrast_choice(settings.more_contrast);
+        state.set_compact_choice(settings.compact);
+    }
+    let a = app.clone();
+    state.on_appearance_changed(move || {
+        let Some(ui) = a.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        {
+            let mut settings = a.settings.borrow_mut();
+            settings.theme = match s.get_theme_choice() {
+                0 => Theme::System,
+                1 => Theme::Light,
+                _ => Theme::Dark,
+            };
+            settings.more_contrast = s.get_more_contrast_choice();
+            settings.compact = s.get_compact_choice();
+        }
+        a.save_settings();
+    });
+    let a = app.clone();
+    state.on_check(move |address| a.check(&address));
+    let a = app.clone();
+    state.on_continue_in_browser(move || a.continue_in_browser());
+    let a = app.clone();
+    state.on_connect_api_key(move || a.connect_api_key());
+    let a = app.clone();
+    state.on_open_saved(move |i| {
+        if let Some(ui) = a.ui.upgrade() {
+            a.open_saved(&ui, i as usize);
+        }
+    });
+    let a = app.clone();
+    state.on_add_server(move || {
+        if let Some(ui) = a.ui.upgrade() {
+            let s = ui.global::<AppState>();
+            s.set_address(SharedString::new());
+            s.set_server_name(SharedString::new());
+            s.set_chips(ModelRc::default());
+            s.set_checked_ok(false);
+            s.set_error_text(SharedString::new());
+            s.set_check_text("Enter the address and choose Check.".into());
+            s.set_saved_current(-1);
+            s.set_page(Page::Connect);
+        }
+    });
+    let a = app.clone();
+    state.on_copy_link(move || {
+        if let Some(p) = a.pending.borrow().as_ref() {
+            if let Ok(mut clip) = arboard::Clipboard::new() {
+                let _ = clip.set_text(p.url.clone());
+            }
+        }
+    });
+    let a = app.clone();
+    state.on_open_browser_again(move || {
+        if let Some(p) = a.pending.borrow().as_ref() {
+            let _ = wmi_desktop_platform::open_url(&p.url);
+        }
+    });
+    let a = app.clone();
+    state.on_cancel_waiting(move || a.cancel_waiting());
+    let a = app.clone();
+    state.on_open_in_browser(move || {
+        if let Some(c) = a.conn.borrow().as_ref() {
+            let _ = wmi_desktop_platform::open_url(&c.address);
+        }
+    });
+    let a = app.clone();
+    state.on_sign_out(move || a.sign_out());
+}
+
+impl App {
+    fn save_settings(&self) {
+        if let Some(path) = &self.settings_file {
+            if let Err(e) = self.settings.borrow().save(path) {
+                eprintln!("settings could not be saved: {e}");
+            }
+        }
+    }
+
+    fn show_saved(&self, ui: &AppWindow) {
+        let settings = self.settings.borrow();
+        let connected = self.conn.borrow().as_ref().map(|c| c.address.clone());
+        let items: Vec<SavedServerItem> = settings
+            .servers
+            .iter()
+            .map(|s| {
+                let on = connected.as_deref() == Some(s.address.as_str());
+                let who = if s.username.is_empty() { String::new() } else { format!(" · {}", s.username) };
+                SavedServerItem {
+                    name: s.name.as_str().into(),
+                    detail: format!("{}{}", host_of(&s.address), if on { who } else { " · signed out".into() }).into(),
+                    tone: if on { 1 } else { 0 },
+                }
+            })
+            .collect();
+        ui.global::<AppState>().set_saved(ModelRc::new(VecModel::from(items)));
+    }
+
+    fn check(&self, address: &str) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        s.set_busy(true);
+        s.set_error_text(SharedString::new());
+        s.set_check_text("Checking…".into());
+        let address = address.to_string();
+        self.rt.spawn(async move {
+            let result = server::check(&address).await;
+            on_ui(move |_, ui| {
+                let s = ui.global::<AppState>();
+                s.set_busy(false);
+                match result {
+                    Ok(check) => {
+                        let mut chips =
+                            vec![if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) }, chip("WeManageIt Server", 1)];
+                        let text = match &check.compatibility {
+                            Compatibility::Compatible => {
+                                chips.push(chip("API Compatible", 1));
+                                "Ready to sign in.".to_string()
+                            }
+                            Compatibility::AppTooOld { min_version } => {
+                                chips.push(chip("Update Needed", 3));
+                                format!("This server needs WeManageIt Desktop {min_version} or later.")
+                            }
+                            Compatibility::ApiUnsupported { level } => {
+                                chips.push(chip("Not Compatible", 3));
+                                format!("This server uses API level {level}, which this version of the app does not support. Update the app.")
+                            }
+                        };
+                        s.set_address(check.address.as_str().into());
+                        if s.get_server_name().is_empty() {
+                            s.set_server_name(host_of(&check.address).into());
+                        }
+                        s.set_chips(ModelRc::new(VecModel::from(chips)));
+                        s.set_check_text(text.into());
+                        s.set_checked_ok(check.compatibility.is_compatible());
+                    }
+                    Err(e) => {
+                        s.set_chips(ModelRc::default());
+                        s.set_checked_ok(false);
+                        s.set_check_text(e.to_string().into());
+                    }
+                }
+            });
+        });
+    }
+
+    fn continue_in_browser(self: &Rc<Self>) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        let address = s.get_address().to_string();
+        let name = s.get_server_name().to_string();
+        let lb = match Loopback::bind() {
+            Ok(lb) => lb,
+            Err(e) => {
+                s.set_error_text(format!("Could not start the sign-in listener: {e}").into());
+                return;
+            }
+        };
+        let redirect = lb.redirect_uri();
+        let attempt = BrowserSignIn::new();
+        let url = attempt.authorize_url(&address, &redirect, &wmi_desktop_platform::device_name());
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.pending.borrow_mut() = Some(Pending { url: url.clone(), cancel: cancel.clone(), deadline: Instant::now() + BROWSER_WAIT });
+        s.set_user_code(attempt.user_code.as_str().into());
+        s.set_waiting_host(host_of(&address).into());
+        s.set_error_text(SharedString::new());
+        s.set_page(Page::Waiting);
+        self.tick();
+        let weak = Rc::downgrade(self);
+        self.ticker.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+            if let Some(app) = weak.upgrade() {
+                app.tick();
+            }
+        });
+        if let Err(e) = wmi_desktop_platform::open_url(&url) {
+            s.set_waiting_text(format!("Could not open the browser ({e}). Use Copy Link and open it yourself.").into());
+        }
+
+        let handle = self.rt.handle().clone();
+        std::thread::spawn(move || {
+            let query = lb.wait_unless(BROWSER_WAIT, &cancel);
+            let result = match query {
+                Ok(q) => handle.block_on(attempt.finish(&address, &redirect, &Callback::from_query(&q))).map_err(|e| e.to_string()),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => return,
+                Err(_) => Err("The browser did not come back in time. Try again.".to_string()),
+            };
+            match result {
+                Ok(signed) => {
+                    let secret = match signed.client.auth() {
+                        Auth::Session { cookie, token } => Some(Secret::Session { cookie, token }),
+                        _ => None,
+                    };
+                    let username = signed.username.clone();
+                    let client = signed.client;
+                    on_ui(move |app, ui| {
+                        app.finish_pending(ui);
+                        app.signed_in(ui, &address, &name, &username, client, secret);
+                    })
+                }
+                Err(message) => on_ui(move |app, ui| {
+                    app.finish_pending(ui);
+                    let s = ui.global::<AppState>();
+                    s.set_page(Page::Connect);
+                    s.set_error_text(message.into());
+                }),
+            }
+        });
+    }
+
+    fn tick(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if let Some(p) = self.pending.borrow().as_ref() {
+            let left = p.deadline.saturating_duration_since(Instant::now()).as_secs();
+            ui.global::<AppState>().set_waiting_text(format!("Waiting for the browser… (expires in {}:{:02})", left / 60, left % 60).into());
+        }
+    }
+
+    fn finish_pending(&self, _ui: &AppWindow) {
+        self.ticker.stop();
+        self.pending.borrow_mut().take();
+    }
+
+    fn cancel_waiting(&self) {
+        if let Some(p) = self.pending.borrow_mut().take() {
+            p.cancel.store(true, Ordering::Relaxed);
+        }
+        self.ticker.stop();
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<AppState>().set_page(Page::Connect);
+        }
+    }
+
+    fn connect_api_key(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        let address = s.get_address().to_string();
+        let name = s.get_server_name().to_string();
+        let key = s.get_api_key().to_string();
+        s.set_busy(true);
+        s.set_error_text(SharedString::new());
+        self.rt.spawn(async move {
+            let result = signin::api_key(&address, &key).await;
+            let me = match &result {
+                Ok(client) => client.call("GET", "/api/me", &[], None).await.ok(),
+                Err(_) => None,
+            };
+            on_ui(move |app, ui| {
+                let s = ui.global::<AppState>();
+                s.set_busy(false);
+                s.set_api_key(SharedString::new());
+                match result {
+                    Ok(client) => {
+                        let username = me.as_ref().and_then(|m| m.get("username")).and_then(|v| v.as_str()).unwrap_or("API key").to_string();
+                        app.signed_in(ui, &address, &name, &username, client, Some(Secret::ApiKey(key)));
+                    }
+                    Err(e) => s.set_error_text(e.to_string().into()),
+                }
+            });
+        });
+    }
+
+    /// Opens a saved server with the sign-in from the keychain, or asks to
+    /// sign in again.
+    fn open_saved(&self, ui: &AppWindow, index: usize) {
+        let Some(saved) = self.settings.borrow().servers.get(index).cloned() else { return };
+        let s = ui.global::<AppState>();
+        s.set_saved_current(index as i32);
+        s.set_address(saved.address.as_str().into());
+        s.set_server_name(saved.name.as_str().into());
+        let secret = match self.keychain.load(&saved.address) {
+            Ok(Some(secret)) => secret,
+            _ => {
+                s.set_error_text("Sign in to this server again.".into());
+                self.check(&saved.address);
+                return;
+            }
+        };
+        let auth = match &secret {
+            Secret::Session { cookie, token } => Auth::Session { cookie: cookie.clone(), token: token.clone() },
+            Secret::ApiKey(k) => Auth::ApiKey(k.clone()),
+        };
+        let client = match wmi_desktop_core::http_client().and_then(|http| Client::with_auth(&saved.address, auth, http)) {
+            Ok(c) => c,
+            Err(e) => {
+                s.set_error_text(e.to_string().into());
+                return;
+            }
+        };
+        s.set_busy(true);
+        self.rt.spawn(async move {
+            let me = client.call("GET", "/api/me", &[], None).await;
+            on_ui(move |app, ui| {
+                let s = ui.global::<AppState>();
+                s.set_busy(false);
+                match me {
+                    Ok(me) => {
+                        let username = me.get("username").and_then(|v| v.as_str()).unwrap_or(&saved.username).to_string();
+                        app.signed_in(ui, &saved.address, &saved.name, &username, client, Some(secret));
+                    }
+                    Err(e) => {
+                        s.set_page(Page::Connect);
+                        s.set_error_text(
+                            if e.status() == Some(401) { "Your sign-in has ended. Sign in again.".to_string() } else { format!("Could not connect: {e}") }
+                                .into(),
+                        );
+                        app.check(&saved.address);
+                    }
+                }
+            });
+        });
+    }
+
+    /// Stores the sign-in, remembers the server and opens the shell.
+    fn signed_in(&self, ui: &AppWindow, address: &str, name: &str, username: &str, client: Client, secret: Option<Secret>) {
+        let keychain = self.keychain;
+        let stored = match &secret {
+            Some(secret) => self.keychain.save(address, secret).is_ok(),
+            None => false,
+        };
+        if !stored {
+            eprintln!("No keychain is available; the sign-in is kept only until the app closes.");
+        }
+        // Keep the keychain in step when Core rotates the session token.
+        let owner = address.to_string();
+        let client = client.on_session_rotated(move |auth| {
+            if let Auth::Session { cookie, token } = auth {
+                let _ = keychain.save(&owner, &Secret::Session { cookie: cookie.clone(), token: token.clone() });
+            }
+        });
+        {
+            let mut settings = self.settings.borrow_mut();
+            settings.remember(SavedServer {
+                address: address.to_string(),
+                name: if name.is_empty() { host_of(address) } else { name.to_string() },
+                sign_in: match secret {
+                    Some(Secret::ApiKey(_)) => "apiKey".into(),
+                    _ => "session".into(),
+                },
+                username: username.to_string(),
+            });
+        }
+        self.save_settings();
+        self.connect(ui, address, client);
+        self.check_updates();
+    }
+
+    fn connect(&self, ui: &AppWindow, address: &str, client: Client) {
+        if let Some(old) = self.conn.borrow_mut().take() {
+            let _ = old.stop.send(true);
+        }
+        let (stop, stop_rx) = watch::channel(false);
+        let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
+        let router = Router::new();
+        {
+            let router = router.clone();
+            let client = client.clone();
+            self.rt.spawn(async move { router.run(client, state_tx, stop_rx).await });
+        }
+        {
+            let mut stop_rx = stop.subscribe();
+            self.rt.spawn(async move {
+                loop {
+                    tokio::select! {
+                        _ = stop_rx.changed() => return,
+                        changed = state_rx.changed() => {
+                            if changed.is_err() { return; }
+                            let live = match *state_rx.borrow() {
+                                LiveState::Connecting => 0,
+                                LiveState::Live => 1,
+                                LiveState::Reconnecting => 2,
+                            };
+                            on_ui(move |_, ui| ui.global::<AppState>().set_live_state(live));
+                        }
+                    }
+                }
+            });
+        }
+        // Each list refreshes when what it shows changes.
+        for key in pages::LIVE_KEYS {
+            let mut changed = router.subscribe(key);
+            let mut stop_rx = stop.subscribe();
+            self.rt.spawn(async move {
+                loop {
+                    tokio::select! {
+                        _ = stop_rx.changed() => return,
+                        c = changed.changed() => {
+                            if c.is_err() { return; }
+                            on_ui(move |app, _| app.on_live(key));
+                        }
+                    }
+                }
+            });
+        }
+        let settings = self.settings.borrow();
+        let saved = settings.servers.iter().find(|s| s.address == address).cloned().unwrap_or_default();
+        drop(settings);
+        let s = ui.global::<AppState>();
+        s.set_server_label(saved.name.as_str().into());
+        s.set_server_host(host_of(address).into());
+        s.set_username(saved.username.as_str().into());
+        s.set_initials(initials(&saved.username).into());
+        s.set_live_state(0);
+        s.set_server_count(0);
+        s.set_open_alerts(0);
+        s.set_unread_count(0);
+        *self.seen.borrow_mut() = None;
+        s.set_term_open(false);
+        s.set_page(Page::Shell);
+        *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
+        self.show_saved(ui);
+        self.choose_section(Section::Servers);
+        self.refresh_counts();
+
+        // Who is signed in, the server's version and its compatibility.
+        self.rt.spawn(async move {
+            let me = client.call("GET", "/api/me", &[], None).await.ok();
+            on_ui(move |_, ui| {
+                let s = ui.global::<AppState>();
+                if let Some(me) = me {
+                    let role = me.get("role").and_then(|v| v.as_str()).unwrap_or("");
+                    s.set_role_label(role_label(role).into());
+                    let version = me.get("serverVersion").and_then(|v| v.as_str()).unwrap_or("");
+                    s.set_server_version_text(if version.is_empty() { "API compatible".into() } else { format!("Server {version} · API compatible").into() });
+                }
+            });
+        });
+    }
+
+    fn sign_out(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        self.close_pane();
+        self.drop_step_up();
+        self.close_step_up();
+        self.poll.stop();
+        self.detach_all_terminals();
+        self.close_search();
+        let conn = self.conn.borrow_mut().take();
+        if let Some(conn) = conn {
+            let _ = conn.stop.send(true);
+            let client = conn.client.clone();
+            // Ends the session on the server too; the keychain entry goes
+            // either way.
+            self.rt.spawn(async move {
+                let _ = client.call("POST", "/api/auth/logout", &[], None).await;
+            });
+            if let Err(e) = self.keychain.forget(&conn.address) {
+                eprintln!("{e}");
+            }
+        }
+        let s = ui.global::<AppState>();
+        s.set_term_open(false);
+        s.set_page(Page::Connect);
+        s.set_checked_ok(false);
+        s.set_chips(ModelRc::default());
+        self.show_saved(&ui);
+    }
+}

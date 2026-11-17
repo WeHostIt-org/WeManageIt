@@ -1,0 +1,26 @@
+// Generated from web/src/graphite.css by `go run ./desktop/tools/theme`. Do not edit.
+
+// Graphite's color tokens for the light and dark themes, each with normal or
+// more contrast. The app sets dark-mode and more-contrast from the person's
+// reading preferences.
+export global Graphite {
+    in-out property <bool> dark-mode: true;
+    in-out property <bool> more-contrast: false;
+    out property <color> action: dark-mode ? (more-contrast ? #00cbea : #00cbea) : (more-contrast ? #00cbea : #00cbea);
+    out property <color> canvas: dark-mode ? (more-contrast ? #080b0d : #0f1215) : (more-contrast ? #f3f5f7 : #f3f5f7);
+    out property <color> cyan: dark-mode ? (more-contrast ? #00cbea : #00cbea) : (more-contrast ? #00788c : #00788c);
+    out property <color> dark: dark-mode ? (more-contrast ? #15191d : #15191d) : (more-contrast ? #15191d : #15191d);
+    out property <color> edge: dark-mode ? (more-contrast ? #9aa6b2 : #30373f) : (more-contrast ? #687783 : #cbd2d9);
+    out property <color> foreground: dark-mode ? (more-contrast ? #f3f5f7 : #f3f5f7) : (more-contrast ? #172027 : #172027);
+    out property <color> green: dark-mode ? (more-contrast ? #00cbea : #00cbea) : (more-contrast ? #00788c : #00788c);
+    out property <color> ink: dark-mode ? (more-contrast ? #f3f5f7 : #f3f5f7) : (more-contrast ? #172027 : #172027);
+    out property <color> line: dark-mode ? (more-contrast ? #9aa6b2 : #30373f) : (more-contrast ? #687783 : #cbd2d9);
+    out property <color> mint: dark-mode ? (more-contrast ? #12303a : #12303a) : (more-contrast ? #e0f4f7 : #e0f4f7);
+    out property <color> muted: dark-mode ? (more-contrast ? #e0e6ec : #aab4bf) : (more-contrast ? #34414d : #53606c);
+    out property <color> panel: dark-mode ? (more-contrast ? #101418 : #171b1f) : (more-contrast ? #ffffff : #ffffff);
+    out property <color> panel-raised: dark-mode ? (more-contrast ? #20262c : #20262c) : (more-contrast ? #edf1f4 : #edf1f4);
+    out property <color> paper: dark-mode ? (more-contrast ? #101418 : #171b1f) : (more-contrast ? #ffffff : #ffffff);
+    out property <color> pink: dark-mode ? (more-contrast ? #f331c5 : #f331c5) : (more-contrast ? #b00089 : #b00089);
+    out property <color> secondary: dark-mode ? (more-contrast ? #e0e6ec : #aab4bf) : (more-contrast ? #34414d : #53606c);
+    out property <color> selected: dark-mode ? (more-contrast ? #12303a : #12303a) : (more-contrast ? #e0f4f7 : #e0f4f7);
+}

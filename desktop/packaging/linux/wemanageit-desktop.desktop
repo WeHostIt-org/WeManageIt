@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WeManageIt
+GenericName=Server Manager
+Comment=Manage your WeManageIt servers, stacks and containers
+Exec=wemanageit-desktop
+Icon=wemanageit-desktop
+Categories=System;Network;
+Keywords=docker;containers;servers;stacks;
+Terminal=false
+StartupWMClass=wemanageit-desktop

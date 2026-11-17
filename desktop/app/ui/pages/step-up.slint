@@ -1,0 +1,155 @@
+// Confirm It's You (mockup 09): a fresh check before an operation the
+// security policy guards. Esc or Cancel leaves it undone.
+import { Button, Field } from "../components/basics.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState } from "../state.slint";
+
+component Link inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    width: t.preferred-width;
+    height: t.preferred-height;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    t := Text {
+        text: root.text;
+        color: Graphite.cyan;
+        font-size: 13px;
+        accessible-role: AccessibleRole.none;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component StepUpDialog inherits Rectangle {
+    background: #000000a8;
+    // Keeps clicks away from the page behind.
+    TouchArea { }
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                AppState.step-up-cancel();
+                return accept;
+            }
+            reject
+        }
+        card := Rectangle {
+            width: min(520px, root.width - 48px);
+            height: body.preferred-height;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            background: Graphite.panel;
+            border-radius: Tokens.panel-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: "Confirm It's You";
+            body := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                Text {
+                    text: "Confirm It's You";
+                    color: Graphite.foreground;
+                    font-size: 19px;
+                    font-weight: 700;
+                    accessible-role: AccessibleRole.text;
+                }
+                Text {
+                    text: AppState.step-up-text;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                if AppState.step-up-mode == 0 || AppState.step-up-mode == 1: Field {
+                    label: AppState.step-up-mode == 0 ? "Authenticator Code" : "Password";
+                    placeholder: AppState.step-up-mode == 0 ? "6-digit code" : "";
+                    password: AppState.step-up-mode == 1;
+                    autofocus: true;
+                    text <=> AppState.step-up-input;
+                    accepted => {
+                        if (!AppState.step-up-busy && AppState.step-up-input != "") {
+                            AppState.step-up-confirm();
+                        }
+                    }
+                }
+                if AppState.step-up-mode == 2: Text {
+                    text: "Confirm it in your browser, with a passkey or your sign-in provider. You come back here when it's done.";
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                if AppState.step-up-mode == 3: Text {
+                    text: "Waiting for the browser… Confirm it there, then come back.";
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                if AppState.step-up-error != "": Text {
+                    text: AppState.step-up-error;
+                    color: Tokens.bad;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                if AppState.step-up-mode == 0 || AppState.step-up-mode == 1: HorizontalLayout {
+                    alignment: start;
+                    spacing: 4px;
+                    Text {
+                        text: "Signed in with SSO or a passkey?";
+                        color: Graphite.muted;
+                        font-size: 13px;
+                        accessible-role: AccessibleRole.text;
+                    }
+                    Link {
+                        text: "Confirm in Browser";
+                        clicked => {
+                            AppState.step-up-browser();
+                        }
+                    }
+                    Text {
+                        text: "instead.";
+                        color: Graphite.muted;
+                        font-size: 13px;
+                        accessible-role: AccessibleRole.text;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    Button {
+                        text: "Cancel";
+                        clicked => {
+                            AppState.step-up-cancel();
+                        }
+                    }
+                    if AppState.step-up-mode == 0 || AppState.step-up-mode == 1: Button {
+                        primary: true;
+                        text: AppState.step-up-busy ? "Checking…" : "Confirm";
+                        enabled: !AppState.step-up-busy && AppState.step-up-input != "";
+                        clicked => {
+                            AppState.step-up-confirm();
+                        }
+                    }
+                    if AppState.step-up-mode == 2: Button {
+                        primary: true;
+                        text: "Confirm in Browser";
+                        clicked => {
+                            AppState.step-up-browser();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -10515,6 +10515,15 @@ class Operations:
         """
         return self.call("POST", "/api/versions/check", None, None)
 
+    def read_release_for_we_manage_it_desktop(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the release for WeManageIt Desktop.
+
+        The newest release Core knows of from its release feed, with that release's signed manifest (base64) and signature when they verify with Core's release key; both empty before a check, when the release is not signed, or when Core has no release key. WeManageIt Desktop checks the signature again with the key it carries and installs only a file whose SHA-256 the manifest names.
+
+        ``GET /api/desktop/release`` · requires any role.
+        """
+        return self.call("GET", "/api/desktop/release", query, None)
+
     def upgrade_core_in_place(self, body: Any) -> Any:
         """Upgrade Core in place.
 

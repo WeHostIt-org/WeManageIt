@@ -1,0 +1,379 @@
+//! Turns API models into table and terminal rows for the UI.
+
+use slint::{Color, ModelRc, SharedString, VecModel};
+use wmi_desktop_core::models::{Alert, ContainerItem, Environment, InboxItem, Job, Stack, StackStatus, TerminalSession};
+use wmi_desktop_terminal::Row;
+
+use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
+
+fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
+    TableCell { text: text.into(), sub: sub.into(), tone }
+}
+
+fn columns(cols: &[(&str, f32)]) -> ModelRc<TableColumn> {
+    ModelRc::new(VecModel::from(cols.iter().map(|(t, w)| TableColumn { title: (*t).into(), width: *w }).collect::<Vec<_>>()))
+}
+
+fn row(id: &str, cells: Vec<TableCell>) -> TableRow {
+    TableRow { id: id.into(), cells: ModelRc::new(VecModel::from(cells)), button: Default::default() }
+}
+
+fn or_dash(s: &str) -> &str {
+    if s.is_empty() {
+        "—"
+    } else {
+        s
+    }
+}
+
+/// `2026-11-15T10:04:31.5Z` as `2026-11-15 10:04`.
+pub fn short_time(t: &str) -> String {
+    if t.len() >= 16 && t.as_bytes()[10] == b'T' {
+        format!("{} {}", &t[..10], &t[11..16])
+    } else {
+        or_dash(t).to_string()
+    }
+}
+
+/// `stack.deploy` as `Stack Deploy`, for states and kinds the server sends
+/// in lower case.
+pub fn title_case(s: &str) -> String {
+    s.split(['.', '_', '-', ' '])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn server_columns() -> ModelRc<TableColumn> {
+    columns(&[("Name", 320.0), ("Kind", 140.0), ("Connection", 160.0), ("Last Seen", 200.0), ("Tags", 240.0)])
+}
+
+pub fn container_columns() -> ModelRc<TableColumn> {
+    columns(&[("Container", 300.0), ("State", 140.0), ("Image", 320.0), ("Stack", 160.0), ("Server", 180.0), ("Status", 180.0)])
+}
+
+/// A container's state as a Tag: good when running and healthy.
+pub fn container_state(state: &str, status: &str) -> (String, i32) {
+    let status = status.to_ascii_lowercase();
+    match state {
+        "running" if status.contains("unhealthy") => ("Unhealthy".into(), 2),
+        "running" => ("Running".into(), 1),
+        "restarting" => ("Restarting".into(), 2),
+        "paused" => ("Paused".into(), 2),
+        "dead" => ("Dead".into(), 3),
+        "exited" => ("Exited".into(), 0),
+        other => (title_case(or_dash(other)), 0),
+    }
+}
+
+pub fn container_row(server: &str, c: &ContainerItem) -> TableRow {
+    let (state, tone) = container_state(&c.state, &c.status);
+    let short_id: String = c.id.chars().take(12).collect();
+    row(
+        &c.id,
+        vec![
+            cell(c.name(), short_id, 0),
+            cell(state, "", tone),
+            cell(or_dash(&c.image), "", 0),
+            cell(or_dash(c.stack()), "", 0),
+            cell(or_dash(server), "", 0),
+            cell(or_dash(&c.status), "", 0),
+        ],
+    )
+}
+
+pub fn job_columns() -> ModelRc<TableColumn> {
+    columns(&[("Execution", 340.0), ("State", 130.0), ("Resource", 260.0), ("Started By", 160.0), ("Started", 170.0), ("Finished", 170.0)])
+}
+
+pub fn job_state(state: &str) -> (String, i32) {
+    let tone = match state {
+        "succeeded" => 1,
+        "pending" | "standby" => 2,
+        "failed" => 3,
+        "running" => 4,
+        _ => 0,
+    };
+    (title_case(or_dash(state)), tone)
+}
+
+pub fn job_row(j: &Job) -> TableRow {
+    let (state, tone) = job_state(&j.state);
+    let label = if j.label.is_empty() { title_case(&j.kind) } else { j.label.clone() };
+    row(
+        &j.id,
+        vec![
+            cell(label, j.kind.as_str(), 0),
+            cell(state, "", tone),
+            cell(or_dash(&j.resource), "", 0),
+            cell(or_dash(&j.actor), "", 0),
+            cell(short_time(j.started_at.as_deref().unwrap_or(&j.created_at)), "", 0),
+            cell(short_time(j.finished_at.as_deref().unwrap_or("")), "", 0),
+        ],
+    )
+}
+
+pub fn alert_columns() -> ModelRc<TableColumn> {
+    columns(&[("Alert", 380.0), ("Level", 120.0), ("Resource", 240.0), ("Opened", 170.0), ("State", 170.0)])
+}
+
+pub fn level(level: &str) -> (String, i32) {
+    let tone = match level {
+        "critical" | "error" => 3,
+        "warning" => 2,
+        _ => 4,
+    };
+    (title_case(or_dash(level)), tone)
+}
+
+pub fn alert_row(a: &Alert) -> TableRow {
+    let (lvl, tone) = level(&a.level);
+    let resource = match (a.environment.as_str(), a.resource_name.as_str()) {
+        ("", r) => r.to_string(),
+        (e, "") => e.to_string(),
+        (e, r) if e == r => e.to_string(),
+        (e, r) => format!("{e} › {r}"),
+    };
+    let state = match &a.resolved_at {
+        Some(t) => (format!("Resolved {}", short_time(t)), 0),
+        None => ("Open".to_string(), 3),
+    };
+    let mut r = row(
+        &a.id.to_string(),
+        vec![
+            cell(a.title.as_str(), a.message.as_str(), 0),
+            cell(lvl, "", tone),
+            cell(or_dash(&resource), "", 0),
+            cell(short_time(&a.started_at), "", 0),
+            cell(state.0, "", state.1),
+        ],
+    );
+    r.button = alert_target(a).into();
+    r
+}
+
+/// What an alert's row button opens (mockup 07): its container or server
+/// in the app, or the alert in the browser.
+pub fn alert_target(a: &Alert) -> &'static str {
+    match (a.environment_id.is_empty(), a.resource_kind.as_str()) {
+        (false, "container") => "Open Container",
+        (false, _) => "Open Server",
+        (true, _) => "Open in Browser",
+    }
+}
+
+pub fn inbox_columns() -> ModelRc<TableColumn> {
+    columns(&[("Notification", 420.0), ("Level", 120.0), ("Server", 200.0), ("When", 170.0), ("Read", 120.0)])
+}
+
+pub fn inbox_row(n: &InboxItem) -> TableRow {
+    let (lvl, tone) = level(&n.level);
+    let read = if n.read_at.is_some() { ("Read", 0) } else { ("Unread", 4) };
+    row(
+        &n.id.to_string(),
+        vec![
+            cell(n.title.as_str(), n.message.as_str(), 0),
+            cell(lvl, "", tone),
+            cell(or_dash(&n.environment), "", 0),
+            cell(short_time(&n.created_at), "", 0),
+            cell(read.0, "", read.1),
+        ],
+    )
+}
+
+pub fn terminal_columns() -> ModelRc<TableColumn> {
+    columns(&[("Session", 320.0), ("State", 130.0), ("Target", 260.0), ("Owner", 160.0), ("Last Activity", 170.0), ("Viewers", 100.0)])
+}
+
+pub fn terminal_row(t: &TerminalSession) -> TableRow {
+    let state = match (t.state.as_str(), t.exit_code) {
+        ("running", _) => ("Running".to_string(), 1),
+        (_, Some(code)) => (format!("Ended ({code})"), 0),
+        (s, None) => (title_case(or_dash(s)), 0),
+    };
+    let target = if t.target == "container" { format!("{} › {}", t.environment, t.container) } else { format!("{} (host)", t.environment) };
+    let name = if t.name.is_empty() { t.id.chars().take(8).collect() } else { t.name.clone() };
+    row(
+        &t.id,
+        vec![
+            cell(name, or_dash(&t.shell), 0),
+            cell(state.0, "", state.1),
+            cell(target, "", 0),
+            cell(or_dash(&t.owner), "", 0),
+            cell(short_time(&t.last_activity), "", 0),
+            cell(t.attached.to_string(), "", 0),
+        ],
+    )
+}
+
+pub fn stack_columns() -> ModelRc<TableColumn> {
+    columns(&[("Stack", 300.0), ("State", 130.0), ("Containers", 130.0), ("Health", 140.0), ("Last Deploy", 220.0), ("Updated", 170.0)])
+}
+
+pub fn stack_state(state: &str) -> (String, i32) {
+    let tone = match state {
+        "running" => 1,
+        "partial" => 2,
+        _ => 0,
+    };
+    (title_case(if state.is_empty() { "unknown" } else { state }), tone)
+}
+
+pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> TableRow {
+    let (state, tone) = stack_state(status.map(|s| s.state.as_str()).unwrap_or(""));
+    let containers = status.map(|s| format!("{} of {}", s.running, s.containers)).unwrap_or_else(|| "—".into());
+    let health = status.map(|s| title_case(or_dash(&s.health))).unwrap_or_else(|| "—".into());
+    let deploy = status
+        .and_then(|s| s.last_deploy.as_ref())
+        .map(|d| (format!("{} {}", title_case(&d.state), short_time(&d.finished)), if d.state == "failed" { 3 } else { 0 }))
+        .unwrap_or_else(|| ("—".into(), 0));
+    row(
+        &stack.id,
+        vec![
+            cell(stack.name.as_str(), or_dash(server), 0),
+            cell(state, "", tone),
+            cell(containers, "", 0),
+            cell(health, "", 0),
+            cell(deploy.0, "", deploy.1),
+            cell(short_time(&stack.updated), "", 0),
+        ],
+    )
+}
+
+pub fn model(rows: Vec<TableRow>) -> ModelRc<TableRow> {
+    ModelRc::new(VecModel::from(rows))
+}
+
+pub fn kind_label(kind: &str) -> String {
+    match kind {
+        "docker" => "Docker".into(),
+        "podman" => "Podman".into(),
+        "kubernetes" => "Kubernetes".into(),
+        "local" => "This Server".into(),
+        "" => "—".into(),
+        other => {
+            let mut c = other.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        }
+    }
+}
+
+/// The connection cell: its mode, as a Tag coloured by health.
+pub fn connection(env: &Environment) -> (String, i32) {
+    match &env.connection {
+        None => ("Direct".into(), 0),
+        Some(c) if c.asleep => ("Asleep".into(), 2),
+        Some(c) => {
+            let mode = match c.mode.as_str() {
+                "agent" => "Agent",
+                "edge" => "Edge Agent",
+                "direct" | "" => "Direct",
+                other => other,
+            };
+            (mode.to_string(), 1)
+        }
+    }
+}
+
+pub fn server_row(env: &Environment) -> TableRow {
+    let (conn, tone) = connection(env);
+    let last_seen = env.connection.as_ref().map(|c| c.last_seen.as_str()).filter(|s| !s.is_empty()).unwrap_or("—");
+    let tags = env.tags.as_deref().unwrap_or_default().join(", ");
+    let cells = vec![
+        cell(env.name.as_str(), env.endpoint.as_str(), 0),
+        cell(kind_label(&env.kind), "", 0),
+        cell(conn, "", tone),
+        cell(last_seen, "", 0),
+        cell(if tags.is_empty() { "—".to_string() } else { tags }, "", 0),
+    ];
+    row(&env.id, cells)
+}
+
+pub fn server_rows(list: &[Environment]) -> ModelRc<TableRow> {
+    model(list.iter().map(server_row).collect())
+}
+
+fn color((r, g, b): (u8, u8, u8)) -> Color {
+    Color::from_rgb_u8(r, g, b)
+}
+
+pub fn term_row(row: &Row) -> TermRow {
+    let runs: Vec<TermRun> = row.runs.iter().map(|r| TermRun { text: r.text.as_str().into(), fg: color(r.fg), bg: color(r.bg), bold: r.bold }).collect();
+    TermRow { runs: ModelRc::new(VecModel::from(runs)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+    use wmi_desktop_core::models::EnvironmentConnection;
+
+    #[test]
+    fn shows_a_server() {
+        let env = Environment {
+            id: "e1".into(),
+            name: "web-01".into(),
+            endpoint: "tcp://10.0.0.5:2376".into(),
+            kind: "docker".into(),
+            tags: Some(vec!["prod".into(), "eu".into()]),
+            connection: Some(EnvironmentConnection { mode: "agent".into(), last_seen: "2026-11-15T10:00:00Z".into(), ..Default::default() }),
+        };
+        let row = server_row(&env);
+        let texts: Vec<String> = row.cells.iter().map(|c| c.text.to_string()).collect();
+        assert_eq!(texts, ["web-01", "Docker", "Agent", "2026-11-15T10:00:00Z", "prod, eu"]);
+        assert_eq!(row.cells.row_data(0).unwrap().sub, "tcp://10.0.0.5:2376");
+        assert_eq!(row.cells.row_data(2).unwrap().tone, 1);
+    }
+
+    #[test]
+    fn formats_times_and_titles() {
+        assert_eq!(short_time("2026-11-15T10:04:31.5Z"), "2026-11-15 10:04");
+        assert_eq!(short_time(""), "—");
+        assert_eq!(title_case("stack.deploy"), "Stack Deploy");
+        assert_eq!(container_state("running", "Up 2 hours (unhealthy)"), ("Unhealthy".to_string(), 2));
+        assert_eq!(job_state("failed"), ("Failed".to_string(), 3));
+    }
+
+    #[test]
+    fn shows_alerts_against_their_resource() {
+        let a = Alert {
+            id: 7,
+            level: "warning".into(),
+            title: "Container unhealthy".into(),
+            environment: "docker-01".into(),
+            resource_name: "gitlab".into(),
+            ..Default::default()
+        };
+        let r = alert_row(&a);
+        assert_eq!(r.id, "7");
+        assert_eq!(r.cells.row_data(2).unwrap().text, "docker-01 › gitlab");
+        assert_eq!(r.cells.row_data(4).unwrap().text, "Open");
+    }
+
+    #[test]
+    fn marks_sleeping_servers() {
+        let env = Environment { connection: Some(EnvironmentConnection { asleep: true, ..Default::default() }), ..Default::default() };
+        let row = server_row(&env);
+        let conn = row.cells.row_data(2).unwrap();
+        assert_eq!((conn.text.as_str(), conn.tone), ("Asleep", 2));
+        assert_eq!(row.cells.row_data(4).unwrap().text, "—");
+    }
+}
+
+#[cfg(test)]
+mod alert_tests {
+    use super::*;
+
+    #[test]
+    fn alert_buttons_name_their_target() {
+        let a = |env: &str, kind: &str| Alert { environment_id: env.into(), resource_kind: kind.into(), ..Default::default() };
+        assert_eq!(alert_target(&a("e1", "container")), "Open Container");
+        assert_eq!(alert_target(&a("e1", "environment")), "Open Server");
+        assert_eq!(alert_target(&a("", "backup")), "Open in Browser");
+        assert_eq!(alert_row(&a("e1", "")).button.as_str(), "Open Server");
+    }
+}

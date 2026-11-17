@@ -1,0 +1,29 @@
+// Values the desktop app needs beyond graphite.css's tokens: status colors,
+// hover and divider shades, and fonts. They follow DESIGN.md and switch with
+// Graphite.dark-mode like the generated tokens.
+import { Graphite } from "graphite.slint";
+
+export global Tokens {
+    out property <color> divider: Graphite.dark-mode ? #262d34 : #dde3e8;
+    out property <color> control-edge: Graphite.dark-mode ? (Graphite.more-contrast ? #9aa6b2 : #69747f) : (Graphite.more-contrast ? #46535e : #8a96a1);
+    out property <color> action-hover: Graphite.dark-mode ? #52def2 : #33d6ee;
+    out property <color> action-ink: #07181d;
+    out property <color> link: Graphite.cyan;
+    out property <color> good: Graphite.dark-mode ? #79dfa0 : #1d7a45;
+    out property <color> good-tint: Graphite.dark-mode ? #173023 : #e3f5ea;
+    out property <color> warn: Graphite.dark-mode ? #ffd17d : #8a5a00;
+    out property <color> warn-tint: Graphite.dark-mode ? #33290f : #fbf0d9;
+    out property <color> bad: Graphite.dark-mode ? #ff9b98 : #b3261e;
+    out property <color> bad-tint: Graphite.dark-mode ? #3a1c1c : #fbe4e2;
+    out property <color> dimmed: Graphite.dark-mode ? #5d6873 : #9aa5af;
+    out property <color> terminal-bg: #0b0e11;
+    out property <string> mono: "Cascadia Code";
+    out property <string> wordmark: "Press Start 2P";
+    out property <length> radius: 8px;
+    out property <length> panel-radius: 12px;
+    // Compact density (the Appearance page): tighter rows and padding,
+    // never smaller text.
+    in-out property <bool> compact: false;
+    out property <length> row-height: compact ? 40px : 52px;
+    out property <length> page-padding: compact ? 16px : 24px;
+}

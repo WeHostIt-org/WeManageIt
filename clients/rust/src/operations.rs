@@ -10966,6 +10966,15 @@ impl Client {
         self.call("POST", "/api/versions/check", &[], None).await
     }
 
+    /// Read the release for WeManageIt Desktop.
+    ///
+    /// The newest release Core knows of from its release feed, with that release's signed manifest (base64) and signature when they verify with Core's release key; both empty before a check, when the release is not signed, or when Core has no release key. WeManageIt Desktop checks the signature again with the key it carries and installs only a file whose SHA-256 the manifest names.
+    ///
+    /// `GET /api/desktop/release` · requires any role.
+    pub async fn read_release_for_we_manage_it_desktop(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/desktop/release", query, None).await
+    }
+
     /// Upgrade Core in place.
     ///
     /// When a newer release is known and Core runs in a container on the :latest (or untagged) image with the Docker socket mounted (409 with why otherwise, or while another upgrade runs). Backs up the database first when backup is set, pulls the image with the Registries credentials that apply everywhere, and starts a helper container from it that replaces Core, waits until it is healthy, and restores the previous container when it is not. Poll the upgrade, then /readyz, until the new version answers. Audited.

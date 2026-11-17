@@ -17,8 +17,18 @@ checksums.
 
   ```json
   {"version":"1.4.0","images":{"server":{"repository":"…/server","digest":"sha256:…"},"agent":{…}},
-   "binaries":{"linux-amd64":"sha256:…","linux-arm64":"sha256:…","linux-arm":"sha256:…"}}
+   "binaries":{"linux-amd64":"sha256:…","linux-arm64":"sha256:…","linux-arm":"sha256:…"},
+   "desktop":{"version":"0.1.0","files":{"windows-x86_64-msi":{"name":"…","url":"https://…","sha256":"…"},…}}}
   ```
+
+  The `desktop` section comes from `scripts/release-desktop.sh`, which runs just before
+  signing. It uploads each WeManageIt Desktop installer from the desktop jobs to the
+  project's generic package registry, under the release version. It then writes the app's
+  own version, and each installer's name, address and SHA-256, under the platform key the
+  app uses (`windows-x86_64-msi`, `linux-x86_64-appimage`, `linux-aarch64-appimage`). Core
+  passes the section and the files on to signed-in apps (`GET /api/desktop/release`). The
+  app checks the signature and each file's SHA-256 itself. A release with no installers
+  has no `desktop` section.
 
   It signs the manifest with the same key (`cosign sign-blob`) and appends the digests, the
   manifest and its signature to the release notes. The manifest and signature go in two
