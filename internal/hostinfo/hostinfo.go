@@ -334,6 +334,11 @@ func List(root, p string) (*Listing, error) {
 		entries, out.Truncated = entries[:MaxEntries], true
 	}
 	for _, e := range entries {
+		// Part files are uploads in progress, hidden as the file channel
+		// hides them.
+		if IsPart(e.Name()) {
+			continue
+		}
 		item := Entry{Name: e.Name(), Type: "other"}
 		if info, err := e.Info(); err == nil {
 			item.Size, item.Mode, item.Modified = info.Size(), info.Mode().String(), info.ModTime().UTC()
