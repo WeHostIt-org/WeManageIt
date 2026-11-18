@@ -80,6 +80,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Storage | Lists the first 200 files in the workspace's storage with their size, who wrote them and how often they are read. Contents are not downloaded. |
 | Data Tables | Lists the tables and views in the workspace's database by schema, with an estimate of their rows. Choose one for its columns. Rows are not read. |
 | Flows | **Flows** lists flows with their version, last run and the time they save. **Run…** (pressed twice) starts a flow with no inputs, and **Cancel** stops a run under way. **Insights** shows the last 7 days' runs, failures and time saved beside the week before. |
+| Scripts | For administrators. Lists scripts with their runtime, version and last run. Choose one for its recent runs; **Run…** (pressed twice) runs it with its default arguments, and **Cancel** stops a run under way. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
@@ -152,8 +153,10 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - Fail2ban: banning an address and the settings (approvals, protected addresses) stay in the browser, because a ban can lock people out. Each server's ban history is in the browser too.
 - Security & Sign-In: making and revoking API keys, passkeys, the authenticator app, recovery codes, your password and email, and linking logins stay in the browser.
 - Identity & Access: creating, suspending and offboarding accounts, roles, groups, service accounts, SCIM, role mappings, invitations, lifecycle, security policy, deciding access-review items and closing reviews stay in the browser. Provider secrets never reach the app.
+- Automation: enabling, disabling and editing procedures, runbooks, schedules, triggers, workers, checkouts, builds, runners, GitOps automations and flows stay in the browser, because Core takes the whole item back with its arguments and secrets, which the app never reads. So do starting and working through runbook runs, applying a resource sync or a promotion (where the diff is reviewed), closing and requesting promotions, saving delivery settings, the Git webhook and secret, connecting credentials, storage uploads, downloads and deletes, data table rows and SQL, and every delete.
+- Flows and scripts that need inputs or arguments are run from the browser; the app runs a flow with no inputs and a script with its default arguments. Checkouts' environments, build arguments, script code, run inputs and results, and sealed connection fields are never shown.
 - Adding template sources, editing templates and approving deploys happen in your browser.
-- Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
+- Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security and Observe pages beyond those listed above, open in your browser for now.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.
 - On Windows, notifications may not show the app's own name yet.
 - Websites, Web Views, plugin pages, status-page editors and the Flow and Action builders are web content by nature and stay in the browser.

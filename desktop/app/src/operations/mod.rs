@@ -26,6 +26,7 @@ mod procedures;
 mod promotions;
 mod runbooks;
 mod schedules;
+mod scripts;
 mod storage;
 mod triggers;
 mod workers;
