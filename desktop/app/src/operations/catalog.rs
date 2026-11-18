@@ -109,6 +109,7 @@ pub static PAGES: &[&Spec] = &[
     &super::identity::IDENTITY,
     &super::procedures::PROCEDURES,
     &super::runbooks::RUNBOOKS,
+    &super::schedules::SCHEDULES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -403,6 +404,11 @@ pub fn cancel_job(r: &Value) -> Option<String> {
         return None;
     }
     with_id("/api/jobs/{}/cancel", r, if s(r, "jobId").is_empty() { "id" } else { "jobId" })
+}
+
+/// Rows of one list field, each drawn by `f`.
+pub fn rows_of(v: &Value, key: &str, f: impl Fn(&Value) -> Vec<TableCell>) -> Vec<TableRow> {
+    list(v, key).iter().enumerate().map(|(i, x)| row(&i.to_string(), f(x))).collect()
 }
 
 /// A side pane of label and value rows.
