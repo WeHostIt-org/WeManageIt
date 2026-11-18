@@ -111,6 +111,7 @@ pub static PAGES: &[&Spec] = &[
     &super::runbooks::RUNBOOKS,
     &super::schedules::SCHEDULES,
     &super::triggers::TRIGGERS,
+    &super::workers::WORKERS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
