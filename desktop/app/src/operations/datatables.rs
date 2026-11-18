@@ -75,6 +75,8 @@ pub static DATATABLES: Spec = Spec {
         toolbar: &[],
         acts: &[],
         empty: "No tables, or no database is set up for this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             Value::Array(tables(json!([
                 {"name": "public", "tables": [

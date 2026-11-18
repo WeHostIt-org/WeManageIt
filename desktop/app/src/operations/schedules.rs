@@ -74,6 +74,8 @@ pub static SCHEDULES: Spec = Spec {
         toolbar: &[],
         acts: &[],
         empty: "No schedules in this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "s1", "name": "Nightly backups check", "procedureId": "p9", "kind": "cron", "expression": "0 3 * * *", "timezone": "UTC", "enabled": true, "nextRun": "2026-11-19T03:00:00Z",

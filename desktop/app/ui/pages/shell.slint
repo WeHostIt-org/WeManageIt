@@ -446,13 +446,11 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "LATER PHASES"; }
-                for name in ["Observe"]: NavItem {
-                    text: name;
-                    dimmed: true;
-                    clicked => {
-                        AppState.choose-section(Section.later);
-                    }
+                SectionLabel { text: "OBSERVE"; }
+                for page in [{ label: "Dashboards", page: 23 }, { label: "Explore", page: 24 }, { label: "Metrics", page: 25 }, { label: "Logs", page: 26 }, { label: "Traces", page: 27 }, { label: "Profiles", page: 28 }, { label: "Alert Rules", page: 29 }, { label: "Silences", page: 30 }, { label: "SLOs", page: 31 }, { label: "Cost", page: 32 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
                 }
             }
         }

@@ -1,0 +1,155 @@
+// A line or stacked-bar chart (mockups 48–57). The app sends each series as
+// path commands over a box 1000 wide and 1000 × ratio high, with a tone for
+// its color; the plot keeps that ratio as it widens.
+
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+
+export struct ChartSeries {
+    name: string,
+    commands: string,
+    tone: int,
+}
+
+export struct ChartData {
+    title: string,
+    // Shown in place of the chart, such as "No data in this range."
+    note: string,
+    // The top of the y axis, such as "1.2k %".
+    top: string,
+    start: string,
+    end: string,
+    bars: bool,
+    // The plot's height over its width; the paths are drawn for it.
+    ratio: float,
+    series: [ChartSeries],
+}
+
+export component Chart inherits Rectangle {
+    in property <ChartData> data;
+    vertical-stretch: 0;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.data.title + (root.data.note != "" ? ": " + root.data.note : ". Top " + root.data.top + ", from " + root.data.start + " to " + root.data.end + ".");
+
+    pure function tone(t: int) -> color {
+        if t == 0 {
+            return Graphite.cyan;
+        }
+        if t == 1 {
+            return Graphite.pink;
+        }
+        if t == 2 {
+            return Tokens.warn;
+        }
+        if t == 3 {
+            return Tokens.good;
+        }
+        if t == 4 {
+            return Tokens.bad;
+        }
+        return Graphite.muted;
+    }
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 14px;
+            Text {
+                text: root.data.title;
+                color: Graphite.foreground;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            for s in root.data.series: HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                Rectangle {
+                    y: (parent.height - 10px) / 2;
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 2px;
+                    background: root.tone(s.tone);
+                }
+                Text {
+                    text: s.name;
+                    color: Graphite.muted;
+                    font-size: 12px;
+                    overflow: elide;
+                    max-width: 160px;
+                }
+            }
+        }
+        if root.data.note != "": Text {
+            min-height: 80px;
+            text: root.data.note;
+            color: Graphite.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+        if root.data.note == "": HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                width: 52px;
+                Text {
+                    text: root.data.top;
+                    color: Graphite.muted;
+                    font-size: 12px;
+                    horizontal-alignment: right;
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+                Text {
+                    text: "0";
+                    color: Graphite.muted;
+                    font-size: 12px;
+                    horizontal-alignment: right;
+                }
+            }
+            plot := Rectangle {
+                horizontal-stretch: 1;
+                height: self.width * root.data.ratio;
+                for f in [0.25, 0.5, 0.75]: Rectangle {
+                    y: plot.height * f;
+                    height: 1px;
+                    background: Tokens.divider;
+                }
+                for s in root.data.series: Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000 * root.data.ratio;
+                    commands: s.commands;
+                    stroke: root.data.bars ? transparent : root.tone(s.tone);
+                    stroke-width: root.data.bars ? 0px : 1.6px;
+                    fill: root.data.bars ? root.tone(s.tone) : transparent;
+                }
+            }
+        }
+        if root.data.note == "": HorizontalLayout {
+            padding-left: 60px;
+            Text {
+                text: root.data.start;
+                color: Graphite.muted;
+                font-size: 12px;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.data.end;
+                color: Graphite.muted;
+                font-size: 12px;
+            }
+        }
+    }
+}

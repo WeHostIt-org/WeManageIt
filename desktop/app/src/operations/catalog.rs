@@ -15,6 +15,7 @@ use serde_json::Value;
 use slint::{ComponentHandle, ModelRc, SharedString};
 use wemanageit::Client;
 
+use super::chart::Plot;
 use super::{button, model, now, row_button, Ops};
 use crate::rows::{cell, columns, row};
 use crate::{ActionItem, App, AppState, Stat, TableCell, TableColumn, TableRow};
@@ -73,6 +74,10 @@ pub enum Items {
     /// At a JSON pointer, a list of stored files whose `key` (their path,
     /// not a secret) is kept as `path` before scrubbing.
     Files(&'static str),
+    /// Made from the whole response before secret-named fields are dropped
+    /// (Core's query answers keep their numbers in `values`); what it makes
+    /// is scrubbed.
+    Raw(fn(Value) -> Vec<Value>),
     /// Made from the response (already scrubbed).
     With(fn(Value) -> Vec<Value>),
 }
@@ -98,7 +103,43 @@ pub struct Tab {
     pub toolbar: &'static [&'static str],
     pub acts: &'static [Act],
     pub empty: &'static str,
+    /// A body to POST instead of a GET, such as a query.
+    pub body: Option<fn() -> Value>,
+    /// A chart above the table, or in the side pane for the chosen row.
+    pub chart: Option<Chart>,
     /// Sample items for `--demo`.
+    pub demo: fn() -> Value,
+}
+
+/// A request a chart reads.
+pub struct Request {
+    pub method: &'static str,
+    pub path: String,
+    pub body: Option<Value>,
+}
+
+impl Request {
+    pub fn get(path: impl Into<String>) -> Request {
+        Request { method: "GET", path: path.into(), body: None }
+    }
+
+    pub fn post(path: impl Into<String>, body: Value) -> Request {
+        Request { method: "POST", path: path.into(), body: Some(body) }
+    }
+}
+
+/// A chart (mockups 48–57): what it reads and how it is drawn.
+pub struct Chart {
+    /// The request for the chosen row (Null for the page's chart); None
+    /// draws without one.
+    pub request: fn(&Value) -> Option<Request>,
+    /// Draws Core's answer for a row (or Null).
+    pub draw: fn(&Value, &Value) -> Plot,
+    /// In the side pane for the chosen row; else above the table.
+    pub side: bool,
+    /// It reads the chosen time range (Range: … in the header).
+    pub ranged: bool,
+    /// The page chart's sample answer for `--demo` (a row's is its `chart`).
     pub demo: fn() -> Value,
 }
 
@@ -127,6 +168,16 @@ pub static PAGES: &[&Spec] = &[
     &super::datatables::DATATABLES,
     &super::flows::FLOWS,
     &super::scripts::SCRIPTS,
+    &super::dashboards::DASHBOARDS,
+    &super::explore::EXPLORE,
+    &super::metrics::METRICS,
+    &super::logs::LOGS,
+    &super::traces::TRACES,
+    &super::profiles::PROFILES,
+    &super::rules::RULES,
+    &super::silences::SILENCES,
+    &super::slos::SLOS,
+    &super::cost::COST,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -167,6 +218,8 @@ pub struct Page {
     pub refused: bool,
     /// The Automation workspace shown, for a page that reads one.
     pub workspace: String,
+    /// The answer for the page's chart, when it has one.
+    pub chart: Option<Value>,
 }
 
 impl Page {
@@ -207,6 +260,11 @@ pub fn scrub(v: &mut Value) {
 
 /// The list in a response.
 pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
+    if let Items::Raw(f) = at {
+        let mut list = f(v);
+        list.iter_mut().for_each(scrub);
+        return list;
+    }
     if let Items::Files(pointer) = at {
         if let Some(Value::Array(a)) = v.pointer_mut(pointer) {
             for o in a.iter_mut().filter_map(Value::as_object_mut) {
@@ -224,6 +282,7 @@ pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
         },
         Items::At(pointer) | Items::Files(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
         Items::With(f) => return f(v),
+        Items::Raw(_) => Value::Null,
     };
     match list {
         Value::Array(a) => a,
@@ -280,20 +339,29 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
     let spec = current();
     let t = tab_of(spec, tab);
     if t.admin && !admin {
-        return Ok(Page { spec, tab, items: vec![], refused: true, workspace: String::new() });
+        return Ok(Page { spec, tab, items: vec![], refused: true, workspace: String::new(), chart: None });
     }
     let (path, query, workspace) = if scoped(t) {
         let Some((id, name)) = workspace(client).await? else {
-            return Ok(Page { spec, tab, items: vec![], refused: false, workspace: "none".into() });
+            return Ok(Page { spec, tab, items: vec![], refused: false, workspace: "none".into(), chart: None });
         };
         let query: Vec<(&str, String)> = t.query.iter().map(|(k, v)| (*k, if *v == WS { id.clone() } else { v.to_string() })).collect();
         (t.path.replace(WS, &urlencode(&id)), query, name)
     } else {
-        (t.path.to_string(), t.query.iter().map(|(k, v)| (*k, v.to_string())).collect(), String::new())
+        let from = |v: &str| if v == "{from}" { super::chart::range().1.to_string() } else { v.to_string() };
+        (t.path.to_string(), t.query.iter().map(|(k, v)| (*k, from(v))).collect(), String::new())
     };
     let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let v = client.call("GET", &path, &query, None).await?;
-    Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace })
+    let v = match t.body {
+        Some(body) => client.call("POST", &path, &query, Some(body())).await?,
+        None => client.call("GET", &path, &query, None).await?,
+    };
+    // The page's chart: its answer, or Core's error as the chart's note.
+    let chart = match t.chart.as_ref().filter(|c| !c.side).and_then(|c| (c.request)(&Value::Null)) {
+        Some(r) => Some(client.call(r.method, &r.path, &[], r.body).await.unwrap_or_else(|e| serde_json::json!({ "chartError": e.to_string() }))),
+        None => None,
+    };
+    Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
 }
 
 // ---- Field helpers ------------------------------------------------------------
@@ -466,6 +534,8 @@ pub fn empty(tab: i32) -> &'static str {
 
 pub fn setup(s: &AppState, tab: i32) {
     let t = tab_of(current(), tab);
+    s.set_top_chart(Default::default());
+    s.set_side_chart(Default::default());
     s.set_list_side_width(420.0);
     s.set_list_side_title("Choose a row".into());
     s.set_list_side_columns(columns(&[("", 140.0), ("", 260.0)]));
@@ -482,11 +552,22 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     if p.refused {
         s.set_list_empty("This tab is for administrators.".into());
     }
+    let mut head = vec![];
     match p.workspace.as_str() {
         "" => {}
         "none" => s.set_list_empty("You are in no Automation workspace yet.".into()),
-        name => super::header(s, vec![button("cat-ws", &format!("Workspace: {name} ›"), false)]),
+        name => head.push(button("cat-ws", &format!("Workspace: {name} ›"), false)),
     }
+    if ranged(p.spec) {
+        head.push(button("cat-range", &format!("Range: {} ›", super::chart::range().0), false));
+    }
+    if !head.is_empty() {
+        super::header(s, head);
+    }
+    s.set_top_chart(match (p.chart.as_ref(), t.chart.as_ref()) {
+        (Some(r), Some(c)) => chart_data(&drawn(c, r, &Value::Null), false),
+        _ => Default::default(),
+    });
     for (i, item) in p.items.iter().enumerate() {
         let cells = (t.cells)(item, n);
         let text = cells.iter().map(|c| format!("{} {}", c.text, c.sub)).collect::<Vec<_>>().join(" ");
@@ -494,9 +575,32 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
             continue;
         }
         visible.push(i);
-        let id = first(item, &["id", "name"]).into_owned();
+        let id = first(item, &["id", "uid", "name"]).into_owned();
         table.push(row(if id.is_empty() { i.to_string() } else { id }.as_str(), cells));
     }
+}
+
+/// Whether a page reads the chosen time range.
+fn ranged(spec: &Spec) -> bool {
+    spec.tabs.iter().any(|t| t.body.is_some() || t.chart.as_ref().is_some_and(|c| c.ranged))
+}
+
+/// A chart's answer drawn, or the error Core sent in its place.
+fn chart_data(p: &Plot, side: bool) -> crate::ChartData {
+    super::chart::data(p, if side { 0.3 } else { 0.08 })
+}
+
+/// The chart a row's answer draws: its error when the request failed.
+fn drawn(c: &Chart, answer: &Value, item: &Value) -> Plot {
+    match answer["chartError"].as_str() {
+        Some(e) => Plot { title: String::new(), note: e.to_string(), ..Default::default() },
+        None => (c.draw)(answer, item),
+    }
+}
+
+/// The side chart while its answer is on the way.
+fn loading() -> crate::ChartData {
+    crate::ChartData { note: "Loading the chart…".into(), ..Default::default() }
 }
 
 /// A row with its fetched detail: the detail's fields over the row's, or a
@@ -533,13 +637,21 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     s.set_catalog_page(index as i32);
     let spec = current();
     let mut sample = (tab_of(spec, tab).demo)();
+    let answers: Vec<Value> =
+        sample.as_array_mut().map(|a| a.iter_mut().map(|x| x.get_mut("chart").map(Value::take).unwrap_or(Value::Null)).collect()).unwrap_or_default();
     scrub(&mut sample);
+    if let Some(a) = sample.as_array_mut() {
+        for (x, answer) in a.iter_mut().zip(answers).filter(|(_, c)| !c.is_null()) {
+            x["chart"] = answer;
+        }
+    }
     let items = match sample {
         Value::Array(a) => a,
         _ => vec![],
     };
     let workspace = if scoped(tab_of(spec, tab)) { "Platform".to_string() } else { String::new() };
-    Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false, workspace })))
+    let chart = tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)());
+    Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false, workspace, chart })))
 }
 
 /// The demo's side pane: the first item's.
@@ -548,6 +660,9 @@ pub fn demo_side(s: &AppState, ops: &Ops) {
         let t = tab_of(p.spec, p.tab);
         if let Some(v) = p.items.first() {
             show_side(s, t, (t.side)(v, now()));
+            if let Some(c) = t.chart.as_ref().filter(|c| c.side) {
+                s.set_side_chart(chart_data(&(c.draw)(&v["chart"], v), true));
+            }
         }
     }
 }
@@ -567,34 +682,75 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();
         let Some(Some((t, item))) = self.catalog_page(|p| p.items.get(i).map(|v| (tab_of(p.spec, p.tab), v.clone()))) else { return };
-        let id = first(&item, &["id", "name"]).into_owned();
-        let cached = self.ops.borrow().detail.as_ref().filter(|(d, _)| *d == id).map(|(_, v)| v.clone());
-        match (t.detail, cached) {
-            (Some(_), Some(detail)) => show_side(&s, t, (t.side)(&merged(&item, detail), now())),
-            (Some(template), None) => {
-                show_side(&s, t, (t.side)(&item, now()));
-                let Some(client) = self.client() else { return };
-                let ws = WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default();
-                let p = template.replace("{id}", &urlencode(&id)).replace(WS, &urlencode(&ws));
-                self.rt.spawn(async move {
-                    let got = client.call("GET", &p, &[], None).await;
-                    crate::on_ui(move |app, _| {
-                        if let Ok(mut v) = got {
-                            scrub(&mut v);
-                            app.ops.borrow_mut().detail = Some((id, v));
-                            app.catalog_selected(i);
-                        }
-                    });
-                });
-            }
-            (None, _) => show_side(&s, t, (t.side)(&item, now())),
+        let id = first(&item, &["id", "uid", "name"]).into_owned();
+        self.ops.borrow_mut().chosen = id.clone();
+        let (detail, answer) = {
+            let ops = self.ops.borrow();
+            (ops.detail.as_ref().filter(|(d, _)| *d == id).map(|(_, v)| v.clone()), ops.chart.as_ref().filter(|(d, _)| *d == id).map(|(_, v)| v.clone()))
+        };
+        let mut full = match &detail {
+            Some(d) => merged(&item, d.clone()),
+            None => item.clone(),
+        };
+        if let (Some(a), Some(o)) = (&answer, full.as_object_mut()) {
+            o.insert("chart".into(), a.clone());
         }
+        show_side(&s, t, (t.side)(&full, now()));
+        let Some(client) = self.client() else { return };
+        // Its detail first, when the tab has one; the chart may need it.
+        if let (Some(template), None) = (t.detail, &detail) {
+            if t.chart.as_ref().is_some_and(|c| c.side) {
+                s.set_side_chart(loading());
+            }
+            let ws = WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default();
+            let p = template.replace("{id}", &urlencode(&id)).replace(WS, &urlencode(&ws));
+            self.rt.spawn(async move {
+                let got = client.call("GET", &p, &[], None).await;
+                crate::on_ui(move |app, _| {
+                    if let Ok(mut v) = got {
+                        scrub(&mut v);
+                        app.ops.borrow_mut().detail = Some((id, v));
+                        app.catalog_selected(i);
+                    }
+                });
+            });
+            return;
+        }
+        let Some(c) = t.chart.as_ref().filter(|c| c.side) else { return };
+        if let Some(a) = answer {
+            s.set_side_chart(chart_data(&drawn(c, &a, &full), true));
+            return;
+        }
+        let Some(r) = (c.request)(&full) else {
+            s.set_side_chart(chart_data(&(c.draw)(&Value::Null, &full), true));
+            return;
+        };
+        s.set_side_chart(loading());
+        self.rt.spawn(async move {
+            let got = client.call(r.method, &r.path, &[], r.body).await;
+            crate::on_ui(move |app, _| {
+                let v = got.unwrap_or_else(|e| serde_json::json!({ "chartError": e.to_string() }));
+                // Only when that row is still the chosen one.
+                let still = app.ops.borrow().chosen == id;
+                app.ops.borrow_mut().chart = Some((id, v));
+                if still {
+                    app.catalog_selected(i);
+                }
+            });
+        });
     }
 
     pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
-        if id == "cat-ws" {
-            next_workspace();
-            self.ops.borrow_mut().detail = None;
+        if id == "cat-ws" || id == "cat-range" {
+            if id == "cat-ws" {
+                next_workspace();
+            } else {
+                super::chart::next_range();
+            }
+            let mut ops = self.ops.borrow_mut();
+            ops.detail = None;
+            ops.chart = None;
+            drop(ops);
             self.load();
             return true;
         }
@@ -610,7 +766,7 @@ impl App {
             return true;
         };
         // With its detail, when loaded (such as its last run).
-        let id_of = first(&item, &["id", "name"]).into_owned();
+        let id_of = first(&item, &["id", "uid", "name"]).into_owned();
         let detail = self.ops.borrow().detail.as_ref().filter(|(d, _)| *d == id_of).map(|(_, v)| v.clone());
         if let Some(d) = detail {
             item = merged(&item, d);

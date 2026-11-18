@@ -138,6 +138,8 @@ pub static FLOWS: Spec = Spec {
             toolbar: &["fl-cancel", "fl-run"],
             acts: ACTS,
             empty: "No flows in this workspace.",
+            body: None,
+            chart: None,
             demo: || {
                 json!([
                     {"id": "f1", "name": "Onboard a customer", "description": "Create accounts, send welcome", "version": 9, "access": "write", "savedMinutes": 25, "updatedBy": "sam", "updatedAt": "2026-11-10T10:00:00Z",
@@ -160,6 +162,8 @@ pub static FLOWS: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No runs yet.",
+            body: None,
+            chart: None,
             demo: || {
                 Value::Array(insights(json!({
                     "current": {"runs": 412, "succeeded": 398, "failed": 9, "cancelled": 5, "averageSeconds": 74, "savedSeconds": 61200},

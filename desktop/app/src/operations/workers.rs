@@ -93,6 +93,8 @@ pub static WORKERS: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No worker groups.",
+            body: None,
+            chart: None,
             demo: || {
                 let w = |name: &str, alive: bool, seen: &str| json!({"name": name, "version": "3.42.0", "os": "linux", "arch": "amd64", "alive": alive, "lastSeen": seen});
                 json!([
@@ -116,6 +118,8 @@ pub static WORKERS: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "Nothing queued.",
+            body: None,
+            chart: None,
             demo: || json!([{"name": "default", "kind": "group", "pending": 0, "running": 3, "slots": 16, "workers": 2}]),
         },
     ],

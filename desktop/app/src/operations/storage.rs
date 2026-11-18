@@ -64,6 +64,8 @@ pub static STORAGE: Spec = Spec {
         toolbar: &[],
         acts: &[],
         empty: "No files, or storage is not set up for this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"path": "reports/2026-11-17.csv", "size": 48210, "contentType": "text/csv", "modified": "2026-11-17T23:00:00Z", "writtenBy": "flow nightly-report", "reads": 3, "readAt": "2026-11-18T08:00:00Z"},

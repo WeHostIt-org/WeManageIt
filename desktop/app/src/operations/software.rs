@@ -66,6 +66,8 @@ pub static SOFTWARE: Spec = Spec {
         toolbar: &[],
         acts: &[],
         empty: "No software indexed yet. Packages are indexed when images and hosts are scanned.",
+        body: None,
+        chart: None,
         demo,
     }],
     web: "/#Software",

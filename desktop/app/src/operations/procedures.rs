@@ -85,6 +85,8 @@ pub static PROCEDURES: Spec = Spec {
         toolbar: &["pr-cancel", "pr-run"],
         acts: ACTS,
         empty: "No procedures in this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             let stage = |name: &str, k: usize| json!({"name": name, "steps": vec![json!({"action": "x"}); k]});
             json!([

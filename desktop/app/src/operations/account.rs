@@ -187,6 +187,8 @@ pub static ACCOUNT: Spec = Spec {
             toolbar: &["acc-signout"],
             acts: SESSION_ACTS,
             empty: "No sessions. An API key sign-in cannot list sessions; sign in with the browser or a password.",
+            body: None,
+            chart: None,
             demo: demo_sessions,
         },
         Tab {
@@ -202,6 +204,8 @@ pub static ACCOUNT: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No API keys. Make one in the browser.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "k1", "name": "ci-deploy", "role": "operator", "scopes": ["stacks:deploy"], "lastUsed": "2026-11-18T07:00:00Z", "expiresAt": "2027-02-01T00:00:00Z", "key": "wmi_secret"}]),
         },
         Tab {
@@ -217,6 +221,8 @@ pub static ACCOUNT: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No sign-in methods to show.",
+            body: None,
+            chart: None,
             demo: || {
                 Value::Array(methods(json!({"localPassword": true, "totp": true, "recoveryRemaining": 8, "passkeys": [{"id": "p1", "name": "YubiKey 5C"}], "identities": [{"id": "i1", "name": "Authentik", "kind": "oidc"}]})))
             },

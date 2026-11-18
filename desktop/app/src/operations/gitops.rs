@@ -93,6 +93,8 @@ pub static GITOPS: Spec = Spec {
         toolbar: &["go-run"],
         acts: AUTO_ACTS,
         empty: "No GitOps automations.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "g1", "targetKind": "sync", "targetId": "s1", "targetName": "infra", "enabled": true, "pollMinutes": 5, "reconcileMinutes": 60, "autoApply": true, "headCommit": "4f2a91c0",
@@ -184,6 +186,8 @@ pub static SYNCS: Spec = Spec {
         toolbar: &["rs-refresh"],
         acts: SYNC_ACTS,
         empty: "No resource syncs.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "s1", "name": "infra", "path": "wmi/", "prune": true, "summary": {"create": 2, "update": 1}, "planCommit": "4f2a91c0", "plannedAt": "2026-11-18T09:00:00Z",

@@ -242,6 +242,8 @@ pub static IDENTITY: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No users.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "u1", "username": "kyle", "email": "kyle@example.com", "role": "admin", "status": "active", "mfa": true, "kind": "person", "lastSeen": "2026-11-18T09:00:00Z"}]),
         },
         Tab {
@@ -257,6 +259,8 @@ pub static IDENTITY: Spec = Spec {
             toolbar: &["ia-check"],
             acts: PROVIDER_ACTS,
             empty: "No sign-in providers. Add one in the browser.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "p1", "name": "Authentik", "kind": "oidc", "issuer": "https://auth.example.com/application/o/wmi/", "clientId": "wmi", "clientSecret": "s3cret", "hasSecret": true, "enabled": true, "lastSync": "2026-11-18T06:00:00Z"}]),
         },
         Tab {
@@ -272,6 +276,8 @@ pub static IDENTITY: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No access reviews. Start one in the browser.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "r1", "name": "Q4 administrators", "scope": "Administrators", "createdBy": "kyle", "createdAt": "2026-11-01T09:00:00Z", "dueAt": "2026-11-30T00:00:00Z", "total": 4, "decided": 3, "revoked": 1}]),
         },
         Tab {
@@ -287,6 +293,8 @@ pub static IDENTITY: Spec = Spec {
             toolbar: &["ia-deny", "ia-approve"],
             acts: ELEVATION_ACTS,
             empty: "No elevation requests.",
+            body: None,
+            chart: None,
             demo: demo_elevations,
         },
         Tab {
@@ -302,6 +310,8 @@ pub static IDENTITY: Spec = Spec {
             toolbar: &["ia-end"],
             acts: SESSION_ACTS,
             empty: "No sessions.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "s9", "username": "alex", "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0", "address": "10.0.0.31", "method": "oidc", "lastSeen": "2026-11-18T09:30:00Z"}]),
         },
     ],
