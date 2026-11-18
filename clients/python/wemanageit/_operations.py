@@ -3814,6 +3814,53 @@ class Operations:
         """
         return self.call("POST", self._path("/api/share-users/{id}/secrets/{secret}/revoke", {"id": id, "secret": secret}), None, None)
 
+    def read_file_protocol_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read file protocol settings.
+
+        SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.
+
+        ``GET /api/file-protocols`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-protocols", query, None)
+
+    def change_file_protocol(self, protocol: str, body: Any) -> Any:
+        """Change a file protocol.
+
+        enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).
+
+        ``PUT /api/file-protocols/{protocol}`` · requires administrator.
+        Body schema: ``FileProtocolInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-protocols/{protocol}", {"protocol": protocol}), None, body)
+
+    def rotate_s_s_h_host_key(self) -> Any:
+        """Rotate the SSH host key.
+
+        Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).
+
+        ``POST /api/file-protocols/sftp/rotate-key`` · requires administrator.
+        """
+        return self.call("POST", "/api/file-protocols/sftp/rotate-key", None, None)
+
+    def read_file_share_page_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the File Share page settings.
+
+        Path, hostname (with its state) and the page's title and help text.
+
+        ``GET /api/file-page`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-page", query, None)
+
+    def change_file_share_page_settings(self, body: Any) -> Any:
+        """Change the File Share page settings.
+
+        title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. Audited (fileshare.page.update).
+
+        ``PUT /api/file-page`` · requires administrator.
+        Body schema: ``FilePageInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/file-page", None, body)
+
     def allow_or_stop_file_changes(self, id: str, body: Any) -> Any:
         """Allow or stop file changes.
 

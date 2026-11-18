@@ -2,6 +2,8 @@ import { assert, test } from "../observe/lib/testing";
 import {
   addressProblem,
   keyProblem,
+  listenerText,
+  listenProblem,
   lastUsedText,
   protocolSecrets,
   shareUserState,
@@ -127,4 +129,54 @@ test("Share Users", () => {
   );
   assert.equal(keyProblem("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA laptop"), "");
   assert.ok(keyProblem("hello").length > 0);
+});
+
+test("listenerText and listenProblem", () => {
+  const p = {
+    protocol: "sftp",
+    enabled: true,
+    listen: ":2222",
+    options: {
+      scp: true,
+      rsaKey: false,
+      maxConnections: 256,
+      maxPerAddress: 16,
+      idleMinutes: 10,
+    },
+    state: {
+      listening: true,
+      address: ":2222",
+      sessions: 1,
+      error: "",
+      role: "active",
+    },
+    available: true,
+    updatedAt: "",
+    version: 1,
+  };
+  assert.equal(listenerText(p).text, "Listening On :2222 · 1 Session");
+  assert.equal(
+    listenerText({ ...p, state: { ...p.state, sessions: 14 } }).text,
+    "Listening On :2222 · 14 Sessions",
+  );
+  assert.equal(listenerText({ ...p, enabled: false }).text, "Off");
+  assert.equal(
+    listenerText({
+      ...p,
+      state: { ...p.state, listening: false, error: "Cannot listen" },
+    }).tone,
+    "bad",
+  );
+  assert.ok(
+    listenerText({
+      ...p,
+      state: { ...p.state, role: "standby" },
+    }).text.includes("Forwarding"),
+  );
+  assert.equal(listenProblem(":2222"), "");
+  assert.equal(listenProblem("0.0.0.0:22"), "");
+  assert.equal(listenProblem("[::1]:2222"), "");
+  assert.ok(listenProblem("2222"));
+  assert.ok(listenProblem(":99999"));
+  assert.ok(listenProblem("host:x"));
 });

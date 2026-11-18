@@ -105,6 +105,7 @@ export const pageAreas = {
   // File Sharing (docs/FILE-SHARING.md).
   Shares: "File sharing",
   "Share Users": "File sharing",
+  Protocols: "File sharing",
   Boards: "Web views",
   "Web apps": "Web views",
   "Embed policy": "Web views",
@@ -304,6 +305,15 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Shared configuration": ["variables", "secrets", "env"],
   Shares: ["file sharing", "sftp", "webdav", "folders", "grants", "share"],
   "Share Users": ["file sharing", "partners", "external", "sftp", "ssh keys"],
+  Protocols: [
+    "file sharing",
+    "sftp",
+    "scp",
+    "ssh",
+    "host key",
+    "port 2222",
+    "file share page",
+  ],
   "Status pages": ["public", "uptime"],
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],

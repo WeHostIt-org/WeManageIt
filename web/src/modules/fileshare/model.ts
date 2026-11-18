@@ -441,3 +441,69 @@ export function keyProblem(text: string) {
     return "Paste one public key, such as the contents of ~/.ssh/id_ed25519.pub.";
   return "";
 }
+
+// Protocols (File Sharing → Protocols).
+export type HostKey = {
+  algorithm: string;
+  fingerprint: string;
+  knownHosts: string;
+  until?: string | null;
+};
+export type ProtocolOptions = {
+  scp: boolean;
+  rsaKey: boolean;
+  maxConnections: number;
+  maxPerAddress: number;
+  idleMinutes: number;
+};
+export type FileProtocol = {
+  protocol: string;
+  enabled: boolean;
+  listen: string;
+  options: ProtocolOptions;
+  hostKey?: HostKey;
+  oldHostKey?: HostKey;
+  rsaHostKey?: HostKey;
+  state: {
+    listening: boolean;
+    address: string;
+    sessions: number;
+    error: string;
+    role: string;
+  };
+  available: boolean;
+  updatedAt: string;
+  version: number;
+};
+export type FilePage = {
+  path: string;
+  hostname: string;
+  state: string;
+  title: string;
+  helpText: string;
+};
+
+// listenerText says how a protocol's listener is doing, as the Protocols
+// page's heading shows it.
+export function listenerText(p: FileProtocol): { tone: Tone; text: string } {
+  if (!p.enabled) return { tone: "neutral", text: "Off" };
+  if (p.state.error) return { tone: "bad", text: p.state.error };
+  if (!p.state.listening) return { tone: "warn", text: "Starting…" };
+  const sessions = `${p.state.sessions} Session${p.state.sessions === 1 ? "" : "s"}`;
+  const port = p.state.address.replace(/^.*:/, ":");
+  if (p.state.role === "standby")
+    return {
+      tone: "good",
+      text: `Listening On ${port} · Forwarding To The Active Core`,
+    };
+  return { tone: "good", text: `Listening On ${port} · ${sessions}` };
+}
+
+// listenProblem checks a listen address as the server does.
+export function listenProblem(s: string) {
+  const m = /^(\[[0-9a-fA-F:.]+\]|[0-9.]*):(\d+)$/.exec(s.trim());
+  if (!m) return "Use host:port or :port, such as :2222";
+  const port = Number(m[2]);
+  if (port < 1 || port > 65535) return "The port must be from 1 to 65535";
+  return "";
+}

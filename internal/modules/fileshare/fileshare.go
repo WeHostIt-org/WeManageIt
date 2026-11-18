@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 
 	"wemanageit/internal/filechannel"
 	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/platform"
 )
 
 // migrations are the module's schema versions, applied in order and
@@ -98,6 +100,20 @@ CREATE UNIQUE INDEX file_access_one_password ON file_access_secrets(user_id) WHE
 CREATE TABLE file_share_pending(
  invitation_id uuid PRIMARY KEY REFERENCES auth_invitations(id) ON DELETE CASCADE, detail jsonb NOT NULL,
  created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), applied_at timestamptz);`,
+	// 4 (F4): protocol settings and the File Share page. Host keys are
+	// sealed (Vault.SealFor("fileshare.hostkey", protocol, pem)); a rotated
+	// key keeps answering until old_key_until.
+	`CREATE TABLE file_protocols(
+ protocol text PRIMARY KEY CHECK (protocol IN ('sftp','webdav','ftps','smb','nfs')),
+ enabled boolean NOT NULL DEFAULT false, listen text NOT NULL DEFAULT '', options jsonb NOT NULL DEFAULT '{}',
+ host_key text NOT NULL DEFAULT '', old_host_key text NOT NULL DEFAULT '', old_key_until timestamptz, rsa_host_key text NOT NULL DEFAULT '',
+ updated_by uuid REFERENCES users(id) ON DELETE SET NULL, updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
+INSERT INTO file_protocols(protocol,listen,options) VALUES ('sftp',':2222','{"scp":true}'),('webdav','','{}'),('ftps',':2121','{}');
+CREATE TABLE file_page_settings(
+ id boolean PRIMARY KEY DEFAULT true CHECK (id), path text NOT NULL DEFAULT '/files',
+ hostname text NOT NULL DEFAULT '', token text NOT NULL DEFAULT '', state text NOT NULL DEFAULT 'none',
+ title text NOT NULL DEFAULT 'File Share', logo_asset text NOT NULL DEFAULT '', help_text text NOT NULL DEFAULT '');
+INSERT INTO file_page_settings DEFAULT VALUES;`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -125,9 +141,28 @@ type Module struct {
 
 	// Accounts creates and changes Share Users' accounts (auth.Module).
 	Accounts Accounts
+	// SignIn checks file programs' sign-ins (auth.Module).
+	SignIn SignIn
 
 	// Remote opens a remote-location share (File Connections, phase F6).
 	Remote func(ctx context.Context, s Share) (FS, error)
+
+	// Vault seals the protocol servers' host keys.
+	Vault *platform.Vault
+	// PublicURL is Core's public address, for the names clients connect to.
+	PublicURL func(ctx context.Context) string
+	// Standby reports whether this Core is a standby, which forwards
+	// protocol connections to the active Core through Tunnel.
+	Standby func() bool
+	Tunnel  func(ctx context.Context, path, client string) (net.Conn, error)
+	// Forwarded reports whether a standby forwarded a request, with a
+	// valid signature (replicas.Forwarded).
+	Forwarded func(*http.Request) bool
+
+	// listeners are the protocol listeners on this Core.
+	listeners map[string]*listener
+	// settings counts protocol setting changes, so listeners reload.
+	settings atomic.Int64
 
 	mu sync.Mutex
 	// mountChecked is when each mount share's disk was last checked.

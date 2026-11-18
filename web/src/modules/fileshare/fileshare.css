@@ -349,3 +349,18 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Protocols: settings beside the host key, stacked on narrow screens. */
+.fs-protocol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.fs-protocol h3 {
+  margin: 0;
+}
+@media (max-width: 820px) {
+  .fs-protocol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

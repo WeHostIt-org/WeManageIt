@@ -357,6 +357,10 @@ export type FileChangeInput = { action: string; mode?: string; overwrite?: boole
 export type FileChanged = { entry: { mode: string; modified: string; name: string; size: number; target: string; type: string; } | null; };
 export type FileContent = string;
 export type FileDownload = string;
+export type FilePage = { helpText: string; hostname: string; path: string; state: string; title: string; };
+export type FilePageInput = { helpText?: string; title?: string; };
+export type FileProtocol = { available: boolean; enabled: boolean; hostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; listen: string; oldHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; options: { idleMinutes: number; maxConnections: number; maxPerAddress: number; rsaKey: boolean; scp: boolean; }; protocol: string; rsaHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; state: { address: string; error: string; listening: boolean; role: string; sessions: number; }; updatedAt: string; version: number; };
+export type FileProtocolInput = { enabled: boolean; listen: string; options?: { idleMinutes?: number; maxConnections?: number; maxPerAddress?: number; rsaKey?: boolean; scp?: boolean; }; version?: number; };
 export type FileShare = { allowChanges: boolean; allowSystem: boolean; anonymous: { protocols: string[] | null; upload: boolean; }; connection: string; connectionId: string; createdAt: string; createdBy: string; description: string; environmentId: string; grants: number; hostManagement: boolean; id: string; level: string; links: number; manage: boolean; maxFileBytes: number | null; mountChanged: boolean; mountIdentity: string; name: string; path: string; protocols: string[] | null; quotaBytes: number | null; readOnly: boolean; server: string; showHidden: boolean; slug: string; source: string; state: string; updatedAt: string; usedAt: string | null; usedBytes: number; version: number; volume: string; writable: boolean; writesUnavailable: string; };
 export type FileShareActivity = { before: number; items: ({ action: string; address: string; at: string; bytes: number; detail: string; id: number; linkId: string; outcome: string; path: string; protocol: string; session: string; shareId: string; userId: string; who: string; })[] | null; };
 export type FileShareGrant = { allowCidrs: string[] | null; createdAt: string; createdBy: string; detail: string; directoryGroup: string; expiresAt: string | null; groupId: string; id: string; kind: string; level: string; members: number; name: string; note: string; principal: string; protocols: string[] | null; providerId: string; shareId: string; userId: string; };
@@ -3753,6 +3757,36 @@ export interface Operations {
    * `POST /api/share-users/{id}/secrets/{secret}/revoke` · requires any role.
    */
   revokeFileAccessSecret(id: string, secret: string): Promise<OK>;
+  /**
+   * Read file protocol settings.
+   * SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.
+   * `GET /api/file-protocols` · requires administrator.
+   */
+  readFileProtocolSettings(query?: Query): Promise<FileProtocol[]>;
+  /**
+   * Change a file protocol.
+   * enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).
+   * `PUT /api/file-protocols/{protocol}` · requires administrator.
+   */
+  changeFileProtocol(protocol: string, body: FileProtocolInput): Promise<FileProtocol>;
+  /**
+   * Rotate the SSH host key.
+   * Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).
+   * `POST /api/file-protocols/sftp/rotate-key` · requires administrator.
+   */
+  rotateSSHHostKey(): Promise<FileProtocol>;
+  /**
+   * Read the File Share page settings.
+   * Path, hostname (with its state) and the page's title and help text.
+   * `GET /api/file-page` · requires administrator.
+   */
+  readFileSharePageSettings(query?: Query): Promise<FilePage>;
+  /**
+   * Change the File Share page settings.
+   * title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. Audited (fileshare.page.update).
+   * `PUT /api/file-page` · requires administrator.
+   */
+  changeFileSharePageSettings(body: FilePageInput): Promise<FilePage>;
   /**
    * Allow or stop file changes.
    * Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
@@ -11272,7 +11306,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
+  changeFileProtocol: ["PUT","/api/file-protocols/{protocol}",["protocol"],true],
   changeFileShare: ["PUT","/api/file-shares/{id}",["id"],true],
+  changeFileSharePageSettings: ["PUT","/api/file-page",[],true],
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeGrant: ["PUT","/api/file-shares/{id}/grants/{grant}",["id","grant"],true],
@@ -12170,7 +12206,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
+  readFileProtocolSettings: ["GET","/api/file-protocols",[],false],
   readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
+  readFileSharePageSettings: ["GET","/api/file-page",[],false],
   readFileSharingSummary: ["GET","/api/file-sharing/summary",[],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
@@ -12511,6 +12549,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
+  rotateSSHHostKey: ["POST","/api/file-protocols/sftp/rotate-key",[],false],
   rotateSourceSSecret: ["POST","/api/notify/sources/{id}/rotate-secret",["id"],false],
   rotateSwarmConfig: ["POST","/api/swarms/{id}/configs/{object}/rotate",["id","object"],true],
   rotateSwarmSecret: ["POST","/api/swarms/{id}/secrets/{object}/rotate",["id","object"],true],

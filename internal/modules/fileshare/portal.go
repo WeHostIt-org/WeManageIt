@@ -59,6 +59,9 @@ type PortalMe struct {
 	// Manage says whether the account manages shares in the main app (File
 	// sharing management, or a Manage grant), for its File Sharing pages.
 	Manage bool `json:"manage"`
+	// Connect lists the file programs the account's shares allow, with
+	// where they listen (My Access).
+	Connect []Connect `json:"connect"`
 }
 
 // PortalShare is a share on the File Share page: never its server or
@@ -110,6 +113,7 @@ func (m *Module) portalMe(w http.ResponseWriter, r *http.Request) {
 		}
 		me.Shares = append(me.Shares, ps)
 	}
+	me.Connect = m.connect(r, me.Shares)
 	platform.JSON(w, 200, me)
 }
 

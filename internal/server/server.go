@@ -1328,6 +1328,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,
 	// mounts and Docker volumes, grants, and the File Share page's API.
 	fileshareModule.HasRight, fileshareModule.StepUp, fileshareModule.AgentHost, fileshareModule.Accounts = a.HasRight, a.Recent, env.AgentHost, a
+	// Protocol servers (SFTP and SCP): sign-in through auth, host keys
+	// sealed with the master key.
+	fileshareModule.SignIn, fileshareModule.Vault, fileshareModule.PublicURL = a, vault, actionModule.PublicURL
 	fileshareModule.Volumes = func(ctx context.Context, id string) ([]fileshare.Volume, error) {
 		e, credentials, err := env.Get(ctx, id)
 		if err != nil {
@@ -1898,6 +1901,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	addonModule.CoreID = func() string { return replicaModule.ID }
+	// Standbys forward protocol connections (SFTP) to the active Core.
+	fileshareModule.Standby = func() bool { return replicaModule.Role() == platform.RoleStandby }
+	fileshareModule.Tunnel, fileshareModule.Forwarded = replicaModule.Tunnel, replicas.Forwarded
+	fileshareModule.RegisterTunnel(public)
 	replicaModule.Trust = certificateModule.Own
 	replicaModule.Register(private)
 	// step-ca (Core add-on): agent certificates and SSH Logins through

@@ -170,6 +170,59 @@ shared HTML file can't run in WeManageIt's address.
 People who sign in with a second factor finish signing in on WeManageIt's main sign-in page and then open the File
 Share page from the account menu.
 
+## SFTP and SCP
+
+File programs such as `sftp`, `scp`, WinSCP, FileZilla, Cyberduck and rclone reach the same shares over SFTP.
+**File sharing → Protocols** (administrators) turns it on:
+
+- **SFTP And SCP** is off until you switch it on, which asks you to confirm it's you. It listens on **:2222** by
+  default, so it never competes with the server's own SSH; change **Listen Address** to `host:port` or `:port`.
+  Changes apply within 5 seconds, without a restart. The heading shows whether it is listening, its sessions, or why it
+  could not listen (a port in use, for example).
+- With Docker, publish the port: `compose.yaml` maps `2222:2222` from this version on; add the line to an older
+  `compose.yaml`, and to the Swarm stack or Kubernetes service if you use them.
+- **Max Connections** (256) and **Per Address** (16) cap connections; **Idle Timeout** (10 minutes) closes connections
+  nothing crossed for that long. A client has 30 seconds and 6 tries to sign in.
+- **Allow SCP** (on) serves the legacy protocol of `scp -O`. OpenSSH 9 and later use SFTP for `scp` anyway.
+- **Host Key:** an Ed25519 key made when SFTP is first turned on, sealed with the master key and the same on every
+  Core. The page shows its `SHA256:` fingerprint and the `known_hosts` line to compare. **Rotate Host Key** (you
+  confirm it's you) makes a new one: the current key keeps answering for 7 days while OpenSSH clients with
+  `UpdateHostKeys` learn the new one, then the new key answers. **Offer An RSA Host Key** adds an RSA 3072 key for
+  clients too old for Ed25519.
+
+**Connecting.** The username is the WeManageIt username. The password is a [file access
+password](#file-access-passwords-and-ssh-keys), or a local Share User's account password while they have no second
+factor, or an LDAP Share User's directory password (checked by the directory, remembered for a minute); or sign in
+with an SSH key added on **My Access**, which only works for the account it belongs to. A web password of a regular
+account never works here. **My Access → Connect** shows the host, port, host key fingerprint and a ready `sftp`
+command.
+
+**What you see.** `/` lists your shares that allow SFTP (or SCP) for you from your address, as folders named by
+their slug: `/finance-drop/2026/q3.xlsx`. `/` itself cannot be changed. Levels apply as on the File Share page:
+Read lists and downloads; Upload Only uploads new files and lists only what you uploaded in the last 24 hours; Read
+And Write also replaces, renames and deletes. Quota and the largest file size apply while a file is written; an upload
+lands under its name only when the client closes it. Hidden files follow the share's setting.
+
+**Limits.** Moving between shares is refused (copy, then delete). Resuming an upload part-way through, appending and
+changing a file's size are refused; send the whole file again. Times and permissions a client sets are accepted and
+not applied. Links, port forwarding, shells and commands other than `scp` are refused.
+
+**Sessions follow access.** A file session re-checks the account and its grants every minute and at once after a
+grant, share or secret changes: revoking a grant, a file access password or a key, suspending an account or archiving
+a share ends affected sessions within seconds.
+
+**Sign-in limits.** Sign-ins over file programs and on the web share the address limit (ten a minute per address); SSH
+keys offered have their own (20 a minute). Failed passwords lock **file sign-in** for that name from that network after
+five failures, and everywhere after 50, without locking the person's web sign-in. A local Share User's account
+password also guards the web, so its failures count there too. Sign-ins are audited as `fileshare.signin`,
+`fileshare.signin.failed` and `fileshare.signin.locked`, with the protocol, address and method.
+
+**High availability.** Every Core listens. A standby forwards each SFTP connection to the active Core over HTTPS, signed
+like forwarded requests, so limits, allowed addresses and Activity see the client's own address. A load balancer can
+send SFTP to any Core. Open sessions drop when the active Core changes; clients reconnect.
+
+The **File Share Page** panel sets the page's **Title** and **Help Text** (one line each).
+
 ## Activity
 
 A share's **Activity** tab lists uploads, downloads, changes and refusals, newest first, with who, the path, size,
@@ -178,7 +231,8 @@ in the audit trail, one entry per file: `fileshare.upload`, `fileshare.download`
 `fileshare.rename` and `fileshare.delete`. Changes to shares and grants are audited as `fileshare.share.create`,
 `.update`, `.archive`, `.restore`, and `fileshare.grant.create`, `.update`, `.revoke`. Share Users are audited as
 `fileshare.user.create`, `.update`, `.suspend`, `.resume`, `.password`, `.invite` and `.expire`, and file access
-secrets as `fileshare.secret.create` and `.revoke`. Listings are not audited.
+secrets as `fileshare.secret.create` and `.revoke`. Protocol settings are audited as `fileshare.protocol.update`,
+`fileshare.hostkey.rotate` and `fileshare.page.update`. Listings are not audited.
 
 ## Safety
 
@@ -203,7 +257,8 @@ keeps working with older agents. See [Upgrades](UPGRADES.md).
 
 ## API
 
-The management API is under `/api/file-shares` and `/api/share-users`, and your own file access under
+The management API is under `/api/file-shares`, `/api/share-users`, `/api/file-protocols` and `/api/file-page`, and
+your own file access under
 `/api/me/file-access` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
 File Share page's API is under `/files-api/` and is not part of the management contract: it is for the page, and may
 change between versions.

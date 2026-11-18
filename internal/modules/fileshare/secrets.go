@@ -414,17 +414,24 @@ var dummySecret = sync.OnceValue(func() []byte {
 // CheckFileAccessPassword reports whether password is userID's active file
 // access password, and records its use. It always does one bcrypt compare.
 func (m *Module) CheckFileAccessPassword(ctx context.Context, userID, password, via string, addr netip.Addr) bool {
+	_, ok := m.fileAccessPassword(ctx, userID, password, via, addr)
+	return ok
+}
+
+// fileAccessPassword is CheckFileAccessPassword with the secret's id, so
+// a file session ends when that password is revoked or replaced.
+func (m *Module) fileAccessPassword(ctx context.Context, userID, password, via string, addr netip.Addr) (string, bool) {
 	var id, hash string
 	err := m.DB.QueryRow(ctx, `SELECT id::text,password_hash FROM file_access_secrets WHERE user_id::text=$1 AND kind='password' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`, userID).Scan(&id, &hash)
 	if err != nil || len(password) > 72 {
 		_ = bcrypt.CompareHashAndPassword(dummySecret(), []byte(password))
-		return false
+		return "", false
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
-		return false
+		return "", false
 	}
 	m.secretUsed(ctx, id, via, addr)
-	return true
+	return id, true
 }
 
 // KeyOwner finds the account an SSH key belongs to: active, not expired,

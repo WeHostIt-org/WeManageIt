@@ -3,7 +3,7 @@
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
 > from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
-> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3). The
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
 > The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
@@ -389,6 +389,61 @@ or suspending an account cuts the session within a minute), the client address a
 - **Upload Only** grants: `List` returns only entries this account created in this share during the last 24 hours
   (tracked in `file_transfers`), `Open` is refused, and `Create` refuses existing names (the client gets "File
   exists"; the web page offers rename).
+
+### 6.5 As built in F4
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#sftp-and-scp).
+
+**What was built**
+
+- Migration v4: `file_protocols` (rows for sftp, webdav and ftps; `old_host_key`, `old_key_until` and
+  `rsa_host_key` added for rotation and the RSA key; `version` for optimistic changes) and `file_page_settings`
+  (one row). `GET /api/file-protocols`, `PUT /api/file-protocols/{protocol}` (step-up when turning one on; only
+  `sftp` in this version), `POST /api/file-protocols/sftp/rotate-key` (step-up), `GET|PUT /api/file-page` (title and
+  help text; the hostname waits for F9).
+- `auth.ProtocolPassword` / `ProtocolKey` / `ProtocolKeyLimited` (`internal/modules/auth/protocolauth.go`): the
+  web's address limiter (10 a minute), a new lockout factor `files` (5 per network, 50 everywhere), the file access
+  password first, then an LDAP Share User's live directory bind (60-second positive cache, linked subject checked,
+  groups refreshed) or a local Share User's account password while they have no second factor (whose failures also
+  count for the web password factor). Unknown names cost one bcrypt compare like known ones. Audits
+  `fileshare.signin`, `.signin.failed`, `.signin.locked`.
+- File sessions (`fileshare/session.go`): the namespace of §6.4, access re-read when the grant epoch changes or every
+  60 seconds, and a watcher every 5 seconds; a lost account, a revoked or replaced secret (or a new account password),
+  or less access to a share the session opened closes the connection.
+- The SSH server (`sshserver.go`, `golang.org/x/crypto/ssh`): mlkem768x25519 / curve25519 key exchange,
+  chacha20-poly1305 and AES-GCM only; Ed25519, ECDSA, `sk-` and RSA-SHA2 user keys (`ssh-rsa` SHA-1 refused);
+  password, keyboard-interactive and public key; `MaxAuthTries` 6; 30 seconds to authenticate; idle timeout; caps per
+  listener and per address. Session channels only: `subsystem sftp` (`pkg/sftp` `RequestServer` over `ShareFS`,
+  `sftp.go`) or `exec scp -t|-f` (`scp.go`, own implementation with name checks, fuzzed); no shell, no
+  forwarding. Rotation offers `hostkeys-00@openssh.com` and answers `hostkeys-prove-00@openssh.com`.
+- Listeners (`listeners.go`) on every Core from `cmd/server/main.go`, reloading settings every 5 seconds. A standby
+  forwards each connection with `replicas.Tunnel`: an HTTPS `Upgrade: wmi-tunnel` request to
+  `/files-tunnel/sftp` signed exactly like forwarded requests; `replicas.Accept` checks it and marks the request
+  (`replicas.Forwarded`), and the active Core hijacks the connection and serves it with the client's address.
+- `/files-api/me` carries `connect` (host, port, fingerprint, command) for My Access; the File Share page's title and
+  help text come from `file_page_settings`.
+- Web: **File sharing → Protocols** (administrators) after `protocols.html`: the SFTP And SCP panel and the File
+  Share Page panel.
+- Tests: `internal/server` `TestSFTP` against a real agent with the `x/crypto/ssh` client and `pkg/sftp` client
+  (and, with `WMI_OPENSSH_TEST=1`, OpenSSH's own `sftp` and `scp -O`); `fileshare` `TestParseSCP`,
+  `TestSCPHeader` and two fuzz targets.
+
+**Departures, and why**
+
+- **Rotation answers with the old key for 7 days** and announces the new one, instead of offering both in the
+  handshake: `x/crypto/ssh` holds one key per algorithm. During those days clients see the old fingerprint; the
+  Protocols page and My Access say which key answers.
+- **Settings reload by polling** every 5 seconds (and at once on the Core that saved them), not LISTEN/NOTIFY.
+- **No refusal before the handshake** for an address over the limiter: the limiter counts each password attempt, so a
+  check at connect time would count connections. Attempts over the limit fail like wrong passwords.
+- **Listener health** is on the Protocols page only; an Instance health alert for a port that failed to bind is not
+  raised yet.
+- **SFTP limits:** resuming an upload part-way through, appending, truncating, links and cross-share moves are refused;
+  `setstat` of times and modes is accepted and ignored (so clients do not report failures).
+- **Anonymous SFTP** waits for links and anonymous access (F5).
+- **Omitted screens** (no mockup): none beyond the mockup's WebDAV, FTPS and connector panels, which arrive with
+  their phases; the hostname field shows the stored value read-only until F9.
 
 ## 7. The streaming transfer path (phase F1, first)
 

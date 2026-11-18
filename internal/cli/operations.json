@@ -5669,6 +5669,68 @@
     "Status": 200
   },
   {
+    "Name": "readFileProtocolSettings",
+    "Method": "GET",
+    "Path": "/api/file-protocols",
+    "Title": "Read file protocol settings",
+    "Note": "SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileProtocol[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileProtocol",
+    "Method": "PUT",
+    "Path": "/api/file-protocols/{protocol}",
+    "Title": "Change a file protocol",
+    "Note": "enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).",
+    "Access": "admin",
+    "Input": "FileProtocolInput",
+    "Output": "FileProtocol",
+    "Params": [
+      "protocol"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSSHHostKey",
+    "Method": "POST",
+    "Path": "/api/file-protocols/sftp/rotate-key",
+    "Title": "Rotate the SSH host key",
+    "Note": "Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileProtocol",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileSharePageSettings",
+    "Method": "GET",
+    "Path": "/api/file-page",
+    "Title": "Read the File Share page settings",
+    "Note": "Path, hostname (with its state) and the page's title and help text.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FilePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileSharePageSettings",
+    "Method": "PUT",
+    "Path": "/api/file-page",
+    "Title": "Change the File Share page settings",
+    "Note": "title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. Audited (fileshare.page.update).",
+    "Access": "admin",
+    "Input": "FilePageInput",
+    "Output": "FilePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "allowOrStopFileChanges",
     "Method": "PUT",
     "Path": "/api/environments/{id}/host/files/settings",

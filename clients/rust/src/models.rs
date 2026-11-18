@@ -14440,6 +14440,158 @@ pub type FileContent = ::std::string::String;
 
 pub type FileDownload = ::std::string::String;
 
+/// `FilePage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FilePage {
+    #[serde(rename = "helpText")]
+    pub help_text: ::std::string::String,
+    #[serde(rename = "hostname")]
+    pub hostname: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `FilePageInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FilePageInput {
+    #[serde(rename = "helpText", skip_serializing_if = "::std::option::Option::is_none")]
+    pub help_text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
+/// `FileProtocol` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocol {
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "hostKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_key: ::std::option::Option<FileProtocolHostKey>,
+    #[serde(rename = "listen")]
+    pub listen: ::std::string::String,
+    #[serde(rename = "oldHostKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub old_host_key: ::std::option::Option<FileProtocolOldHostKey>,
+    #[serde(rename = "options")]
+    pub options: FileProtocolOptions,
+    #[serde(rename = "protocol")]
+    pub protocol: ::std::string::String,
+    #[serde(rename = "rsaHostKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rsa_host_key: ::std::option::Option<FileProtocolRsaHostKey>,
+    #[serde(rename = "state")]
+    pub state: FileProtocolState,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolHostKey {
+    #[serde(rename = "algorithm")]
+    pub algorithm: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
+    #[serde(rename = "knownHosts")]
+    pub known_hosts: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+}
+
+/// `FileProtocolInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolInput {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "listen")]
+    pub listen: ::std::string::String,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<FileProtocolInputOptions>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolInputOptions {
+    #[serde(rename = "idleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub idle_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "maxConnections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_connections: ::std::option::Option<i64>,
+    #[serde(rename = "maxPerAddress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_per_address: ::std::option::Option<i64>,
+    #[serde(rename = "rsaKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rsa_key: ::std::option::Option<bool>,
+    #[serde(rename = "scp", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scp: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolOldHostKey {
+    #[serde(rename = "algorithm")]
+    pub algorithm: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
+    #[serde(rename = "knownHosts")]
+    pub known_hosts: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolOptions {
+    #[serde(rename = "idleMinutes")]
+    pub idle_minutes: i64,
+    #[serde(rename = "maxConnections")]
+    pub max_connections: i64,
+    #[serde(rename = "maxPerAddress")]
+    pub max_per_address: i64,
+    #[serde(rename = "rsaKey")]
+    pub rsa_key: bool,
+    #[serde(rename = "scp")]
+    pub scp: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolRsaHostKey {
+    #[serde(rename = "algorithm")]
+    pub algorithm: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
+    #[serde(rename = "knownHosts")]
+    pub known_hosts: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileProtocolState {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "listening")]
+    pub listening: bool,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "sessions")]
+    pub sessions: i64,
+}
+
 /// `FileShare` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

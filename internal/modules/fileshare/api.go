@@ -46,6 +46,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/me/file-access", m.myAccess)
 	mux.HandleFunc("POST /api/me/file-access", m.addMyAccess)
 	mux.HandleFunc("POST /api/me/file-access/{secret}/revoke", m.revokeMyAccess)
+	mux.HandleFunc("GET /api/file-protocols", m.listProtocols)
+	mux.HandleFunc("POST /api/file-protocols/sftp/rotate-key", m.rotateKey)
+	mux.HandleFunc("PUT /api/file-protocols/{protocol}", m.updateProtocol)
+	mux.HandleFunc("GET /api/file-page", m.getFilePage)
+	mux.HandleFunc("PUT /api/file-page", m.updateFilePage)
 }
 
 // Usage is a share's measured usage.
