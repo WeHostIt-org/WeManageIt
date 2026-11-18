@@ -64,6 +64,8 @@ pub enum Data {
     Templates(Box<crate::templates::TemplateList>),
     /// The Service Map, laid out (mockup 16).
     Map(Box<crate::servicemap::ServiceMap>),
+    /// An Operations page (mockups 17–23).
+    Ops(Box<crate::operations::Ops>),
 }
 
 /// The platform a section lists, if it is one.
@@ -175,18 +177,31 @@ fn live_key(section: Section) -> &'static str {
         Section::Overview | Section::Alerts => "api:/alerts",
         Section::Notifications => "api:/notifications",
         Section::Terminals => "api:/terminals",
+        section if crate::operations::is_ops(section) => crate::operations::live_key(section),
         _ => "",
     }
 }
 
 /// Every key the app follows while signed in.
-pub const LIVE_KEYS: [&str; 6] = ["api:/environments", "api:/stacks", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals"];
+pub const LIVE_KEYS: [&str; 11] = [
+    "api:/environments",
+    "api:/stacks",
+    "api:/jobs",
+    "api:/alerts",
+    "api:/notifications",
+    "api:/terminals",
+    "api:/uptime",
+    "api:/incidents",
+    "api:/oncall",
+    "api:/changes",
+    "api:/approvals",
+];
 
-fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
+pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row }
 }
 
-fn strings(items: &[&str]) -> ModelRc<SharedString> {
+pub(crate) fn strings(items: &[&str]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(items.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()))
 }
 
@@ -231,6 +246,7 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_output_filter_edited(move |_| a.refilter());
     crate::templates::wire(app, &s);
+    crate::operations::wire(app, &s);
     let a = app.clone();
     s.on_map_chosen(move |i| a.choose_service(i));
     let a = app.clone();
@@ -499,7 +515,7 @@ impl App {
                 vec![action("attach", "Attach", true, true), action("close", "Close Session", false, true)],
                 "Enter attaches to a session",
             ),
-            _ => ("", "", "", &[], vec![], ""),
+            section => crate::operations::heading(section),
         };
         s.set_list_area(area.into());
         s.set_list_title(title.into());
@@ -534,11 +550,14 @@ impl App {
             Section::Notifications => rows::inbox_columns(),
             Section::Terminals => rows::terminal_columns(),
             Section::Stacks => rows::stack_columns(),
-            _ => ModelRc::default(),
+            section => crate::operations::columns(section, 0),
         });
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
         s.set_list_tab_counts(ModelRc::default());
+        if crate::operations::is_ops(section) {
+            self.ops_setup(section, &s);
+        }
         if section == Section::Images {
             self.checked.borrow_mut().clear();
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("images-check", "Check Now", false, false)])));
@@ -632,6 +651,7 @@ impl App {
             }
             Some(Section::Monitoring) => self.monitoring_tab(tab),
             Some(Section::Platform) => self.show_platform_tab(tab),
+            Some(section) if crate::operations::is_ops(section) => self.ops_tab(tab),
             _ => self.render(),
         }
     }
@@ -1029,6 +1049,9 @@ impl App {
     /// A Needs Attention item's button or Enter: opens the server, stack or
     /// container logs it is about, or its page in the browser.
     fn side_activated(&self, row: i32) {
+        if self.ops_side_activated(row) {
+            return;
+        }
         enum Go {
             Server(Environment),
             Stack(StackPage),
@@ -1172,6 +1195,9 @@ impl App {
             Some(Section::Platform) => self.platform.borrow().as_ref().map(|p| platforms::web(p.kind).to_string()).unwrap_or_default(),
             Some(section) if kind_of(section).is_some() => platforms::web(kind_of(section).unwrap_or(Kind::Swarm)).to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
+            Some(section) if crate::operations::is_ops(section) => {
+                self.ops_web(section, self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0))
+            }
             Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
             Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
@@ -1199,15 +1225,18 @@ impl App {
             Section::Stack => self.stack_tab.get(),
             Section::Monitoring => ui.global::<AppState>().get_list_tab(),
             Section::Platform => self.platform_tab.get(),
+            section if crate::operations::is_ops(section) => ui.global::<AppState>().get_list_tab(),
             _ => self.server_tab.get(),
         };
         let platform = self.platform.borrow().clone();
+        let focus = self.ops.borrow().focus.clone();
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
             let result = match (section, platform) {
                 (Section::Platform, Some(p)) => cluster_tab(&client, &p, tab).await,
                 (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
+                (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab, focus).await,
                 _ => fetch(&client, section, server, stack, tab).await,
             };
             on_ui(move |app, ui| {
@@ -1266,7 +1295,7 @@ impl App {
                                     4 => "No executions for this stack match.",
                                     _ => "No deploys recorded yet.",
                                 },
-                                _ => "Nothing to show.",
+                                section => crate::operations::empty(section, s.get_list_tab()),
                             }
                             .into(),
                         );
@@ -1342,6 +1371,7 @@ impl App {
             Data::Platform(l) => l.len(),
             Data::Templates(t) => t.items.len(),
             Data::Map(m) => m.nodes.len(),
+            Data::Ops(o) => o.len(),
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1565,6 +1595,7 @@ impl App {
                     }
                 }
             }
+            Data::Ops(o) => self.ops_rows(&s, o, &keep, &mut visible, &mut table),
             Data::Infra(infra) => {
                 // Busiest first; servers without a sample last.
                 let mut order: Vec<usize> = (0..infra.overview.servers.len()).collect();
@@ -1643,6 +1674,9 @@ impl App {
         *self.visible.borrow_mut() = visible;
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
+        if reselect >= 0 && crate::operations::is_ops(s.get_section()) {
+            self.ops_reselected(reselect);
+        }
         s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
@@ -1680,6 +1714,10 @@ impl App {
     }
 
     fn selection_changed(&self, row: i32) {
+        if self.state().is_some_and(|ui| crate::operations::is_ops(ui.global::<AppState>().get_section())) {
+            self.ops_selected(row);
+            return;
+        }
         if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Images) {
             self.update_pane();
             return;
@@ -1721,6 +1759,10 @@ impl App {
 
     fn activated(&self, row: i32) {
         let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        if section.is_some_and(crate::operations::is_ops) {
+            self.ops_activated(row);
+            return;
+        }
         if section == Some(Section::Monitoring) {
             self.selection_changed(row);
             return;
@@ -1809,7 +1851,7 @@ impl App {
             }
             Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
             Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
-            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::None => None,
+            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -1838,6 +1880,9 @@ impl App {
     }
 
     fn list_action(&self, id: &str, row: i32) {
+        if self.ops_action(id, row) {
+            return;
+        }
         if id == "server-terminal" {
             let env = self.server.borrow().clone();
             if let Some(e) = env {
@@ -1990,7 +2035,7 @@ impl App {
 
     /// Queues a stack action and follows its execution in the split pane
     /// (mockup 05).
-    fn run_stack(&self, p: String, name: &str, body: serde_json::Value, label: &str) {
+    pub(crate) fn run_stack(&self, p: String, name: &str, body: serde_json::Value, label: &str) {
         self.send_stack(p, name.to_string(), body, label.to_string(), None);
     }
 
@@ -2033,7 +2078,7 @@ impl App {
     }
 
     /// Runs an action, says how it went, and reloads the list.
-    fn request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &str) {
+    pub(crate) fn request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &str) {
         self.send_request(method, p, body, done.to_string(), None);
     }
 
@@ -2078,10 +2123,14 @@ impl App {
         self.rt.spawn(async move {
             let alerts: wemanageit::Result<Vec<Alert>> = client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "1000")], None).await;
             let inbox: wemanageit::Result<Inbox> = client.call_as("GET", "/api/notifications", &[("unread", "true"), ("limit", "20")], None).await;
+            let incidents = crate::operations::open_incidents(&client).await;
             on_ui(move |app, ui| {
                 let s = ui.global::<AppState>();
                 if let Ok(a) = alerts {
                     s.set_open_alerts(a.len() as i32);
+                }
+                if let Some(n) = incidents {
+                    s.set_incidents_count(n);
                 }
                 if let Ok(i) = inbox {
                     s.set_unread_count(i.unread as i32);
@@ -2120,8 +2169,11 @@ impl App {
     /// A live-update key changed: refresh the counts, and the list when it
     /// shows that kind of thing (at most once a second).
     pub fn on_live(&self, key: &str) {
-        if matches!(key, "api:/alerts" | "api:/notifications") {
+        if matches!(key, "api:/alerts" | "api:/notifications" | "api:/incidents") {
             self.refresh_counts();
+        }
+        if key == "api:/approvals" {
+            self.poll_approvals();
         }
         let Some(ui) = self.state() else { return };
         let section = ui.global::<AppState>().get_section();
@@ -2835,7 +2887,8 @@ pub fn infra_stats(i: &Infra) -> Vec<Stat> {
 }
 
 /// Takes away the second table only the Infrastructure Overview has.
-fn clear_side(s: &AppState) {
+pub(crate) fn clear_side(s: &AppState) {
+    crate::operations::clear(s);
     s.set_list_main_title(SharedString::new());
     s.set_list_side_title(SharedString::new());
     s.set_list_side_columns(ModelRc::default());

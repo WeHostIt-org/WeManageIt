@@ -1016,6 +1016,12 @@ pub struct TemplateDeployment {
     pub state: String,
     pub job_id: String,
     pub note: String,
+    pub template_title: String,
+    pub kind: String,
+    pub environment: String,
+    pub name: String,
+    pub requested_by: String,
+    pub created_at: String,
 }
 
 #[cfg(test)]

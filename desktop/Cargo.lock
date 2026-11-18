@@ -6287,6 +6287,7 @@ dependencies = [
  "arboard",
  "futures-util",
  "png 0.17.16",
+ "serde",
  "serde_json",
  "slint",
  "slint-build",

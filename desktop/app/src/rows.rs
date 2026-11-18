@@ -10,19 +10,19 @@ use wmi_desktop_terminal::Row;
 
 use crate::{Stat, TableCell, TableColumn, TableRow, TermRow, TermRun};
 
-fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
+pub(crate) fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
     TableCell { text: text.into(), sub: sub.into(), tone }
 }
 
-fn columns(cols: &[(&str, f32)]) -> ModelRc<TableColumn> {
+pub(crate) fn columns(cols: &[(&str, f32)]) -> ModelRc<TableColumn> {
     ModelRc::new(VecModel::from(cols.iter().map(|(t, w)| TableColumn { title: (*t).into(), width: *w }).collect::<Vec<_>>()))
 }
 
-fn row(id: &str, cells: Vec<TableCell>) -> TableRow {
+pub(crate) fn row(id: &str, cells: Vec<TableCell>) -> TableRow {
     TableRow { id: id.into(), cells: ModelRc::new(VecModel::from(cells)), button: Default::default() }
 }
 
-fn or_dash(s: &str) -> &str {
+pub(crate) fn or_dash(s: &str) -> &str {
     if s.is_empty() {
         "—"
     } else {

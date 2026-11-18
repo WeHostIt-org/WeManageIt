@@ -1,7 +1,7 @@
 // The list page every section uses (mockups 03, 04, 06 and 07): heading,
 // filter, state tabs, toolbar, the table, and a split pane underneath for
 // container logs or an execution's live output.
-import { LineEdit, TextEdit } from "std-widgets.slint";
+import { LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
@@ -153,6 +153,163 @@ component StatCard inherits Rectangle {
     }
 }
 
+// A labelled field in the side form (an approval's fields, a status update).
+component FormRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 10px;
+    Text {
+        width: 110px;
+        text: root.label;
+        color: Graphite.foreground;
+        font-size: 13.5px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    @children
+}
+
+// On-Call's week (mockup 21): one lane per schedule, a coloured stretch
+// per person on call.
+component Lanes inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    height: 58px + AppState.lanes.length * 30px;
+    accessible-role: AccessibleRole.list;
+    accessible-label: AppState.lanes-title;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        HorizontalLayout {
+            Text {
+                width: 150px;
+                text: AppState.lanes-title;
+                color: Graphite.foreground;
+                font-weight: 600;
+                font-size: 15px;
+            }
+            for d in AppState.lane-days: Text {
+                horizontal-stretch: 1;
+                text: d;
+                color: Graphite.muted;
+                font-size: 12.5px;
+            }
+        }
+        for lane in AppState.lanes: HorizontalLayout {
+            height: 24px;
+            Text {
+                width: 150px;
+                text: lane.label;
+                color: Graphite.foreground;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            track := Rectangle {
+                horizontal-stretch: 1;
+                for seg in lane.segments: Rectangle {
+                    x: seg.from * track.width + 1px;
+                    width: max(2px, seg.width * track.width - 2px);
+                    height: 22px;
+                    border-radius: 5px;
+                    background: seg.tone == 4 ? Graphite.cyan : seg.tone == 2 ? Tokens.warn : Graphite.secondary;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: lane.label + ": " + seg.label;
+                    Text {
+                        x: 6px;
+                        width: parent.width - 8px;
+                        text: seg.label;
+                        color: Graphite.canvas;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The Change Calendar's week (mockup 22).
+component Calendar inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Change calendar, " + AppState.cal-range;
+    HorizontalLayout {
+        for day[d] in AppState.cal-days: Rectangle {
+            horizontal-stretch: 1;
+            if day.band != "": Rectangle {
+                y: 30px + day.band-from * (parent.height - 30px);
+                height: parent.height - self.y;
+                background: #3a1c1c80;
+                Text {
+                    x: 8px;
+                    y: 8px;
+                    width: parent.width - 12px;
+                    text: day.band;
+                    color: Tokens.bad;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+            if d < AppState.cal-days.length - 1: Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Tokens.divider;
+            }
+            VerticalLayout {
+                padding: 6px;
+                spacing: 5px;
+                alignment: start;
+                Text {
+                    text: day.label;
+                    color: day.today ? Graphite.cyan : Graphite.muted;
+                    font-weight: 600;
+                    font-size: 12.5px;
+                }
+                for ev[e] in day.events: Rectangle {
+                    height: label.preferred-height + 8px;
+                    border-radius: 5px;
+                    background: ev.tone == 4 ? Graphite.selected : Graphite.panel-raised;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: day.label + ": " + ev.text;
+                    accessible-action-default => {
+                        AppState.cal-chosen(d, e);
+                    }
+                    Rectangle {
+                        x: 0;
+                        width: 3px;
+                        border-radius: 2px;
+                        background: ev.tone == 1 ? Tokens.good : ev.tone == 3 ? Tokens.bad : ev.tone == 2 ? Tokens.warn : ev.tone == 4 ? Graphite.cyan : Graphite.muted;
+                    }
+                    label := Text {
+                        x: 8px;
+                        y: 4px;
+                        width: parent.width - 12px;
+                        text: ev.text;
+                        color: ev.tone == 4 ? Graphite.foreground : Graphite.secondary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.cal-chosen(d, e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component ListPage inherits VerticalLayout {
     spacing: 12px;
     Small {
@@ -232,9 +389,81 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
+    if AppState.banner-title != "": Rectangle {
+        height: 72px;
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                Tag {
+                    text: AppState.banner-tag;
+                    tone: AppState.banner-tone;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: AppState.banner-title;
+                    color: Graphite.foreground;
+                    font-size: 17px;
+                    font-weight: 700;
+                }
+                Small {
+                    text: AppState.banner-text;
+                }
+            }
+            for action in AppState.banner-actions: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: action.label;
+                    primary: action.primary;
+                    clicked => {
+                        AppState.list-action(action.id, -1);
+                    }
+                }
+            }
+        }
+    }
     if !AppState.list-text-only && AppState.section != Section.infra: HorizontalLayout {
         spacing: 10px;
-        LineEdit {
+        if AppState.cal-days.length > 0: HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: "‹";
+                accessible-label: "Previous week";
+                clicked => {
+                    AppState.cal-step(-1);
+                }
+            }
+            Text {
+                text: AppState.cal-range;
+                color: Graphite.foreground;
+                font-weight: 600;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            Button {
+                text: "›";
+                accessible-label: "Next week";
+                clicked => {
+                    AppState.cal-step(1);
+                }
+            }
+            Button {
+                text: "Today";
+                clicked => {
+                    AppState.cal-step(0);
+                }
+            }
+        }
+        if AppState.cal-days.length == 0: LineEdit {
             width: 300px;
             height: 34px;
             placeholder-text: AppState.list-filter-placeholder;
@@ -463,7 +692,11 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0): DataTable {
+            if AppState.lanes.length > 0: Lanes { }
+            if AppState.cal-days.length > 0: Calendar {
+                vertical-stretch: 1;
+            }
+            if AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -488,6 +721,25 @@ export component ListPage inherits VerticalLayout {
                     AppState.list-toggled(i);
                 }
             }
+            if AppState.compose-placeholder != "": HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    height: 36px;
+                    placeholder-text: AppState.compose-placeholder;
+                    text <=> AppState.compose-text;
+                    accessible-label: AppState.compose-placeholder;
+                    accepted => {
+                        AppState.compose-sent();
+                    }
+                }
+                Button {
+                    text: AppState.compose-button;
+                    enabled: AppState.compose-text != "";
+                    clicked => {
+                        AppState.compose-sent();
+                    }
+                }
+            }
         }
         if AppState.list-side-columns.length > 0: VerticalLayout {
             horizontal-stretch: AppState.list-side-width > 0 ? 0 : 1;
@@ -510,6 +762,44 @@ export component ListPage inherits VerticalLayout {
                 }
                 activated(i) => {
                     AppState.list-side-activated(i);
+                }
+            }
+            if AppState.list-side-text != "": Text {
+                text: AppState.list-side-text;
+                color: Graphite.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            for p[i] in AppState.list-side-form: FormRow {
+                label: p.label;
+                if p.kind == 0: LineEdit {
+                    height: 34px;
+                    text: p.value;
+                    placeholder-text: p.hint;
+                    accessible-label: p.label;
+                    edited(text) => {
+                        AppState.side-form-edited(i, text);
+                    }
+                }
+                if p.kind == 2: ComboBox {
+                    height: 34px;
+                    model: p.options;
+                    current-index: p.chosen;
+                    selected(value) => {
+                        AppState.side-form-chosen(i, self.current-index);
+                    }
+                }
+            }
+            if AppState.list-side-buttons.length > 0: HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                for action in AppState.list-side-buttons: Button {
+                    text: action.label;
+                    primary: action.primary;
+                    enabled: !action.needs-row || AppState.list-selected >= 0;
+                    clicked => {
+                        AppState.list-action(action.id, AppState.list-selected);
+                    }
                 }
             }
         }

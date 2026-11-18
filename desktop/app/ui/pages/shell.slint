@@ -378,6 +378,39 @@ component Sidebar inherits Rectangle {
                         clicked => { AppState.choose-section(Section.servicemap); }
                     }
                 }
+                SectionLabel { text: "OPERATIONS"; }
+                NavItem {
+                    text: "Backups";
+                    active: AppState.section == Section.backups;
+                    clicked => { AppState.choose-section(Section.backups); }
+                }
+                NavItem {
+                    text: "Status";
+                    active: AppState.section == Section.status;
+                    clicked => { AppState.choose-section(Section.status); }
+                }
+                NavItem {
+                    text: "Incidents";
+                    count: AppState.incidents-count > 0 ? "\{AppState.incidents-count}" : "";
+                    active: AppState.section == Section.incidents || AppState.section == Section.incident;
+                    clicked => { AppState.choose-section(Section.incidents); }
+                }
+                NavItem {
+                    text: "On-Call";
+                    active: AppState.section == Section.oncall;
+                    clicked => { AppState.choose-section(Section.oncall); }
+                }
+                NavItem {
+                    text: "Change Calendar";
+                    active: AppState.section == Section.changes;
+                    clicked => { AppState.choose-section(Section.changes); }
+                }
+                NavItem {
+                    text: "Approvals";
+                    count: AppState.approvals-count > 0 ? "\{AppState.approvals-count}" : "";
+                    active: AppState.section == Section.approvals;
+                    clicked => { AppState.choose-section(Section.approvals); }
+                }
                 SectionLabel { text: "AUTOMATION"; }
                 NavItem {
                     text: "Executions";
@@ -398,7 +431,7 @@ component Sidebar inherits Rectangle {
                     clicked => { AppState.choose-section(Section.notifications); }
                 }
                 SectionLabel { text: "LATER PHASES"; }
-                for name in ["Backups", "Security & Access", "Status & Incidents", "Observe"]: NavItem {
+                for name in ["Security & Access", "Observe"]: NavItem {
                     text: name;
                     dimmed: true;
                     clicked => {
@@ -792,7 +825,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.backups || AppState.section == Section.status || AppState.section == Section.incidents || AppState.section == Section.incident || AppState.section == Section.oncall || AppState.section == Section.changes || AppState.section == Section.approvals || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

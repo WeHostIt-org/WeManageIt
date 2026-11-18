@@ -15,6 +15,7 @@
 
 mod demo;
 mod menus;
+mod operations;
 mod pages;
 mod password;
 mod platforms;
@@ -120,6 +121,8 @@ struct App {
     // The logs pane: paused, and its lines before the filter.
     paused: Cell<bool>,
     log_raw: RefCell<String>,
+    // The Operations pages (mockups 17–23).
+    ops: RefCell<operations::OpsState>,
 }
 
 thread_local! {
@@ -205,6 +208,7 @@ fn main() {
         platform_tab: Cell::new(0),
         paused: Cell::new(false),
         log_raw: RefCell::default(),
+        ops: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
@@ -664,6 +668,20 @@ impl App {
                 }
             });
         }
+        // Approvals waiting: checked every minute until Core sends an
+        // "approval requested" event (docs/DESKTOP.md, known limits).
+        {
+            let mut stop_rx = stop.subscribe();
+            self.rt.spawn(async move {
+                let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+                loop {
+                    tokio::select! {
+                        _ = stop_rx.changed() => return,
+                        _ = every.tick() => on_ui(|app, _| app.poll_approvals()),
+                    }
+                }
+            });
+        }
         // Each list refreshes when what it shows changes.
         for key in pages::LIVE_KEYS {
             let mut changed = router.subscribe(key);
@@ -693,6 +711,9 @@ impl App {
         s.set_open_alerts(0);
         s.set_unread_count(0);
         *self.seen.borrow_mut() = None;
+        self.ops.borrow_mut().seen_approvals = None;
+        s.set_approvals_count(0);
+        s.set_incidents_count(0);
         s.set_term_open(false);
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
@@ -729,6 +750,7 @@ impl App {
         self.revealed.borrow_mut().clear();
         self.checked.borrow_mut().clear();
         self.close_deploy();
+        self.close_restore();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);
