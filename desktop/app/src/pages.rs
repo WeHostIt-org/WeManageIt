@@ -13,8 +13,9 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, ContainerPage, DeployRecord, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview,
-    Job, JobPage, LocalImage, Logs, Stack, StackGitInfo, StackService, StackServices, StackStatus, Summary, TerminalSession,
+    Alert, AssetDetail, AssetKinds, AssetPage, ContainerItem, ContainerPage, DeployRecord, Disk, DockerNetwork, DockerVolume, Environment, HostDetails,
+    ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview, InfraServer, Job, JobPage, LocalImage, Logs, Stack, StackGitInfo, StackService, StackServices,
+    StackStatus, Summary, TerminalSession, TimelineEntry,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -49,6 +50,31 @@ pub enum Data {
     Infra(Box<Infra>),
     /// Images, Networks or Volumes on every server (mockup 11).
     Fleet(Box<Fleet>),
+    /// The server page's Overview or Hardware tab (mockup 12).
+    Host(Box<HostPage>),
+    /// Inventory or Hardware: assets with their kind's label (mockup 12).
+    Assets(Box<Assets>),
+}
+
+/// What the server page's Overview and Hardware tabs show.
+#[derive(Default)]
+pub struct HostPage {
+    pub host: Option<HostDetails>,
+    pub usage: Option<InfraServer>,
+    /// The last 30 days of the server's inventory timeline, newest first.
+    pub changes: Vec<TimelineEntry>,
+    pub asset: Option<AssetDetail>,
+    pub disks: Vec<Disk>,
+    pub hardware: bool,
+    pub today: String,
+}
+
+/// What the Inventory and Hardware pages list.
+#[derive(Default)]
+pub struct Assets {
+    pub items: Vec<(AssetDetail, String)>,
+    pub hardware: bool,
+    pub today: String,
 }
 
 /// What the fleet-wide Images, Networks and Volumes pages list. Each item
@@ -108,7 +134,7 @@ pub enum Pane {
 /// The live-update key whose changes refresh each section.
 fn live_key(section: Section) -> &'static str {
     match section {
-        Section::Servers | Section::Server | Section::Containers | Section::Infra | Section::Images | Section::Networks | Section::Volumes => {
+        Section::Servers | Section::Server | Section::Hosts | Section::Containers | Section::Infra | Section::Images | Section::Networks | Section::Volumes => {
             "api:/environments"
         }
         Section::Stacks | Section::Stack => "api:/stacks",
@@ -288,6 +314,30 @@ impl App {
                 vec![action("resolve", "Resolve", false, true)],
                 "The table lists open alerts · Enter opens one in your browser",
             ),
+            Section::Hosts => (
+                "Inventory & Maps",
+                "Hosts",
+                "Every machine WeManageIt manages, with its health and what it runs.",
+                &[],
+                vec![action("terminal", "Open Terminal", false, true)],
+                "Enter opens a host's Overview, Host and Hardware tabs",
+            ),
+            Section::Inventory => (
+                "Inventory & Maps",
+                "Inventory",
+                "Every asset the inventory knows: servers, devices, services and more.",
+                &[],
+                vec![],
+                "Enter opens an asset in the browser · edit, import and export there",
+            ),
+            Section::Hardware => (
+                "Inventory & Maps",
+                "Hardware",
+                "Physical machines and devices, with their models, serials and warranties.",
+                &[],
+                vec![],
+                "Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser",
+            ),
             Section::Servers => (
                 "Infrastructure",
                 "Servers",
@@ -378,7 +428,9 @@ impl App {
             Section::Images => rows::fleet_columns(rows::image_columns()),
             Section::Networks => rows::fleet_columns(rows::network_columns()),
             Section::Volumes => rows::fleet_columns(rows::volume_columns()),
-            Section::Servers => rows::server_columns(),
+            Section::Servers | Section::Hosts => rows::server_columns(),
+            Section::Inventory => rows::asset_columns(),
+            Section::Hardware => rows::hardware_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
             Section::Alerts => rows::alert_columns(),
@@ -394,6 +446,9 @@ impl App {
             self.checked.borrow_mut().clear();
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("images-check", "Check Now", false, false)])));
             s.set_list_hint(images_hint(0).into());
+        }
+        if matches!(section, Section::Inventory | Section::Hardware) {
+            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("inventory-browser", "Export in Browser", false, false)])));
         }
         if section == Section::Infra {
             s.set_list_main_title("Busiest Servers".into());
@@ -478,8 +533,11 @@ impl App {
         self.close_pane();
         self.server_tab.set(tab);
         s.set_list_tab(tab);
+        clear_side(&s);
+        s.set_stats(ModelRc::default());
         let (columns, actions, hint, what) = match tab {
-            0 => (
+            0 => (rows::detail_columns(), vec![], "Usage is sampled every minute · recent changes come from the inventory", "details"),
+            1 => (
                 rows::container_columns(),
                 vec![
                     action("start", "Start", false, true),
@@ -491,7 +549,7 @@ impl App {
                 "Enter shows a container's logs",
                 "containers",
             ),
-            1 => (
+            2 => (
                 rows::stack_columns(),
                 vec![
                     action("deploy", "Deploy", true, true),
@@ -503,9 +561,11 @@ impl App {
                 "Enter opens a stack · actions show their live output underneath",
                 "stacks",
             ),
-            2 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
-            3 => (rows::image_columns(), vec![], READ_ONLY, "images"),
-            4 => (rows::network_columns(), vec![], READ_ONLY, "networks"),
+            3 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
+            4 => (rows::detail_columns(), vec![], "Read-only · the engine's settings as the server reports them", "settings"),
+            5 => (rows::disk_columns(), vec![], "Disks come from the agent · the Hardware panel from the inventory", "disks"),
+            6 => (rows::image_columns(), vec![], READ_ONLY, "images"),
+            7 => (rows::network_columns(), vec![], READ_ONLY, "networks"),
             _ => (rows::volume_columns(), vec![], READ_ONLY, "volumes"),
         };
         s.set_list_columns(columns);
@@ -518,7 +578,20 @@ impl App {
         s.set_list_rows(ModelRc::default());
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
-        if tab == 2 {
+        if tab == 0 {
+            s.set_list_main_title("Host".into());
+            s.set_list_side_title("Recent Changes".into());
+            s.set_list_side_columns(rows::change_columns());
+            s.set_list_side_empty("No changes in the last 30 days.".into());
+        }
+        if tab == 5 {
+            s.set_list_main_title("Disks".into());
+            s.set_list_side_title("Hardware".into());
+            s.set_list_side_columns(rows::pane_columns());
+            s.set_list_side_width(360.0);
+            s.set_list_side_empty("This server is not in the inventory yet.".into());
+        }
+        if tab == 3 {
             let weak = self.ui.clone();
             self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
                 if weak.upgrade().is_some() {
@@ -772,6 +845,9 @@ impl App {
             Some(Section::Images) if self.state().is_some_and(|ui| ui.global::<AppState>().get_list_tab() == 1) => "/#Image%20updates".to_string(),
             Some(Section::Images) => "/#Images".to_string(),
             Some(Section::Networks) => "/#Networks".to_string(),
+            Some(Section::Hosts) => "/#Hosts".to_string(),
+            Some(Section::Inventory) => "/#Inventory".to_string(),
+            Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
             Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
             Some(Section::Stack) => self
@@ -806,7 +882,7 @@ impl App {
                 let s = ui.global::<AppState>();
                 match result {
                     Ok((data, note)) => {
-                        if let Data::Servers(list) = &data {
+                        if let (Data::Servers(list), Section::Servers) = (&data, section) {
                             s.set_server_count(list.len() as i32);
                         }
                         *app.data.borrow_mut() = data;
@@ -829,12 +905,17 @@ impl App {
                                 Section::Notifications => "Your inbox is empty.",
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
                                 Section::Stacks => "No Compose stacks match.",
+                                Section::Hosts => "No hosts yet.",
+                                Section::Inventory => "The inventory is empty.",
+                                Section::Hardware => "No hardware in the inventory yet. Add machines in the browser.",
                                 Section::Server => match app.server_tab.get() {
-                                    0 => "No containers on this server match.",
-                                    1 => "No Compose stacks on this server match.",
-                                    2 => "No executions on this server match.",
-                                    3 => "No images on this server match.",
-                                    4 => "No networks on this server match.",
+                                    0 | 4 => "This server did not send its host details.",
+                                    1 => "No containers on this server match.",
+                                    2 => "No Compose stacks on this server match.",
+                                    3 => "No executions on this server match.",
+                                    5 => "No disks reported. Disks need host management on the agent.",
+                                    6 => "No images on this server match.",
+                                    7 => "No networks on this server match.",
                                     _ => "No volumes on this server match.",
                                 },
                                 Section::Stack => match app.stack_tab.get() {
@@ -908,6 +989,9 @@ impl App {
             Data::Env(l) => l.len(),
             Data::Deploys(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
+            Data::Host(h) if h.hardware => h.disks.len(),
+            Data::Host(h) => h.host.as_ref().map(|x| rows::host_summary(x).len()).unwrap_or(0),
+            Data::Assets(a) => a.items.len(),
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1051,6 +1135,36 @@ impl App {
                     if keep(format!("{} {} {}", d.commit, d.branch, d.actor)) {
                         visible.push(i);
                         table.push(rows::deploy_row(d));
+                    }
+                }
+            }
+            Data::Host(h) if h.hardware => {
+                for (i, x) in h.disks.iter().enumerate() {
+                    if keep(format!("{} {} {} {}", x.name, x.vendor, x.model, x.serial)) {
+                        visible.push(i);
+                        table.push(rows::disk_row(x));
+                    }
+                }
+                let pane = rows::hardware_details(h.asset.as_ref().map(|a| &a.attributes), h.host.as_ref(), &h.today);
+                s.set_list_side_rows(rows::model(pane.iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
+            }
+            Data::Host(h) => {
+                let details = h.host.as_ref().map(rows::host_summary).unwrap_or_default();
+                for (i, (label, value, tone)) in details.iter().enumerate() {
+                    if keep(format!("{label} {value}")) {
+                        visible.push(i);
+                        table.push(rows::detail_row(label, value, *tone));
+                    }
+                }
+                s.set_list_side_rows(rows::model(h.changes.iter().enumerate().map(|(i, t)| rows::change_row(t, i)).collect()));
+                s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(h.usage.as_ref(), h.host.as_ref()))));
+            }
+            Data::Assets(a) => {
+                for (i, (x, kind)) in a.items.iter().enumerate() {
+                    let (sm, at) = (&x.summary, &x.attributes);
+                    if keep(format!("{} {kind} {} {} {} {}", sm.name, sm.location, at.manufacturer, at.model, at.serial)) {
+                        visible.push(i);
+                        table.push(if a.hardware { rows::hardware_row(x, kind, &a.today) } else { rows::asset_row(sm, kind) });
                     }
                 }
             }
@@ -1219,18 +1333,20 @@ impl App {
                 let tab = self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0);
                 let server = |e: usize, t: i32| fl.envs.get(e).map(|env| Next::ServerTab(env.clone(), t));
                 match section {
-                    Some(Section::Networks) => fl.networks.get(i).and_then(|(e, _)| server(*e, 4)),
-                    Some(Section::Volumes) => fl.volumes.get(i).and_then(|(e, _)| server(*e, 5)),
+                    Some(Section::Networks) => fl.networks.get(i).and_then(|(e, _)| server(*e, 7)),
+                    Some(Section::Volumes) => fl.volumes.get(i).and_then(|(e, _)| server(*e, 8)),
                     _ if tab == 1 => fl.updates.get(i).and_then(|u| {
                         let stack = u.targets.iter().find(|t| t.kind == "stack").and_then(|t| fl.stacks.iter().find(|(st, _, _)| st.id == t.id));
                         match stack {
                             Some((st, status, server)) => Some(Next::Stack(StackPage { stack: st.clone(), status: status.clone(), server: server.clone() })),
-                            None => fl.envs.iter().find(|e| e.id == u.environment_id).map(|e| Next::ServerTab(e.clone(), 0)),
+                            None => fl.envs.iter().find(|e| e.id == u.environment_id).map(|e| Next::ServerTab(e.clone(), 1)),
                         }
                     }),
-                    _ => fl.images.get(i).and_then(|(e, _)| server(*e, 3)),
+                    _ => fl.images.get(i).and_then(|(e, _)| server(*e, 6)),
                 }
             }
+            Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
+            Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
             Data::Details(_) | Data::None => None,
         };
         match next {
@@ -1266,6 +1382,10 @@ impl App {
                 let body = json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS});
                 self.open_terminal(body, format!("{} (host)", e.name));
             }
+            return;
+        }
+        if id == "inventory-browser" {
+            self.open_browser(&self.web_page());
             return;
         }
         if id == "images-check" {
@@ -2009,8 +2129,8 @@ fn new_items(seen: &mut std::collections::HashSet<i64>, items: Vec<InboxItem>) -
 /// The menu's ids are list actions.
 pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
     let menu: &[(&str, &str)] = match (section, tab) {
-        (Section::Servers, _) => &[("open", "Open"), ("terminal", "Open Terminal"), ("browser", "Open in Browser")],
-        (Section::Containers, _) | (Section::Server, 0) => &[
+        (Section::Servers | Section::Hosts, _) => &[("open", "Open"), ("terminal", "Open Terminal"), ("browser", "Open in Browser")],
+        (Section::Containers, _) | (Section::Server, 1) => &[
             ("logs", "Logs"),
             ("terminal", "Open Terminal (exec)"),
             ("inspect", "Inspect"),
@@ -2018,7 +2138,7 @@ pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
             ("stop", "Stop"),
             ("browser", "Open in Browser"),
         ],
-        (Section::Stacks, _) | (Section::Server, 1) => {
+        (Section::Stacks, _) | (Section::Server, 2) => {
             &[("open", "Open"), ("redeploy", "Pull and Redeploy"), ("pull", "Pull Images"), ("stop", "Stop"), ("compose", "Compose File")]
         }
         (Section::Stack, 1) => &[("logs", "Logs")],
@@ -2106,7 +2226,7 @@ fn on_server(resource: &str, server: &str) -> bool {
 
 /// The server page's tabs that live in the desktop app; the rest open in
 /// the browser.
-pub const SERVER_TABS: [&str; 6] = ["Containers", "Compose Stacks", "Executions", "Images", "Networks", "Volumes"];
+pub const SERVER_TABS: [&str; 9] = ["Overview", "Containers", "Compose Stacks", "Executions", "Host", "Hardware", "Images", "Networks", "Volumes"];
 /// The hint under the server page's read-only tabs.
 const READ_ONLY: &str = "Read-only here · Open in Browser to pull, prune or remove";
 
@@ -2297,6 +2417,73 @@ async fn stack_jobs(client: &Client, p: &StackPage, deploys_only: bool) -> weman
     Ok((Data::Jobs(page.items), more.then(|| "the newest 50".to_string())))
 }
 
+/// The server page's Overview (hardware false) or Hardware tab. Each part
+/// is optional: a server without host management still shows its usage.
+async fn host_page(client: &Client, env: &Environment, hardware: bool) -> HostPage {
+    let key = format!("server:{}", env.id);
+    let asset_path = path("/api/inventory/assets/{id}", &[("id", &key)]);
+    let mut p = HostPage { hardware, today: rows::today(), ..Default::default() };
+    p.host = client.call_as("GET", &path("/api/environments/{id}/host", &[("id", &env.id)]), &[], None).await.ok();
+    if hardware {
+        p.disks = client.call_as("GET", &path("/api/environments/{id}/host/disks", &[("id", &env.id)]), &[], None).await.unwrap_or_default();
+        p.asset = client.call_as("GET", &asset_path, &[], None).await.ok();
+    } else {
+        let overview: Option<InfraOverview> = client.call_as("GET", "/api/infrastructure/overview", &[], None).await.ok();
+        p.usage = overview.and_then(|o| o.servers.into_iter().find(|x| x.environment_id == env.id));
+        let mut changes: Vec<TimelineEntry> = client.call_as("GET", &format!("{asset_path}/timeline"), &[], None).await.unwrap_or_default();
+        changes.sort_by(|a, b| b.at.cmp(&a.at));
+        changes.truncate(25);
+        p.changes = changes;
+    }
+    p
+}
+
+/// The most hardware assets the Hardware page reads in detail.
+const HARDWARE_CAP: usize = 200;
+
+/// The Inventory page (every asset) or the Hardware page (assets of the
+/// hardware kinds, each read in detail for its manufacturer and warranty).
+async fn assets(client: &Client, hardware: bool) -> wemanageit::Result<(Data, Option<String>)> {
+    let kinds: AssetKinds = client.call_as("GET", "/api/inventory/kinds", &[], None).await.unwrap_or_default();
+    let label = |k: &str| kinds.kinds.iter().find(|x| x.kind == k).map(|x| x.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| rows::title_case(k));
+    let today = rows::today();
+    if !hardware {
+        let page: AssetPage = client.call_as("GET", "/api/inventory/assets", &[("limit", "500")], None).await?;
+        let note = (page.total > page.items.len() as i64).then(|| format!("the first {} of {}", page.items.len(), page.total));
+        let items = page
+            .items
+            .into_iter()
+            .map(|a| {
+                let l = label(&a.kind);
+                (AssetDetail { summary: a, ..Default::default() }, l)
+            })
+            .collect();
+        return Ok((Data::Assets(Box::new(Assets { items, hardware, today })), note));
+    }
+    let mut summaries = Vec::new();
+    for k in kinds.kinds.iter().filter(|k| k.hardware) {
+        let page: AssetPage = client.call_as("GET", "/api/inventory/assets", &[("kind", k.kind.as_str()), ("limit", "500")], None).await?;
+        summaries.extend(page.items);
+    }
+    summaries.sort_by_key(|a| a.name.to_lowercase());
+    let note = (summaries.len() > HARDWARE_CAP).then(|| format!("the first {HARDWARE_CAP} of {}", summaries.len()));
+    summaries.truncate(HARDWARE_CAP);
+    let details = futures_util::future::join_all(summaries.iter().map(|a| {
+        let p = path("/api/inventory/assets/{id}", &[("id", &a.id)]);
+        async move { client.call_as::<AssetDetail>("GET", &p, &[], None).await }
+    }))
+    .await;
+    let items = summaries
+        .into_iter()
+        .zip(details)
+        .map(|(sm, d)| {
+            let l = label(&sm.kind);
+            (d.unwrap_or(AssetDetail { summary: sm, ..Default::default() }), l)
+        })
+        .collect();
+    Ok((Data::Assets(Box::new(Assets { items, hardware, today })), note))
+}
+
 async fn fetch(
     client: &Client,
     section: Section,
@@ -2329,20 +2516,30 @@ async fn fetch(
         Section::Server => {
             let Some(env) = server else { return Ok((Data::None, None)) };
             match tab {
-                0 => containers_on(client, std::slice::from_ref(&env)).await,
-                1 => (Data::Stacks(stacks(client).await?.into_iter().filter(|(s, _, _)| s.environment_id == env.id).collect()), None),
-                2 => {
+                0 | 5 => (Data::Host(Box::new(host_page(client, &env, tab == 5).await)), None),
+                1 => containers_on(client, std::slice::from_ref(&env)).await,
+                2 => (Data::Stacks(stacks(client).await?.into_iter().filter(|(s, _, _)| s.environment_id == env.id).collect()), None),
+                3 => {
                     let (list, note) = jobs(client).await?;
                     (Data::Jobs(list.into_iter().filter(|j| on_server(&j.resource, &env.name)).collect()), note.map(|n| format!("of {n}")))
                 }
-                3 => (Data::Images(client.call_as("GET", &path("/api/environments/{id}/images", &[("id", &env.id)]), &[], None).await?), None),
-                4 => (Data::Networks(client.call_as("GET", &path("/api/environments/{id}/networks", &[("id", &env.id)]), &[], None).await?), None),
+                4 => {
+                    let host: HostDetails = client.call_as("GET", &path("/api/environments/{id}/host", &[("id", &env.id)]), &[], None).await?;
+                    (Data::Details(rows::engine_details(&host)), None)
+                }
+                6 => (Data::Images(client.call_as("GET", &path("/api/environments/{id}/images", &[("id", &env.id)]), &[], None).await?), None),
+                7 => (Data::Networks(client.call_as("GET", &path("/api/environments/{id}/networks", &[("id", &env.id)]), &[], None).await?), None),
                 _ => (Data::Volumes(client.call_as("GET", &path("/api/environments/{id}/volumes", &[("id", &env.id)]), &[], None).await?), None),
             }
         }
         Section::Infra => infra(client).await?,
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
+        Section::Hosts => {
+            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+            (Data::Servers(envs.into_iter().filter(|e| e.kind != "kubernetes").collect()), None)
+        }
+        Section::Inventory | Section::Hardware => assets(client, section == Section::Hardware).await?,
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
             containers_on(client, &envs).await
@@ -2418,6 +2615,6 @@ mod server_tests {
         assert!(on_server("docker-01 › authentik", "docker-01"));
         assert!(!on_server("docker-011 › web", "docker-01"));
         assert!(!on_server("", "docker-01"));
-        assert_eq!(SERVER_TABS.len(), 6);
+        assert_eq!(SERVER_TABS.len(), 9);
     }
 }

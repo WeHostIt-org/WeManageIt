@@ -2,12 +2,12 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, DeployRecord, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, InfraItem, InfraServer, Job, LocalImage, Stack,
-    StackConfiguration, StackService, StackStatus, TerminalSession,
+    Alert, AssetAttributes, AssetDetail, AssetSummary, ContainerItem, DeployRecord, Disk, DockerNetwork, DockerVolume, Environment, HostDetails, ImageUpdate,
+    InboxItem, InfraItem, InfraServer, Job, LocalImage, Stack, StackConfiguration, StackService, StackStatus, TerminalSession, TimelineEntry,
 };
 use wmi_desktop_terminal::Row;
 
-use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
+use crate::{Stat, TableCell, TableColumn, TableRow, TermRow, TermRun};
 
 fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
     TableCell { text: text.into(), sub: sub.into(), tone }
@@ -324,6 +324,294 @@ pub fn attention_row(i: &InfraItem) -> TableRow {
 }
 
 /// The stack page's Overview: a label and a value per row.
+/// `3542400` seconds as `41 days`.
+pub fn uptime(seconds: i64) -> String {
+    match seconds {
+        s if s <= 0 => "—".into(),
+        s if s < 3600 => format!("{} min", s / 60),
+        s if s < 86_400 => format!("{} h", s / 3600),
+        s if s < 172_800 => "1 day".into(),
+        s => format!("{} days", s / 86_400),
+    }
+}
+
+type Detail = (String, String, i32);
+
+fn d(label: &str, value: impl Into<String>, tone: i32) -> Detail {
+    (label.to_string(), value.into(), tone)
+}
+
+/// The host page's Host panel (mockup 12).
+pub fn host_summary(h: &HostDetails) -> Vec<Detail> {
+    let system = [h.operating_system.as_str(), h.architecture.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+    let mut out = vec![
+        d("Hostname", h.hostname.clone(), 0),
+        d("System", system, 0),
+        d("Kernel", h.status.as_ref().map(|s| s.running_kernel.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| h.kernel.clone()), 0),
+        d("Engine", format!("{} {}", h.engine, h.engine_version).trim().to_string(), 0),
+        d("Containers", format!("{} · {} images", h.containers, h.images), 0),
+    ];
+    if let Some(s) = &h.status {
+        out.push(d("Up", uptime(s.uptime_seconds), 0));
+        if s.reboot_required {
+            let why = if s.reboot_reasons.is_empty() { "Restart needed".to_string() } else { format!("Restart needed: {}", s.reboot_reasons.join(", ")) };
+            out.push(d("Restart", why, 2));
+        }
+    }
+    out
+}
+
+/// The host page's Host tab: the engine's settings.
+pub fn engine_details(h: &HostDetails) -> Vec<Detail> {
+    let management = match (h.management.enabled, h.management.available) {
+        (true, _) => "On".to_string(),
+        (false, true) => "Off".to_string(),
+        (false, false) => format!("Not available{}", if h.management.reason.is_empty() { String::new() } else { format!(": {}", h.management.reason) }),
+    };
+    vec![
+        d("Engine", format!("{} {} · API {}", h.engine, h.engine_version, or_dash(&h.api_version)), 0),
+        d("Storage Driver", h.storage_driver.clone(), 0),
+        d("Logging Driver", h.logging_driver.clone(), 0),
+        d(
+            "Cgroup",
+            format!("{} {}", h.cgroup_driver, if h.cgroup_version.is_empty() { String::new() } else { format!("v{}", h.cgroup_version) }).trim().to_string(),
+            0,
+        ),
+        d("Root Directory", h.root_dir.clone(), 0),
+        d("Runtimes", format!("{} (default {})", h.runtimes.join(", "), or_dash(&h.default_runtime)), 0),
+        d("Security", h.security_options.iter().map(|o| o.trim_start_matches("name=")).collect::<Vec<_>>().join(", "), 0),
+        d("CPUs", h.cpus.to_string(), 0),
+        d("Memory", bytes(h.memory), 0),
+        d("Host Management", management, 0),
+    ]
+}
+
+/// The host page's Hardware panel: the inventory's facts about the machine.
+pub fn hardware_details(a: Option<&AssetAttributes>, h: Option<&HostDetails>, today: &str) -> Vec<Detail> {
+    let mut out = Vec::new();
+    if let Some(a) = a {
+        let place = [a.site.as_str(), a.location.as_str(), a.rack.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+        out.extend([
+            d("Manufacturer", a.manufacturer.clone(), 0),
+            d("Model", a.model.clone(), 0),
+            d("Serial", a.serial.clone(), 0),
+            d("Asset Tag", a.asset_tag.clone(), 0),
+            d("Site / Rack", place, 0),
+            d("Lifecycle", title_case(&a.lifecycle), 0),
+            d("Warranty End", a.warranty_end.clone(), warranty_tone(&a.warranty_end, today)),
+        ]);
+    }
+    if let Some(h) = h {
+        out.push(d("CPU", format!("{} cores · {}", h.cpus, or_dash(&h.architecture)), 0));
+        out.push(d("Memory", bytes(h.memory), 0));
+    }
+    out
+}
+
+/// Amber within 90 days of a warranty's end, red after it.
+pub fn warranty_tone(end: &str, today: &str) -> i32 {
+    if end.is_empty() || today.is_empty() {
+        0
+    } else if end < today {
+        3
+    } else if end <= add_days(today, 90).as_str() {
+        2
+    } else {
+        0
+    }
+}
+
+/// Days since 1970-01-01 as `YYYY-MM-DD`.
+pub fn date(days: i64) -> String {
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Today's date in UTC.
+pub fn today() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    date(secs / 86_400)
+}
+
+fn days_from(date: &str) -> Option<i64> {
+    let mut parts = date.get(..10)?.split('-').map(|p| p.parse::<i64>().ok());
+    let (y, m, dd) = (parts.next()??, parts.next()??, parts.next()??);
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + dd - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
+fn add_days(date_text: &str, n: i64) -> String {
+    days_from(date_text).map(|x| date(x + n)).unwrap_or_default()
+}
+
+/// The host page's resource cards: CPU, memory, the fullest disk and uptime.
+pub fn host_stats(usage: Option<&InfraServer>, h: Option<&HostDetails>) -> Vec<Stat> {
+    let card = |label: &str, value: String, detail: String, tone: i32| Stat { label: label.into(), value: value.into(), detail: detail.into(), tone };
+    let latest = usage.and_then(|u| u.latest.as_ref());
+    let cores = h.map(|h| format!("{} cores", h.cpus)).unwrap_or_default();
+    let mut out = vec![match (latest, usage) {
+        (Some(l), Some(u)) => {
+            let tone = if u.thresholds.cpu_critical > 0.0 && l.cpu >= u.thresholds.cpu_critical {
+                3
+            } else if u.thresholds.cpu_warning > 0.0 && l.cpu >= u.thresholds.cpu_warning {
+                2
+            } else {
+                0
+            };
+            card("CPU", format!("{:.0}%", l.cpu), cores, tone)
+        }
+        _ => card("CPU", "—".into(), cores, 0),
+    }];
+    out.push(match latest {
+        Some(l) if l.memory_total > 0 => card("Memory", bytes(l.memory_used), format!("of {}", bytes(l.memory_total)), 0),
+        _ => card("Memory", "—".into(), h.map(|h| format!("{} installed", bytes(h.memory))).unwrap_or_default(), 0),
+    });
+    let fullest = latest
+        .and_then(|l| l.disks.iter().filter(|x| x.total > 0).max_by(|a, b| (a.used as f64 / a.total as f64).total_cmp(&(b.used as f64 / b.total as f64))));
+    out.push(match fullest {
+        Some(x) => {
+            let pct = x.used as f64 * 100.0 / x.total as f64;
+            card(
+                "Fullest Disk",
+                format!("{pct:.0}%"),
+                format!("{} · {} of {}", x.mount, bytes(x.used), bytes(x.total)),
+                if pct >= 90.0 {
+                    3
+                } else if pct >= 80.0 {
+                    2
+                } else {
+                    0
+                },
+            )
+        }
+        None => card("Fullest Disk", "—".into(), "No sample".into(), 0),
+    });
+    let up = h.and_then(|h| h.status.as_ref());
+    out.push(card(
+        "Up",
+        up.map(|s| uptime(s.uptime_seconds)).unwrap_or_else(|| "—".into()),
+        match up {
+            Some(s) if s.reboot_required => "Restart needed".into(),
+            Some(s) => format!("since {}", short_time(&s.boot_time)),
+            None => "Needs host management".into(),
+        },
+        if up.is_some_and(|s| s.reboot_required) { 2 } else { 0 },
+    ));
+    out
+}
+
+pub fn change_columns() -> ModelRc<TableColumn> {
+    columns(&[("When", 120.0), ("Change", 300.0)])
+}
+
+pub fn change_row(t: &TimelineEntry, i: usize) -> TableRow {
+    let tone = match (t.kind.as_str(), t.level.as_str()) {
+        (_, "critical") => 3,
+        ("alert" | "incident", _) => 2,
+        _ => 0,
+    };
+    row(&i.to_string(), vec![cell(short_time(&t.at), "", 0), cell(t.title.as_str(), if tone == 3 { "Critical".to_string() } else { title_case(&t.kind) }, 0)])
+}
+
+pub fn disk_columns() -> ModelRc<TableColumn> {
+    columns(&[("Disk", 200.0), ("Model", 260.0), ("Size", 120.0), ("Type", 140.0), ("Serial", 200.0)])
+}
+
+pub fn disk_row(x: &Disk) -> TableRow {
+    let model = [x.vendor.as_str(), x.model.as_str()].iter().filter(|v| !v.is_empty()).copied().collect::<Vec<_>>().join(" ");
+    let kind = format!(
+        "{}{}",
+        if x.rotational { "HDD" } else { "SSD" },
+        if x.transport.is_empty() { String::new() } else { format!(" · {}", x.transport.to_uppercase()) }
+    );
+    row(
+        &x.path,
+        vec![
+            cell(x.name.as_str(), x.path.as_str(), 0),
+            cell(or_dash(&model), "", 0),
+            cell(bytes(x.size_bytes), "", 0),
+            cell(kind, "", 0),
+            cell(or_dash(&x.serial), "", 0),
+        ],
+    )
+}
+
+pub fn asset_columns() -> ModelRc<TableColumn> {
+    columns(&[("Asset", 300.0), ("Health", 130.0), ("Location", 200.0), ("Owner", 160.0), ("Project", 160.0), ("Tags", 200.0)])
+}
+
+pub fn health(h: &str) -> (String, i32) {
+    match h {
+        "ok" => ("OK".into(), 1),
+        "degraded" => ("Degraded".into(), 2),
+        "down" => ("Down".into(), 3),
+        "maintenance" => ("Maintenance".into(), 4),
+        other => (title_case(if other.is_empty() { "unknown" } else { other }), 0),
+    }
+}
+
+pub fn asset_row(a: &AssetSummary, kind: &str) -> TableRow {
+    let (h, tone) = health(&a.health);
+    row(
+        &a.id,
+        vec![
+            cell(a.name.as_str(), kind, 0),
+            cell(h, "", tone),
+            cell(or_dash(&a.location), "", 0),
+            cell(a.owner.as_ref().map(|o| o.name.as_str()).unwrap_or("—"), "", 0),
+            cell(a.project.as_ref().map(|o| o.name.as_str()).unwrap_or("—"), "", 0),
+            cell(a.tags.as_deref().unwrap_or_default().join(", "), "", 0),
+        ],
+    )
+}
+
+pub fn hardware_columns() -> ModelRc<TableColumn> {
+    columns(&[
+        ("Name", 220.0),
+        ("Manufacturer", 140.0),
+        ("Model", 180.0),
+        ("Serial", 150.0),
+        ("Asset Tag", 120.0),
+        ("Site / Rack", 160.0),
+        ("Lifecycle", 120.0),
+        ("Warranty End", 140.0),
+    ])
+}
+
+pub fn hardware_row(a: &AssetDetail, kind: &str, today: &str) -> TableRow {
+    let t = &a.attributes;
+    let place = [t.site.as_str(), t.rack.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+    // A retired machine's ended warranty needs no one.
+    let tone = if matches!(t.lifecycle.as_str(), "retired" | "disposed") { 0 } else { warranty_tone(&t.warranty_end, today) };
+    row(
+        &a.summary.id,
+        vec![
+            cell(a.summary.name.as_str(), kind, 0),
+            cell(or_dash(&t.manufacturer), "", 0),
+            cell(or_dash(&t.model), "", 0),
+            cell(or_dash(&t.serial), "", 0),
+            cell(or_dash(&t.asset_tag), "", 0),
+            cell(or_dash(&place), "", 0),
+            cell(or_dash(&title_case(&t.lifecycle)), "", 0),
+            cell(or_dash(&t.warranty_end), "", tone),
+        ],
+    )
+}
+
 /// A narrow detail pane beside a list.
 pub fn pane_columns() -> ModelRc<TableColumn> {
     columns(&[("Detail", 110.0), ("Value", 230.0)])
@@ -697,6 +985,20 @@ pub fn term_row(row: &Row) -> TermRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_and_warranties() {
+        assert_eq!(date(0), "1970-01-01");
+        assert_eq!(date(20_775), "2026-11-18");
+        assert_eq!(add_days("2026-11-18", 90), "2027-02-16");
+        assert_eq!(add_days("2028-02-28", 1), "2028-02-29");
+        assert_eq!(warranty_tone("2026-08-31", "2026-11-18"), 3);
+        assert_eq!(warranty_tone("2027-01-15", "2026-11-18"), 2);
+        assert_eq!(warranty_tone("2027-03-01", "2026-11-18"), 0);
+        assert_eq!(warranty_tone("", "2026-11-18"), 0);
+        assert_eq!(uptime(41 * 86_400), "41 days");
+        assert_eq!(uptime(90), "1 min");
+    }
     use slint::Model;
     use wmi_desktop_core::models::EnvironmentConnection;
 
@@ -748,7 +1050,7 @@ mod tests {
             environment_id: "e1".into(),
             name: "mail-01".into(),
             tags: vec!["mail".into()],
-            latest: Some(UsageSample { cpu: 64.4, memory_used: 7_100_000_000, memory_total: 8_000_000_000 }),
+            latest: Some(UsageSample { cpu: 64.4, memory_used: 7_100_000_000, memory_total: 8_000_000_000, disks: vec![] }),
             thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
             ..Default::default()
         };

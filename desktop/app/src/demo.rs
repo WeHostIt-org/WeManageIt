@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -6,6 +6,120 @@ use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentCon
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+
+/// A server page's Overview tab (mockup 12).
+fn host_page(s: &AppState) {
+    use wmi_desktop_core::models::{DiskUsage, HostDetails, HostManagement, HostStatus, InfraServer, Thresholds, TimelineEntry, UsageSample};
+    let host = HostDetails {
+        hostname: "docker-01".into(),
+        operating_system: "Debian GNU/Linux 13 (trixie)".into(),
+        architecture: "x86_64".into(),
+        kernel: "6.12.48+deb13-amd64".into(),
+        cpus: 16,
+        memory: 68_719_476_736,
+        engine: "Docker".into(),
+        engine_version: "28.3.2".into(),
+        containers: 42,
+        images: 96,
+        management: HostManagement { enabled: true, available: true, reason: String::new() },
+        status: Some(HostStatus {
+            uptime_seconds: 41 * 86_400 + 3600,
+            boot_time: "2026-10-08T06:12:00Z".into(),
+            running_kernel: "6.12.48+deb13-amd64".into(),
+            reboot_required: true,
+            reboot_reasons: vec!["linux-image".into()],
+        }),
+        ..Default::default()
+    };
+    let disk = |mount: &str, total: i64, used: i64| DiskUsage { mount: mount.into(), fs_type: "ext4".into(), total, used };
+    let usage = InfraServer {
+        environment_id: "e1".into(),
+        name: "docker-01".into(),
+        kind: "docker".into(),
+        latest: Some(UsageSample {
+            cpu: 64.0,
+            memory_used: 41_000_000_000,
+            memory_total: 68_719_476_736,
+            disks: vec![disk("/", 250_000_000_000, 120_000_000_000), disk("/var/lib/docker", 2_000_000_000_000, 1_660_000_000_000)],
+        }),
+        thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
+        ..Default::default()
+    };
+    let change = |at: &str, kind: &str, title: &str, level: &str| TimelineEntry { at: at.into(), kind: kind.into(), title: title.into(), level: level.into() };
+    let changes = [
+        change("2026-11-17T09:12:00Z", "change", "Package openssl 3.5.1 → 3.5.4", "info"),
+        change("2026-11-16T22:40:00Z", "alert", "Disk /var/lib/docker above 80%", "warning"),
+        change("2026-11-15T14:03:00Z", "change", "Container gitlab image changed", "info"),
+        change("2026-11-12T08:14:00Z", "change", "Docker 28.3.1 → 28.3.2", "info"),
+        change("2026-11-02T03:00:00Z", "change", "Kernel 6.12.43 → 6.12.48", "info"),
+    ];
+    let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
+    s.set_list_area("Infrastructure › Servers".into());
+    s.set_list_title("docker-01".into());
+    s.set_list_description("tcp://10.0.20.11:2376 · Docker · Agent · last heard 2026-11-17 13:48".into());
+    s.set_list_tag("Online".into());
+    s.set_list_tag_tone(1);
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("server-terminal", "Open Terminal")])));
+    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::SERVER_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+    s.set_list_tab(0);
+    s.set_list_actions(ModelRc::default());
+    s.set_list_filter_placeholder("Filter details".into());
+    s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(Some(&usage), Some(&host)))));
+    s.set_list_main_title("Host".into());
+    s.set_list_columns(rows::detail_columns());
+    s.set_list_rows(rows::model(rows::host_summary(&host).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
+    s.set_list_side_title("Recent Changes".into());
+    s.set_list_side_columns(rows::change_columns());
+    s.set_list_side_rows(rows::model(changes.iter().enumerate().map(|(i, c)| rows::change_row(c, i)).collect()));
+    s.set_list_summary("7 shown · updated live".into());
+    s.set_list_hint("Usage is sampled every minute · recent changes come from the inventory".into());
+    crate::pages::set_row_extras(s, Section::Server, 0);
+    s.set_section(Section::Server);
+}
+
+/// The Hardware page (mockup 12): one warranty ending soon, one ended.
+fn hardware_page(s: &AppState) {
+    use wmi_desktop_core::models::{AssetAttributes, AssetDetail, AssetSummary};
+    let asset = |name: &str, kind: &str, make: &str, model: &str, serial: &str, tag: &str, site: &str, rack: &str, life: &str, warranty: &str| AssetDetail {
+        summary: AssetSummary { id: name.into(), kind: kind.into(), name: name.into(), ..Default::default() },
+        attributes: AssetAttributes {
+            manufacturer: make.into(),
+            model: model.into(),
+            serial: serial.into(),
+            asset_tag: tag.into(),
+            site: site.into(),
+            rack: rack.into(),
+            lifecycle: life.into(),
+            warranty_end: warranty.into(),
+            ..Default::default()
+        },
+    };
+    let list = [
+        asset("docker-01", "Server", "Dell", "PowerEdge R650xs", "7GK2XR3", "WM-0142", "Amsterdam", "R3 U12", "in_use", "2027-03-01"),
+        asset("docker-02", "Server", "Dell", "PowerEdge R650xs", "7GK2XR4", "WM-0143", "Amsterdam", "R3 U14", "in_use", "2027-03-01"),
+        asset("pve-01", "Server", "Supermicro", "SYS-1029P-WTR", "S41239810", "WM-0098", "Amsterdam", "R2 U20", "in_use", "2027-01-15"),
+        asset("backup-01", "Server", "HPE", "ProLiant DL380 Gen10", "CZJ9310K2L", "WM-0061", "Rotterdam", "R1 U08", "in_use", "2026-08-31"),
+        asset("core-sw-01", "Switch", "Ubiquiti", "USW-Pro-48-PoE", "F4E2C6A1B0D3", "WM-0120", "Amsterdam", "R3 U42", "in_use", "2028-05-20"),
+        asset("ups-01", "UPS", "APC", "SMT3000RMI2U", "AS2041123456", "WM-0077", "Amsterdam", "R3 U01", "in_use", "2026-12-31"),
+        asset("old-nas", "Storage", "Synology", "RS1219+", "1980PEN012345", "WM-0034", "Rotterdam", "R1 U30", "retired", "2025-02-28"),
+    ];
+    let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
+    s.set_list_area("Inventory & Maps".into());
+    s.set_list_title("Hardware".into());
+    s.set_list_description("Physical machines and devices, with their models, serials and warranties.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("inventory-browser", "Export in Browser")])));
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_filter_placeholder("Filter hardware".into());
+    s.set_list_columns(rows::hardware_columns());
+    s.set_list_rows(rows::model(list.iter().map(|a| rows::hardware_row(a, &a.summary.kind, "2026-11-18")).collect()));
+    s.set_list_summary("7 shown · updated live".into());
+    s.set_list_hint("Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser".into());
+    crate::pages::set_row_extras(s, Section::Hardware, 0);
+    s.set_section(Section::Hardware);
+    s.set_nav_inventory_open(true);
+}
 
 /// The Images page's Image Updates tab (mockup 11), two ticked.
 fn updates_page(s: &AppState) {
@@ -65,7 +179,7 @@ fn infra_page(s: &AppState) {
         name: name.into(),
         tags: vec![tag.into()],
         kind: "docker".into(),
-        latest: Some(UsageSample { cpu, memory_used: used, memory_total: total }),
+        latest: Some(UsageSample { cpu, memory_used: used, memory_total: total, disks: vec![] }),
         thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
     };
     let item = |id: &str, source: &str, level: &str, kind: &str, title: &str, env: &str, detail: &str| InfraItem {
@@ -245,8 +359,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "inbox" | "alerts" | "about" | "search"
-        | "appearance" | "light" => {
+        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "inbox" | "alerts"
+        | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -387,6 +501,12 @@ pub fn show(ui: &AppWindow, which: &str) {
             if which == "updates" {
                 updates_page(&s);
             }
+            if which == "host" {
+                host_page(&s);
+            }
+            if which == "hardware" {
+                hardware_page(&s);
+            }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
                     id: id.into(),
@@ -426,7 +546,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_columns(rows::container_columns());
                 s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
                 s.set_list_summary("4 shown · updated live".into());
-                crate::pages::set_row_extras(&s, Section::Server, 0);
+                s.set_list_tab(1);
+                crate::pages::set_row_extras(&s, Section::Server, 1);
                 s.set_section(Section::Server);
                 if which == "images" {
                     let image = |id: &str, tags: &[&str], size: i64, containers: i64, created: &str| LocalImage {
@@ -450,14 +571,14 @@ pub fn show(ui: &AppWindow, which: &str) {
                         image("17d4c8e2f6b0", &["postgres:17-alpine"], 274_000_000, 1, "2026-10-21T09:30:00Z"),
                         image("a6b39e1d0c72", &[], 1_190_000_000, 0, "2026-09-30T22:15:00Z"),
                     ];
-                    s.set_list_tab(3);
+                    s.set_list_tab(6);
                     s.set_list_actions(ModelRc::default());
                     s.set_list_hint("Read-only here · Open in Browser to pull, prune or remove".into());
                     s.set_list_filter_placeholder("Filter images".into());
                     s.set_list_columns(rows::image_columns());
                     s.set_list_rows(rows::model(list.iter().map(rows::image_row).collect()));
                     s.set_list_summary("5 shown · updated live".into());
-                    crate::pages::set_row_extras(&s, Section::Server, 3);
+                    crate::pages::set_row_extras(&s, Section::Server, 6);
                 }
                 if which == "stack" || which == "compose" {
                     stack_page(&s, which == "compose");

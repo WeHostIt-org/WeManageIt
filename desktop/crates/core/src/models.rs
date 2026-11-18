@@ -242,6 +242,16 @@ pub struct UsageSample {
     pub cpu: f64,
     pub memory_used: i64,
     pub memory_total: i64,
+    pub disks: Vec<DiskUsage>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiskUsage {
+    pub mount: String,
+    pub fs_type: String,
+    pub total: i64,
+    pub used: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -703,5 +713,174 @@ mod update_tests {
         assert_eq!(u.images[0].targets[0].name, "gitlab");
         assert_eq!(u.images[0].pinning.kind, "floating");
         assert_eq!(u.settings.last_run.as_deref(), Some("2026-11-17T10:00:00Z"));
+    }
+}
+
+/// `GET /api/environments/{id}/host`: the engine host's details.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HostDetails {
+    pub hostname: String,
+    pub operating_system: String,
+    pub os_type: String,
+    pub kernel: String,
+    pub architecture: String,
+    pub cpus: i64,
+    pub memory: i64,
+    pub engine: String,
+    pub engine_version: String,
+    pub api_version: String,
+    pub storage_driver: String,
+    pub logging_driver: String,
+    pub cgroup_driver: String,
+    pub cgroup_version: String,
+    pub root_dir: String,
+    pub default_runtime: String,
+    pub runtimes: Vec<String>,
+    pub security_options: Vec<String>,
+    pub containers: i64,
+    pub images: i64,
+    pub management: HostManagement,
+    pub status: Option<HostStatus>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct HostManagement {
+    pub enabled: bool,
+    pub available: bool,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HostStatus {
+    pub uptime_seconds: i64,
+    pub boot_time: String,
+    pub running_kernel: String,
+    pub reboot_required: bool,
+    pub reboot_reasons: Vec<String>,
+}
+
+/// `GET /api/environments/{id}/host/disks`: a physical disk.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Disk {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: i64,
+    pub model: String,
+    pub vendor: String,
+    pub serial: String,
+    pub transport: String,
+    pub rotational: bool,
+    pub removable: bool,
+}
+
+/// `GET /api/inventory/assets`: one page of assets.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetPage {
+    pub items: Vec<AssetSummary>,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct NamedRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// An inventory asset in a list.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AssetSummary {
+    pub id: String,
+    pub key: String,
+    pub kind: String,
+    pub name: String,
+    pub source: String,
+    /// down, degraded, maintenance, ok or unknown.
+    pub health: String,
+    pub at_risk: bool,
+    pub location: String,
+    pub owner: Option<NamedRef>,
+    pub project: Option<NamedRef>,
+    pub effective_criticality: i64,
+    pub stage: String,
+    pub tags: Option<Vec<String>>,
+}
+
+/// `GET /api/inventory/assets/{id}`: only what the desktop shows.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetDetail {
+    #[serde(flatten)]
+    pub summary: AssetSummary,
+    pub attributes: AssetAttributes,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AssetAttributes {
+    pub lifecycle: String,
+    pub manufacturer: String,
+    pub model: String,
+    pub serial: String,
+    pub asset_tag: String,
+    pub warranty_end: String,
+    pub end_of_life: String,
+    pub site: String,
+    pub location: String,
+    pub rack: String,
+}
+
+/// `GET /api/inventory/kinds`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetKinds {
+    pub kinds: Vec<AssetKind>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetKind {
+    pub kind: String,
+    pub label: String,
+    pub hardware: bool,
+}
+
+/// An item of an asset's timeline: a change, an alert or an incident.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TimelineEntry {
+    pub at: String,
+    pub kind: String,
+    pub title: String,
+    pub level: String,
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::*;
+
+    #[test]
+    fn reads_hosts_and_the_inventory() {
+        let h: HostDetails = serde_json::from_str(
+            r#"{"hostname":"docker-01","operatingSystem":"Debian GNU/Linux 13 (trixie)","kernel":"6.12.48","cpus":16,"memory":34359738368,
+            "engine":"Docker","engineVersion":"28.3.2","runtimes":["runc"],"management":{"enabled":true,"available":true,"reason":""},
+            "status":{"uptimeSeconds":3542400,"bootTime":"t","runningKernel":"6.12.48","rebootRequired":false,"rebootReasons":[],"rebootPackages":[]}}"#,
+        )
+        .unwrap();
+        assert_eq!((h.cpus, h.status.unwrap().uptime_seconds), (16, 3542400));
+        let a: AssetDetail = serde_json::from_str(
+            r#"{"id":"a1","key":"server:e1","kind":"server","name":"docker-01","health":"ok","owner":{"id":"g","name":"Ops"},"project":null,
+            "attributes":{"manufacturer":"Dell","model":"R650xs","serial":"7GK2XR3","warrantyEnd":"2027-03-01","cost":null},"facts":{}}"#,
+        )
+        .unwrap();
+        assert_eq!((a.summary.name.as_str(), a.attributes.model.as_str()), ("docker-01", "R650xs"));
+        let t: Vec<TimelineEntry> = serde_json::from_str(r#"[{"at":"t","kind":"change","title":"Package openssl","level":"","detail":{}}]"#).unwrap();
+        assert_eq!(t[0].kind, "change");
     }
 }
