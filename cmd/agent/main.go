@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 	"wemanageit/internal/agent"
+	"wemanageit/internal/fileconnector"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
 )
@@ -40,6 +41,7 @@ func main() {
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
 	flag.BoolVar(&config.Tunnel, "tunnel", os.Getenv("WMI_TUNNEL") == "true", "Allow Core to open TCP tunnels to this server's loopback ports (Terminals › SSH Login, step-ca through the agent) and to keep its SSH certificates in /etc/ssh/wemanageit")
+	fileConnector := flag.String("file-connector", os.Getenv("WMI_FILE_CONNECTOR"), "LAN connector protocols this server may present to its own network for File Sharing (nfs): it then listens on the private addresses an administrator picks in Core, for the client networks they allow. Core cannot turn this on")
 	tunnelPorts := flag.String("tunnel-ports", os.Getenv("WMI_TUNNEL_PORTS"), "Comma-separated loopback ports tunnels may reach, such as 22 (sshd) and a step-ca add-on's port; any port when empty")
 	flag.BoolVar(&config.DockerRestricted, "docker-restricted", os.Getenv("WMI_DOCKER_RESTRICTED") == "true", "Refuse privileged containers, host paths, host namespaces, devices, added capabilities, Docker plugins and image builds from Core, and check Git Stacks' Compose files after extraction, so whoever controls Core does not get root on this server through Docker (see docs/AGENT-SETUP.md)")
 	flag.BoolVar(&config.Async, "async", false, "Check in on an interval with a snapshot instead of staying connected (for intermittent or outbound-only links)")
@@ -66,6 +68,10 @@ func main() {
 	flag.BoolVar(&config.Uptime, "uptime", false, "Run uptime checks for Status monitors from the plan Core sends (this server becomes a vantage point, and can be made a Core-down watcher)")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
+	var err error
+	if config.FileConnector, err = fileconnector.Enabled(*fileConnector); err != nil {
+		log.Fatal(err)
+	}
 	for _, dir := range strings.Split(*stackDirs, ",") {
 		if dir = strings.TrimSpace(dir); dir != "" {
 			config.StackDirs = append(config.StackDirs, dir)

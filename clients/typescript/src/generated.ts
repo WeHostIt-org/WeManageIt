@@ -236,6 +236,7 @@ export type ConnectionResource = { access: string; description: string; folder: 
 export type ConnectionResourceInput = { clear?: string[] | null; description?: string; folderId?: string | null; name: string; type: string; value?: Record<string, unknown> | null; version?: number; workspaceId?: string; };
 export type ConnectionResourceTest = { message: string; milliseconds: number; ok: boolean; };
 export type ConnectionResourceValue = { name: string; type: string; value: Record<string, unknown>; };
+export type ConnectorServer = { interfaces: ({ address: string; name: string; private: boolean; })[] | null; problem: string; protocols: string[] | null; };
 export type ContactMethod = { fields: Record<string, string> | null; hint: string; id: string; kind: string; label: string; lastResult: string; lastSentAt: string | null; verified: boolean; verifiedAt: string | null; version: number; };
 export type ContactMethodInput = { fields?: Record<string, string> | null; kind: string; label: string; version?: number; };
 export type ContactSummary = { methods: ({ fields: Record<string, string> | null; hint: string; id: string; kind: string; label: string; lastResult: string; lastSentAt: string | null; verified: boolean; verifiedAt: string | null; version: number; })[] | null; rules: number; };
@@ -358,6 +359,8 @@ export type FileChanged = { entry: { mode: string; modified: string; name: strin
 export type FileConnection = { adminSaved: boolean; basePath: string; createdAt: string; credentialId: string; credentialName: string; host: string; id: string; lastCheck: string | null; lastOk: boolean; lastResult: string; name: string; options: { certificate: string; pinCertificate: boolean; tls: string; }; port: number; protocol: string; savedBy: string; source: string; updatedAt: string; usedBy: string[] | null; version: number; viaEnvironmentId: string; workspaceId: string; };
 export type FileConnectionInput = { basePath?: string; credentialId: string; host: string; name: string; options?: { certificate?: string; pinCertificate?: boolean; tls?: string; }; port?: number; protocol: string; version?: number; viaEnvironmentId?: string; workspaceId: string; };
 export type FileConnectionTest = { entries: number; message: string; ok: boolean; seconds: number; };
+export type FileConnector = { allowCidrs: string[] | null; createdAt: string; enabled: boolean; environmentId: string; id: string; identity: string; identityId: string; listen: string[] | null; options: { gid: unknown; uid: unknown; }; protocol: string; seenAt: string | null; server: string; shares: ({ elsewhere: boolean; id: string; name: string; server: string; slug: string; })[] | null; state: string; stateDetail: string; updatedAt: string; version: number; };
+export type FileConnectorInput = { allowCidrs: string[] | null; enabled?: boolean; environmentId: string; identityId?: string; listen: string[] | null; options?: { gid?: unknown; uid?: unknown; }; protocol: string; shares?: string[] | null; version?: number; };
 export type FileContent = string;
 export type FileDownload = string;
 export type FileListing = { entries: ({ mode: string; modified: string; name: string; size: number; type: string; })[] | null; path: string; share: { caps: { create: boolean; download: boolean; list: boolean; manage: boolean; modify: boolean; ownOnly: boolean; }; description: string; expires: string | null; level: string; name: string; protocols: string[] | null; quotaBytes: number | null; slug: string; unavailable: string; uploadedToday: number; usedBytes: number; }; };
@@ -3805,6 +3808,36 @@ export interface Operations {
    * `POST /api/file-page/domain/verify` · requires administrator.
    */
   verifyFileShareHostname(): Promise<FilePage>;
+  /**
+   * List LAN connectors.
+   * Per server: protocol, listen addresses, allowed client networks, presented shares (elsewhere: the share lives on another server and its traffic passes through this one), identity and state (off, starting, listening, option-missing, agent-too-old, port-in-use, offline, error).
+   * `GET /api/file-connectors` · requires administrator.
+   */
+  listLANConnectors(query?: Query): Promise<FileConnector[]>;
+  /**
+   * Add a LAN connector.
+   * environmentId, protocol nfs (smb is refused: no sound pure-Go SMB server), listen (1–8 private addresses, ip or ip:port, port 2049 by default), allowCidrs (required, 1–64 networks within 10/8, 172.16/12, 192.168/16 or fc00::/7), shares (that allow NFS), identityId (the person or Share User whose grants it uses) and enabled. Read-only whatever the grants; options uid and gid (default 65534) are the owner clients see. Turning it on needs step-up. The server's agent must run with -file-connector nfs. 409 when the server already has one. Audited (fileshare.connector.create).
+   * `POST /api/file-connectors` · requires administrator.
+   */
+  addLANConnector(body: FileConnectorInput): Promise<FileConnector>;
+  /**
+   * Read a server's connector options.
+   * Asks the server's agent which connector protocols its -file-connector option allows and lists its addresses, marking the private ones. problem says why it could not answer (offline, too old).
+   * `GET /api/file-connectors/servers/{environment}` · requires administrator.
+   */
+  readServerSConnectorOptions(environment: string, query?: Query): Promise<ConnectorServer>;
+  /**
+   * Read a LAN connector.
+   * As in the list.
+   * `GET /api/file-connectors/{id}` · requires administrator.
+   */
+  readLANConnector(id: string, query?: Query): Promise<FileConnector>;
+  /**
+   * Change a LAN connector.
+   * As when adding, with the current version (409 when stale); the server and protocol stay. Core reconnects the agent with the new settings at once. Turning it on needs step-up. Audited (fileshare.connector.update).
+   * `PUT /api/file-connectors/{id}` · requires administrator.
+   */
+  changeLANConnector(id: string, body: FileConnectorInput): Promise<FileConnector>;
   /**
    * List File Connections.
    * Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
@@ -11333,6 +11366,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
   addFileConnection: ["POST","/api/file-connections",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
+  addLANConnector: ["POST","/api/file-connectors",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
   addNoteToAsset: ["POST","/api/inventory/assets/{id}/notes",["id"],true],
@@ -11444,6 +11478,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
+  changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeNotificationAudience: ["PUT","/api/notify/audiences/{id}",["id"],true],
@@ -11989,6 +12024,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesServices: ["GET","/api/environments/{id}/kubernetes/services",["id"],false],
   listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
+  listLANConnectors: ["GET","/api/file-connectors",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listLoginsTeleportAllowsYouOnServer: ["GET","/api/servers/{id}/teleport/logins",["id"],false],
@@ -12391,6 +12427,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readKubernetesObject: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
   readKubernetesPod: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",["id","ns","pod"],false],
   readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],
+  readLANConnector: ["GET","/api/file-connectors/{id}",["id"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readLastSavedResponse: ["GET","/api/uptime/monitors/{id}/response",["id"],false],
   readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
@@ -12463,6 +12500,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSConnectorOptions: ["GET","/api/file-connectors/servers/{environment}",["environment"],false],
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
   readServerSFail2ban: ["GET","/api/environments/{id}/fail2ban",["id"],false],
   readServerSFail2banNow: ["POST","/api/environments/{id}/fail2ban/refresh",["id"],false],

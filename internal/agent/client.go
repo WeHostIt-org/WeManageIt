@@ -52,6 +52,9 @@ type Config struct {
 	RequireSignedTasks bool
 	// Terminal allows host shells; container exec needs only the Docker socket.
 	Terminal bool
+	// FileConnector are the LAN connector protocols this server may present
+	// to its own network (nfs); Core cannot turn them on.
+	FileConnector []string
 	// Tunnel lets Core open byte tunnels to loopback ports (SSH Login to
 	// this server's sshd, or an add-on such as step-ca reached through the
 	// agent) and keep this server's SSH certificates in /etc/ssh/wemanageit.
@@ -140,7 +143,9 @@ type Client struct {
 	terminals chan struct{}
 	// fileChannels bounds open file channels (filechannel.MaxChannels).
 	fileChannels chan struct{}
-	kube         *http.Client
+	// conns are the running LAN connectors (-file-connector).
+	conns connectors
+	kube  *http.Client
 	// buildCommand starts docker for image builds; tests replace it.
 	buildCommand imagebuild.Command
 	// osCommand starts package managers; tests replace it.
@@ -1119,6 +1124,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.observeTask(task, out)
 	case agentprotocol.SSHHostTask:
 		err = c.sshHost(ctx, task, out)
+	case FileConnectorInfoTask:
+		out.header.Set("Content-Type", "application/json")
+		err = c.fileConnectorInfo(out)
 	case "host":
 		var body []byte
 		if hostinfo.IsChange(task.Action) {

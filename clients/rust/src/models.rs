@@ -10144,6 +10144,29 @@ pub struct ConnectionResourceValue {
     pub value: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
+/// `ConnectorServer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ConnectorServer {
+    #[serde(rename = "interfaces", skip_serializing_if = "::std::option::Option::is_none")]
+    pub interfaces: ::std::option::Option<::std::vec::Vec<ConnectorServerInterfacesItem>>,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ConnectorServerInterfacesItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "private")]
+    pub private: bool,
+}
+
 /// `ContactMethod` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -14544,6 +14567,103 @@ pub struct FileConnectionTest {
     pub ok: bool,
     #[serde(rename = "seconds")]
     pub seconds: f64,
+}
+
+/// `FileConnector` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnector {
+    #[serde(rename = "allowCidrs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_cidrs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "identity")]
+    pub identity: ::std::string::String,
+    #[serde(rename = "identityId")]
+    pub identity_id: ::std::string::String,
+    #[serde(rename = "listen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub listen: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "options")]
+    pub options: FileConnectorOptions,
+    #[serde(rename = "protocol")]
+    pub protocol: ::std::string::String,
+    #[serde(rename = "seenAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seen_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "shares", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shares: ::std::option::Option<::std::vec::Vec<FileConnectorSharesItem>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "stateDetail")]
+    pub state_detail: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `FileConnectorInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectorInput {
+    #[serde(rename = "allowCidrs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_cidrs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "identityId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub identity_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "listen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub listen: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<FileConnectorInputOptions>,
+    #[serde(rename = "protocol")]
+    pub protocol: ::std::string::String,
+    #[serde(rename = "shares", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shares: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectorInputOptions {
+    #[serde(rename = "gid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gid: ::std::option::Option<::serde_json::Value>,
+    #[serde(rename = "uid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub uid: ::std::option::Option<::serde_json::Value>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectorOptions {
+    #[serde(rename = "gid")]
+    pub gid: ::serde_json::Value,
+    #[serde(rename = "uid")]
+    pub uid: ::serde_json::Value,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectorSharesItem {
+    #[serde(rename = "elsewhere")]
+    pub elsewhere: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
 }
 
 pub type FileContent = ::std::string::String;

@@ -66,6 +66,17 @@ import {
   type FileProtocol,
 } from "./model";
 import { ftpsText, ipv4Problem, passivePorts, passiveRange } from "./model";
+import {
+  cidrList,
+  connectorOptionText,
+  connectorProblem,
+  connectorProtocolLabel,
+  connectorStateText,
+  elsewhereLines,
+  listenHost,
+  listenLabel,
+  type ConnectorState,
+} from "./model";
 import { pageHostText, sameSiteProblem, type FilePage } from "./model";
 
 test("pageHostText words the File Share hostname", () => {
@@ -788,4 +799,92 @@ test("transfer job form round-trips and checks", () => {
     assert.deepEqual(back.input.alerters, ["a"]);
     assert.equal(back.input.source.path, "/a");
   }
+});
+
+test("connectorStateText says each connector state", () => {
+  const s = (state: ConnectorState, stateDetail = "") =>
+    connectorStateText({ state, stateDetail, protocol: "nfs" });
+  assert.deepEqual(s("listening"), {
+    tone: "good",
+    text: "Listening",
+    sub: "",
+    code: "",
+  });
+  assert.equal(s("starting").text, "Starting");
+  assert.equal(s("off").tone, "neutral");
+  const missing = s("option-missing", "ignored");
+  assert.equal(missing.text, "Agent Option Missing");
+  assert.equal(missing.tone, "warn");
+  assert.equal(missing.sub, "Reinstall with");
+  assert.equal(missing.code, "--file-connector nfs");
+  assert.equal(s("agent-too-old").sub, "Upgrade the agent");
+  assert.equal(s("port-in-use", "2049 is taken").tone, "bad");
+  assert.equal(s("port-in-use", "2049 is taken").sub, "2049 is taken");
+  assert.equal(s("offline").text, "Offline");
+  assert.equal(s("error", "boom").text, "Error");
+  assert.equal(s("error", "boom").sub, "boom");
+});
+
+test("listenHost, listenLabel and cidrList read connector addresses", () => {
+  assert.equal(listenHost("10.0.0.5:2049"), "10.0.0.5");
+  assert.equal(listenHost("[fd00::1]:2049"), "fd00::1");
+  assert.equal(listenHost("10.0.0.5"), "10.0.0.5");
+  assert.equal(listenHost("fd00::1"), "fd00::1");
+  assert.equal(
+    listenLabel(["10.0.0.5:2049", "10.0.1.5:2049"]),
+    "10.0.0.5:2049, 10.0.1.5:2049",
+  );
+  assert.deepEqual(cidrList(" 10.0.0.0/8, 192.168.1.0/24  10.0.0.0/8"), [
+    "10.0.0.0/8",
+    "192.168.1.0/24",
+  ]);
+  assert.deepEqual(cidrList(""), []);
+});
+
+test("connectorOptionText, elsewhereLines and connectorProtocolLabel", () => {
+  assert.equal(connectorOptionText(null), "checking…");
+  assert.equal(
+    connectorOptionText({ protocols: ["nfs"], interfaces: [] }),
+    "connector option: nfs",
+  );
+  assert.equal(
+    connectorOptionText({ protocols: [], interfaces: [] }),
+    "connector option: none",
+  );
+  assert.equal(
+    connectorOptionText({ protocols: [], interfaces: [], problem: "Too old" }),
+    "Too old",
+  );
+  assert.deepEqual(
+    elsewhereLines({
+      server: "gw",
+      shares: [
+        { id: "1", name: "A", slug: "a", server: "gw", elsewhere: false },
+        { id: "2", name: "B", slug: "b", server: "media", elsewhere: true },
+      ],
+    }),
+    ["B lives on media: its traffic passes through gw"],
+  );
+  assert.equal(connectorProtocolLabel("nfs"), "NFS v3");
+});
+
+test("connectorProblem checks the Add Connector form", () => {
+  const f = {
+    environmentId: "e",
+    listen: ["10.0.0.5"],
+    allowCidrs: "10.0.0.0/24",
+    shares: ["s"],
+    identityId: "u",
+    enabled: true,
+  };
+  assert.equal(connectorProblem(f), "");
+  assert.ok(connectorProblem({ ...f, environmentId: "" }));
+  assert.ok(connectorProblem({ ...f, listen: [] }));
+  assert.ok(connectorProblem({ ...f, allowCidrs: " " }));
+  assert.ok(connectorProblem({ ...f, allowCidrs: "nope" }));
+  assert.ok(connectorProblem({ ...f, identityId: "" }));
+  assert.equal(
+    connectorProblem({ ...f, identityId: "", shares: [], enabled: false }),
+    "",
+  );
 });

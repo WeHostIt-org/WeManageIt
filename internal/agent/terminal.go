@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/filechannel"
+	"wemanageit/internal/fileconnector"
 	"wemanageit/internal/terminal"
 )
 
@@ -44,8 +45,18 @@ func (c *Client) terminal(ctx context.Context, task agentprotocol.Task) {
 	// File channels have their own limit, so transfers never use up the
 	// terminals (or the other way round).
 	slots, full := c.terminals, "This server already has the maximum of 16 open terminals"
-	if spec.Mode == filechannel.Mode {
+	switch spec.Mode {
+	case filechannel.Mode:
 		slots, full = c.fileChannels, fmt.Sprintf("This server already has the maximum of %d open file channels", filechannel.MaxChannels)
+	case fileconnector.Mode:
+		// One per protocol, replacing the running one: no slot.
+		session, err := c.openConnector(ctx, spec)
+		if err != nil {
+			terminal.Reject(ctx, conn, err.Error())
+			return
+		}
+		terminal.Serve(ctx, conn, session)
+		return
 	}
 	select {
 	case slots <- struct{}{}:

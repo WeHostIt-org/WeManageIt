@@ -47,6 +47,10 @@ type Session struct {
 	anonymous bool
 	limit     *rate.Limiter
 	released  bool
+	// only limits a LAN connector's session to the shares it presents (by
+	// id); readOnly keeps it to reading.
+	only     map[string]bool
+	readOnly bool
 	// onEnd is called once when the session loses its account, its secret,
 	// or access to a share it opened: the connection is closed.
 	onEnd func(error)
@@ -151,6 +155,15 @@ func (s *Session) refresh(ctx context.Context, force bool) error {
 	access := map[string]Access{}
 	order := []string{}
 	for _, a := range list {
+		if s.only != nil && !s.only[a.Share.ID] {
+			continue
+		}
+		if s.readOnly {
+			a.Caps.Create, a.Caps.Modify, a.Caps.Manage = false, false, false
+			if !a.Caps.Download {
+				continue
+			}
+		}
 		access[a.Share.Slug] = a
 		order = append(order, a.Share.Slug)
 	}

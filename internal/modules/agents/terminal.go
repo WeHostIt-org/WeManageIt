@@ -83,8 +83,13 @@ func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := "agent-terminal"
 	var spec terminal.Spec
-	if json.Unmarshal(p.task.Body, &spec) == nil && spec.Mode == filechannel.Mode {
-		kind = "agent-files"
+	if json.Unmarshal(p.task.Body, &spec) == nil {
+		switch spec.Mode {
+		case filechannel.Mode:
+			kind = "agent-files"
+		case "connector":
+			kind = "agent-connector"
+		}
 	}
 	// The socket ends when the agent is revoked or removed, even mid-session.
 	forget := m.live().Add(platform.LiveSocket{Kind: kind, Agent: id,

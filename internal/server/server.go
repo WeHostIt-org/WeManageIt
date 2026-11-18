@@ -1323,6 +1323,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	fileshareModule.Open, fileshareModule.OpenAt = agentModule.Files, agentModule.FilesAt
+	// LAN connectors: a long-lived connection to an agent started with
+	// -file-connector, and its short "file-connector-info" task.
+	fileshareModule.Connect, fileshareModule.AgentCall = agentModule.Terminal, agentModule.Call
 	filesModule.Share = fileshareModule
 	leader = append(leader, func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
 	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,

@@ -3870,6 +3870,53 @@ class Operations:
         """
         return self.call("POST", "/api/file-page/domain/verify", None, None)
 
+    def list_l_a_n_connectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List LAN connectors.
+
+        Per server: protocol, listen addresses, allowed client networks, presented shares (elsewhere: the share lives on another server and its traffic passes through this one), identity and state (off, starting, listening, option-missing, agent-too-old, port-in-use, offline, error).
+
+        ``GET /api/file-connectors`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-connectors", query, None)
+
+    def add_l_a_n_connector(self, body: Any) -> Any:
+        """Add a LAN connector.
+
+        environmentId, protocol nfs (smb is refused: no sound pure-Go SMB server), listen (1–8 private addresses, ip or ip:port, port 2049 by default), allowCidrs (required, 1–64 networks within 10/8, 172.16/12, 192.168/16 or fc00::/7), shares (that allow NFS), identityId (the person or Share User whose grants it uses) and enabled. Read-only whatever the grants; options uid and gid (default 65534) are the owner clients see. Turning it on needs step-up. The server's agent must run with -file-connector nfs. 409 when the server already has one. Audited (fileshare.connector.create).
+
+        ``POST /api/file-connectors`` · requires administrator.
+        Body schema: ``FileConnectorInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/file-connectors", None, body)
+
+    def read_server_s_connector_options(self, environment: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a server's connector options.
+
+        Asks the server's agent which connector protocols its -file-connector option allows and lists its addresses, marking the private ones. problem says why it could not answer (offline, too old).
+
+        ``GET /api/file-connectors/servers/{environment}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/file-connectors/servers/{environment}", {"environment": environment}), query, None)
+
+    def read_l_a_n_connector(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a LAN connector.
+
+        As in the list.
+
+        ``GET /api/file-connectors/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/file-connectors/{id}", {"id": id}), query, None)
+
+    def change_l_a_n_connector(self, id: str, body: Any) -> Any:
+        """Change a LAN connector.
+
+        As when adding, with the current version (409 when stale); the server and protocol stay. Core reconnects the agent with the new settings at once. Turning it on needs step-up. Audited (fileshare.connector.update).
+
+        ``PUT /api/file-connectors/{id}`` · requires administrator.
+        Body schema: ``FileConnectorInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-connectors/{id}", {"id": id}), None, body)
+
     def list_file_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List File Connections.
 

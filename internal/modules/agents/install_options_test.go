@@ -562,3 +562,26 @@ func TestInstallDockerRestricted(t *testing.T) {
 		}
 	}
 }
+
+// --file-connector nfs adds -file-connector nfs; SMB and other protocols
+// are refused; --update-options without it takes it away again.
+func TestInstallFileConnector(t *testing.T) {
+	h := newInstallHost(t)
+	for _, bad := range []string{"smb", "nfs,smb", "ftp"} {
+		if out, err := h.run(nil, "--update-options", "--file-connector", bad); err == nil {
+			t.Fatalf("--file-connector %s accepted: %s", bad, out)
+		}
+	}
+	if out, err := h.run(nil, "--update-options", "--terminal", "--file-connector", "nfs"); err != nil {
+		t.Fatal(out, err)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); !strings.Contains(install, " -terminal -file-connector nfs") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+	if out, err := h.run(nil, "--update-options", "--terminal"); err != nil {
+		t.Fatal(out, err)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); strings.Contains(install, "file-connector") || strings.Contains(install, " nfs") {
+		t.Fatalf("install.conf keeps the connector:\n%s", install)
+	}
+}

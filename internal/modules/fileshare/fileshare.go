@@ -22,6 +22,7 @@ import (
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
 )
 
 // migrations are the module's schema versions, applied in order and
@@ -170,6 +171,19 @@ CREATE UNIQUE INDEX file_transfer_jobs_name ON file_transfer_jobs(lower(name));`
 	`ALTER TABLE file_page_settings ADD COLUMN checked_at timestamptz, ADD COLUMN verified_at timestamptz,
  ADD COLUMN check_txt boolean NOT NULL DEFAULT false, ADD COLUMN check_routing boolean NOT NULL DEFAULT false,
  ADD COLUMN check_error text NOT NULL DEFAULT '', ADD COLUMN same_site boolean NOT NULL DEFAULT false;`,
+	// 9 (F10): LAN connectors (design §5.8). listen holds ip:port; the
+	// identity is the account whose grants the connector uses (NFS has no
+	// per-person sign-in). SMB is refused by the API (FILE-SHARING.md#smb).
+	`CREATE TABLE file_connectors(
+ id uuid PRIMARY KEY, environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+ protocol text NOT NULL CHECK (protocol IN ('smb','nfs')),
+ listen text[] NOT NULL, allow_cidrs cidr[] NOT NULL,
+ shares uuid[] NOT NULL DEFAULT '{}', identity_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ enabled boolean NOT NULL DEFAULT false, options jsonb NOT NULL DEFAULT '{}',
+ state text NOT NULL DEFAULT 'off', state_detail text NOT NULL DEFAULT '', seen_at timestamptz,
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1,
+ UNIQUE(environment_id, protocol));`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -237,6 +251,13 @@ type Module struct {
 	CoreNames   func() []string
 	HostCert    func(host string) HostCertificate
 	hosts       fileHosts
+
+	// Connect opens a LAN connector's connection to an agent
+	// (agents.Module.Terminal with mode "connector"); AgentCall runs a
+	// short agent task (agents.Module.Call).
+	Connect   func(ctx context.Context, agent string, spec terminal.Spec) (terminal.Session, error)
+	AgentCall func(ctx context.Context, agent, kind string, body []byte) ([]byte, error)
+	lan       lanRuns
 
 	// anon counts anonymous sessions; shareLimits are the per-share
 	// anonymous bandwidth limiters.
@@ -440,6 +461,7 @@ func (m *Module) Close() {
 // for more than a day. Channels live on the active Core, so it runs in
 // leader work.
 func (m *Module) Start(ctx context.Context) {
+	m.StartConnectors(ctx)
 	go func() {
 		tick := time.NewTicker(15 * time.Second)
 		defer tick.Stop()
@@ -454,6 +476,7 @@ func (m *Module) Start(ctx context.Context) {
 				return
 			case now := <-tick.C:
 				m.prune(now)
+				m.superviseConnectors(ctx)
 				if now.Sub(expire) >= time.Minute {
 					expire = now
 					m.ExpireShareUsers(ctx)

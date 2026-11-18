@@ -1,16 +1,34 @@
 // The Protocols page of the File Sharing workspace (docs/FILE-SHARING.md):
 // the protocol servers on Core and the File Share page's settings, after
 // the approved mockup (docs/design/file-sharing/protocols.html). This
-// version serves SFTP, SCP, WebDAV and FTPS; the LAN connectors join the
-// page as they are built. The Anonymous Access panel has no mockup of
+// version serves SFTP, SCP, WebDAV and FTPS, and NFS through LAN
+// connectors (SMB is not available). The Anonymous Access panel has no mockup of
 // its own: it is a small settings panel in the File Share Page panel's
 // style.
 import { useCallback, useEffect, useId, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { ErrorBox, Field, LiveNotice, SectionTitle } from "../../components/ui";
+import {
+  ErrorBox,
+  Field,
+  LiveNotice,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import {
+  cidrList,
+  connectorOptionText,
+  connectorProblem,
+  connectorProtocolLabel,
+  connectorStateText,
+  elsewhereLines,
+  listenHost,
+  listenLabel,
+  type ConnectorServer,
+  type FileConnector,
+  type Principal,
+  type Share,
   ftpsText,
   pageHostText,
   ipv4Problem,
@@ -62,21 +80,25 @@ export default function Protocols() {
   const [list, setList] = useState<FileProtocol[] | null>(null);
   const [page, setPage] = useState<FilePage | null>(null);
   const [settings, setSettings] = useState<FileSettings | null>(null);
+  const [connectors, setConnectors] = useState<FileConnector[] | null>(null);
+  const [editing, setEditing] = useState<FileConnector | "new" | null>(null);
   const [error, setError] = useState("");
   const [pageDirty, setDirty] = useState(false);
   const [anonDirty, setAnonDirty] = useState(false);
   const [ftpsDirty, setFtpsDirty] = useState(false);
-  const dirty = pageDirty || anonDirty || ftpsDirty;
+  const dirty = pageDirty || anonDirty || ftpsDirty || !!editing;
   const load = useCallback(async () => {
     try {
-      const [p, pg, st] = await Promise.all([
+      const [p, pg, st, cn] = await Promise.all([
         api<FileProtocol[]>("/file-protocols"),
         api<FilePage>("/file-page"),
         api<FileSettings>("/file-sharing/settings"),
+        api<FileConnector[]>("/file-connectors"),
       ]);
       setList(p);
       setPage(pg);
       setSettings(st);
+      setConnectors(cn);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -91,7 +113,12 @@ export default function Protocols() {
     return () => clearInterval(t);
   }, [load]);
   const { stale } = useLive(
-    ["api:/file-protocols", "api:/file-page", "api:/file-sharing/settings"],
+    [
+      "api:/file-protocols",
+      "api:/file-page",
+      "api:/file-sharing/settings",
+      "api:/file-connectors",
+    ],
     load,
     { dirty: () => dirty },
   );
@@ -150,6 +177,9 @@ export default function Protocols() {
               onError={setError}
             />
           )}
+          {connectors && (
+            <ConnectorsPanel list={connectors} onEdit={setEditing} />
+          )}
           {settings && (
             <AnonymousPanel
               key={settings.updatedAt}
@@ -167,6 +197,16 @@ export default function Protocols() {
             onError={setError}
           />
         </>
+      )}
+      {editing && (
+        <ConnectorModal
+          c={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null);
+            await load();
+          }}
+        />
       )}
     </>
   );
@@ -877,5 +917,426 @@ function PagePanel({
         )}
       </div>
     </Panel>
+  );
+}
+
+function ConnectorsPanel({
+  list,
+  onEdit,
+}: {
+  list: FileConnector[];
+  onEdit: (c: FileConnector | "new") => void;
+}) {
+  return (
+    <Panel
+      title="SMB And NFS: LAN Connectors"
+      flush
+      action={
+        <button className="primary" onClick={() => onEdit("new")}>
+          Add Connector
+        </button>
+      }
+    >
+      <p className="panel-note">
+        SMB and NFS never listen on Core. A server on the customer’s network
+        presents chosen shares to that network only, and carries the traffic to
+        Core over its own encrypted connection. The server’s agent must be
+        installed with <code>--file-connector</code>; Core cannot turn that on.
+      </p>
+      <div className="table-wrap">
+        <table aria-label="LAN Connectors">
+          <thead>
+            <tr>
+              <th>Server</th>
+              <th>Protocol</th>
+              <th>Listens On</th>
+              <th>Clients Allowed</th>
+              <th>Shares Presented</th>
+              <th>State</th>
+              <th aria-label="Edit" />
+            </tr>
+          </thead>
+          <tbody>
+            {list.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="muted">
+                  No connectors yet.
+                </td>
+              </tr>
+            ) : (
+              list.map((c) => {
+                const state = connectorStateText(c);
+                return (
+                  <tr key={c.id}>
+                    <th scope="row">{c.server}</th>
+                    <td>{connectorProtocolLabel(c.protocol)}</td>
+                    <td className="mono">{listenLabel(c.listen)}</td>
+                    <td className="mono">{c.allowCidrs.join(", ")}</td>
+                    <td>
+                      {c.shares.map((s) => s.name).join(", ")}
+                      {c.shares.length > 0 && c.identity && (
+                        <>
+                          {" "}
+                          (read only, as{" "}
+                          <span className="mono">{c.identity}</span>)
+                        </>
+                      )}
+                      {elsewhereLines(c).map((l) => (
+                        <span key={l} className="fs-sub">
+                          {l}
+                        </span>
+                      ))}
+                    </td>
+                    <td>
+                      <Status
+                        tone={state.tone === "neutral" ? "unknown" : state.tone}
+                      >
+                        {state.text}
+                      </Status>
+                      {(state.sub || state.code) && (
+                        <span className="fs-sub">
+                          {state.sub}
+                          {state.code && (
+                            <>
+                              {" "}
+                              <code>{state.code}</code>
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => onEdit(c)}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+type AgentServer = { id: string; name: string; revoked: boolean };
+
+function ConnectorModal({
+  c,
+  onClose,
+  onSaved,
+}: {
+  c: FileConnector | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [servers, setServers] = useState<AgentServer[] | null>(null);
+  const [server, setServer] = useState(c?.environmentId ?? "");
+  const [info, setInfo] = useState<ConnectorServer | null>(null);
+  const [listen, setListen] = useState<string[]>(c?.listen ?? []);
+  const [cidrs, setCidrs] = useState(c?.allowCidrs.join(", ") ?? "");
+  const [shares, setShares] = useState<Share[] | null>(null);
+  const [chosen, setChosen] = useState<string[]>(
+    c?.shares.map((s) => s.id) ?? [],
+  );
+  const [query, setQuery] = useState("");
+  const [people, setPeople] = useState<Principal[]>([]);
+  const [identity, setIdentity] = useState(c?.identityId ?? "");
+  const [enabled, setEnabled] = useState(c ? c.enabled : true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const identityId = useId();
+  useEffect(() => {
+    api<AgentServer[]>("/agents")
+      .then((l) => {
+        const usable = l.filter((s) => !s.revoked);
+        setServers(usable);
+        setServer((v) => v || usable[0]?.id || "");
+      })
+      .catch((e) => setError(message(e)));
+    api<Share[]>("/file-shares?state=active")
+      .then(setShares)
+      .catch((e) => setError(message(e)));
+  }, []);
+  useEffect(() => {
+    if (!server) return;
+    setInfo(null);
+    let live = true;
+    api<ConnectorServer>(
+      `/file-connectors/servers/${encodeURIComponent(server)}`,
+    )
+      .then((i) => {
+        if (live) setInfo(i);
+      })
+      .catch((e) => {
+        if (live)
+          setInfo({ protocols: [], interfaces: [], problem: message(e) });
+      });
+    return () => {
+      live = false;
+    };
+  }, [server]);
+  // Identity choices come from the Grant Access form's picker, which
+  // answers for any share an administrator manages.
+  const anyShare = shares?.[0]?.id ?? c?.shares[0]?.id ?? "";
+  useEffect(() => {
+    if (!anyShare) return;
+    const t = setTimeout(() => {
+      api<Principal[]>(
+        `/file-shares/${anyShare}/principals?q=${encodeURIComponent(query)}`,
+      )
+        .then((l) => setPeople(l.filter((p) => p.principal === "user")))
+        .catch((e) => setError(message(e)));
+    }, 200);
+    return () => clearTimeout(t);
+  }, [anyShare, query]);
+  const interfaces = info?.interfaces ?? [];
+  // Listen entries the agent no longer reports stay choosable.
+  const extra = listen.filter(
+    (l) => !interfaces.some((i) => i.address === listenHost(l)),
+  );
+  function toggle(address: string, on: boolean) {
+    setListen((ls) =>
+      on
+        ? [...ls, address]
+        : ls.filter((l) => listenHost(l) !== listenHost(address)),
+    );
+  }
+  // Presented shares that are no longer listed stay choosable, so saving
+  // does not drop them unseen.
+  const shareChoices: {
+    id: string;
+    name: string;
+    server: string;
+    ok: boolean;
+    why: string;
+  }[] = [
+    ...(shares ?? []).map((s) => ({
+      id: s.id,
+      name: s.name,
+      server: s.server ?? "",
+      ok: s.protocols.includes("nfs"),
+      why: "NFS Not Allowed",
+    })),
+    ...(c?.shares ?? [])
+      .filter((s) => shares && !shares.some((x) => x.id === s.id))
+      .map((s) => ({ ...s, ok: false, why: "Archived" })),
+  ];
+  const identities: Principal[] =
+    c?.identityId && !people.some((p) => p.id === c.identityId)
+      ? [
+          {
+            principal: "user",
+            id: c.identityId,
+            name: c.identity,
+            detail: c.identity,
+            kind: "",
+          },
+          ...people,
+        ]
+      : people;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const problem = connectorProblem({
+      environmentId: server,
+      listen,
+      allowCidrs: cidrs,
+      shares: chosen,
+      identityId: identity,
+      enabled,
+    });
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError("");
+    const input = {
+      environmentId: server,
+      protocol: "nfs",
+      listen,
+      allowCidrs: cidrList(cidrs),
+      shares: chosen,
+      identityId: identity,
+      enabled,
+      options: c?.options ?? { uid: 0, gid: 0 },
+    };
+    try {
+      // Turning a connector on asks for step-up; api() handles it.
+      if (c)
+        await api(`/file-connectors/${c.id}`, "PUT", {
+          ...input,
+          version: c.version,
+        });
+      else await api("/file-connectors", "POST", input);
+      await onSaved();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  const option = connectorOptionText(info);
+  return (
+    <Modal
+      title={c ? "Edit Connector" : "Add Connector"}
+      onClose={() => !busy && onClose()}
+      wide
+    >
+      <form className="fs-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <Field label="Server">
+            <select
+              value={server}
+              disabled={!!c}
+              onChange={(e) => {
+                setServer(e.target.value);
+                setListen([]);
+              }}
+            >
+              {!server && (
+                <option value="">
+                  {servers ? "Choose a server" : "Loading…"}
+                </option>
+              )}
+              {c && !servers?.some((s) => s.id === c.environmentId) && (
+                <option value={c.environmentId}>
+                  {c.server} ({option})
+                </option>
+              )}
+              {(servers ?? []).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.id === server ? `${s.name} (${option})` : s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Protocol">
+            <select value="nfs" onChange={() => undefined}>
+              <option value="smb" disabled>
+                SMB (Not Available)
+              </option>
+              <option value="nfs">NFS</option>
+            </select>
+          </Field>
+        </div>
+        <fieldset>
+          <legend>Listen On</legend>
+          {!info && server && (
+            <p className="muted detail">Asking the server’s agent…</p>
+          )}
+          {info && interfaces.length === 0 && extra.length === 0 && (
+            <p className="muted detail">
+              {info.problem || "The agent reports no addresses."}
+            </p>
+          )}
+          {interfaces.map((i) => (
+            <label key={i.address} className="fs-check">
+              <input
+                type="checkbox"
+                disabled={!i.private}
+                checked={
+                  i.private && listen.some((l) => listenHost(l) === i.address)
+                }
+                onChange={(e) => toggle(i.address, e.target.checked)}
+              />
+              <span className="mono">
+                {i.address} ({i.name})
+                {!i.private && <small>Public address: never</small>}
+              </span>
+            </label>
+          ))}
+          {extra.map((l) => (
+            <label key={l} className="fs-check">
+              <input
+                type="checkbox"
+                checked
+                onChange={() => toggle(l, false)}
+              />
+              <span className="mono">{l}</span>
+            </label>
+          ))}
+        </fieldset>
+        <Field
+          label="Clients Allowed"
+          hint="Required. Checked by the agent before any NFS traffic is read."
+        >
+          <input
+            className="mono"
+            value={cidrs}
+            placeholder="10.20.0.0/22"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setCidrs(e.target.value)}
+          />
+        </Field>
+        <Field label="Shares">
+          <select
+            multiple
+            size={Math.min(6, Math.max(3, shareChoices.length))}
+            value={chosen}
+            onChange={(e) =>
+              setChosen([...e.target.selectedOptions].map((o) => o.value))
+            }
+          >
+            {shareChoices.map((s) => (
+              <option
+                key={s.id}
+                value={s.id}
+                disabled={!s.ok && !chosen.includes(s.id)}
+              >
+                {s.name} (on {s.server || "Core"}){!s.ok && ` · ${s.why}`}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="field">
+          <label htmlFor={identityId}>Identity</label>
+          <input
+            type="search"
+            placeholder="Find a person or Share User"
+            aria-label="Find an identity"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            id={identityId}
+            value={identity}
+            aria-describedby={identityId + "-hint"}
+            onChange={(e) => setIdentity(e.target.value)}
+          >
+            <option value="">Choose an identity</option>
+            {identities.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name === p.detail ? p.name : `${p.name} (${p.detail})`}
+              </option>
+            ))}
+          </select>
+          <small id={identityId + "-hint"}>
+            Whose grants the connector uses. NFS has no per-person sign-in;
+            access is always read only.
+          </small>
+        </div>
+        <label className="fs-check">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          <span>Turned On</span>
+        </label>
+        <div className="form-actions">
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {c ? "Save" : "Add Connector"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

@@ -335,6 +335,43 @@ files from people without accounts, use a drop-box link.
 (50 Mbit/s for all anonymous connections to one share together) and **Anonymous Connections** (32 at once on each
 Core). 0 means no limit. Anonymous downloads are recorded in Activity as `anonymous` with the address.
 
+## NFS on your network (LAN connectors)
+
+SMB and NFS never listen on Core. Instead, a server on your network presents chosen shares to that network over
+**NFS v3**, read-only, and carries the traffic to Core through its agent's own encrypted connection. Core still checks
+access, records Activity and audits, as for its other protocols.
+
+1. Install or update the server's agent with `--file-connector nfs` (systemd only; see
+   [AGENT-SETUP.md](AGENT-SETUP.md#lan-connectors-for-file-sharing)). Core cannot turn this on.
+2. Add **NFS** to the protocols of each share to present.
+3. Under File sharing → Protocols → **SMB And NFS: LAN Connectors**, choose **Add Connector**: the server, the
+   addresses it listens on (private addresses only: 10/8, 172.16/12, 192.168/16, fc00::/7; never public, loopback or
+   `0.0.0.0`), the **Clients Allowed** networks (required, private only), the shares, and the **Identity**: the person or
+   Share User whose grants the connector uses. Turning it on asks you to confirm it's you.
+
+NFS v3 has no per-person sign-in, so access is per client network: every client in **Clients Allowed** sees the
+presented shares that the identity's grants allow over NFS, **read-only** whatever the grant's level, with every file
+owned by uid and gid 65534. Grants with an address list do not apply over NFS (the client's address is not passed
+through), so give the identity grants without one. Clients from other networks are disconnected before anything is
+read. The connector holds at most 64 client connections.
+
+Mount it with NFS v3 over TCP; the server answers mount requests on the same port:
+
+```sh
+mount -t nfs -o vers=3,proto=tcp,port=2049,mountport=2049,nolock,ro 10.20.0.15:/ /mnt/files
+```
+
+`/` lists the presented shares by slug; `10.20.0.15:/<slug>` mounts one share. A share on another server may be
+presented too: its traffic passes through the connector's server, and the panel says so.
+
+The panel shows each connector's state: **Listening**, **Agent Option Missing** (reinstall with
+`--file-connector nfs`), **Agent Too Old**, **Port In Use**, **Offline** or **Error**. The active Core keeps the
+connection open and reconnects within a minute when it drops; the agent stops listening whenever it is not connected.
+If the identity loses access to a presented share, the connection ends and is opened again. Activity records NFS
+downloads with the protocol `nfs`; changes are audited (`fileshare.connector.create`, `.update`).
+
+Not in this version: writing over NFS, client counts, and an NFS client for File Connections. SMB is not available.
+
 ## File Connections
 
 **File sharing → File Connections** lists the servers WeManageIt reaches as a client: to browse them, to put a gateway

@@ -40,7 +40,7 @@ type fileChannelFixture struct {
 
 // newFileChannelFixture runs Core with a real agent whose host root is a
 // temporary folder, with Host Management and Allow File Changes on.
-func newFileChannelFixture(t *testing.T) *fileChannelFixture {
+func newFileChannelFixture(t *testing.T, options ...func(*agent.Config)) *fileChannelFixture {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -110,8 +110,12 @@ func newFileChannelFixture(t *testing.T) *fileChannelFixture {
 	json.Unmarshal(f.call("POST", "/api/agent-keys", map[string]any{"name": "files", "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{}}, 201), &key)
 	os.WriteFile(filepath.Join(dir, "key"), []byte(key.Key), 0o600)
 	os.WriteFile(filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw}), 0o600)
-	worker, err := agent.New(agent.Config{Core: f.srv.URL, Name: "files-01", KeyFile: filepath.Join(dir, "key"), StateFile: filepath.Join(dir, "agent", "identity.json"),
-		Socket: socket, CAFile: filepath.Join(dir, "ca.pem"), HostRoot: f.root})
+	config := agent.Config{Core: f.srv.URL, Name: "files-01", KeyFile: filepath.Join(dir, "key"), StateFile: filepath.Join(dir, "agent", "identity.json"),
+		Socket: socket, CAFile: filepath.Join(dir, "ca.pem"), HostRoot: f.root}
+	for _, o := range options {
+		o(&config)
+	}
+	worker, err := agent.New(config)
 	if err != nil {
 		t.Fatal(err)
 	}

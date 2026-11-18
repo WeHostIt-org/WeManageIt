@@ -700,6 +700,40 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
   read-only by default. This differs from every other protocol (§19, decision 9).
 - NFSv4 with Kerberos is later, if ever.
 
+### 8.5 As built in F10 (NFS)
+
+- **Transport, no framing library:** the connector is terminal mode `connector` (signed task, the agent's signed
+  WebSocket back to Core, `agent-connector` in the live sockets). Over it **Core serves SFTP** (`pkg/sftp`'s
+  `RequestServer`, the same handlers as Core's SFTP server) and the agent is the SFTP client. SFTP multiplexes requests
+  itself, so neither yamux nor an in-house framing was needed.
+- **Agent** (`internal/fileconnector`, `internal/agent/connector.go`): `-file-connector nfs` (`fileconnector.Enabled`
+  refuses smb). `Listen` checks the spec (option, 1–8 private `ip:port`, 1–64 private client networks within one RFC
+  1918/ULA range; `internal/lanaddr`) and opens the listeners before Core is told the connector is ready, so an address
+  in use is reported as such. `go-nfs` (v0.0.4, Apache-2.0) serves NFSv3 + MOUNT on each listener over a read-only
+  `billy.Filesystem` (go-billy v5.6.0, Apache-2.0) on the SFTP client: no write capability (ROFS), modes 0444/0555,
+  owner uid/gid from the spec, open files kept 10 s and stats 2 s so a burst of READs is one open (one Activity entry).
+  The listener closes connections from outside `allowCidrs` before reading, holds at most 64, drops a client idle for
+  15 minutes, and closes them all when the connection to Core ends. One connector per protocol: a new connection
+  replaces the running one. Mounts of `/` or `/<slug>`; `AUTH_NULL`.
+- **Core** (`connectors.go`): migration v9 `file_connectors` (as §5.8, with `listen text[]` of `ip:port`,
+  `identity_id`, `created_by`, `created_at`, `updated_at` and `version`; no `nt_hash`). Admin API with step-up when
+  turned on, audits `fileshare.connector.create|update`, and `GET /api/file-connectors/servers/{environment}` (task
+  `file-connector-info`). The leader (`StartConnectors`, every 15 s and on save) keeps one connection per enabled
+  connector, retries a failed one after a minute, and records the state from the agent's refusal (option-missing,
+  agent-too-old, port-in-use, offline, error). The connection's file session uses the identity's grants with protocol
+  `nfs`, only the presented shares, read-only (Create/Modify/Manage removed; shares without Download dropped), without
+  a client address (grants with an address list do not apply).
+- **Departures:** read-only always (NFS writes arrive as unaligned offset writes that Core's SFTP accepts only as
+  whole-file replacement); no client counts in the state; no NFS client for File Connections (Linux exports require
+  a privileged source port by default, which Core as a non-root container cannot use, and `go-nfs-client` is
+  unmaintained); the identity is required (no per-share NFS identity); Docker-method agents cannot be connectors.
+- Tests: `internal/fileconnector` (checks, a real NFS client against an in-memory SFTP tree, allowlist, Core gone) and
+  `internal/server/connectors_test.go` (TestNFSConnector end to end with a real agent and go-nfs-client;
+  TestNFSConnectorOptionMissing); `TestInstallFileConnector`.
+- **Libraries:** `github.com/willscott/go-nfs` v0.0.4 (Apache-2.0), `github.com/go-git/go-billy/v5` v5.6.0
+  (Apache-2.0), and their dependencies `github.com/hashicorp/golang-lru/v2` v2.0.7 (MPL-2.0, used unmodified) and
+  `github.com/rasky/go-xdr` (ISC); `github.com/willscott/go-nfs-client` (BSD-2) in tests only.
+
 ## 9. Share Users and sign-in
 
 ### 9.1 The account kind
@@ -1357,8 +1391,8 @@ Also approved: the six points in §18 (2 to 7) that change or tighten the brains
 
 - **Anonymous bandwidth cap default** (decision 11): the draft asked for a value and proposed none. It is to be set
   before phase F5 (anonymous read) ships.
-- **Library picks left to the phase** (not product decisions): the connector's stream framing (`yamux` or in-house,
-  F10) and the WebDAV client (`gowebdav` or in-house, F6).
+- **Library picks left to the phase** (not product decisions): settled. The connector needs no stream framing (Core
+  serves SFTP over the connection, §8.5, F10); the WebDAV client is `gowebdav` (F6).
 
 ## 20. Build plan
 

@@ -34,6 +34,10 @@
 #   --uptime            uptime checks for Status (a vantage point)
 #   --ssh-certificates  SSH Logins from Terminals: sshd trusts the SSH
 #                       certificates Core issues through step-ca (systemd only)
+#   --file-connector P  File Sharing LAN connector: this server may present
+#                       shares to its own network over P (nfs), listening
+#                       only on the private addresses an administrator picks
+#                       in Core (systemd only)
 #   --system-roots      also trust the system's certificate authorities for
 #                       Core when its own authority is pinned, as while Core
 #                       moves to a publicly trusted certificate
@@ -48,7 +52,8 @@
 #   --update-options    set the agent's options to exactly the ones given
 #                       (--host-management, --backups, --machine-backups,
 #                       --builds, --terminal, --os-updates, --uptime,
-#                       --system-roots, --ssh-certificates), keeping its
+#                       --system-roots, --ssh-certificates,
+#                       --file-connector), keeping its
 #                       identity and any other flags, and restart it;
 #                       --projects and --stack-dirs replace its projects and
 #                       stack directories, which are kept otherwise;
@@ -78,7 +83,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= projects= stack_dirs= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= file_connector= projects= stack_dirs= mode=install
 # docker_restricted is 1 (on), 0 (off) or empty: on for a new install, and
 # what the agent runs with for --update-options (Security 18).
 docker_restricted=
@@ -326,6 +331,7 @@ managed_flags() {
 	[ -z "$uptime" ] || f="$f -uptime"
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"
+	[ -z "$file_connector" ] || f="$f -file-connector $file_connector"
 	[ "$docker_restricted" != 1 ] || f="$f -docker-restricted"
 	printf '%s' "$f"
 }
@@ -434,7 +440,8 @@ update_options() {
 			continue
 		fi
 		case "$t" in
-		-host-root | -projects | -stack-dirs) skip=$t ;;
+		-host-root | -projects | -stack-dirs | -file-connector) skip=$t ;;
+		-file-connector=*) ;;
 		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
 		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots | -tunnel) ;;
 		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
@@ -656,6 +663,7 @@ install_docker() {
 	[ -n "$image" ] || fail "--image is required with --method docker"
 	[ -z "$terminal" ] || warn "host shells need the systemd service; skipping --terminal"
 	[ -z "$ssh_certificates" ] || warn "SSH certificates need the systemd service; skipping --ssh-certificates"
+	[ -z "$file_connector" ] || warn "LAN connectors need the systemd service; skipping --file-connector"
 	[ -z "$os_updates" ] || warn "OS updates need the systemd service here (see docs/AGENT-SETUP.md for containers); skipping --os-updates"
 	dir=/opt/wemanageit-agent
 	if [ -f "$dir/compose.yaml" ]; then
@@ -733,6 +741,7 @@ main() {
 		--os-updates) os_updates=1 host_management=1; shift ;;
 		--system-roots) system_roots=1; shift ;;
 		--ssh-certificates) ssh_certificates=1; shift ;;
+		--file-connector) file_connector=${2:-}; shift 2 ;;
 		--docker-restricted) docker_restricted=1; shift ;;
 		--no-docker-restricted) docker_restricted=0; shift ;;
 		--update-options) mode=update; shift ;;
@@ -754,6 +763,11 @@ main() {
 		case ",$stack_dirs," in *[!A-Za-z0-9_.,/-]* | *,[!/]* | *,/,*) fail "--stack-dirs takes absolute directories other than /, separated by commas" ;; esac
 		check_stack_dirs
 	fi
+	case "$file_connector" in
+	'' | nfs) ;;
+	smb | *smb*) fail "--file-connector: SMB is not available; use nfs (docs/FILE-SHARING.md#smb)" ;;
+	*) fail "--file-connector takes nfs" ;;
+	esac
 	# Changing an enrolled agent needs no key; options need no download.
 	if [ "$mode" = update ]; then
 		[ "$method" = systemd ] || fail "--update-options is for the systemd service; for a container, edit /opt/wemanageit-agent/compose.yaml"

@@ -1461,3 +1461,161 @@ export function jobInput(
     },
   };
 }
+
+// LAN connectors (docs/FILE-SHARING.md §8): a server on the customer's
+// network presents chosen shares to that network over NFS.
+
+export type ConnectorState =
+  | "off"
+  | "starting"
+  | "listening"
+  | "option-missing"
+  | "agent-too-old"
+  | "port-in-use"
+  | "offline"
+  | "error";
+
+export type ConnectorShare = {
+  id: string;
+  name: string;
+  slug: string;
+  server: string;
+  elsewhere: boolean;
+};
+
+export type FileConnector = {
+  id: string;
+  environmentId: string;
+  server: string;
+  protocol: string;
+  listen: string[];
+  allowCidrs: string[];
+  shares: ConnectorShare[];
+  identityId: string;
+  identity: string;
+  enabled: boolean;
+  options: { uid: number; gid: number };
+  state: ConnectorState;
+  stateDetail: string;
+  seenAt?: string;
+  version: number;
+};
+
+export type ConnectorInterface = {
+  name: string;
+  address: string;
+  private: boolean;
+};
+
+export type ConnectorServer = {
+  protocols: string[];
+  interfaces: ConnectorInterface[];
+  problem?: string;
+};
+
+/** connectorProtocolLabel names a connector's protocol as the table does. */
+export const connectorProtocolLabel = (p: string) =>
+  p === "nfs" ? "NFS v3" : p === "smb" ? "SMB 3.1.1" : p.toUpperCase();
+
+/** connectorStateText says how a connector is doing: the status, and a
+ * line under it. code is a command to show in the line, after its text. */
+export function connectorStateText(
+  c: Pick<FileConnector, "state" | "stateDetail" | "protocol">,
+): {
+  tone: Tone;
+  text: string;
+  sub: string;
+  code: string;
+} {
+  const detail = c.stateDetail?.trim() ?? "";
+  const out = (tone: Tone, text: string, sub = detail, code = "") => ({
+    tone,
+    text,
+    sub,
+    code,
+  });
+  switch (c.state) {
+    case "listening":
+      return out("good", "Listening");
+    case "starting":
+      return out("neutral", "Starting");
+    case "off":
+      return out("neutral", "Off");
+    case "option-missing":
+      return out(
+        "warn",
+        "Agent Option Missing",
+        "Reinstall with",
+        `--file-connector ${c.protocol || "nfs"}`,
+      );
+    case "agent-too-old":
+      return out("warn", "Agent Too Old", detail || "Upgrade the agent");
+    case "port-in-use":
+      return out("bad", "Port In Use");
+    case "offline":
+      return out("warn", "Offline");
+    default:
+      return out("bad", "Error");
+  }
+}
+
+/** listenHost is the address of a listen entry, without its port:
+ * "10.0.0.5:2049" and "[fd00::1]:2049" read 10.0.0.5 and fd00::1. */
+export function listenHost(l: string) {
+  const s = l.trim();
+  const v6 = /^\[([^\]]+)\](?::\d+)?$/.exec(s);
+  if (v6) return v6[1];
+  const v4 = /^([0-9.]+):\d+$/.exec(s);
+  return v4 ? v4[1] : s;
+}
+
+/** listenLabel shows a connector's listen addresses, comma-separated. */
+export const listenLabel = (list: string[]) => list.join(", ");
+
+/** cidrList reads the Clients Allowed field: networks separated by commas
+ * or spaces, without repeats. */
+export function cidrList(s: string) {
+  return [...new Set(splitList(s))];
+}
+
+/** connectorOptionText says what a server's agent allows connectors to
+ * serve, as the Server choice shows it. */
+export function connectorOptionText(info: ConnectorServer | null) {
+  if (!info) return "checking…";
+  if (info.problem) return info.problem;
+  return `connector option: ${info.protocols.length ? info.protocols.join(", ") : "none"}`;
+}
+
+/** elsewhereLines says, for each share living on another server, that its
+ * traffic passes through the connector's server. */
+export function elsewhereLines(c: Pick<FileConnector, "server" | "shares">) {
+  return c.shares
+    .filter((s) => s.elsewhere)
+    .map(
+      (s) =>
+        `${s.name} lives on ${s.server || "Core"}: its traffic passes through ${c.server}`,
+    );
+}
+
+/** connectorProblem checks the Add Connector form as the server does; ""
+ * when it can be saved. */
+export function connectorProblem(f: {
+  environmentId: string;
+  listen: string[];
+  allowCidrs: string;
+  shares: string[];
+  identityId: string;
+  enabled: boolean;
+}) {
+  if (!f.environmentId) return "Choose a server.";
+  if (f.listen.length === 0) return "Choose at least one address to listen on.";
+  if (f.listen.length > 8) return "Choose at most 8 addresses to listen on.";
+  const cidrs = cidrList(f.allowCidrs);
+  if (cidrs.length === 0)
+    return "Clients Allowed is required: the private networks NFS clients connect from.";
+  const bad = addressProblem(f.allowCidrs);
+  if (bad) return bad;
+  if (f.enabled && (f.shares.length === 0 || !f.identityId))
+    return "A connector that is turned on needs at least one share and an identity.";
+  return "";
+}
