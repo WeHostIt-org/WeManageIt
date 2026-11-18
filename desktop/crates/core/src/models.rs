@@ -224,6 +224,65 @@ impl ContainerItem {
     }
 }
 
+/// An item of `GET /api/environments/{id}/images`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct LocalImage {
+    pub id: String,
+    pub tags: Option<Vec<String>>,
+    pub size: i64,
+    pub created: String,
+    /// Containers using it.
+    pub containers: i64,
+    pub dangling: bool,
+}
+
+/// An item of `GET /api/environments/{id}/networks`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DockerNetwork {
+    pub id: String,
+    pub name: String,
+    pub driver: String,
+    pub scope: String,
+    pub internal: bool,
+    /// bridge, host and none, which Docker makes itself.
+    pub predefined: bool,
+    pub created: String,
+    pub subnets: Option<Vec<NetworkSubnet>>,
+    pub containers: Option<Vec<Attached>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct NetworkSubnet {
+    pub subnet: String,
+    pub gateway: String,
+}
+
+/// A container on a network or using a volume.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Attached {
+    pub id: String,
+    pub name: String,
+}
+
+/// An item of `GET /api/environments/{id}/volumes`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DockerVolume {
+    pub name: String,
+    pub driver: String,
+    pub scope: String,
+    pub mountpoint: String,
+    pub created: String,
+    /// Bytes, or -1 when the engine does not know.
+    pub size: i64,
+    pub anonymous: bool,
+    pub containers: Option<Vec<Attached>>,
+}
+
 /// An item of `GET /api/stacks`: a saved Compose stack.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

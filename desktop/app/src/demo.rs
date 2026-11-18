@@ -2,7 +2,7 @@
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentConnection, InboxItem, Job};
+use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentConnection, InboxItem, Job, LocalImage};
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
@@ -47,7 +47,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+        "shell" | "terminal" | "stepup" | "server" | "images" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -182,7 +182,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 crate::pages::set_row_extras(&s, Section::Alerts, 0);
                 s.set_section(Section::Alerts);
             }
-            if which == "server" {
+            if which == "server" || which == "images" {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
                     id: id.into(),
                     names: vec![format!("/{name}")],
@@ -223,6 +223,37 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_summary("4 shown · updated live".into());
                 crate::pages::set_row_extras(&s, Section::Server, 0);
                 s.set_section(Section::Server);
+                if which == "images" {
+                    let image = |id: &str, tags: &[&str], size: i64, containers: i64, created: &str| LocalImage {
+                        id: format!("sha256:{id}"),
+                        tags: Some(tags.iter().map(|t| t.to_string()).collect()),
+                        size,
+                        created: created.into(),
+                        containers,
+                        dangling: tags.is_empty(),
+                    };
+                    let list = [
+                        image("4b1e0c9a7d21", &["gitlab/gitlab-ce:18.5.1-ce.0"], 3_412_000_000, 1, "2026-11-12T08:14:00Z"),
+                        image(
+                            "8c2f61d0e3a4",
+                            &["ghcr.io/goauthentik/server:2026.8.2", "ghcr.io/goauthentik/server:latest"],
+                            712_000_000,
+                            2,
+                            "2026-11-03T16:40:00Z",
+                        ),
+                        image("e90a1f2b3c55", &["wemanageit/probe:3.42"], 38_600_000, 0, "2026-10-28T11:02:00Z"),
+                        image("17d4c8e2f6b0", &["postgres:17-alpine"], 274_000_000, 1, "2026-10-21T09:30:00Z"),
+                        image("a6b39e1d0c72", &[], 1_190_000_000, 0, "2026-09-30T22:15:00Z"),
+                    ];
+                    s.set_list_tab(3);
+                    s.set_list_actions(ModelRc::default());
+                    s.set_list_hint("Read-only here · Open in Browser to pull, prune or remove".into());
+                    s.set_list_filter_placeholder("Filter images".into());
+                    s.set_list_columns(rows::image_columns());
+                    s.set_list_rows(rows::model(list.iter().map(rows::image_row).collect()));
+                    s.set_list_summary("5 shown · updated live".into());
+                    crate::pages::set_row_extras(&s, Section::Server, 3);
+                }
             }
             s.set_page(Page::Shell);
         }

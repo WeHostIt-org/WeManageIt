@@ -1,7 +1,9 @@
 //! Turns API models into table and terminal rows for the UI.
 
 use slint::{Color, ModelRc, SharedString, VecModel};
-use wmi_desktop_core::models::{Alert, ContainerItem, Environment, InboxItem, Job, Stack, StackStatus, TerminalSession};
+use wmi_desktop_core::models::{
+    Alert, ContainerItem, DockerNetwork, DockerVolume, Environment, InboxItem, Job, LocalImage, Stack, StackStatus, TerminalSession,
+};
 use wmi_desktop_terminal::Row;
 
 use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
@@ -244,6 +246,114 @@ pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> T
     )
 }
 
+/// A size in bytes as `1.4 GB` (decimal units, as the web app shows them);
+/// a negative size is unknown.
+pub fn bytes(n: i64) -> String {
+    if n < 0 {
+        return "—".into();
+    }
+    let units = ["B", "kB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut u = 0;
+    while v >= 1000.0 && u < units.len() - 1 {
+        v /= 1000.0;
+        u += 1;
+    }
+    if u == 0 {
+        format!("{n} B")
+    } else if v < 10.0 {
+        format!("{v:.1} {}", units[u])
+    } else {
+        format!("{v:.0} {}", units[u])
+    }
+}
+
+/// How many containers use something: `None`, `1 Container`, `3 Containers`.
+fn used_by(n: usize) -> String {
+    match n {
+        0 => "None".into(),
+        1 => "1 Container".into(),
+        n => format!("{n} Containers"),
+    }
+}
+
+pub fn image_columns() -> ModelRc<TableColumn> {
+    columns(&[("Image", 380.0), ("State", 130.0), ("Size", 120.0), ("Used By", 150.0), ("Created", 170.0)])
+}
+
+/// An image: the first tag (more under it), or `<none>` and the short id.
+pub fn image_row(i: &LocalImage) -> TableRow {
+    let id = i.id.trim_start_matches("sha256:");
+    let short: String = id.chars().take(12).collect();
+    let tags = i.tags.as_deref().unwrap_or_default();
+    let (name, sub) = match tags {
+        [] => ("<none>".to_string(), short),
+        [one] => (one.clone(), short),
+        [first, rest @ ..] => (first.clone(), format!("{short} · +{} more", rest.len())),
+    };
+    let (state, tone) = if i.dangling {
+        ("Dangling", 2)
+    } else if i.containers > 0 {
+        ("In Use", 1)
+    } else {
+        ("Unused", 0)
+    };
+    row(
+        &i.id,
+        vec![
+            cell(name, sub, 0),
+            cell(state, "", tone),
+            cell(bytes(i.size), "", 0),
+            cell(used_by(i.containers.max(0) as usize), "", 0),
+            cell(short_time(&i.created), "", 0),
+        ],
+    )
+}
+
+pub fn network_columns() -> ModelRc<TableColumn> {
+    columns(&[("Network", 320.0), ("Driver", 130.0), ("Scope", 110.0), ("Subnet", 220.0), ("Used By", 150.0), ("Created", 170.0)])
+}
+
+pub fn network_row(n: &DockerNetwork) -> TableRow {
+    let short: String = n.id.chars().take(12).collect();
+    let sub = match (n.predefined, n.internal) {
+        (true, _) => format!("{short} · Built In"),
+        (_, true) => format!("{short} · Internal"),
+        _ => short,
+    };
+    let subnet = n.subnets.as_deref().unwrap_or_default().iter().map(|s| s.subnet.as_str()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+    row(
+        &n.id,
+        vec![
+            cell(or_dash(&n.name), sub, 0),
+            cell(or_dash(&n.driver), "", 0),
+            cell(title_case(or_dash(&n.scope)), "", 0),
+            cell(or_dash(&subnet), "", 0),
+            cell(used_by(n.containers.as_ref().map_or(0, Vec::len)), "", 0),
+            cell(short_time(&n.created), "", 0),
+        ],
+    )
+}
+
+pub fn volume_columns() -> ModelRc<TableColumn> {
+    columns(&[("Volume", 340.0), ("Driver", 120.0), ("Size", 120.0), ("Used By", 150.0), ("Mount Point", 300.0), ("Created", 170.0)])
+}
+
+pub fn volume_row(v: &DockerVolume) -> TableRow {
+    let shown: String = if v.anonymous { v.name.chars().take(12).collect() } else { v.name.clone() };
+    row(
+        &v.name,
+        vec![
+            cell(or_dash(&shown), if v.anonymous { "Anonymous" } else { "" }, 0),
+            cell(or_dash(&v.driver), "", 0),
+            cell(bytes(v.size), "", 0),
+            cell(used_by(v.containers.as_ref().map_or(0, Vec::len)), "", 0),
+            cell(or_dash(&v.mountpoint), "", 0),
+            cell(short_time(&v.created), "", 0),
+        ],
+    )
+}
+
 pub fn model(rows: Vec<TableRow>) -> ModelRc<TableRow> {
     ModelRc::new(VecModel::from(rows))
 }
@@ -311,6 +421,55 @@ mod tests {
     use super::*;
     use slint::Model;
     use wmi_desktop_core::models::EnvironmentConnection;
+
+    #[test]
+    fn sizes_in_decimal_units() {
+        assert_eq!(bytes(0), "0 B");
+        assert_eq!(bytes(999), "999 B");
+        assert_eq!(bytes(38_600_000), "39 MB");
+        assert_eq!(bytes(3_412_000_000), "3.4 GB");
+        assert_eq!(bytes(-1), "—");
+    }
+
+    #[test]
+    fn shows_images_networks_and_volumes() {
+        let text = |r: &TableRow, i: usize| r.cells.row_data(i).unwrap();
+        let img = LocalImage {
+            id: "sha256:4b1e0c9a7d21ff".into(),
+            tags: Some(vec!["a:1".into(), "a:latest".into()]),
+            size: 1_500_000,
+            containers: 2,
+            ..Default::default()
+        };
+        let r = image_row(&img);
+        assert_eq!((text(&r, 0).text.as_str(), text(&r, 0).sub.as_str()), ("a:1", "4b1e0c9a7d21 · +1 more"));
+        assert_eq!((text(&r, 1).text.as_str(), text(&r, 1).tone), ("In Use", 1));
+        assert_eq!(text(&r, 3).text.as_str(), "2 Containers");
+        let dangling = image_row(&LocalImage { id: "sha256:ab".into(), dangling: true, ..Default::default() });
+        assert_eq!((text(&dangling, 0).text.as_str(), text(&dangling, 1).text.as_str()), ("<none>", "Dangling"));
+
+        let net = DockerNetwork {
+            id: "n1".into(),
+            name: "bridge".into(),
+            predefined: true,
+            scope: "local".into(),
+            subnets: Some(vec![wmi_desktop_core::models::NetworkSubnet { subnet: "172.17.0.0/16".into(), gateway: String::new() }]),
+            ..Default::default()
+        };
+        let r = network_row(&net);
+        assert_eq!(
+            (text(&r, 0).sub.as_str(), text(&r, 2).text.as_str(), text(&r, 3).text.as_str(), text(&r, 4).text.as_str()),
+            ("n1 · Built In", "Local", "172.17.0.0/16", "None")
+        );
+
+        let vol =
+            DockerVolume { name: "0123456789abcdef0123".into(), anonymous: true, size: -1, containers: Some(vec![Default::default()]), ..Default::default() };
+        let r = volume_row(&vol);
+        assert_eq!(
+            (text(&r, 0).text.as_str(), text(&r, 0).sub.as_str(), text(&r, 2).text.as_str(), text(&r, 3).text.as_str()),
+            ("0123456789ab", "Anonymous", "—", "1 Container")
+        );
+    }
 
     #[test]
     fn shows_a_server() {

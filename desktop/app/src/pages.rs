@@ -13,7 +13,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, ContainerPage, Environment, Inbox, InboxItem, Job, JobPage, Logs, Stack, StackStatus, Summary, TerminalSession,
+    Alert, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, Inbox, InboxItem, Job, JobPage, LocalImage, Logs, Stack, StackStatus,
+    Summary, TerminalSession,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -33,6 +34,10 @@ pub enum Data {
     Terminals(Vec<TerminalSession>),
     /// Each stack with its state and its server's name.
     Stacks(Vec<(Stack, Option<StackStatus>, String)>),
+    /// The server page's Images, Networks and Volumes tabs (read-only).
+    Images(Vec<LocalImage>),
+    Networks(Vec<DockerNetwork>),
+    Volumes(Vec<DockerVolume>),
 }
 
 /// What the split pane under the list shows.
@@ -330,15 +335,10 @@ impl App {
     }
 
     /// Shows one of the server page's tabs. Images, Networks and Volumes
-    /// come in a later phase: they open in the browser and the tab stays.
+    /// are read-only here: pulling, pruning and removing stay in the browser.
     fn show_server_tab(&self, tab: i32) {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
-        if tab >= SERVER_APP_TABS {
-            self.open_browser("");
-            s.set_list_tab(self.server_tab.get());
-            return;
-        }
         self.close_pane();
         self.server_tab.set(tab);
         s.set_list_tab(tab);
@@ -367,7 +367,10 @@ impl App {
                 "Enter shows the Compose file · actions show their live output underneath",
                 "stacks",
             ),
-            _ => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
+            2 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
+            3 => (rows::image_columns(), vec![], READ_ONLY, "images"),
+            4 => (rows::network_columns(), vec![], READ_ONLY, "networks"),
+            _ => (rows::volume_columns(), vec![], READ_ONLY, "volumes"),
         };
         s.set_list_columns(columns);
         s.set_list_actions(ModelRc::new(VecModel::from(actions)));
@@ -432,7 +435,10 @@ impl App {
                                 Section::Server => match app.server_tab.get() {
                                     0 => "No containers on this server match.",
                                     1 => "No Compose stacks on this server match.",
-                                    _ => "No executions on this server match.",
+                                    2 => "No executions on this server match.",
+                                    3 => "No images on this server match.",
+                                    4 => "No networks on this server match.",
+                                    _ => "No volumes on this server match.",
                                 },
                                 _ => "Nothing to show.",
                             }
@@ -490,6 +496,9 @@ impl App {
             Data::Inbox(l) => l.len(),
             Data::Terminals(l) => l.len(),
             Data::Stacks(l) => l.len(),
+            Data::Images(l) => l.len(),
+            Data::Networks(l) => l.len(),
+            Data::Volumes(l) => l.len(),
         };
         match &*data {
             Data::None => {}
@@ -567,6 +576,30 @@ impl App {
                     }
                 }
             }
+            Data::Images(list) => {
+                for (i, im) in list.iter().enumerate() {
+                    if keep(format!("{} {}", im.tags.as_deref().unwrap_or_default().join(" "), im.id)) {
+                        visible.push(i);
+                        table.push(rows::image_row(im));
+                    }
+                }
+            }
+            Data::Networks(list) => {
+                for (i, n) in list.iter().enumerate() {
+                    if keep(format!("{} {} {}", n.name, n.driver, n.id)) {
+                        visible.push(i);
+                        table.push(rows::network_row(n));
+                    }
+                }
+            }
+            Data::Volumes(list) => {
+                for (i, v) in list.iter().enumerate() {
+                    if keep(format!("{} {} {}", v.name, v.driver, v.mountpoint)) {
+                        visible.push(i);
+                        table.push(rows::volume_row(v));
+                    }
+                }
+            }
         }
         drop(data);
         // Keep the same row selected when it is still shown.
@@ -615,12 +648,18 @@ impl App {
             Read(i64),
             Attach(TerminalSession),
             Compose(String, String),
+            Page(String),
         }
+        let server_page = |tab: &str| self.server.borrow().as_ref().map(|e| Next::Page(format!("/#server/{}/{tab}", e.id)));
         let next = match &*self.data.borrow() {
             Data::Servers(l) => l.get(i).map(|e| Next::Server(e.clone())),
             Data::Containers(l) => l.get(i).map(|(e, c)| Next::Logs(e.clone(), c.clone())),
             Data::Jobs(l) => l.get(i).map(|j| Next::Job(j.clone())),
             Data::Alerts(_) => Some(Next::Browser),
+            // Read-only here; the server's page in the browser has the actions.
+            Data::Images(_) => server_page("images"),
+            Data::Networks(_) => server_page("networks"),
+            Data::Volumes(_) => server_page("volumes"),
             Data::Inbox(l) => l.get(i).map(|n| Next::Read(n.id)),
             Data::Terminals(l) => l.get(i).map(|t| Next::Attach(t.clone())),
             Data::Stacks(l) => l.get(i).map(|(s, _, _)| Next::Compose(s.name.clone(), s.definition.clone())),
@@ -631,6 +670,7 @@ impl App {
             Some(Next::Logs(e, c)) => self.show_logs(&e, &c),
             Some(Next::Job(j)) => self.show_job(&j),
             Some(Next::Browser) => self.open_browser(""),
+            Some(Next::Page(page)) => self.open_browser(&page),
             Some(Next::Read(id)) => {
                 self.post(path("/api/notifications/{id}/read", &[("id", &id.to_string())]), None, "Marked read.");
                 self.open_browser("");
@@ -1415,7 +1455,8 @@ fn on_server(resource: &str, server: &str) -> bool {
 /// The server page's tabs that live in the desktop app; the rest open in
 /// the browser.
 pub const SERVER_TABS: [&str; 6] = ["Containers", "Compose Stacks", "Executions", "Images", "Networks", "Volumes"];
-const SERVER_APP_TABS: i32 = 3;
+/// The hint under the server page's read-only tabs.
+const READ_ONLY: &str = "Read-only here · Open in Browser to pull, prune or remove";
 
 async fn fetch(client: &Client, section: Section, server: Option<Environment>, tab: i32) -> wemanageit::Result<(Data, Option<String>)> {
     Ok(match section {
@@ -1424,10 +1465,13 @@ async fn fetch(client: &Client, section: Section, server: Option<Environment>, t
             match tab {
                 0 => containers_on(client, std::slice::from_ref(&env)).await,
                 1 => (Data::Stacks(stacks(client).await?.into_iter().filter(|(s, _, _)| s.environment_id == env.id).collect()), None),
-                _ => {
+                2 => {
                     let (list, note) = jobs(client).await?;
                     (Data::Jobs(list.into_iter().filter(|j| on_server(&j.resource, &env.name)).collect()), note.map(|n| format!("of {n}")))
                 }
+                3 => (Data::Images(client.call_as("GET", &path("/api/environments/{id}/images", &[("id", &env.id)]), &[], None).await?), None),
+                4 => (Data::Networks(client.call_as("GET", &path("/api/environments/{id}/networks", &[("id", &env.id)]), &[], None).await?), None),
+                _ => (Data::Volumes(client.call_as("GET", &path("/api/environments/{id}/volumes", &[("id", &env.id)]), &[], None).await?), None),
             }
         }
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
@@ -1506,6 +1550,6 @@ mod server_tests {
         assert!(on_server("docker-01 › authentik", "docker-01"));
         assert!(!on_server("docker-011 › web", "docker-01"));
         assert!(!on_server("", "docker-01"));
-        assert_eq!(SERVER_TABS.len() as i32 - SERVER_APP_TABS, 3);
+        assert_eq!(SERVER_TABS.len(), 6);
     }
 }

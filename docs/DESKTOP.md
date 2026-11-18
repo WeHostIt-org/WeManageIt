@@ -43,7 +43,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Page | What you can do |
 | --- | --- |
 | Overview | Counts of servers, containers and stacks, and the open alerts. |
-| Servers | Every server with its state, engine, container count, CPU and memory, agent version and last contact. Choose one for its page: Containers, Compose Stacks and Executions, and **Open Terminal** for a host shell. Images, Networks and Volumes open in your browser. |
+| Servers | Every server with its state, engine, container count, CPU and memory, agent version and last contact. Choose one for its page: Containers, Compose Stacks and Executions, and **Open Terminal** for a host shell. The Images, Networks and Volumes tabs list what is on the server, with sizes and the containers using each; they are read-only, and `Enter` opens the same tab in your browser to pull, prune or remove. |
 | Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
 | Compose Stacks | Every stack. **Deploy**, **Redeploy**, **Pull Images** and **Stop**, and view the Compose file. Each action's output follows live. |
 | Executions | Every execution, with live output as it runs. **Copy Output** copies it, and **Cancel** stops one that is still running. |
@@ -80,7 +80,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 ## Known limits
 
 - No macOS build yet, and the installers are not signed.
-- Server Images, Networks and Volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
+- Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.
 - On Windows, notifications may not show the app's own name yet.
 - Websites, Web Views, plugin pages, status-page editors and the Flow and Action builders are web content by nature and stay in the browser.
