@@ -183,7 +183,7 @@ fn live_key(section: Section) -> &'static str {
 }
 
 /// Every key the app follows while signed in.
-pub const LIVE_KEYS: [&str; 6] = ["api:/environments", "api:/stacks", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals"];
+pub const LIVE_KEYS: [&str; 7] = ["api:/environments", "api:/stacks", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals", "api:/uptime"];
 
 pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row }
@@ -1183,7 +1183,9 @@ impl App {
             Some(Section::Platform) => self.platform.borrow().as_ref().map(|p| platforms::web(p.kind).to_string()).unwrap_or_default(),
             Some(section) if kind_of(section).is_some() => platforms::web(kind_of(section).unwrap_or(Kind::Swarm)).to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
-            Some(section) if crate::operations::is_ops(section) => crate::operations::web(section),
+            Some(section) if crate::operations::is_ops(section) => {
+                crate::operations::web(section, self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0))
+            }
             Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
             Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
@@ -1659,6 +1661,9 @@ impl App {
         *self.visible.borrow_mut() = visible;
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
+        if reselect >= 0 && crate::operations::is_ops(s.get_section()) {
+            self.ops_reselected(reselect);
+        }
         s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
@@ -2060,7 +2065,7 @@ impl App {
     }
 
     /// Runs an action, says how it went, and reloads the list.
-    fn request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &str) {
+    pub(crate) fn request(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &str) {
         self.send_request(method, p, body, done.to_string(), None);
     }
 

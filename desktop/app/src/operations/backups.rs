@@ -247,6 +247,7 @@ impl App {
     fn backups_page<R>(&self, f: impl FnOnce(&Page) -> R) -> Option<R> {
         self.with_ops(|o| match o {
             Ops::Backups(p) => Some(f(p)),
+            _ => None,
         })
         .flatten()
     }

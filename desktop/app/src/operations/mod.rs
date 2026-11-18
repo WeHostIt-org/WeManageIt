@@ -6,6 +6,7 @@
 mod backups;
 pub mod demo;
 mod restore;
+mod status;
 
 use std::rc::Rc;
 
@@ -15,19 +16,21 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use wemanageit::Client;
 
 use crate::pages::{action, clear_side, Data};
-use crate::{ActionItem, App, AppState, Section, TableColumn, TableRow};
+use crate::{ActionItem, App, AppState, DeployParam, Section, TableColumn, TableRow};
 
 pub use restore::RestoreForm;
 
 /// What an Operations page loaded.
 pub enum Ops {
     Backups(backups::Page),
+    Status(status::Page),
 }
 
 impl Ops {
     pub fn len(&self) -> usize {
         match self {
             Ops::Backups(p) => p.len(),
+            Ops::Status(p) => p.len(),
         }
     }
 }
@@ -55,6 +58,36 @@ pub struct Field {
     pub value: String,
 }
 
+impl Field {
+    pub fn text(key: &str, label: &str, hint: &str, value: &str) -> Field {
+        Field { key: key.into(), label: label.into(), hint: hint.into(), value: value.into(), ..Default::default() }
+    }
+
+    pub fn choice(key: &str, label: &str, options: &[(&str, &str)], value: &str) -> Field {
+        Field {
+            key: key.into(),
+            label: label.into(),
+            values: options.iter().map(|o| o.0.to_string()).collect(),
+            labels: options.iter().map(|o| o.1.to_string()).collect(),
+            value: value.into(),
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn param(&self) -> DeployParam {
+        let chosen = self.values.iter().position(|v| *v == self.value).unwrap_or(0) as i32;
+        DeployParam {
+            label: self.label.as_str().into(),
+            hint: self.hint.as_str().into(),
+            kind: if self.values.is_empty() { 0 } else { 2 },
+            value: self.value.as_str().into(),
+            options: ModelRc::new(VecModel::from(self.labels.iter().map(|l| SharedString::from(l.as_str())).collect::<Vec<_>>())),
+            chosen,
+            required: false,
+        }
+    }
+}
+
 /// Connects the Operations callbacks.
 pub fn wire(app: &Rc<App>, s: &AppState) {
     let a = app.clone();
@@ -72,13 +105,13 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
 }
 
 pub fn is_ops(section: Section) -> bool {
-    matches!(section, Section::Backups)
+    matches!(section, Section::Backups | Section::Status)
 }
 
 /// The live-update key whose changes refresh a section.
 pub fn live_key(section: Section) -> &'static str {
     match section {
-        Section::Backups => "",
+        Section::Status => "api:/uptime",
         _ => "",
     }
 }
@@ -91,6 +124,14 @@ pub fn heading(section: Section) -> Heading {
         Section::Backups => {
             ("Operations › Backup & Recovery", "Backups", "Backup policies, their runs and the snapshots they keep.", &backups::TABS, vec![], backups::hint(0))
         }
+        Section::Status => (
+            "Operations › Status",
+            "Status",
+            "Your status pages, the incidents posted on them and planned maintenance.",
+            &status::TABS,
+            vec![],
+            status::hint(0),
+        ),
         _ => ("", "", "", &[], vec![], ""),
     }
 }
@@ -98,6 +139,7 @@ pub fn heading(section: Section) -> Heading {
 pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
     match section {
         Section::Backups => backups::table(tab),
+        Section::Status => status::table(tab),
         _ => ModelRc::default(),
     }
 }
@@ -106,14 +148,16 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
 pub fn empty(section: Section, tab: i32) -> &'static str {
     match section {
         Section::Backups => backups::empty(tab),
+        Section::Status => status::empty(tab),
         _ => "Nothing to show.",
     }
 }
 
 /// The web app's page for a section.
-pub fn web(section: Section) -> String {
+pub fn web(section: Section, tab: i32) -> String {
     match section {
         Section::Backups => "/#Backups".into(),
+        Section::Status => status::web(tab).into(),
         _ => String::new(),
     }
 }
@@ -122,6 +166,7 @@ pub fn web(section: Section) -> String {
 pub async fn fetch(client: &Client, section: Section, tab: i32) -> wemanageit::Result<(Data, Option<String>)> {
     let ops = match section {
         Section::Backups => Ops::Backups(backups::fetch(client, tab).await?),
+        Section::Status => Ops::Status(status::fetch(client, tab).await?),
         _ => return Ok((Data::None, None)),
     };
     Ok((Data::Ops(Box::new(ops)), None))
@@ -232,9 +277,16 @@ fn is_admin(s: &AppState) -> bool {
 /// A tab's toolbar, side pane, hint and anything that is not a table.
 pub fn setup(s: &AppState, section: Section, tab: i32) {
     clear(s);
-    if section == Section::Backups {
-        backups::setup(s, tab);
-        s.set_list_hint(if is_admin(s) { backups::hint(tab) } else { "Backups are for administrators." }.into());
+    match section {
+        Section::Backups => {
+            backups::setup(s, tab);
+            s.set_list_hint(if is_admin(s) { backups::hint(tab) } else { "Backups are for administrators." }.into());
+        }
+        Section::Status => {
+            status::setup(s, tab);
+            s.set_list_hint(status::hint(tab).into());
+        }
+        _ => {}
     }
 }
 
@@ -270,6 +322,17 @@ impl App {
     pub fn ops_rows(&self, s: &AppState, ops: &Ops, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
         match ops {
             Ops::Backups(p) => backups::rows(s, p, keep, visible, table),
+            Ops::Status(p) => status::rows(p, keep, visible, table),
+        }
+    }
+
+    /// The same row is still selected after a reload: refresh the side pane
+    /// that shows it (not a job's output, which follows by itself).
+    pub fn ops_reselected(&self, row: i32) {
+        let Some(i) = usize::try_from(row).ok().and_then(|r| self.visible.borrow().get(r).copied()) else { return };
+        let section = self.ui.upgrade().map(|ui| ui.global::<AppState>().get_section());
+        if section == Some(Section::Status) {
+            self.status_selected(i);
         }
     }
 
@@ -284,16 +347,20 @@ impl App {
     pub fn ops_selected(&self, row: i32) {
         let Some(i) = usize::try_from(row).ok().and_then(|r| self.visible.borrow().get(r).copied()) else { return };
         let section = self.ui.upgrade().map(|ui| ui.global::<AppState>().get_section());
-        if section == Some(Section::Backups) {
-            self.backups_selected(i);
+        match section {
+            Some(Section::Backups) => self.backups_selected(i),
+            Some(Section::Status) => self.status_selected(i),
+            _ => {}
         }
     }
 
     pub fn ops_activated(&self, row: i32) {
         let Some(i) = usize::try_from(row).ok().and_then(|r| self.visible.borrow().get(r).copied()) else { return };
         let section = self.ui.upgrade().map(|ui| ui.global::<AppState>().get_section());
-        if section == Some(Section::Backups) {
-            self.backups_activated(i);
+        match section {
+            Some(Section::Backups) => self.backups_activated(i),
+            Some(Section::Status) => self.status_activated(i),
+            _ => {}
         }
     }
 
@@ -303,6 +370,7 @@ impl App {
         let i = usize::try_from(row).ok().and_then(|r| self.visible.borrow().get(r).copied());
         match section {
             Some(Section::Backups) => self.backups_action(id, i),
+            Some(Section::Status) => self.status_action(id, i),
             _ => false,
         }
     }
@@ -320,6 +388,16 @@ impl App {
 
     // ---- The side form ------------------------------------------------------
 
+    pub(crate) fn set_form(&self, s: &AppState, fields: Vec<Field>) {
+        s.set_list_side_form(model(fields.iter().map(Field::param).collect()));
+        self.ops.borrow_mut().form = fields;
+    }
+
+    /// The side form's value for `key`.
+    pub(crate) fn form_value(&self, key: &str) -> String {
+        self.ops.borrow().form.iter().find(|f| f.key == key).map(|f| f.value.clone()).unwrap_or_default()
+    }
+
     pub fn side_form_edited(&self, i: i32, text: &str) {
         if let Some(f) = self.ops.borrow_mut().form.get_mut(i as usize) {
             f.value = text.to_string();
@@ -333,6 +411,15 @@ impl App {
             }
         }
     }
+}
+
+/// Header buttons for a page.
+pub(crate) fn header(s: &AppState, items: Vec<ActionItem>) {
+    s.set_list_header_actions(model(items));
+}
+
+pub(crate) fn button(id: &str, label: &str, primary: bool) -> ActionItem {
+    action(id, label, primary, false)
 }
 
 /// Toolbar buttons for a page.

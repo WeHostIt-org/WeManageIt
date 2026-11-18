@@ -2,13 +2,16 @@
 //! side panes and rows the pages draw from live data.
 
 use slint::{ModelRc, SharedString, VecModel};
-use wmi_desktop_core::ops::{BackupAttention, BackupDashboard, BackupRecentRun, BackupTrendDay, LastTest, RestorePlan, Snapshot, SnapshotHold, SnapshotPage};
+use wmi_desktop_core::ops::{
+    BackupAttention, BackupDashboard, BackupRecentRun, BackupTrendDay, LastTest, RestorePlan, Snapshot, SnapshotHold, SnapshotPage, StatusIncident, StatusPage,
+    StatusUpdate,
+};
 
-use super::{backups, columns, heading, restore, Ops};
+use super::{backups, columns, heading, restore, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 2] = ["backups", "restore"];
+pub const PAGES: [&str; 3] = ["backups", "restore", "status"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -29,6 +32,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
     let mut table: Vec<TableRow> = Vec::new();
     match ops {
         Ops::Backups(p) => backups::rows(s, p, &keep, &mut visible, &mut table),
+        Ops::Status(p) => status::rows(p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
@@ -137,6 +141,45 @@ pub fn page(s: &AppState, which: &str) {
             s.set_restore_word("a41f9c02".into());
             s.set_restore_step(1);
             s.set_restore_open(true);
+        }
+        "status" => {
+            let page = |id: &str, name: &str| StatusPage { id: id.into(), name: name.into(), slug: id.into(), published: true, ..Default::default() };
+            let pages = vec![page("public", "Public Status"), page("internal", "Internal Services")];
+            let upd = |id: i64, state: &str, body: &str, at: String| StatusUpdate { id, state: state.into(), body: body.into(), at, author: "kyle".into() };
+            let inc = |id: &str, title: &str, state: &str, at: String, updates: Vec<StatusUpdate>| StatusIncident {
+                id: id.into(),
+                title: title.into(),
+                style: "warning".into(),
+                state: state.into(),
+                page_ids: vec!["public".into()],
+                started_at: at,
+                updates,
+                ..Default::default()
+            };
+            let list = vec![
+                inc(
+                    "i1",
+                    "Nextcloud uploads failing",
+                    "identified",
+                    today("08:12"),
+                    vec![
+                        upd(2, "identified", "The storage volume on docker-02 is full; we are moving old previews off it.", today("08:40")),
+                        upd(1, "investigating", "Uploads to Nextcloud are failing for some people. We are looking into it.", today("08:12")),
+                    ],
+                ),
+                inc(
+                    "i2",
+                    "Slow Git pushes",
+                    "monitoring",
+                    today("06:05"),
+                    vec![upd(3, "monitoring", "A fix is in; we are watching push times.", today("07:00"))],
+                ),
+                inc("i3", "Mail delivery delayed", "resolved", today("01:30"), vec![upd(4, "resolved", "Mail is flowing normally again.", today("02:10"))]),
+            ];
+            let first = list[0].clone();
+            show(s, Section::Status, 1, &Ops::Status(status::Page::Incidents(list, pages)));
+            let fields = status::incident_side(s, &first);
+            s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
         }
         _ => {}
     }
