@@ -602,9 +602,39 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "monitoring"
-        | "kubernetes" | "templates" | "servicemap" | "backups" | "restore" | "status" | "incident" | "oncall" | "changes" | "approvals" | "fleets"
-        | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+        name if matches!(
+            name,
+            "shell"
+                | "terminal"
+                | "stepup"
+                | "server"
+                | "images"
+                | "stack"
+                | "compose"
+                | "infra"
+                | "updates"
+                | "host"
+                | "hardware"
+                | "monitoring"
+                | "kubernetes"
+                | "templates"
+                | "servicemap"
+                | "backups"
+                | "restore"
+                | "status"
+                | "incident"
+                | "oncall"
+                | "changes"
+                | "approvals"
+                | "fleets"
+                | "inbox"
+                | "alerts"
+                | "about"
+                | "search"
+                | "appearance"
+                | "light"
+        ) || crate::operations::catalog::index_of(name).is_some() =>
+        {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -765,6 +795,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if crate::operations::demo::PAGES.contains(&which) {
                 crate::operations::demo::page(&s, which);
+            }
+            if crate::operations::catalog::index_of(which).is_some() {
+                crate::operations::demo::catalog(&s, which);
             }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {

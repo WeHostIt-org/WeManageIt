@@ -93,8 +93,10 @@ export component DataTable inherits Rectangle {
     }
 
     VerticalLayout {
+        // A table of label and value rows has untitled columns and no header.
         Rectangle {
-            height: 38px;
+            height: root.columns.length > 0 && root.columns[0].title == "" ? 0px : 38px;
+            clip: true;
             HorizontalLayout {
                 padding-left: 14px;
                 padding-right: 14px;

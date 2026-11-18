@@ -225,6 +225,8 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_choose_section(move |section| a.choose_section(section));
     let a = app.clone();
+    s.on_choose_catalog(move |page| a.choose_catalog(page));
+    let a = app.clone();
     s.on_refresh(move || a.load());
     let a = app.clone();
     s.on_list_tab_chosen(move |tab| a.tab_chosen(tab));
@@ -306,6 +308,15 @@ impl App {
         if let Some(ui) = self.state() {
             ui.global::<AppState>().set_list_summary(text.into());
         }
+    }
+
+    /// Shows a catalog page (Phases 4–6) by its index.
+    pub fn choose_catalog(&self, page: i32) {
+        crate::operations::catalog::choose(page.max(0) as usize);
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_catalog_page(page);
+        }
+        self.choose_section(Section::Catalog);
     }
 
     /// Shows a section: its heading, tabs and toolbar, then loads it.

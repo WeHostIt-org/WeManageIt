@@ -6,6 +6,7 @@
 
 mod approvals;
 mod backups;
+pub mod catalog;
 mod changes;
 pub mod demo;
 mod fleets;
@@ -13,6 +14,8 @@ mod incidents;
 mod oncall;
 mod restore;
 mod status;
+// Security & Access (mockups 25–30).
+mod vulnerabilities;
 
 use std::rc::Rc;
 
@@ -35,6 +38,7 @@ pub enum Ops {
     Changes(changes::Page),
     Approvals(approvals::Page),
     Fleets(fleets::Page),
+    Catalog(catalog::Page),
 }
 
 impl Ops {
@@ -47,6 +51,7 @@ impl Ops {
             Ops::Changes(p) => p.len(),
             Ops::Approvals(p) => p.len(),
             Ops::Fleets(p) => p.len(),
+            Ops::Catalog(p) => p.len(),
         }
     }
 }
@@ -70,6 +75,10 @@ pub struct OpsState {
     pub seen_approvals: Option<std::collections::HashSet<String>>,
     /// The fleet deployment plan last reviewed, by deployment id.
     pub plan: Option<(String, wmi_desktop_core::fleets::FleetPlan)>,
+    /// A catalog page's item detail, by id.
+    pub detail: Option<(String, Value)>,
+    /// The button pressed once and waiting to be pressed again to confirm.
+    pub armed: String,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -139,7 +148,15 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
 pub fn is_ops(section: Section) -> bool {
     matches!(
         section,
-        Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall | Section::Changes | Section::Approvals | Section::Fleets
+        Section::Backups
+            | Section::Status
+            | Section::Incidents
+            | Section::Incident
+            | Section::Oncall
+            | Section::Changes
+            | Section::Approvals
+            | Section::Fleets
+            | Section::Catalog
     )
 }
 
@@ -152,6 +169,7 @@ pub fn live_key(section: Section) -> &'static str {
         Section::Changes => "api:/changes",
         Section::Approvals => "api:/approvals",
         Section::Fleets => "api:/fleets",
+        Section::Catalog => catalog::current().live,
         _ => "",
     }
 }
@@ -212,6 +230,10 @@ pub fn heading(section: Section) -> Heading {
             vec![],
             fleets::hint(0),
         ),
+        Section::Catalog => {
+            let p = catalog::current();
+            (p.crumb, p.title, p.description, p.tab_names, vec![], p.hint)
+        }
         Section::Incident => ("Operations › Incidents", "Loading…", "", &incidents::DETAIL_TABS, vec![], incidents::hint(section)),
         _ => ("", "", "", &[], vec![], ""),
     }
@@ -226,6 +248,7 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
         Section::Changes => changes::table(tab),
         Section::Approvals => approvals::table(tab),
         Section::Fleets => fleets::table(tab),
+        Section::Catalog => catalog::columns_of(tab),
         _ => ModelRc::default(),
     }
 }
@@ -240,6 +263,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Changes => changes::empty(tab),
         Section::Approvals => approvals::empty(tab),
         Section::Fleets => fleets::empty(tab),
+        Section::Catalog => catalog::empty(tab),
         _ => "Nothing to show.",
     }
 }
@@ -254,6 +278,7 @@ pub fn web(section: Section, tab: i32, focus: &str) -> String {
         Section::Changes => changes::web(tab).into(),
         Section::Approvals => "/#Approvals".into(),
         Section::Fleets => "/#Fleets".into(),
+        Section::Catalog => catalog::current().web.into(),
         _ => String::new(),
     }
 }
@@ -267,6 +292,7 @@ pub async fn fetch(client: &Client, section: Section, tab: i32, focus: String) -
         Section::Oncall => Ops::OnCall(oncall::fetch(client, tab).await?),
         Section::Approvals => Ops::Approvals(approvals::fetch(client, tab).await?),
         Section::Fleets => Ops::Fleets(fleets::fetch(client, tab).await?),
+        Section::Catalog => Ops::Catalog(catalog::fetch(client, tab, focus == "admin").await?),
         Section::Changes => Ops::Changes(changes::fetch(client, tab, focus.parse().unwrap_or(0)).await?),
         _ => return Ok((Data::None, None)),
     };
@@ -396,6 +422,7 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             approvals::setup(s, tab);
             s.set_list_hint(approvals::hint(tab).into());
         }
+        Section::Catalog => catalog::setup(s, tab),
         Section::Fleets => {
             fleets::setup(s, tab);
             s.set_list_hint(fleets::hint(tab).into());
@@ -425,7 +452,15 @@ impl App {
             ops.focus = "0".into();
             ops.pick = None;
         }
-        self.ops.borrow_mut().plan = None;
+        {
+            let mut ops = self.ops.borrow_mut();
+            ops.plan = None;
+            ops.detail = None;
+            ops.armed.clear();
+            if section == Section::Catalog {
+                ops.focus = if is_admin(s) { "admin".into() } else { String::new() };
+            }
+        }
         setup(s, section, 0);
     }
 
@@ -436,7 +471,12 @@ impl App {
         let section = s.get_section();
         clear_side(&s);
         clear(&s);
-        self.ops.borrow_mut().pick = None;
+        {
+            let mut ops = self.ops.borrow_mut();
+            ops.pick = None;
+            ops.detail = None;
+            ops.armed.clear();
+        }
         self.close_pane();
         s.set_list_columns(columns(section, tab));
         s.set_list_rows(ModelRc::default());
@@ -461,6 +501,7 @@ impl App {
             Ops::Changes(p) => changes::rows(s, p, keep, visible, table),
             Ops::Approvals(p) => approvals::rows(s, p, keep, visible, table),
             Ops::Fleets(p) => fleets::rows(s, p, keep, visible, table),
+            Ops::Catalog(p) => catalog::rows(s, p, keep, visible, table),
         }
     }
 
@@ -493,6 +534,7 @@ impl App {
             Some(Section::Oncall) => self.oncall_selected(i),
             Some(Section::Approvals) => self.approvals_selected(i),
             Some(Section::Fleets) => self.fleets_selected(i),
+            Some(Section::Catalog) => self.catalog_selected(i),
             _ => {}
         }
     }
@@ -514,6 +556,7 @@ impl App {
             Some(Section::Oncall) => self.oncall_selected(i),
             Some(Section::Approvals) => self.approvals_selected(i),
             Some(Section::Fleets) => self.fleets_selected(i),
+            Some(Section::Catalog) => self.catalog_selected(i),
             _ => {}
         }
     }
@@ -541,6 +584,7 @@ impl App {
             Some(Section::Changes) => self.changes_action(id, i),
             Some(Section::Approvals) => self.approvals_action(id, i),
             Some(Section::Fleets) => self.fleets_action(id, i),
+            Some(Section::Catalog) => self.catalog_action(id, i),
             _ => false,
         }
     }
