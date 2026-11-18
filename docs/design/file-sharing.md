@@ -1,6 +1,8 @@
 # File Sharing: shares, Share Users, protocol servers and transfers
 
-> **Status:** Approved by Kyle on 2026-11-17, not built. The brainstorm decisions (marked **Agreed**) and every
+> **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
+> `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
+> from this design. Later phases are not built. The brainstorm decisions (marked **Agreed**) and every
 > recommendation of the first draft, including the answers to its questions, are approved; they are recorded in
 > [§19](#19-decisions-of-2026-11-17). One point is still open (§19). The mockups in
 > `G:\wmi-tmp\file-sharing-workspace\` are approved as they are; they are to be copied here beside this file with
@@ -166,6 +168,10 @@ CREATE TABLE file_upload_parts(
  started_at timestamptz NOT NULL DEFAULT now(), touched_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX file_upload_parts_one ON file_upload_parts(coalesce(share_id, environment_id, connection_id), path, coalesce(user_id, link_id));
 ```
+
+As built (§7.6): `environment_id` references `environments(id) ON DELETE CASCADE`, an `options jsonb` column keeps an
+upload's `create` and `mode` (a resume must match them), and `file_upload_parts_touched` indexes `touched_at` for the
+sweep. The schema is in `fileshare.go`, not a separate `schema.go`.
 
 ### 5.2 Version 2 (phase F2): shares and grants
 
@@ -448,6 +454,57 @@ systemd unit's `ProtectSystem=strict` makes it read-only unless `ReadWritePaths`
 
 The admin Files tab switches its agent route to the channel when the agent supports it: downloads and uploads without
 the 8 MiB / 64 MiB limits (the 1 MiB editor limit stays), with resumable uploads. Shippable alone.
+
+### 7.6 As built in F1
+
+Built, not yet released. User documentation: [FILES.md](../FILES.md#via-agent); transport and security:
+[Security 12](../security/12-agents-transport.md#file-channel).
+
+**What was built**
+
+- Terminal mode `files` with a signed `FilesSpec{Root, ReadOnly, IdleSeconds}` (`internal/terminal`), opened by
+  `agents.Module.Files`; a server waiting for approval is sent only read-only channels (`readOnlyTask`).
+- On the agent, `internal/filechannel` serves `pkg/sftp`'s `RequestServer` over `os.Root` at `-host-root`. Every
+  change goes through `hostinfo` (`changeable`, so the root, `/proc`, `/sys`, `/dev` and the protected list of
+  `protect.go` apply, also through links; `Mkdir`, `Rename`, `Delete`, `Chmod`, `Commit`). Part files are opened
+  with `openat(O_NOFOLLOW)` and checked on the descriptor (regular, the agent's own, one link); mode and owner are set
+  through the descriptor; reads take regular files only and never block on a FIFO. Part files are hidden from
+  listings, also the host task's.
+- WeManageIt extended requests: `wmi-change`, `wmi-commit`, `wmi-hash` (SHA-256 of a range) and `wmi-abort`, framed
+  beside SFTP because `pkg/sftp` has no custom extended requests on either side.
+- At most 8 channels per agent (separate from terminal slots); 120 s idle by default, 10 minutes at most.
+- Core: a channel pool in `fileshare` (one read-only and one writable channel per agent, closed after 90 s idle,
+  agents without the channel remembered for a minute), migration v1, and resumable uploads
+  (`POST …/host/files/uploads`, `PATCH …/uploads/{upload}?offset=`, `POST …/commit`, `DELETE …` to cancel).
+  Core keeps an incremental SHA-256 of what it received and compares it with the agent's `wmi-hash` before the commit.
+- Files tab: `GET …/host/files/download` streams any size; `PUT …/content` streams; uploads go in 8 MiB pieces with
+  retries and offset resync, and fall back to one-piece uploads on 501. Agents without the channel keep the task path
+  with its limits. No new UI beyond removing the size-limit messages.
+
+**Departures from §5.1 and §7, and why**
+
+- **Packets of 32 KiB, not 256 KiB:** `pkg/sftp`'s server caps reads at 32 KiB; 64 concurrent requests per file give
+  the throughput instead.
+- **Subprotocol:** the channel reuses the terminal WebSocket's `wmi.agent-terminal.v1` rather than a new
+  `wmi-files.v1`; the mode in the signed spec tells the agent what to serve.
+- **No `-files-channels` flag:** the limit is fixed at 8, with no fair queueing per share (no shares yet).
+- **No `AllowSystem`, `Share` or `Session` in the spec:** the protected list of `protect.go` always applies, and
+  only `Root: "/"` is accepted until shares need sub-roots.
+- **No `wmi-usage` or `statvfs@openssh.com`:** nothing in F1 needs them.
+- **No reconnect of a broken WebSocket with re-issued requests:** a broken channel fails its requests, the web page
+  retries the piece, and the pool opens a new channel.
+- **Offset as `?offset=` with a 409 answer carrying `received`,** not an `Upload-Offset` header and `HEAD`.
+- **Browser SHA-256 optional and not sent by the web page:** Core checks its own digest against the agent's.
+- **Sweep driven by Core** (hourly, in leader work, in its own goroutine), not a daily sweep on the agent; parts are
+  left while Host Management or Allow File Changes is off.
+- **No `Range` on downloads.** Files over 64 MiB are saved through a direct link, so failures there show as browser
+  download failures. Size-0 pseudo-files stream without `Content-Length`, up to 64 MiB; a growing file is sent as the
+  size it had.
+- **Plain SFTP writes** into an existing file only as whole-file replacement (truncate or exclusive create).
+- **The editor's `GET …/content`** still uses the host task (8 MiB), as the editor is limited to 1 MiB anyway.
+- **Agent version gate:** older agents are not told to upgrade; the Files tab falls back to the task path silently,
+  and resumable uploads answer 501.
+- **Schema:** the extra `options` column, the foreign key and the `touched_at` index (§5.1).
 
 ## 8. The LAN connector for SMB and NFS
 
@@ -970,7 +1027,7 @@ entries, tests and the README status row updated.
 
 | Phase | What | Ships |
 |---|---|---|
-| **F1 Streaming file channel** | Module `fileshare` with migration v1 (`file_upload_parts`); terminal mode `files` on the agent with `pkg/sftp` `RequestServer` handlers over `os.Root`; Core SFTP client pool; part files, resume, hash extension; Files tab switched to it (no 8 MiB / 64 MiB limits for capable agents); agent version gate. | Large and resumable files in the existing Files tab. |
+| **F1 Streaming file channel** (built, not yet released; §7.6) | Module `fileshare` with migration v1 (`file_upload_parts`); terminal mode `files` on the agent with `pkg/sftp` `RequestServer` handlers over `os.Root`; Core SFTP client pool; part files, resume, hash extension; Files tab switched to it (no 8 MiB / 64 MiB limits for capable agents); agent version gate. | Large and resumable files in the existing Files tab. |
 | **F2 Shares and grants** | Migration v2; the File Sharing workspace (Shares, share detail with Access and Activity tabs); grants to users and groups; the resolver and `FS` interface; regular users browse granted shares in a minimal File Share page at `/files`. Right `files.share`. | Admins share folders, mounts and volumes with colleagues on the web. |
 | **F3 Share Users and the File Share page** | Migration v3; `kind = 'share'`, `shareAllowed` and the route walk test (first commit of the phase); Share Users page and dialog (local, LDAP, SSO); directory-group grants; My Access (file access password, SSH keys); redirect from the main sign-in. | External people get accounts that reach only their shares. |
 | **F4 SFTP and SCP server** | Migration v4 (`file_protocols`, `file_page_settings`); SSH listener with host key, limits, lockout factor, anonymous off; SCP; Protocols page; standby forwarding. | Share access from any SFTP client. |

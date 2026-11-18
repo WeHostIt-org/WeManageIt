@@ -26,5 +26,5 @@ Status: approved by Kyle on 2026-11-07. The layout follows the mockup: a Files t
 - **Downloads through the agent:** 8 MiB, as today. Through SFTP: 64 MiB.
 - **Uploads:** 64 MiB per file, either route.
 
-Since File Sharing's first phase (F1, the file channel), agents with the channel have no download or upload limit, and uploads resume. The limits above remain for SFTP and for agents that predate the channel. See [FILES.md](../FILES.md#via-agent).
+Since File Sharing's first phase ([F1](file-sharing.md#76-as-built-in-f1), the file channel), agents with the channel have no download or upload limit, and uploads resume. The limits above remain for SFTP and for agents that predate the channel. See [FILES.md](../FILES.md#via-agent).
 - **The editor:** text files up to 1 MiB.
