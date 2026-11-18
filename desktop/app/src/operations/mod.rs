@@ -17,6 +17,7 @@ mod status;
 // Observe (mockups 48–57).
 pub mod chart;
 mod dashboards;
+mod explore;
 // Automation (mockups 31–47).
 mod builds;
 mod checkouts;

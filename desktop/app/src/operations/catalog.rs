@@ -161,6 +161,7 @@ pub static PAGES: &[&Spec] = &[
     &super::flows::FLOWS,
     &super::scripts::SCRIPTS,
     &super::dashboards::DASHBOARDS,
+    &super::explore::EXPLORE,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
