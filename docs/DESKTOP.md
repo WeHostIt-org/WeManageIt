@@ -72,6 +72,8 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Checkouts | For administrators. Lists Git checkouts with their repository, server, commit and last sync. **Pull** fetches the latest commit; **Run Command…** (pressed twice) runs the saved command. Their environment and commands are not shown. |
 | Image Builds | For administrators. Lists image builds with their source, image, runner, last build and whether they push. **Build Now** builds one. |
 | Build Runners | For administrators. Lists build runners (servers or cloud instances) with their slots and what is online or running. **Check** tests one. |
+| GitOps Automation | For administrators. Lists what is kept in step with Git, how often, its head commit, last run and state. **Run Now…** (pressed twice) checks Git and applies as the automation is set up. |
+| Resource Syncs | For administrators. Lists resource syncs with their folder, what the plan would change and when it was planned and applied. Choose one for its plan, item by item; **Refresh Plan** plans again without changing anything. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |

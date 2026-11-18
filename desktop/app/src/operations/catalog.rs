@@ -115,6 +115,8 @@ pub static PAGES: &[&Spec] = &[
     &super::checkouts::CHECKOUTS,
     &super::builds::BUILDS,
     &super::builds::RUNNERS,
+    &super::gitops::GITOPS,
+    &super::gitops::SYNCS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
