@@ -3,12 +3,12 @@
 // paths.test.ts runs them in Node.
 import type { HostEntry } from "../../lib/api";
 
-/** Uploads and SFTP downloads are refused above this size. */
+/** SFTP uploads and downloads are refused above this size; over the
+ * agent's file channel larger files stream instead of being held in
+ * memory. */
 export const maxUpload = 64 << 20;
 /** The editor opens files up to this size. */
 export const maxEdit = 1 << 20;
-/** Agent downloads read the file as base64 content, up to this size. */
-export const maxAgentDownload = 8 << 20;
 
 export type Crumb = { name: string; path: string };
 
