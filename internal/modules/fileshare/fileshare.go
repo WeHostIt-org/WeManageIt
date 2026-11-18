@@ -114,6 +114,29 @@ CREATE TABLE file_page_settings(
  hostname text NOT NULL DEFAULT '', token text NOT NULL DEFAULT '', state text NOT NULL DEFAULT 'none',
  title text NOT NULL DEFAULT 'File Share', logo_asset text NOT NULL DEFAULT '', help_text text NOT NULL DEFAULT '');
 INSERT INTO file_page_settings DEFAULT VALUES;`,
+	// 5 (F5): public links and anonymous access limits. A link stores the
+	// SHA-256 of its token; failures and locked_until count wrong
+	// passwords. file_settings holds the anonymous caps (0: unlimited).
+	`CREATE TABLE file_share_links(
+ id uuid PRIMARY KEY, share_id uuid NOT NULL REFERENCES file_shares(id) ON DELETE CASCADE,
+ digest bytea NOT NULL UNIQUE, hint text NOT NULL,
+ kind text NOT NULL CHECK (kind IN ('files','dropbox')),
+ path text NOT NULL DEFAULT '/', target text NOT NULL DEFAULT 'folder' CHECK (target IN ('folder','file')),
+ allow_upload boolean NOT NULL DEFAULT false, password_hash text NOT NULL DEFAULT '',
+ expires_at timestamptz NOT NULL, max_downloads integer, downloads integer NOT NULL DEFAULT 0, uploads integer NOT NULL DEFAULT 0,
+ max_upload_bytes bigint, notify_user boolean NOT NULL DEFAULT false, label text NOT NULL DEFAULT '', message text NOT NULL DEFAULT '',
+ failures integer NOT NULL DEFAULT 0, locked_until timestamptz,
+ created_by uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(),
+ revoked_at timestamptz, revoked_by uuid);
+CREATE INDEX file_share_links_share ON file_share_links(share_id);
+CREATE TABLE file_settings(
+ id boolean PRIMARY KEY DEFAULT true CHECK (id),
+ anon_conn_mbps integer NOT NULL DEFAULT 10 CHECK (anon_conn_mbps >= 0),
+ anon_share_mbps integer NOT NULL DEFAULT 50 CHECK (anon_share_mbps >= 0),
+ anon_sessions integer NOT NULL DEFAULT 32 CHECK (anon_sessions >= 0),
+ updated_by uuid REFERENCES users(id) ON DELETE SET NULL, updated_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO file_settings DEFAULT VALUES;
+UPDATE file_shares SET anonymous=jsonb_set(anonymous,'{upload}','false') WHERE anonymous ? 'upload';`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -158,6 +181,16 @@ type Module struct {
 	// Forwarded reports whether a standby forwarded a request, with a
 	// valid signature (replicas.Forwarded).
 	Forwarded func(*http.Request) bool
+	// Secure says Core is served over HTTPS (behind a proxy, too): WebDAV
+	// refuses plain HTTP otherwise, and link cookies are __Host- ones.
+	Secure bool
+
+	// anon counts anonymous sessions; shareLimits are the per-share
+	// anonymous bandwidth limiters.
+	anon        atomic.Int64
+	shareLimits map[string]*shareLimit
+	davCache    *davCache
+	davState    davStateGen
 
 	// listeners are the protocol listeners on this Core.
 	listeners map[string]*listener

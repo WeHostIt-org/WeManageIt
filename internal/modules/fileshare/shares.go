@@ -526,27 +526,25 @@ func (m *Module) updateShare(w http.ResponseWriter, r *http.Request) {
 	}
 	anon := s.Anonymous
 	if in.Anonymous != nil {
-		next := Anonymous{Protocols: []string{}, Upload: in.Anonymous.Upload}
+		// Anonymous access over protocols is read-only: uploads from people
+		// nobody knows go through a drop-box link instead.
+		if in.Anonymous.Upload {
+			platform.Error(w, 400, "Anonymous access is read-only; use a drop-box link for uploads")
+			return
+		}
+		next := Anonymous{Protocols: []string{}}
 		for _, p := range in.Anonymous.Protocols {
-			if !slices.Contains(shareProtocols, p) || p == "nfs" || p == "smb" {
-				platform.Error(w, 400, "Anonymous access is for web, sftp, scp, webdav and ftps")
+			if !slices.Contains(anonymousProtocols, p) {
+				platform.Error(w, 400, "Anonymous access is for sftp, scp, webdav and ftps")
 				return
 			}
 			if !slices.Contains(next.Protocols, p) {
 				next.Protocols = append(next.Protocols, p)
 			}
 		}
-		// Anonymous upload over protocols: an instance administrator, with
-		// step-up (§11.4).
-		if next.Upload && !anon.Upload {
-			if platform.CurrentUser(r).Role != "admin" {
-				platform.Error(w, 403, "Only an instance administrator can allow anonymous upload")
-				return
-			}
-			if m.StepUp == nil || !m.StepUp(w, r) {
-				if m.StepUp == nil {
-					platform.Error(w, 403, "Anonymous upload cannot be allowed on this Core")
-				}
+		for _, p := range next.Protocols {
+			if !slices.Contains(anon.Protocols, p) && platform.CurrentUser(r).Role != "admin" {
+				platform.Error(w, 403, "Only an instance administrator can turn on anonymous access")
 				return
 			}
 		}

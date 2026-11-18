@@ -46,6 +46,9 @@ func (m *Module) sshConfig(ctx context.Context, keys sshKeys, client netip.Addr)
 		if m.SignIn == nil {
 			return nil, errors.New("sign-in is unavailable")
 		}
+		if strings.EqualFold(meta.User(), anonymousName) {
+			return m.anonymousPermissions(ctx)
+		}
 		var secret string
 		a, err := m.SignIn.ProtocolPassword(ctx, meta.User(), string(pass), ip, "sftp", func(ctx context.Context, userID, password string) bool {
 			id, ok := m.fileAccessPassword(ctx, userID, password, "sftp", client)
@@ -69,6 +72,14 @@ func (m *Module) sshConfig(ctx context.Context, keys sshKeys, client netip.Addr)
 		MaxAuthTries:     6,
 		ServerVersion:    "SSH-2.0-WeManageIt",
 		PasswordCallback: password,
+		// anonymous signs in with no password at all, too.
+		NoClientAuth: true,
+		NoClientAuthCallback: func(meta ssh.ConnMetadata) (*ssh.Permissions, error) {
+			if !strings.EqualFold(meta.User(), anonymousName) {
+				return nil, errors.New("sign in")
+			}
+			return m.anonymousPermissions(ctx)
+		},
 		KeyboardInteractiveCallback: func(meta ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
 			answers, err := challenge("", "", []string{"Password: "}, []bool{false})
 			if err != nil || len(answers) != 1 {
@@ -274,7 +285,13 @@ func exitStatus(err error) []byte {
 func (m *Module) startSession(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, addr netip.Addr, protocol string) (*Session, bool) {
 	ext := sc.Permissions.Extensions
 	c := Caller{UserID: ext[extUser], Username: ext[extName], Protocol: protocol, Addr: addr}
-	s, err := m.NewSession(ctx, c, ext[extMethod], ext[extSecret])
+	var s *Session
+	var err error
+	if ext[extMethod] == "anonymous" {
+		s, err = m.NewAnonymousSession(ctx, c)
+	} else {
+		s, err = m.NewSession(ctx, c, ext[extMethod], ext[extSecret])
+	}
 	if err != nil {
 		log.Printf("File Sharing %s: session for %s: %v", protocol, c.Username, err)
 		return nil, false
@@ -374,4 +391,7 @@ type SignIn interface {
 	ProtocolPassword(ctx context.Context, username, password, ip, protocol string, fileAccess func(ctx context.Context, userID, password string) bool) (auth.ProtocolAccount, error)
 	ProtocolKey(ctx context.Context, userID, ip, protocol string) (auth.ProtocolAccount, error)
 	ProtocolKeyLimited(ip string) bool
+	// LinkLimited counts a link password tried from an address and reports
+	// whether the address is over its limit (20 a minute).
+	LinkLimited(ip string) bool
 }

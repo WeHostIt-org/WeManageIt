@@ -30,6 +30,8 @@ type Accounts interface {
 	SendShareSetup(ctx context.Context, userID, ip string) error
 	ShareInvitation(ctx context.Context, providerID, email, actor string, days int) (string, string, error)
 	FindDirectoryAccount(ctx context.Context, providerID, username string) (auth.DirectoryAccount, error)
+	// MailUser emails an account (link notifications).
+	MailUser(ctx context.Context, userID, subject, body string) error
 }
 
 // ShareUser is a Share User as File Sharing → Share Users lists them.

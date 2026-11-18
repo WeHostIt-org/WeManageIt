@@ -33,7 +33,7 @@ const hostKeyPurpose = "fileshare.hostkey"
 const oldKeyDays = 7
 
 // editableProtocols are the protocols this version can serve.
-var editableProtocols = map[string]bool{"sftp": true}
+var editableProtocols = map[string]bool{"sftp": true, "webdav": true}
 
 // ProtocolOptions are a protocol's switches. SFTP: SCP and the RSA host
 // key; every protocol: connection caps and idle timeout.
@@ -317,12 +317,18 @@ func (m *Module) updateProtocol(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Listen = strings.TrimSpace(in.Listen)
-	if in.Listen == "" {
+	switch {
+	case protocol == "webdav":
+		// WebDAV is served on Core's own HTTPS address, at /dav/.
+		in.Listen = ""
+	case in.Listen == "":
 		in.Listen = ":2222"
 	}
-	if err := validListen(in.Listen); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
+	if in.Listen != "" {
+		if err := validListen(in.Listen); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 	}
 	o := in.Options
 	if o.MaxConnections < 0 || o.MaxConnections > 10000 || o.MaxPerAddress < 0 || o.MaxPerAddress > 1000 || o.IdleMinutes < 0 || o.IdleMinutes > 1440 {
@@ -342,13 +348,13 @@ func (m *Module) updateProtocol(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hostKey, rsaKey := cur.hostKey, cur.rsaKey
-	if hostKey == "" && in.Enabled {
+	if hostKey == "" && in.Enabled && protocol == "sftp" {
 		if hostKey, err = m.newHostKey(protocol, "ed25519"); err != nil {
 			fail(w, err)
 			return
 		}
 	}
-	if rsaKey == "" && o.RSAKey && in.Enabled {
+	if rsaKey == "" && o.RSAKey && in.Enabled && protocol == "sftp" {
 		if rsaKey, err = m.newHostKey(protocol, "rsa"); err != nil {
 			fail(w, err)
 			return
@@ -597,6 +603,18 @@ func (m *Module) connect(r *http.Request, shares []PortalShare) []Connect {
 				}
 			} else {
 				c.Note = "SFTP is not turned on for this server. Ask your administrator."
+			}
+			out = append(out, c)
+		}
+	}
+	if allowed["webdav"] {
+		if p, err := m.loadProtocol(ctx, "webdav"); err == nil {
+			c := Connect{Protocol: "webdav", Label: "WebDAV"}
+			if p.Enabled {
+				c.Available, c.URL = true, m.linkBase(ctx, r)+"/dav/"
+				c.Note = "Windows: Map Network Drive with this address. macOS Finder: Go → Connect to Server. Sign in with your username and file access password."
+			} else {
+				c.Note = "WebDAV is not turned on for this server. Ask your administrator."
 			}
 			out = append(out, c)
 		}

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"wemanageit/internal/hostinfo"
 )
 
@@ -40,6 +42,11 @@ type Session struct {
 	order   []string
 	opened  map[string]*ShareFS
 	ended   error
+	// anonymous sessions sign in as nobody: shares open anonymously, read
+	// only, with limit on the connection's bandwidth.
+	anonymous bool
+	limit     *rate.Limiter
+	released  bool
 	// onEnd is called once when the session loses its account, its secret,
 	// or access to a share it opened: the connection is closed.
 	onEnd func(error)
@@ -82,6 +89,9 @@ func (m *Module) currentEpoch() int64 {
 
 // valid checks the account and the secret the session signed in with.
 func (s *Session) valid(ctx context.Context) error {
+	if s.anonymous {
+		return nil
+	}
 	if err := s.m.accountActive(ctx, s.Caller.UserID); err != nil {
 		return err
 	}
@@ -125,7 +135,11 @@ func (s *Session) refresh(ctx context.Context, force bool) error {
 	err := s.valid(ctx)
 	var list []Access
 	if err == nil {
-		list, err = s.m.Accessible(ctx, s.Caller)
+		if s.anonymous {
+			list, err = s.m.anonymousAccess(ctx, s.Caller)
+		} else {
+			list, err = s.m.Accessible(ctx, s.Caller)
+		}
 	}
 	if err != nil {
 		if errors.Is(err, errNoAccount) || err == errSessionEnded {
@@ -172,6 +186,7 @@ func (s *Session) end(err error) {
 	s.ended = err
 	f := s.onEnd
 	s.mu.Unlock()
+	s.release()
 	if f != nil {
 		f(err)
 	}
@@ -185,6 +200,17 @@ func (s *Session) End() {
 		s.ended = errors.New("closed")
 	}
 	s.mu.Unlock()
+	s.release()
+}
+
+// release gives an anonymous session's place back, once.
+func (s *Session) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.anonymous && !s.released {
+		s.released = true
+		s.m.anon.Add(-1)
+	}
 }
 
 // Watch re-checks the session every few seconds until ctx ends, so a
@@ -239,6 +265,14 @@ func (s *Session) Share(ctx context.Context, slug string) (*ShareFS, error) {
 	fs, err := s.m.OpenShare(ctx, a, s.Caller)
 	if err != nil {
 		return nil, err
+	}
+	if s.anonymous {
+		fs.Who = anonymousName
+		for _, l := range []*rate.Limiter{s.limit, s.m.shareLimiter(ctx, a.Share.ID)} {
+			if l != nil {
+				fs.limits = append(fs.limits, l)
+			}
+		}
 	}
 	s.mu.Lock()
 	if s.opened == nil {

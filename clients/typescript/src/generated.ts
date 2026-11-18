@@ -366,9 +366,13 @@ export type FileShareActivity = { before: number; items: ({ action: string; addr
 export type FileShareGrant = { allowCidrs: string[] | null; createdAt: string; createdBy: string; detail: string; directoryGroup: string; expiresAt: string | null; groupId: string; id: string; kind: string; level: string; members: number; name: string; note: string; principal: string; protocols: string[] | null; providerId: string; shareId: string; userId: string; };
 export type FileShareGrantInput = { allowCidrs?: string[] | null; directoryGroup?: string; expiresAt?: string | null; groupId?: string; level: string; note?: string; principal: string; protocols?: string[] | null; providerId?: string; userId?: string; };
 export type FileShareInput = { allowSystem?: boolean; anonymous?: { protocols?: string[] | null; upload?: boolean; } | null; connectionId?: string; description?: string; environmentId?: string; maxFileBytes?: number | null; name: string; path?: string; protocols?: string[] | null; quotaBytes?: number | null; readOnly?: boolean; showHidden?: boolean; slug: string; source: string; version?: number; volume?: string; };
+export type FileShareLink = { allowUpload: boolean; createdAt: string; createdBy: string; createdByName: string; downloads: number; expiresAt: string; hint: string; id: string; kind: string; label: string; lockedUntil: string | null; maxDownloads: number | null; maxUploadBytes: number | null; message: string; notify: boolean; path: string; protected: boolean; revokedAt: string | null; shareId: string; state: string; target: string; uploads: number; };
+export type FileShareLinkCreated = { link: { allowUpload: boolean; createdAt: string; createdBy: string; createdByName: string; downloads: number; expiresAt: string; hint: string; id: string; kind: string; label: string; lockedUntil: string | null; maxDownloads: number | null; maxUploadBytes: number | null; message: string; notify: boolean; path: string; protected: boolean; revokedAt: string | null; shareId: string; state: string; target: string; uploads: number; }; token: string; url: string; };
+export type FileShareLinkInput = { allowUpload?: boolean; expiresAt: string; kind: string; label?: string; maxDownloads?: number | null; maxUploadBytes?: number | null; message?: string; notify?: boolean; password?: string; path?: string; };
 export type FileSharePrincipal = { detail: string; id: string; kind: string; name: string; principal: string; };
 export type FileShareSources = { allowChanges: boolean; hostManagement: boolean; mounts: ({ device: string; fsType: string; identity: string; path: string; })[] | null; problems: string[] | null; volumes: ({ driver: string; mountpoint: string; name: string; })[] | null; };
 export type FileShareUsage = { quotaBytes: number | null; usedAt: string | null; usedBytes: number; };
+export type FileSharingSettings = { anonActive?: number; anonConnMbps?: number; anonSessions?: number; anonShareMbps?: number; updatedAt?: string; };
 export type FileSharingSummary = { archived: number; bytes24h: number; files24h: number; gateway: number; links: number; linksExpiringSoon: number; onServers: number; people: number; refused24h: number; shareUsers: number; shares: number; users: number; volumes: number; };
 export type Finding = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingDetail = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
@@ -3787,6 +3791,36 @@ export interface Operations {
    * `PUT /api/file-page` · requires administrator.
    */
   changeFileSharePageSettings(body: FilePageInput): Promise<FilePage>;
+  /**
+   * Read File Sharing settings.
+   * Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
+   * `GET /api/file-sharing/settings` · requires administrator.
+   */
+  readFileSharingSettings(query?: Query): Promise<FileSharingSettings>;
+  /**
+   * Change File Sharing settings.
+   * anonConnMbps and anonShareMbps from 0 to 100000, anonSessions from 0 to 10000; 0 means no limit. Audited (fileshare.settings.update).
+   * `PUT /api/file-sharing/settings` · requires administrator.
+   */
+  changeFileSharingSettings(body: FileSharingSettings): Promise<FileSharingSettings>;
+  /**
+   * List a share's public links.
+   * Needs File sharing management or a Manage grant. Active links first. A link's token is never shown again; hint is its last four characters. state is active, expired, revoked, limit (download limit reached) or locked (wrong passwords).
+   * `GET /api/file-shares/{id}/links` · requires any role.
+   */
+  listShareSPublicLinks(id: string, query?: Query): Promise<FileShareLink[]>;
+  /**
+   * Make a public link.
+   * Needs File sharing management or a Manage grant. kind files (a folder or a file to download; allowUpload lets visitors upload into the folder) or dropbox (a folder visitors upload into and never see). expiresAt is required: at most 365 days, and no later than the creator's own access. password (8 to 72 bytes) is optional. The share must allow Web. The answer carries the url and token once. The link acts as its creator: it stops working when their access no longer allows it. Audited (fileshare.link.create).
+   * `POST /api/file-shares/{id}/links` · requires any role.
+   */
+  makePublicLink(id: string, body: FileShareLinkInput): Promise<FileShareLinkCreated>;
+  /**
+   * Revoke a public link.
+   * Needs File sharing management or a Manage grant. The link stops working at once. Audited (fileshare.link.revoke).
+   * `POST /api/file-shares/{id}/links/{link}/revoke` · requires any role.
+   */
+  revokePublicLink(id: string, link: string): Promise<OK>;
   /**
    * Allow or stop file changes.
    * Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
@@ -11309,6 +11343,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeFileProtocol: ["PUT","/api/file-protocols/{protocol}",["protocol"],true],
   changeFileShare: ["PUT","/api/file-shares/{id}",["id"],true],
   changeFileSharePageSettings: ["PUT","/api/file-page",[],true],
+  changeFileSharingSettings: ["PUT","/api/file-sharing/settings",[],true],
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeGrant: ["PUT","/api/file-shares/{id}/grants/{grant}",["id","grant"],true],
@@ -11946,6 +11981,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
   listShareSGrants: ["GET","/api/file-shares/{id}/grants",["id"],false],
+  listShareSPublicLinks: ["GET","/api/file-shares/{id}/links",["id"],false],
   listShareUserSFileAccessSecrets: ["GET","/api/share-users/{id}/secrets",["id"],false],
   listShareUserSignInProviders: ["GET","/api/share-users/providers",[],false],
   listShareUsers: ["GET","/api/share-users",[],false],
@@ -12019,6 +12055,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
+  makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
   mapTeleportNodeToServer: ["PUT","/api/teleport/connections/{id}/nodes/{node}",["id","node"],true],
@@ -12209,6 +12246,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFileProtocolSettings: ["GET","/api/file-protocols",[],false],
   readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
   readFileSharePageSettings: ["GET","/api/file-page",[],false],
+  readFileSharingSettings: ["GET","/api/file-sharing/settings",[],false],
   readFileSharingSummary: ["GET","/api/file-sharing/summary",[],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
@@ -12532,6 +12570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeGrant: ["DELETE","/api/file-shares/{id}/grants/{grant}",["id","grant"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
+  revokePublicLink: ["POST","/api/file-shares/{id}/links/{link}/revoke",["id","link"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
   revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
   revokeScrapeToken: ["DELETE","/api/metrics/token",[],false],

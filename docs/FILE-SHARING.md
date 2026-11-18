@@ -223,6 +223,68 @@ send SFTP to any Core. Open sessions drop when the active Core changes; clients 
 
 The **File Share Page** panel sets the page's **Title** and **Help Text** (one line each).
 
+## WebDAV
+
+WebDAV lets Windows (**Map Network Drive**), macOS Finder (**Go → Connect to Server**), Cyberduck, rclone and other
+programs open the same shares as a drive. It is served on Core's own HTTPS address at **`/dav/`**, so there is no extra
+port to publish.
+
+- **File sharing → Protocols → WebDAV** turns it on (you confirm it's you). It is off by default. The panel shows the
+  address to give people; **My Access → Connect** shows it too.
+- WebDAV needs HTTPS: requests over plain HTTP are refused unless Core is served over HTTPS (behind a proxy, too).
+- **Signing in** works as for SFTP: the WeManageIt username with a file access password, a local Share User's account
+  password, or an LDAP Share User's directory password. A regular account's web password never works, and the
+  browser's own session never reaches `/dav/`. A signed-in client is remembered for 5 minutes so each request does
+  not check the password again; a revoked grant or password still ends it within seconds.
+- **What you see** is the same tree as SFTP: `/dav/` lists your shares that allow WebDAV, `/dav/finance-drop/…` is
+  inside one. Levels, quota, the largest file size and hidden files apply as on the File Share page. An upload lands
+  when it has fully arrived.
+- **Limits.** Listing a whole tree at once (`Depth: infinity`) and copying folders are refused; copy files instead.
+  Moving between shares is refused. Locks last at most 10 minutes. Downloads are sent with
+  `X-Content-Type-Options: nosniff` and never run in a browser from Core's address.
+
+## Public links
+
+A link lets anyone who has it reach a folder or a file without an account: to send files to a customer, or to collect
+them. Open a share and choose **Links → New Link**. Holders of a share's **Manage** grant and people with File sharing
+management make links; the share must allow **Web**.
+
+- **Files** opens a folder (or one file) to download. **Allow Upload** also lets visitors add files to the folder.
+- **Drop Box** is a folder visitors upload into and never see: they can't list or download anything.
+- **Expires** is required: at most 365 days, and never later than your own access to the share.
+- **Password** (optional, 8 to 72 characters). Ten wrong passwords lock the link for 15 minutes and email you; an
+  address may try at most 20 a minute.
+- **Download Limit** counts each download from the start (a zip counts once); at the limit the link stops serving
+  downloads. **Upload Size Limit** caps each file a visitor sends.
+- **Notify Me** emails you when a file arrives or the download limit is reached (when email is set up).
+- **Label** and **Message** appear on the link's page.
+
+The link's address (`https://…/s/wms_…`) is shown **once**, when you make it; WeManageIt keeps only a digest of it.
+The Links tab lists each link by its label and the last four characters, with its state (active, expired, revoked,
+download limit reached or locked), downloads and uploads. **Revoke** stops a link at once; archiving a share revokes
+all its links.
+
+**A link acts as you.** It works only while your own access allows it: when your grant is revoked, expires or drops
+below what the link needs (Read for files, Upload Only for a drop box, Read And Write for files with uploads), the link
+stops working and visitors see that it is no longer available. A grant limited to addresses never makes links.
+
+**What visitors get.** The link's page shows the files with **Download** and **Download Folder (Zip)**, or the drop
+zone. Uploads never replace a file: a file with a name that exists is saved as `name (2).ext`. A visitor may give
+their name, which Activity records with the upload, the link and their address. Pages and downloads are never cached
+or indexed, and downloads are always saved, never opened in the browser.
+
+## Anonymous access
+
+A share can be opened without signing in, **read-only**, over SFTP, SCP or WebDAV: for public software downloads, for
+example. Open the share's **Protocols** tab and tick the protocols under **Anonymous Access** (administrators only).
+Anonymous visitors sign in with the username `anonymous` and any password (or none, over SFTP); they see only the
+shares that allow anonymous access over that protocol and can list and download, never change anything. To collect
+files from people without accounts, use a drop-box link.
+
+**File sharing → Protocols → Anonymous Access** limits anonymous use: **Per Connection** (10 Mbit/s), **Per Share**
+(50 Mbit/s for all anonymous connections to one share together) and **Anonymous Connections** (32 at once on each
+Core). 0 means no limit. Anonymous downloads are recorded in Activity as `anonymous` with the address.
+
 ## Activity
 
 A share's **Activity** tab lists uploads, downloads, changes and refusals, newest first, with who, the path, size,
@@ -232,7 +294,8 @@ in the audit trail, one entry per file: `fileshare.upload`, `fileshare.download`
 `.update`, `.archive`, `.restore`, and `fileshare.grant.create`, `.update`, `.revoke`. Share Users are audited as
 `fileshare.user.create`, `.update`, `.suspend`, `.resume`, `.password`, `.invite` and `.expire`, and file access
 secrets as `fileshare.secret.create` and `.revoke`. Protocol settings are audited as `fileshare.protocol.update`,
-`fileshare.hostkey.rotate` and `fileshare.page.update`. Listings are not audited.
+`fileshare.hostkey.rotate` and `fileshare.page.update`; links as `fileshare.link.create`, `.revoke`,
+`.unlock-failed` and `.locked`; anonymous limits as `fileshare.settings.update`. Listings are not audited.
 
 ## Safety
 
@@ -243,6 +306,9 @@ secrets as `fileshare.secret.create` and `.revoke`. Protocol settings are audite
 - A share's folder is checked when the share is created, and on the agent each time a channel to it opens: it must be
   a folder, with no symbolic link along its path.
 - Names longer than 255 bytes, paths longer than 4,096 bytes, and names with control characters are refused.
+- A link's page and its API (`/s/…`) need no session; changes there need the same request-protection header. A link
+  token is 256 random bits, compared by its SHA-256 digest; its password cookie is bound to that link and signed with a
+  key derived from the master key.
 - The page's API (`/files-api/…`) takes the same session as the app, the same request-protection header and origin
   check, and answers 404 for a share the person may not use, so share names can't be probed.
 - **Known limit:** someone with a shell on the server who swaps a folder inside a share for a symbolic link exactly
@@ -257,7 +323,8 @@ keeps working with older agents. See [Upgrades](UPGRADES.md).
 
 ## API
 
-The management API is under `/api/file-shares`, `/api/share-users`, `/api/file-protocols` and `/api/file-page`, and
+The management API is under `/api/file-shares`, `/api/share-users`, `/api/file-protocols`, `/api/file-page` and
+`/api/file-sharing/settings`, links under `/api/file-shares/{id}/links`, and
 your own file access under
 `/api/me/file-access` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
 File Share page's API is under `/files-api/` and is not part of the management contract: it is for the page, and may

@@ -131,7 +131,8 @@ func (g grantRow) applies(c Caller) bool {
 			return false
 		}
 	}
-	return len(g.Protocols) == 0 || slices.Contains(g.Protocols, c.Protocol)
+	// A link is a web page: a grant for the web makes links too.
+	return len(g.Protocols) == 0 || slices.Contains(g.Protocols, c.Protocol) || (c.Protocol == "link" && slices.Contains(g.Protocols, "web"))
 }
 
 // errNoAccount refuses an account that is not active, has expired or is
@@ -203,7 +204,11 @@ func (m *Module) access(ctx context.Context, c Caller, slug string) ([]Access, e
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Contains(s.Protocols, c.Protocol) && c.Protocol != "job" {
+		proto := c.Protocol
+		if proto == "link" {
+			proto = "web"
+		}
+		if !slices.Contains(s.Protocols, proto) && c.Protocol != "job" {
 			continue
 		}
 		a := Access{Share: s}

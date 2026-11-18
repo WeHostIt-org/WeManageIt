@@ -65,6 +65,12 @@ func (m *Module) ProtocolLimited(ip string) bool {
 	return m.limited(platform.AddressBucket(ip))
 }
 
+// LinkLimited counts a public link password tried from an address: more
+// than 20 in a minute is refused.
+func (m *Module) LinkLimited(ip string) bool {
+	return m.limitedFor("links:"+platform.AddressBucket(ip), 20, time.Minute)
+}
+
 // ProtocolKeyLimited counts an SSH key offered from an address: more than
 // 20 in a minute is refused.
 func (m *Module) ProtocolKeyLimited(ip string) bool {
@@ -203,4 +209,19 @@ func (m *Module) protocolAudit(ctx context.Context, action, userID, username, ip
 func (m *Module) ProtocolLockedFor(ctx context.Context, username, ip string) time.Duration {
 	subject, local := protocolSubjects(username, platform.AddressBucket(ip))
 	return max(m.accountLocked(ctx, subject, factorFiles), m.accountLocked(ctx, local, factorFiles))
+}
+
+// MailUser sends an account a plain-text message at its email address
+// through the instance's mail server, for File Sharing's link
+// notifications. It does nothing without a mail server or an address.
+func (m *Module) MailUser(ctx context.Context, userID, subject, body string) error {
+	mailer, err := m.mailServer(ctx)
+	if err != nil || !mailer.Configured || m.SendMail == nil {
+		return errors.New("email is not set up")
+	}
+	var email string
+	if err = m.DB.QueryRow(ctx, `SELECT email FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&email); err != nil || email == "" {
+		return errors.New("the account has no email address")
+	}
+	return m.send(ctx, mailer, email, subject, body)
 }

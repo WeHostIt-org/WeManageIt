@@ -14835,6 +14835,143 @@ pub struct FileShareInputAnonymous {
     pub upload: ::std::option::Option<bool>,
 }
 
+/// `FileShareLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareLink {
+    #[serde(rename = "allowUpload")]
+    pub allow_upload: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "createdByName")]
+    pub created_by_name: ::std::string::String,
+    #[serde(rename = "downloads")]
+    pub downloads: i64,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "hint")]
+    pub hint: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "lockedUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub locked_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxDownloads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_downloads: ::std::option::Option<i64>,
+    #[serde(rename = "maxUploadBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_upload_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "notify")]
+    pub notify: bool,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "protected")]
+    pub protected: bool,
+    #[serde(rename = "revokedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revoked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "shareId")]
+    pub share_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "uploads")]
+    pub uploads: i64,
+}
+
+/// `FileShareLinkCreated` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareLinkCreated {
+    #[serde(rename = "link")]
+    pub link: FileShareLinkCreatedLink,
+    #[serde(rename = "token")]
+    pub token: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareLinkCreatedLink {
+    #[serde(rename = "allowUpload")]
+    pub allow_upload: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "createdByName")]
+    pub created_by_name: ::std::string::String,
+    #[serde(rename = "downloads")]
+    pub downloads: i64,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "hint")]
+    pub hint: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "lockedUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub locked_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxDownloads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_downloads: ::std::option::Option<i64>,
+    #[serde(rename = "maxUploadBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_upload_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "notify")]
+    pub notify: bool,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "protected")]
+    pub protected: bool,
+    #[serde(rename = "revokedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revoked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "shareId")]
+    pub share_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "uploads")]
+    pub uploads: i64,
+}
+
+/// `FileShareLinkInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareLinkInput {
+    #[serde(rename = "allowUpload", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_upload: ::std::option::Option<bool>,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxDownloads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_downloads: ::std::option::Option<i64>,
+    #[serde(rename = "maxUploadBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_upload_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify: ::std::option::Option<bool>,
+    #[serde(rename = "password", skip_serializing_if = "::std::option::Option::is_none")]
+    pub password: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+}
+
 /// `FileSharePrincipal` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -14901,6 +15038,22 @@ pub struct FileShareUsage {
     pub used_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "usedBytes")]
     pub used_bytes: i64,
+}
+
+/// `FileSharingSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileSharingSettings {
+    #[serde(rename = "anonActive", skip_serializing_if = "::std::option::Option::is_none")]
+    pub anon_active: ::std::option::Option<i64>,
+    #[serde(rename = "anonConnMbps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub anon_conn_mbps: ::std::option::Option<i64>,
+    #[serde(rename = "anonSessions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub anon_sessions: ::std::option::Option<i64>,
+    #[serde(rename = "anonShareMbps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub anon_share_mbps: ::std::option::Option<i64>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
 }
 
 /// `FileSharingSummary` in the OpenAPI contract.

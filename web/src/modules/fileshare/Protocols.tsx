@@ -1,18 +1,24 @@
 // The Protocols page of the File Sharing workspace (docs/FILE-SHARING.md):
 // the protocol servers on Core and the File Share page's settings, after
 // the approved mockup (docs/design/file-sharing/protocols.html). This
-// version serves SFTP and SCP; WebDAV, FTPS and the LAN connectors join
-// the page as they are built.
+// version serves SFTP, SCP and WebDAV; FTPS and the LAN connectors join
+// the page as they are built. The Anonymous Access panel has no mockup of
+// its own: it is a small settings panel in the File Share Page panel's
+// style.
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Field, LiveNotice, SectionTitle } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import {
+  limitProblem,
   listenProblem,
   listenerText,
+  mbpsText,
+  webdavText,
   type FilePage,
   type FileProtocol,
+  type FileSettings,
   type HostKey,
 } from "./model";
 import "./fileshare.css";
@@ -49,16 +55,21 @@ const day = (at?: string | null) =>
 export default function Protocols() {
   const [list, setList] = useState<FileProtocol[] | null>(null);
   const [page, setPage] = useState<FilePage | null>(null);
+  const [settings, setSettings] = useState<FileSettings | null>(null);
   const [error, setError] = useState("");
-  const [dirty, setDirty] = useState(false);
+  const [pageDirty, setDirty] = useState(false);
+  const [anonDirty, setAnonDirty] = useState(false);
+  const dirty = pageDirty || anonDirty;
   const load = useCallback(async () => {
     try {
-      const [p, pg] = await Promise.all([
+      const [p, pg, st] = await Promise.all([
         api<FileProtocol[]>("/file-protocols"),
         api<FilePage>("/file-page"),
+        api<FileSettings>("/file-sharing/settings"),
       ]);
       setList(p);
       setPage(pg);
+      setSettings(st);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -72,10 +83,13 @@ export default function Protocols() {
     }, 15000);
     return () => clearInterval(t);
   }, [load]);
-  const { stale } = useLive(["api:/file-protocols", "api:/file-page"], load, {
-    dirty: () => dirty,
-  });
+  const { stale } = useLive(
+    ["api:/file-protocols", "api:/file-page", "api:/file-sharing/settings"],
+    load,
+    { dirty: () => dirty },
+  );
   const sftp = list?.find((p) => p.protocol === "sftp");
+  const webdav = list?.find((p) => p.protocol === "webdav" && p.available);
   const standby = sftp?.state.role === "standby";
   return (
     <>
@@ -107,6 +121,23 @@ export default function Protocols() {
               p={sftp}
               onSaved={load}
               onDirty={setDirty}
+              onError={setError}
+            />
+          )}
+          {webdav && (
+            <WebDAVPanel
+              key={webdav.version}
+              p={webdav}
+              onSaved={load}
+              onError={setError}
+            />
+          )}
+          {settings && (
+            <AnonymousPanel
+              key={settings.updatedAt}
+              settings={settings}
+              onSaved={load}
+              onDirty={setAnonDirty}
               onError={setError}
             />
           )}
@@ -346,6 +377,176 @@ function SFTPPanel({
             </div>
           )}
         </div>
+      </div>
+    </Panel>
+  );
+}
+
+function WebDAVPanel({
+  p,
+  onSaved,
+  onError,
+}: {
+  p: FileProtocol;
+  onSaved: () => Promise<void>;
+  onError: (e: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const state = webdavText(p);
+  async function save(enabled: boolean) {
+    setBusy(true);
+    onError("");
+    try {
+      // Turning WebDAV on asks for step-up; api() handles it.
+      await api(`/file-protocols/webdav`, "PUT", {
+        enabled,
+        listen: "",
+        options: p.options,
+        version: p.version,
+      });
+      await onSaved();
+    } catch (e) {
+      onError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel
+      title="WebDAV"
+      meta={
+        <Status tone={state.tone === "neutral" ? "unknown" : state.tone}>
+          {state.text}
+        </Status>
+      }
+      action={
+        <label className="check">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="WebDAV on"
+            checked={p.enabled}
+            disabled={busy}
+            onChange={(e) => void save(e.target.checked)}
+          />
+          <span>{p.enabled ? "On" : "Off"}</span>
+        </label>
+      }
+    >
+      <div className="fs-form">
+        <CopyRow text={`${location.origin}/dav/`} />
+        <p className="muted detail">
+          Served at /dav/ on Core’s own HTTPS address, with Core’s HTTPS
+          certificate. Basic authentication over TLS with file access passwords;
+          no cookies.
+        </p>
+      </div>
+    </Panel>
+  );
+}
+
+function AnonymousPanel({
+  settings,
+  onSaved,
+  onDirty,
+  onError,
+}: {
+  settings: FileSettings;
+  onSaved: () => Promise<void>;
+  onDirty: (d: boolean) => void;
+  onError: (e: string) => void;
+}) {
+  const [conn, setConn] = useState(String(settings.anonConnMbps));
+  const [perShare, setPerShare] = useState(String(settings.anonShareMbps));
+  const [sessions, setSessions] = useState(String(settings.anonSessions));
+  const [busy, setBusy] = useState(false);
+  const changed =
+    conn !== String(settings.anonConnMbps) ||
+    perShare !== String(settings.anonShareMbps) ||
+    sessions !== String(settings.anonSessions);
+  useEffect(() => onDirty(changed), [changed, onDirty]);
+  const problem =
+    limitProblem(conn, 100000) ||
+    limitProblem(perShare, 100000) ||
+    limitProblem(sessions, 10000);
+  async function save() {
+    setBusy(true);
+    onError("");
+    try {
+      await api("/file-sharing/settings", "PUT", {
+        anonConnMbps: Number(conn),
+        anonShareMbps: Number(perShare),
+        anonSessions: Number(sessions),
+      });
+      onDirty(false);
+      await onSaved();
+    } catch (e) {
+      onError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const active = settings.anonActive;
+  return (
+    <Panel
+      title="Anonymous Access"
+      meta={`${active} Anonymous ${active === 1 ? "Connection" : "Connections"} Now`}
+    >
+      <div className="fs-form">
+        <div className="form-grid">
+          <Field
+            label="Per Connection (Mbit/s)"
+            hint={`0 for no limit · now ${mbpsText(settings.anonConnMbps)}`}
+          >
+            <input
+              type="number"
+              min={0}
+              max={100000}
+              value={conn}
+              onChange={(e) => setConn(e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Per Share (Mbit/s)"
+            hint="All anonymous connections to one share together · 0 for no limit"
+          >
+            <input
+              type="number"
+              min={0}
+              max={100000}
+              value={perShare}
+              onChange={(e) => setPerShare(e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Anonymous Connections"
+            hint="At most at once on this Core · 0 for no limit"
+          >
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              value={sessions}
+              onChange={(e) => setSessions(e.target.value)}
+            />
+          </Field>
+        </div>
+        <p className="muted detail">
+          Shares open to the username <code>anonymous</code> on their Protocols
+          tab. Anonymous access only lists and downloads.
+        </p>
+        {problem && changed && <p className="fs-callout">{problem}</p>}
+        {changed && (
+          <div>
+            <button
+              className="primary"
+              disabled={busy || !!problem}
+              onClick={() => void save()}
+            >
+              Save
+            </button>
+          </div>
+        )}
       </div>
     </Panel>
   );

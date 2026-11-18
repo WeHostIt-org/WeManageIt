@@ -107,18 +107,67 @@ export async function upload(
     progress?: (sent: number) => void;
   } = {},
 ) {
-  let up = await call<{ id: string; received: number }>(
+  return send(
+    "/files-api",
     `/shares/${encodeURIComponent(slug)}/uploads`,
-    "POST",
     { path, size: file.size, replace: !!o.replace },
+    file,
+    o,
+    {},
+    true,
+  );
+}
+
+/** linkUpload sends a file through a public link (/s/<token>/uploads) the
+ * same way; name is who uploaded it, as they typed it. A link names a
+ * file that exists "name (2)" itself, and cannot cancel an upload on the
+ * server: an unfinished one is resumed when the same file is sent again. */
+export function linkUpload(
+  token: string,
+  path: string,
+  file: File,
+  o: {
+    name?: string;
+    signal?: AbortSignal;
+    progress?: (sent: number) => void;
+  } = {},
+) {
+  return send(
+    "/s/" + encodeURIComponent(token),
+    "/uploads",
+    { path, size: file.size },
+    file,
+    o,
+    o.name ? { name: o.name } : {},
+    false,
+  );
+}
+
+async function send(
+  root: string,
+  start: string,
+  body: Record<string, unknown>,
+  file: File,
+  o: { signal?: AbortSignal; progress?: (sent: number) => void },
+  commit: Record<string, unknown>,
+  cancellable: boolean,
+) {
+  let up = await call<{ id: string; received: number }>(
+    start,
+    "POST",
+    body,
+    root,
   );
   const at = "/uploads/" + encodeURIComponent(up.id);
+  const drop = async () => {
+    if (cancellable) await call(at, "DELETE", undefined, root).catch(() => 0);
+  };
   let received = up.received,
     failures = 0;
   o.progress?.(received);
   while (received < file.size) {
     if (o.signal?.aborted) {
-      await call(at, "DELETE").catch(() => undefined);
+      await drop();
       throw new Failure("Cancelled", 0, {});
     }
     try {
@@ -126,6 +175,7 @@ export async function upload(
         `${at}?offset=${received}`,
         "PATCH",
         file.slice(received, received + piece),
+        root,
       );
       received = up.received;
       failures = 0;
@@ -140,11 +190,11 @@ export async function upload(
         await pause(1000 * failures);
         continue;
       }
-      await call(at, "DELETE").catch(() => undefined);
+      await drop();
       throw e;
     }
   }
-  return call<Entry>(at + "/commit", "POST", {});
+  return call<Entry>(at + "/commit", "POST", commit, root);
 }
 
 /** keepBoth names a copy beside an existing file: "a.txt" → "a (1).txt". */

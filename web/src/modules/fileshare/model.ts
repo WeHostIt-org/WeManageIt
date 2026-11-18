@@ -56,6 +56,7 @@ export type ShareInput = {
   maxFileBytes: number | null;
   protocols: string[];
   showHidden: boolean;
+  anonymous?: { protocols: string[]; upload: boolean };
   version?: number;
 };
 
@@ -507,3 +508,222 @@ export function listenProblem(s: string) {
   if (port < 1 || port > 65535) return "The port must be from 1 to 65535";
   return "";
 }
+
+// webdavText says how WebDAV is doing, as its panel's heading shows it.
+export function webdavText(p: FileProtocol): { tone: Tone; text: string } {
+  if (!p.enabled) return { tone: "neutral", text: "Off" };
+  if (p.state.error) return { tone: "bad", text: p.state.error };
+  return { tone: "good", text: "Serving /dav/ On Core’s HTTPS Address" };
+}
+
+// Links and anonymous access (phase F5).
+
+export type LinkState = "active" | "expired" | "revoked" | "limit" | "locked";
+export type Link = {
+  id: string;
+  shareId: string;
+  kind: "files" | "dropbox";
+  path: string;
+  target: "folder" | "file";
+  allowUpload: boolean;
+  protected: boolean;
+  expiresAt: string;
+  maxDownloads: number | null;
+  downloads: number;
+  uploads: number;
+  maxUploadBytes: number | null;
+  notify: boolean;
+  label: string;
+  message: string;
+  hint: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  revokedAt: string | null;
+  lockedUntil?: string | null;
+  state: LinkState;
+};
+export type LinkInput = {
+  kind: "files" | "dropbox";
+  path: string;
+  allowUpload: boolean;
+  password: string;
+  expiresAt: string;
+  maxDownloads: number | null;
+  maxUploadBytes: number | null;
+  notify: boolean;
+  label: string;
+  message: string;
+};
+export type LinkCreated = { link: Link; token: string; url: string };
+
+// LinkInfo is what /s/{token}/info tells a visitor.
+export type LinkInfo = {
+  label: string;
+  kind: "files" | "dropbox";
+  target: "folder" | "file";
+  name: string;
+  sharedBy: string;
+  expiresAt: string;
+  protected: boolean;
+  unlocked: boolean;
+  allowUpload: boolean;
+  maxUploadBytes: number | null;
+  downloadsLeft: number | null;
+  message: string;
+  title: string;
+  state: LinkState | "unavailable";
+  size: number;
+};
+
+export type FileSettings = {
+  anonConnMbps: number;
+  anonShareMbps: number;
+  anonSessions: number;
+  anonActive: number;
+  updatedAt: string;
+};
+
+// The protocols a share may open to the username "anonymous", read-only.
+export const anonymousProtocols = ["sftp", "scp", "webdav"];
+
+/** linkState words a link's state and colours it. */
+export function linkState(state: string): { tone: Tone; text: string } {
+  switch (state) {
+    case "active":
+      return { tone: "good", text: "Active" };
+    case "expired":
+      return { tone: "neutral", text: "Expired" };
+    case "revoked":
+      return { tone: "neutral", text: "Revoked" };
+    case "limit":
+      return { tone: "neutral", text: "Limit Reached" };
+    case "locked":
+      return { tone: "bad", text: "Locked" };
+  }
+  return { tone: "neutral", text: "Unavailable" };
+}
+
+/** linkKind words what a link offers, as the Links table shows it. */
+export function linkKind(l: Pick<Link, "kind" | "target" | "allowUpload">) {
+  if (l.kind === "dropbox") return "Drop Box";
+  if (l.target === "file") return "Files (One File)";
+  return l.allowUpload ? "Files + Upload" : "Files";
+}
+
+/** linkProtection says whether a password guards a link, and its upload
+ * size limit. */
+export function linkProtection(
+  l: Pick<Link, "protected" | "maxUploadBytes" | "kind" | "allowUpload">,
+) {
+  const out = l.protected ? "Password" : "None";
+  return l.maxUploadBytes && (l.kind === "dropbox" || l.allowUpload)
+    ? `${out} · ${sizeText(l.maxUploadBytes)} per upload`
+    : out;
+}
+
+/** linkUse counts a link's use: "3 of 10" downloads, and uploads when it
+ * takes them. */
+export function linkUse(
+  l: Pick<
+    Link,
+    "kind" | "downloads" | "maxDownloads" | "uploads" | "allowUpload"
+  >,
+) {
+  const uploads = l.uploads === 1 ? "1 upload" : `${l.uploads} uploads`;
+  if (l.kind === "dropbox") return uploads;
+  const downloads =
+    l.maxDownloads !== null
+      ? `${l.downloads} of ${l.maxDownloads}`
+      : String(l.downloads);
+  return l.allowUpload ? `${downloads} · ${uploads}` : downloads;
+}
+
+/** linkHint is how a link's address is recognised without its token. */
+export const linkHint = (hint: string) => `…/s/…${hint}`;
+
+const dayInput = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** defaultLinkExpiry is the New Link dialog's expiry: 7 days from now, as
+ * a date input's value. */
+export const defaultLinkExpiry = (now = new Date()) =>
+  dayInput(new Date(now.getTime() + 7 * 86400_000));
+
+/** latestLinkExpiry is the furthest day a link may last to: 365 days. */
+export const latestLinkExpiry = (now = new Date()) =>
+  dayInput(new Date(now.getTime() + 365 * 86400_000));
+
+/** linkExpiryAt turns a chosen day into the end of that day, RFC 3339,
+ * kept within 365 days of now. */
+export function linkExpiryAt(day: string, now = new Date()) {
+  const end = new Date(day + "T23:59:59").getTime();
+  return new Date(Math.min(end, now.getTime() + 365 * 86400_000)).toISOString();
+}
+
+/** linkProblem checks the New Link dialog before it is sent; "" when it
+ * reads. */
+export function linkProblem(
+  o: {
+    path: string;
+    expires: string;
+    password: string;
+    maxDownloads: string;
+    maxUploadBytes: number | null;
+  },
+  now = new Date(),
+) {
+  if (!o.path.startsWith("/"))
+    return "Enter the folder or file as a path in the share, such as /2026/10.";
+  if (!o.expires) return "Choose when the link expires.";
+  const at = new Date(o.expires + "T23:59:59").getTime();
+  if (Number.isNaN(at) || at <= now.getTime())
+    return "The expiry must be in the future.";
+  if (o.expires > latestLinkExpiry(now))
+    return "A link can last at most 365 days.";
+  const bytes = new TextEncoder().encode(o.password).length;
+  if (o.password && (bytes < 8 || bytes > 72))
+    return "A link password is 8 to 72 characters.";
+  if (o.maxDownloads.trim()) {
+    const n = Number(o.maxDownloads);
+    if (!Number.isInteger(n) || n < 1 || n > 1_000_000)
+      return "The download limit is a whole number from 1 to 1,000,000.";
+  }
+  if (Number.isNaN(o.maxUploadBytes))
+    return "Write the upload size limit as a number with a unit, such as 2 GB.";
+  return "";
+}
+
+/** anonymousText says over which protocols a share is open anonymously. */
+export function anonymousText(protocols: string[]) {
+  return protocols.length
+    ? `Read over ${protocols.map(protocolLabel).join(", ")}`
+    : "Off";
+}
+
+/** mbpsText words a bandwidth limit; 0 is no limit. */
+export const mbpsText = (n: number) => (n > 0 ? `${n} Mbit/s` : "No Limit");
+
+/** limitProblem checks an anonymous limit field: a whole number from 0
+ * to max; "" when it reads. */
+export function limitProblem(value: string, max: number) {
+  const n = Number(value);
+  return value.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= max
+    ? ""
+    : `Enter a whole number from 0 (no limit) to ${max}.`;
+}
+
+/** downloadsLeftText words a link's remaining downloads for its visitor. */
+export function downloadsLeftText(left: number | null) {
+  if (left === null) return "";
+  return left === 1 ? "1 download left" : `${left} downloads left`;
+}
+
+/** attemptsText words a wrong link password and what is left. */
+export function attemptsText(left: number) {
+  return `That password is not right. ${left} ${left === 1 ? "attempt" : "attempts"} left before this link is locked for 15 minutes.`;
+}
+
+/** linkPageTitle is a link page's document title: "<label> · <title>". */
+export const linkPageTitle = (label: string, title: string) =>
+  [label, title || "File Share"].filter(Boolean).join(" · ");

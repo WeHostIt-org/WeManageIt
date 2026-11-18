@@ -20,6 +20,135 @@ import {
   validSlug,
   type Share,
 } from "./model";
+import {
+  anonymousText,
+  attemptsText,
+  defaultLinkExpiry,
+  downloadsLeftText,
+  limitProblem,
+  linkExpiryAt,
+  linkHint,
+  linkKind,
+  linkPageTitle,
+  linkProblem,
+  linkProtection,
+  linkState,
+  linkUse,
+  mbpsText,
+  webdavText,
+  type FileProtocol,
+} from "./model";
+
+test("linkState words every state a link has", () => {
+  assert.deepEqual(linkState("active"), { tone: "good", text: "Active" });
+  assert.equal(linkState("limit").text, "Limit Reached");
+  assert.equal(linkState("locked").tone, "bad");
+  assert.equal(linkState("revoked").text, "Revoked");
+  assert.equal(linkState("expired").text, "Expired");
+  assert.equal(linkState("unavailable").text, "Unavailable");
+});
+
+test("linkKind, linkProtection and linkUse match the Links table", () => {
+  const base = {
+    kind: "files" as "files" | "dropbox",
+    target: "folder" as "folder" | "file",
+    allowUpload: false,
+    protected: true,
+    maxUploadBytes: null as number | null,
+    downloads: 3,
+    maxDownloads: 10 as number | null,
+    uploads: 0,
+  };
+  assert.equal(linkKind(base), "Files");
+  assert.equal(linkKind({ ...base, target: "file" }), "Files (One File)");
+  assert.equal(linkKind({ ...base, allowUpload: true }), "Files + Upload");
+  assert.equal(linkKind({ ...base, kind: "dropbox" }), "Drop Box");
+  assert.equal(linkProtection(base), "Password");
+  assert.equal(
+    linkProtection({
+      ...base,
+      protected: false,
+      kind: "dropbox",
+      maxUploadBytes: 2e9,
+    }),
+    "None · 2 GB per upload",
+  );
+  assert.equal(linkProtection({ ...base, maxUploadBytes: 2e9 }), "Password");
+  assert.equal(linkUse(base), "3 of 10");
+  assert.equal(linkUse({ ...base, maxDownloads: null }), "3");
+  assert.equal(
+    linkUse({ ...base, kind: "dropbox", uploads: 17 }),
+    "17 uploads",
+  );
+  assert.equal(
+    linkUse({ ...base, allowUpload: true, uploads: 1 }),
+    "3 of 10 · 1 upload",
+  );
+  assert.equal(linkHint("k3Q9"), "…/s/…k3Q9");
+});
+
+test("link expiry defaults to 7 days and stays within 365", () => {
+  const now = new Date(2026, 10, 18, 10, 0, 0);
+  assert.equal(defaultLinkExpiry(now), "2026-11-25");
+  const ok = {
+    path: "/2026/10",
+    expires: "2026-11-25",
+    password: "",
+    maxDownloads: "",
+    maxUploadBytes: null as number | null,
+  };
+  assert.equal(linkProblem(ok, now), "");
+  assert.match(linkProblem({ ...ok, path: "2026" }, now), /path/);
+  assert.match(linkProblem({ ...ok, expires: "" }, now), /expires/);
+  assert.match(linkProblem({ ...ok, expires: "2026-11-17" }, now), /future/);
+  assert.match(linkProblem({ ...ok, expires: "2027-12-01" }, now), /365/);
+  assert.match(linkProblem({ ...ok, password: "short" }, now), /8 to 72/);
+  assert.equal(linkProblem({ ...ok, password: "correct-horse" }, now), "");
+  assert.match(linkProblem({ ...ok, maxDownloads: "0" }, now), /download/);
+  assert.match(linkProblem({ ...ok, maxUploadBytes: NaN }, now), /upload/);
+  const at = new Date(linkExpiryAt("2026-11-25", now));
+  assert.equal(at.getDate(), 25);
+  assert.equal(at.getHours(), 23);
+  assert.ok(
+    new Date(linkExpiryAt("2027-11-18", now)).getTime() <=
+      now.getTime() + 365 * 86400_000,
+  );
+});
+
+test("anonymous and visitor wording", () => {
+  assert.equal(anonymousText([]), "Off");
+  assert.equal(anonymousText(["sftp", "webdav"]), "Read over SFTP, WebDAV");
+  assert.equal(mbpsText(0), "No Limit");
+  assert.equal(mbpsText(50), "50 Mbit/s");
+  assert.equal(limitProblem("10", 100000), "");
+  assert.equal(limitProblem("0", 100000), "");
+  assert.match(limitProblem("-1", 100000), /0/);
+  assert.match(limitProblem("", 100000), /0/);
+  assert.match(limitProblem("1.5", 100000), /whole/);
+  assert.equal(downloadsLeftText(null), "");
+  assert.equal(downloadsLeftText(1), "1 download left");
+  assert.equal(downloadsLeftText(7), "7 downloads left");
+  assert.match(attemptsText(7), /7 attempts left/);
+  assert.match(attemptsText(1), /1 attempt left/);
+  assert.equal(
+    linkPageTitle("Invoices", "Contoso File Exchange"),
+    "Invoices · Contoso File Exchange",
+  );
+  assert.equal(linkPageTitle("", ""), "File Share");
+});
+
+test("webdavText says whether WebDAV serves", () => {
+  const p = {
+    enabled: false,
+    state: { listening: false, address: "", sessions: 0, error: "", role: "" },
+  } as FileProtocol;
+  assert.equal(webdavText(p).text, "Off");
+  assert.equal(webdavText({ ...p, enabled: true }).tone, "good");
+  assert.equal(
+    webdavText({ ...p, enabled: true, state: { ...p.state, error: "x" } }).tone,
+    "bad",
+  );
+});
 
 test("slugOf proposes a slug the server accepts", () => {
   assert.equal(slugOf("Accounts Payable Drop"), "accounts-payable-drop");

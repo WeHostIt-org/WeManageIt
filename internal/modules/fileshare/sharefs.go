@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/time/rate"
+
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
 )
@@ -31,6 +33,8 @@ type ShareFS struct {
 	// account, is acting (phase F5).
 	LinkID string
 	Who    string
+	// limits throttle downloads (anonymous sessions).
+	limits []*rate.Limiter
 }
 
 // OpenShare returns the share as the caller may use it.
@@ -200,6 +204,9 @@ func (s *ShareFS) Open(ctx context.Context, p string) (File, int64, string, erro
 		return nil, 0, clean, errDenied
 	}
 	f, size, err := s.fs.Open(ctx, clean)
+	if err == nil && len(s.limits) > 0 {
+		f = &throttled{File: f, ctx: ctx, limits: s.limits}
+	}
 	return f, size, clean, err
 }
 

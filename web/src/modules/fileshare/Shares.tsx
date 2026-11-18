@@ -27,6 +27,7 @@ import RowMenu from "../../components/RowMenu";
 import {
   actionLabel,
   addressProblem,
+  anonymousText,
   expiryText,
   levelLabel,
   levels,
@@ -53,6 +54,7 @@ import {
   type Summary,
   type Transfer,
 } from "./model";
+import { LinksTab, ProtocolsTab } from "./ShareLinks";
 import "./fileshare.css";
 
 type Server = { id: string; name: string; online: boolean; revoked: boolean };
@@ -947,13 +949,26 @@ function ShareDetail({
         label="Share sections"
         tabs={[
           { id: "access", label: "Access", badge: share.grants },
+          { id: "links", label: "Links", badge: share.links },
+          { id: "protocols", label: "Protocols" },
           { id: "activity", label: "Activity" },
         ]}
-        active={tab === "activity" ? "activity" : "access"}
+        active={
+          ["links", "protocols", "activity"].includes(tab) ? tab : "access"
+        }
         onChange={(t) => writeLocation(id, t, true)}
       >
         {tab === "activity" ? (
           <Activity share={share} />
+        ) : tab === "links" ? (
+          <LinksTab share={share} manager={manager} />
+        ) : tab === "protocols" ? (
+          <ProtocolsTab
+            share={share}
+            user={user}
+            manager={manager}
+            onSaved={(s) => setShare({ ...s, manage: share.manage })}
+          />
         ) : (
           <div className="fs-two-col">
             <Panel
@@ -1097,6 +1112,7 @@ function ShareDetail({
                   ],
                   ["Hidden Files", share.showHidden ? "Shown" : "Hidden"],
                   ["Protocols", protocolList(share.protocols)],
+                  ["Anonymous", anonymousText(share.anonymous.protocols)],
                   [
                     "Created",
                     `${share.createdBy || "—"} · ${new Date(share.createdAt).toLocaleDateString()}`,

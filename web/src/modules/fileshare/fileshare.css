@@ -328,6 +328,36 @@
   color: var(--status-bad);
 }
 
+/* Public links (phase F5): the drop box's wider card and drop zone. */
+.fs-signin.fs-wide {
+  max-width: 40rem;
+}
+.fs-signin h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.fs-signin p {
+  margin: 0;
+}
+.fs-dropzone {
+  border: 2px dashed var(--edge);
+  border-radius: 11px;
+  padding: 2rem 1rem;
+  text-align: center;
+  display: grid;
+  gap: 0.6rem;
+  justify-items: center;
+  background: var(--canvas);
+}
+.fs-error {
+  color: var(--status-bad);
+}
+@media (max-width: 480px) {
+  .fs-signin {
+    margin: 1rem 16px;
+  }
+}
+
 /* Share Users and My Access (phase F3) */
 .fs-secret,
 .fs-copy code {

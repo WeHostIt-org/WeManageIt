@@ -51,6 +51,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/file-protocols/{protocol}", m.updateProtocol)
 	mux.HandleFunc("GET /api/file-page", m.getFilePage)
 	mux.HandleFunc("PUT /api/file-page", m.updateFilePage)
+	mux.HandleFunc("GET /api/file-sharing/settings", m.getSettings)
+	mux.HandleFunc("PUT /api/file-sharing/settings", m.updateSettings)
+	mux.HandleFunc("GET /api/file-shares/{id}/links", m.listLinks)
+	mux.HandleFunc("POST /api/file-shares/{id}/links", m.createLink)
+	mux.HandleFunc("POST /api/file-shares/{id}/links/{link}/revoke", m.revokeLink)
 }
 
 // Usage is a share's measured usage.

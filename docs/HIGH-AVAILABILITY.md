@@ -44,7 +44,7 @@ The first-run setup token is the same on every Core when `WMI_HA=on`, whichever 
 
 Standbys forward requests over HTTPS and check that the active Core serves the certificate stored in the database. Every Core serves that one certificate unless `TLS_CERT_FILE` gives each its own copy of the same files. Each forwarded request is signed with a key derived from the master key. The active Core checks the signature and records the original client's address in the audit trail, rate limits and loopback checks. Without a valid signature it refuses the request.
 
-[File sharing](FILE-SHARING.md#sftp-and-scp)'s SFTP listener runs on every Core too. A standby forwards each SFTP connection to the active Core the same way (an HTTPS upgrade to `/files-tunnel/sftp`, signed), so the active Core sees the client's address. Publish the SFTP port on every Core.
+[File sharing](FILE-SHARING.md#sftp-and-scp)'s SFTP listener runs on every Core too. A standby forwards each SFTP connection to the active Core the same way (an HTTPS upgrade to `/files-tunnel/sftp`, signed), so the active Core sees the client's address. Publish the SFTP port on every Core. WebDAV (`/dav/`) and public links (`/s/…`) are ordinary HTTPS requests, forwarded like the rest of the app; anonymous connection and bandwidth limits are counted on each Core.
 
 Let's Encrypt works on any Core: its account, certificates and http-01 answers are kept in the database. tls-alpn-01 challenges are answered only by the active Core, so behind a load balancer use `HTTP_REDIRECT_ADDR` (port 80) for http-01.
 

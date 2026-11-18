@@ -1360,6 +1360,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	filesPortal := http.NewServeMux()
 	fileshareModule.RegisterPortal(filesPortal)
 	public.Handle("/files-api/", a.Protect(filesPortal))
+	// Public links and WebDAV sign callers in themselves.
+	fileshareModule.Secure = secure
+	fileshareModule.RegisterLinks(public)
+	fileshareModule.RegisterDAV(public)
 	filesModule.Register(private)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
@@ -2038,6 +2042,13 @@ func webFiles(webDir string) http.HandlerFunc {
 				page = "files.html"
 				w.Header().Set("Cache-Control", "no-cache")
 			}
+			// A public link's page (/s/<token>) is the File Share app too,
+			// never kept or indexed.
+			if strings.HasPrefix(clean, "/s/") || strings.HasPrefix(clean, `\s\`) {
+				page = "files.html"
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			}
 			http.ServeFile(w, r, filepath.Join(webDir, page))
 			return
 		}
@@ -2071,7 +2082,7 @@ func Security(next http.Handler) http.Handler {
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") || strings.HasPrefix(r.URL.Path, "/s/") {
 			w.Header().Set("Cache-Control", "no-store")
 			// kubectl cannot send the header; with an API key in the
 			// Authorization header, other sites cannot forge its requests.

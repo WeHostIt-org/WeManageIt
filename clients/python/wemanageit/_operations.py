@@ -3861,6 +3861,53 @@ class Operations:
         """
         return self.call("PUT", "/api/file-page", None, body)
 
+    def read_file_sharing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read File Sharing settings.
+
+        Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
+
+        ``GET /api/file-sharing/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-sharing/settings", query, None)
+
+    def change_file_sharing_settings(self, body: Any) -> Any:
+        """Change File Sharing settings.
+
+        anonConnMbps and anonShareMbps from 0 to 100000, anonSessions from 0 to 10000; 0 means no limit. Audited (fileshare.settings.update).
+
+        ``PUT /api/file-sharing/settings`` · requires administrator.
+        Body schema: ``FileSharingSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/file-sharing/settings", None, body)
+
+    def list_share_s_public_links(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a share's public links.
+
+        Needs File sharing management or a Manage grant. Active links first. A link's token is never shown again; hint is its last four characters. state is active, expired, revoked, limit (download limit reached) or locked (wrong passwords).
+
+        ``GET /api/file-shares/{id}/links`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/links", {"id": id}), query, None)
+
+    def make_public_link(self, id: str, body: Any) -> Any:
+        """Make a public link.
+
+        Needs File sharing management or a Manage grant. kind files (a folder or a file to download; allowUpload lets visitors upload into the folder) or dropbox (a folder visitors upload into and never see). expiresAt is required: at most 365 days, and no later than the creator's own access. password (8 to 72 bytes) is optional. The share must allow Web. The answer carries the url and token once. The link acts as its creator: it stops working when their access no longer allows it. Audited (fileshare.link.create).
+
+        ``POST /api/file-shares/{id}/links`` · requires any role.
+        Body schema: ``FileShareLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/links", {"id": id}), None, body)
+
+    def revoke_public_link(self, id: str, link: str) -> Any:
+        """Revoke a public link.
+
+        Needs File sharing management or a Manage grant. The link stops working at once. Audited (fileshare.link.revoke).
+
+        ``POST /api/file-shares/{id}/links/{link}/revoke`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/links/{link}/revoke", {"id": id, "link": link}), None, None)
+
     def allow_or_stop_file_changes(self, id: str, body: Any) -> Any:
         """Allow or stop file changes.
 

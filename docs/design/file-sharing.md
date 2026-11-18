@@ -3,7 +3,7 @@
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
 > from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
-> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4). The
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
 > The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
@@ -874,6 +874,57 @@ limit is reached).
   upload is only through a drop-box link.
 - Anonymous sessions see only the shares that allow anonymous access, have their own connection cap (32 total)
   and a per-address bandwidth cap whose default is still open (§19, Still open).
+
+### 11.5 As built in F5
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#webdav), [Public links](../FILE-SHARING.md#public-links),
+[Anonymous access](../FILE-SHARING.md#anonymous-access).
+
+**What was built**
+
+- Migration v5: `file_share_links` as §5.5 plus `uploads`, `message`, `failures` and `locked_until`, and an index on
+  `share_id`; `file_settings` (one row: `anon_conn_mbps` 10, `anon_share_mbps` 50, `anon_sessions` 32; 0 means no
+  limit). The migration clears `anonymous.upload` on every share.
+- Links (`fileshare/links.go`): token `wms_` + 32 random bytes (base64url), SHA-256 stored, last four characters as
+  the hint. Admin API `/api/file-shares/{id}/links` (list, create, revoke) and the File Share page's
+  `/files-api/shares/{slug}/links` for Manage grants (their own links; no screen yet). Public routes `/s/{token}/info`,
+  `unlock`, `list`, `download`, `zip`, `uploads` (resumable, the link's id as the upload owner); `/s/<token>` itself
+  is the File Share app (`files.html`), `no-store` and `X-Robots-Tag: noindex`. Every request re-checks the
+  creator's access (a `link` caller: share protocol `web`; grant protocols empty, `web` or `link`; grants with
+  addresses never apply) and answers 410 when it no longer covers the link. Downloads are counted atomically when they
+  start from byte 0. Password: bcrypt; unlock sets `__Host-wms` (`wms` over plain HTTP), `linkID.expiry.HMAC` with
+  a key derived from the master key, for an hour; 10 failures lock for 15 minutes and mail the creator
+  (`auth.MailUser`); an address may try 20 a minute (`auth.LinkLimited`).
+- Anonymous access (`fileshare/anonymous.go`): `Session` gains anonymous sessions (no account; the shares whose
+  `anonymous.protocols` name the protocol, list and download only), counted against `anon_sessions`, with
+  `golang.org/x/time/rate` limiters per connection and per share on file reads. SFTP: user `anonymous` with any
+  password or none (`NoClientAuth`); WebDAV: Basic user `anonymous`. Settings API `GET|PUT
+  /api/file-sharing/settings` (administrators).
+- WebDAV (`fileshare/dav.go`): `golang.org/x/net/webdav` at `/dav/` on the public mux, outside the web session
+  (cookies removed). HTTPS only (or `Secure` behind a proxy). Basic sign-in through `auth.ProtocolPassword` (protocol
+  `webdav`), sessions cached for 5 minutes under an HMAC of username, password and address. `davFS` over the file
+  session; PUT checks the announced length before the commit; in-memory lock system with timeouts capped at 600
+  seconds; `Depth: infinity` PROPFIND and folder COPY refused; XML bodies capped at 1 MiB; deadlines extended while
+  data flows. `webdav` is editable in `/api/file-protocols` (no listen address).
+- Web: the share detail's Links and Protocols tabs (`ShareLinks.tsx`, after `share-detail.html`), the Protocols
+  page's WebDAV panel, and the public link pages in the File Share app (`LinkPage.tsx`, after `link.html`,
+  `link-dropbox.html` and `link-password.html`).
+- Tests: `internal/server` `TestLinks` and `TestWebDAV` (the `studio-b12/gowebdav` client, BSD-3-Clause, and
+  `pkg/sftp` for anonymous SFTP) against a real agent.
+
+**Departures, and why**
+
+- **Anonymous access is read-only, always** (Kyle's decision), instead of §11.4's optional anonymous upload: the
+  share update refuses `anonymous.upload`; drop-box links collect files.
+- **Bandwidth caps** default to 10 Mbit/s per connection and 50 Mbit/s per share (decision 11, settled), per Core;
+  public links are not throttled.
+- **Link password attempts** use their own limiter (20 a minute per address), so they never use up an address's web
+  sign-in attempts.
+- **No screens without mockups:** the File Share page's own **Share Link** button and a Links screen there are not
+  built (the API is); the **Anonymous Access** limits panel on the Protocols page has no mockup and follows the File
+  Share Page panel.
+- **WebDAV sessions** are not listed on the Protocols page (no listener of their own).
 
 ## 12. Client connections and transfer jobs
 
