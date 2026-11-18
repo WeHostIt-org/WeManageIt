@@ -74,6 +74,10 @@ pub enum Items {
     /// At a JSON pointer, a list of stored files whose `key` (their path,
     /// not a secret) is kept as `path` before scrubbing.
     Files(&'static str),
+    /// Made from the whole response before secret-named fields are dropped
+    /// (Core's query answers keep their numbers in `values`); what it makes
+    /// is scrubbed.
+    Raw(fn(Value) -> Vec<Value>),
     /// Made from the response (already scrubbed).
     With(fn(Value) -> Vec<Value>),
 }
@@ -163,6 +167,7 @@ pub static PAGES: &[&Spec] = &[
     &super::dashboards::DASHBOARDS,
     &super::explore::EXPLORE,
     &super::metrics::METRICS,
+    &super::logs::LOGS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -245,6 +250,11 @@ pub fn scrub(v: &mut Value) {
 
 /// The list in a response.
 pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
+    if let Items::Raw(f) = at {
+        let mut list = f(v);
+        list.iter_mut().for_each(scrub);
+        return list;
+    }
     if let Items::Files(pointer) = at {
         if let Some(Value::Array(a)) = v.pointer_mut(pointer) {
             for o in a.iter_mut().filter_map(Value::as_object_mut) {
@@ -262,6 +272,7 @@ pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
         },
         Items::At(pointer) | Items::Files(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
         Items::With(f) => return f(v),
+        Items::Raw(_) => Value::Null,
     };
     match list {
         Value::Array(a) => a,
