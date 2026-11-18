@@ -511,7 +511,7 @@
         {
           "file": "FILE-SHARING.md",
           "label": "File sharing",
-          "pages": ["Shares"]
+          "pages": ["Shares", "Share Users"]
         }
       ]
     },

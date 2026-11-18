@@ -104,6 +104,7 @@ export const pageAreas = {
   Releases: "Websites",
   // File Sharing (docs/FILE-SHARING.md).
   Shares: "File sharing",
+  "Share Users": "File sharing",
   Boards: "Web views",
   "Web apps": "Web views",
   "Embed policy": "Web views",
@@ -302,6 +303,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Git repositories": ["git", "repos"],
   "Shared configuration": ["variables", "secrets", "env"],
   Shares: ["file sharing", "sftp", "webdav", "folders", "grants", "share"],
+  "Share Users": ["file sharing", "partners", "external", "sftp", "ssh keys"],
   "Status pages": ["public", "uptime"],
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],

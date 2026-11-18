@@ -26,6 +26,7 @@ import {
   LayoutGrid,
   FolderTree,
   FolderOpen,
+  UserRound,
   Trash2,
   SlidersHorizontal,
   Cable,
@@ -200,6 +201,7 @@ import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Boards from "./modules/webviews/Boards";
 import Shares from "./modules/fileshare/Shares";
+import ShareUsers from "./modules/fileshare/ShareUsers";
 import DashboardPage from "./modules/dashboard/Dashboard";
 import ManageDashboards from "./modules/dashboard/Manage";
 import { loadPreferences as loadDashboardPreferences } from "./modules/dashboard/model";
@@ -568,6 +570,11 @@ export default function App() {
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
           const me = await bootRead<User>("/me");
+          // A Share User's home is the File Share page, never this app.
+          if (me.ok && me.data.kind === "share") {
+            location.replace(me.data.home || "/files/");
+            return;
+          }
           if (me.ok) setUser(me.data);
           else if (me.status === 401 || me.status === 403) setUser(null);
           else throw new Error(`WeManageIt answered ${me.status}`);
@@ -691,11 +698,21 @@ export default function App() {
     if (!user) return;
     fetch("/files-api/me", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((me: { manage: boolean; shares: unknown[] } | null) =>
-        setFileSharing({
-          manage: !!me?.manage,
-          shares: me?.shares?.length ?? 0,
-        }),
+      .then(
+        (
+          me: {
+            manage: boolean;
+            shares: unknown[];
+            user?: { kind: string };
+          } | null,
+        ) => {
+          // A Share User who signed in here goes to the File Share page.
+          if (me?.user?.kind === "share") location.replace("/files/");
+          setFileSharing({
+            manage: !!me?.manage,
+            shares: me?.shares?.length ?? 0,
+          });
+        },
       )
       .catch(() => setFileSharing({ manage: false, shares: 0 }));
   }, [user?.id]);
@@ -1433,6 +1450,9 @@ export default function App() {
     // File sharing management and of a Manage grant.
     ...(admin || fileSharing.manage
       ? [["Shares", FolderOpen] as [Page, typeof Server]]
+      : []),
+    ...(admin || fileSharing.manage
+      ? [["Share Users", UserRound] as [Page, typeof Server]]
       : []),
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
@@ -2195,6 +2215,7 @@ export default function App() {
                 />
               )}
               {page === "Shares" && <Shares user={user} />}
+              {page === "Share Users" && <ShareUsers />}
               {page === "Boards" && (
                 <WebViewsBoundary label="Boards">
                   <Boards

@@ -31,6 +31,9 @@ func (m *Module) RegisterPortal(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /files-api/uploads/{id}", m.portalUploadPiece)
 	mux.HandleFunc("POST /files-api/uploads/{id}/commit", m.portalUploadCommit)
 	mux.HandleFunc("DELETE /files-api/uploads/{id}", m.portalUploadAbort)
+	mux.HandleFunc("GET /files-api/access", m.myAccess)
+	mux.HandleFunc("POST /files-api/access", m.addMyAccess)
+	mux.HandleFunc("POST /files-api/access/{secret}/revoke", m.revokeMyAccess)
 	mux.HandleFunc("/files-api/", func(w http.ResponseWriter, r *http.Request) { platform.Error(w, 404, "Route not found") })
 }
 
@@ -87,6 +90,7 @@ func (m *Module) portalMe(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Please sign in")
 		return
 	}
+	m.applyPending(ctx)
 	me.Title = "File Share"
 	m.pageSettings(ctx, &me)
 	list, err := m.Accessible(ctx, callerOf(r, "web"))

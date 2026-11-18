@@ -3848,6 +3848,129 @@ impl Client {
         self.call("GET", "/api/file-sharing/summary", query, None).await
     }
 
+    /// List Share Users.
+    ///
+    /// Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.
+    ///
+    /// `GET /api/share-users` · requires any role.
+    pub async fn list_share_users(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/share-users", query, None).await
+    }
+
+    /// Create a Share User.
+    ///
+    /// source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.
+    ///
+    /// `POST /api/share-users` · requires any role.
+    ///
+    /// Body schema: `ShareUserInput` in the OpenAPI contract.
+    pub async fn create_share_user<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/share-users", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Share User sign-in providers.
+    ///
+    /// Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.
+    ///
+    /// `GET /api/share-users/providers` · requires any role.
+    pub async fn list_share_user_sign_in_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/share-users/providers", query, None).await
+    }
+
+    /// Find a directory account.
+    ///
+    /// provider and username: looks the account up with the provider's search bind. 404 when no single account matches.
+    ///
+    /// `GET /api/share-users/directory` · requires any role.
+    pub async fn find_directory_account(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/share-users/directory", query, None).await
+    }
+
+    /// Read a Share User.
+    ///
+    /// `GET /api/share-users/{id}` · requires any role.
+    pub async fn read_share_user(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/share-users/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Share User.
+    ///
+    /// displayName, email, expiresAt, selfService and note. The username and source do not change.
+    ///
+    /// `PUT /api/share-users/{id}` · requires any role.
+    ///
+    /// Body schema: `ShareUserInput` in the OpenAPI contract.
+    pub async fn change_share_user<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/share-users/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Suspend a Share User.
+    ///
+    /// Ends their sessions at once and their file sessions within a minute. Nothing is removed.
+    ///
+    /// `POST /api/share-users/{id}/suspend` · requires any role.
+    pub async fn suspend_share_user(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/suspend", &[("id", id)]), &[], None).await
+    }
+
+    /// Resume a Share User.
+    ///
+    /// 409 when they have expired: change the expiry first.
+    ///
+    /// `POST /api/share-users/{id}/resume` · requires any role.
+    pub async fn resume_share_user(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/resume", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a Share User a set-up link.
+    ///
+    /// Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.
+    ///
+    /// `POST /api/share-users/{id}/invite` · requires any role.
+    pub async fn send_share_user_set_up_link(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/invite", &[("id", id)]), &[], None).await
+    }
+
+    /// Set a Share User's password.
+    ///
+    /// Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.
+    ///
+    /// `POST /api/share-users/{id}/password` · requires any role.
+    ///
+    /// Body schema: `ShareUserPasswordInput` in the OpenAPI contract.
+    pub async fn set_share_user_s_password<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/password", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Share User's file access secrets.
+    ///
+    /// Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.
+    ///
+    /// `GET /api/share-users/{id}/secrets` · requires any role.
+    pub async fn list_share_user_s_file_access_secrets(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/share-users/{id}/secrets", &[("id", id)]), query, None).await
+    }
+
+    /// Add a file access secret.
+    ///
+    /// kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.
+    ///
+    /// `POST /api/share-users/{id}/secrets` · requires any role.
+    ///
+    /// Body schema: `FileAccessSecretInput` in the OpenAPI contract.
+    pub async fn add_file_access_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/secrets", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a file access secret.
+    ///
+    /// Open file sessions using it end within a minute.
+    ///
+    /// `POST /api/share-users/{id}/secrets/{secret}/revoke` · requires any role.
+    pub async fn revoke_file_access_secret(&self, id: &str, secret: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/secrets/{secret}/revoke", &[("id", id), ("secret", secret)]), &[], None).await
+    }
+
     /// Allow or stop file changes.
     ///
     /// Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).

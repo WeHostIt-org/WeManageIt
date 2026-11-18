@@ -30,6 +30,22 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/file-shares/{id}/principals", m.principals)
 	mux.HandleFunc("GET /api/file-shares/{id}/activity", m.activity)
 	mux.HandleFunc("GET /api/file-sharing/summary", m.summary)
+	mux.HandleFunc("GET /api/share-users", m.listShareUsers)
+	mux.HandleFunc("POST /api/share-users", m.createShareUser)
+	mux.HandleFunc("GET /api/share-users/providers", m.shareProviders)
+	mux.HandleFunc("GET /api/share-users/directory", m.findDirectoryAccount)
+	mux.HandleFunc("GET /api/share-users/{id}", m.getShareUser)
+	mux.HandleFunc("PUT /api/share-users/{id}", m.changeShareUser)
+	mux.HandleFunc("POST /api/share-users/{id}/suspend", m.setShareUserState(true))
+	mux.HandleFunc("POST /api/share-users/{id}/resume", m.setShareUserState(false))
+	mux.HandleFunc("POST /api/share-users/{id}/invite", m.inviteShareUser)
+	mux.HandleFunc("POST /api/share-users/{id}/password", m.setShareUserPassword)
+	mux.HandleFunc("GET /api/share-users/{id}/secrets", m.userSecrets)
+	mux.HandleFunc("POST /api/share-users/{id}/secrets", m.addUserSecret)
+	mux.HandleFunc("POST /api/share-users/{id}/secrets/{secret}/revoke", m.revokeUserSecret)
+	mux.HandleFunc("GET /api/me/file-access", m.myAccess)
+	mux.HandleFunc("POST /api/me/file-access", m.addMyAccess)
+	mux.HandleFunc("POST /api/me/file-access/{secret}/revoke", m.revokeMyAccess)
 }
 
 // Usage is a share's measured usage.

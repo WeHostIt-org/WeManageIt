@@ -27,6 +27,21 @@ export type Me = {
   title: string;
   helpText: string;
   manage: boolean;
+  // connect says how each file program reaches this server (phase F4).
+  connect?: Connect[];
+};
+// Connect is one file program on My Access: where it listens and what to
+// compare on first connect. available false says why in note.
+export type Connect = {
+  protocol: string;
+  label: string;
+  available: boolean;
+  host: string;
+  port: number;
+  url: string;
+  fingerprint: string;
+  command: string;
+  note: string;
 };
 export type Entry = {
   name: string;

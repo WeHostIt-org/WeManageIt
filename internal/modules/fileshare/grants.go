@@ -113,24 +113,9 @@ func (m *Module) checkGrant(r *http.Request, s Share, in *GrantInput) error {
 	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
 		return badRequest("Expiry must be in the future")
 	}
-	cidrs := []string{}
-	for _, c := range in.AllowCIDRs {
-		c = strings.TrimSpace(c)
-		if c == "" {
-			continue
-		}
-		p, err := netip.ParsePrefix(c)
-		if err != nil {
-			a, aerr := netip.ParseAddr(c)
-			if aerr != nil {
-				return badRequest(c + " is not an address or network (such as 10.0.0.0/8)")
-			}
-			p = netip.PrefixFrom(a, a.BitLen())
-		}
-		cidrs = append(cidrs, p.Masked().String())
-	}
-	if len(cidrs) > 64 {
-		return badRequest("At most 64 allowed addresses")
+	cidrs, err := cleanCIDRs(in.AllowCIDRs)
+	if err != nil {
+		return err
 	}
 	in.AllowCIDRs = cidrs
 	protocols := []string{}
@@ -147,6 +132,31 @@ func (m *Module) checkGrant(r *http.Request, s Share, in *GrantInput) error {
 		return badRequest("Note is at most 500 characters")
 	}
 	return nil
+}
+
+// cleanCIDRs checks allowed addresses: networks or single addresses, at
+// most 64, in their canonical form.
+func cleanCIDRs(in []string) ([]string, error) {
+	cidrs := []string{}
+	for _, c := range in {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
+			a, aerr := netip.ParseAddr(c)
+			if aerr != nil {
+				return nil, badRequest(c + " is not an address or network (such as 10.0.0.0/8)")
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		cidrs = append(cidrs, p.Masked().String())
+	}
+	if len(cidrs) > 64 {
+		return nil, badRequest("At most 64 allowed addresses")
+	}
+	return cidrs, nil
 }
 
 func (m *Module) createGrant(w http.ResponseWriter, r *http.Request) {

@@ -3695,6 +3695,125 @@ class Operations:
         """
         return self.call("GET", "/api/file-sharing/summary", query, None)
 
+    def list_share_users(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Share Users.
+
+        Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.
+
+        ``GET /api/share-users`` · requires any role.
+        """
+        return self.call("GET", "/api/share-users", query, None)
+
+    def create_share_user(self, body: Any) -> Any:
+        """Create a Share User.
+
+        source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.
+
+        ``POST /api/share-users`` · requires any role.
+        Body schema: ``ShareUserInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/share-users", None, body)
+
+    def list_share_user_sign_in_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Share User sign-in providers.
+
+        Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.
+
+        ``GET /api/share-users/providers`` · requires any role.
+        """
+        return self.call("GET", "/api/share-users/providers", query, None)
+
+    def find_directory_account(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find a directory account.
+
+        provider and username: looks the account up with the provider's search bind. 404 when no single account matches.
+
+        ``GET /api/share-users/directory`` · requires any role.
+        """
+        return self.call("GET", "/api/share-users/directory", query, None)
+
+    def read_share_user(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Share User.
+
+        ``GET /api/share-users/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/share-users/{id}", {"id": id}), query, None)
+
+    def change_share_user(self, id: str, body: Any) -> Any:
+        """Change a Share User.
+
+        displayName, email, expiresAt, selfService and note. The username and source do not change.
+
+        ``PUT /api/share-users/{id}`` · requires any role.
+        Body schema: ``ShareUserInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/share-users/{id}", {"id": id}), None, body)
+
+    def suspend_share_user(self, id: str) -> Any:
+        """Suspend a Share User.
+
+        Ends their sessions at once and their file sessions within a minute. Nothing is removed.
+
+        ``POST /api/share-users/{id}/suspend`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/suspend", {"id": id}), None, None)
+
+    def resume_share_user(self, id: str) -> Any:
+        """Resume a Share User.
+
+        409 when they have expired: change the expiry first.
+
+        ``POST /api/share-users/{id}/resume`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/resume", {"id": id}), None, None)
+
+    def send_share_user_set_up_link(self, id: str) -> Any:
+        """Send a Share User a set-up link.
+
+        Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.
+
+        ``POST /api/share-users/{id}/invite`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/invite", {"id": id}), None, None)
+
+    def set_share_user_s_password(self, id: str, body: Any) -> Any:
+        """Set a Share User's password.
+
+        Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.
+
+        ``POST /api/share-users/{id}/password`` · requires any role.
+        Body schema: ``ShareUserPasswordInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/password", {"id": id}), None, body)
+
+    def list_share_user_s_file_access_secrets(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Share User's file access secrets.
+
+        Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.
+
+        ``GET /api/share-users/{id}/secrets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/share-users/{id}/secrets", {"id": id}), query, None)
+
+    def add_file_access_secret(self, id: str, body: Any) -> Any:
+        """Add a file access secret.
+
+        kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.
+
+        ``POST /api/share-users/{id}/secrets`` · requires any role.
+        Body schema: ``FileAccessSecretInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/secrets", {"id": id}), None, body)
+
+    def revoke_file_access_secret(self, id: str, secret: str) -> Any:
+        """Revoke a file access secret.
+
+        Open file sessions using it end within a minute.
+
+        ``POST /api/share-users/{id}/secrets/{secret}/revoke`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/secrets/{secret}/revoke", {"id": id, "secret": secret}), None, None)
+
     def allow_or_stop_file_changes(self, id: str, body: Any) -> Any:
         """Allow or stop file changes.
 

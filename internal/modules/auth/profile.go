@@ -24,6 +24,10 @@ type Me struct {
 	// ServerVersion is Core's version, for clients that show it or check
 	// they are compatible (the desktop app). The sign-in page never shows it.
 	ServerVersion string `json:"serverVersion,omitempty"`
+	// Kind is person, service, guest or share. A Share User's home is
+	// Home, the File Share page; the main app sends them there.
+	Kind string `json:"kind"`
+	Home string `json:"home,omitempty"`
 }
 
 // displayName reads a person's name to show.
@@ -42,7 +46,12 @@ func (m *Module) displayName(r *http.Request, id string) (name string, managed b
 func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	name, _ := m.displayName(r, u.ID)
-	platform.JSON(w, 200, Me{User: u, DisplayName: name, ServerVersion: version.Version})
+	me := Me{User: u, DisplayName: name, ServerVersion: version.Version, Kind: "person"}
+	_ = m.DB.QueryRow(r.Context(), `SELECT kind FROM users WHERE id::text=$1`, u.ID).Scan(&me.Kind)
+	if me.Kind == "share" {
+		me.Home = "/files/"
+	}
+	platform.JSON(w, 200, me)
 }
 
 // setProfile changes the signed-in person's display name. The username

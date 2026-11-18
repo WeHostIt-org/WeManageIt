@@ -66,6 +66,15 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 		}
 		u.Role, elevated = "viewer", ""
 	}
+	// Share Users reach the File Share page and their own account only;
+	// their role, rights and groups never count (File Sharing F3).
+	if kind == "share" {
+		if !shareAllowed(r) {
+			platform.Error(w, 403, "Share Users open the File Share page only")
+			return r, false
+		}
+		u.Role, elevated = "viewer", ""
+	}
 	if idle && current {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM sessions WHERE token_hash=$1`, digest(token))
 		platform.Error(w, 401, "Signed out after inactivity. Please sign in.")

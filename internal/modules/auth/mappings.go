@@ -445,8 +445,8 @@ func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerI
 	// Guests get nothing from role mappings; their groups are kept above
 	// for the apps that admit them.
 	var kind string
-	if err := tx.QueryRow(ctx, `SELECT kind FROM users WHERE id=$1`, userID).Scan(&kind); err == nil && kind == "guest" {
-		return Decision{Role: "viewer", Source: "default", Added: []string{}, Removed: []string{}, Reason: "Guest accounts get no access from role mappings"}, nil
+	if err := tx.QueryRow(ctx, `SELECT kind FROM users WHERE id=$1`, userID).Scan(&kind); err == nil && (kind == "guest" || kind == "share") {
+		return Decision{Role: "viewer", Source: "default", Added: []string{}, Removed: []string{}, Reason: "Guest accounts and Share Users get no access from role mappings"}, nil
 	}
 	rules, err := m.mappings(ctx, tx, providerID)
 	if err != nil {
@@ -1372,6 +1372,10 @@ func (m *Module) setRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.IsGuest(r.Context(), id) {
 		platform.Error(w, 400, "Guests keep the viewer role")
+		return
+	}
+	if m.IsShareUser(r.Context(), id) {
+		platform.Error(w, 400, "Share Users have no role: they reach only the shares granted to them")
 		return
 	}
 	tx, err := m.DB.Begin(r.Context())

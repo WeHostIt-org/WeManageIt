@@ -5494,6 +5494,181 @@
     "Status": 200
   },
   {
+    "Name": "listShareUsers",
+    "Method": "GET",
+    "Path": "/api/share-users",
+    "Title": "List Share Users",
+    "Note": "Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createShareUser",
+    "Method": "POST",
+    "Path": "/api/share-users",
+    "Title": "Create a Share User",
+    "Note": "source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.",
+    "Access": "user",
+    "Input": "ShareUserInput",
+    "Output": "ShareUserCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listShareUserSignInProviders",
+    "Method": "GET",
+    "Path": "/api/share-users/providers",
+    "Title": "List Share User sign-in providers",
+    "Note": "Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUserProvider[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "findDirectoryAccount",
+    "Method": "GET",
+    "Path": "/api/share-users/directory",
+    "Title": "Find a directory account",
+    "Note": "provider and username: looks the account up with the provider's search bind. 404 when no single account matches.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DirectoryAccount",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readShareUser",
+    "Method": "GET",
+    "Path": "/api/share-users/{id}",
+    "Title": "Read a Share User",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeShareUser",
+    "Method": "PUT",
+    "Path": "/api/share-users/{id}",
+    "Title": "Change a Share User",
+    "Note": "displayName, email, expiresAt, selfService and note. The username and source do not change.",
+    "Access": "user",
+    "Input": "ShareUserInput",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suspendShareUser",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/suspend",
+    "Title": "Suspend a Share User",
+    "Note": "Ends their sessions at once and their file sessions within a minute. Nothing is removed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resumeShareUser",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/resume",
+    "Title": "Resume a Share User",
+    "Note": "409 when they have expired: change the expiry first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendShareUserSetUpLink",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/invite",
+    "Title": "Send a Share User a set-up link",
+    "Note": "Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setShareUserSPassword",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/password",
+    "Title": "Set a Share User's password",
+    "Note": "Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.",
+    "Access": "user",
+    "Input": "ShareUserPasswordInput",
+    "Output": "ShareUserPassword",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listShareUserSFileAccessSecrets",
+    "Method": "GET",
+    "Path": "/api/share-users/{id}/secrets",
+    "Title": "List a Share User's file access secrets",
+    "Note": "Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileAccessSecret[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addFileAccessSecret",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/secrets",
+    "Title": "Add a file access secret",
+    "Note": "kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.",
+    "Access": "user",
+    "Input": "FileAccessSecretInput",
+    "Output": "FileAccessSecretCreated",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "revokeFileAccessSecret",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/secrets/{secret}/revoke",
+    "Title": "Revoke a file access secret",
+    "Note": "Open file sessions using it end within a minute.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "secret"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "allowOrStopFileChanges",
     "Method": "PUT",
     "Path": "/api/environments/{id}/host/files/settings",

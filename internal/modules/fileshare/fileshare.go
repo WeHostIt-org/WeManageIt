@@ -75,6 +75,29 @@ CREATE TABLE file_transfers(
 CREATE INDEX file_transfers_share_at ON file_transfers(share_id, at DESC);
 CREATE INDEX file_transfers_at ON file_transfers(at);
 CREATE INDEX file_transfers_own ON file_transfers(share_id, user_id, at DESC) WHERE action='upload';`,
+	// 3 (F3): Share Users and file access secrets. A Share User is an
+	// account of kind share; its email and expiry are the account's own
+	// (users.email, users.expires_at), which sign-in already checks.
+	// file_share_pending holds an SSO Share User invitation's first grants
+	// until the person first signs in.
+	`CREATE TABLE share_users(
+ user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ source text NOT NULL CHECK (source IN ('local','ldap','sso')), provider_id uuid REFERENCES auth_providers(id) ON DELETE SET NULL,
+ self_service boolean NOT NULL DEFAULT true,
+ sponsor_id uuid REFERENCES users(id) ON DELETE SET NULL, note text NOT NULL DEFAULT '',
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE file_access_secrets(
+ id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ kind text NOT NULL CHECK (kind IN ('password','ssh-key')), name text NOT NULL DEFAULT '',
+ password_hash text NOT NULL DEFAULT '', public_key text NOT NULL DEFAULT '', fingerprint text NOT NULL DEFAULT '',
+ expires_at timestamptz, last_used timestamptz, last_ip inet, last_via text NOT NULL DEFAULT '',
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz,
+ CHECK ((kind='password') = (password_hash<>'') AND (kind='ssh-key') = (public_key<>'' AND fingerprint<>'')));
+CREATE UNIQUE INDEX file_access_keys_fp ON file_access_secrets(fingerprint) WHERE kind='ssh-key' AND revoked_at IS NULL;
+CREATE UNIQUE INDEX file_access_one_password ON file_access_secrets(user_id) WHERE kind='password' AND revoked_at IS NULL;
+CREATE TABLE file_share_pending(
+ invitation_id uuid PRIMARY KEY REFERENCES auth_invitations(id) ON DELETE CASCADE, detail jsonb NOT NULL,
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), applied_at timestamptz);`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -99,6 +122,9 @@ type Module struct {
 	// Volumes lists a server's Docker volumes and finds one: name, driver
 	// and mount point (from GET /volumes on its Docker).
 	Volumes func(ctx context.Context, environmentID string) ([]Volume, error)
+
+	// Accounts creates and changes Share Users' accounts (auth.Module).
+	Accounts Accounts
 
 	// Remote opens a remote-location share (File Connections, phase F6).
 	Remote func(ctx context.Context, s Share) (FS, error)
@@ -298,6 +324,7 @@ func (m *Module) Start(ctx context.Context) {
 		defer tick.Stop()
 		sweep := time.Now()
 		scan := time.Now().Add(-9 * time.Minute)
+		var expire time.Time
 		var sweeping, scanning atomic.Bool
 		for {
 			select {
@@ -306,6 +333,11 @@ func (m *Module) Start(ctx context.Context) {
 				return
 			case now := <-tick.C:
 				m.prune(now)
+				if now.Sub(expire) >= time.Minute {
+					expire = now
+					m.ExpireShareUsers(ctx)
+					m.applyPending(ctx)
+				}
 				// Shares' usage, each at most hourly, checked every 10
 				// minutes; Activity older than 90 days is pruned with it.
 				if now.Sub(scan) >= 10*time.Minute && scanning.CompareAndSwap(false, true) {

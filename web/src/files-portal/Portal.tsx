@@ -30,6 +30,7 @@ import {
   type Me,
   type PortalShare,
 } from "./api";
+import MyAccess from "./MyAccess";
 import "../modules/fileshare/fileshare.css";
 
 const go = (url: string) => {
@@ -89,6 +90,16 @@ export default function Portal() {
           >
             My Shares
           </a>
+          <a
+            href="/files/~access"
+            aria-current={where.slug === "~access" ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              go("/files/~access");
+            }}
+          >
+            My Access
+          </a>
         </nav>
         <span className="fs-right">
           {me.user.displayName || me.user.username}
@@ -111,6 +122,8 @@ export default function Portal() {
       <main className="fs-portal-main">
         {!where.slug ? (
           <MyShares me={me} />
+        ) : where.slug === "~access" ? (
+          <MyAccess me={me} />
         ) : share ? (
           <Browser key={share.slug} share={share} path={where.path} />
         ) : (

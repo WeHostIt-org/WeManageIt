@@ -327,3 +327,25 @@
 .link-button.fs-danger {
   color: var(--status-bad);
 }
+
+/* Share Users and My Access (phase F3) */
+.fs-secret,
+.fs-copy code {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--panel-raised);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.fs-copy {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.fs-copy code {
+  flex: 1;
+  min-width: 0;
+}

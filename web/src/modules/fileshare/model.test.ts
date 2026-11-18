@@ -1,6 +1,12 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   addressProblem,
+  keyProblem,
+  lastUsedText,
+  protocolSecrets,
+  shareUserState,
+  signsInWith,
+  type ShareUser,
   outcomeText,
   outcomeTone,
   parseSize,
@@ -86,4 +92,39 @@ test("Activity outcomes and expiry", () => {
   assert.ok(!soon("2026-12-20T00:00:00Z", now));
   assert.ok(!soon("2026-11-10T00:00:00Z", now));
   assert.ok(!soon(null, now));
+});
+
+test("Share Users", () => {
+  const u = {
+    source: "local",
+    hasPassword: true,
+    twoFactor: false,
+    fileAccessPassword: false,
+    sshKeys: 2,
+    provider: "",
+    state: "active",
+    statusReason: "",
+  } as unknown as ShareUser;
+  assert.equal(signsInWith(u), "Local password");
+  assert.equal(protocolSecrets(u), "2 SSH keys");
+  assert.equal(protocolSecrets({ ...u, sshKeys: 0 }), "Account password");
+  assert.equal(
+    protocolSecrets({ ...u, sshKeys: 0, source: "ldap" }),
+    "Directory password (live)",
+  );
+  assert.equal(
+    signsInWith({ ...u, source: "sso", provider: "Google" }),
+    "SSO · Google",
+  );
+  assert.equal(
+    shareUserState({ ...u, state: "expired" }).text,
+    "Suspended (Expired)",
+  );
+  assert.equal(lastUsedText(null, ""), "Never");
+  assert.equal(keyProblem(""), "");
+  assert.ok(
+    keyProblem("-----BEGIN OPENSSH PRIVATE KEY-----").includes("private"),
+  );
+  assert.equal(keyProblem("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA laptop"), "");
+  assert.ok(keyProblem("hello").length > 0);
 });

@@ -18,6 +18,67 @@ whole server, is separate and unchanged.
 
 Others don't see the workspace. Anyone with a grant sees **File Share** in the account menu.
 
+## Share Users
+
+A **Share User** is an account for someone outside your organisation who should reach the shares you grant them and
+nothing else. They sign in on the File Share page (`/files/`); signing in at WeManageIt's main address takes them
+there. Whatever their role, groups or rights, a Share User's session answers 403 everywhere in the main app and API
+except their own account (password, second factors, sessions) and the File Share page. Their stored role is
+**viewer** only because every account needs one; it never counts, and it cannot be changed.
+
+**File sharing → Share Users** lists them with how they sign in, what their file programs use (**Protocol
+Secrets**), their shares, last use and expiry. They also appear in **Identity & access → Users** with the **Share
+User** tag. **New Share User** creates one of three kinds:
+
+- **Local Account:** a username, display name, email, expiry and either
+  - **Send Invitation:** a single-use link, valid for 72 hours, emailed to them to choose their password (needs the
+    mail server and public URL in Settings);
+  - **Set Now:** WeManageIt generates a 24-character password, shown once for you to pass on; or
+  - **No Password:** SSH keys only.
+
+  Any number of **SSH keys** (ed25519, ECDSA, or RSA of 3072 bits or more) can be added with names and expiry.
+- **LDAP Directory:** choose an LDAP or AD provider and the directory account. WeManageIt looks it up with the
+  provider's search bind and links it; the person signs in with their directory password, checked by the directory
+  at each sign-in, so a disabled directory account cannot sign in.
+- **Single Sign-On:** choose an OIDC, Google, GitHub or SAML provider and their email. This makes an **invitation**
+  (7 days): the account is created, as a Share User, when they first sign in through that provider, and their
+  **Initial Access** is granted then. No account is ever linked by email address.
+
+**Initial Access** grants one share at once (Read, Upload Only or Read And Write, with allowed addresses); add more on
+the share's Access tab. **Self-Service** (on by default) lets them set a file access password and manage their SSH
+keys themselves on **My Access**.
+
+A provider can also make every new sign-in a Share User: set `shareUsers` in its policy (see
+[Authentication](AUTHENTICATION.md)). A directory with it provisions Share Users only when they sign in themselves,
+never by sync.
+
+The row menu has **Edit** (display name, email, expiry, self-service), **Send Invitation** (local, with an email),
+**Generate New Password** (local; shown once; ends their sessions), and **Suspend** or **Resume**. Suspending ends
+their sessions at once. At their expiry, Core **suspends** them (status reason *Expired*) and ends their sessions; it
+never removes an account. Resume an expired Share User by changing the expiry first. Removing one stays a manual
+action in Identity & access.
+
+Share User sessions last at most 12 hours.
+
+### File access passwords and SSH keys
+
+File programs (SFTP, WebDAV, FTPS) cannot ask for a second factor or use single sign-on, so they sign in with a **file
+access password** or an **SSH key**:
+
+- Regular users always use one of these in file programs, never their web password.
+- Share Users who sign in with SSO do too. Local Share Users may also use their account password until they turn on
+  two-factor; LDAP Share Users use their directory password.
+
+**My Access** on the File Share page shows the file access password (set, expiry, last use), **Generate New
+Password** (24 characters, shown once), **Choose My Own** (12–72 bytes), **Revoke**, and the SSH keys with their
+fingerprints, last use and expiry, **Add SSH Key** and **Revoke**. Adding either needs a recent sign-in: if yours is
+older than five minutes, the page asks you to sign in again. A new file access password replaces the old one. An SSH
+key belongs to one account only: adding a key another account uses is refused. Keys are stored without their comment.
+Revoking is always allowed and ends file sessions using the secret within a minute. Administrators see and revoke a
+Share User's secrets through the API (`/api/share-users/{id}/secrets`).
+
+Only hashes of passwords are stored (bcrypt, as account passwords), and no password is shown again after it is made.
+
 ## Shares
 
 **File sharing → Shares** lists shares with their source, access, protocols, usage and state. **New Share** asks for:
@@ -75,7 +136,7 @@ A share's **Access** tab lists its grants. **Grant Access** gives one of:
 | **Read And Write** | Also replace, rename, move, make folders and delete. |
 | **Manage** | Also grant others (up to Read And Write) and read Activity. |
 
-Each grant is to a **person** (a user, or a Share User once they arrive), a **WeManageIt group** (members at the time
+Each grant is to a **person** (a user or a Share User), a **WeManageIt group** (members at the time
 of each request; the built-in everyone group means every regular account), or a **directory group** from an SSO or
 LDAP provider, matched by the group names the provider reported when the person last signed in.
 
@@ -115,7 +176,9 @@ A share's **Activity** tab lists uploads, downloads, changes and refusals, newes
 protocol, address and outcome; filter it by protocol and kind. It is kept 90 days. Every transfer and change is also
 in the audit trail, one entry per file: `fileshare.upload`, `fileshare.download`, `fileshare.mkdir`,
 `fileshare.rename` and `fileshare.delete`. Changes to shares and grants are audited as `fileshare.share.create`,
-`.update`, `.archive`, `.restore`, and `fileshare.grant.create`, `.update`, `.revoke`. Listings are not audited.
+`.update`, `.archive`, `.restore`, and `fileshare.grant.create`, `.update`, `.revoke`. Share Users are audited as
+`fileshare.user.create`, `.update`, `.suspend`, `.resume`, `.password`, `.invite` and `.expire`, and file access
+secrets as `fileshare.secret.create` and `.revoke`. Listings are not audited.
 
 ## Safety
 
@@ -140,6 +203,7 @@ keeps working with older agents. See [Upgrades](UPGRADES.md).
 
 ## API
 
-The management API is under `/api/file-shares` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
+The management API is under `/api/file-shares` and `/api/share-users`, and your own file access under
+`/api/me/file-access` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
 File Share page's API is under `/files-api/` and is not part of the management contract: it is for the page, and may
 change between versions.

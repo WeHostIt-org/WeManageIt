@@ -82,6 +82,8 @@ func providerSignup(mode string, p Provider) (bool, string) {
 		return false, "Only existing accounts can sign in"
 	case p.Policy.Guests:
 		return false, "New sign-ins become guests of the apps that admit them"
+	case p.Policy.ShareUsers:
+		return false, "New sign-ins become Share Users of the shares granted to them"
 	case p.Policy.Provisioning == "off":
 		return false, "Only existing accounts can sign in"
 	case p.Policy.Provisioning == "invite":

@@ -1327,7 +1327,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	leader = append(leader, func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
 	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,
 	// mounts and Docker volumes, grants, and the File Share page's API.
-	fileshareModule.HasRight, fileshareModule.StepUp, fileshareModule.AgentHost = a.HasRight, a.Recent, env.AgentHost
+	fileshareModule.HasRight, fileshareModule.StepUp, fileshareModule.AgentHost, fileshareModule.Accounts = a.HasRight, a.Recent, env.AgentHost, a
 	fileshareModule.Volumes = func(ctx context.Context, id string) ([]fileshare.Volume, error) {
 		e, credentials, err := env.Get(ctx, id)
 		if err != nil {

@@ -3,7 +3,7 @@
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
 > from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
-> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2). The
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
 > The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
@@ -680,6 +680,61 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
   Directory** on, a person in that group can sign in to the File Share page without an administrator creating them
   first: membership provisions the account and the access, and leaving the group removes the access at the next sync
   or sign-in.
+
+### 9.7 As built in F3
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#share-users) and [AUTHENTICATION.md](../AUTHENTICATION.md).
+
+**What was built**
+
+- `users.kind = 'share'` and `shareAllowed` (`internal/modules/auth/shareusers.go`), checked in `authSession` next to
+  guests: `/files-api/…`, `GET /api/me` and its account, security, assurance and session routes, the password,
+  TOTP, passkey, recovery and step-up routes, `PUT /api/me/profile` and `/api/me/file-access…`. Everything else is
+  403 *"Share Users open the File Share page only"*; role and elevations are forced to viewer. `HasRight` is false
+  for them, role changes are refused, and group roles and provider mappings skip them. Sessions last at most 12 hours.
+  `TestShareUsers` walks every non-public catalog route as a Share User (made an administrator in the database) and
+  expects that 403.
+- `GET /api/me` carries `kind` and, for Share Users, `home: "/files/"`; the main web app sends them there.
+- Migration v3: `share_users`, `file_access_secrets` (with `last_via` and a check tying each kind to its columns)
+  and `file_share_pending` (an SSO invitation's first grants, applied when the account first appears).
+- The API of §15.1 for Share Users and secrets, `/api/me/file-access` and `/files-api/access` (the same handlers),
+  plus `GET /api/share-users/providers` and `/directory` (look a directory account up with the search bind) and
+  `POST /api/share-users/{id}/password` (set or generate; ends their sessions).
+- Local Share Users with **Send Invitation** (a 72-hour set-up link: `auth_password_resets.purpose = 'setup'`, which
+  the reset confirmation accepts for a Share User without a password; it opens the main sign-in page's reset form),
+  **Set Now** (generated, shown once) or **No Password** (keys only); LDAP Share Users linked to their directory
+  entry at creation (`auth_identities` and `auth_directory_users`), signing in through the existing directory
+  sign-in; SSO Share Users through an invitation of kind `share` (`auth_invitations.kind`), turned into a Share
+  User by `consumeInvitation`. Provider policy `shareUsers` (not with `guests`) makes new SSO sign-ins Share Users
+  and lets a directory provision Share Users at their own sign-in (never by sync).
+- File access passwords (generated: 24 characters from a look-alike-free alphabet in groups of four, about 139 bits;
+  or chosen, 12–72 bytes; bcrypt at `auth.PasswordCost`; one active per account) and SSH keys (ed25519, ECDSA,
+  RSA ≥ 3072, the FIDO `sk-` variants; options and multiple keys refused; stored without the comment; SHA256
+  fingerprint unique among active keys). Adding one needs `auth.Recent` (a sign-in within five minutes or a
+  step-up); revoking does not. `CheckFileAccessPassword` (constant work: a dummy compare when there is none) and
+  `KeyOwner` (constant-time comparison of the stored key) are ready for the protocol servers (F4).
+- The expiry sweep (every minute, leader loop) suspends expired Share Users with the reason *Expired* and ends their
+  sessions; nothing is removed.
+- Web: **File sharing → Share Users** (list, filters, New Share User for the three kinds with SSH keys and Initial
+  Access, Edit in the same dialog, row actions) after `share-users.html`; **My Access** on the File Share page
+  (`/files/~access`) after `portal-access.html`; the **Share User** tag in Identity & access → Users.
+
+**Departures, and why**
+
+- **Email and expiry live on `users`** (`users.email`, `users.expires_at`), not `share_users`: sign-in, the session
+  check and the reset flow already read them there.
+- **`share_users` rows are optional.** Accounts a provider makes (policy `shareUsers`) have none until an
+  administrator edits them; their source is read from their identities.
+- **The sign-in answer does not carry `home`**; `GET /api/me` does, which the app reads right after every sign-in.
+- **Idle timeout** for Share User sessions follows the instance's session policy; only the 12-hour cap is specific.
+- **Step-up on My Access** is a fresh sign-in: the page offers **Sign In Again** rather than the main app's step-up
+  dialog (no mockup for one on the File Share page).
+- **Omitted screens** (no mockup): an administrator's view of one Share User's secrets (the API has it; the list shows
+  counts), a Share User detail page, and a set-up page on the File Share page (the emailed link uses the main sign-in
+  page's existing reset form). The **Connect** panel on My Access is built and fills in with F4.
+- **The design's "group roles never apply"** is enforced in `recomputeGroupRole` and mappings; group *grants* still
+  apply, as designed.
 
 ## 10. The File Share page
 

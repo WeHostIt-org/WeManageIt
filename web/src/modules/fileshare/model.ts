@@ -330,3 +330,114 @@ export const actionLabels: Record<string, string> = {
 };
 export const actionLabel = (a: string) =>
   actionLabels[a] ?? a.charAt(0).toUpperCase() + a.slice(1);
+
+// Share Users (phase F3).
+
+export type ShareUser = {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  source: "local" | "ldap" | "sso";
+  providerId: string;
+  provider: string;
+  directoryName: string;
+  state: "active" | "suspended" | "expired" | "pending";
+  statusReason: string;
+  expiresAt: string | null;
+  selfService: boolean;
+  sponsor: string;
+  note: string;
+  hasPassword: boolean;
+  twoFactor: boolean;
+  fileAccessPassword: boolean;
+  sshKeys: number;
+  shares: string[];
+  lastUsed: string | null;
+  lastProtocol: string;
+  createdAt: string;
+};
+
+export type SignInProvider = {
+  id: string;
+  name: string;
+  kind: string;
+  shareUsers: boolean;
+};
+
+export type Secret = {
+  id: string;
+  kind: "password" | "ssh-key";
+  name: string;
+  keyType: string;
+  fingerprint: string;
+  expiresAt: string | null;
+  lastUsed: string | null;
+  lastIp: string;
+  lastVia: string;
+  createdAt: string;
+  createdBy: string;
+  state: "active" | "expired" | "revoked";
+};
+
+/** signsInWith words how a Share User signs in: "SSO · Google". */
+export function signsInWith(u: ShareUser) {
+  if (u.source === "ldap") return `LDAP · ${u.provider || "Directory"}`;
+  if (u.source === "sso") return `SSO · ${u.provider || "Provider"}`;
+  if (!u.hasPassword) return "SSH keys only";
+  return u.twoFactor ? "Local password · two-factor" : "Local password";
+}
+
+/** protocolSecrets words what a Share User's file programs sign in with. */
+export function protocolSecrets(u: ShareUser) {
+  const parts: string[] = [];
+  if (u.fileAccessPassword) parts.push("File access password");
+  if (u.sshKeys)
+    parts.push(u.sshKeys === 1 ? "1 SSH key" : `${u.sshKeys} SSH keys`);
+  if (parts.length) return parts.join(", ");
+  if (u.source === "ldap") return "Directory password (live)";
+  if (u.source === "local" && u.hasPassword && !u.twoFactor)
+    return "Account password";
+  return "None";
+}
+
+/** shareUserState is a Share User's state and tone for the list. */
+export function shareUserState(u: ShareUser): { tone: Tone; text: string } {
+  switch (u.state) {
+    case "active":
+      return { tone: "good", text: "Active" };
+    case "expired":
+      return { tone: "neutral", text: "Suspended (Expired)" };
+    case "pending":
+      return { tone: "warn", text: "Pending" };
+  }
+  return {
+    tone: "neutral",
+    text: u.statusReason === "Expired" ? "Suspended (Expired)" : "Suspended",
+  };
+}
+
+/** lastUsedText words a last use: "14 Nov · SFTP". */
+export function lastUsedText(at: string | null, via: string) {
+  if (!at) return "Never";
+  const day = new Date(at).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+  });
+  return via ? `${day} · ${protocolLabel(via)}` : day;
+}
+
+/** keyProblem checks a pasted public key before it is sent. */
+export function keyProblem(text: string) {
+  const t = text.trim();
+  if (!t) return "";
+  if (t.includes("PRIVATE KEY"))
+    return "That is a private key: paste the public key (the .pub file).";
+  if (
+    !/^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/.test(
+      t,
+    )
+  )
+    return "Paste one public key, such as the contents of ~/.ssh/id_ed25519.pub.";
+  return "";
+}

@@ -305,9 +305,9 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 		return "", 0, false
 	}
 	defer tx.Rollback(r.Context())
-	var activeID string
+	var activeID, kind string
 	var epoch int64
-	if err = tx.QueryRow(r.Context(), "SELECT id,auth_epoch FROM users WHERE id=$1 AND status='active' FOR SHARE", u.ID).Scan(&activeID, &epoch); err != nil {
+	if err = tx.QueryRow(r.Context(), "SELECT id,auth_epoch,kind FROM users WHERE id=$1 AND status='active' FOR SHARE", u.ID).Scan(&activeID, &epoch, &kind); err != nil {
 		platform.Error(w, 401, "Account unavailable")
 		return "", 0, false
 	}
@@ -327,6 +327,9 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	}
 	policy := m.securityPolicy(r.Context())
 	life := time.Duration(policy.SessionHours) * time.Hour
+	if kind == "share" && life > ShareLifetime {
+		life = ShareLifetime
+	}
 	provider, _ := r.Context().Value(viaProvider{}).(string)
 	sid, _ := r.Context().Value(ssoSID{}).(string)
 	var providerArg any
