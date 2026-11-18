@@ -86,6 +86,8 @@ The **email claim** (default `email`, and `mail` for SAML) fills the account's e
 
 **Guests.** With **Guests** on (not for directories), new sign-ins become guest accounts that use only the apps admitting this provider's guests; see [Apps: Guests](APPS.md#guests).
 
+**Share Users.** With the policy flag `shareUsers` (`PUT /api/authentication/providers/{id}` with `policy.shareUsers: true`; not with Guests), new sign-ins become [Share Users](FILE-SHARING.md#share-users): accounts that reach only the file shares granted to them, on the File Share page. A directory with it provisions Share Users when they sign in themselves, never by sync.
+
 **Required For.** People who hold the listed roles, or belong to the listed automation workspaces, must sign in with this provider. Their password and any other linked provider are refused, so a weaker login method cannot bypass the policy. **Emergency accounts** are exempt. Saving a policy that requires the provider for administrators is refused unless an active administrator is linked to it or marked as an emergency account, so a policy cannot lock everyone out.
 
 **What Mappings May Grant.** A **ceiling** caps every rule of the provider (rules above it are refused, and a lowered ceiling caps existing ones). **Refuse sign-in when no rule grants access** makes the provider no-access by default. **Group evidence stays valid** for a number of hours (default 168, at most 2,160); see [Freshness](#freshness). **Credential expiry** records when the client secret or bind password expires, when the provider tells you; a warning appears 30 days before.

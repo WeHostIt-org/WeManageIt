@@ -77,3 +77,54 @@ func TestFIFONotRead(t *testing.T) {
 		t.Fatal("reading a FIFO blocked")
 	}
 }
+
+// TestShareLinksStayInside: a link in a share that leads out of it (still
+// inside the host root) is never followed for reads or changes, and a
+// share whose own path passes through a link is refused.
+func TestShareLinksStayInside(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "srv", "share"), 0o755)
+	os.MkdirAll(filepath.Join(root, "srv", "other"), 0o755)
+	os.WriteFile(filepath.Join(root, "srv", "other", "secret.txt"), []byte("outside"), 0o644)
+	os.Symlink("../other", filepath.Join(root, "srv", "share", "out"))
+	os.Symlink("/srv/other", filepath.Join(root, "srv", "share", "abs"))
+	os.Symlink("share", filepath.Join(root, "srv", "via"))
+	c := open(t, root, terminal.FilesSpec{Root: "/srv/share"})
+	for _, p := range []string{"/out/secret.txt", "/abs/secret.txt"} {
+		if f, err := c.Open(p); err == nil {
+			f.Close()
+			t.Fatalf("read %s through a link out of the share", p)
+		}
+		if _, _, err := c.Hash(ctx, p, 0, -1); err == nil {
+			t.Fatalf("hashed %s through a link out of the share", p)
+		}
+	}
+	for _, p := range []string{"/out/new", "/abs/new"} {
+		if err := c.Mkdir(p); err == nil {
+			t.Fatalf("mkdir %s through a link out of the share", p)
+		}
+		if f, err := c.Create(p + ".txt"); err == nil {
+			f.Write([]byte("x"))
+			if f.Close() == nil {
+				t.Fatalf("wrote %s through a link out of the share", p)
+			}
+		}
+	}
+	if _, err := c.Change(ctx, "delete", "/out/secret.txt", hostinfo.Change{}); err == nil {
+		t.Fatal("deleted through a link out of the share")
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "srv", "other", "secret.txt")); string(b) != "outside" {
+		t.Fatal("the file outside changed")
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, "srv", "other")); len(entries) != 1 {
+		t.Fatalf("something was created outside: %v", entries)
+	}
+	// Removing the link itself is a change inside the share.
+	if _, err := c.Change(ctx, "delete", "/out", hostinfo.Change{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSession(root, terminal.FilesSpec{Root: "/srv/via"}); err == nil {
+		t.Fatal("opened a share through a link")
+	}
+}

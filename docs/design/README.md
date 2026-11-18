@@ -34,7 +34,7 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [OpenBao](openbao.md) | Built (v1.22.0, parts a to c); phase (d) not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
 | [step-ca](step-ca.md) | Built (v1.22.0) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
 | [Teleport](teleport.md) | Built (v1.22.0), except T5 | [Teleport](../TELEPORT.md) |
-| [File Sharing](file-sharing.md) | Approved (2026-11-17); F1 (streaming file channel) built, not yet released; F2 onward not built; mockups approved | [Files](../FILES.md#via-agent) (F1) |
+| [File Sharing](file-sharing.md) | Approved (2026-11-17); F1 (streaming file channel) built, not yet released; F2 onward built on `claude/file-sharing-f2-11`, not yet released; [mockups](file-sharing/index.html) approved | [Files](../FILES.md#via-agent) (F1), [File sharing](../FILE-SHARING.md) |
 
 ## Approved Graphite evolution
 

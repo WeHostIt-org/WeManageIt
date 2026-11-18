@@ -1322,9 +1322,53 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	fileshareModule.Open = agentModule.Files
+	fileshareModule.Open, fileshareModule.OpenAt = agentModule.Files, agentModule.FilesAt
+	// LAN connectors: a long-lived connection to an agent started with
+	// -file-connector, and its short "file-connector-info" task.
+	fileshareModule.Connect, fileshareModule.AgentCall = agentModule.Terminal, agentModule.Call
 	filesModule.Share = fileshareModule
 	leader = append(leader, func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
+	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,
+	// mounts and Docker volumes, grants, and the File Share page's API.
+	fileshareModule.HasRight, fileshareModule.StepUp, fileshareModule.AgentHost, fileshareModule.Accounts = a.HasRight, a.Recent, env.AgentHost, a
+	// Protocol servers (SFTP and SCP): sign-in through auth, host keys
+	// sealed with the master key.
+	fileshareModule.SignIn, fileshareModule.Vault, fileshareModule.PublicURL = a, vault, actionModule.PublicURL
+	fileshareModule.Resources, fileshareModule.CredentialService = connModule, connModule
+	fileshareModule.Flows, flowModule.Transfers = flowModule, fileshareModule
+	fileshareModule.Volumes = func(ctx context.Context, id string) ([]fileshare.Volume, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		engine, err := containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := engine.Call(ctx, "GET", "/volumes", nil)
+		if err != nil {
+			return nil, err
+		}
+		var list struct {
+			Volumes []struct{ Name, Driver, Mountpoint string }
+		}
+		if err = json.Unmarshal(raw, &list); err != nil {
+			return nil, err
+		}
+		out := []fileshare.Volume{}
+		for _, v := range list.Volumes {
+			out = append(out, fileshare.Volume{Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint})
+		}
+		return out, nil
+	}
+	fileshareModule.Register(private)
+	filesPortal := http.NewServeMux()
+	fileshareModule.RegisterPortal(filesPortal)
+	public.Handle("/files-api/", a.Protect(filesPortal))
+	// Public links and WebDAV sign callers in themselves.
+	fileshareModule.Secure = secure
+	fileshareModule.RegisterLinks(public)
+	fileshareModule.RegisterDAV(public)
 	filesModule.Register(private)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
@@ -1644,6 +1688,28 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	certificateModule.Register(private)
 	certificateModule.PublicURL = actionModule.PublicURL
+	// FTPS serves Core's certificate, so renewals apply.
+	fileshareModule.TLS = certificateModule.TLSConfig
+	// The File Share hostname gets its certificate as status domains do.
+	fileshareModule.CoreNames = certificateModule.CoreNames
+	fileshareModule.SetHostname = func(host string) {
+		names := []certificates.Name{}
+		if host != "" {
+			mode := "internal"
+			switch {
+			case !certificateModule.ServesTLS():
+				mode = "proxy"
+			case certificates.PublicName(host):
+				mode = "acme"
+			}
+			names = append(names, certificates.Name{Host: host, Mode: mode})
+		}
+		certificateModule.SetNames("file-share", names)
+	}
+	fileshareModule.HostCert = func(host string) fileshare.HostCertificate {
+		st := certificateModule.NameState(host)
+		return fileshare.HostCertificate{Mode: st.Mode, State: st.State, Error: st.Error, NotAfter: st.NotAfter}
+	}
 	// Compliance and drift: benchmarks, CEL policies at admission and
 	// continuously, drift, waivers, remediation and reports.
 	complianceModule, err := compliance.New(migrationCtx, db, vault, queue)
@@ -1866,6 +1932,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	addonModule.CoreID = func() string { return replicaModule.ID }
+	// Standbys forward protocol connections (SFTP) to the active Core.
+	fileshareModule.Standby = func() bool { return replicaModule.Role() == platform.RoleStandby }
+	fileshareModule.Tunnel, fileshareModule.Forwarded = replicaModule.Tunnel, replicas.Forwarded
+	fileshareModule.RegisterTunnel(public)
 	replicaModule.Trust = certificateModule.Own
 	replicaModule.Register(private)
 	// step-ca (Core add-on): agent certificates and SSH Logins through
@@ -1939,7 +2009,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
-	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
+	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
 	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
@@ -1986,14 +2056,27 @@ func webFiles(webDir string) http.HandlerFunc {
 			platform.Error(w, 405, "Method not allowed")
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") {
 			platform.Error(w, 404, "Route not found")
 			return
 		}
 		clean := filepath.Clean("/" + r.URL.Path)
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil {
-			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
+		if _, err := os.Stat(p); err != nil || clean == "/files" {
+			// The File Share page (/files/…) is its own small app.
+			page := "index.html"
+			if clean == "/files" || strings.HasPrefix(clean, "/files/") || strings.HasPrefix(clean, `\files`) {
+				page = "files.html"
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			// A public link's page (/s/<token>) is the File Share app too,
+			// never kept or indexed.
+			if strings.HasPrefix(clean, "/s/") || strings.HasPrefix(clean, `\s\`) {
+				page = "files.html"
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			}
+			http.ServeFile(w, r, filepath.Join(webDir, page))
 			return
 		}
 		// The service worker and manifest are checked for updates each time.
@@ -2026,7 +2109,7 @@ func Security(next http.Handler) http.Handler {
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") || strings.HasPrefix(r.URL.Path, "/s/") {
 			w.Header().Set("Cache-Control", "no-store")
 			// kubectl cannot send the header; with an API key in the
 			// Authorization header, other sites cannot forge its requests.

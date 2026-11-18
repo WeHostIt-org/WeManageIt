@@ -5262,6 +5262,780 @@
     "Status": 200
   },
   {
+    "Name": "listFileShares",
+    "Method": "GET",
+    "Path": "/api/file-shares",
+    "Title": "List file shares",
+    "Note": "Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createFileShare",
+    "Method": "POST",
+    "Path": "/api/file-shares",
+    "Title": "Create a file share",
+    "Note": "Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).",
+    "Access": "user",
+    "Input": "FileShareInput",
+    "Output": "FileShare",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listSourcesForNewShares",
+    "Method": "GET",
+    "Path": "/api/file-shares/sources",
+    "Title": "List sources for new shares",
+    "Note": "For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileShare",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}",
+    "Title": "Read a file share",
+    "Note": "By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileShare",
+    "Method": "PUT",
+    "Path": "/api/file-shares/{id}",
+    "Title": "Change a file share",
+    "Note": "Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.",
+    "Access": "user",
+    "Input": "FileShareInput",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFileShare",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/archive",
+    "Title": "Archive a file share",
+    "Note": "Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFileShare",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/restore",
+    "Title": "Restore a file share",
+    "Note": "Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "confirmShareSMount",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/confirm-mount",
+    "Title": "Confirm a share's mount",
+    "Note": "For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readShareSUsage",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/usage",
+    "Title": "Read a share's usage",
+    "Note": "Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareUsage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "measureShareSUsage",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/usage",
+    "Title": "Measure a share's usage",
+    "Note": "Measures the share's folder now through the server's agent (at most a million entries).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareUsage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listShareSGrants",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/grants",
+    "Title": "List a share's grants",
+    "Note": "Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareGrant[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "grantAccessToShare",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/grants",
+    "Title": "Grant access to a share",
+    "Note": "principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).",
+    "Access": "user",
+    "Input": "FileShareGrantInput",
+    "Output": "FileShareGrant",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeGrant",
+    "Method": "PUT",
+    "Path": "/api/file-shares/{id}/grants/{grant}",
+    "Title": "Change a grant",
+    "Note": "Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).",
+    "Access": "user",
+    "Input": "FileShareGrantInput",
+    "Output": "FileShareGrant",
+    "Params": [
+      "id",
+      "grant"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revokeGrant",
+    "Method": "DELETE",
+    "Path": "/api/file-shares/{id}/grants/{grant}",
+    "Title": "Revoke a grant",
+    "Note": "Applies to open sessions at once. Audited (fileshare.grant.revoke).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "grant"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "searchPeopleAndGroupsToGrant",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/principals",
+    "Title": "Search people and groups to grant",
+    "Note": "q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileSharePrincipal[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readShareSActivity",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/activity",
+    "Title": "Read a share's activity",
+    "Note": "Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareActivity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFileSharingSummary",
+    "Method": "GET",
+    "Path": "/api/file-sharing/summary",
+    "Title": "Read the File Sharing summary",
+    "Note": "Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileSharingSummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listShareUsers",
+    "Method": "GET",
+    "Path": "/api/share-users",
+    "Title": "List Share Users",
+    "Note": "Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createShareUser",
+    "Method": "POST",
+    "Path": "/api/share-users",
+    "Title": "Create a Share User",
+    "Note": "source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.",
+    "Access": "user",
+    "Input": "ShareUserInput",
+    "Output": "ShareUserCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listShareUserSignInProviders",
+    "Method": "GET",
+    "Path": "/api/share-users/providers",
+    "Title": "List Share User sign-in providers",
+    "Note": "Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUserProvider[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "findDirectoryAccount",
+    "Method": "GET",
+    "Path": "/api/share-users/directory",
+    "Title": "Find a directory account",
+    "Note": "provider and username: looks the account up with the provider's search bind. 404 when no single account matches.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DirectoryAccount",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readShareUser",
+    "Method": "GET",
+    "Path": "/api/share-users/{id}",
+    "Title": "Read a Share User",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeShareUser",
+    "Method": "PUT",
+    "Path": "/api/share-users/{id}",
+    "Title": "Change a Share User",
+    "Note": "displayName, email, expiresAt, selfService and note. The username and source do not change.",
+    "Access": "user",
+    "Input": "ShareUserInput",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suspendShareUser",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/suspend",
+    "Title": "Suspend a Share User",
+    "Note": "Ends their sessions at once and their file sessions within a minute. Nothing is removed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resumeShareUser",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/resume",
+    "Title": "Resume a Share User",
+    "Note": "409 when they have expired: change the expiry first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShareUser",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendShareUserSetUpLink",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/invite",
+    "Title": "Send a Share User a set-up link",
+    "Note": "Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setShareUserSPassword",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/password",
+    "Title": "Set a Share User's password",
+    "Note": "Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.",
+    "Access": "user",
+    "Input": "ShareUserPasswordInput",
+    "Output": "ShareUserPassword",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listShareUserSFileAccessSecrets",
+    "Method": "GET",
+    "Path": "/api/share-users/{id}/secrets",
+    "Title": "List a Share User's file access secrets",
+    "Note": "Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileAccessSecret[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addFileAccessSecret",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/secrets",
+    "Title": "Add a file access secret",
+    "Note": "kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.",
+    "Access": "user",
+    "Input": "FileAccessSecretInput",
+    "Output": "FileAccessSecretCreated",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "revokeFileAccessSecret",
+    "Method": "POST",
+    "Path": "/api/share-users/{id}/secrets/{secret}/revoke",
+    "Title": "Revoke a file access secret",
+    "Note": "Open file sessions using it end within a minute.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "secret"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFileProtocolSettings",
+    "Method": "GET",
+    "Path": "/api/file-protocols",
+    "Title": "Read file protocol settings",
+    "Note": "SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileProtocol[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileProtocol",
+    "Method": "PUT",
+    "Path": "/api/file-protocols/{protocol}",
+    "Title": "Change a file protocol",
+    "Note": "enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).",
+    "Access": "admin",
+    "Input": "FileProtocolInput",
+    "Output": "FileProtocol",
+    "Params": [
+      "protocol"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSSHHostKey",
+    "Method": "POST",
+    "Path": "/api/file-protocols/sftp/rotate-key",
+    "Title": "Rotate the SSH host key",
+    "Note": "Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileProtocol",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileSharePageSettings",
+    "Method": "GET",
+    "Path": "/api/file-page",
+    "Title": "Read the File Share page settings",
+    "Note": "Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FilePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileSharePageSettings",
+    "Method": "PUT",
+    "Path": "/api/file-page",
+    "Title": "Change the File Share page settings",
+    "Note": "title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; \"\" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).",
+    "Access": "admin",
+    "Input": "FilePageInput",
+    "Output": "FilePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "verifyFileShareHostname",
+    "Method": "POST",
+    "Path": "/api/file-page/domain/verify",
+    "Title": "Verify the File Share hostname",
+    "Note": "Checks the TXT record _wemanageit-files.\u003chostname\u003e holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/\u003ctoken\u003e). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FilePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listLANConnectors",
+    "Method": "GET",
+    "Path": "/api/file-connectors",
+    "Title": "List LAN connectors",
+    "Note": "Per server: protocol, listen addresses, allowed client networks, presented shares (elsewhere: the share lives on another server and its traffic passes through this one), identity and state (off, starting, listening, option-missing, agent-too-old, port-in-use, offline, error).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileConnector[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addLANConnector",
+    "Method": "POST",
+    "Path": "/api/file-connectors",
+    "Title": "Add a LAN connector",
+    "Note": "environmentId, protocol nfs (smb is refused: no sound pure-Go SMB server), listen (1–8 private addresses, ip or ip:port, port 2049 by default), allowCidrs (required, 1–64 networks within 10/8, 172.16/12, 192.168/16 or fc00::/7), shares (that allow NFS), identityId (the person or Share User whose grants it uses) and enabled. Read-only whatever the grants; options uid and gid (default 65534) are the owner clients see. Turning it on needs step-up. The server's agent must run with -file-connector nfs. 409 when the server already has one. Audited (fileshare.connector.create).",
+    "Access": "admin",
+    "Input": "FileConnectorInput",
+    "Output": "FileConnector",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readServerSConnectorOptions",
+    "Method": "GET",
+    "Path": "/api/file-connectors/servers/{environment}",
+    "Title": "Read a server's connector options",
+    "Note": "Asks the server's agent which connector protocols its -file-connector option allows and lists its addresses, marking the private ones. problem says why it could not answer (offline, too old).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConnectorServer",
+    "Params": [
+      "environment"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readLANConnector",
+    "Method": "GET",
+    "Path": "/api/file-connectors/{id}",
+    "Title": "Read a LAN connector",
+    "Note": "As in the list.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileConnector",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeLANConnector",
+    "Method": "PUT",
+    "Path": "/api/file-connectors/{id}",
+    "Title": "Change a LAN connector",
+    "Note": "As when adding, with the current version (409 when stale); the server and protocol stay. Core reconnects the agent with the new settings at once. Turning it on needs step-up. Audited (fileshare.connector.update).",
+    "Access": "admin",
+    "Input": "FileConnectorInput",
+    "Output": "FileConnector",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFileConnections",
+    "Method": "GET",
+    "Path": "/api/file-connections",
+    "Title": "List File Connections",
+    "Note": "Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addFileConnection",
+    "Method": "POST",
+    "Path": "/api/file-connections",
+    "Title": "Add a File Connection",
+    "Note": "Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).",
+    "Access": "user",
+    "Input": "FileConnectionInput",
+    "Output": "FileConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readFileConnection",
+    "Method": "GET",
+    "Path": "/api/file-connections/{id}",
+    "Title": "Read a File Connection",
+    "Note": "Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileConnection",
+    "Method": "PUT",
+    "Path": "/api/file-connections/{id}",
+    "Title": "Change a File Connection",
+    "Note": "As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).",
+    "Access": "user",
+    "Input": "FileConnectionInput",
+    "Output": "FileConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testFileConnection",
+    "Method": "POST",
+    "Path": "/api/file-connections/{id}/test",
+    "Title": "Test a File Connection",
+    "Note": "Connects as the caller and lists the base folder; the result is kept as the connection's last check.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileConnectionTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseFileConnection",
+    "Method": "GET",
+    "Path": "/api/file-connections/{id}/files",
+    "Title": "Browse a File Connection",
+    "Note": "?path= under the base folder, as the caller.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFromFileConnection",
+    "Method": "GET",
+    "Path": "/api/file-connections/{id}/files/download",
+    "Title": "Download from a File Connection",
+    "Note": "?path=; sent as an attachment. Audited (fileshare.connection.download).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileDownload",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTransferJobs",
+    "Method": "GET",
+    "Path": "/api/transfer-jobs",
+    "Title": "List Transfer Jobs",
+    "Note": "Needs File sharing management. Each job with its last run and next run.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TransferJob[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addTransferJob",
+    "Method": "POST",
+    "Path": "/api/transfer-jobs",
+    "Title": "Add a Transfer Job",
+    "Note": "Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: \u003cname\u003e with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).",
+    "Access": "user",
+    "Input": "TransferJobInput",
+    "Output": "TransferJob",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTransferJob",
+    "Method": "GET",
+    "Path": "/api/transfer-jobs/{id}",
+    "Title": "Read a Transfer Job",
+    "Note": "Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TransferJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeTransferJob",
+    "Method": "PUT",
+    "Path": "/api/transfer-jobs/{id}",
+    "Title": "Change a Transfer Job",
+    "Note": "As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).",
+    "Access": "user",
+    "Input": "TransferJobInput",
+    "Output": "TransferJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runTransferJob",
+    "Method": "POST",
+    "Path": "/api/transfer-jobs/{id}/run",
+    "Title": "Run a Transfer Job",
+    "Note": "dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).",
+    "Access": "user",
+    "Input": "TransferJobRun",
+    "Output": "TransferJobRunResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readFileSharingSettings",
+    "Method": "GET",
+    "Path": "/api/file-sharing/settings",
+    "Title": "Read File Sharing settings",
+    "Note": "Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileSharingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileSharingSettings",
+    "Method": "PUT",
+    "Path": "/api/file-sharing/settings",
+    "Title": "Change File Sharing settings",
+    "Note": "anonConnMbps and anonShareMbps from 0 to 100000, anonSessions from 0 to 10000; 0 means no limit. Audited (fileshare.settings.update).",
+    "Access": "admin",
+    "Input": "FileSharingSettings",
+    "Output": "FileSharingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listShareSPublicLinks",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/links",
+    "Title": "List a share's public links",
+    "Note": "Needs File sharing management or a Manage grant. Active links first. A link's token is never shown again; hint is its last four characters. state is active, expired, revoked, limit (download limit reached) or locked (wrong passwords).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareLink[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicLink",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/links",
+    "Title": "Make a public link",
+    "Note": "Needs File sharing management or a Manage grant. kind files (a folder or a file to download; allowUpload lets visitors upload into the folder) or dropbox (a folder visitors upload into and never see). expiresAt is required: at most 365 days, and no later than the creator's own access. password (8 to 72 bytes) is optional. The share must allow Web. The answer carries the url and token once. The link acts as its creator: it stops working when their access no longer allows it. Audited (fileshare.link.create).",
+    "Access": "user",
+    "Input": "FileShareLinkInput",
+    "Output": "FileShareLinkCreated",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "revokePublicLink",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/links/{link}/revoke",
+    "Title": "Revoke a public link",
+    "Note": "Needs File sharing management or a Manage grant. The link stops working at once. Audited (fileshare.link.revoke).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "link"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "allowOrStopFileChanges",
     "Method": "PUT",
     "Path": "/api/environments/{id}/host/files/settings",

@@ -258,38 +258,54 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	id := r.PathValue("id")
+	f, err := m.saveFlow(r.Context(), in, id, platform.CurrentUser(r))
+	var se *SaveError
+	switch {
+	case errors.As(err, &se):
+		platform.Error(w, se.Status, se.Message)
+		return
+	case err != nil:
+		badDefinition(w, err)
+		return
+	}
+	action := "flow.create"
+	if id != "" {
+		action = "flow.update"
+	}
+	platform.Audit(m.DB, r, action, f.ID, "success")
+	platform.JSON(w, 200, f)
+}
+
+// saveFlow checks and saves a Flow (a new one when id is empty) as u. A
+// *SaveError carries the status to answer; other errors are problems with
+// the definition.
+func (m *Module) saveFlow(ctx context.Context, in Input, id string, u platform.User) (Flow, error) {
 	in.Name, in.Description = trimName(in.Name), strings.TrimSpace(in.Description)
 	switch {
 	case in.Name == "" || utf8.RuneCountInString(in.Name) > 80:
-		platform.Error(w, 400, "Name must contain 1–80 characters")
-		return
+		return Flow{}, &SaveError{400, "Name must contain 1–80 characters"}
 	case utf8.RuneCountInString(in.Description) > 500:
-		platform.Error(w, 400, "Description must be 500 characters or fewer")
-		return
+		return Flow{}, &SaveError{400, "Description must be 500 characters or fewer"}
 	}
-	id := r.PathValue("id")
 	workspace := in.WorkspaceID
 	if id != "" {
-		current, err := m.load(r.Context(), "", id)
+		current, err := m.load(ctx, "", id)
 		if err != nil {
-			platform.Error(w, 404, "Flow not found")
-			return
+			return Flow{}, &SaveError{404, "Flow not found"}
 		}
 		workspace = current.WorkspaceID
 	} else if workspace == "" {
 		workspace = workspaces.DefaultID
-	} else if !workspaces.Exists(r.Context(), m.DB, workspace) {
-		platform.Error(w, 400, "Choose an existing workspace")
-		return
+	} else if !workspaces.Exists(ctx, m.DB, workspace) {
+		return Flow{}, &SaveError{400, "Choose an existing workspace"}
 	}
-	if _, err := m.planInput(r.Context(), workspace, id, in.Name, in.Kind, in.Definition, in.Graph, nil, false); err != nil {
-		badDefinition(w, err)
-		return
+	if _, err := m.planInput(ctx, workspace, id, in.Name, in.Kind, in.Definition, in.Graph, nil, false); err != nil {
+		return Flow{}, err
 	}
 	if in.Kind == KindGraph {
-		if err := m.checkErrorFlow(r.Context(), workspace, id, in.Graph); err != nil {
-			platform.Error(w, 400, err.Error())
-			return
+		if err := m.checkErrorFlow(ctx, workspace, id, in.Graph); err != nil {
+			return Flow{}, &SaveError{400, err.Error()}
 		}
 	}
 	saved := Flow{ID: id, Kind: KindOpenFlow, Definition: &in.Definition}
@@ -297,76 +313,64 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if in.Kind == KindGraph {
 		saved, def = Flow{ID: id, Kind: KindGraph, Graph: in.Graph}, in.Graph
 	}
-	sealed, user := m.seal(def), platform.CurrentUser(r).Username
+	sealed, user := m.seal(def), u.Username
 	if b, _ := json.Marshal(def); len(b) > 4<<20 {
-		platform.Error(w, 400, "Keep a flow definition under 4 MiB")
-		return
+		return Flow{}, &SaveError{400, "Keep a flow definition under 4 MiB"}
 	}
-	tx, err := m.DB.Begin(r.Context())
+	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 503, "Flow storage unavailable")
-		return
+		return Flow{}, &SaveError{503, "Flow storage unavailable"}
 	}
-	defer tx.Rollback(r.Context())
-	if id == "" {
+	defer tx.Rollback(ctx)
+	existing := id != ""
+	if !existing {
 		id = platform.ID()
-		_, err = tx.Exec(r.Context(), `INSERT INTO flows(id,workspace_id,name,description,definition,updated_by,kind,slots) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		_, err = tx.Exec(ctx, `INSERT INTO flows(id,workspace_id,name,description,definition,updated_by,kind,slots) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
 			id, workspace, in.Name, in.Description, sealed, user, saved.Kind, saved.slots())
 	} else {
 		var tag pgconn.CommandTag
-		if err = keepVersion(r.Context(), tx, id, ""); err != nil {
-			platform.Error(w, 500, "Could not save the flow")
-			return
+		if err = keepVersion(ctx, tx, id, ""); err != nil {
+			return Flow{}, &SaveError{500, "Could not save the flow"}
 		}
-		tag, err = tx.Exec(r.Context(), `UPDATE flows SET name=$2,description=$3,definition=$4,version=version+1,updated_at=now(),updated_by=$5,kind=$7,slots=$8 WHERE id::text=$1 AND version=$6`,
+		tag, err = tx.Exec(ctx, `UPDATE flows SET name=$2,description=$3,definition=$4,version=version+1,updated_at=now(),updated_by=$5,kind=$7,slots=$8 WHERE id::text=$1 AND version=$6`,
 			id, in.Name, in.Description, sealed, user, in.Version, saved.Kind, saved.slots())
 		if err == nil && tag.RowsAffected() == 0 {
-			platform.Error(w, 409, "This flow changed since you opened it. Reload it before saving.")
-			return
+			return Flow{}, &SaveError{409, "This flow changed since you opened it. Reload it before saving."}
 		}
 	}
 	if err == nil {
-		err = keepVersion(r.Context(), tx, id, clipNote(in.Note))
+		err = keepVersion(ctx, tx, id, clipNote(in.Note))
 	}
 	if err == nil {
 		synced := Flow{ID: id, WorkspaceID: workspace, Name: in.Name, Kind: saved.Kind, Graph: saved.Graph}
-		if err = m.syncRoutes(r.Context(), tx, synced, platform.CurrentUser(r).ID); err != nil {
-			badDefinition(w, err)
-			return
+		if err = m.syncRoutes(ctx, tx, synced, u.ID); err != nil {
+			return Flow{}, err
 		}
 	}
 	if err == nil {
-		err = tx.Commit(r.Context())
+		err = tx.Commit(ctx)
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		platform.Error(w, 409, "Another flow in this workspace has that name")
-		return
+		return Flow{}, &SaveError{409, "Another flow in this workspace has that name"}
 	}
 	if err != nil {
-		platform.Error(w, 500, "Could not save the flow")
-		return
+		return Flow{}, &SaveError{500, "Could not save the flow"}
 	}
-	action := "flow.create"
-	if r.PathValue("id") != "" {
-		action = "flow.update"
-	}
-	platform.Audit(m.DB, r, action, id, "success")
 	if in.Kind == KindGraph && in.Graph != nil {
 		// Files in pinned data stay while the Flow does.
 		for _, items := range in.Graph.PinData {
-			m.referBinary(r.Context(), workspace, "", id, binaryIDs([][]Item{items}))
+			m.referBinary(ctx, workspace, "", id, binaryIDs([][]Item{items}))
 		}
 	}
-	f, err := m.load(r.Context(), "", id)
+	f, err := m.load(ctx, "", id)
 	if err != nil {
-		platform.Error(w, 500, "Could not load the flow")
-		return
+		return Flow{}, &SaveError{500, "Could not load the flow"}
 	}
-	if m.Saved != nil && r.PathValue("id") != "" {
+	if m.Saved != nil && existing {
 		m.Saved(id, f.Version, user)
 	}
-	platform.JSON(w, 200, f)
+	return f, nil
 }
 
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) {

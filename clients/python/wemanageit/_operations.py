@@ -3538,6 +3538,546 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/files/settings", {"id": id}), query, None)
 
+    def list_file_shares(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List file shares.
+
+        Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).
+
+        ``GET /api/file-shares`` · requires any role.
+        """
+        return self.call("GET", "/api/file-shares", query, None)
+
+    def create_file_share(self, body: Any) -> Any:
+        """Create a file share.
+
+        Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+
+        ``POST /api/file-shares`` · requires any role.
+        Body schema: ``FileShareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/file-shares", None, body)
+
+    def list_sources_for_new_shares(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List sources for new shares.
+
+        For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.
+
+        ``GET /api/file-shares/sources`` · requires any role.
+        """
+        return self.call("GET", "/api/file-shares/sources", query, None)
+
+    def read_file_share(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a file share.
+
+        By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.
+
+        ``GET /api/file-shares/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}", {"id": id}), query, None)
+
+    def change_file_share(self, id: str, body: Any) -> Any:
+        """Change a file share.
+
+        Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.
+
+        ``PUT /api/file-shares/{id}`` · requires any role.
+        Body schema: ``FileShareInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-shares/{id}", {"id": id}), None, body)
+
+    def archive_file_share(self, id: str) -> Any:
+        """Archive a file share.
+
+        Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).
+
+        ``POST /api/file-shares/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/archive", {"id": id}), None, None)
+
+    def restore_file_share(self, id: str) -> Any:
+        """Restore a file share.
+
+        Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).
+
+        ``POST /api/file-shares/{id}/restore`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/restore", {"id": id}), None, None)
+
+    def confirm_share_s_mount(self, id: str) -> Any:
+        """Confirm a share's mount.
+
+        For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.
+
+        ``POST /api/file-shares/{id}/confirm-mount`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/confirm-mount", {"id": id}), None, None)
+
+    def read_share_s_usage(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a share's usage.
+
+        Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.
+
+        ``GET /api/file-shares/{id}/usage`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/usage", {"id": id}), query, None)
+
+    def measure_share_s_usage(self, id: str) -> Any:
+        """Measure a share's usage.
+
+        Measures the share's folder now through the server's agent (at most a million entries).
+
+        ``POST /api/file-shares/{id}/usage`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/usage", {"id": id}), None, None)
+
+    def list_share_s_grants(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a share's grants.
+
+        Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.
+
+        ``GET /api/file-shares/{id}/grants`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/grants", {"id": id}), query, None)
+
+    def grant_access_to_share(self, id: str, body: Any) -> Any:
+        """Grant access to a share.
+
+        principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).
+
+        ``POST /api/file-shares/{id}/grants`` · requires any role.
+        Body schema: ``FileShareGrantInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/grants", {"id": id}), None, body)
+
+    def change_grant(self, id: str, grant: str, body: Any) -> Any:
+        """Change a grant.
+
+        Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).
+
+        ``PUT /api/file-shares/{id}/grants/{grant}`` · requires any role.
+        Body schema: ``FileShareGrantInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-shares/{id}/grants/{grant}", {"id": id, "grant": grant}), None, body)
+
+    def revoke_grant(self, id: str, grant: str) -> Any:
+        """Revoke a grant.
+
+        Applies to open sessions at once. Audited (fileshare.grant.revoke).
+
+        ``DELETE /api/file-shares/{id}/grants/{grant}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/file-shares/{id}/grants/{grant}", {"id": id, "grant": grant}), None, None)
+
+    def search_people_and_groups_to_grant(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search people and groups to grant.
+
+        q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.
+
+        ``GET /api/file-shares/{id}/principals`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/principals", {"id": id}), query, None)
+
+    def read_share_s_activity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a share's activity.
+
+        Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.
+
+        ``GET /api/file-shares/{id}/activity`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/activity", {"id": id}), query, None)
+
+    def read_file_sharing_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the File Sharing summary.
+
+        Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.
+
+        ``GET /api/file-sharing/summary`` · requires any role.
+        """
+        return self.call("GET", "/api/file-sharing/summary", query, None)
+
+    def list_share_users(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Share Users.
+
+        Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.
+
+        ``GET /api/share-users`` · requires any role.
+        """
+        return self.call("GET", "/api/share-users", query, None)
+
+    def create_share_user(self, body: Any) -> Any:
+        """Create a Share User.
+
+        source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.
+
+        ``POST /api/share-users`` · requires any role.
+        Body schema: ``ShareUserInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/share-users", None, body)
+
+    def list_share_user_sign_in_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Share User sign-in providers.
+
+        Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.
+
+        ``GET /api/share-users/providers`` · requires any role.
+        """
+        return self.call("GET", "/api/share-users/providers", query, None)
+
+    def find_directory_account(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find a directory account.
+
+        provider and username: looks the account up with the provider's search bind. 404 when no single account matches.
+
+        ``GET /api/share-users/directory`` · requires any role.
+        """
+        return self.call("GET", "/api/share-users/directory", query, None)
+
+    def read_share_user(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Share User.
+
+        ``GET /api/share-users/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/share-users/{id}", {"id": id}), query, None)
+
+    def change_share_user(self, id: str, body: Any) -> Any:
+        """Change a Share User.
+
+        displayName, email, expiresAt, selfService and note. The username and source do not change.
+
+        ``PUT /api/share-users/{id}`` · requires any role.
+        Body schema: ``ShareUserInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/share-users/{id}", {"id": id}), None, body)
+
+    def suspend_share_user(self, id: str) -> Any:
+        """Suspend a Share User.
+
+        Ends their sessions at once and their file sessions within a minute. Nothing is removed.
+
+        ``POST /api/share-users/{id}/suspend`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/suspend", {"id": id}), None, None)
+
+    def resume_share_user(self, id: str) -> Any:
+        """Resume a Share User.
+
+        409 when they have expired: change the expiry first.
+
+        ``POST /api/share-users/{id}/resume`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/resume", {"id": id}), None, None)
+
+    def send_share_user_set_up_link(self, id: str) -> Any:
+        """Send a Share User a set-up link.
+
+        Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.
+
+        ``POST /api/share-users/{id}/invite`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/invite", {"id": id}), None, None)
+
+    def set_share_user_s_password(self, id: str, body: Any) -> Any:
+        """Set a Share User's password.
+
+        Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.
+
+        ``POST /api/share-users/{id}/password`` · requires any role.
+        Body schema: ``ShareUserPasswordInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/password", {"id": id}), None, body)
+
+    def list_share_user_s_file_access_secrets(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Share User's file access secrets.
+
+        Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.
+
+        ``GET /api/share-users/{id}/secrets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/share-users/{id}/secrets", {"id": id}), query, None)
+
+    def add_file_access_secret(self, id: str, body: Any) -> Any:
+        """Add a file access secret.
+
+        kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.
+
+        ``POST /api/share-users/{id}/secrets`` · requires any role.
+        Body schema: ``FileAccessSecretInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/secrets", {"id": id}), None, body)
+
+    def revoke_file_access_secret(self, id: str, secret: str) -> Any:
+        """Revoke a file access secret.
+
+        Open file sessions using it end within a minute.
+
+        ``POST /api/share-users/{id}/secrets/{secret}/revoke`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/share-users/{id}/secrets/{secret}/revoke", {"id": id, "secret": secret}), None, None)
+
+    def read_file_protocol_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read file protocol settings.
+
+        SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.
+
+        ``GET /api/file-protocols`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-protocols", query, None)
+
+    def change_file_protocol(self, protocol: str, body: Any) -> Any:
+        """Change a file protocol.
+
+        enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).
+
+        ``PUT /api/file-protocols/{protocol}`` · requires administrator.
+        Body schema: ``FileProtocolInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-protocols/{protocol}", {"protocol": protocol}), None, body)
+
+    def rotate_s_s_h_host_key(self) -> Any:
+        """Rotate the SSH host key.
+
+        Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).
+
+        ``POST /api/file-protocols/sftp/rotate-key`` · requires administrator.
+        """
+        return self.call("POST", "/api/file-protocols/sftp/rotate-key", None, None)
+
+    def read_file_share_page_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the File Share page settings.
+
+        Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.
+
+        ``GET /api/file-page`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-page", query, None)
+
+    def change_file_share_page_settings(self, body: Any) -> Any:
+        """Change the File Share page settings.
+
+        title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; "" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).
+
+        ``PUT /api/file-page`` · requires administrator.
+        Body schema: ``FilePageInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/file-page", None, body)
+
+    def verify_file_share_hostname(self) -> Any:
+        """Verify the File Share hostname.
+
+        Checks the TXT record _wemanageit-files.<hostname> holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/<token>). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).
+
+        ``POST /api/file-page/domain/verify`` · requires administrator.
+        """
+        return self.call("POST", "/api/file-page/domain/verify", None, None)
+
+    def list_l_a_n_connectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List LAN connectors.
+
+        Per server: protocol, listen addresses, allowed client networks, presented shares (elsewhere: the share lives on another server and its traffic passes through this one), identity and state (off, starting, listening, option-missing, agent-too-old, port-in-use, offline, error).
+
+        ``GET /api/file-connectors`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-connectors", query, None)
+
+    def add_l_a_n_connector(self, body: Any) -> Any:
+        """Add a LAN connector.
+
+        environmentId, protocol nfs (smb is refused: no sound pure-Go SMB server), listen (1–8 private addresses, ip or ip:port, port 2049 by default), allowCidrs (required, 1–64 networks within 10/8, 172.16/12, 192.168/16 or fc00::/7), shares (that allow NFS), identityId (the person or Share User whose grants it uses) and enabled. Read-only whatever the grants; options uid and gid (default 65534) are the owner clients see. Turning it on needs step-up. The server's agent must run with -file-connector nfs. 409 when the server already has one. Audited (fileshare.connector.create).
+
+        ``POST /api/file-connectors`` · requires administrator.
+        Body schema: ``FileConnectorInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/file-connectors", None, body)
+
+    def read_server_s_connector_options(self, environment: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a server's connector options.
+
+        Asks the server's agent which connector protocols its -file-connector option allows and lists its addresses, marking the private ones. problem says why it could not answer (offline, too old).
+
+        ``GET /api/file-connectors/servers/{environment}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/file-connectors/servers/{environment}", {"environment": environment}), query, None)
+
+    def read_l_a_n_connector(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a LAN connector.
+
+        As in the list.
+
+        ``GET /api/file-connectors/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/file-connectors/{id}", {"id": id}), query, None)
+
+    def change_l_a_n_connector(self, id: str, body: Any) -> Any:
+        """Change a LAN connector.
+
+        As when adding, with the current version (409 when stale); the server and protocol stay. Core reconnects the agent with the new settings at once. Turning it on needs step-up. Audited (fileshare.connector.update).
+
+        ``PUT /api/file-connectors/{id}`` · requires administrator.
+        Body schema: ``FileConnectorInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-connectors/{id}", {"id": id}), None, body)
+
+    def list_file_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List File Connections.
+
+        Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
+
+        ``GET /api/file-connections`` · requires any role.
+        """
+        return self.call("GET", "/api/file-connections", query, None)
+
+    def add_file_connection(self, body: Any) -> Any:
+        """Add a File Connection.
+
+        Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).
+
+        ``POST /api/file-connections`` · requires any role.
+        Body schema: ``FileConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/file-connections", None, body)
+
+    def read_file_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a File Connection.
+
+        Needs File sharing management.
+
+        ``GET /api/file-connections/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-connections/{id}", {"id": id}), query, None)
+
+    def change_file_connection(self, id: str, body: Any) -> Any:
+        """Change a File Connection.
+
+        As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).
+
+        ``PUT /api/file-connections/{id}`` · requires any role.
+        Body schema: ``FileConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-connections/{id}", {"id": id}), None, body)
+
+    def test_file_connection(self, id: str) -> Any:
+        """Test a File Connection.
+
+        Connects as the caller and lists the base folder; the result is kept as the connection's last check.
+
+        ``POST /api/file-connections/{id}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-connections/{id}/test", {"id": id}), None, None)
+
+    def browse_file_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse a File Connection.
+
+        ?path= under the base folder, as the caller.
+
+        ``GET /api/file-connections/{id}/files`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-connections/{id}/files", {"id": id}), query, None)
+
+    def download_from_file_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download from a File Connection.
+
+        ?path=; sent as an attachment. Audited (fileshare.connection.download).
+
+        ``GET /api/file-connections/{id}/files/download`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-connections/{id}/files/download", {"id": id}), query, None)
+
+    def list_transfer_jobs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Transfer Jobs.
+
+        Needs File sharing management. Each job with its last run and next run.
+
+        ``GET /api/transfer-jobs`` · requires any role.
+        """
+        return self.call("GET", "/api/transfer-jobs", query, None)
+
+    def add_transfer_job(self, body: Any) -> Any:
+        """Add a Transfer Job.
+
+        Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+
+        ``POST /api/transfer-jobs`` · requires any role.
+        Body schema: ``TransferJobInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/transfer-jobs", None, body)
+
+    def read_transfer_job(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Transfer Job.
+
+        Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.
+
+        ``GET /api/transfer-jobs/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/transfer-jobs/{id}", {"id": id}), query, None)
+
+    def change_transfer_job(self, id: str, body: Any) -> Any:
+        """Change a Transfer Job.
+
+        As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).
+
+        ``PUT /api/transfer-jobs/{id}`` · requires any role.
+        Body schema: ``TransferJobInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/transfer-jobs/{id}", {"id": id}), None, body)
+
+    def run_transfer_job(self, id: str, body: Any) -> Any:
+        """Run a Transfer Job.
+
+        dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).
+
+        ``POST /api/transfer-jobs/{id}/run`` · requires any role.
+        Body schema: ``TransferJobRun`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/transfer-jobs/{id}/run", {"id": id}), None, body)
+
+    def read_file_sharing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read File Sharing settings.
+
+        Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
+
+        ``GET /api/file-sharing/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/file-sharing/settings", query, None)
+
+    def change_file_sharing_settings(self, body: Any) -> Any:
+        """Change File Sharing settings.
+
+        anonConnMbps and anonShareMbps from 0 to 100000, anonSessions from 0 to 10000; 0 means no limit. Audited (fileshare.settings.update).
+
+        ``PUT /api/file-sharing/settings`` · requires administrator.
+        Body schema: ``FileSharingSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/file-sharing/settings", None, body)
+
+    def list_share_s_public_links(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a share's public links.
+
+        Needs File sharing management or a Manage grant. Active links first. A link's token is never shown again; hint is its last four characters. state is active, expired, revoked, limit (download limit reached) or locked (wrong passwords).
+
+        ``GET /api/file-shares/{id}/links`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/links", {"id": id}), query, None)
+
+    def make_public_link(self, id: str, body: Any) -> Any:
+        """Make a public link.
+
+        Needs File sharing management or a Manage grant. kind files (a folder or a file to download; allowUpload lets visitors upload into the folder) or dropbox (a folder visitors upload into and never see). expiresAt is required: at most 365 days, and no later than the creator's own access. password (8 to 72 bytes) is optional. The share must allow Web. The answer carries the url and token once. The link acts as its creator: it stops working when their access no longer allows it. Audited (fileshare.link.create).
+
+        ``POST /api/file-shares/{id}/links`` · requires any role.
+        Body schema: ``FileShareLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/links", {"id": id}), None, body)
+
+    def revoke_public_link(self, id: str, link: str) -> Any:
+        """Revoke a public link.
+
+        Needs File sharing management or a Manage grant. The link stops working at once. Audited (fileshare.link.revoke).
+
+        ``POST /api/file-shares/{id}/links/{link}/revoke`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/links/{link}/revoke", {"id": id, "link": link}), None, None)
+
     def allow_or_stop_file_changes(self, id: str, body: Any) -> Any:
         """Allow or stop file changes.
 

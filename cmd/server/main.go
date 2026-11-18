@@ -242,6 +242,9 @@ func main() {
 	go func() { defer close(valkeyDone); app.Addons.RunValkey(workerCtx) }()
 	// Agent trust anchors added on another Core load within a minute.
 	go app.Agents.RunAnchors(workerCtx)
+	// File Sharing's protocol listeners (SFTP and SCP) run on every Core:
+	// a standby forwards connections to the active Core.
+	go app.FileShare.RunListeners(workerCtx)
 	// A starved connection pool is logged before Core stops answering.
 	go platform.WatchPool(workerCtx, db)
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.

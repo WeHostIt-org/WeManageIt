@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protocols · File Sharing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+<style>
+.proto { display: grid; grid-template-columns: auto 1fr auto; gap: 0.25rem 1rem; align-items: center; }
+.proto h2 { display: flex; gap: 0.6rem; align-items: center; }
+.proto .state { justify-self: end; }
+</style>
+</head>
+<body>
+<div id="shell" data-page="Protocols">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><span>Protocols</span></div>
+  <div class="page-head">
+    <div class="titles"><h1>Protocols</h1>
+      <div class="meta"><span>Every protocol is off until an administrator turns it on. Turning one on asks you to confirm it’s you.</span></div>
+    </div>
+    <div class="actions"><a class="btn" href="portal-signin.html">File Share Page</a></div>
+  </div>
+
+  <div class="callout info">High availability: 2 Cores. Listeners run on the active Core (core-a); the standby (core-b) forwards SFTP and WebDAV connections to it with the client’s address. FTPS is served by the active Core only.</div>
+
+  <!-- SFTP / SCP -->
+  <section class="panel">
+    <div class="panel-heading proto">
+      <label class="switch"><input type="checkbox" checked aria-label="SFTP on"><span></span></label>
+      <h2>SFTP And SCP <span class="kind-tag">Core</span></h2>
+      <span class="state status good">Listening On :2222 · 14 Sessions</span>
+    </div>
+    <div class="panel-body two-col">
+      <div class="form-stack">
+        <div class="form-grid">
+          <label class="field"><span>Listen Address</span><input class="mono" value=":2222"></label>
+          <label class="field"><span>Max Connections</span><input value="256 total · 16 per address"></label>
+        </div>
+        <label class="check"><input type="checkbox" checked> <span>Allow SCP<small>The legacy protocol for <code>scp -O</code>. OpenSSH 9 and later use SFTP for scp anyway.</small></span></label>
+        <label class="check"><input type="checkbox"> <span>Offer An RSA Host Key<small>For clients too old for Ed25519</small></span></label>
+      </div>
+      <div class="form-stack">
+        <h3>Host Key</h3>
+        <div class="copy-row"><span>ED25519 SHA256:x7Qm2bH0kL9pVd3rT6yW1sNcE4fA8uJ5gZ0oKq2iMvc</span><button data-sim="Copied">Copy</button></div>
+        <div class="copy-row"><span>[files.contoso.example]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL2…</span><button data-sim="Copied">Copy</button></div>
+        <div><button>Rotate Host Key</button> <span class="muted detail">The old key is offered for 7 more days.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WebDAV -->
+  <section class="panel">
+    <div class="panel-heading proto">
+      <label class="switch"><input type="checkbox" checked aria-label="WebDAV on"><span></span></label>
+      <h2>WebDAV <span class="kind-tag">Core</span></h2>
+      <span class="state status good">Serving /dav/ On Core’s HTTPS Port · 3 Clients</span>
+    </div>
+    <div class="panel-body form-stack">
+      <div class="copy-row"><span>https://files.contoso.example/dav/</span><button data-sim="Copied">Copy</button></div>
+      <p class="muted detail">Uses Core’s HTTPS certificate, or the File Share hostname’s. Basic authentication over TLS with file access passwords; no cookies.</p>
+    </div>
+  </section>
+
+  <!-- FTPS -->
+  <section class="panel">
+    <div class="panel-heading proto">
+      <label class="switch"><input type="checkbox" aria-label="FTPS on"><span></span></label>
+      <h2>FTPS <span class="kind-tag">Core</span></h2>
+      <span class="state status off">Off</span>
+    </div>
+    <div class="panel-body two-col">
+      <div class="form-stack">
+        <div class="form-grid">
+          <label class="field"><span>Explicit TLS Port</span><input class="mono" value=":2121"></label>
+          <label class="field"><span>Implicit TLS Port</span><input class="mono" placeholder="Off (990)"></label>
+          <label class="field"><span>Passive Ports</span><input class="mono" value="50000–50099"></label>
+          <label class="field"><span>Passive Address</span><input class="mono" value="203.0.113.10"><small>The address clients connect to for data</small></label>
+        </div>
+        <label class="field"><span>Certificate</span><select><option>Core’s certificate (files.contoso.example, Let’s Encrypt, renews 2 Jan 2027)</option></select></label>
+      </div>
+      <div class="form-stack">
+        <h3>Plain FTP</h3>
+        <label class="check"><input type="checkbox"> <span>Allow Plain FTP<small>Usernames, passwords and files cross the network unencrypted. Never for administrators, two-factor or SSO accounts. Recommended only for anonymous read-only shares.</small></span></label>
+        <div class="callout bad">When on, Encryption Status lists FTP as <strong>Not Encrypted</strong>.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Connectors -->
+  <section class="panel">
+    <div class="panel-heading">
+      <h2>SMB And NFS: LAN Connectors</h2><span class="spacer"></span><button class="primary" data-open="conn">Add Connector</button>
+    </div>
+    <div class="panel-body"><p class="muted">SMB and NFS never listen on Core. A server on the customer’s network presents chosen shares to that network only, and carries the traffic to Core over its own encrypted connection. The server’s agent must be installed with <code>--file-connector</code>; Core cannot turn that on.</p></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Server</th><th>Protocol</th><th>Listens On</th><th>Clients Allowed</th><th>Shares Presented</th><th>State</th><th></th></tr></thead>
+      <tbody>
+        <tr><th scope="row">office-gw<span class="sub">Contoso Office, Leeds</span></th><td>SMB 3.1.1</td><td class="mono">10.20.0.15:445</td><td class="mono">10.20.0.0/22</td><td>Scanner Inbox, Design Assets <span class="sub">Design Assets lives on media-02: its traffic passes through office-gw</span></td><td><span class="status good">Listening · 3 Clients</span></td><td><button class="text-button">Edit</button></td></tr>
+        <tr><th scope="row">render-lan-01<span class="sub">Render Farm</span></th><td>NFS v3</td><td class="mono">172.16.8.4:2049</td><td class="mono">172.16.8.0/24</td><td>Design Assets (read only, as <span class="mono">render-nfs</span>)</td><td><span class="status good">Listening · 12 Clients</span></td><td><button class="text-button">Edit</button></td></tr>
+        <tr><th scope="row">branch-paris<span class="sub">Branch Office</span></th><td>SMB 3.1.1</td><td class="mono">192.168.50.2:445</td><td class="mono">192.168.50.0/24</td><td>Scanner Inbox</td><td><span class="status warn">Agent Option Missing</span><span class="sub">Reinstall with <code>--file-connector smb</code></span></td><td><button class="text-button">Edit</button></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- Page -->
+  <section class="panel">
+    <div class="panel-heading"><h2>File Share Page</h2></div>
+    <div class="panel-body form-grid">
+      <label class="field"><span>Path On Core</span><input class="mono" value="/files"></label>
+      <label class="field"><span>Hostname</span><input class="mono" value="files.contoso.example"><small><span class="status good">Verified · certificate issued 3 Oct 2026</span></small></label>
+      <label class="field"><span>Title</span><input value="Contoso File Exchange"></label>
+      <label class="field"><span>Help Text</span><input value="Questions? it-help@contoso.example"></label>
+    </div>
+  </section>
+</div>
+
+<div class="backdrop" id="conn" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="conn-title">
+    <div class="modal-head"><h2 id="conn-title">Add Connector</h2><button data-close>Close</button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <label class="field"><span>Server</span><select><option>office-gw (agent 1.31.0 · connector option: smb)</option></select></label>
+        <label class="field"><span>Protocol</span><select><option>SMB</option><option>NFS</option></select></label>
+      </div>
+      <fieldset><legend>Listen On</legend>
+        <label class="check"><input type="checkbox" checked> <span class="mono">10.20.0.15 (eth0)</span></label>
+        <label class="check"><input type="checkbox" disabled> <span class="mono">81.2.69.142 (eth1) <small>Public address: never</small></span></label>
+      </fieldset>
+      <label class="field"><span>Clients Allowed</span><input class="mono" value="10.20.0.0/22"><small>Required. Checked by the agent before any SMB traffic is read.</small></label>
+      <label class="field"><span>Shares</span><select multiple size="3"><option selected>Scanner Inbox (on office-gw)</option><option selected>Design Assets (on media-02)</option><option>Accounts Payable Drop (on fs-01)</option></select></label>
+      <label class="check"><input type="checkbox" checked disabled> <span>Require Signing And Encryption<small>SMB 3.1.1 only; SMB1 is never offered</small></span></label>
+    </div>
+    <div class="modal-foot"><button data-close>Cancel</button><button class="primary" data-close>Add Connector</button></div>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

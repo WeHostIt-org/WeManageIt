@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q3 Audit · Contoso File Exchange</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<header class="portal-top">
+  <span class="logo"><i></i>Contoso File Exchange</span>
+  <nav><a class="active" href="portal-shares.html">My Shares</a><a href="portal-access.html">My Access</a></nav>
+  <span class="right">Jonas Lindqvist <span class="kind-tag">Share User</span><button>Sign Out</button></span>
+</header>
+<main class="portal-main">
+  <div class="crumbs"><a href="portal-shares.html">My Shares</a><span>›</span><a href="#">Q3 Audit</a><span>›</span><a href="#">working-papers</a><span>›</span><span>revenue</span></div>
+  <div class="page-head">
+    <div class="titles"><h1>revenue</h1><div class="meta"><span>Q3 Audit · Read And Write</span><span>4.2 GB used</span></div></div>
+    <div class="actions">
+      <button>New Folder</button>
+      <button class="primary">Upload</button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <div class="toolbar"><input type="search" placeholder="Filter this folder" aria-label="Filter files"></div>
+      <span class="spacer"></span>
+      <span class="detail muted">2 selected</span><button>Download</button><button>Move</button><button class="danger">Delete</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th style="width:2rem"><input type="checkbox" aria-label="Select all"></th><th>Name</th><th class="num">Size</th><th>Modified</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><input type="checkbox" aria-label="Select"></td><th scope="row"><svg class="ico folder-ico" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></svg><a class="row-link" href="#">contracts</a></th><td class="num muted">—</td><td>14 Nov 2026 09:12</td><td><button class="text-button">Rename</button></td></tr>
+        <tr><td><input type="checkbox" aria-label="Select"></td><th scope="row"><svg class="ico folder-ico" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></svg><a class="row-link" href="#">sampling</a></th><td class="num muted">—</td><td>12 Nov 2026 16:40</td><td><button class="text-button">Rename</button></td></tr>
+        <tr><td><input type="checkbox" checked aria-label="Select"></td><th scope="row"><svg class="ico file-ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z"/><path d="M14 3v5h5"/></svg>revenue-recognition-Q3.xlsx</th><td class="num">2.4 MB</td><td>Today 11:03</td><td><button class="text-button">Download</button> <button class="text-button">Rename</button></td></tr>
+        <tr><td><input type="checkbox" checked aria-label="Select"></td><th scope="row"><svg class="ico file-ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z"/><path d="M14 3v5h5"/></svg>ledger-export-2026-09.csv</th><td class="num">418 MB</td><td>16 Nov 2026 22:15</td><td><button class="text-button">Download</button> <button class="text-button">Rename</button></td></tr>
+        <tr><td><input type="checkbox" aria-label="Select"></td><th scope="row"><svg class="ico file-ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z"/><path d="M14 3v5h5"/></svg>walkthrough-notes.docx</th><td class="num">96 KB</td><td>10 Nov 2026 14:58</td><td><button class="text-button">Download</button> <button class="text-button">Rename</button></td></tr>
+        <tr><td><input type="checkbox" aria-label="Select"></td><th scope="row"><svg class="ico file-ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z"/><path d="M14 3v5h5"/></svg>ERP-full-extract.zip</th><td class="num">11.8 GB</td><td>9 Nov 2026 03:00</td><td><button class="text-button">Download</button> <button class="text-button">Rename</button></td></tr>
+      </tbody>
+    </table></div>
+    <div class="table-footer">6 items · Folders download as a zip (up to 10 GB) · Drop files anywhere on the table to upload</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><h2>Uploads</h2><span class="spacer"></span><span class="detail muted">Resumes on its own after a dropped connection</span></div>
+    <div class="panel-body progress-list">
+      <div class="progress-item"><span>board-pack-Q3.pdf</span><span class="status good">Done · 18 MB</span><div class="meter"><i style="width:100%"></i></div></div>
+      <div class="progress-item"><span>ERP-delta-2026-11.zip</span><span class="detail">2.9 GB of 6.4 GB · resumed at 2.4 GB · 41 MB/s</span><div class="meter"><i style="width:45%"></i></div></div>
+      <div class="progress-item"><span>revenue-recognition-Q3.xlsx</span><span class="status warn">Exists: Replace, Keep Both or Skip?</span><div class="meter"><i style="width:0%"></i></div></div>
+    </div>
+  </section>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>

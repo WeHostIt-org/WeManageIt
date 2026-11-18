@@ -236,6 +236,7 @@ export type ConnectionResource = { access: string; description: string; folder: 
 export type ConnectionResourceInput = { clear?: string[] | null; description?: string; folderId?: string | null; name: string; type: string; value?: Record<string, unknown> | null; version?: number; workspaceId?: string; };
 export type ConnectionResourceTest = { message: string; milliseconds: number; ok: boolean; };
 export type ConnectionResourceValue = { name: string; type: string; value: Record<string, unknown>; };
+export type ConnectorServer = { interfaces: ({ address: string; name: string; private: boolean; })[] | null; problem: string; protocols: string[] | null; };
 export type ContactMethod = { fields: Record<string, string> | null; hint: string; id: string; kind: string; label: string; lastResult: string; lastSentAt: string | null; verified: boolean; verifiedAt: string | null; version: number; };
 export type ContactMethodInput = { fields?: Record<string, string> | null; kind: string; label: string; version?: number; };
 export type ContactSummary = { methods: ({ fields: Record<string, string> | null; hint: string; id: string; kind: string; label: string; lastResult: string; lastSentAt: string | null; verified: boolean; verifiedAt: string | null; version: number; })[] | null; rules: number; };
@@ -306,6 +307,7 @@ export type DesktopStepUpInput = { operation?: string; redirectUri?: string; sta
 export type DesktopStepUpResult = { proof: string; token: string; };
 export type DesktopTokenInput = { code?: string; codeVerifier?: string; redirectUri?: string; };
 export type DevOpsInput = { devops?: boolean; };
+export type DirectoryAccount = { disabled: boolean; dn: string; name: string; provider: string; providerId: string; };
 export type DirectorySync = { accounts: number; };
 export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
 export type Dispute = { disputed: boolean; note?: string; };
@@ -348,10 +350,37 @@ export type Fail2banRequest = { address: string; approvalId: string; createdAt: 
 export type Fail2banServer = { bans: ({ address: string; bannedAt: string | null; endsAt: string | null; firstSeen: string; jail: string; })[] | null; checkedAt: string | null; hostManagement: boolean; hourly: ({ at: string; bans: number; })[] | null; jails: ({ banTime: number | null; currentBanned: number; currentFailed: number; findTime: number | null; maxRetry: number | null; name: string; totalBanned: number; totalFailed: number; updatedAt: string; })[] | null; message: string; mode: string; more: boolean; okAt: string | null; requests: ({ address: string; approvalId: string; createdAt: string; finishedAt: string | null; id: string; jail: string; message: string; op: string; requestedBy: string; startedAt: string | null; state: string; steps: ({ environmentId: string; jail: string; message: string; server: string; state: string; })[] | null; })[] | null; state: string; truncated: boolean; version: string; };
 export type Fail2banSettings = { approval?: { expiresHours?: number; groups?: string[] | null; mode?: string; noSelfApproval?: boolean; workspace?: string; }; countDays?: number; eventDays?: number; protected?: string[] | null; spikeFactor?: number; spikeMinimum?: number; stepUpFleet?: boolean; version: number; };
 export type File = string;
+export type FileAccess = { accountPassword: boolean; provider: string; secrets: ({ createdAt: string; createdBy: string; expiresAt: string | null; fingerprint: string; id: string; keyType: string; kind: string; lastIp: string; lastUsed: string | null; lastVia: string; name: string; state: string; })[] | null; selfService: boolean; signIn: string; };
+export type FileAccessSecret = { createdAt: string; createdBy: string; expiresAt: string | null; fingerprint: string; id: string; keyType: string; kind: string; lastIp: string; lastUsed: string | null; lastVia: string; name: string; state: string; };
+export type FileAccessSecretCreated = { password: string; secret: { createdAt: string; createdBy: string; expiresAt: string | null; fingerprint: string; id: string; keyType: string; kind: string; lastIp: string; lastUsed: string | null; lastVia: string; name: string; state: string; }; };
+export type FileAccessSecretInput = { expiresAt?: string | null; generate?: boolean; kind: string; name?: string; password?: string; publicKey?: string; };
 export type FileChangeInput = { action: string; mode?: string; overwrite?: boolean; path: string; recursive?: boolean; target?: string; };
 export type FileChanged = { entry: { mode: string; modified: string; name: string; size: number; target: string; type: string; } | null; };
+export type FileConnection = { adminSaved: boolean; basePath: string; createdAt: string; credentialId: string; credentialName: string; host: string; id: string; lastCheck: string | null; lastOk: boolean; lastResult: string; name: string; options: { certificate: string; pinCertificate: boolean; tls: string; }; port: number; protocol: string; savedBy: string; source: string; updatedAt: string; usedBy: string[] | null; version: number; viaEnvironmentId: string; workspaceId: string; };
+export type FileConnectionInput = { basePath?: string; credentialId: string; host: string; name: string; options?: { certificate?: string; pinCertificate?: boolean; tls?: string; }; port?: number; protocol: string; version?: number; viaEnvironmentId?: string; workspaceId: string; };
+export type FileConnectionTest = { entries: number; message: string; ok: boolean; seconds: number; };
+export type FileConnector = { allowCidrs: string[] | null; createdAt: string; enabled: boolean; environmentId: string; id: string; identity: string; identityId: string; listen: string[] | null; options: { gid: unknown; uid: unknown; }; protocol: string; seenAt: string | null; server: string; shares: ({ elsewhere: boolean; id: string; name: string; server: string; slug: string; })[] | null; state: string; stateDetail: string; updatedAt: string; version: number; };
+export type FileConnectorInput = { allowCidrs: string[] | null; enabled?: boolean; environmentId: string; identityId?: string; listen: string[] | null; options?: { gid?: unknown; uid?: unknown; }; protocol: string; shares?: string[] | null; version?: number; };
 export type FileContent = string;
 export type FileDownload = string;
+export type FileListing = { entries: ({ mode: string; modified: string; name: string; size: number; type: string; })[] | null; path: string; share: { caps: { create: boolean; download: boolean; list: boolean; manage: boolean; modify: boolean; ownOnly: boolean; }; description: string; expires: string | null; level: string; name: string; protocols: string[] | null; quotaBytes: number | null; slug: string; unavailable: string; uploadedToday: number; usedBytes: number; }; };
+export type FilePage = { certificate: { error: string; mode: string; notAfter: string | null; state: string; } | null; check: { at: string; error: string; routing: boolean; txt: boolean; } | null; helpText: string; hostname: string; path: string; record: string; sameSite: boolean; state: string; title: string; token: string; verifiedAt: string | null; };
+export type FilePageInput = { helpText?: string; hostname?: string | null; sameSite?: boolean; title?: string; };
+export type FileProtocol = { available: boolean; enabled: boolean; hostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; listen: string; oldHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; options: { allowPlain: boolean; idleMinutes: number; implicitListen: string; maxConnections: number; maxPerAddress: number; passiveEnd: number; passiveHost: string; passiveStart: number; rsaKey: boolean; scp: boolean; }; protocol: string; rsaHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; state: { address: string; error: string; listening: boolean; role: string; sessions: number; }; updatedAt: string; version: number; };
+export type FileProtocolInput = { enabled: boolean; listen: string; options?: { allowPlain?: boolean; idleMinutes?: number; implicitListen?: string; maxConnections?: number; maxPerAddress?: number; passiveEnd?: number; passiveHost?: string; passiveStart?: number; rsaKey?: boolean; scp?: boolean; }; version?: number; };
+export type FileShare = { allowChanges: boolean; allowSystem: boolean; anonymous: { protocols: string[] | null; upload: boolean; }; connection: string; connectionId: string; createdAt: string; createdBy: string; description: string; environmentId: string; grants: number; hostManagement: boolean; id: string; level: string; links: number; manage: boolean; maxFileBytes: number | null; mountChanged: boolean; mountIdentity: string; name: string; path: string; protocols: string[] | null; quotaBytes: number | null; readOnly: boolean; server: string; showHidden: boolean; slug: string; source: string; state: string; updatedAt: string; usedAt: string | null; usedBytes: number; version: number; volume: string; writable: boolean; writesUnavailable: string; };
+export type FileShareActivity = { before: number; items: ({ action: string; address: string; at: string; bytes: number; detail: string; id: number; linkId: string; outcome: string; path: string; protocol: string; session: string; shareId: string; userId: string; who: string; })[] | null; };
+export type FileShareGrant = { allowCidrs: string[] | null; createdAt: string; createdBy: string; detail: string; directoryGroup: string; expiresAt: string | null; groupId: string; id: string; kind: string; level: string; members: number; name: string; note: string; principal: string; protocols: string[] | null; providerId: string; shareId: string; userId: string; };
+export type FileShareGrantInput = { allowCidrs?: string[] | null; directoryGroup?: string; expiresAt?: string | null; groupId?: string; level: string; note?: string; principal: string; protocols?: string[] | null; providerId?: string; userId?: string; };
+export type FileShareInput = { allowSystem?: boolean; anonymous?: { protocols?: string[] | null; upload?: boolean; } | null; connectionId?: string; description?: string; environmentId?: string; maxFileBytes?: number | null; name: string; path?: string; protocols?: string[] | null; quotaBytes?: number | null; readOnly?: boolean; showHidden?: boolean; slug: string; source: string; version?: number; volume?: string; };
+export type FileShareLink = { allowUpload: boolean; createdAt: string; createdBy: string; createdByName: string; downloads: number; expiresAt: string; hint: string; id: string; kind: string; label: string; lockedUntil: string | null; maxDownloads: number | null; maxUploadBytes: number | null; message: string; notify: boolean; path: string; protected: boolean; revokedAt: string | null; shareId: string; state: string; target: string; uploads: number; };
+export type FileShareLinkCreated = { link: { allowUpload: boolean; createdAt: string; createdBy: string; createdByName: string; downloads: number; expiresAt: string; hint: string; id: string; kind: string; label: string; lockedUntil: string | null; maxDownloads: number | null; maxUploadBytes: number | null; message: string; notify: boolean; path: string; protected: boolean; revokedAt: string | null; shareId: string; state: string; target: string; uploads: number; }; token: string; url: string; };
+export type FileShareLinkInput = { allowUpload?: boolean; expiresAt: string; kind: string; label?: string; maxDownloads?: number | null; maxUploadBytes?: number | null; message?: string; notify?: boolean; password?: string; path?: string; };
+export type FileSharePrincipal = { detail: string; id: string; kind: string; name: string; principal: string; };
+export type FileShareSources = { allowChanges: boolean; hostManagement: boolean; mounts: ({ device: string; fsType: string; identity: string; path: string; })[] | null; problems: string[] | null; volumes: ({ driver: string; mountpoint: string; name: string; })[] | null; };
+export type FileShareUsage = { quotaBytes: number | null; usedAt: string | null; usedBytes: number; };
+export type FileSharingSettings = { anonActive?: number; anonConnMbps?: number; anonSessions?: number; anonShareMbps?: number; updatedAt?: string; };
+export type FileSharingSummary = { archived: number; bytes24h: number; files24h: number; gateway: number; links: number; linksExpiringSoon: number; onServers: number; people: number; refused24h: number; shareUsers: number; shares: number; users: number; volumes: number; };
 export type Finding = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingDetail = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingPage = { items: ({ advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; })[] | null; total: number; };
@@ -686,7 +715,7 @@ export type MappingSimulation = { claims?: Record<string, unknown> | null; group
 export type MappingSimulationResult = { affected: ({ before: string; decision: { added: string[] | null; changed: boolean; denied: boolean; noAccess: boolean; reason: string; removed: string[] | null; role: string; source: string; stale: boolean; }; groups: string[] | null; userId: string; username: string; })[] | null; incomplete: number; missing: string[] | null; subject: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; }; subjectClaims: ({ name: string; type: string; value: string; })[] | null; unread: number; };
 export type MappingVersion = { actor: string; createdAt: string; id: number; reason: string; rules: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; };
 export type Marketplace = { catalogs: ({ channel: string; error: string; expires: string | null; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; serial: number; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; installed: ({ configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { $schema: string; api: number; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; host: string; in: string; login: string; name: string; password: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; type: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; host: string; in: string; login: string; name: string; password: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; when: string; } | null; export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; when: string; } | null; batch: { interval: string; size: number; } | null; description: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { $schema: string; api: number; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; host: string; in: string; login: string; name: string; password: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; type: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; host: string; in: string; login: string; name: string; password: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; when: string; } | null; export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; when: string; } | null; batch: { interval: string; size: number; } | null; description: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; size: number; source: string; sourceName: string; tier: string; })[] | null; };
-export type Me = { displayName: string; id: string; role: string; serverVersion: string; username: string; };
+export type Me = { displayName: string; home: string; id: string; kind: string; role: string; serverVersion: string; username: string; };
 export type MergeInput = { into: string; };
 export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
@@ -905,10 +934,10 @@ export type Promotion = { appliedAt: string | null; changes: ({ after: { folder:
 export type PromotionInput = { items?: ({ kind?: string; name?: string; })[] | null; message?: string; remoteId?: string; remoteWorkspace?: string; runAs?: string; sourceId: string; targetId?: string; };
 export type PromotionReview = { approve?: boolean; comment?: string; };
 export type ProposalInput = { arguments?: Record<string, unknown> | null; expiresMinutes?: number; kind: string; rationale: string; target: unknown; };
-export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; groups: string; idAttribute: string; nestedGroups: boolean; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; health: { lastError: string; lastFailure: string | null; lastSuccess: string | null; test: { account: { displayName: string; email: string; emailClaim: string; emailUnverified: boolean; username: string; usernameClaim: string; } | null; at: string; by: string; claims: ({ name: string; type: string; value: string; })[] | null; error: string; groups: string[] | null; groupsComplete: boolean; mapping: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; } | null; ok: boolean; staged: boolean; subject: string; tenant: string; tenantAllowed: boolean; usernameTaken: boolean; version: number; } | null; }; id: string; issuer: string; kind: string; lastSync: string; name: string; policy: { approval: string; default: boolean; domains: string[] | null; emailClaim: string; enforceRoles: string[] | null; enforceWorkspaces: string[] | null; entitlementHours: number; guests: boolean; icon: string; maxAuthAgeMinutes: number; maxRole: string; mfaValues: string[] | null; order: number; phishingResistantValues: string[] | null; provisioning: string; reauthHours: number; requireMapping: boolean; secretExpires: string; syncProfile: boolean; tenantClaim: string; tenants: string[] | null; trustMfa: boolean; usernameClaim: string; }; rollback: boolean; saml: { acsUrl: string; certificates: ({ notAfter: string; subject: string; })[] | null; entityId: string; fetchedAt: string | null; idpEntityId: string; idpSsoUrl: string; metadataFrom: string; metadataUrl: string; } | null; signup: { open: boolean; reason: string; } | null; staged: boolean; syncError: string; version: number; warnings: string[] | null; };
+export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; groups: string; idAttribute: string; nestedGroups: boolean; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; health: { lastError: string; lastFailure: string | null; lastSuccess: string | null; test: { account: { displayName: string; email: string; emailClaim: string; emailUnverified: boolean; username: string; usernameClaim: string; } | null; at: string; by: string; claims: ({ name: string; type: string; value: string; })[] | null; error: string; groups: string[] | null; groupsComplete: boolean; mapping: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; } | null; ok: boolean; staged: boolean; subject: string; tenant: string; tenantAllowed: boolean; usernameTaken: boolean; version: number; } | null; }; id: string; issuer: string; kind: string; lastSync: string; name: string; policy: { approval: string; default: boolean; domains: string[] | null; emailClaim: string; enforceRoles: string[] | null; enforceWorkspaces: string[] | null; entitlementHours: number; guests: boolean; icon: string; maxAuthAgeMinutes: number; maxRole: string; mfaValues: string[] | null; order: number; phishingResistantValues: string[] | null; provisioning: string; reauthHours: number; requireMapping: boolean; secretExpires: string; shareUsers: boolean; syncProfile: boolean; tenantClaim: string; tenants: string[] | null; trustMfa: boolean; usernameClaim: string; }; rollback: boolean; saml: { acsUrl: string; certificates: ({ notAfter: string; subject: string; })[] | null; entityId: string; fetchedAt: string | null; idpEntityId: string; idpSsoUrl: string; metadataFrom: string; metadataUrl: string; } | null; signup: { open: boolean; reason: string; } | null; staged: boolean; syncError: string; version: number; warnings: string[] | null; };
 export type ProviderAccessHints = { claims: ({ claim: string; looksLikeIds: boolean; values: ({ people: number; value: string; })[] | null; })[] | null; groupsClaim: string; incomplete: number; recent: ({ lastLogin: string | null; userId: string; username: string; })[] | null; sampled: number; unread: number; };
 export type ProviderCheck = { detail: string; name: string; ok: boolean; };
-export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; groups?: string; idAttribute?: string; nestedGroups?: boolean; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; health?: { lastError?: string; lastFailure?: string | null; lastSuccess?: string | null; test?: { account?: { displayName?: string; email?: string; emailClaim?: string; emailUnverified?: boolean; username?: string; usernameClaim?: string; } | null; at?: string; by?: string; claims?: ({ name?: string; type?: string; value?: string; })[] | null; error?: string; groups?: string[] | null; groupsComplete?: boolean; mapping?: { capped?: boolean; denied?: boolean; groups?: Record<string, boolean> | null; matched?: ({ allowAdmin?: boolean; approvedBy?: string; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; createdAt?: string; createdBy?: string; effect?: string; group?: string; id?: string; note?: string; provider?: string; providerId?: string; role?: string; status?: string; target?: string; targetName?: string; })[] | null; problems?: string[] | null; role?: string; workspaces?: Record<string, string> | null; } | null; ok?: boolean; staged?: boolean; subject?: string; tenant?: string; tenantAllowed?: boolean; usernameTaken?: boolean; version?: number; } | null; }; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; policy?: { approval?: string; default?: boolean; domains?: string[] | null; emailClaim?: string; enforceRoles?: string[] | null; enforceWorkspaces?: string[] | null; entitlementHours?: number; guests?: boolean; icon?: string; maxAuthAgeMinutes?: number; maxRole?: string; mfaValues?: string[] | null; order?: number; phishingResistantValues?: string[] | null; provisioning?: string; reauthHours?: number; requireMapping?: boolean; secretExpires?: string; syncProfile?: boolean; tenantClaim?: string; tenants?: string[] | null; trustMfa?: boolean; usernameClaim?: string; }; rollback?: boolean; saml?: { acsUrl?: string; certificates?: ({ notAfter?: string; subject?: string; })[] | null; entityId?: string; fetchedAt?: string | null; idpEntityId?: string; idpSsoUrl?: string; metadataFrom?: string; metadataUrl?: string; } | null; samlMetadata?: string; samlMetadataUrl?: string; signup?: { open?: boolean; reason?: string; } | null; staged?: boolean; syncError?: string; version?: number; warnings?: string[] | null; };
+export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; groups?: string; idAttribute?: string; nestedGroups?: boolean; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; health?: { lastError?: string; lastFailure?: string | null; lastSuccess?: string | null; test?: { account?: { displayName?: string; email?: string; emailClaim?: string; emailUnverified?: boolean; username?: string; usernameClaim?: string; } | null; at?: string; by?: string; claims?: ({ name?: string; type?: string; value?: string; })[] | null; error?: string; groups?: string[] | null; groupsComplete?: boolean; mapping?: { capped?: boolean; denied?: boolean; groups?: Record<string, boolean> | null; matched?: ({ allowAdmin?: boolean; approvedBy?: string; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; createdAt?: string; createdBy?: string; effect?: string; group?: string; id?: string; note?: string; provider?: string; providerId?: string; role?: string; status?: string; target?: string; targetName?: string; })[] | null; problems?: string[] | null; role?: string; workspaces?: Record<string, string> | null; } | null; ok?: boolean; staged?: boolean; subject?: string; tenant?: string; tenantAllowed?: boolean; usernameTaken?: boolean; version?: number; } | null; }; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; policy?: { approval?: string; default?: boolean; domains?: string[] | null; emailClaim?: string; enforceRoles?: string[] | null; enforceWorkspaces?: string[] | null; entitlementHours?: number; guests?: boolean; icon?: string; maxAuthAgeMinutes?: number; maxRole?: string; mfaValues?: string[] | null; order?: number; phishingResistantValues?: string[] | null; provisioning?: string; reauthHours?: number; requireMapping?: boolean; secretExpires?: string; shareUsers?: boolean; syncProfile?: boolean; tenantClaim?: string; tenants?: string[] | null; trustMfa?: boolean; usernameClaim?: string; }; rollback?: boolean; saml?: { acsUrl?: string; certificates?: ({ notAfter?: string; subject?: string; })[] | null; entityId?: string; fetchedAt?: string | null; idpEntityId?: string; idpSsoUrl?: string; metadataFrom?: string; metadataUrl?: string; } | null; samlMetadata?: string; samlMetadataUrl?: string; signup?: { open?: boolean; reason?: string; } | null; staged?: boolean; syncError?: string; version?: number; warnings?: string[] | null; };
 export type ProviderMigration = { items: ({ identityId?: string; ready?: boolean; roleBefore?: string; status?: string; subject?: string; userId?: string; username?: string; })[] | null; targetId: string; transferRoles?: boolean; };
 export type ProviderMigrationPreview = { items: Record<string, unknown>; ready: boolean; };
 export type ProviderMigrationRecord = { createdAt: string; createdBy: string; id: string; items: ({ identityId: string; ready: boolean; roleBefore: string; status: string; subject: string; userId: string; username: string; })[] | null; rolledBackAt: string | null; rolledBackBy: string; sourceId: string; target: string; targetId: string; };
@@ -1057,6 +1086,12 @@ export type Session = { address: string; amr: string[] | null; assurance: string
 export type SessionAssurance = { amr: string[] | null; assurance: string; required: string; stepUpAt: string | null; };
 export type Settings = { allowContainerRemoval?: boolean; inspectRole?: "viewer" | "operator" | "admin"; instanceName?: string; logsRole?: "viewer" | "operator" | "admin"; maskEnvironment?: boolean; refreshSeconds?: number; };
 export type Setup = { password: string; setupToken: string; username: string; };
+export type ShareUser = { createdAt: string; directoryName: string; displayName: string; email: string; expiresAt: string | null; fileAccessPassword: boolean; hasPassword: boolean; id: string; lastProtocol: string; lastUsed: string | null; note: string; provider: string; providerId: string; selfService: boolean; shares: string[] | null; source: string; sponsor: string; sshKeys: number; state: string; statusReason: string; twoFactor: boolean; username: string; };
+export type ShareUserCreated = { invitation: string; link: string; mailed: boolean; password: string; user: { createdAt: string; directoryName: string; displayName: string; email: string; expiresAt: string | null; fileAccessPassword: boolean; hasPassword: boolean; id: string; lastProtocol: string; lastUsed: string | null; note: string; provider: string; providerId: string; selfService: boolean; shares: string[] | null; source: string; sponsor: string; sshKeys: number; state: string; statusReason: string; twoFactor: boolean; username: string; } | null; warning: string; };
+export type ShareUserInput = { directoryUsername?: string; displayName?: string; email?: string; expiresAt?: string | null; grants?: ({ allowCidrs?: string[] | null; level?: string; shareId?: string; })[] | null; note?: string; password?: string; passwordMode?: string; providerId?: string; selfService?: boolean | null; source?: string; sshKeys?: ({ expiresAt?: string | null; name?: string; publicKey?: string; })[] | null; username?: string; };
+export type ShareUserPassword = { password: string; };
+export type ShareUserPasswordInput = { generate?: boolean; password?: string; };
+export type ShareUserProvider = { id: string; kind: string; name: string; shareUsers: boolean; };
 export type ShiftList = { final: ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null; from: string; layers: Record<string, ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null> | null; to: string; };
 export type SignalInput = { alertId: number; };
 export type SoftwareFleetPage = { indexed: string | null; items: ({ ecosystem: string; licenses: string[] | null; name: string; purl: string; servers: number; stacks: number; uses: ({ kind: string; resource: string; serverId: string; serverName: string; stack: string; stackId: string; })[] | null; version: string; })[] | null; servers: number; total: number; };
@@ -1173,6 +1208,10 @@ export type TokenExchanged = { expiresAt: string; key: string; role: string; ser
 export type TokenRevocation = { id?: string; jti?: string; reason?: string; revokedAt?: string; revokedBy?: string; subject?: string; until?: string; };
 export type TokenTest = { claims: Record<string, unknown> | null; error: string; ok: boolean; role: string; rule: number; serviceAccount: string; subject: string; };
 export type TokenTestInput = { token: string; };
+export type TransferJob = { alerters: string[] | null; createdAt: string; editedInFlowBuilder: boolean; flowId: string; flowMissing: boolean; id: string; mode: string; name: string; nextRun: string | null; options: { exclude: string[] | null; include: string[] | null; largerThan: number; mirrorDeletions: boolean; newerThanDays: number; overwrite: string; verify: string; }; owner: string; ownerId: string; runs: ({ actor: string; bytes: number; copied: number; failed: number; finishedAt: string | null; firstFailure: string; moved: number; runId: string; skipped: number; startedAt: string; state: string; trashed: number; })[] | null; schedule: { every: number; expression: string; kind: string; time: string; timezone: string; weekdays: string[] | null; }; source: { id: string; kind: string; name: string; path: string; }; target: { id: string; kind: string; name: string; path: string; }; updatedAt: string; version: number; workspaceId: string; };
+export type TransferJobInput = { alerters?: string[] | null; mode: string; name: string; options?: { exclude?: string[] | null; include?: string[] | null; largerThan?: number; mirrorDeletions?: boolean; newerThanDays?: number; overwrite?: string; verify?: string; }; schedule: { every?: number; expression?: string; kind?: string; time?: string; timezone?: string; weekdays?: string[] | null; }; source: { id?: string; kind?: string; path?: string; }; target: { id?: string; kind?: string; path?: string; }; version?: number; workspaceId?: string; };
+export type TransferJobRun = { dryRun?: boolean; };
+export type TransferJobRunResult = { actions: ({ action: string; bytes: number; path: string; })[] | null; bytes: number; copied: number; dryRun: boolean; failed: number; failures: ({ error: string; path: string; })[] | null; moved: number; skipped: number; trashed: number; };
 export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
@@ -3554,6 +3593,353 @@ export interface Operations {
    * `GET /api/environments/{id}/host/files/settings` · requires administrator.
    */
   readServerSFileSettings(id: string, query?: Query): Promise<HostFileSettings>;
+  /**
+   * List file shares.
+   * Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).
+   * `GET /api/file-shares` · requires any role.
+   */
+  listFileShares(query?: Query): Promise<FileShare[]>;
+  /**
+   * Create a file share.
+   * Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+   * `POST /api/file-shares` · requires any role.
+   */
+  createFileShare(body: FileShareInput): Promise<FileShare>;
+  /**
+   * List sources for new shares.
+   * For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.
+   * `GET /api/file-shares/sources` · requires any role.
+   */
+  listSourcesForNewShares(query?: Query): Promise<FileShareSources>;
+  /**
+   * Read a file share.
+   * By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.
+   * `GET /api/file-shares/{id}` · requires any role.
+   */
+  readFileShare(id: string, query?: Query): Promise<FileShare>;
+  /**
+   * Change a file share.
+   * Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.
+   * `PUT /api/file-shares/{id}` · requires any role.
+   */
+  changeFileShare(id: string, body: FileShareInput): Promise<FileShare>;
+  /**
+   * Archive a file share.
+   * Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).
+   * `POST /api/file-shares/{id}/archive` · requires any role.
+   */
+  archiveFileShare(id: string): Promise<FileShare>;
+  /**
+   * Restore a file share.
+   * Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).
+   * `POST /api/file-shares/{id}/restore` · requires any role.
+   */
+  restoreFileShare(id: string): Promise<FileShare>;
+  /**
+   * Confirm a share's mount.
+   * For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.
+   * `POST /api/file-shares/{id}/confirm-mount` · requires any role.
+   */
+  confirmShareSMount(id: string): Promise<FileShare>;
+  /**
+   * Read a share's usage.
+   * Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.
+   * `GET /api/file-shares/{id}/usage` · requires any role.
+   */
+  readShareSUsage(id: string, query?: Query): Promise<FileShareUsage>;
+  /**
+   * Measure a share's usage.
+   * Measures the share's folder now through the server's agent (at most a million entries).
+   * `POST /api/file-shares/{id}/usage` · requires any role.
+   */
+  measureShareSUsage(id: string): Promise<FileShareUsage>;
+  /**
+   * List a share's grants.
+   * Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.
+   * `GET /api/file-shares/{id}/grants` · requires any role.
+   */
+  listShareSGrants(id: string, query?: Query): Promise<FileShareGrant[]>;
+  /**
+   * Grant access to a share.
+   * principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).
+   * `POST /api/file-shares/{id}/grants` · requires any role.
+   */
+  grantAccessToShare(id: string, body: FileShareGrantInput): Promise<FileShareGrant>;
+  /**
+   * Change a grant.
+   * Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).
+   * `PUT /api/file-shares/{id}/grants/{grant}` · requires any role.
+   */
+  changeGrant(id: string, grant: string, body: FileShareGrantInput): Promise<FileShareGrant>;
+  /**
+   * Revoke a grant.
+   * Applies to open sessions at once. Audited (fileshare.grant.revoke).
+   * `DELETE /api/file-shares/{id}/grants/{grant}` · requires any role.
+   */
+  revokeGrant(id: string, grant: string): Promise<OK>;
+  /**
+   * Search people and groups to grant.
+   * q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.
+   * `GET /api/file-shares/{id}/principals` · requires any role.
+   */
+  searchPeopleAndGroupsToGrant(id: string, query?: Query): Promise<FileSharePrincipal[]>;
+  /**
+   * Read a share's activity.
+   * Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.
+   * `GET /api/file-shares/{id}/activity` · requires any role.
+   */
+  readShareSActivity(id: string, query?: Query): Promise<FileShareActivity>;
+  /**
+   * Read the File Sharing summary.
+   * Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.
+   * `GET /api/file-sharing/summary` · requires any role.
+   */
+  readFileSharingSummary(query?: Query): Promise<FileSharingSummary>;
+  /**
+   * List Share Users.
+   * Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.
+   * `GET /api/share-users` · requires any role.
+   */
+  listShareUsers(query?: Query): Promise<ShareUser[]>;
+  /**
+   * Create a Share User.
+   * source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.
+   * `POST /api/share-users` · requires any role.
+   */
+  createShareUser(body: ShareUserInput): Promise<ShareUserCreated>;
+  /**
+   * List Share User sign-in providers.
+   * Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.
+   * `GET /api/share-users/providers` · requires any role.
+   */
+  listShareUserSignInProviders(query?: Query): Promise<ShareUserProvider[]>;
+  /**
+   * Find a directory account.
+   * provider and username: looks the account up with the provider's search bind. 404 when no single account matches.
+   * `GET /api/share-users/directory` · requires any role.
+   */
+  findDirectoryAccount(query?: Query): Promise<DirectoryAccount>;
+  /**
+   * Read a Share User.
+   * `GET /api/share-users/{id}` · requires any role.
+   */
+  readShareUser(id: string, query?: Query): Promise<ShareUser>;
+  /**
+   * Change a Share User.
+   * displayName, email, expiresAt, selfService and note. The username and source do not change.
+   * `PUT /api/share-users/{id}` · requires any role.
+   */
+  changeShareUser(id: string, body: ShareUserInput): Promise<ShareUser>;
+  /**
+   * Suspend a Share User.
+   * Ends their sessions at once and their file sessions within a minute. Nothing is removed.
+   * `POST /api/share-users/{id}/suspend` · requires any role.
+   */
+  suspendShareUser(id: string): Promise<ShareUser>;
+  /**
+   * Resume a Share User.
+   * 409 when they have expired: change the expiry first.
+   * `POST /api/share-users/{id}/resume` · requires any role.
+   */
+  resumeShareUser(id: string): Promise<ShareUser>;
+  /**
+   * Send a Share User a set-up link.
+   * Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.
+   * `POST /api/share-users/{id}/invite` · requires any role.
+   */
+  sendShareUserSetUpLink(id: string): Promise<OK>;
+  /**
+   * Set a Share User's password.
+   * Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.
+   * `POST /api/share-users/{id}/password` · requires any role.
+   */
+  setShareUserSPassword(id: string, body: ShareUserPasswordInput): Promise<ShareUserPassword>;
+  /**
+   * List a Share User's file access secrets.
+   * Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.
+   * `GET /api/share-users/{id}/secrets` · requires any role.
+   */
+  listShareUserSFileAccessSecrets(id: string, query?: Query): Promise<FileAccessSecret[]>;
+  /**
+   * Add a file access secret.
+   * kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.
+   * `POST /api/share-users/{id}/secrets` · requires any role.
+   */
+  addFileAccessSecret(id: string, body: FileAccessSecretInput): Promise<FileAccessSecretCreated>;
+  /**
+   * Revoke a file access secret.
+   * Open file sessions using it end within a minute.
+   * `POST /api/share-users/{id}/secrets/{secret}/revoke` · requires any role.
+   */
+  revokeFileAccessSecret(id: string, secret: string): Promise<OK>;
+  /**
+   * Read file protocol settings.
+   * SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.
+   * `GET /api/file-protocols` · requires administrator.
+   */
+  readFileProtocolSettings(query?: Query): Promise<FileProtocol[]>;
+  /**
+   * Change a file protocol.
+   * enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).
+   * `PUT /api/file-protocols/{protocol}` · requires administrator.
+   */
+  changeFileProtocol(protocol: string, body: FileProtocolInput): Promise<FileProtocol>;
+  /**
+   * Rotate the SSH host key.
+   * Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).
+   * `POST /api/file-protocols/sftp/rotate-key` · requires administrator.
+   */
+  rotateSSHHostKey(): Promise<FileProtocol>;
+  /**
+   * Read the File Share page settings.
+   * Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.
+   * `GET /api/file-page` · requires administrator.
+   */
+  readFileSharePageSettings(query?: Query): Promise<FilePage>;
+  /**
+   * Change the File Share page settings.
+   * title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; "" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).
+   * `PUT /api/file-page` · requires administrator.
+   */
+  changeFileSharePageSettings(body: FilePageInput): Promise<FilePage>;
+  /**
+   * Verify the File Share hostname.
+   * Checks the TXT record _wemanageit-files.<hostname> holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/<token>). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).
+   * `POST /api/file-page/domain/verify` · requires administrator.
+   */
+  verifyFileShareHostname(): Promise<FilePage>;
+  /**
+   * List LAN connectors.
+   * Per server: protocol, listen addresses, allowed client networks, presented shares (elsewhere: the share lives on another server and its traffic passes through this one), identity and state (off, starting, listening, option-missing, agent-too-old, port-in-use, offline, error).
+   * `GET /api/file-connectors` · requires administrator.
+   */
+  listLANConnectors(query?: Query): Promise<FileConnector[]>;
+  /**
+   * Add a LAN connector.
+   * environmentId, protocol nfs (smb is refused: no sound pure-Go SMB server), listen (1–8 private addresses, ip or ip:port, port 2049 by default), allowCidrs (required, 1–64 networks within 10/8, 172.16/12, 192.168/16 or fc00::/7), shares (that allow NFS), identityId (the person or Share User whose grants it uses) and enabled. Read-only whatever the grants; options uid and gid (default 65534) are the owner clients see. Turning it on needs step-up. The server's agent must run with -file-connector nfs. 409 when the server already has one. Audited (fileshare.connector.create).
+   * `POST /api/file-connectors` · requires administrator.
+   */
+  addLANConnector(body: FileConnectorInput): Promise<FileConnector>;
+  /**
+   * Read a server's connector options.
+   * Asks the server's agent which connector protocols its -file-connector option allows and lists its addresses, marking the private ones. problem says why it could not answer (offline, too old).
+   * `GET /api/file-connectors/servers/{environment}` · requires administrator.
+   */
+  readServerSConnectorOptions(environment: string, query?: Query): Promise<ConnectorServer>;
+  /**
+   * Read a LAN connector.
+   * As in the list.
+   * `GET /api/file-connectors/{id}` · requires administrator.
+   */
+  readLANConnector(id: string, query?: Query): Promise<FileConnector>;
+  /**
+   * Change a LAN connector.
+   * As when adding, with the current version (409 when stale); the server and protocol stay. Core reconnects the agent with the new settings at once. Turning it on needs step-up. Audited (fileshare.connector.update).
+   * `PUT /api/file-connectors/{id}` · requires administrator.
+   */
+  changeLANConnector(id: string, body: FileConnectorInput): Promise<FileConnector>;
+  /**
+   * List File Connections.
+   * Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
+   * `GET /api/file-connections` · requires any role.
+   */
+  listFileConnections(query?: Query): Promise<FileConnection[]>;
+  /**
+   * Add a File Connection.
+   * Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).
+   * `POST /api/file-connections` · requires any role.
+   */
+  addFileConnection(body: FileConnectionInput): Promise<FileConnection>;
+  /**
+   * Read a File Connection.
+   * Needs File sharing management.
+   * `GET /api/file-connections/{id}` · requires any role.
+   */
+  readFileConnection(id: string, query?: Query): Promise<FileConnection>;
+  /**
+   * Change a File Connection.
+   * As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).
+   * `PUT /api/file-connections/{id}` · requires any role.
+   */
+  changeFileConnection(id: string, body: FileConnectionInput): Promise<FileConnection>;
+  /**
+   * Test a File Connection.
+   * Connects as the caller and lists the base folder; the result is kept as the connection's last check.
+   * `POST /api/file-connections/{id}/test` · requires any role.
+   */
+  testFileConnection(id: string): Promise<FileConnectionTest>;
+  /**
+   * Browse a File Connection.
+   * ?path= under the base folder, as the caller.
+   * `GET /api/file-connections/{id}/files` · requires any role.
+   */
+  browseFileConnection(id: string, query?: Query): Promise<FileListing>;
+  /**
+   * Download from a File Connection.
+   * ?path=; sent as an attachment. Audited (fileshare.connection.download).
+   * `GET /api/file-connections/{id}/files/download` · requires any role.
+   */
+  downloadFromFileConnection(id: string, query?: Query): Promise<FileDownload>;
+  /**
+   * List Transfer Jobs.
+   * Needs File sharing management. Each job with its last run and next run.
+   * `GET /api/transfer-jobs` · requires any role.
+   */
+  listTransferJobs(query?: Query): Promise<TransferJob[]>;
+  /**
+   * Add a Transfer Job.
+   * Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+   * `POST /api/transfer-jobs` · requires any role.
+   */
+  addTransferJob(body: TransferJobInput): Promise<TransferJob>;
+  /**
+   * Read a Transfer Job.
+   * Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.
+   * `GET /api/transfer-jobs/{id}` · requires any role.
+   */
+  readTransferJob(id: string, query?: Query): Promise<TransferJob>;
+  /**
+   * Change a Transfer Job.
+   * As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).
+   * `PUT /api/transfer-jobs/{id}` · requires any role.
+   */
+  changeTransferJob(id: string, body: TransferJobInput): Promise<TransferJob>;
+  /**
+   * Run a Transfer Job.
+   * dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).
+   * `POST /api/transfer-jobs/{id}/run` · requires any role.
+   */
+  runTransferJob(id: string, body: TransferJobRun): Promise<Job>;
+  /**
+   * Read File Sharing settings.
+   * Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
+   * `GET /api/file-sharing/settings` · requires administrator.
+   */
+  readFileSharingSettings(query?: Query): Promise<FileSharingSettings>;
+  /**
+   * Change File Sharing settings.
+   * anonConnMbps and anonShareMbps from 0 to 100000, anonSessions from 0 to 10000; 0 means no limit. Audited (fileshare.settings.update).
+   * `PUT /api/file-sharing/settings` · requires administrator.
+   */
+  changeFileSharingSettings(body: FileSharingSettings): Promise<FileSharingSettings>;
+  /**
+   * List a share's public links.
+   * Needs File sharing management or a Manage grant. Active links first. A link's token is never shown again; hint is its last four characters. state is active, expired, revoked, limit (download limit reached) or locked (wrong passwords).
+   * `GET /api/file-shares/{id}/links` · requires any role.
+   */
+  listShareSPublicLinks(id: string, query?: Query): Promise<FileShareLink[]>;
+  /**
+   * Make a public link.
+   * Needs File sharing management or a Manage grant. kind files (a folder or a file to download; allowUpload lets visitors upload into the folder) or dropbox (a folder visitors upload into and never see). expiresAt is required: at most 365 days, and no later than the creator's own access. password (8 to 72 bytes) is optional. The share must allow Web. The answer carries the url and token once. The link acts as its creator: it stops working when their access no longer allows it. Audited (fileshare.link.create).
+   * `POST /api/file-shares/{id}/links` · requires any role.
+   */
+  makePublicLink(id: string, body: FileShareLinkInput): Promise<FileShareLinkCreated>;
+  /**
+   * Revoke a public link.
+   * Needs File sharing management or a Manage grant. The link stops working at once. Audited (fileshare.link.revoke).
+   * `POST /api/file-shares/{id}/links/{link}/revoke` · requires any role.
+   */
+  revokePublicLink(id: string, link: string): Promise<OK>;
   /**
    * Allow or stop file changes.
    * Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
@@ -10977,7 +11363,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
   addExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods",["id"],true],
+  addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
+  addFileConnection: ["POST","/api/file-connections",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
+  addLANConnector: ["POST","/api/file-connectors",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
   addNoteToAsset: ["POST","/api/inventory/assets/{id}/notes",["id"],true],
@@ -10995,6 +11384,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addSSHServer: ["POST","/api/ssh-servers",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
+  addTransferJob: ["POST","/api/transfer-jobs",[],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
   analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
@@ -11018,6 +11408,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
   archiveCostBudget: ["POST","/api/costs/budgets/{id}/archive",["id"],false],
   archiveEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/archive",["id","evaluation"],false],
+  archiveFileShare: ["POST","/api/file-shares/{id}/archive",["id"],false],
   archiveFlowTemplate: ["POST","/api/flow-templates/{id}/archive",["id"],false],
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
   archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
@@ -11042,6 +11433,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   banAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/ban",["id"],true],
   bindConnectionSScopesToWorkspaces: ["PUT","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
+  browseFileConnection: ["GET","/api/file-connections/{id}/files",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   browseOpenBaoSecrets: ["GET","/api/secret-references/browse",[],false],
   browseSSHServerFolder: ["GET","/api/ssh-servers/{id}/files",["id"],false],
@@ -11071,8 +11463,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
+  changeFileConnection: ["PUT","/api/file-connections/{id}",["id"],true],
+  changeFileProtocol: ["PUT","/api/file-protocols/{protocol}",["protocol"],true],
+  changeFileShare: ["PUT","/api/file-shares/{id}",["id"],true],
+  changeFileSharePageSettings: ["PUT","/api/file-page",[],true],
+  changeFileSharingSettings: ["PUT","/api/file-sharing/settings",[],true],
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
+  changeGrant: ["PUT","/api/file-shares/{id}/grants/{grant}",["id","grant"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
   changeHostFileOrFolder: ["POST","/api/environments/{id}/host/files/change",["id"],true],
   changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
@@ -11080,6 +11478,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
+  changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeNotificationAudience: ["PUT","/api/notify/audiences/{id}",["id"],true],
@@ -11098,12 +11497,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSettingsAcrossWorkspaces: ["PUT","/api/instance/workspaces",[],true],
   changeSeveralAssets: ["PUT","/api/inventory/bulk",[],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
+  changeShareUser: ["PUT","/api/share-users/{id}",["id"],true],
   changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
   changeSwarmNode: ["PUT","/api/swarms/{id}/nodes/{node}",["id","node"],true],
   changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
   changeSwarmService: ["PUT","/api/swarms/{id}/services/{service}",["id","service"],true],
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
+  changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
@@ -11146,6 +11547,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
   configureStepCaAddOn: ["PUT","/api/addons/step-ca/settings",[],true],
   confirmOrRejectSuggestedRelationship: ["POST","/api/inventory/edges/{id}/decision",["id"],true],
+  confirmShareSMount: ["POST","/api/file-shares/{id}/confirm-mount",["id"],false],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
@@ -11191,6 +11593,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createEscalationPolicy: ["POST","/api/escalation-policies",[],true],
   createEvaluation: ["POST","/api/flows/{id}/evaluations",["id"],true],
   createEventTrigger: ["POST","/api/triggers",[],true],
+  createFileShare: ["POST","/api/file-shares",[],true],
   createFleetDeployment: ["POST","/api/fleets/deployments",[],true],
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
@@ -11238,6 +11641,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
   createSecretBackend: ["POST","/api/secret-backends",[],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
+  createShareUser: ["POST","/api/share-users",[],true],
   createSilence: ["POST","/api/observe/silences",[],true],
   createSnapshot: ["POST","/api/observe/snapshots",[],true],
   createStatusPage: ["POST","/api/uptime/pages",[],true],
@@ -11375,6 +11779,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
+  downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/download",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
@@ -11409,6 +11814,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
+  findDirectoryAccount: ["GET","/api/share-users/directory",[],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   finishHostUpload: ["POST","/api/environments/{id}/host/files/uploads/{upload}/commit",["id","upload"],true],
   finishRunbookRun: ["POST","/api/runbook-runs/{id}/finish",["id"],true],
@@ -11425,6 +11831,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getDefaultOpenBaoBackend: ["GET","/api/secret-references/backend",[],false],
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
+  grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -11555,6 +11962,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExternalSubscriberSContactMethods: ["GET","/api/notify/subscribers/{id}/contact-methods",["id"],false],
   listExternalSubscriberSUnsubscribedContactMethods: ["GET","/api/notify/subscribers/{id}/unsubscribes",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
+  listFileConnections: ["GET","/api/file-connections",[],false],
+  listFileShares: ["GET","/api/file-shares",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
   listFindings2: ["GET","/api/compliance/findings",[],false],
   listFindingsDueForFixCheck: ["GET","/api/vulnerabilities/rechecks",[],false],
@@ -11615,6 +12024,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesServices: ["GET","/api/environments/{id}/kubernetes/services",["id"],false],
   listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
+  listLANConnectors: ["GET","/api/file-connectors",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listLoginsTeleportAllowsYouOnServer: ["GET","/api/servers/{id}/teleport/logins",["id"],false],
@@ -11699,6 +12109,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
+  listShareSGrants: ["GET","/api/file-shares/{id}/grants",["id"],false],
+  listShareSPublicLinks: ["GET","/api/file-shares/{id}/links",["id"],false],
+  listShareUserSFileAccessSecrets: ["GET","/api/share-users/{id}/secrets",["id"],false],
+  listShareUserSignInProviders: ["GET","/api/share-users/providers",[],false],
+  listShareUsers: ["GET","/api/share-users",[],false],
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listShifts: ["GET","/api/oncall/schedules/{id}/shifts",["id"],false],
@@ -11707,6 +12122,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSourcePresets: ["GET","/api/notify/source-presets",[],false],
   listSourceSCapturedPayloads: ["GET","/api/notify/sources/{id}/samples",["id"],false],
   listSourceSRejectedRequests: ["GET","/api/notify/sources/{id}/rejects",["id"],false],
+  listSourcesForNewShares: ["GET","/api/file-shares/sources",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
@@ -11729,6 +12145,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
@@ -11768,6 +12185,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
+  makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
   mapTeleportNodeToServer: ["PUT","/api/teleport/connections/{id}/nodes/{node}",["id","node"],true],
@@ -11780,6 +12198,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   markNotificationUnread: ["POST","/api/notifications/{id}/unread",["id"],false],
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
+  measureShareSUsage: ["POST","/api/file-shares/{id}/usage",["id"],false],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
@@ -11954,6 +12373,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
+  readFileConnection: ["GET","/api/file-connections/{id}",["id"],false],
+  readFileProtocolSettings: ["GET","/api/file-protocols",[],false],
+  readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
+  readFileSharePageSettings: ["GET","/api/file-page",[],false],
+  readFileSharingSettings: ["GET","/api/file-sharing/settings",[],false],
+  readFileSharingSummary: ["GET","/api/file-sharing/summary",[],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
   readFlameGraph: ["POST","/api/observe/profiles/flamegraph",[],true],
@@ -12002,6 +12427,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readKubernetesObject: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
   readKubernetesPod: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",["id","ns","pod"],false],
   readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],
+  readLANConnector: ["GET","/api/file-connectors/{id}",["id"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readLastSavedResponse: ["GET","/api/uptime/monitors/{id}/response",["id"],false],
   readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
@@ -12074,6 +12500,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSConnectorOptions: ["GET","/api/file-connectors/servers/{environment}",["environment"],false],
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
   readServerSFail2ban: ["GET","/api/environments/{id}/fail2ban",["id"],false],
   readServerSFail2banNow: ["POST","/api/environments/{id}/fail2ban/refresh",["id"],false],
@@ -12086,6 +12513,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readServiceMap: ["GET","/api/inventory/graph",[],false],
+  readShareSActivity: ["GET","/api/file-shares/{id}/activity",["id"],false],
+  readShareSUsage: ["GET","/api/file-shares/{id}/usage",["id"],false],
+  readShareUser: ["GET","/api/share-users/{id}",["id"],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
   readStackSCosts: ["GET","/api/costs/stacks/{id}",["id"],false],
@@ -12114,6 +12544,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readTrace: ["GET","/api/observe/traces/{traceId}",["traceId"],false],
+  readTransferJob: ["GET","/api/transfer-jobs/{id}",["id"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeKuma: ["POST","/api/uptime/imports",[],true],
   readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
@@ -12242,6 +12673,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreExternalSubscriberFromTrash: ["POST","/api/notify/subscribers/{id}/restore",["id"],false],
+  restoreFileShare: ["POST","/api/file-shares/{id}/restore",["id"],false],
   restoreFlowTemplate: ["POST","/api/flow-templates/{id}/restore",["id"],false],
   restoreFlowVersion: ["POST","/api/flows/{id}/versions/{version}/restore",["id","version"],true],
   restoreFreezeWindow: ["POST","/api/changes/freezes/{id}/restore",["id"],false],
@@ -12256,6 +12688,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreWebhookSourceFromTrash: ["POST","/api/notify/sources/{id}/restore",["id"],false],
   resubscribeExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/unsubscribes/{cid}/undo",["id","cid"],false],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
+  resumeShareUser: ["POST","/api/share-users/{id}/resume",["id"],false],
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
@@ -12266,9 +12699,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
+  revokeFileAccessSecret: ["POST","/api/share-users/{id}/secrets/{secret}/revoke",["id","secret"],false],
   revokeFreezeOverride: ["POST","/api/changes/overrides/{id}/revoke",["id"],false],
+  revokeGrant: ["DELETE","/api/file-shares/{id}/grants/{grant}",["id","grant"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
+  revokePublicLink: ["POST","/api/file-shares/{id}/links/{link}/revoke",["id","link"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
   revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
   revokeScrapeToken: ["DELETE","/api/metrics/token",[],false],
@@ -12286,6 +12722,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
+  rotateSSHHostKey: ["POST","/api/file-protocols/sftp/rotate-key",[],false],
   rotateSourceSSecret: ["POST","/api/notify/sources/{id}/rotate-secret",["id"],false],
   rotateSwarmConfig: ["POST","/api/swarms/{id}/configs/{object}/rotate",["id","object"],true],
   rotateSwarmSecret: ["POST","/api/swarms/{id}/secrets/{object}/rotate",["id","object"],true],
@@ -12313,6 +12750,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
+  runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],
@@ -12364,12 +12802,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
   searchIndexStatus: ["GET","/api/search/status",[],false],
   searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
+  searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
   sendPieceOfHostUpload: ["PATCH","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],true],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
+  sendShareUserSetUpLink: ["POST","/api/share-users/{id}/invite",["id"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
   sendTestEntry: ["POST","/api/audit/destinations/{id}/test",["id"],false],
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
@@ -12399,6 +12839,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
   setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
+  setShareUserSPassword: ["POST","/api/share-users/{id}/password",["id"],true],
   setUpSSHCertificatesOnServer: ["POST","/api/servers/{id}/ssh",["id"],false],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSAILimit: ["PUT","/api/flows/ai/limits",[],true],
@@ -12427,6 +12868,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   summarizeFlowInsights: ["GET","/api/flows/insights",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   summarizeNotificationSubscribers: ["GET","/api/notify/subscriber-summaries",[],false],
+  suspendShareUser: ["POST","/api/share-users/{id}/suspend",["id"],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
@@ -12440,6 +12882,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/test",["id","cid"],false],
+  testFileConnection: ["POST","/api/file-connections/{id}/test",["id"],false],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testIncidentRules: ["POST","/api/incident-rules/test",[],true],
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],
@@ -12569,6 +13012,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   useConfigMapOrSecretInWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",["id","ns","kind","name"],true],
   verifyAuditChain: ["GET","/api/audit/verify",[],false],
   verifyExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/verify",["id","cid"],true],
+  verifyFileShareHostname: ["POST","/api/file-page/domain/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],

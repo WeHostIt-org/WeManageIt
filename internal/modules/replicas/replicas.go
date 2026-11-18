@@ -376,6 +376,7 @@ func (m *Module) Accept(next http.Handler) http.Handler {
 		r2 := r.Clone(r.Context())
 		r2.Header.Del(forwardedHeader)
 		r2.RemoteAddr = f[2]
+		r2 = r2.WithContext(context.WithValue(r2.Context(), forwardedKey{}, true))
 		// Only the scheme matters past the standby; its TLS state stays
 		// with the connection the client made.
 		if f[3] == "http" {

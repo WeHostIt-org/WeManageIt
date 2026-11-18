@@ -3687,6 +3687,565 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/host/files/settings", &[("id", id)]), query, None).await
     }
 
+    /// List file shares.
+    ///
+    /// Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).
+    ///
+    /// `GET /api/file-shares` · requires any role.
+    pub async fn list_file_shares(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-shares", query, None).await
+    }
+
+    /// Create a file share.
+    ///
+    /// Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+    ///
+    /// `POST /api/file-shares` · requires any role.
+    ///
+    /// Body schema: `FileShareInput` in the OpenAPI contract.
+    pub async fn create_file_share<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/file-shares", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List sources for new shares.
+    ///
+    /// For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.
+    ///
+    /// `GET /api/file-shares/sources` · requires any role.
+    pub async fn list_sources_for_new_shares(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-shares/sources", query, None).await
+    }
+
+    /// Read a file share.
+    ///
+    /// By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.
+    ///
+    /// `GET /api/file-shares/{id}` · requires any role.
+    pub async fn read_file_share(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-shares/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a file share.
+    ///
+    /// Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.
+    ///
+    /// `PUT /api/file-shares/{id}` · requires any role.
+    ///
+    /// Body schema: `FileShareInput` in the OpenAPI contract.
+    pub async fn change_file_share<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/file-shares/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a file share.
+    ///
+    /// Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).
+    ///
+    /// `POST /api/file-shares/{id}/archive` · requires any role.
+    pub async fn archive_file_share(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore a file share.
+    ///
+    /// Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).
+    ///
+    /// `POST /api/file-shares/{id}/restore` · requires any role.
+    pub async fn restore_file_share(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/restore", &[("id", id)]), &[], None).await
+    }
+
+    /// Confirm a share's mount.
+    ///
+    /// For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.
+    ///
+    /// `POST /api/file-shares/{id}/confirm-mount` · requires any role.
+    pub async fn confirm_share_s_mount(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/confirm-mount", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a share's usage.
+    ///
+    /// Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.
+    ///
+    /// `GET /api/file-shares/{id}/usage` · requires any role.
+    pub async fn read_share_s_usage(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-shares/{id}/usage", &[("id", id)]), query, None).await
+    }
+
+    /// Measure a share's usage.
+    ///
+    /// Measures the share's folder now through the server's agent (at most a million entries).
+    ///
+    /// `POST /api/file-shares/{id}/usage` · requires any role.
+    pub async fn measure_share_s_usage(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/usage", &[("id", id)]), &[], None).await
+    }
+
+    /// List a share's grants.
+    ///
+    /// Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.
+    ///
+    /// `GET /api/file-shares/{id}/grants` · requires any role.
+    pub async fn list_share_s_grants(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-shares/{id}/grants", &[("id", id)]), query, None).await
+    }
+
+    /// Grant access to a share.
+    ///
+    /// principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).
+    ///
+    /// `POST /api/file-shares/{id}/grants` · requires any role.
+    ///
+    /// Body schema: `FileShareGrantInput` in the OpenAPI contract.
+    pub async fn grant_access_to_share<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/grants", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a grant.
+    ///
+    /// Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).
+    ///
+    /// `PUT /api/file-shares/{id}/grants/{grant}` · requires any role.
+    ///
+    /// Body schema: `FileShareGrantInput` in the OpenAPI contract.
+    pub async fn change_grant<B: Serialize + ?Sized>(&self, id: &str, grant: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/file-shares/{id}/grants/{grant}", &[("id", id), ("grant", grant)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a grant.
+    ///
+    /// Applies to open sessions at once. Audited (fileshare.grant.revoke).
+    ///
+    /// `DELETE /api/file-shares/{id}/grants/{grant}` · requires any role.
+    pub async fn revoke_grant(&self, id: &str, grant: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/file-shares/{id}/grants/{grant}", &[("id", id), ("grant", grant)]), &[], None).await
+    }
+
+    /// Search people and groups to grant.
+    ///
+    /// q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.
+    ///
+    /// `GET /api/file-shares/{id}/principals` · requires any role.
+    pub async fn search_people_and_groups_to_grant(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-shares/{id}/principals", &[("id", id)]), query, None).await
+    }
+
+    /// Read a share's activity.
+    ///
+    /// Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.
+    ///
+    /// `GET /api/file-shares/{id}/activity` · requires any role.
+    pub async fn read_share_s_activity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-shares/{id}/activity", &[("id", id)]), query, None).await
+    }
+
+    /// Read the File Sharing summary.
+    ///
+    /// Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.
+    ///
+    /// `GET /api/file-sharing/summary` · requires any role.
+    pub async fn read_file_sharing_summary(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-sharing/summary", query, None).await
+    }
+
+    /// List Share Users.
+    ///
+    /// Accounts of kind share, which reach only the shares granted to them. q matches username, display name and email; state active, suspended, expired or pending; source local, ldap or sso. Needs File sharing management.
+    ///
+    /// `GET /api/share-users` · requires any role.
+    pub async fn list_share_users(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/share-users", query, None).await
+    }
+
+    /// Create a Share User.
+    ///
+    /// source local (passwordMode invite, generate, set or none with sshKeys), ldap (providerId and directoryUsername; the directory password is checked at each sign-in) or sso (providerId and email: an invitation, the account appears at their first sign-in). expiresAt suspends them then; selfService; grants (shareId, level read, upload or write, allowCidrs). A generated password is in the answer only.
+    ///
+    /// `POST /api/share-users` · requires any role.
+    ///
+    /// Body schema: `ShareUserInput` in the OpenAPI contract.
+    pub async fn create_share_user<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/share-users", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Share User sign-in providers.
+    ///
+    /// Enabled identity providers, for New Share User. shareUsers says new sign-ins through it become Share Users.
+    ///
+    /// `GET /api/share-users/providers` · requires any role.
+    pub async fn list_share_user_sign_in_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/share-users/providers", query, None).await
+    }
+
+    /// Find a directory account.
+    ///
+    /// provider and username: looks the account up with the provider's search bind. 404 when no single account matches.
+    ///
+    /// `GET /api/share-users/directory` · requires any role.
+    pub async fn find_directory_account(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/share-users/directory", query, None).await
+    }
+
+    /// Read a Share User.
+    ///
+    /// `GET /api/share-users/{id}` · requires any role.
+    pub async fn read_share_user(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/share-users/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Share User.
+    ///
+    /// displayName, email, expiresAt, selfService and note. The username and source do not change.
+    ///
+    /// `PUT /api/share-users/{id}` · requires any role.
+    ///
+    /// Body schema: `ShareUserInput` in the OpenAPI contract.
+    pub async fn change_share_user<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/share-users/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Suspend a Share User.
+    ///
+    /// Ends their sessions at once and their file sessions within a minute. Nothing is removed.
+    ///
+    /// `POST /api/share-users/{id}/suspend` · requires any role.
+    pub async fn suspend_share_user(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/suspend", &[("id", id)]), &[], None).await
+    }
+
+    /// Resume a Share User.
+    ///
+    /// 409 when they have expired: change the expiry first.
+    ///
+    /// `POST /api/share-users/{id}/resume` · requires any role.
+    pub async fn resume_share_user(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/resume", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a Share User a set-up link.
+    ///
+    /// Local Share Users with an email address: a single-use link, valid for 72 hours, to choose their password. Needs the mail server and public URL.
+    ///
+    /// `POST /api/share-users/{id}/invite` · requires any role.
+    pub async fn send_share_user_set_up_link(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/invite", &[("id", id)]), &[], None).await
+    }
+
+    /// Set a Share User's password.
+    ///
+    /// Local Share Users. generate returns a new password, shown once; or password (12-72 bytes). Ends their sessions.
+    ///
+    /// `POST /api/share-users/{id}/password` · requires any role.
+    ///
+    /// Body schema: `ShareUserPasswordInput` in the OpenAPI contract.
+    pub async fn set_share_user_s_password<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/password", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Share User's file access secrets.
+    ///
+    /// Their file access password and SSH keys: names, fingerprints, last use and expiry, never a value.
+    ///
+    /// `GET /api/share-users/{id}/secrets` · requires any role.
+    pub async fn list_share_user_s_file_access_secrets(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/share-users/{id}/secrets", &[("id", id)]), query, None).await
+    }
+
+    /// Add a file access secret.
+    ///
+    /// kind password (generate, or password of 12-72 bytes; replaces the current one) or ssh-key (publicKey: ed25519, ECDSA, or RSA of 3072 bits or more); name; expiresAt. A generated password is in the answer only.
+    ///
+    /// `POST /api/share-users/{id}/secrets` · requires any role.
+    ///
+    /// Body schema: `FileAccessSecretInput` in the OpenAPI contract.
+    pub async fn add_file_access_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/secrets", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a file access secret.
+    ///
+    /// Open file sessions using it end within a minute.
+    ///
+    /// `POST /api/share-users/{id}/secrets/{secret}/revoke` · requires any role.
+    pub async fn revoke_file_access_secret(&self, id: &str, secret: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/share-users/{id}/secrets/{secret}/revoke", &[("id", id), ("secret", secret)]), &[], None).await
+    }
+
+    /// Read file protocol settings.
+    ///
+    /// SFTP and SCP, WebDAV and FTPS: each one's switch, listen address, options (scp, rsaKey, maxConnections, maxPerAddress, idleMinutes), host key fingerprint and known_hosts line (never the private key), and this Core's listener state (listening, sessions, last error, active or standby). available is false for protocols this version does not serve yet.
+    ///
+    /// `GET /api/file-protocols` · requires administrator.
+    pub async fn read_file_protocol_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-protocols", query, None).await
+    }
+
+    /// Change a file protocol.
+    ///
+    /// enabled, listen (host:port, such as :2222), options, version (409 when it changed). Turning a protocol on needs a recent sign-in and makes its host key the first time. Applies within 5 seconds on every Core without a restart. SMB and NFS never listen on Core (400). Audited (fileshare.protocol.update).
+    ///
+    /// `PUT /api/file-protocols/{protocol}` · requires administrator.
+    ///
+    /// Body schema: `FileProtocolInput` in the OpenAPI contract.
+    pub async fn change_file_protocol<B: Serialize + ?Sized>(&self, protocol: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/file-protocols/{protocol}", &[("protocol", protocol)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate the SSH host key.
+    ///
+    /// Needs a recent sign-in. Makes a new Ed25519 key; the current key keeps answering for 7 days while OpenSSH clients with UpdateHostKeys learn the new one, then the new key answers. 409 while a rotation is under way. Audited (fileshare.hostkey.rotate).
+    ///
+    /// `POST /api/file-protocols/sftp/rotate-key` · requires administrator.
+    pub async fn rotate_s_s_h_host_key(&self) -> Result<Value> {
+        self.call("POST", "/api/file-protocols/sftp/rotate-key", &[], None).await
+    }
+
+    /// Read the File Share page settings.
+    ///
+    /// Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.
+    ///
+    /// `GET /api/file-page` · requires administrator.
+    pub async fn read_file_share_page_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-page", query, None).await
+    }
+
+    /// Change the File Share page settings.
+    ///
+    /// title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; "" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).
+    ///
+    /// `PUT /api/file-page` · requires administrator.
+    ///
+    /// Body schema: `FilePageInput` in the OpenAPI contract.
+    pub async fn change_file_share_page_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/file-page", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Verify the File Share hostname.
+    ///
+    /// Checks the TXT record _wemanageit-files.<hostname> holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/<token>). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).
+    ///
+    /// `POST /api/file-page/domain/verify` · requires administrator.
+    pub async fn verify_file_share_hostname(&self) -> Result<Value> {
+        self.call("POST", "/api/file-page/domain/verify", &[], None).await
+    }
+
+    /// List LAN connectors.
+    ///
+    /// Per server: protocol, listen addresses, allowed client networks, presented shares (elsewhere: the share lives on another server and its traffic passes through this one), identity and state (off, starting, listening, option-missing, agent-too-old, port-in-use, offline, error).
+    ///
+    /// `GET /api/file-connectors` · requires administrator.
+    pub async fn list_l_a_n_connectors(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-connectors", query, None).await
+    }
+
+    /// Add a LAN connector.
+    ///
+    /// environmentId, protocol nfs (smb is refused: no sound pure-Go SMB server), listen (1–8 private addresses, ip or ip:port, port 2049 by default), allowCidrs (required, 1–64 networks within 10/8, 172.16/12, 192.168/16 or fc00::/7), shares (that allow NFS), identityId (the person or Share User whose grants it uses) and enabled. Read-only whatever the grants; options uid and gid (default 65534) are the owner clients see. Turning it on needs step-up. The server's agent must run with -file-connector nfs. 409 when the server already has one. Audited (fileshare.connector.create).
+    ///
+    /// `POST /api/file-connectors` · requires administrator.
+    ///
+    /// Body schema: `FileConnectorInput` in the OpenAPI contract.
+    pub async fn add_l_a_n_connector<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/file-connectors", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a server's connector options.
+    ///
+    /// Asks the server's agent which connector protocols its -file-connector option allows and lists its addresses, marking the private ones. problem says why it could not answer (offline, too old).
+    ///
+    /// `GET /api/file-connectors/servers/{environment}` · requires administrator.
+    pub async fn read_server_s_connector_options(&self, environment: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connectors/servers/{environment}", &[("environment", environment)]), query, None).await
+    }
+
+    /// Read a LAN connector.
+    ///
+    /// As in the list.
+    ///
+    /// `GET /api/file-connectors/{id}` · requires administrator.
+    pub async fn read_l_a_n_connector(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connectors/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a LAN connector.
+    ///
+    /// As when adding, with the current version (409 when stale); the server and protocol stay. Core reconnects the agent with the new settings at once. Turning it on needs step-up. Audited (fileshare.connector.update).
+    ///
+    /// `PUT /api/file-connectors/{id}` · requires administrator.
+    ///
+    /// Body schema: `FileConnectorInput` in the OpenAPI contract.
+    pub async fn change_l_a_n_connector<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/file-connectors/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List File Connections.
+    ///
+    /// Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
+    ///
+    /// `GET /api/file-connections` · requires any role.
+    pub async fn list_file_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-connections", query, None).await
+    }
+
+    /// Add a File Connection.
+    ///
+    /// Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).
+    ///
+    /// `POST /api/file-connections` · requires any role.
+    ///
+    /// Body schema: `FileConnectionInput` in the OpenAPI contract.
+    pub async fn add_file_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/file-connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a File Connection.
+    ///
+    /// Needs File sharing management.
+    ///
+    /// `GET /api/file-connections/{id}` · requires any role.
+    pub async fn read_file_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connections/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a File Connection.
+    ///
+    /// As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).
+    ///
+    /// `PUT /api/file-connections/{id}` · requires any role.
+    ///
+    /// Body schema: `FileConnectionInput` in the OpenAPI contract.
+    pub async fn change_file_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/file-connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test a File Connection.
+    ///
+    /// Connects as the caller and lists the base folder; the result is kept as the connection's last check.
+    ///
+    /// `POST /api/file-connections/{id}/test` · requires any role.
+    pub async fn test_file_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-connections/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// Browse a File Connection.
+    ///
+    /// ?path= under the base folder, as the caller.
+    ///
+    /// `GET /api/file-connections/{id}/files` · requires any role.
+    pub async fn browse_file_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connections/{id}/files", &[("id", id)]), query, None).await
+    }
+
+    /// Download from a File Connection.
+    ///
+    /// ?path=; sent as an attachment. Audited (fileshare.connection.download).
+    ///
+    /// `GET /api/file-connections/{id}/files/download` · requires any role.
+    pub async fn download_from_file_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connections/{id}/files/download", &[("id", id)]), query, None).await
+    }
+
+    /// List Transfer Jobs.
+    ///
+    /// Needs File sharing management. Each job with its last run and next run.
+    ///
+    /// `GET /api/transfer-jobs` · requires any role.
+    pub async fn list_transfer_jobs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/transfer-jobs", query, None).await
+    }
+
+    /// Add a Transfer Job.
+    ///
+    /// Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+    ///
+    /// `POST /api/transfer-jobs` · requires any role.
+    ///
+    /// Body schema: `TransferJobInput` in the OpenAPI contract.
+    pub async fn add_transfer_job<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/transfer-jobs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Transfer Job.
+    ///
+    /// Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.
+    ///
+    /// `GET /api/transfer-jobs/{id}` · requires any role.
+    pub async fn read_transfer_job(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/transfer-jobs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Transfer Job.
+    ///
+    /// As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).
+    ///
+    /// `PUT /api/transfer-jobs/{id}` · requires any role.
+    ///
+    /// Body schema: `TransferJobInput` in the OpenAPI contract.
+    pub async fn change_transfer_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/transfer-jobs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Transfer Job.
+    ///
+    /// dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).
+    ///
+    /// `POST /api/transfer-jobs/{id}/run` · requires any role.
+    ///
+    /// Body schema: `TransferJobRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_transfer_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/transfer-jobs/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read File Sharing settings.
+    ///
+    /// Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
+    ///
+    /// `GET /api/file-sharing/settings` · requires administrator.
+    pub async fn read_file_sharing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-sharing/settings", query, None).await
+    }
+
+    /// Change File Sharing settings.
+    ///
+    /// anonConnMbps and anonShareMbps from 0 to 100000, anonSessions from 0 to 10000; 0 means no limit. Audited (fileshare.settings.update).
+    ///
+    /// `PUT /api/file-sharing/settings` · requires administrator.
+    ///
+    /// Body schema: `FileSharingSettings` in the OpenAPI contract.
+    pub async fn change_file_sharing_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/file-sharing/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a share's public links.
+    ///
+    /// Needs File sharing management or a Manage grant. Active links first. A link's token is never shown again; hint is its last four characters. state is active, expired, revoked, limit (download limit reached) or locked (wrong passwords).
+    ///
+    /// `GET /api/file-shares/{id}/links` · requires any role.
+    pub async fn list_share_s_public_links(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-shares/{id}/links", &[("id", id)]), query, None).await
+    }
+
+    /// Make a public link.
+    ///
+    /// Needs File sharing management or a Manage grant. kind files (a folder or a file to download; allowUpload lets visitors upload into the folder) or dropbox (a folder visitors upload into and never see). expiresAt is required: at most 365 days, and no later than the creator's own access. password (8 to 72 bytes) is optional. The share must allow Web. The answer carries the url and token once. The link acts as its creator: it stops working when their access no longer allows it. Audited (fileshare.link.create).
+    ///
+    /// `POST /api/file-shares/{id}/links` · requires any role.
+    ///
+    /// Body schema: `FileShareLinkInput` in the OpenAPI contract.
+    pub async fn make_public_link<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/links", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a public link.
+    ///
+    /// Needs File sharing management or a Manage grant. The link stops working at once. Audited (fileshare.link.revoke).
+    ///
+    /// `POST /api/file-shares/{id}/links/{link}/revoke` · requires any role.
+    pub async fn revoke_public_link(&self, id: &str, link: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-shares/{id}/links/{link}/revoke", &[("id", id), ("link", link)]), &[], None).await
+    }
+
     /// Allow or stop file changes.
     ///
     /// Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).

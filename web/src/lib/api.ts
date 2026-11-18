@@ -4,6 +4,10 @@ export type User = {
   role: "admin" | "operator" | "viewer";
   // The name to show; the username when empty.
   displayName?: string;
+  // kind is person, service, guest or share; a Share User's home is the
+  // File Share page (/files/).
+  kind?: string;
+  home?: string;
 };
 export type Environment = {
   id: string;

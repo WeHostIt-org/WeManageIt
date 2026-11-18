@@ -196,7 +196,7 @@ func directorySearch(ctx context.Context, p Provider, s providerSecret, username
 	}
 	return nil, ctx.Err()
 }
-func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e directoryEntry) (string, error) {
+func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e directoryEntry, signIn bool) (string, error) {
 	var id string
 	err := tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, e.Subject).Scan(&id)
 	if err == nil {
@@ -205,7 +205,10 @@ func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	if !p.Directory.Provision {
+	// A Share Users directory provisions Share Users at their own sign-in
+	// only, never by sync.
+	share := p.Policy.ShareUsers && signIn
+	if !p.Directory.Provision && !share {
 		return "", errors.New("Directory provisioning is disabled")
 	}
 	var approval bool
@@ -225,7 +228,14 @@ func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e 
 		name = name[:40]
 	}
 	name += "-" + id[:8]
-	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source) VALUES($1,$2,'','viewer',$3,'default')`, id, name, status); err != nil {
+	kind := "person"
+	if share {
+		kind, status = "share", "active"
+		if e.Disabled {
+			status = "disabled"
+		}
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,kind) VALUES($1,$2,'','viewer',$3,'default',$4)`, id, name, status, kind); err != nil {
 		return "", err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, e.Subject); err != nil {
@@ -282,7 +292,7 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Directory configuration changed; try again")
 		return
 	}
-	id, err := m.resolveDirectory(ctx, tx, p, entries[0])
+	id, err := m.resolveDirectory(ctx, tx, p, entries[0], true)
 	if err != nil {
 		platform.Error(w, 403, "Account is not provisioned; contact an administrator")
 		return
@@ -432,7 +442,7 @@ func (m *Module) applyDirectorySnapshot(ctx context.Context, p Provider, entries
 		}
 		var id string
 		if p.Directory.Provision {
-			id, err = m.resolveDirectory(ctx, tx, p, entry)
+			id, err = m.resolveDirectory(ctx, tx, p, entry, false)
 			if err != nil {
 				return 0, err
 			}

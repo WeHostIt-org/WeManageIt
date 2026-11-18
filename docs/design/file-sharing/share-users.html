@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share Users · File Sharing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div id="shell" data-page="Share Users">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><span>Share Users</span></div>
+  <div class="page-head">
+    <div class="titles">
+      <h1>Share Users</h1>
+      <div class="meta"><span>Accounts that reach only the shares granted to them. They also appear in Identity &amp; Access → Users with the Share User tag.</span></div>
+    </div>
+    <div class="actions"><button class="primary" data-open="new">New Share User</button></div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <div class="toolbar">
+        <input type="search" placeholder="Filter by name, email or share" aria-label="Filter Share Users">
+        <select aria-label="Sign-in"><option>All Sign-In Kinds</option><option>Local</option><option>LDAP</option><option>SSO</option></select>
+        <select aria-label="State"><option>Active</option><option>Suspended</option><option>Expired</option></select>
+      </div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Share User</th><th>Signs In With</th><th>Protocol Secrets</th><th>Shares</th><th>Last Used</th><th>Expires</th><th>State</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a class="row-link" href="#">Kestrel Logistics Billing</a><span class="sub">kestrel-billing · billing@kestrel-logistics.example</span></th><td>Local password</td><td>1 SSH key</td><td>Accounts Payable Drop</td><td>Today 14:31 · SFTP</td><td>30 Jun 2027</td><td><span class="status good">Active</span></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Jonas Lindqvist</a><span class="sub">jonas@lindqvist-advisory.example</span></th><td>SSO · Google</td><td>File access password</td><td>Accounts Payable Drop, Q3 Audit</td><td>Today 12:44 · Web</td><td><span class="status warn">In 2 days</span></td><td><span class="status good">Active</span></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Hannah Becker</a><span class="sub">h.becker · CONTOSO\hbecker</span></th><td>LDAP · Contoso AD</td><td>Directory password (live)</td><td>Partner Exchange: Northwind</td><td>Yesterday · SFTP</td><td>Never</td><td><span class="status good">Active</span></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Studio Brightline</a><span class="sub">brightline · studio@brightline.example</span></th><td>Local password · two-factor</td><td>File access password, 2 SSH keys</td><td>Design Assets</td><td>3 Nov · WebDAV</td><td>31 Mar 2027</td><td><span class="status good">Active</span></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Old Print Vendor</a><span class="sub">printshop-2024</span></th><td>Local password</td><td>None</td><td>None</td><td>2 Feb 2026</td><td>1 Nov 2026</td><td><span class="status off">Suspended (Expired)</span></td></tr>
+      </tbody>
+    </table></div>
+    <div class="table-footer">Expired Share Users are suspended, never removed. Membership of a directory group with access can create Share Users on first sign-in.</div>
+  </section>
+</div>
+
+<div class="backdrop" id="new" hidden>
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="nsu-title">
+    <div class="modal-head"><h2 id="nsu-title">New Share User</h2><button data-close>Close</button></div>
+    <div class="modal-body">
+      <fieldset><legend>Signs In With</legend>
+        <div data-choices class="choices">
+          <button class="choice" type="button" aria-pressed="true" data-show="k-local"><strong>Local Account</strong><small>Password and/or SSH keys kept by WeManageIt</small></button>
+          <button class="choice" type="button" data-show="k-ldap"><strong>LDAP Directory</strong><small>Directory password, checked live on every sign-in</small></button>
+          <button class="choice" type="button" data-show="k-sso"><strong>Single Sign-On</strong><small>OIDC or SAML on the File Share page; a file access password or key for protocols</small></button>
+        </div>
+      </fieldset>
+
+      <div id="k-local" class="form-stack">
+        <div class="form-grid">
+          <label class="field"><span>Username</span><input class="mono" value="kestrel-billing"></label>
+          <label class="field"><span>Display Name</span><input value="Kestrel Logistics Billing"></label>
+          <label class="field"><span>Email</span><input value="billing@kestrel-logistics.example"></label>
+          <label class="field"><span>Expires</span><input type="date" value="2027-06-30"><small>Suspended at expiry</small></label>
+        </div>
+        <fieldset><legend>Password</legend>
+          <div data-choices class="choices">
+            <button class="choice" type="button" aria-pressed="true"><strong>Send Invitation</strong><small>They choose a password from an emailed link (72 hours)</small></button>
+            <button class="choice" type="button"><strong>Set Now</strong><small>Generate one to pass on yourself</small></button>
+            <button class="choice" type="button"><strong>No Password</strong><small>SSH keys only</small></button>
+          </div>
+        </fieldset>
+        <fieldset><legend>SSH Keys</legend>
+          <label class="field"><span>Public Key</span><textarea class="mono" rows="3">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH3k0r9wq1Lr8yE0dS2pQ4mVb7cZx6nT1fJ0aW9eKx2u billing-sftp@kestrel</textarea><small>ed25519, ECDSA, or RSA of 3072 bits or more · SHA256:pQ4n…T8wE</small></label>
+          <div class="form-grid">
+            <label class="field"><span>Key Name</span><input value="Billing export server"></label>
+            <label class="field"><span>Key Expires</span><input type="date" value="2027-06-30"></label>
+          </div>
+          <div><button type="button">Add Another Key</button></div>
+        </fieldset>
+        <label class="check"><input type="checkbox" checked> <span>Self-Service<small>They may change their password, add or revoke keys and set a file access password on the File Share page</small></span></label>
+      </div>
+
+      <div id="k-ldap" class="form-stack" hidden>
+        <div class="form-grid">
+          <label class="field"><span>Directory</span><select><option>Contoso AD (ldaps://dc01.contoso.example)</option></select></label>
+          <label class="field"><span>Directory Account</span><input class="mono" value="hbecker"><small>Found: Hannah Becker · CN=Hannah Becker,OU=Partners,DC=contoso,DC=example</small></label>
+          <label class="field"><span>Expires</span><input type="date"></label>
+        </div>
+        <div class="callout info">Protocols check the directory password live (a bind as the user). A disabled directory account cannot sign in at its next attempt. SMB cannot check directory passwords: SMB needs a file access password.</div>
+      </div>
+
+      <div id="k-sso" class="form-stack" hidden>
+        <div class="form-grid">
+          <label class="field"><span>Provider</span><select><option>Google (OIDC)</option><option>Contoso Entra ID (SAML)</option></select></label>
+          <label class="field"><span>Email</span><input value="jonas@lindqvist-advisory.example"><small>Linked at their first sign-in with this provider</small></label>
+          <label class="field"><span>Expires</span><input type="date" value="2026-11-19"></label>
+        </div>
+        <div class="callout info">They sign in to the File Share page with SSO. For SFTP, WebDAV or FTPS they create a file access password or add an SSH key on <strong>My Access</strong>, after a fresh SSO sign-in.</div>
+      </div>
+
+      <fieldset><legend>Initial Access</legend>
+        <div class="form-grid">
+          <label class="field"><span>Share</span><select><option>Accounts Payable Drop</option></select></label>
+          <label class="field"><span>Level</span><select><option>Upload Only</option><option>Read</option><option>Read And Write</option></select></label>
+          <label class="field"><span>Allowed Addresses</span><input class="mono" value="198.51.100.24/32"></label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="modal-foot"><span class="left">They cannot open the main WeManageIt app and have no role in it.</span><button data-close>Cancel</button><button class="primary" data-close>Create Share User</button></div>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

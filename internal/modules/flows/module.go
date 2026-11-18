@@ -83,6 +83,8 @@ type Module struct {
 	// Storage reads and writes workspace Storage for Read and Write File;
 	// nil makes them unavailable.
 	Storage WorkspaceFiles
+	// Transfers runs File Transfer nodes; nil makes them unavailable.
+	Transfers FileTransfers
 
 	// testSettings and testClient stand in for the saved Flow settings and
 	// the egress client in tests.

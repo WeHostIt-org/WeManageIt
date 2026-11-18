@@ -2,11 +2,12 @@
 
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
-> from this design. Later phases are not built. The brainstorm decisions (marked **Agreed**) and every
-> recommendation of the first draft, including the answers to its questions, are approved; they are recorded in
-> [§19](#19-decisions-of-2026-11-17). One point is still open (§19). The mockups in
-> `G:\wmi-tmp\file-sharing-workspace\` are approved as they are; they are to be copied here beside this file with
-> their PNG exports, as the [library rules](README.md#maintenance) ask.
+> from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6, [§12.5](#125-as-built-in-f7) for F7, [§6.6](#66-as-built-in-f8-ftps) for F8). The
+> brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
+> questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
+> The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
+> [library rules](README.md#maintenance) ask for are still to be made).
 
 Builds on the [Files Manager](files-manager.md) design and [Files](../FILES.md) (the admin-only Files tab), the
 [Status monitoring](status-monitoring.md) design (custom hostnames with certificates), [High availability](../HIGH-AVAILABILITY.md),
@@ -180,7 +181,7 @@ CREATE TABLE file_shares(
  id uuid PRIMARY KEY, name text NOT NULL UNIQUE, slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'),
  description text NOT NULL DEFAULT '',
  source text NOT NULL CHECK (source IN ('folder','mount','volume','remote')),
- environment_id uuid REFERENCES environments(id) ON DELETE RESTRICT,     -- folder, mount, volume
+ environment_id uuid REFERENCES environments(id) ON DELETE SET NULL,     -- folder, mount, volume (archived: may be null)
  path text NOT NULL DEFAULT '',                                           -- folder, mount, remote
  mount_identity text NOT NULL DEFAULT '',                                 -- mount: filesystem UUID
  volume text NOT NULL DEFAULT '',                                         -- volume
@@ -305,7 +306,7 @@ CREATE TABLE file_transfer_jobs(
 
 The job row is a convenience record: the Flow is the truth (§12.3).
 
-### 5.8 Version 8 (phases F10 and F11): LAN connectors
+### 5.8 Version 9 (phases F10 and F11): LAN connectors
 
 ```sql
 CREATE TABLE file_connectors(
@@ -388,6 +389,95 @@ or suspending an account cuts the session within a minute), the client address a
 - **Upload Only** grants: `List` returns only entries this account created in this share during the last 24 hours
   (tracked in `file_transfers`), `Open` is refused, and `Create` refuses existing names (the client gets "File
   exists"; the web page offers rename).
+
+### 6.5 As built in F4
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#sftp-and-scp).
+
+**What was built**
+
+- Migration v4: `file_protocols` (rows for sftp, webdav and ftps; `old_host_key`, `old_key_until` and
+  `rsa_host_key` added for rotation and the RSA key; `version` for optimistic changes) and `file_page_settings`
+  (one row). `GET /api/file-protocols`, `PUT /api/file-protocols/{protocol}` (step-up when turning one on; only
+  `sftp` in this version), `POST /api/file-protocols/sftp/rotate-key` (step-up), `GET|PUT /api/file-page` (title and
+  help text; the hostname waits for F9).
+- `auth.ProtocolPassword` / `ProtocolKey` / `ProtocolKeyLimited` (`internal/modules/auth/protocolauth.go`): the
+  web's address limiter (10 a minute), a new lockout factor `files` (5 per network, 50 everywhere), the file access
+  password first, then an LDAP Share User's live directory bind (60-second positive cache, linked subject checked,
+  groups refreshed) or a local Share User's account password while they have no second factor (whose failures also
+  count for the web password factor). Unknown names cost one bcrypt compare like known ones. Audits
+  `fileshare.signin`, `.signin.failed`, `.signin.locked`.
+- File sessions (`fileshare/session.go`): the namespace of §6.4, access re-read when the grant epoch changes or every
+  60 seconds, and a watcher every 5 seconds; a lost account, a revoked or replaced secret (or a new account password),
+  or less access to a share the session opened closes the connection.
+- The SSH server (`sshserver.go`, `golang.org/x/crypto/ssh`): mlkem768x25519 / curve25519 key exchange,
+  chacha20-poly1305 and AES-GCM only; Ed25519, ECDSA, `sk-` and RSA-SHA2 user keys (`ssh-rsa` SHA-1 refused);
+  password, keyboard-interactive and public key; `MaxAuthTries` 6; 30 seconds to authenticate; idle timeout; caps per
+  listener and per address. Session channels only: `subsystem sftp` (`pkg/sftp` `RequestServer` over `ShareFS`,
+  `sftp.go`) or `exec scp -t|-f` (`scp.go`, own implementation with name checks, fuzzed); no shell, no
+  forwarding. Rotation offers `hostkeys-00@openssh.com` and answers `hostkeys-prove-00@openssh.com`.
+- Listeners (`listeners.go`) on every Core from `cmd/server/main.go`, reloading settings every 5 seconds. A standby
+  forwards each connection with `replicas.Tunnel`: an HTTPS `Upgrade: wmi-tunnel` request to
+  `/files-tunnel/sftp` signed exactly like forwarded requests; `replicas.Accept` checks it and marks the request
+  (`replicas.Forwarded`), and the active Core hijacks the connection and serves it with the client's address.
+- `/files-api/me` carries `connect` (host, port, fingerprint, command) for My Access; the File Share page's title and
+  help text come from `file_page_settings`.
+- Web: **File sharing → Protocols** (administrators) after `protocols.html`: the SFTP And SCP panel and the File
+  Share Page panel.
+- Tests: `internal/server` `TestSFTP` against a real agent with the `x/crypto/ssh` client and `pkg/sftp` client
+  (and, with `WMI_OPENSSH_TEST=1`, OpenSSH's own `sftp` and `scp -O`); `fileshare` `TestParseSCP`,
+  `TestSCPHeader` and two fuzz targets.
+
+**Departures, and why**
+
+- **Rotation answers with the old key for 7 days** and announces the new one, instead of offering both in the
+  handshake: `x/crypto/ssh` holds one key per algorithm. During those days clients see the old fingerprint; the
+  Protocols page and My Access say which key answers.
+- **Settings reload by polling** every 5 seconds (and at once on the Core that saved them), not LISTEN/NOTIFY.
+- **No refusal before the handshake** for an address over the limiter: the limiter counts each password attempt, so a
+  check at connect time would count connections. Attempts over the limit fail like wrong passwords.
+- **Listener health** is on the Protocols page only; an Instance health alert for a port that failed to bind is not
+  raised yet.
+- **SFTP limits:** resuming an upload part-way through, appending, truncating, links and cross-share moves are refused;
+  `setstat` of times and modes is accepted and ignored (so clients do not report failures).
+- **Anonymous SFTP** waits for links and anonymous access (F5).
+- **Omitted screens** (no mockup): none beyond the mockup's WebDAV, FTPS and connector panels, which arrive with
+  their phases; the hostname field shows the stored value read-only until F9.
+
+### 6.6 As built in F8 (FTPS)
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#ftps).
+
+**What was built**
+
+- `fileshare/ftps.go`: `github.com/fclairamb/ftpserverlib` v0.32.7 (MIT; brings `github.com/spf13/afero` v1.15.0,
+  Apache-2.0) with a driver over file sessions, as SFTP: list, download (REST for downloads), upload through
+  `ShareFS.Create` committed at the end of the transfer and dropped when the library reports an interrupted one,
+  mkdir, rename inside a share, delete. Explicit TLS on `listen`, implicit TLS on `options.implicitListen`, both with
+  Core's certificate (`certificates.TLSConfig`), TLS 1.2 minimum. Passive range and passive address options;
+  connection caps and idle timeout as SFTP. `ftps` is now editable in `file_protocols`.
+- TLS required on control and data for everyone (`PreAuthUser` sets it per connection); with `allowPlain` (step-up)
+  the server accepts plain connections but refuses a named account at `USER`, before its password; plain anonymous
+  sessions use protocol `ftp`, which a share must list in its anonymous protocols.
+- My Access lists FTPS. Web: the FTPS panel on Protocols after `protocols.html`.
+- Tests: `internal/server` `TestFTPS` with `github.com/jlaffaye/ftp`: explicit and implicit TLS, web password
+  refused, list, download, upload (3.6 MB), resumed upload refused, mkdir, rename, delete, root read-only, traversal,
+  named account refused on plain, anonymous over FTPS and (with Allow Plain FTP) plain, read-only, Activity protocols;
+  then the F6 FTPS client against it: a pinned-certificate File Connection, test, download, a gateway share, and an F7
+  transfer from the connection into a share. `fileshare` `TestFTPSOptions`.
+
+**Departures, and why**
+
+- **Active mode is off** (`DisableActiveMode`): `PORT` would let a client make Core connect anywhere.
+- **Upload resume** (`REST` + `STOR`, `APPE`) is refused, as for SFTP, rather than continuing part files.
+- **TLS session reuse** between control and data is not enforced (the library does not offer it); the data connection
+  must come from the control connection's address instead (`PasvConnectionsCheck`).
+- **Passive listeners bind every interface** (the library listens on `0.0.0.0`); the listen addresses are honoured.
+- **No certificate choice** (§6.2's dedicated certificate): FTPS serves Core's certificate; it comes with F9's
+  hostname.
+- **Standbys do not listen** for FTPS (no forwarding), as agreed in §17.
 
 ## 7. The streaming transfer path (phase F1, first)
 
@@ -506,6 +596,57 @@ Built, not yet released. User documentation: [FILES.md](../FILES.md#via-agent); 
   and resumable uploads answer 501.
 - **Schema:** the extra `options` column, the foreign key and the `touched_at` index (§5.1).
 
+### 7.7 As built in F2
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md).
+
+**What was built**
+
+- Migration v2 (`file_shares`, `file_share_grants`, `file_transfers`), the right `files.share`, and the management API
+  of §15.1 for shares, grants, usage, Activity and the summary (`internal/modules/fileshare/shares.go`, `grants.go`,
+  `api.go`), with catalog entries.
+- **Sub-root channels.** `FilesSpec.Root` may now name a share's folder. The agent requires that the folder resolves
+  to itself under the host root (no link along its path), opens it as a second `os.Root`, and serves reads from it;
+  changes and the extended requests map share paths to host paths and go through `hostinfo` after checking that the
+  resolved parent lies inside the share (`internal/filechannel/server.go`, `toHost`). A new `wmi-usage` extended
+  request walks the share (at most a million entries). Core's pool is keyed by agent, root and read-only.
+- The resolver (`access.go`): grants of a person, their WeManageIt groups (the everyone group for `kind = 'person'`)
+  and directory groups (from `auth_identities.groups`), filtered by expiry, address and protocol, the highest level
+  winning; capped by the share's read-only flag, Host Management, Allow File Changes and Mount Changed; checked on
+  every request.
+- The `FS` interface (`fs.go`) with `agentFS` over the file channel, and `ShareFS` (`sharefs.go`) applying levels,
+  hidden files, quota, the largest file, Upload Only's own-uploads view, and Activity (`file_transfers` plus one audit
+  entry per transfer or change).
+- The File Share page's API (`portal.go`, `/files-api/…`, behind the session and the CSRF and origin checks) and its
+  web app (`web/files.html`, `web/src/files-portal/`): My Shares and the File Browser with resumable uploads (the F1
+  part files, keyed by share), ranged downloads, streamed zip downloads (10 GiB, 100,000 entries), New Folder, Rename,
+  Move and Delete. A minimal sign-in form is on the page; people with a second factor finish on the main sign-in.
+- The File Sharing workspace with the **Shares** page (list, New Share and Edit Share, share detail with the Access and
+  Activity tabs, Grant Access and Edit Access) after the mockups. **File Share** in the account menu for anyone with a
+  grant or the right.
+- Usage scans every 10 minutes for shares not measured within the hour, and Activity pruned after 90 days, in the
+  leader loop.
+
+**Departures, and why**
+
+- **Volume shares are read-only** on every agent: the agent's protected list covers `/var/lib/docker`, and changing
+  that list is a security decision outside this phase. The mockups' *Read Only On This Server* state is always shown.
+- **`environment_id` is `ON DELETE SET NULL`**, not `RESTRICT`, with the check allowing no server only for an archived
+  share: an active share keeps its server (removing it answers 409 and says to archive its shares), and an archived one
+  lets it go, since shares cannot be deleted. Such a share cannot be restored.
+- **Extra columns:** `file_shares.mount_changed`, `file_transfers.who` and `.detail`, and a check on
+  `max_file_bytes`.
+- **Grants are checked on every request** rather than cached with an epoch per session; the epoch counter exists for
+  the protocol servers (F4).
+- **Changes have a small race window** against local users on the server: Core checks a change's folder, then the
+  agent applies it with `hostinfo`'s own checks. A local user who swaps a folder inside a share for a link in between
+  can redirect that one change within what the agent may write anyway. Reads are race-free (`os.Root`). Documented
+  in FILE-SHARING.md.
+- **Omitted screens** (no mockup): none in F2. The share detail's **Links** and **Protocols** tabs come with F5 and F4;
+  the sidebar's **Links** and **File Activity** entries in the mockups point at the share detail and have no page of
+  their own, so they are not built.
+
 ## 8. The LAN connector for SMB and NFS
 
 ### 8.1 Shape
@@ -558,6 +699,60 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
   identity (the share's NFS identity, a Share User or a service identity chosen by the administrator),
   read-only by default. This differs from every other protocol (§19, decision 9).
 - NFSv4 with Kerberos is later, if ever.
+
+### 8.5 As built in F10 (NFS)
+
+- **Transport, no framing library:** the connector is terminal mode `connector` (signed task, the agent's signed
+  WebSocket back to Core, `agent-connector` in the live sockets). Over it **Core serves SFTP** (`pkg/sftp`'s
+  `RequestServer`, the same handlers as Core's SFTP server) and the agent is the SFTP client. SFTP multiplexes requests
+  itself, so neither yamux nor an in-house framing was needed.
+- **Agent** (`internal/fileconnector`, `internal/agent/connector.go`): `-file-connector nfs` (`fileconnector.Enabled`
+  refuses smb). `Listen` checks the spec (option, 1–8 private `ip:port`, 1–64 private client networks within one RFC
+  1918/ULA range; `internal/lanaddr`) and opens the listeners before Core is told the connector is ready, so an address
+  in use is reported as such. `go-nfs` (v0.0.4, Apache-2.0) serves NFSv3 + MOUNT on each listener over a read-only
+  `billy.Filesystem` (go-billy v5.6.0, Apache-2.0) on the SFTP client: no write capability (ROFS), modes 0444/0555,
+  owner uid/gid from the spec, open files kept 10 s and stats 2 s so a burst of READs is one open (one Activity entry).
+  The listener closes connections from outside `allowCidrs` before reading, holds at most 64, drops a client idle for
+  15 minutes, and closes them all when the connection to Core ends. One connector per protocol: a new connection
+  replaces the running one. Mounts of `/` or `/<slug>`; `AUTH_NULL`.
+- **Core** (`connectors.go`): migration v9 `file_connectors` (as §5.8, with `listen text[]` of `ip:port`,
+  `identity_id`, `created_by`, `created_at`, `updated_at` and `version`; no `nt_hash`). Admin API with step-up when
+  turned on, audits `fileshare.connector.create|update`, and `GET /api/file-connectors/servers/{environment}` (task
+  `file-connector-info`). The leader (`StartConnectors`, every 15 s and on save) keeps one connection per enabled
+  connector, retries a failed one after a minute, and records the state from the agent's refusal (option-missing,
+  agent-too-old, port-in-use, offline, error). The connection's file session uses the identity's grants with protocol
+  `nfs`, only the presented shares, read-only (Create/Modify/Manage removed; shares without Download dropped), without
+  a client address (grants with an address list do not apply).
+- **Departures:** read-only always (NFS writes arrive as unaligned offset writes that Core's SFTP accepts only as
+  whole-file replacement); no client counts in the state; no NFS client for File Connections (Linux exports require
+  a privileged source port by default, which Core as a non-root container cannot use, and `go-nfs-client` is
+  unmaintained); the identity is required (no per-share NFS identity); Docker-method agents cannot be connectors.
+- Tests: `internal/fileconnector` (checks, a real NFS client against an in-memory SFTP tree, allowlist, Core gone) and
+  `internal/server/connectors_test.go` (TestNFSConnector end to end with a real agent and go-nfs-client;
+  TestNFSConnectorOptionMissing); `TestInstallFileConnector`.
+
+### 8.6 Decision in F11: SMB dropped
+
+Phase F11 was to adopt and harden a Go SMB2 server (§8.3) and add an SMB client, and the plan allowed dropping SMB "in
+favour of WebDAV mounts if the library work does not hold up". It does not hold up, so **SMB is dropped**:
+
+- The candidates are not a sound base. `hirochachacha/go-smb2` (BSD-2) is a **client**, and the server code derived
+  from that family (such as the fork named in §8.3) is single-purpose, has no release process or security record,
+  and was not written to face hostile clients. We found no maintained pure-Go SMB2/3 server offering SMB 3.1.1 with
+  signing and encryption. Hardening one into something we could expose to a whole network
+  (signing and encryption required, NTLMv2 with Core verifying sealed NT hashes, a fuzzing harness, compound and
+  credit handling, oplocks and leases) is a project of its own, not a phase.
+- Shipping a weak SMB server would undo the point of the LAN connector: the agent's listener faces every machine on
+  the network, and SMB's attack surface is large.
+- Consequences: no `smb` connector (API 400; the agent's `-file-connector smb` and the installer refuse it), no
+  `file_access_secrets.nt_hash` column, no SMB client for File Connections (an SMB client without the server was not
+  worth a library on its own; mounting the SMB server on an agent's server and sharing the folder covers it).
+  `file_connectors.protocol` keeps `smb` in its check so a later version can add it without a migration.
+- Windows and macOS clients use WebDAV (Map Network Drive / Connect to Server), SFTP or FTPS; documented in
+  FILE-SHARING.md#smb. Revisit if a maintained, audited pure-Go SMB 3.1.1 server appears.
+- **Libraries:** `github.com/willscott/go-nfs` v0.0.4 (Apache-2.0), `github.com/go-git/go-billy/v5` v5.6.0
+  (Apache-2.0), and their dependencies `github.com/hashicorp/golang-lru/v2` v2.0.7 (MPL-2.0, used unmodified) and
+  `github.com/rasky/go-xdr` (ISC); `github.com/willscott/go-nfs-client` (BSD-2) in tests only.
 
 ## 9. Share Users and sign-in
 
@@ -629,6 +824,61 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
   first: membership provisions the account and the access, and leaving the group removes the access at the next sync
   or sign-in.
 
+### 9.7 As built in F3
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#share-users) and [AUTHENTICATION.md](../AUTHENTICATION.md).
+
+**What was built**
+
+- `users.kind = 'share'` and `shareAllowed` (`internal/modules/auth/shareusers.go`), checked in `authSession` next to
+  guests: `/files-api/…`, `GET /api/me` and its account, security, assurance and session routes, the password,
+  TOTP, passkey, recovery and step-up routes, `PUT /api/me/profile` and `/api/me/file-access…`. Everything else is
+  403 *"Share Users open the File Share page only"*; role and elevations are forced to viewer. `HasRight` is false
+  for them, role changes are refused, and group roles and provider mappings skip them. Sessions last at most 12 hours.
+  `TestShareUsers` walks every non-public catalog route as a Share User (made an administrator in the database) and
+  expects that 403.
+- `GET /api/me` carries `kind` and, for Share Users, `home: "/files/"`; the main web app sends them there.
+- Migration v3: `share_users`, `file_access_secrets` (with `last_via` and a check tying each kind to its columns)
+  and `file_share_pending` (an SSO invitation's first grants, applied when the account first appears).
+- The API of §15.1 for Share Users and secrets, `/api/me/file-access` and `/files-api/access` (the same handlers),
+  plus `GET /api/share-users/providers` and `/directory` (look a directory account up with the search bind) and
+  `POST /api/share-users/{id}/password` (set or generate; ends their sessions).
+- Local Share Users with **Send Invitation** (a 72-hour set-up link: `auth_password_resets.purpose = 'setup'`, which
+  the reset confirmation accepts for a Share User without a password; it opens the main sign-in page's reset form),
+  **Set Now** (generated, shown once) or **No Password** (keys only); LDAP Share Users linked to their directory
+  entry at creation (`auth_identities` and `auth_directory_users`), signing in through the existing directory
+  sign-in; SSO Share Users through an invitation of kind `share` (`auth_invitations.kind`), turned into a Share
+  User by `consumeInvitation`. Provider policy `shareUsers` (not with `guests`) makes new SSO sign-ins Share Users
+  and lets a directory provision Share Users at their own sign-in (never by sync).
+- File access passwords (generated: 24 characters from a look-alike-free alphabet in groups of four, about 139 bits;
+  or chosen, 12–72 bytes; bcrypt at `auth.PasswordCost`; one active per account) and SSH keys (ed25519, ECDSA,
+  RSA ≥ 3072, the FIDO `sk-` variants; options and multiple keys refused; stored without the comment; SHA256
+  fingerprint unique among active keys). Adding one needs `auth.Recent` (a sign-in within five minutes or a
+  step-up); revoking does not. `CheckFileAccessPassword` (constant work: a dummy compare when there is none) and
+  `KeyOwner` (constant-time comparison of the stored key) are ready for the protocol servers (F4).
+- The expiry sweep (every minute, leader loop) suspends expired Share Users with the reason *Expired* and ends their
+  sessions; nothing is removed.
+- Web: **File sharing → Share Users** (list, filters, New Share User for the three kinds with SSH keys and Initial
+  Access, Edit in the same dialog, row actions) after `share-users.html`; **My Access** on the File Share page
+  (`/files/~access`) after `portal-access.html`; the **Share User** tag in Identity & access → Users.
+
+**Departures, and why**
+
+- **Email and expiry live on `users`** (`users.email`, `users.expires_at`), not `share_users`: sign-in, the session
+  check and the reset flow already read them there.
+- **`share_users` rows are optional.** Accounts a provider makes (policy `shareUsers`) have none until an
+  administrator edits them; their source is read from their identities.
+- **The sign-in answer does not carry `home`**; `GET /api/me` does, which the app reads right after every sign-in.
+- **Idle timeout** for Share User sessions follows the instance's session policy; only the 12-hour cap is specific.
+- **Step-up on My Access** is a fresh sign-in: the page offers **Sign In Again** rather than the main app's step-up
+  dialog (no mockup for one on the File Share page).
+- **Omitted screens** (no mockup): an administrator's view of one Share User's secrets (the API has it; the list shows
+  counts), a Share User detail page, and a set-up page on the File Share page (the emailed link uses the main sign-in
+  page's existing reset form). The **Connect** panel on My Access is built and fills in with F4.
+- **The design's "group roles never apply"** is enforced in `recomputeGroupRole` and mappings; group *grants* still
+  apply, as designed.
+
 ## 10. The File Share page
 
 ### 10.1 Where it is
@@ -668,6 +918,26 @@ DNS at the configured targets), Core verifies it, pushes it to the certificates 
 On that host only `/files/…`, `/files-api/…`, `/s/…` (links), `/dav/…` (when WebDAV is on) and the two well-known
 paths answer; the main app, `/api/`, agents, SCIM and webhooks are not found there (a `FileHosts` wrapper next to
 `StatusHosts` in `server.go`). A name same-site with Core needs the `sameSite` confirmation, as in Security 13.
+
+### 10.5 As built in F9
+
+- Migration v8 adds `checked_at`, `verified_at`, `check_txt`, `check_routing`, `check_error` and `same_site` to
+  `file_page_settings`; the LAN connectors' migration becomes v9 (§5.8).
+- `PUT /api/file-page` takes `hostname` (nil keeps, `""` removes) and `sameSite`. A new name is normalised (lower case,
+  IDNA, no port, IP or wildcard, at least one dot), checked against Core's names (`CoreNames`) and status domains,
+  needs step-up, gets a new token (`wmi-files-<32 hex>`) and starts `pending`. `POST /api/file-page/domain/verify`
+  (admin) checks the TXT record and routing (the well-known proof, HTTPS then HTTP, up to three redirects on the same
+  host; tokens compared in constant time) and sets `verified` or `failed`; a verified name stays verified on a failed
+  re-check. There is no periodic re-check, and DNS pointing at configured targets is not an alternative to the TXT
+  record: both TXT and routing are required.
+- `FileHosts` (`hostname.go`) sits between `PreviewHosts` and `StatusHosts`. It caches the state for 15 seconds. On the
+  hostname: the proof answers while pending; ACME challenges pass; anything else is 404 until verified; then `/` → 302
+  `/files/`, and only `/files/`, `/files-api/`, `/s/`, `/dav/`, `/assets/`, `/icons/`, `/robots.txt`, `/favicon.ico`
+  and `POST /api/auth/login|logout` pass. Only password sign-in works there; 2FA and SSO finish on Core's address.
+- The certificate goes through `certificates.SetNames("file-share", …)`: `acme` for a public name when Core serves
+  TLS, `internal` for a private one, `proxy` when a proxy ends TLS. The panel shows its state; there is no issue date
+  in the API, so the panel shows "valid until" instead of the mockup's "issued".
+- Tests: `internal/server/filehost_test.go` (TestFileHostname) and `fileshare/hostname_test.go`.
 
 ## 11. Public links
 
@@ -713,6 +983,57 @@ limit is reached).
 - Anonymous sessions see only the shares that allow anonymous access, have their own connection cap (32 total)
   and a per-address bandwidth cap whose default is still open (§19, Still open).
 
+### 11.5 As built in F5
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#webdav), [Public links](../FILE-SHARING.md#public-links),
+[Anonymous access](../FILE-SHARING.md#anonymous-access).
+
+**What was built**
+
+- Migration v5: `file_share_links` as §5.5 plus `uploads`, `message`, `failures` and `locked_until`, and an index on
+  `share_id`; `file_settings` (one row: `anon_conn_mbps` 10, `anon_share_mbps` 50, `anon_sessions` 32; 0 means no
+  limit). The migration clears `anonymous.upload` on every share.
+- Links (`fileshare/links.go`): token `wms_` + 32 random bytes (base64url), SHA-256 stored, last four characters as
+  the hint. Admin API `/api/file-shares/{id}/links` (list, create, revoke) and the File Share page's
+  `/files-api/shares/{slug}/links` for Manage grants (their own links; no screen yet). Public routes `/s/{token}/info`,
+  `unlock`, `list`, `download`, `zip`, `uploads` (resumable, the link's id as the upload owner); `/s/<token>` itself
+  is the File Share app (`files.html`), `no-store` and `X-Robots-Tag: noindex`. Every request re-checks the
+  creator's access (a `link` caller: share protocol `web`; grant protocols empty, `web` or `link`; grants with
+  addresses never apply) and answers 410 when it no longer covers the link. Downloads are counted atomically when they
+  start from byte 0. Password: bcrypt; unlock sets `__Host-wms` (`wms` over plain HTTP), `linkID.expiry.HMAC` with
+  a key derived from the master key, for an hour; 10 failures lock for 15 minutes and mail the creator
+  (`auth.MailUser`); an address may try 20 a minute (`auth.LinkLimited`).
+- Anonymous access (`fileshare/anonymous.go`): `Session` gains anonymous sessions (no account; the shares whose
+  `anonymous.protocols` name the protocol, list and download only), counted against `anon_sessions`, with
+  `golang.org/x/time/rate` limiters per connection and per share on file reads. SFTP: user `anonymous` with any
+  password or none (`NoClientAuth`); WebDAV: Basic user `anonymous`. Settings API `GET|PUT
+  /api/file-sharing/settings` (administrators).
+- WebDAV (`fileshare/dav.go`): `golang.org/x/net/webdav` at `/dav/` on the public mux, outside the web session
+  (cookies removed). HTTPS only (or `Secure` behind a proxy). Basic sign-in through `auth.ProtocolPassword` (protocol
+  `webdav`), sessions cached for 5 minutes under an HMAC of username, password and address. `davFS` over the file
+  session; PUT checks the announced length before the commit; in-memory lock system with timeouts capped at 600
+  seconds; `Depth: infinity` PROPFIND and folder COPY refused; XML bodies capped at 1 MiB; deadlines extended while
+  data flows. `webdav` is editable in `/api/file-protocols` (no listen address).
+- Web: the share detail's Links and Protocols tabs (`ShareLinks.tsx`, after `share-detail.html`), the Protocols
+  page's WebDAV panel, and the public link pages in the File Share app (`LinkPage.tsx`, after `link.html`,
+  `link-dropbox.html` and `link-password.html`).
+- Tests: `internal/server` `TestLinks` and `TestWebDAV` (the `studio-b12/gowebdav` client, BSD-3-Clause, and
+  `pkg/sftp` for anonymous SFTP) against a real agent.
+
+**Departures, and why**
+
+- **Anonymous access is read-only, always** (Kyle's decision), instead of §11.4's optional anonymous upload: the
+  share update refuses `anonymous.upload`; drop-box links collect files.
+- **Bandwidth caps** default to 10 Mbit/s per connection and 50 Mbit/s per share (decision 11, settled), per Core;
+  public links are not throttled.
+- **Link password attempts** use their own limiter (20 a minute per address), so they never use up an address's web
+  sign-in attempts.
+- **No screens without mockups:** the File Share page's own **Share Link** button and a Links screen there are not
+  built (the API is); the **Anonymous Access** limits panel on the Protocols page has no mockup and follows the File
+  Share Page panel.
+- **WebDAV sessions** are not listed on the Protocols page (no listener of their own).
+
 ## 12. Client connections and transfer jobs
 
 ### 12.1 File Connections
@@ -736,6 +1057,43 @@ A remote-location share keeps its own grants; users never see the remote credent
 address and the connection's identity, so its own logs name WeManageIt, not the person: Activity is the record of who
 did what (§16.4).
 
+### 12.4 As built in F6
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#file-connections).
+
+**What was built**
+
+- Migration v6: `file_connections` as §5.6 plus `saved_by` (whose use of the Credential a gateway share relies on),
+  `version`, `last_check`, `last_ok` and `last_result`; the foreign key from `file_shares.connection_id`.
+- API (`fileshare/connections.go`): list (with SSH Servers for administrators, read-through), create, read, change
+  (version), test, browse and download, for File sharing management. Credential kinds: `ssh` for SFTP, the existing
+  `basic_auth` for FTPS and WebDAV (no new `password` type was needed); its allowed hosts must name the host.
+  Private addresses (resolved at save) need an instance administrator (`admin_saved`); metadata addresses are refused.
+  Pinning reads the certificate at save (SHA-256 of the leaf).
+- Clients (`fileshare/remote.go`), pooled per connection, version and identity for 3 idle minutes, every dial
+  through `probe.GuardedDialer`: SFTP with `sshdial` and `pkg/sftp`; FTPS with `github.com/jlaffaye/ftp` v0.2.4
+  (ISC), up to 4 idle control connections, data connections through the same guarded dialer; WebDAV with
+  `github.com/studio-b12/gowebdav` v0.13.0 (BSD-3-Clause) for properties and changes, and plain requests for ranged
+  reads and streamed writes (gowebdav buffers writes of unknown length in memory). Writes go to `~wmi-part-<hex>` and
+  are renamed on commit; FTPS and WebDAV writes are streams, with up to 64 MiB of out-of-order pieces held.
+- Gateway shares: `source remote` with `connectionId` and a folder checked through the connection; `backend` opens
+  it as the connection's last saver.
+- Web: **File sharing → File Connections** after `connections.html` (without its Transfer Jobs panel, F7), and Remote
+  Location in New Share after `new-share.html`.
+- Tests: `internal/server` `TestFileConnections`: SFTP and WebDAV connections to this Core's own servers in front of
+  a real agent, and gateway shares on both used through the File Share page, SFTP and WebDAV. The FTPS client is
+  tested with the FTPS server in F8.
+
+**Departures, and why**
+
+- **Via Server is not built:** an agent's tunnel reaches only its own loopback ports; dialling other LAN hosts needs a
+  new, security-sensitive agent capability. The column exists; the API refuses it.
+- **Web uploads to gateway shares** answer 501: resumable uploads keep part files on an agent. Protocol uploads work.
+- **Dot names:** part files are `~wmi-part-…`, not dot files, because servers that hide dot files (WeManageIt
+  itself) refuse them.
+- **No delete route** for connections (none in §15.1); a connection in use cannot be removed (foreign key).
+
 ### 12.3 Transfer Jobs
 
 - **Agreed:** a Flow node plus a simple schedule, reusing run history and alerts.
@@ -754,6 +1112,42 @@ did what (§16.4).
 - **Run as:** the job's owner; the run is refused if the owner lost access to either end. Each run's transfers are in
   `file_transfers` with `protocol = 'job'`.
 - **Resume:** a job interrupted mid-file continues from the part file on the next run.
+
+### 12.5 As built in F7
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#transfer-jobs), [flow-nodes/file-transfer.md](../flow-nodes/file-transfer.md).
+
+**What was built**
+
+- Migration v7: `file_transfer_jobs` as §5.7, plus `workspace_id`, `flow_version` (the Flow version this form
+  saved; a different one means *Edited In Flow Builder*), `schedule`, `alerters`, `runs` (the last 20 runs'
+  counts), `updated_at` and `version`. No `schedule_id`: the Flow's Schedule node owns its Schedule.
+- The File Transfer node `core.fileTransfer` (`flows/filetransfer.go`, group Files) calls
+  `flows.FileTransfers`, which `fileshare/transfers.go` implements: walk the source (at most 200,000 files, symlinks
+  and part files skipped), filters, overwrite rule, stream with SHA-256, commit, verify (size, or read back and
+  compare), remove from the source for Move, Mirror Deletions into `.wmi-trash/<date>/`. Share ends go through
+  `ShareFS` with the run's user's grants (Caller protocol `job`), so quota, hidden files and Activity apply; File
+  Connection ends need File sharing management and use of the Credential. Overlapping ends of one share or
+  connection are refused.
+- Flows gained `SaveGraph` (the old save handler's body, shared), `RunFlow`, `RecentRuns`, `NextRun` and
+  `LoadFlow` for other modules.
+- API (`fileshare/transferjobs.go`): list, create, read, change (version), run (`dryRun` answers at once). Saving
+  needs File sharing management and the workspace developer role, checks both ends as the saver and builds the
+  graph: Start and Schedule into File Transfer; On Failure into Send Alert when Alerters are chosen.
+- Web: the Transfer Jobs panel on File Connections and the job page after `transfer-job.html`.
+- Tests: `internal/server` `TestTransferJobs` (grants needed, checks, dry run, Run Now through the jobs worker into a
+  real agent's folders with filters and Activity, skipping unchanged files, Sync with Mirror Deletions, Move refused
+  without Read And Write, clamped folders, overlap, connection ends refused without the right, version and Flow
+  Builder 409s, audits); `fileshare` `TestTransferPatterns`, `TestTransferChecks`; flows `TestNodeDocs`.
+
+**Departures, and why**
+
+- **Object Storage ends** are not built: the node takes shares and File Connections. Storage needs its own reader
+  and writer and a permission model for workspace Storage in a transfer; later.
+- **Resume:** an interrupted file starts again from the beginning; part files are dropped, not continued.
+- **Copies run one file at a time** on Core's worker; agent-to-agent copies stream Core-in-the-middle.
+- **On Failure** names Alerters by ID (the mockup's single named group is a list here).
 
 ## 13. Later (not in the first version)
 
@@ -1017,8 +1411,8 @@ Also approved: the six points in §18 (2 to 7) that change or tighten the brains
 
 - **Anonymous bandwidth cap default** (decision 11): the draft asked for a value and proposed none. It is to be set
   before phase F5 (anonymous read) ships.
-- **Library picks left to the phase** (not product decisions): the connector's stream framing (`yamux` or in-house,
-  F10) and the WebDAV client (`gowebdav` or in-house, F6).
+- **Library picks left to the phase** (not product decisions): settled. The connector needs no stream framing (Core
+  serves SFTP over the connection, §8.5, F10); the WebDAV client is `gowebdav` (F6).
 
 ## 20. Build plan
 
@@ -1036,8 +1430,8 @@ entries, tests and the README status row updated.
 | **F7 Transfer Jobs** | Migration v7; File Transfer node; Transfer Jobs page and editor; schedules, alerts, run history. | Scheduled copy, move and sync. |
 | **F8 FTPS server** | `ftpserverlib`; explicit and implicit TLS; passive range; plain FTP switch and its limits. | FTPS for legacy clients. |
 | **F9 File Share hostname** | `file_page_settings` hostname, proof, certificate, `FileHosts`. | `files.example.com`. |
-| **F10 LAN connector: NFS** | Migration v8; agent option `-file-connector`; connector task and stream; go-nfs on the agent; Connectors panel. NFS client for File Connections. | NFS on the customer LAN. |
-| **F11 LAN connector: SMB** | Hardened Go SMB server on the agent (§19, decision 8; dropped for WebDAV if it does not hold up), NT hashes, SMB client for File Connections. | SMB on the customer LAN. |
+| **F10 LAN connector: NFS** | Migration v9; agent option `-file-connector`; connector task and stream; go-nfs on the agent; Connectors panel. NFS client for File Connections. | NFS on the customer LAN. |
+| **F11 LAN connector: SMB** | Hardened Go SMB server on the agent (§19, decision 8; dropped for WebDAV if it does not hold up), NT hashes, SMB client for File Connections. **Dropped (§8.6):** no sound pure-Go SMB server. | WebDAV, SFTP and FTPS for Windows and macOS clients. |
 | **Later** | §13. | |
 
 Each phase that adds a dependency starts with a licence check and reports the Core and agent binary size difference

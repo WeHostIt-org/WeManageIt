@@ -393,6 +393,11 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := m.DB.Exec(r.Context(), "DELETE FROM environments WHERE id=$1", r.PathValue("id"))
 	if err != nil {
+		// An active file share keeps its server (archived ones let go).
+		if strings.Contains(err.Error(), "file_shares") {
+			platform.Error(w, 409, "Archive this server's file shares (File sharing → Shares) before removing it")
+			return
+		}
 		platform.Error(w, 409, "Remove saved stacks and Git deployment targets before removing this environment")
 		return
 	}

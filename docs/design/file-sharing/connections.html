@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Connections · File Sharing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div id="shell" data-page="File Connections">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><span>File Connections</span></div>
+  <div class="page-head">
+    <div class="titles"><h1>File Connections</h1>
+      <div class="meta"><span>Servers WeManageIt reaches as a client: to browse, to put a gateway share in front of, or to copy to and from.</span></div>
+    </div>
+    <div class="actions"><button class="primary" data-open="new">New Connection</button></div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <div class="toolbar">
+        <input type="search" placeholder="Filter" aria-label="Filter connections">
+        <select aria-label="Protocol"><option>All Protocols</option><option>SFTP</option><option>FTPS</option><option>WebDAV</option><option>SMB (later)</option><option>NFS (later)</option></select>
+      </div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Connection</th><th>Protocol</th><th>Address</th><th>Credential</th><th>Used By</th><th>Last Check</th><th></th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a class="row-link" href="#">Northwind SFTP</a><span class="sub">Saved by an administrator</span></th><td>SFTP</td><td class="mono">transfer.northwind.example:22<span class="sub">/outbound</span></td><td>northwind-sftp (ssh, pinned host key)</td><td>Share “Partner Exchange: Northwind” · Job “Northwind Nightly Pull”</td><td><span class="status good">OK · 06:00</span></td><td><button class="text-button">Browse</button> <button class="text-button" data-sim="Testing…">Test</button></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Release Bucket (WebDAV)</a><span class="sub">Saved by maya.okafor</span></th><td>WebDAV</td><td class="mono">https://dav.cdn.example/releases</td><td>cdn-dav (password)</td><td>Share “Public Release Builds”</td><td><span class="status good">OK · 13:00</span></td><td><button class="text-button">Browse</button> <button class="text-button" data-sim="Testing…">Test</button></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Legacy Mainframe Drop</a><span class="sub">Saved by an administrator · Via Server dc-edge-01</span></th><td>FTPS (explicit)</td><td class="mono">10.8.1.40:21<span class="sub">/EXPORT</span></td><td>mainframe-ftps (password, pinned certificate)</td><td>Job “Mainframe Export To Finance”</td><td><span class="status bad">Certificate Changed · 02:00</span></td><td><button class="text-button">Browse</button> <button class="text-button" data-sim="Testing…">Test</button></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">web-03 (SSH Server)</a><span class="sub">From Infrastructure → SSH Servers</span></th><td>SFTP</td><td class="mono">web-03.contoso.example:22</td><td>deploy-key (ssh)</td><td>Job “Web Logs Archive”</td><td><span class="status good">OK · 13:45</span></td><td><button class="text-button">Browse</button></td></tr>
+        <tr><th scope="row"><a class="row-link" href="#">Archive Bucket</a><span class="sub">Object storage (existing)</span></th><td>S3</td><td class="mono">s3://contoso-archive (eu-west-1)</td><td>archive-s3</td><td>Job “Web Logs Archive”</td><td><span class="status good">OK</span></td><td><button class="text-button">Browse</button></td></tr>
+      </tbody>
+    </table></div>
+    <div class="table-footer">Private network addresses are only reachable for connections an administrator saved, or through a server (Via Server). Cloud metadata addresses never are.</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><h2>Transfer Jobs</h2><span class="spacer"></span><a class="btn primary" href="transfer-job.html">New Transfer Job</a></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Job</th><th>Mode</th><th>From → To</th><th>Schedule</th><th>Last Run</th><th>Next Run</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a class="row-link" href="transfer-job.html">Northwind Nightly Pull</a></th><td>Copy</td><td>Northwind SFTP <span class="mono">/outbound</span> → Accounts Payable Drop <span class="mono">/northwind</span></td><td>Daily 06:00</td><td><span class="status good">Done · 42 files · 318 MB</span></td><td>Tomorrow 06:00</td></tr>
+        <tr><th scope="row"><a class="row-link" href="transfer-job.html">Mainframe Export To Finance</a></th><td>Move</td><td>Legacy Mainframe Drop <span class="mono">/EXPORT</span> → Accounts Payable Drop <span class="mono">/mainframe</span></td><td>Every 30 minutes</td><td><span class="status bad">Failed · certificate changed</span></td><td>14:30</td></tr>
+        <tr><th scope="row"><a class="row-link" href="transfer-job.html">Design Assets Mirror</a></th><td>Sync</td><td>Design Assets → Archive Bucket <span class="mono">/design</span></td><td>Weekly, Sunday 02:00</td><td><span class="status good">Done · 1,204 files · 88 GB</span></td><td>Sun 02:00</td></tr>
+        <tr><th scope="row"><a class="row-link" href="transfer-job.html">Web Logs Archive</a></th><td>Move</td><td>web-03 <span class="mono">/var/log/nginx/old</span> → Archive Bucket <span class="mono">/logs/web-03</span></td><td>Daily 01:15</td><td><span class="status good">Done · 7 files</span></td><td>Tomorrow 01:15</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<div class="backdrop" id="new" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nc-title">
+    <div class="modal-head"><h2 id="nc-title">New Connection</h2><button data-close>Close</button></div>
+    <div class="modal-body">
+      <div data-choices class="choices">
+        <button class="choice" type="button"><strong>SFTP</strong><small>SSH Credential, pinned host key</small></button>
+        <button class="choice" type="button" aria-pressed="true"><strong>FTPS</strong><small>Explicit or implicit TLS</small></button>
+        <button class="choice" type="button"><strong>WebDAV</strong><small>HTTPS URL</small></button>
+        <button class="choice" type="button" disabled><strong>SMB, NFS</strong><small>Later</small></button>
+      </div>
+      <div class="form-grid">
+        <label class="field"><span>Name</span><input value="Legacy Mainframe Drop"></label>
+        <label class="field"><span>Host</span><input class="mono" value="10.8.1.40"></label>
+        <label class="field"><span>Port</span><input class="mono" value="21"></label>
+        <label class="field"><span>TLS</span><select><option>Explicit (AUTH TLS)</option><option>Implicit</option></select></label>
+        <label class="field"><span>Base Folder</span><input class="mono" value="/EXPORT"></label>
+        <label class="field"><span>Credential</span><select><option>mainframe-ftps (password)</option></select></label>
+        <label class="field"><span>Reach It</span><select><option>Through server dc-edge-01</option><option>From Core directly</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" checked> <span>Pin The Server Certificate<small>Refuse the connection if the certificate changes</small></span></label>
+    </div>
+    <div class="modal-foot"><button data-sim="Connected · 3 entries">Test</button><button data-close>Cancel</button><button class="primary" data-close>Save Connection</button></div>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

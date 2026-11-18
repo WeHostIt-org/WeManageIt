@@ -19,10 +19,22 @@ import (
 // that predates file channels answers filechannel.ErrUnsupported, and the
 // caller uses the host task path instead.
 func (m *Module) Files(ctx context.Context, id string, readOnly bool) (*filechannel.Client, error) {
-	s, err := m.Terminal(ctx, id, terminal.Spec{Mode: filechannel.Mode, Files: &terminal.FilesSpec{Root: "/", ReadOnly: readOnly, IdleSeconds: 120}})
+	return m.FilesAt(ctx, id, "/", readOnly)
+}
+
+// FilesAt opens a file channel confined to root, a share's folder on the
+// server (a host path; "/" is the whole host root). The agent refuses a
+// root that passes through a link. Agents that predate shared folders
+// answer filechannel.ErrAgentTooOld for any root but "/".
+func (m *Module) FilesAt(ctx context.Context, id, root string, readOnly bool) (*filechannel.Client, error) {
+	s, err := m.Terminal(ctx, id, terminal.Spec{Mode: filechannel.Mode, Files: &terminal.FilesSpec{Root: root, ReadOnly: readOnly, IdleSeconds: 120}})
 	if err != nil {
-		if strings.Contains(err.Error(), "Unknown terminal mode") || strings.Contains(err.Error(), "does not support terminals") {
+		old := strings.Contains(err.Error(), "Unknown terminal mode") || strings.Contains(err.Error(), "does not support terminals")
+		switch {
+		case old && root == "/":
 			return nil, filechannel.ErrUnsupported
+		case old, strings.Contains(err.Error(), "for the host root only"):
+			return nil, filechannel.ErrAgentTooOld
 		}
 		return nil, err
 	}

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accounts Payable Drop · Shares</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div id="shell" data-page="Shares">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><a href="shares.html">Shares</a><span>›</span><span>Accounts Payable Drop</span></div>
+  <div class="page-head">
+    <div class="titles">
+      <h1>Accounts Payable Drop <span class="kind-tag">Folder</span></h1>
+      <div class="meta"><span>Server <a href="#">fs-01</a></span><span class="mono">/srv/finance/ap-inbound</span><span>Slug <span class="mono">ap-drop</span></span><span class="status good">Available</span></div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="portal-browser.html">Browse Files</a>
+      <button>Edit</button>
+      <button>Archive</button>
+      <button class="primary" data-open="grant">Grant Access</button>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div><span>Usage</span><strong>182 GB</strong><small>of 500 GB quota · scanned 12 min ago</small></div>
+    <div><span>Grants</span><strong>9</strong><small>5 users · 2 Share Users · 2 groups</small></div>
+    <div><span>Links</span><strong>4</strong><small>1 drop box · 1 expires in 2 days</small></div>
+    <div><span>Last 7 Days</span><strong>318 files</strong><small>21.4 GB in · 6.2 GB out</small></div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Share sections">
+    <button role="tab" aria-controls="t-access" data-hash="access">Access <span class="badge-n">9</span></button>
+    <button role="tab" aria-controls="t-links" data-hash="links">Links <span class="badge-n">4</span></button>
+    <button role="tab" aria-controls="t-protocols" data-hash="protocols">Protocols</button>
+    <button role="tab" aria-controls="t-activity" data-hash="activity">Activity</button>
+  </div>
+
+  <!-- ACCESS -->
+  <div class="two-col tabpanel" id="t-access" role="tabpanel">
+    <section class="panel">
+      <div class="panel-heading">
+        <h2>Who Has Access</h2><span class="spacer"></span>
+        <input type="search" style="max-width:14rem" placeholder="Filter" aria-label="Filter grants">
+        <button class="primary" data-open="grant">Grant Access</button>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Principal</th><th>Level</th><th>Expires</th><th>Addresses</th><th>Protocols</th><th></th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Maya Okafor<span class="sub">maya.okafor · User (SSO: Contoso Entra ID)</span></th><td>Manage</td><td>Never</td><td>Any</td><td>Any</td><td><button class="text-button">Edit</button> <button class="text-button danger">Revoke</button></td></tr>
+          <tr><th scope="row">AP-Clerks<span class="sub">Directory group · Contoso AD (LDAP) · 7 members</span></th><td>Read And Write</td><td>Never</td><td class="mono">10.40.0.0/16</td><td>SFTP, Web</td><td><button class="text-button">Edit</button> <button class="text-button danger">Revoke</button></td></tr>
+          <tr><th scope="row">Finance Auditors<span class="sub">WeManageIt group · 3 members</span></th><td>Read</td><td>31 Dec 2026</td><td>Any</td><td>Web</td><td><button class="text-button">Edit</button> <button class="text-button danger">Revoke</button></td></tr>
+          <tr><th scope="row">Kestrel Logistics Billing <span class="kind-tag">Share User</span><span class="sub">kestrel-billing · local · password and 1 SSH key</span></th><td>Upload Only</td><td>30 Jun 2027</td><td class="mono">198.51.100.24/32</td><td>SFTP</td><td><button class="text-button">Edit</button> <button class="text-button danger">Revoke</button></td></tr>
+          <tr><th scope="row">Jonas Lindqvist <span class="kind-tag">Share User</span><span class="sub">jonas@lindqvist-advisory.example · SSO (Google)</span></th><td>Read</td><td><span class="status warn">In 2 days</span></td><td>Any</td><td>Web, WebDAV</td><td><button class="text-button">Edit</button> <button class="text-button danger">Revoke</button></td></tr>
+          <tr><th scope="row">Priya Raman<span class="sub">priya.raman · User · two-factor</span></th><td>Read And Write</td><td>Never</td><td>Any</td><td>Any</td><td><button class="text-button">Edit</button> <button class="text-button danger">Revoke</button></td></tr>
+        </tbody>
+      </table></div>
+      <div class="table-footer">Showing 6 of 9 · Changes reach open sessions within a minute</div>
+    </section>
+    <aside class="panel">
+      <div class="panel-heading"><h2>Share</h2></div>
+      <div class="panel-body">
+        <dl class="facts">
+          <dt>Source</dt><dd>Folder on fs-01</dd>
+          <dt>Path</dt><dd class="mono">/srv/finance/ap-inbound</dd>
+          <dt>Host Management</dt><dd><span class="status good">On</span></dd>
+          <dt>File Changes</dt><dd><span class="status good">Allowed</span> <span class="muted detail">needed for write grants and upload links</span></dd>
+          <dt>Read Only</dt><dd>No</dd>
+          <dt>Quota</dt><dd>500 GB · max file 20 GB</dd>
+          <dt>Hidden Files</dt><dd>Hidden</dd>
+          <dt>Anonymous</dt><dd>Off</dd>
+          <dt>Created</dt><dd>Kyle · 3 Nov 2026</dd>
+        </dl>
+      </div>
+    </aside>
+  </div>
+
+  <!-- LINKS -->
+  <section class="panel tabpanel" id="t-links" role="tabpanel" hidden>
+    <div class="panel-heading"><h2>Links</h2><span class="spacer"></span><button class="primary" data-open="link">New Link</button></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Link</th><th>Kind</th><th>Folder Or File</th><th>Protection</th><th>Downloads</th><th>Expires</th><th>Created By</th><th></th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Invoices for Kestrel<span class="sub mono">…/s/…k3Q9</span></th><td>Files</td><td class="mono">/2026/10</td><td>Password</td><td>3 of 10</td><td>24 Nov 2026</td><td>Maya Okafor</td><td><button class="text-button" data-sim="Copied">Copy</button> <button class="text-button danger">Revoke</button></td></tr>
+        <tr><th scope="row">Vendor Statement Drop Box<span class="sub mono">…/s/…Zp2w</span></th><td>Drop Box</td><td class="mono">/vendor-statements</td><td>None · 2 GB per upload</td><td>17 uploads</td><td>31 Dec 2026</td><td>Maya Okafor</td><td><button class="text-button" data-sim="Copied">Copy</button> <button class="text-button danger">Revoke</button></td></tr>
+        <tr><th scope="row">Q3 Audit Pack<span class="sub mono">…/s/…a81L</span></th><td>Files (One File)</td><td class="mono">/audit/Q3-2026.zip</td><td>Password</td><td>1 of 1 <span class="status off">Limit Reached</span></td><td>19 Nov 2026</td><td>Priya Raman</td><td><button class="text-button danger">Revoke</button></td></tr>
+        <tr><th scope="row">Upload Corrections<span class="sub mono">…/s/…Wd04</span></th><td>Files + Upload</td><td class="mono">/corrections</td><td>None</td><td>0</td><td><span class="status warn">In 2 days</span></td><td>Maya Okafor</td><td><button class="text-button" data-sim="Copied">Copy</button> <button class="text-button danger">Revoke</button></td></tr>
+      </tbody>
+    </table></div>
+    <div class="table-footer">Tokens are shown once, when a link is made. Links stop working when their creator loses access.</div>
+  </section>
+
+  <!-- PROTOCOLS -->
+  <div class="two-col tabpanel" id="t-protocols" role="tabpanel" hidden>
+    <section class="panel">
+      <div class="panel-heading"><h2>Protocols For This Share</h2></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Protocol</th><th>Instance Setting</th><th>This Share</th><th>Address</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Web (File Share Page)</th><td><span class="status good">On</span></td><td><label class="switch"><input type="checkbox" checked aria-label="Web"><span></span></label></td><td class="mono">https://files.contoso.example/</td></tr>
+          <tr><th scope="row">SFTP</th><td><span class="status good">On · :2222</span></td><td><label class="switch"><input type="checkbox" checked aria-label="SFTP"><span></span></label></td><td class="mono">sftp://files.contoso.example:2222/ap-drop</td></tr>
+          <tr><th scope="row">SCP</th><td><span class="status good">On · :2222</span></td><td><label class="switch"><input type="checkbox" aria-label="SCP"><span></span></label></td><td class="mono">—</td></tr>
+          <tr><th scope="row">WebDAV</th><td><span class="status good">On · /dav/</span></td><td><label class="switch"><input type="checkbox" checked aria-label="WebDAV"><span></span></label></td><td class="mono">https://files.contoso.example/dav/ap-drop/</td></tr>
+          <tr><th scope="row">FTPS</th><td><span class="status off">Off</span></td><td><label class="switch"><input type="checkbox" disabled aria-label="FTPS"><span></span></label></td><td class="muted">Turn on in Protocols</td></tr>
+          <tr><th scope="row">SMB (LAN Connector)</th><td><span class="status off">No connector presents it</span></td><td>—</td><td class="muted">Add it to a connector in Protocols</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+    <aside class="panel">
+      <div class="panel-heading"><h2>Anonymous Access</h2></div>
+      <div class="panel-body form-stack">
+        <label class="check"><input type="checkbox"> <span>Allow Anonymous Read<small>Username <code>anonymous</code> over the protocols chosen above. Off for this share.</small></span></label>
+        <label class="check"><input type="checkbox" disabled> <span>Allow Anonymous Upload Over Protocols<small>Needs an instance administrator and step-up. Prefer a drop-box link.</small></span></label>
+        <div class="callout info">Grants can narrow protocols further. A grant that lists none uses the protocols allowed here.</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ACTIVITY -->
+  <section class="panel tabpanel" id="t-activity" role="tabpanel" hidden>
+    <div class="panel-heading">
+      <div class="toolbar">
+        <select aria-label="Person"><option>Everyone</option></select>
+        <select aria-label="Protocol"><option>All Protocols</option><option>SFTP</option><option>WebDAV</option><option>Web</option><option>Link</option><option>Job</option></select>
+        <select aria-label="Action"><option>All Actions</option><option>Uploads</option><option>Downloads</option><option>Changes</option><option>Sign-Ins</option><option>Refused</option></select>
+      </div>
+      <span class="spacer"></span><span class="status good">Live</span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Path</th><th class="num">Size</th><th>Protocol</th><th>Address</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr><td>14:32:08</td><td>kestrel-billing</td><td>Upload</td><td class="mono">/INV-2026-11-0412.pdf</td><td class="num">412 KB</td><td>SFTP</td><td class="mono">198.51.100.24</td><td><span class="status good">Done</span></td></tr>
+        <tr><td>14:31:55</td><td>kestrel-billing</td><td>Sign-In</td><td class="muted">—</td><td class="num">—</td><td>SFTP · key SHA256:pQ4…</td><td class="mono">198.51.100.24</td><td><span class="status good">Signed In</span></td></tr>
+        <tr><td>14:07:41</td><td>Link “Vendor Statement Drop Box”</td><td>Upload</td><td class="mono">/vendor-statements/acme-oct.xlsx</td><td class="num">88 KB</td><td>Link</td><td class="mono">203.0.113.77</td><td><span class="status good">Done</span></td></tr>
+        <tr><td>13:58:12</td><td>priya.raman</td><td>Download</td><td class="mono">/2026/10/batch-1029.zip</td><td class="num">6.1 GB</td><td>WebDAV</td><td class="mono">10.40.12.9</td><td><span class="status warn">Partial · resumed 13:59</span></td></tr>
+        <tr><td>13:20:03</td><td>unknown “admin”</td><td>Sign-In</td><td class="muted">—</td><td class="num">—</td><td>SFTP · password</td><td class="mono">45.155.205.18</td><td><span class="status bad">Refused · address limited</span></td></tr>
+        <tr><td>12:44:30</td><td>jonas@lindqvist…</td><td>Upload</td><td class="mono">/corrections/v2.xlsx</td><td class="num">1.2 MB</td><td>Web</td><td class="mono">192.0.2.140</td><td><span class="status bad">Refused · level is Read</span></td></tr>
+      </tbody>
+    </table></div>
+    <div class="table-footer">Every transfer is also in the audit trail (<code>fileshare.upload</code>, <code>fileshare.download</code>). Kept here for 90 days.</div>
+  </section>
+</div>
+
+<!-- Grant Access dialog -->
+<div class="backdrop" id="grant" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="grant-title">
+    <div class="modal-head"><h2 id="grant-title">Grant Access</h2><button data-close aria-label="Close">Close</button></div>
+    <div class="modal-body">
+      <label class="field"><span>Who</span><input value="Kestrel Logistics Billing (Share User)" aria-label="Who"><small>Users, Share Users, WeManageIt groups, or a directory group from an SSO or LDAP provider</small></label>
+      <div data-choices class="choices" aria-label="Level">
+        <button class="choice" type="button"><strong>Read</strong><small>List and download</small></button>
+        <button class="choice" type="button" aria-pressed="true"><strong>Upload Only</strong><small>Upload new files; sees only their own uploads</small></button>
+        <button class="choice" type="button"><strong>Read And Write</strong><small>Also replace, rename, make folders, delete</small></button>
+        <button class="choice" type="button"><strong>Manage</strong><small>Also make links and grant others</small></button>
+      </div>
+      <div class="form-grid">
+        <label class="field"><span>Expires</span><input type="date" value="2027-06-30"></label>
+        <label class="field"><span>Allowed Addresses</span><input class="mono" value="198.51.100.24/32"><small>Comma-separated; empty allows any</small></label>
+      </div>
+      <fieldset><legend>Allowed Protocols</legend>
+        <div class="toolbar">
+          <label class="check"><input type="checkbox"> Web</label>
+          <label class="check"><input type="checkbox" checked> SFTP</label>
+          <label class="check"><input type="checkbox"> SCP</label>
+          <label class="check"><input type="checkbox"> WebDAV</label>
+          <label class="check"><input type="checkbox" disabled> FTPS (off)</label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="modal-foot"><span class="left">Recorded as <code>fileshare.grant.create</code></span><button data-close>Cancel</button><button class="primary" data-close>Grant Access</button></div>
+  </div>
+</div>
+
+<!-- New Link dialog -->
+<div class="backdrop" id="link" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="link-title">
+    <div class="modal-head"><h2 id="link-title">New Link</h2><button data-close aria-label="Close">Close</button></div>
+    <div class="modal-body">
+      <div data-choices class="choices">
+        <button class="choice" type="button" aria-pressed="true"><strong>Files</strong><small>A page listing a folder, or one file, to download</small></button>
+        <button class="choice" type="button"><strong>Drop Box</strong><small>Upload only; visitors never see other files</small></button>
+      </div>
+      <div class="form-grid">
+        <label class="field"><span>Folder Or File</span><input class="mono" value="/2026/10"></label>
+        <label class="field"><span>Label</span><input value="Invoices for Kestrel"></label>
+        <label class="field"><span>Expires</span><input type="date" value="2026-11-24"><small>Required · at most 365 days</small></label>
+        <label class="field"><span>Download Limit</span><input type="number" value="10"></label>
+        <label class="field"><span>Password</span><input type="password" value="correct-horse"></label>
+      </div>
+      <label class="check"><input type="checkbox"> <span>Allow Upload<small>Visitors may add files to this folder. Existing files are never replaced.</small></span></label>
+      <label class="check"><input type="checkbox" checked> <span>Notify Me<small>When someone uploads or the download limit is reached</small></span></label>
+    </div>
+    <div class="modal-foot"><button data-close>Cancel</button><button class="primary" data-close>Create Link</button></div>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

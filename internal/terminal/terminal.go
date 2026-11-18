@@ -40,13 +40,30 @@ type Spec struct {
 	// Files is a "files" channel's settings. The task carrying the spec
 	// is signed, so the agent knows they come from Core.
 	Files *FilesSpec `json:"files,omitempty"`
+	// Connector is a LAN connector's settings (mode "connector", package
+	// fileconnector): the agent presents shares to its own network and
+	// reaches them as SFTP served by Core over the connection.
+	Connector *ConnectorSpec `json:"connector,omitempty"`
+}
+
+// ConnectorSpec is what a LAN connector presents, and where. The agent
+// checks it against its -file-connector option and private addresses.
+type ConnectorSpec struct {
+	Protocol string `json:"protocol"`
+	// Listen are ip:port addresses on the server, private only.
+	Listen []string `json:"listen"`
+	// AllowCIDRs are the client networks that may connect, private only.
+	AllowCIDRs []string `json:"allowCidrs"`
+	// UID and GID are the owner every file is shown with.
+	UID uint32 `json:"uid"`
+	GID uint32 `json:"gid"`
 }
 
 // FilesSpec is what a file channel may do. The agent enforces it on top of
 // its own -host-root.
 type FilesSpec struct {
-	// Root is the host path the channel serves; "/" (the host root) is
-	// the only one this version accepts.
+	// Root is the host path the channel serves: "/" (the host root), or a
+	// share's folder, to which the agent confines every request.
 	Root string `json:"root"`
 	// ReadOnly refuses every change in the agent itself.
 	ReadOnly bool `json:"readOnly"`

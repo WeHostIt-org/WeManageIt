@@ -25,6 +25,8 @@ import {
   LayoutDashboard,
   LayoutGrid,
   FolderTree,
+  FolderOpen,
+  UserRound,
   Trash2,
   SlidersHorizontal,
   Cable,
@@ -198,6 +200,10 @@ import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
 import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Boards from "./modules/webviews/Boards";
+import Shares from "./modules/fileshare/Shares";
+import ShareUsers from "./modules/fileshare/ShareUsers";
+import Protocols from "./modules/fileshare/Protocols";
+import FileConnections from "./modules/fileshare/Connections";
 import DashboardPage from "./modules/dashboard/Dashboard";
 import ManageDashboards from "./modules/dashboard/Manage";
 import { loadPreferences as loadDashboardPreferences } from "./modules/dashboard/model";
@@ -424,6 +430,10 @@ export default function App() {
     [openAction, setOpenAction] = useState(""),
     // Websites the user administers or is a member of; one is selected.
     [sites, setSites] = useState<Site[]>([]),
+    // File Sharing: whether the person manages shares (the right, or a
+    // Manage grant) and whether they hold any grant, for the File Share
+    // link in the account menu.
+    [fileSharing, setFileSharing] = useState({ manage: false, shares: 0 }),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -562,6 +572,11 @@ export default function App() {
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
           const me = await bootRead<User>("/me");
+          // A Share User's home is the File Share page, never this app.
+          if (me.ok && me.data.kind === "share") {
+            location.replace(me.data.home || "/files/");
+            return;
+          }
           if (me.ok) setUser(me.data);
           else if (me.status === 401 || me.status === 403) setUser(null);
           else throw new Error(`WeManageIt answered ${me.status}`);
@@ -680,6 +695,28 @@ export default function App() {
   }
   useEffect(() => {
     void loadSites();
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user) return;
+    fetch("/files-api/me", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          me: {
+            manage: boolean;
+            shares: unknown[];
+            user?: { kind: string };
+          } | null,
+        ) => {
+          // A Share User who signed in here goes to the File Share page.
+          if (me?.user?.kind === "share") location.replace("/files/");
+          setFileSharing({
+            manage: !!me?.manage,
+            shares: me?.shares?.length ?? 0,
+          });
+        },
+      )
+      .catch(() => setFileSharing({ manage: false, shares: 0 }));
   }, [user?.id]);
   useEffect(() => {
     if (!user || !siteId) return;
@@ -1411,6 +1448,18 @@ export default function App() {
     ...(admin || sites.length > 0
       ? [["Sites", Globe] as [Page, typeof Server]]
       : []),
+    // File Sharing (docs/FILE-SHARING.md): for administrators, holders of
+    // File sharing management and of a Manage grant.
+    ...(admin || fileSharing.manage
+      ? [["Shares", FolderOpen] as [Page, typeof Server]]
+      : []),
+    ...(admin || fileSharing.manage
+      ? [["Share Users", UserRound] as [Page, typeof Server]]
+      : []),
+    ...(admin ? [["Protocols", Network] as [Page, typeof Server]] : []),
+    ...(admin || fileSharing.manage
+      ? [["File Connections", Cable] as [Page, typeof Server]]
+      : []),
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -1688,6 +1737,7 @@ export default function App() {
             onSettings={() => go("My notifications")}
             onEvents={() => go("Notification events")}
             onLogout={logout}
+            fileShare={fileSharing.shares > 0 || fileSharing.manage}
             wikiOpen={!!wiki}
           />
         </header>
@@ -2170,6 +2220,10 @@ export default function App() {
                   onChanged={(select) => void loadSites(select)}
                 />
               )}
+              {page === "Shares" && <Shares user={user} />}
+              {page === "Share Users" && <ShareUsers />}
+              {page === "Protocols" && <Protocols />}
+              {page === "File Connections" && <FileConnections user={user} />}
               {page === "Boards" && (
                 <WebViewsBoundary label="Boards">
                   <Boards

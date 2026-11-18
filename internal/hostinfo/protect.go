@@ -156,3 +156,16 @@ func resolveIn(r *os.Root, p string) (string, error) {
 	}
 	return done, nil
 }
+
+// Resolve follows the symbolic links in the host path p inside the host
+// root, as the host sees them (absolute targets start at the root). A name
+// that does not exist ends the walk and the rest is kept as given. The
+// file channel uses it to keep a share's changes inside the share.
+func Resolve(root, p string) (string, error) {
+	r, err := open(root)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	return resolveIn(r, p)
+}

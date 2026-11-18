@@ -167,6 +167,8 @@ var Rights = []Right{
 		match: []string{"POST /api/inventory/assets", "DELETE /api/inventory/assets/{id}", "PUT /api/inventory/assets/{id}/attributes", "POST /api/inventory/assets/{id}/notes", "POST /api/inventory/assets/{id}/split",
 			"PUT /api/inventory/bulk", "POST /api/inventory/edges", "DELETE /api/inventory/edges/{id}", "POST /api/inventory/edges/{id}/decision", "GET /api/inventory/matches",
 			"POST /api/inventory/matches/{id}/decision", "POST /api/inventory/import", "POST /api/inventory/projects", "PUT /api/inventory/projects/{id}", "DELETE /api/inventory/projects/{id}"}},
+	{Name: "files.share", Label: "File sharing management", Description: "Create, change, archive and restore file shares on servers' folders, disks and Docker volumes, grant and revoke access to them, and read their activity. Sharing a system folder or allowing anonymous upload also needs an administrator.",
+		match: []string{"* /api/file-shares*", "* /api/share-users*", "* /api/file-connections*", "* /api/transfer-jobs*", "GET /api/file-sharing/*"}},
 	{Name: "audit.read", Label: "Auditing", Description: "Read, filter, verify and export the audit trail and service logs.",
 		match: []string{"GET /api/audit*", "GET /api/service-logs*"}},
 	{Name: "workers.manage", Label: "Worker management", Description: "Worker groups, their tokens and events, and service log settings.",

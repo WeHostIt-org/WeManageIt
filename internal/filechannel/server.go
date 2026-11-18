@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"strings"
@@ -34,12 +35,36 @@ func NewSession(hostRoot string, spec terminal.FilesSpec) (terminal.Session, err
 	if hostRoot == "" {
 		return nil, errors.New("Host access is not enabled on this server. Restart the agent with -host-root.")
 	}
+	base := "/"
 	if spec.Root != "" && spec.Root != "/" {
-		return nil, errors.New("This agent serves file channels for the host root only")
+		// A share's folder: a channel confined to it. The folder's own path
+		// must not pass through a link, so the place a share names is the
+		// place it serves (Core checked the name against system folders).
+		clean, err := hostinfo.CleanPath(spec.Root)
+		if err != nil {
+			return nil, err
+		}
+		resolved, err := hostinfo.Resolve(hostRoot, clean)
+		if err != nil || resolved != clean {
+			return nil, fmt.Errorf("The shared folder %s is a link or passes through one; share the folder it leads to", clean)
+		}
+		base = clean
 	}
 	root, err := hostinfo.OpenRoot(hostRoot)
 	if err != nil {
 		return nil, err
+	}
+	share := root
+	if base != "/" {
+		if share, err = root.OpenRoot(strings.TrimPrefix(base, "/")); err != nil {
+			root.Close()
+			return nil, fmt.Errorf("The shared folder %s is not available on this server", base)
+		}
+		if info, err := share.Stat("."); err != nil || !info.IsDir() {
+			share.Close()
+			root.Close()
+			return nil, fmt.Errorf("The shared folder %s is not a folder", base)
+		}
 	}
 	idle := time.Duration(spec.IdleSeconds) * time.Second
 	if idle <= 0 {
@@ -48,7 +73,7 @@ func NewSession(hostRoot string, spec terminal.FilesSpec) (terminal.Session, err
 	if idle > 10*time.Minute {
 		idle = 10 * time.Minute
 	}
-	h := &handlers{hostRoot: hostRoot, root: root, readOnly: spec.ReadOnly}
+	h := &handlers{hostRoot: hostRoot, root: root, base: base, share: share, readOnly: spec.ReadOnly}
 	rsIn, toRS := io.Pipe()
 	out, outW := io.Pipe()
 	s := &session{h: h, toRS: toRS, rsIn: rsIn, out: out, outW: outW, idle: idle, done: make(chan struct{}), ext: make(chan struct{}, 4)}
@@ -139,6 +164,9 @@ func (s *session) Close() error {
 		_ = s.toRS.Close()
 		_ = s.rs.Close()
 		_ = s.outW.Close()
+		if s.h.share != s.h.root {
+			_ = s.h.share.Close()
+		}
 		_ = s.h.root.Close()
 	})
 	return nil
@@ -162,14 +190,68 @@ func (s *session) watch() {
 	}
 }
 
-// handlers serve SFTP requests below the host root. Reads open paths with
-// os.Root, which refuses ".." and links that leave the root; changes call
-// package hostinfo, which also refuses the root itself and the kernel's
-// pseudo-filesystems.
+// handlers serve SFTP requests below the channel's root: the host root, or
+// a share's folder (base) inside it. Reads open paths with os.Root at that
+// folder (share), which refuses ".." and links that leave it; changes call
+// package hostinfo with the host path, which also refuses the host root,
+// the kernel's pseudo-filesystems and the protected list, after toHost
+// checked that the change stays inside the share.
 type handlers struct {
 	hostRoot string
 	root     *os.Root
+	// base is the channel's root as a host path ("/" for the host root);
+	// share is os.Root opened there (root itself for "/").
+	base     string
+	share    *os.Root
 	readOnly bool
+}
+
+var errOutside = &hostinfo.Error{Status: 403, Message: "Path or link leaves the shared folder"}
+
+// toHost turns a channel path that is to be changed into its host path. In
+// a share, the share's own folder cannot be changed, and the folder the
+// change happens in must lie inside the share once links are followed. The
+// last name is not followed: changes replace or remove a link, never what
+// it points to.
+func (h *handlers) toHost(p string) (string, error) {
+	if h.base == "/" {
+		return p, nil
+	}
+	clean, err := hostinfo.CleanPath(p)
+	if err != nil {
+		return "", err
+	}
+	if clean == "/" {
+		return "", &hostinfo.Error{Status: 400, Message: "The shared folder itself cannot be changed"}
+	}
+	host := path.Join(h.base, clean)
+	return host, h.inside(path.Dir(host))
+}
+
+// toHostRead turns a channel path that is read whole (hashed) into its
+// host path, following every link, which must stay inside the share.
+func (h *handlers) toHostRead(p string) (string, error) {
+	if h.base == "/" {
+		return p, nil
+	}
+	clean, err := hostinfo.CleanPath(p)
+	if err != nil {
+		return "", err
+	}
+	host := path.Join(h.base, clean)
+	return host, h.inside(host)
+}
+
+// inside checks that host path p, its links followed, is in the share.
+func (h *handlers) inside(p string) error {
+	resolved, err := hostinfo.Resolve(h.hostRoot, p)
+	if err != nil {
+		return &hostinfo.Error{Status: 403, Message: "The agent cannot check where this path leads, so it does not use it"}
+	}
+	if resolved != h.base && !strings.HasPrefix(resolved, h.base+"/") {
+		return errOutside
+	}
+	return nil
 }
 
 // fail turns an error into one pkg/sftp answers with the right status code
@@ -219,7 +301,7 @@ func (h *handlers) Fileread(r *sftp.Request) (io.ReaderAt, error) {
 	}
 	// Regular files only (pseudo-files under /proc and /sys are), checked
 	// before the open and on the descriptor: a FIFO or device is never read.
-	f, _, err := hostinfo.OpenRead(h.root, rel)
+	f, _, err := hostinfo.OpenRead(h.share, rel)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -234,7 +316,11 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	if h.readOnly {
 		return nil, fail(errReadOnly)
 	}
-	clean, rel, err := hostinfo.Changeable(h.hostRoot, r.Filepath)
+	hostPath, err := h.toHost(r.Filepath)
+	if err != nil {
+		return nil, fail(err)
+	}
+	clean, rel, err := hostinfo.Changeable(h.hostRoot, hostPath)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -301,20 +387,27 @@ func (h *handlers) Filecmd(r *sftp.Request) error {
 	if h.readOnly {
 		return fail(errReadOnly)
 	}
-	var err error
+	p, err := h.toHost(r.Filepath)
+	if err != nil {
+		return fail(err)
+	}
 	switch r.Method {
 	case "Setstat":
 		flags := r.AttrFlags()
 		if !flags.Permissions || flags.Size || flags.UidGid || flags.Acmodtime {
 			return unsupported("Changing anything but permissions")
 		}
-		_, err = hostinfo.Chmod(h.hostRoot, r.Filepath, hostinfo.Change{Mode: fmt.Sprintf("%04o", r.Attributes().Mode&0o7777)})
+		_, err = hostinfo.Chmod(h.hostRoot, p, hostinfo.Change{Mode: fmt.Sprintf("%04o", r.Attributes().Mode&0o7777)})
 	case "Rename":
-		_, err = hostinfo.Rename(h.hostRoot, r.Filepath, hostinfo.Change{Target: r.Target})
+		target, terr := h.toHost(r.Target)
+		if terr != nil {
+			return fail(terr)
+		}
+		_, err = hostinfo.Rename(h.hostRoot, p, hostinfo.Change{Target: target})
 	case "Mkdir":
-		_, err = hostinfo.Mkdir(h.hostRoot, r.Filepath, hostinfo.Change{})
+		_, err = hostinfo.Mkdir(h.hostRoot, p, hostinfo.Change{})
 	case "Rmdir", "Remove":
-		_, rel, rerr := h.rel(r.Filepath)
+		_, rel, rerr := h.rel(p)
 		if rerr != nil {
 			return rerr
 		}
@@ -328,7 +421,7 @@ func (h *handlers) Filecmd(r *sftp.Request) error {
 			}
 			return fail(&hostinfo.Error{Status: 400, Message: "This is not a folder"})
 		}
-		err = hostinfo.Delete(h.hostRoot, r.Filepath, hostinfo.Change{})
+		err = hostinfo.Delete(h.hostRoot, p, hostinfo.Change{})
 	default:
 		return unsupported(r.Method)
 	}
@@ -340,7 +433,15 @@ func (h *handlers) PosixRename(r *sftp.Request) error {
 	if h.readOnly {
 		return fail(errReadOnly)
 	}
-	_, err := hostinfo.Rename(h.hostRoot, r.Filepath, hostinfo.Change{Target: r.Target, Overwrite: true})
+	p, err := h.toHost(r.Filepath)
+	if err != nil {
+		return fail(err)
+	}
+	target, err := h.toHost(r.Target)
+	if err != nil {
+		return fail(err)
+	}
+	_, err = hostinfo.Rename(h.hostRoot, p, hostinfo.Change{Target: target, Overwrite: true})
 	return fail(err)
 }
 
@@ -351,7 +452,7 @@ func (h *handlers) Filelist(r *sftp.Request) (sftp.ListerAt, error) {
 	}
 	switch r.Method {
 	case "List":
-		f, err := h.root.Open(rel)
+		f, err := h.share.Open(rel)
 		if err != nil {
 			return nil, fail(err)
 		}
@@ -369,7 +470,7 @@ func (h *handlers) Filelist(r *sftp.Request) (sftp.ListerAt, error) {
 		}
 		return lister(shown), nil
 	case "Stat":
-		info, err := h.root.Stat(rel)
+		info, err := h.share.Stat(rel)
 		if err != nil {
 			return nil, fail(err)
 		}
@@ -384,7 +485,7 @@ func (h *handlers) Lstat(r *sftp.Request) (sftp.ListerAt, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := h.root.Lstat(rel)
+	info, err := h.share.Lstat(rel)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -397,7 +498,7 @@ func (h *handlers) Readlink(p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	target, err := h.root.Readlink(rel)
+	target, err := h.share.Readlink(rel)
 	return target, fail(err)
 }
 
@@ -440,10 +541,18 @@ func (h *handlers) extended(name string, body []byte) Reply {
 	var err error
 	switch name {
 	case ExtHash:
-		r.SHA256, r.Size, err = hostinfo.Hash(h.hostRoot, req.Path, req.Offset, req.Length)
+		var p string
+		if p, err = h.toHostRead(req.Path); err == nil {
+			r.SHA256, r.Size, err = hostinfo.Hash(h.hostRoot, p, req.Offset, req.Length)
+		}
+	case ExtUsage:
+		r.Size, r.Entries, r.Truncated, err = h.usage(req.Path)
 	case ExtChange, ExtCommit, ExtAbort:
 		if h.readOnly {
 			err = errReadOnly
+			break
+		}
+		if err = h.hostPaths(&req); err != nil {
 			break
 		}
 		switch name {
@@ -474,4 +583,50 @@ func (h *handlers) extended(name string, body []byte) Reply {
 		return Reply{Status: 500, Message: "The agent could not complete the request: " + err.Error()}
 	}
 	return r
+}
+
+// hostPaths turns the paths of a change, commit or abort into host paths
+// (toHost).
+func (h *handlers) hostPaths(req *Request) error {
+	for _, p := range []*string{&req.Path, &req.Part, &req.Change.Target} {
+		if *p == "" {
+			continue
+		}
+		host, err := h.toHost(*p)
+		if err != nil {
+			return err
+		}
+		*p = host
+	}
+	return nil
+}
+
+// usage counts the regular files' bytes and the entries below p, never
+// following a link, up to MaxUsageEntries.
+func (h *handlers) usage(p string) (size, entries int64, truncated bool, err error) {
+	_, rel, err := hostinfo.Relative(p)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	stop := errors.New("stop")
+	err = fs.WalkDir(h.share.FS(), rel, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			// An unreadable folder is skipped, not the whole scan.
+			return nil
+		}
+		if entries++; entries > MaxUsageEntries {
+			truncated = true
+			return stop
+		}
+		if d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, stop) {
+		err = nil
+	}
+	return size, entries, truncated, err
 }

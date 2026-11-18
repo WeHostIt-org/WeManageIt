@@ -48,6 +48,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Read File | `core.readFile` | Files | Reads files from the workspace's Storage into items, by key or pattern. | [read-file.md](read-file.md) |
 | Write File | `core.writeFile` | Files | Writes each item's file to the workspace's Storage, and adds a file reference. | [write-file.md](write-file.md) |
 | Convert to File | `core.convertToFile` | Files | Turns items into a CSV, TSV, JSON, NDJSON, XLSX, text or base64 file. | [convert-to-file.md](convert-to-file.md) |
+| File Transfer | `core.fileTransfer` | Files | Copies, moves or syncs files between File Sharing shares and File Connections, with filters and verification. | [file-transfer.md](file-transfer.md) |
 | Extract from File | `core.extractFromFile` | Files | Reads each item's file into items: rows, entries, or its text or base64. | [extract-from-file.md](extract-from-file.md) |
 | Compress | `core.compress` | Files | Puts items' files in ZIP archives, or gzips each file. | [compress.md](compress.md) |
 | Decompress | `core.decompress` | Files | Unpacks ZIP, gzip, tar and tar.gz archives into files. | [decompress.md](decompress.md) |

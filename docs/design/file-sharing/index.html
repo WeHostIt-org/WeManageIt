@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Sharing Mockups</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+.index { max-width: 60rem; margin: 0 auto; padding: 2rem 16px; display: grid; gap: var(--gap); }
+.index ol { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.6rem; }
+.index li a { font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="index">
+  <h1>File Sharing Mockups</h1>
+  <p class="muted">Static previews for <code>docs/design/file-sharing.md</code> (Proposed, not built). Graphite tokens copied from the web app’s CSS; use the button at the bottom right to switch light and dark. Every action is simulated and all data is fictional.</p>
+
+  <section class="panel"><div class="panel-heading"><h2>In The WeManageIt App (File Sharing Workspace)</h2></div><div class="panel-body">
+    <ol>
+      <li><a href="shares.html">Shares</a> — the list, with sources, access, protocols, usage and state.</li>
+      <li><a href="share-detail.html#access">Share Detail</a> — tabs <a href="share-detail.html#access">Access</a> (users, Share Users, groups, directory groups; Grant Access dialog), <a href="share-detail.html#links">Links</a> (New Link dialog), <a href="share-detail.html#protocols">Protocols</a>, <a href="share-detail.html#activity">Activity</a>.</li>
+      <li><a href="new-share.html">New Share Dialog</a> — folder, disk or mount, Docker volume, remote location (gateway).</li>
+      <li><a href="share-users.html">Share Users</a> and the <a href="share-users.html#new">New Share User Dialog</a> — local, LDAP, SSO; password, SSH keys, expiry.</li>
+      <li><a href="protocols.html">Protocols</a> — SFTP and SCP, WebDAV, FTPS with the plain FTP switch, SMB and NFS LAN connectors per server, the File Share page settings.</li>
+      <li><a href="connections.html">File Connections</a> (with Transfer Jobs below) and the <a href="transfer-job.html">Transfer Job Editor</a>.</li>
+    </ol>
+  </div></section>
+
+  <section class="panel"><div class="panel-heading"><h2>The File Share Page (Share Users)</h2></div><div class="panel-body">
+    <ol start="7">
+      <li><a href="portal-signin.html">Sign In</a>, <a href="portal-shares.html">My Shares</a>, <a href="portal-browser.html">File Browser</a>, <a href="portal-access.html">My Access</a> (file access password, SSH keys, connection instructions per protocol).</li>
+    </ol>
+  </div></section>
+
+  <section class="panel"><div class="panel-heading"><h2>Public Links</h2></div><div class="panel-body">
+    <ol start="8">
+      <li><a href="link.html">File List With Download</a>, <a href="link-password.html">Password Prompt</a>, <a href="link-dropbox.html">Drop Box Upload</a>.</li>
+    </ol>
+  </div></section>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>

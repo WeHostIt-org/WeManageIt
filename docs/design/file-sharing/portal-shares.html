@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Shares · Contoso File Exchange</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<header class="portal-top">
+  <span class="logo"><i></i>Contoso File Exchange</span>
+  <nav><a class="active" href="portal-shares.html" aria-current="page">My Shares</a><a href="portal-access.html">My Access</a></nav>
+  <span class="right">Jonas Lindqvist <span class="kind-tag">Share User</span><button>Sign Out</button></span>
+</header>
+<main class="portal-main">
+  <h1>My Shares</h1>
+  <div class="callout">Your access to <strong>Accounts Payable Drop</strong> ends in 2 days (19 Nov 2026). Ask maya.okafor@contoso.example to extend it.</div>
+  <div class="share-cards">
+    <article class="share-card">
+      <div class="top"><h2>Accounts Payable Drop</h2><span class="kind-tag">Read</span></div>
+      <p class="muted detail">Vendors and AP clerks exchange invoices here.</p>
+      <div class="detail">182 GB of 500 GB<div class="meter"><i style="width:36%"></i></div></div>
+      <div class="meta detail"><span>Web, WebDAV</span><span>Until 19 Nov 2026</span></div>
+      <a class="btn primary" href="portal-browser.html" style="justify-self:start">Open</a>
+    </article>
+    <article class="share-card">
+      <div class="top"><h2>Q3 Audit</h2><span class="kind-tag">Read And Write</span></div>
+      <p class="muted detail">Working papers for the Q3 2026 audit.</p>
+      <div class="detail">4.2 GB<span class="muted"> · no quota</span></div>
+      <div class="meta detail"><span>Web, SFTP, WebDAV</span><span>Until 31 Jan 2027</span></div>
+      <a class="btn primary" href="portal-browser.html" style="justify-self:start">Open</a>
+    </article>
+    <article class="share-card">
+      <div class="top"><h2>Lindqvist Uploads</h2><span class="kind-tag">Upload Only</span></div>
+      <p class="muted detail">Send signed engagement letters here.</p>
+      <div class="detail">You uploaded 3 files today</div>
+      <div class="meta detail"><span>Web</span><span>No expiry</span></div>
+      <a class="btn primary" href="portal-browser.html" style="justify-self:start">Upload</a>
+    </article>
+  </div>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>
