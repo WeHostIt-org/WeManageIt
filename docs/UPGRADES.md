@@ -76,7 +76,7 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 
 ## Compatibility
 
-- **Core first, then agents.** Core works with agents of its own and earlier versions: when an older agent lacks something new, the feature says the agent needs upgrading (for example *"This server's agent predates restarts"*) and everything else keeps working. Agents newer than Core are not supported; upgrade Core before them.
+- **Core first, then agents.** Core works with agents of its own and earlier versions: when an older agent lacks something new, the feature says the agent needs upgrading (for example *"This server's agent predates restarts"*) and everything else keeps working. Some features fall back instead: the Files tab uses host tasks with an agent that predates the [file channel](FILES.md#via-agent), with their 8 MiB download and 64 MiB upload limits, until the agent is upgraded. Agents newer than Core are not supported; upgrade Core before them.
 - **Database migrations run forward only**, when the new Core starts. To go back, restore the database snapshot taken before the upgrade and start the previous version (see [Database backup and restore](BACKUPS.md)).
 - One Core is active at a time (its job dispatcher holds a lock; with [high availability](HIGH-AVAILABILITY.md), standbys wait), so upgrading Core is a short interruption, usually under a minute. Agents keep their workloads running and reconnect on their own; scheduled work waits and runs when Core is back.
 

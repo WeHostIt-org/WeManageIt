@@ -83,12 +83,23 @@ This workstream fixes the agent and transport findings of the 2026-10-20 audit (
 - **New keys default to 1 use** in the UI.
 - **Key before CSR:** enrolment checks the key (and takes a use) before Core signs the CSR.
 - **Approval:**
-  - Servers enrolled with a key that does not auto-approve start **waiting for approval**. They get no tags (the key's tags wait in `pending_tags`), and receive only read requests: Docker or Kubernetes GET/HEAD without a body or credentials, `stats`, `host` and `os-check`. So they get no fleet or tag-matched work, no uptime plans and no restores.
+  - Servers enrolled with a key that does not auto-approve start **waiting for approval**. They get no tags (the key's tags wait in `pending_tags`), and receive only read requests: Docker or Kubernetes GET/HEAD without a body or credentials, `stats`, `host`, `os-check`, and file channels whose signed spec is read-only. So they get no fleet or tag-matched work, no uptime plans and no restores.
   - `POST /api/agents/{id}/approve` applies the tags. Its `Fingerprint` field is required for recovery servers.
   - Keys created before this release keep approving at once. New keys take `AutoApprove` (default false). Install commands take `AutoApprove`, which is always false for recovery.
 - **One server per key:** keys can name the one server (`ServerName`, with a use limit of 1) and kind (`ServerKind`) they enrol. Install commands set them from the form. A mismatch gets 403.
 - **Uptime capability:** keys and install commands carry `uptime`. A server enrolled with such a key is made a vantage point by `Module.EnableVantage(ctx, tx, environmentID)` inside the enrolment's transaction. The server wires this to workstream 7's uptime hook; it is nil (skipped) until then. A server waiting for approval still gets no uptime plan.
 - **Rate limit:** enrolment is limited to 20 attempts a minute per client address (`platform.ClientIP`, which honours trusted proxies). The limiter forgets the least recently seen address beyond 10,000, so it never refuses everyone.
+
+## File channel
+
+The Files tab's transfers and changes on agent-managed servers go through a **file channel** ([FILES.md](../FILES.md#via-agent)): an SFTP session (`pkg/sftp`) carried over the terminal WebSocket the agent opens to Core (`wmi.agent-terminal.v1`). Nothing new listens on the server, and the transport is unchanged:
+
+- **Opening:** Core sends a signed `terminal` task with mode `files` and a `FilesSpec` (`root`, `readOnly`, `idleSeconds`). The spec is in the task body, so the signature covers it, and the agent dials back with a signed WebSocket request as for terminals.
+- **Approval:** a server waiting for approval gets only `readOnly` channels (`readOnlyTask`). A read-only channel refuses every change, plain SFTP or WeManageIt extension, with 403.
+- **Confinement:** the agent needs `-host-root`, and serves only the whole host root (`root` must be `/`). Every path is opened through `os.Root`, so `..` and links cannot leave the root. Changes call the same `hostinfo` functions as host tasks (`changeable`, `Mkdir`, `Rename`, `Delete`, `Chmod`, the refused paths), so later refusals there apply to the channel too. Links and symlinks cannot be created; part files are opened with `O_NOFOLLOW` on Unix.
+- **Writes:** content is written to a part file (`.wmi-part-…`) in the target folder and put in place by a `commit` extension that applies the `expect`, `create`, mode and owner checks of a host write. Core hashes what it sends and compares it with the agent's `hash` extension first.
+- **Limits:** at most 8 open channels per agent, separate from its terminal slots; a channel closes after `idleSeconds` without requests (120 by default, at most 10 minutes). Core keeps at most one read-only and one writable channel per agent and closes them after 90 idle seconds.
+- **Older agents** answer "Unknown terminal mode", and Core uses host tasks as before. A newer agent with an older Core is never asked for a channel.
 
 ## Socket proxy
 

@@ -93,6 +93,7 @@ This workstream fixes the Core ↔ agent findings of the 2026-11-14 security rev
 - **Headers before bodies:** a signed agent request's headers are checked before Core reads its body: time window, nonce, Ed25519 certificate, and chain to the agent authority. A request that fails gets 401 without its body being read. This also applies to `/agent/v1/uptime/…`.
 - **Check-ins:** at most 6 a minute per agent (429 with `Retry-After`).
 - **Long polls:** at most 8 open per agent (429).
+- **File channels:** at most 8 open per agent, refused by the agent beyond that, and closed after two idle minutes. They are signed `terminal` tasks like terminals, see [12](12-agents-transport.md#file-channel).
 - **Large bodies:** at most 32 check-in or telemetry bodies are read at once, across all agents (503 with `Retry-After`). Agents retry.
 
 ## Installer (L-10)
