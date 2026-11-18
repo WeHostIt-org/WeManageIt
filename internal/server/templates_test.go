@@ -56,7 +56,11 @@ func (f *fakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			call += fmt.Sprintf(" replicas=%v", spec["replicas"])
 		}
 	}
-	f.calls = append(f.calls, call)
+	// Only changes are recorded: the inventory reads the cluster in the
+	// background, at times the test does not control.
+	if r.Method == "PATCH" || r.Method == "DELETE" {
+		f.calls = append(f.calls, call)
+	}
 	fmt.Fprint(w, `{}`)
 }
 
