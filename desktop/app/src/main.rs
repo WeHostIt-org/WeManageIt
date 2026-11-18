@@ -103,6 +103,8 @@ struct App {
     stack: RefCell<Option<pages::StackPage>>,
     stack_tab: Cell<i32>,
     revealed: RefCell<std::collections::HashSet<String>>,
+    // The image updates ticked on the Images page, by server and reference.
+    checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
 }
@@ -182,6 +184,7 @@ fn main() {
         stack: RefCell::new(None),
         stack_tab: Cell::new(0),
         revealed: RefCell::default(),
+        checked: RefCell::default(),
         preview_ids: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
@@ -705,6 +708,7 @@ impl App {
         *self.data.borrow_mut() = pages::Data::None;
         *self.stack.borrow_mut() = None;
         self.revealed.borrow_mut().clear();
+        self.checked.borrow_mut().clear();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

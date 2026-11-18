@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -6,6 +6,56 @@ use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentCon
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+
+/// The Images page's Image Updates tab (mockup 11), two ticked.
+fn updates_page(s: &AppState) {
+    use wmi_desktop_core::models::{ImageUpdate, Pinning, UpdateTarget};
+    let update = |image: &str, env: &str, pin: &str, risk: &str, stack: &str| ImageUpdate {
+        environment_id: env.into(),
+        environment: env.into(),
+        image: image.into(),
+        state: "available".into(),
+        remote_digest: "sha256:9f2c41d07be3a65c8e1d".into(),
+        containers: vec![format!("{}-1", if stack.is_empty() { "dovecot" } else { stack })],
+        outdated: vec![format!("{}-1", if stack.is_empty() { "dovecot" } else { stack })],
+        targets: if stack.is_empty() { vec![] } else { vec![UpdateTarget { kind: "stack".into(), id: stack.into(), name: stack.into() }] },
+        checked_at: "2026-11-17T13:48:00Z".into(),
+        available_since: Some("2026-11-16T22:10:00Z".into()),
+        pinning: Pinning { kind: pin.into(), risk: risk.into() },
+        ..Default::default()
+    };
+    let list = [
+        update("ghcr.io/goauthentik/server:2026.8", "docker-01", "floating", "moves with patch releases", "authentik"),
+        update("gitlab/gitlab-ce:18.5-ce.0", "docker-01", "floating", "moves with patch releases", "gitlab"),
+        update("postgres:17-alpine", "docker-01", "floating", "moves with minor releases", "gitlab"),
+        update("grafana/grafana:latest", "docker-02", "floating", "latest moves with every release", "monitoring"),
+        update("valkey/valkey:8.1", "docker-02", "floating", "", "cache"),
+        update("mailcow/dovecot:2.3", "mail-01", "version", "", ""),
+    ];
+    let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Images".into());
+    s.set_list_description("Every image on every server, and the newer images their registries offer.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("images-check", "Check Now", false), act("images-update", "Update 2 Stacks", true)])));
+    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::IMAGE_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+    s.set_list_tab_counts(ModelRc::new(VecModel::from(["96", "6", "14", "5"].map(slint::SharedString::from).to_vec())));
+    s.set_list_tab(1);
+    s.set_list_actions(ModelRc::default());
+    s.set_list_filter_placeholder("Filter images".into());
+    s.set_list_columns(rows::update_columns());
+    s.set_list_rows(rows::model(list.iter().enumerate().map(|(i, u)| rows::update_row(u, i < 2)).collect()));
+    s.set_list_selected(0);
+    s.set_list_summary("Checked 2026-11-17 13:48 · 6 updates".into());
+    s.set_list_side_columns(rows::pane_columns());
+    s.set_list_side_width(360.0);
+    s.set_list_side_title(list[0].image.as_str().into());
+    s.set_list_side_rows(rows::model(rows::update_details(&list[0])));
+    s.set_list_hint("Space ticks an update · Enter opens its stack · updating pulls the new image and redeploys, with live output".into());
+    s.set_image_update_count(6);
+    crate::pages::set_row_extras(s, Section::Images, 1);
+    s.set_section(Section::Images);
+}
 
 /// The Infrastructure Overview (mockup 10), with Platforms open.
 fn infra_page(s: &AppState) {
@@ -195,8 +245,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "inbox" | "alerts" | "about" | "search" | "appearance"
-        | "light" => {
+        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "inbox" | "alerts" | "about" | "search"
+        | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -333,6 +383,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "infra" {
                 infra_page(&s);
+            }
+            if which == "updates" {
+                updates_page(&s);
             }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {

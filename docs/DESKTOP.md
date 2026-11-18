@@ -32,7 +32,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 
 ## The window
 
-- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. Images, Networks, Volumes, Image Updates, those two groups and the pages under **Later Phases** are on their way to the app; until then they open the same page in your browser.
+- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. The pages in those two groups and under **Later Phases** are on their way to the app; until then they open the same page in your browser.
 - **Top bar**: the server switcher, search, the notifications bell and your account menu.
 - **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in the app, and anything else opens in your browser. `Ctrl+Enter` opens the full search page in your browser.
 - **Status bar**: whether live updates are connected, the server's version, and an update when one is ready.
@@ -45,6 +45,9 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Overview | Counts of servers, containers and stacks, and the open alerts. |
 | Infra Overview | Cards for servers online, containers running, Compose stacks running, waiting image updates and connected platforms. **Busiest Servers** lists each server's CPU (amber and red at its own thresholds), memory and containers, busiest first; `Enter` opens the server. **Needs Attention** lists offline servers, failing checks, image updates and failed deployments, each with a button that opens the server, the stack, a container's logs or the page in your browser. Usage refreshes every 10 seconds while the page is open. |
 | Servers | Every server with its state, engine, container count, CPU and memory, agent version and last contact. Choose one for its page: Containers, Compose Stacks and Executions, and **Open Terminal** for a host shell. The Images, Networks and Volumes tabs list what is on the server, with sizes and the containers using each; they are read-only, and `Enter` opens the same tab in your browser to pull, prune or remove. |
+| Images | Every image on every server. The tabs are **All Images**, **Image Updates**, **Unused** (no container uses them) and **Dangling** (untagged layers). On **Image Updates**, each image whose registry has a newer image shows how it is pinned (with the risk when its tag moves), what it would redeploy, and a detail pane. Tick updates with `Space` or the checkbox, then **Update N Stacks** pulls the new images and redeploys, following the output live. **Check Now** asks every server's registries again. `Enter` opens the stack or server. Pulling, pruning and removing images stay in the browser. |
+| Networks | Every network on every server, read-only. `Enter` opens the server's Networks tab. |
+| Volumes | Every volume on every server with its size and users, read-only. `Enter` opens the server's Volumes tab. |
 | Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
 | Compose Stacks | Every stack, with **Deploy**, **Pull and Redeploy**, **Pull Images** and **Stop**; each action's output follows live. Choose a stack for its page (below). |
 | Executions | Every execution, with live output as it runs. **Copy Output** copies it, and **Cancel** stops one that is still running. |
@@ -95,6 +98,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 
 - No macOS build yet, and the installers are not signed.
 - Executions can't be run again from the app yet: the API has no re-run for them.
+- Ignoring one version of an image: the API has no way to do it yet, so Image Updates lists every waiting update. Updates show the new registry digest rather than a version number, because that is what the check compares.
 - Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.
 - On Windows, notifications may not show the app's own name yet.

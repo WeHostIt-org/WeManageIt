@@ -632,3 +632,76 @@ mod infra_tests {
         assert_eq!(page.states["running"], 7);
     }
 }
+
+/// `GET /api/image-updates`: the latest check of every image containers
+/// use. Only what the Images page shows is read.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ImageUpdates {
+    pub images: Vec<ImageUpdate>,
+    pub settings: ImageUpdateSettings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ImageUpdateSettings {
+    pub last_run: Option<String>,
+}
+
+/// One image reference on one server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ImageUpdate {
+    pub environment_id: String,
+    pub environment: String,
+    pub image: String,
+    /// current, available, local (built here) or error.
+    pub state: String,
+    pub remote_digest: String,
+    pub message: String,
+    pub containers: Vec<String>,
+    /// Containers still running the old image.
+    pub outdated: Vec<String>,
+    /// What an update redeploys: containers (by name) and saved stacks.
+    pub targets: Vec<UpdateTarget>,
+    pub checked_at: String,
+    pub available_since: Option<String>,
+    pub pinning: Pinning,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct UpdateTarget {
+    /// container or stack.
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+}
+
+/// How firmly a reference names what runs: digest, version, floating or
+/// untagged, and why it is risky.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Pinning {
+    pub kind: String,
+    pub risk: String,
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    #[test]
+    fn reads_image_updates() {
+        let u: ImageUpdates = serde_json::from_str(
+            r#"{"settings":{"enabled":true,"intervalMinutes":360,"lastRun":"2026-11-17T10:00:00Z"},"risky":1,"policies":[],"events":[],"decisions":[],
+            "images":[{"environmentId":"e1","environment":"docker-01","image":"postgres:17-alpine","state":"available","remoteDigest":"sha256:ab",
+            "containers":["pg"],"outdated":["pg"],"targets":[{"kind":"stack","id":"s1","name":"gitlab"}],"checkedAt":"t","availableSince":null,
+            "pinning":{"kind":"floating","risk":"moves with minor releases"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(u.images[0].targets[0].name, "gitlab");
+        assert_eq!(u.images[0].pinning.kind, "floating");
+        assert_eq!(u.settings.last_run.as_deref(), Some("2026-11-17T10:00:00Z"));
+    }
+}

@@ -294,15 +294,26 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.stacks || AppState.section == Section.stack;
                     clicked => { AppState.choose-section(Section.stacks); }
                 }
-                // Pages built in later parts open in the web app until then.
-                for page in [{ label: "Images", web: "Images" }, { label: "Networks", web: "Networks" }, { label: "Volumes", web: "Volumes" }]: NavItem {
-                    text: page.label;
-                    clicked => { AppState.open-web-page(page.web); }
+                NavItem {
+                    text: "Images";
+                    active: AppState.section == Section.images && AppState.list-tab != 1;
+                    clicked => { AppState.choose-section(Section.images); }
+                }
+                NavItem {
+                    text: "Networks";
+                    active: AppState.section == Section.networks;
+                    clicked => { AppState.choose-section(Section.networks); }
+                }
+                NavItem {
+                    text: "Volumes";
+                    active: AppState.section == Section.volumes;
+                    clicked => { AppState.choose-section(Section.volumes); }
                 }
                 NavItem {
                     text: "Image Updates";
                     count: AppState.image-update-count > 0 ? "\{AppState.image-update-count}" : "";
-                    clicked => { AppState.open-web-page("Image updates"); }
+                    active: AppState.section == Section.images && AppState.list-tab == 1;
+                    clicked => { AppState.choose-section(Section.image-updates); }
                 }
                 NavItem {
                     text: "Terminals";
@@ -749,7 +760,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

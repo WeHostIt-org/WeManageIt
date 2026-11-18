@@ -10,13 +10,14 @@ import { AppState } from "../state.slint";
 
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
+    in property <[string]> counts;
     in property <int> current;
     callback chosen(int);
     spacing: 4px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
         height: 32px;
-        width: label.preferred-width + 24px;
+        width: label.preferred-width + 24px + (i < root.counts.length && root.counts[i] != "" ? count.preferred-width + 8px : 0px);
         border-radius: Tokens.radius;
         background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
         accessible-role: AccessibleRole.tab;
@@ -24,7 +25,20 @@ component TabBar inherits HorizontalLayout {
         accessible-action-default => {
             root.chosen(i);
         }
+        count := Text {
+            x: parent.width - self.preferred-width - 12px;
+            visible: i < root.counts.length && root.counts[i] != "";
+            text: i < root.counts.length ? root.counts[i] : "";
+            color: Graphite.muted;
+            font-size: 12px;
+            height: parent.height;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
         label := Text {
+            x: 12px;
+            width: self.preferred-width;
+            height: parent.height;
             text: tab;
             color: i == root.current ? Graphite.cyan : Graphite.foreground;
             font-weight: 600;
@@ -200,6 +214,7 @@ export component ListPage inherits VerticalLayout {
         alignment: start;
         TabBar {
             tabs: AppState.list-tabs;
+            counts: AppState.list-tab-counts;
             current: AppState.list-tab;
             chosen(i) => {
                 AppState.list-tab = i;
@@ -276,10 +291,14 @@ export component ListPage inherits VerticalLayout {
                 activated(i) => {
                     AppState.list-activated(i);
                 }
+                toggled(i) => {
+                    AppState.list-toggled(i);
+                }
             }
         }
         if AppState.list-side-columns.length > 0: VerticalLayout {
-            horizontal-stretch: 1;
+            horizontal-stretch: AppState.list-side-width > 0 ? 0 : 1;
+            width: AppState.list-side-width > 0 ? AppState.list-side-width : self.preferred-width;
             spacing: 8px;
             Text {
                 text: AppState.list-side-title;

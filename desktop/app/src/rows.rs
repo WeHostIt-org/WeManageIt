@@ -2,7 +2,7 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, DeployRecord, DockerNetwork, DockerVolume, Environment, InboxItem, InfraItem, InfraServer, Job, LocalImage, Stack,
+    Alert, ContainerItem, DeployRecord, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, InfraItem, InfraServer, Job, LocalImage, Stack,
     StackConfiguration, StackService, StackStatus, TerminalSession,
 };
 use wmi_desktop_terminal::Row;
@@ -324,6 +324,11 @@ pub fn attention_row(i: &InfraItem) -> TableRow {
 }
 
 /// The stack page's Overview: a label and a value per row.
+/// A narrow detail pane beside a list.
+pub fn pane_columns() -> ModelRc<TableColumn> {
+    columns(&[("Detail", 110.0), ("Value", 230.0)])
+}
+
 pub fn detail_columns() -> ModelRc<TableColumn> {
     columns(&[("Detail", 220.0), ("Value", 700.0)])
 }
@@ -460,6 +465,94 @@ fn used_by(n: usize) -> String {
         1 => "1 Container".into(),
         n => format!("{n} Containers"),
     }
+}
+
+/// The fleet pages' columns: a server's tab's columns with Server added.
+pub fn fleet_columns(cols: ModelRc<TableColumn>) -> ModelRc<TableColumn> {
+    use slint::Model;
+    let mut list: Vec<TableColumn> = cols.iter().collect();
+    list.insert(1, TableColumn { title: "Server".into(), width: 160.0 });
+    ModelRc::new(VecModel::from(list))
+}
+
+/// A server's tab's row with its server added second; the id names both.
+pub fn fleet_row(r: TableRow, server_id: &str, server: &str) -> TableRow {
+    use slint::Model;
+    let mut cells: Vec<TableCell> = r.cells.iter().collect();
+    cells.insert(1, cell(or_dash(server), "", 0));
+    TableRow { id: format!("{server_id}|{}", r.id).into(), cells: ModelRc::new(VecModel::from(cells)), button: r.button }
+}
+
+pub fn update_columns() -> ModelRc<TableColumn> {
+    columns(&[("", 36.0), ("Image", 330.0), ("Pinning", 130.0), ("State", 160.0), ("Used By", 200.0), ("Server", 150.0)])
+}
+
+/// An image update's id: its server and reference.
+pub fn update_id(u: &ImageUpdate) -> String {
+    format!("{}|{}", u.environment_id, u.image)
+}
+
+pub fn update_state(u: &ImageUpdate) -> (String, i32) {
+    match u.state.as_str() {
+        "available" => ("Available".into(), 4),
+        "current" => ("Current".into(), 1),
+        "local" => ("Built Here".into(), 0),
+        "error" => ("Check Failed".into(), 3),
+        other => (title_case(or_dash(other)), 0),
+    }
+}
+
+/// What an update redeploys, by name: its stacks, then containers.
+pub fn update_targets(u: &ImageUpdate) -> String {
+    let mut names: Vec<&str> = u.targets.iter().filter(|t| t.kind == "stack").map(|t| t.name.as_str()).collect();
+    names.extend(u.targets.iter().filter(|t| t.kind != "stack").map(|t| t.name.as_str()));
+    if names.is_empty() {
+        names = u.containers.iter().map(String::as_str).collect();
+    }
+    names.join(", ")
+}
+
+pub fn update_row(u: &ImageUpdate, checked: bool) -> TableRow {
+    let (state, tone) = update_state(u);
+    let since = u.available_since.as_deref().map(|t| format!("since {}", short_time(t))).unwrap_or_default();
+    let digest: String = u.remote_digest.trim_start_matches("sha256:").chars().take(12).collect();
+    let sub = if !u.message.is_empty() {
+        u.message.clone()
+    } else if digest.is_empty() {
+        since
+    } else {
+        format!("new digest {digest}")
+    };
+    // Only an image with targets can be updated from here.
+    let check = if u.targets.is_empty() || u.state != "available" { cell("", "", 0) } else { cell("", "", if checked { 21 } else { 20 }) };
+    row(
+        &update_id(u),
+        vec![
+            check,
+            cell(u.image.as_str(), sub, 0),
+            cell(title_case(or_dash(&u.pinning.kind)), "", if u.pinning.risk.is_empty() { 0 } else { 2 }),
+            cell(state, "", tone),
+            cell(or_dash(&update_targets(u)), "", 0),
+            cell(or_dash(&u.environment), "", 0),
+        ],
+    )
+}
+
+/// The detail pane beside the update list (mockup 11).
+pub fn update_details(u: &ImageUpdate) -> Vec<TableRow> {
+    let (state, tone) = update_state(u);
+    let digest: String = u.remote_digest.trim_start_matches("sha256:").chars().take(19).collect();
+    let pinning = if u.pinning.risk.is_empty() { title_case(or_dash(&u.pinning.kind)) } else { format!("{}: {}", title_case(&u.pinning.kind), u.pinning.risk) };
+    vec![
+        detail_row("State", &state, tone),
+        detail_row("Server", &u.environment, 0),
+        detail_row("Pinning", &pinning, if u.pinning.risk.is_empty() { 0 } else { 2 }),
+        detail_row("New Digest", &digest, 0),
+        detail_row("Used By", &update_targets(u), 0),
+        detail_row("Still Old", &u.outdated.join(", "), 0),
+        detail_row("Available", &u.available_since.as_deref().map(short_time).unwrap_or_default(), 0),
+        detail_row("Checked", &short_time(&u.checked_at), 0),
+    ]
 }
 
 pub fn image_columns() -> ModelRc<TableColumn> {
@@ -614,6 +707,37 @@ mod tests {
         assert_eq!(bytes(38_600_000), "39 MB");
         assert_eq!(bytes(3_412_000_000), "3.4 GB");
         assert_eq!(bytes(-1), "—");
+    }
+
+    #[test]
+    fn lists_images_and_updates_across_servers() {
+        use wmi_desktop_core::models::{Pinning, UpdateTarget};
+        let text = |r: &TableRow, i: usize| r.cells.row_data(i).unwrap();
+        let r = fleet_row(image_row(&LocalImage { id: "sha256:ab".into(), tags: Some(vec!["a:1".into()]), ..Default::default() }), "e1", "docker-01");
+        assert_eq!((r.id.as_str(), text(&r, 1).text.as_str()), ("e1|sha256:ab", "docker-01"));
+        assert_eq!(fleet_columns(image_columns()).row_data(1).unwrap().title.as_str(), "Server");
+
+        let mut u = ImageUpdate {
+            environment_id: "e1".into(),
+            environment: "docker-01".into(),
+            image: "postgres:17".into(),
+            state: "available".into(),
+            remote_digest: "sha256:0123456789abcdef".into(),
+            targets: vec![
+                UpdateTarget { kind: "container".into(), id: "pg".into(), name: "pg".into() },
+                UpdateTarget { kind: "stack".into(), id: "s1".into(), name: "gitlab".into() },
+            ],
+            pinning: Pinning { kind: "floating".into(), risk: "moves".into() },
+            ..Default::default()
+        };
+        let r = update_row(&u, true);
+        assert_eq!(text(&r, 0).tone, 21);
+        assert_eq!(text(&r, 1).sub.as_str(), "new digest 0123456789ab");
+        assert_eq!((text(&r, 2).text.as_str(), text(&r, 2).tone), ("Floating", 2));
+        assert_eq!(text(&r, 4).text.as_str(), "gitlab, pg");
+        assert_eq!(update_id(&u), "e1|postgres:17");
+        u.targets.clear();
+        assert_eq!(text(&update_row(&u, false), 0).tone, 0);
     }
 
     #[test]

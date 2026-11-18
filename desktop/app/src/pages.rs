@@ -13,8 +13,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, ContainerPage, DeployRecord, DockerNetwork, DockerVolume, Environment, Inbox, InboxItem, InfraOverview, Job, JobPage, LocalImage,
-    Logs, Stack, StackGitInfo, StackService, StackServices, StackStatus, Summary, TerminalSession,
+    Alert, ContainerItem, ContainerPage, DeployRecord, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview,
+    Job, JobPage, LocalImage, Logs, Stack, StackGitInfo, StackService, StackServices, StackStatus, Summary, TerminalSession,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -47,7 +47,32 @@ pub enum Data {
     Deploys(Vec<DeployRecord>),
     /// The Infrastructure Overview (mockup 10).
     Infra(Box<Infra>),
+    /// Images, Networks or Volumes on every server (mockup 11).
+    Fleet(Box<Fleet>),
 }
+
+/// What the fleet-wide Images, Networks and Volumes pages list. Each item
+/// carries the index of its server in envs.
+#[derive(Default)]
+pub struct Fleet {
+    pub envs: Vec<Environment>,
+    pub images: Vec<(usize, LocalImage)>,
+    pub networks: Vec<(usize, DockerNetwork)>,
+    pub volumes: Vec<(usize, DockerVolume)>,
+    pub updates: Vec<ImageUpdate>,
+    pub stacks: Vec<(Stack, Option<StackStatus>, String)>,
+    pub last_check: Option<String>,
+}
+
+impl Fleet {
+    /// The updates the Image Updates tab lists: those available.
+    pub fn available(&self) -> impl Iterator<Item = (usize, &ImageUpdate)> {
+        self.updates.iter().enumerate().filter(|(_, u)| u.state == "available")
+    }
+}
+
+/// The Images page's tabs.
+pub const IMAGE_TABS: [&str; 4] = ["All Images", "Image Updates", "Unused", "Dangling"];
 
 /// What the Infrastructure Overview shows.
 #[derive(Default)]
@@ -83,7 +108,9 @@ pub enum Pane {
 /// The live-update key whose changes refresh each section.
 fn live_key(section: Section) -> &'static str {
     match section {
-        Section::Servers | Section::Server | Section::Containers | Section::Infra => "api:/environments",
+        Section::Servers | Section::Server | Section::Containers | Section::Infra | Section::Images | Section::Networks | Section::Volumes => {
+            "api:/environments"
+        }
         Section::Stacks | Section::Stack => "api:/stacks",
         Section::Executions => "api:/jobs",
         Section::Overview | Section::Alerts => "api:/alerts",
@@ -136,6 +163,8 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_list_action(move |id, row| a.list_action(&id, row));
     let a = app.clone();
     s.on_list_side_activated(move |row| a.side_activated(row));
+    let a = app.clone();
+    s.on_list_toggled(move |row| a.toggled(row));
     let a = app.clone();
     s.on_open_web_page(move |page| a.open_browser(&format!("/#{}", crate::search::encode(&page))));
     let a = app.clone();
@@ -195,6 +224,14 @@ impl App {
             }
             return;
         }
+        if section == Section::ImageUpdates {
+            self.choose_section(Section::Images);
+            if let Some(ui) = self.state() {
+                ui.global::<AppState>().set_list_tab(1);
+            }
+            self.images_tab(1);
+            return;
+        }
         if section == Section::Stack {
             let page = self.stack.borrow().clone();
             if let Some(page) = page {
@@ -216,6 +253,25 @@ impl App {
             s.set_term_open(true);
         }
         let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
+            Section::Images => {
+                ("Infrastructure", "Images", "Every image on every server, and the newer images their registries offer.", &IMAGE_TABS, vec![], "")
+            }
+            Section::Networks => (
+                "Infrastructure",
+                "Networks",
+                "Every network on every server.",
+                &[],
+                vec![],
+                "Read-only here · Enter opens the server's Networks tab · create, prune or remove in the browser",
+            ),
+            Section::Volumes => (
+                "Infrastructure",
+                "Volumes",
+                "Every volume on every server, with its size and the containers using it.",
+                &[],
+                vec![],
+                "Read-only here · Enter opens the server's Volumes tab · prune or remove in the browser",
+            ),
             Section::Infra => (
                 "Infrastructure",
                 "Infrastructure Overview",
@@ -319,6 +375,9 @@ impl App {
         s.set_list_columns(match section {
             Section::Overview => rows::alert_columns(),
             Section::Infra => rows::busy_columns(),
+            Section::Images => rows::fleet_columns(rows::image_columns()),
+            Section::Networks => rows::fleet_columns(rows::network_columns()),
+            Section::Volumes => rows::fleet_columns(rows::volume_columns()),
             Section::Servers => rows::server_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
@@ -330,6 +389,12 @@ impl App {
         });
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
+        s.set_list_tab_counts(ModelRc::default());
+        if section == Section::Images {
+            self.checked.borrow_mut().clear();
+            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("images-check", "Check Now", false, false)])));
+            s.set_list_hint(images_hint(0).into());
+        }
         if section == Section::Infra {
             s.set_list_main_title("Busiest Servers".into());
             s.set_list_side_title("Needs Attention".into());
@@ -397,6 +462,10 @@ impl App {
         match self.state().map(|ui| ui.global::<AppState>().get_section()) {
             Some(Section::Server) => self.show_server_tab(tab),
             Some(Section::Stack) => self.show_stack_tab(tab),
+            Some(Section::Images) => {
+                self.images_tab(tab);
+                self.render();
+            }
             _ => self.render(),
         }
     }
@@ -599,12 +668,111 @@ impl App {
         }
     }
 
+    /// Sets up the Images page for a tab: its columns, the detail pane and
+    /// the header buttons (mockup 11).
+    fn images_tab(&self, tab: i32) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        s.set_list_columns(if tab == 1 { rows::update_columns() } else { rows::fleet_columns(rows::image_columns()) });
+        s.set_list_hint(images_hint(tab).into());
+        s.set_list_selected(-1);
+        clear_side(&s);
+        if tab == 1 {
+            s.set_list_side_columns(rows::pane_columns());
+            s.set_list_side_width(360.0);
+            s.set_list_side_title("Choose an update".into());
+            s.set_list_side_empty("Its details show here.".into());
+        }
+        let mut header = vec![action("images-check", "Check Now", false, false)];
+        let targets = self.checked_targets();
+        if tab == 1 && !targets.is_empty() {
+            let stacks = targets.iter().filter(|t| t.0 == "stack").count();
+            let label = match (stacks, targets.len() - stacks) {
+                (1, 0) => "Update 1 Stack".to_string(),
+                (n, 0) => format!("Update {n} Stacks"),
+                (0, 1) => "Update 1 Container".to_string(),
+                (0, n) => format!("Update {n} Containers"),
+                (_, _) => format!("Update {} Stacks and Containers", targets.len()),
+            };
+            header.push(action("images-update", &label, true, false));
+        }
+        s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
+    }
+
+    /// The ticked updates' targets, once each: (kind, server, target, name).
+    fn checked_targets(&self) -> Vec<(String, String, String, String)> {
+        let checked = self.checked.borrow();
+        let data = self.data.borrow();
+        let Data::Fleet(fl) = &*data else { return vec![] };
+        let mut out: Vec<(String, String, String, String)> = Vec::new();
+        for (_, u) in fl.available().filter(|(_, u)| checked.contains(&rows::update_id(u))) {
+            for t in &u.targets {
+                let item = (t.kind.clone(), u.environment_id.clone(), t.id.clone(), t.name.clone());
+                if !out.iter().any(|o| o.0 == item.0 && o.1 == item.1 && o.2 == item.2) {
+                    out.push(item);
+                }
+            }
+        }
+        out
+    }
+
+    /// Space or a checkbox on the Image Updates tab ticks an update.
+    fn toggled(&self, row: i32) {
+        let Some(i) = self.index(row) else { return };
+        let id = match &*self.data.borrow() {
+            Data::Fleet(fl) => fl.updates.get(i).filter(|u| u.state == "available" && !u.targets.is_empty()).map(rows::update_id),
+            _ => None,
+        };
+        let Some(id) = id else { return };
+        {
+            let mut checked = self.checked.borrow_mut();
+            if !checked.remove(&id) {
+                checked.insert(id);
+            }
+        }
+        self.images_tab(1);
+        self.render();
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_list_selected(row);
+        }
+        self.update_pane();
+    }
+
+    /// The detail pane beside the update list shows the selected update.
+    fn update_pane(&self) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        if s.get_list_tab() != 1 {
+            return;
+        }
+        let i = self.index(s.get_list_selected());
+        let data = self.data.borrow();
+        let u = match (&*data, i) {
+            (Data::Fleet(fl), Some(i)) => fl.updates.get(i),
+            _ => None,
+        };
+        match u {
+            Some(u) => {
+                s.set_list_side_title(u.image.as_str().into());
+                s.set_list_side_rows(rows::model(rows::update_details(u)));
+            }
+            None => {
+                s.set_list_side_title("Choose an update".into());
+                s.set_list_side_rows(ModelRc::default());
+            }
+        }
+    }
+
     /// The web app's page for what the desktop shows now, for Open in
     /// Browser: a server's or a stack's page, or the start page.
     pub fn web_page(&self) -> String {
         let section = self.state().map(|ui| ui.global::<AppState>().get_section());
         match section {
             Some(Section::Infra) => "/#Infrastructure%20overview".to_string(),
+            Some(Section::Images) if self.state().is_some_and(|ui| ui.global::<AppState>().get_list_tab() == 1) => "/#Image%20updates".to_string(),
+            Some(Section::Images) => "/#Images".to_string(),
+            Some(Section::Networks) => "/#Networks".to_string(),
+            Some(Section::Volumes) => "/#Volumes".to_string(),
             Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
             Some(Section::Stack) => self
                 .stack
@@ -646,6 +814,14 @@ impl App {
                             match section {
                                 Section::Overview => "No open alerts. All quiet.",
                                 Section::Infra => "No servers yet.",
+                                Section::Images => match s.get_list_tab() {
+                                    1 => "Every image is current.",
+                                    2 => "No unused images.",
+                                    3 => "No dangling images.",
+                                    _ => "No images match.",
+                                },
+                                Section::Networks => "No networks match.",
+                                Section::Volumes => "No volumes match.",
                                 Section::Servers => "No servers yet.",
                                 Section::Containers => "No containers match.",
                                 Section::Executions => "No executions match.",
@@ -732,7 +908,18 @@ impl App {
             Data::Env(l) => l.len(),
             Data::Deploys(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
+            Data::Fleet(fl) => match s.get_section() {
+                Section::Networks => fl.networks.len(),
+                Section::Volumes => fl.volumes.len(),
+                _ => match tab {
+                    1 => fl.available().count(),
+                    2 => fl.images.iter().filter(|(_, im)| im.containers == 0 && !im.dangling).count(),
+                    3 => fl.images.iter().filter(|(_, im)| im.dangling).count(),
+                    _ => fl.images.len(),
+                },
+            },
         };
+        let checked = self.checked.borrow();
         let revealed = self.revealed.borrow();
         match &*data {
             Data::None => {}
@@ -883,7 +1070,60 @@ impl App {
                 s.set_stats(ModelRc::new(VecModel::from(infra_stats(infra))));
                 s.set_image_update_count(infra.overview.counts.image_updates as i32);
             }
+            Data::Fleet(fl) => {
+                let env = |i: usize| fl.envs.get(i).map(|e| (e.id.as_str(), e.name.as_str())).unwrap_or(("", ""));
+                match s.get_section() {
+                    Section::Networks => {
+                        for (i, (e, n)) in fl.networks.iter().enumerate() {
+                            let (id, name) = env(*e);
+                            if keep(format!("{} {} {name}", n.name, n.driver)) {
+                                visible.push(i);
+                                table.push(rows::fleet_row(rows::network_row(n), id, name));
+                            }
+                        }
+                    }
+                    Section::Volumes => {
+                        for (i, (e, v)) in fl.volumes.iter().enumerate() {
+                            let (id, name) = env(*e);
+                            if keep(format!("{} {} {name}", v.name, v.driver)) {
+                                visible.push(i);
+                                table.push(rows::fleet_row(rows::volume_row(v), id, name));
+                            }
+                        }
+                    }
+                    _ if tab == 1 => {
+                        for (i, u) in fl.available() {
+                            if keep(format!("{} {} {}", u.image, u.environment, rows::update_targets(u))) {
+                                visible.push(i);
+                                table.push(rows::update_row(u, checked.contains(&rows::update_id(u))));
+                            }
+                        }
+                    }
+                    _ => {
+                        for (i, (e, im)) in fl.images.iter().enumerate() {
+                            let shown = match tab {
+                                2 => im.containers == 0 && !im.dangling,
+                                3 => im.dangling,
+                                _ => true,
+                            };
+                            let (id, name) = env(*e);
+                            if shown && keep(format!("{} {} {name}", im.tags.as_deref().unwrap_or_default().join(" "), im.id)) {
+                                visible.push(i);
+                                table.push(rows::fleet_row(rows::image_row(im), id, name));
+                            }
+                        }
+                    }
+                }
+                if s.get_section() == Section::Images {
+                    let unused = fl.images.iter().filter(|(_, im)| im.containers == 0 && !im.dangling).count();
+                    let dangling = fl.images.iter().filter(|(_, im)| im.dangling).count();
+                    let counts = [fl.images.len(), fl.available().count(), unused, dangling].map(|n| SharedString::from(n.to_string()));
+                    s.set_list_tab_counts(ModelRc::new(VecModel::from(counts.to_vec())));
+                    s.set_image_update_count(fl.available().count() as i32);
+                }
+            }
         }
+        drop(checked);
         drop(revealed);
         drop(data);
         // Keep the same row selected when it is still shown.
@@ -893,6 +1133,14 @@ impl App {
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
         s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
+        if s.get_section() == Section::Images && tab == 1 {
+            let checked = match &*self.data.borrow() {
+                Data::Fleet(fl) => fl.last_check.as_deref().map(rows::short_time).unwrap_or_else(|| "never".into()),
+                _ => String::new(),
+            };
+            s.set_list_summary(format!("Checked {checked} · {shown} update{}", if shown == 1 { "" } else { "s" }).into());
+            self.update_pane();
+        }
     }
 
     /// The id of the selected row, if any.
@@ -912,6 +1160,10 @@ impl App {
     }
 
     fn selection_changed(&self, row: i32) {
+        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Images) {
+            self.update_pane();
+            return;
+        }
         let Some(i) = self.index(row) else { return };
         let job = match &*self.data.borrow() {
             Data::Jobs(list) => list.get(i).cloned(),
@@ -932,6 +1184,7 @@ impl App {
             Read(i64),
             Attach(TerminalSession),
             Stack(StackPage),
+            ServerTab(Environment, i32),
             ServiceLogs(String),
             Reveal(String),
             Text(String, String),
@@ -961,6 +1214,23 @@ impl App {
                 let id = infra.overview.servers.get(i).map(|sv| sv.environment_id.clone()).unwrap_or_default();
                 infra.envs.iter().find(|e| e.id == id).map(|e| Next::Server(e.clone()))
             }
+            Data::Fleet(fl) => {
+                let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+                let tab = self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0);
+                let server = |e: usize, t: i32| fl.envs.get(e).map(|env| Next::ServerTab(env.clone(), t));
+                match section {
+                    Some(Section::Networks) => fl.networks.get(i).and_then(|(e, _)| server(*e, 4)),
+                    Some(Section::Volumes) => fl.volumes.get(i).and_then(|(e, _)| server(*e, 5)),
+                    _ if tab == 1 => fl.updates.get(i).and_then(|u| {
+                        let stack = u.targets.iter().find(|t| t.kind == "stack").and_then(|t| fl.stacks.iter().find(|(st, _, _)| st.id == t.id));
+                        match stack {
+                            Some((st, status, server)) => Some(Next::Stack(StackPage { stack: st.clone(), status: status.clone(), server: server.clone() })),
+                            None => fl.envs.iter().find(|e| e.id == u.environment_id).map(|e| Next::ServerTab(e.clone(), 0)),
+                        }
+                    }),
+                    _ => fl.images.get(i).and_then(|(e, _)| server(*e, 3)),
+                }
+            }
             Data::Details(_) | Data::None => None,
         };
         match next {
@@ -975,6 +1245,13 @@ impl App {
             }
             Some(Next::Attach(t)) => self.attach_terminal(t),
             Some(Next::Stack(page)) => self.open_stack(page),
+            Some(Next::ServerTab(env, tab)) => {
+                self.open_server(env);
+                if let Some(ui) = self.state() {
+                    ui.global::<AppState>().set_list_tab(tab);
+                }
+                self.show_server_tab(tab);
+            }
             Some(Next::ServiceLogs(service)) => self.show_service_logs(&service),
             Some(Next::Reveal(key)) => self.toggle_reveal(&key),
             Some(Next::Text(title, text)) => self.show_text(&title, "As rendered on the server before up, with every value masked", &text),
@@ -989,6 +1266,21 @@ impl App {
                 let body = json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS});
                 self.open_terminal(body, format!("{} (host)", e.name));
             }
+            return;
+        }
+        if id == "images-check" {
+            self.run_stack("/api/image-updates/check".into(), "every server", json!({}), "Check Now");
+            return;
+        }
+        if id == "images-update" {
+            let targets = self.checked_targets();
+            for (kind, env, target, name) in &targets {
+                let body = json!({"kind": kind, "environmentId": env, "target": target});
+                self.run_stack("/api/image-updates/apply".into(), name, body, "Update");
+            }
+            self.checked.borrow_mut().clear();
+            self.images_tab(1);
+            self.render();
             return;
         }
         if let Some(verb) = id.strip_prefix("stack-") {
@@ -1842,6 +2134,57 @@ async fn infra(client: &Client) -> wemanageit::Result<(Data, Option<String>)> {
     Ok((Data::Infra(Box::new(infra)), note))
 }
 
+/// Images, Networks or Volumes from every server that has a Docker engine,
+/// with a note when some could not be read. Images also reads the image
+/// updates and the stacks they redeploy.
+async fn fleet(client: &Client, section: Section) -> wemanageit::Result<(Data, Option<String>)> {
+    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+    let what = match section {
+        Section::Networks => "networks",
+        Section::Volumes => "volumes",
+        _ => "images",
+    };
+    let lists = futures_util::future::join_all(envs.iter().enumerate().filter(|(_, e)| e.kind != "kubernetes").map(|(i, e)| {
+        let p = path("/api/environments/{id}/{what}", &[("id", &e.id), ("what", what)]);
+        async move { (i, client.call_as::<serde_json::Value>("GET", &p, &[], None).await) }
+    }))
+    .await;
+    let mut fl = Fleet::default();
+    let mut failed = 0;
+    for (i, list) in lists {
+        let Ok(serde_json::Value::Array(items)) = list else {
+            failed += 1;
+            continue;
+        };
+        for item in items {
+            match section {
+                Section::Networks => fl.networks.extend(serde_json::from_value(item).ok().map(|n| (i, n))),
+                Section::Volumes => fl.volumes.extend(serde_json::from_value(item).ok().map(|v| (i, v))),
+                _ => fl.images.extend(serde_json::from_value(item).ok().map(|im| (i, im))),
+            }
+        }
+    }
+    if section == Section::Images {
+        // Updates are for administrators; others see the images alone.
+        if let Ok(u) = client.call_as::<ImageUpdates>("GET", "/api/image-updates", &[], None).await {
+            fl.updates = u.images;
+            fl.last_check = u.settings.last_run;
+        }
+        fl.stacks = stacks(client).await.unwrap_or_default();
+    }
+    fl.envs = envs;
+    let note = (failed > 0).then(|| format!("{failed} server(s) could not be reached"));
+    Ok((Data::Fleet(Box::new(fl)), note))
+}
+
+/// The hint under each Images tab.
+fn images_hint(tab: i32) -> &'static str {
+    match tab {
+        1 => "Space ticks an update · Enter opens its stack · updating pulls the new image and redeploys, with live output",
+        _ => "Read-only here · Enter opens the server's Images tab · pull, prune or remove in the browser",
+    }
+}
+
 /// The Infrastructure Overview's cards (mockup 10).
 pub fn infra_stats(i: &Infra) -> Vec<Stat> {
     let c = &i.overview.counts;
@@ -1889,6 +2232,7 @@ fn clear_side(s: &AppState) {
     s.set_list_side_columns(ModelRc::default());
     s.set_list_side_rows(ModelRc::default());
     s.set_list_side_button_width(0.0);
+    s.set_list_side_width(0.0);
 }
 
 /// The rows of a stack's Overview tab.
@@ -1997,6 +2341,7 @@ async fn fetch(
             }
         }
         Section::Infra => infra(client).await?,
+        Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
