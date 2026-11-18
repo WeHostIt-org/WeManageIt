@@ -16,6 +16,7 @@ mod restore;
 mod status;
 // Automation (mockups 31–47).
 mod procedures;
+mod runbooks;
 // Security & Access (mockups 25–30).
 mod account;
 mod compliance;

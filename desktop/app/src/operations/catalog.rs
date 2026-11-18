@@ -108,6 +108,7 @@ pub static PAGES: &[&Spec] = &[
     &super::account::ACCOUNT,
     &super::identity::IDENTITY,
     &super::procedures::PROCEDURES,
+    &super::runbooks::RUNBOOKS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -380,6 +381,15 @@ fn urlencode(x: &str) -> String {
             _ => format!("%{c:02X}"),
         })
         .collect()
+}
+
+/// An execution's state with when it started (and who ran it), or Never.
+pub fn run_cell(r: &Value, now: i64, by: &str) -> TableCell {
+    if !r.is_object() {
+        return cell("Never", "", 0);
+    }
+    let at = time(r, if s(r, "startedAt").is_empty() { "createdAt" } else { "startedAt" }, now, "");
+    tag_cell(&s(r, "state"), if by.is_empty() || at.is_empty() { at } else { format!("{at} · {by}") })
 }
 
 /// Whether an execution is still under way.
