@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Nightly Pull · Transfer Jobs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+<style>
+.ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: center; }
+.ends .arrow { font-size: 1.5rem; color: var(--secondary); }
+@media (max-width: 800px) { .ends { grid-template-columns: 1fr; } .ends .arrow { justify-self: center; transform: rotate(90deg); } }
+.runs { display: flex; gap: 4px; }
+.runs i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--status-good); background: var(--status-good); }
+.runs i.fail { border-color: var(--status-bad); background: none; position: relative; }
+.runs i.fail::after { content: "×"; position: absolute; inset: -5px 0 0 1px; font-size: 12px; color: var(--status-bad); }
+</style>
+</head>
+<body>
+<div id="shell" data-page="Transfer Jobs">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><a href="connections.html">Transfer Jobs</a><span>›</span><span>Northwind Nightly Pull</span></div>
+  <div class="page-head">
+    <div class="titles"><h1>Northwind Nightly Pull <span class="kind-tag">Copy</span></h1>
+      <div class="meta"><span>Workspace Finance Ops</span><span>Flow <a href="#">Transfer: Northwind Nightly Pull</a></span><span>Owner maya.okafor</span></div>
+    </div>
+    <div class="actions"><a class="btn" href="#">Open In Flow Builder</a><button data-sim="Dry run started">Dry Run</button><button data-sim="Run started">Run Now</button><button class="primary">Save</button></div>
+  </div>
+
+  <div class="two-col">
+    <div class="form-stack">
+      <section class="panel">
+        <div class="panel-heading"><h2>From And To</h2></div>
+        <div class="panel-body ends">
+          <fieldset><legend>Source</legend>
+            <label class="field"><span>Kind</span><select><option>File Connection</option><option>Share</option><option>Object Storage</option></select></label>
+            <label class="field"><span>Location</span><select><option>Northwind SFTP</option></select></label>
+            <label class="field"><span>Folder</span><input class="mono" value="/outbound"></label>
+          </fieldset>
+          <span class="arrow" aria-hidden="true">→</span>
+          <fieldset><legend>Target</legend>
+            <label class="field"><span>Kind</span><select><option>Share</option><option>File Connection</option><option>Object Storage</option></select></label>
+            <label class="field"><span>Location</span><select><option>Accounts Payable Drop</option></select></label>
+            <label class="field"><span>Folder</span><input class="mono" value="/northwind/{{date}}"></label>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><h2>What To Transfer</h2></div>
+        <div class="panel-body form-stack">
+          <div data-choices class="choices">
+            <button class="choice" type="button" aria-pressed="true"><strong>Copy</strong><small>Source stays as it is</small></button>
+            <button class="choice" type="button"><strong>Move</strong><small>Source files are removed after a verified copy</small></button>
+            <button class="choice" type="button"><strong>Sync</strong><small>Make the target match the source</small></button>
+          </div>
+          <div class="form-grid">
+            <label class="field"><span>Include</span><input class="mono" value="*.pdf, *.xml"></label>
+            <label class="field"><span>Exclude</span><input class="mono" value="*.tmp, .~*"></label>
+            <label class="field"><span>Only Files Newer Than</span><input value="2 days"></label>
+            <label class="field"><span>When A File Exists</span><select><option>Replace If Newer</option><option>Never Replace</option><option>Always Replace</option></select></label>
+            <label class="field"><span>Verify</span><select><option>SHA-256 When Both Ends Support It</option><option>Size Only</option></select></label>
+          </div>
+          <label class="check"><input type="checkbox" disabled> <span>Mirror Deletions (Sync Only)<small>Files gone from the source are moved to <code>.wmi-trash/&lt;date&gt;/</code> on the target, never removed</small></span></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><h2>Schedule And Alerts</h2></div>
+        <div class="panel-body form-grid">
+          <label class="field"><span>Runs</span><select><option>Daily At</option><option>Every N Minutes</option><option>Weekly On</option><option>Cron</option><option>Only When Run</option></select></label>
+          <label class="field"><span>Time</span><input value="06:00 Europe/London"></label>
+          <label class="field"><span>On Failure</span><select><option>Alert “Finance Ops” Alerters</option><option>No Alert</option></select></label>
+          <label class="field"><span>Run As</span><input value="maya.okafor (needs access to both ends)" disabled></label>
+        </div>
+      </section>
+    </div>
+
+    <aside class="form-stack">
+      <section class="panel">
+        <div class="panel-heading"><h2>Recent Runs</h2></div>
+        <div class="panel-body form-stack">
+          <div class="runs" aria-label="Last 14 runs: 13 succeeded, 1 failed"><i></i><i></i><i></i><i></i><i class="fail"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <dl class="facts">
+            <dt>Last Run</dt><dd><span class="status good">Done</span> today 06:00 · 3 min 12 s</dd>
+            <dt>Copied</dt><dd>42 files · 318 MB</dd>
+            <dt>Skipped</dt><dd>116 (unchanged)</dd>
+            <dt>Failed</dt><dd>0</dd>
+            <dt>Next Run</dt><dd>Tomorrow 06:00</dd>
+          </dl>
+          <a href="#">All Runs In Executions</a>
+        </div>
+      </section>
+      <div class="callout info">Saved as a Flow with one File Transfer node and this schedule. Edit it in the Flow Builder to add steps; this form then becomes read-only.</div>
+    </aside>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

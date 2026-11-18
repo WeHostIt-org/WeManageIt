@@ -14292,6 +14292,349 @@ pub type FileContent = ::std::string::String;
 
 pub type FileDownload = ::std::string::String;
 
+/// `FileShare` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShare {
+    #[serde(rename = "allowChanges")]
+    pub allow_changes: bool,
+    #[serde(rename = "allowSystem")]
+    pub allow_system: bool,
+    #[serde(rename = "anonymous")]
+    pub anonymous: FileShareAnonymous,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "connectionId")]
+    pub connection_id: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "grants")]
+    pub grants: i64,
+    #[serde(rename = "hostManagement")]
+    pub host_management: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "links")]
+    pub links: i64,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "maxFileBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_file_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "mountChanged")]
+    pub mount_changed: bool,
+    #[serde(rename = "mountIdentity")]
+    pub mount_identity: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "quotaBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quota_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "showHidden")]
+    pub show_hidden: bool,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "usedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "volume")]
+    pub volume: ::std::string::String,
+    #[serde(rename = "writable")]
+    pub writable: bool,
+    #[serde(rename = "writesUnavailable")]
+    pub writes_unavailable: ::std::string::String,
+}
+
+/// `FileShareActivity` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareActivity {
+    #[serde(rename = "before")]
+    pub before: i64,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<FileShareActivityItemsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareActivityItemsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "linkId")]
+    pub link_id: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "protocol")]
+    pub protocol: ::std::string::String,
+    #[serde(rename = "session")]
+    pub session: ::std::string::String,
+    #[serde(rename = "shareId")]
+    pub share_id: ::std::string::String,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+    #[serde(rename = "who")]
+    pub who: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareAnonymous {
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "upload")]
+    pub upload: bool,
+}
+
+/// `FileShareGrant` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareGrant {
+    #[serde(rename = "allowCidrs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_cidrs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "directoryGroup")]
+    pub directory_group: ::std::string::String,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "groupId")]
+    pub group_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "members")]
+    pub members: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "principal")]
+    pub principal: ::std::string::String,
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "providerId")]
+    pub provider_id: ::std::string::String,
+    #[serde(rename = "shareId")]
+    pub share_id: ::std::string::String,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+}
+
+/// `FileShareGrantInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareGrantInput {
+    #[serde(rename = "allowCidrs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_cidrs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "directoryGroup", skip_serializing_if = "::std::option::Option::is_none")]
+    pub directory_group: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "groupId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub group_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "principal")]
+    pub principal: ::std::string::String,
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "providerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `FileShareInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareInput {
+    #[serde(rename = "allowSystem", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_system: ::std::option::Option<bool>,
+    #[serde(rename = "anonymous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub anonymous: ::std::option::Option<FileShareInputAnonymous>,
+    #[serde(rename = "connectionId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxFileBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_file_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "quotaBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quota_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "readOnly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_only: ::std::option::Option<bool>,
+    #[serde(rename = "showHidden", skip_serializing_if = "::std::option::Option::is_none")]
+    pub show_hidden: ::std::option::Option<bool>,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "volume", skip_serializing_if = "::std::option::Option::is_none")]
+    pub volume: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareInputAnonymous {
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "upload", skip_serializing_if = "::std::option::Option::is_none")]
+    pub upload: ::std::option::Option<bool>,
+}
+
+/// `FileSharePrincipal` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileSharePrincipal {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "principal")]
+    pub principal: ::std::string::String,
+}
+
+/// `FileShareSources` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareSources {
+    #[serde(rename = "allowChanges")]
+    pub allow_changes: bool,
+    #[serde(rename = "hostManagement")]
+    pub host_management: bool,
+    #[serde(rename = "mounts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mounts: ::std::option::Option<::std::vec::Vec<FileShareSourcesMountsItem>>,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub volumes: ::std::option::Option<::std::vec::Vec<FileShareSourcesVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareSourcesMountsItem {
+    #[serde(rename = "device")]
+    pub device: ::std::string::String,
+    #[serde(rename = "fsType")]
+    pub fs_type: ::std::string::String,
+    #[serde(rename = "identity")]
+    pub identity: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareSourcesVolumesItem {
+    #[serde(rename = "driver")]
+    pub driver: ::std::string::String,
+    #[serde(rename = "mountpoint")]
+    pub mountpoint: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `FileShareUsage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileShareUsage {
+    #[serde(rename = "quotaBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quota_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "usedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: i64,
+}
+
+/// `FileSharingSummary` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileSharingSummary {
+    #[serde(rename = "archived")]
+    pub archived: i64,
+    #[serde(rename = "bytes24h")]
+    pub bytes24h: i64,
+    #[serde(rename = "files24h")]
+    pub files24h: i64,
+    #[serde(rename = "gateway")]
+    pub gateway: i64,
+    #[serde(rename = "links")]
+    pub links: i64,
+    #[serde(rename = "linksExpiringSoon")]
+    pub links_expiring_soon: i64,
+    #[serde(rename = "onServers")]
+    pub on_servers: i64,
+    #[serde(rename = "people")]
+    pub people: i64,
+    #[serde(rename = "refused24h")]
+    pub refused24h: i64,
+    #[serde(rename = "shareUsers")]
+    pub share_users: i64,
+    #[serde(rename = "shares")]
+    pub shares: i64,
+    #[serde(rename = "users")]
+    pub users: i64,
+    #[serde(rename = "volumes")]
+    pub volumes: i64,
+}
+
 /// `Finding` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

@@ -1,0 +1,332 @@
+// File Sharing (docs/FILE-SHARING.md): the shapes of /api/file-shares and
+// pure helpers, without React or network dependencies, so model.test.ts
+// runs them in Node.
+
+export type Level = "read" | "upload" | "write" | "manage";
+export type Source = "folder" | "mount" | "volume" | "remote";
+
+export type Share = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  source: Source;
+  environmentId?: string;
+  server?: string;
+  path: string;
+  mountIdentity?: string;
+  volume?: string;
+  connection?: string;
+  readOnly: boolean;
+  allowSystem: boolean;
+  quotaBytes: number | null;
+  usedBytes: number;
+  usedAt: string | null;
+  maxFileBytes: number | null;
+  protocols: string[];
+  showHidden: boolean;
+  anonymous: { protocols: string[]; upload: boolean };
+  state: "active" | "archived";
+  mountChanged: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  hostManagement: boolean;
+  allowChanges: boolean;
+  writable: boolean;
+  writesUnavailable?: string;
+  grants: number;
+  links: number;
+  manage: boolean;
+  level?: Level;
+};
+
+export type ShareInput = {
+  name: string;
+  slug: string;
+  description: string;
+  source?: Source;
+  environmentId?: string;
+  path?: string;
+  volume?: string;
+  readOnly: boolean;
+  allowSystem?: boolean;
+  quotaBytes: number | null;
+  maxFileBytes: number | null;
+  protocols: string[];
+  showHidden: boolean;
+  version?: number;
+};
+
+export type Grant = {
+  id: string;
+  shareId: string;
+  principal: "user" | "group" | "directory-group";
+  userId?: string;
+  groupId?: string;
+  providerId?: string;
+  directoryGroup?: string;
+  level: Level;
+  expiresAt: string | null;
+  allowCidrs: string[];
+  protocols: string[];
+  note: string;
+  createdBy: string;
+  createdAt: string;
+  name: string;
+  detail: string;
+  kind: string;
+  members: number;
+};
+
+export type Principal = {
+  principal: "user" | "group" | "directory-group";
+  id: string;
+  name: string;
+  detail: string;
+  kind: string;
+};
+
+export type Mount = {
+  path: string;
+  device: string;
+  fsType: string;
+  identity: string;
+};
+export type Volume = { name: string; driver: string; mountpoint: string };
+export type Sources = {
+  hostManagement: boolean;
+  allowChanges: boolean;
+  mounts: Mount[];
+  volumes: Volume[];
+  problems: string[];
+};
+
+export type Transfer = {
+  id: number;
+  at: string;
+  shareId: string;
+  userId?: string;
+  linkId?: string;
+  who: string;
+  protocol: string;
+  action: string;
+  path: string;
+  bytes: number;
+  outcome: string;
+  address: string;
+  session: string;
+  detail?: string;
+};
+
+export type Summary = {
+  shares: number;
+  archived: number;
+  onServers: number;
+  volumes: number;
+  gateway: number;
+  people: number;
+  shareUsers: number;
+  users: number;
+  links: number;
+  linksExpiringSoon: number;
+  bytes24h: number;
+  files24h: number;
+  refused24h: number;
+};
+
+export const levels: { id: Level; label: string; detail: string }[] = [
+  { id: "read", label: "Read", detail: "List and download" },
+  {
+    id: "upload",
+    label: "Upload Only",
+    detail: "Upload new files; sees only their own uploads",
+  },
+  {
+    id: "write",
+    label: "Read And Write",
+    detail: "Also replace, rename, make folders, delete",
+  },
+  {
+    id: "manage",
+    label: "Manage",
+    detail: "Also make links and grant others",
+  },
+];
+
+export const levelLabel = (l: string) =>
+  levels.find((x) => x.id === l)?.label ?? l;
+
+export const sourceLabels: Record<Source, string> = {
+  folder: "Folder",
+  mount: "Disk Or Mount",
+  volume: "Docker Volume",
+  remote: "Gateway",
+};
+
+// The protocols a share can allow, in the order the mockups list them.
+// Only Web works in this version; the others arrive with their servers.
+export const protocols: { id: string; label: string }[] = [
+  { id: "web", label: "Web" },
+  { id: "sftp", label: "SFTP" },
+  { id: "scp", label: "SCP" },
+  { id: "webdav", label: "WebDAV" },
+  { id: "ftps", label: "FTPS" },
+];
+export const protocolLabel = (p: string) =>
+  protocols.find((x) => x.id === p)?.label ?? p.toUpperCase();
+export const protocolList = (list: string[]) =>
+  list.length ? list.map(protocolLabel).join(", ") : "Any";
+
+/** slugOf proposes a share's slug from its name: lowercase letters, digits
+ * and dashes, at most 63. */
+export function slugOf(name: string) {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63)
+    .replace(/-+$/, "");
+}
+
+export const validSlug = (s: string) =>
+  /^[a-z0-9][a-z0-9-]{0,62}$/.test(s) && !s.endsWith("-");
+
+const units: Record<string, number> = {
+  b: 1,
+  k: 1e3,
+  kb: 1e3,
+  m: 1e6,
+  mb: 1e6,
+  g: 1e9,
+  gb: 1e9,
+  t: 1e12,
+  tb: 1e12,
+  kib: 2 ** 10,
+  mib: 2 ** 20,
+  gib: 2 ** 30,
+  tib: 2 ** 40,
+};
+
+/** parseSize reads a size such as "500 GB", "20GiB" or "1048576": null for
+ * empty (no limit), NaN for something it cannot read. */
+export function parseSize(input: string): number | null {
+  const s = input.trim().toLowerCase().replace(/,/g, "");
+  if (!s) return null;
+  const m = /^(\d+(?:\.\d+)?)\s*([a-z]*)$/.exec(s);
+  if (!m) return NaN;
+  const unit = m[2] || "b";
+  if (!(unit in units)) return NaN;
+  const n = Math.round(parseFloat(m[1]) * units[unit]);
+  return n > 0 ? n : NaN;
+}
+
+/** sizeText writes a size back in the units people type (decimal). */
+export function sizeText(n: number | null) {
+  if (n === null) return "";
+  for (const [u, f] of [
+    ["TB", 1e12],
+    ["GB", 1e9],
+    ["MB", 1e6],
+    ["KB", 1e3],
+  ] as const)
+    if (n >= f && n % (f / 100) === 0) return `${+(n / f).toFixed(2)} ${u}`;
+  return String(n);
+}
+
+/** usagePercent is the share of the quota used, 0–100, or null with no
+ * quota. */
+export function usagePercent(s: Pick<Share, "usedBytes" | "quotaBytes">) {
+  if (!s.quotaBytes) return null;
+  return Math.min(100, Math.round((s.usedBytes / s.quotaBytes) * 100));
+}
+
+export type Tone = "good" | "warn" | "bad" | "neutral";
+
+/** shareState is a share's state as the Shares list shows it. */
+export function shareState(s: Share): { tone: Tone; text: string } {
+  if (s.state === "archived") return { tone: "neutral", text: "Archived" };
+  if (s.mountChanged) return { tone: "bad", text: "Mount Changed" };
+  if (s.source !== "remote" && !s.hostManagement)
+    return { tone: "bad", text: "Host Management Off" };
+  const pct = usagePercent(s);
+  if (pct !== null && pct >= 90) return { tone: "warn", text: `Quota ${pct}%` };
+  if (s.source === "volume")
+    return { tone: "warn", text: "Read Only On This Server" };
+  return { tone: "good", text: "Available" };
+}
+
+/** addressProblem checks a comma-separated list of addresses or CIDR
+ * ranges; "" when it reads. */
+export function addressProblem(list: string) {
+  for (const raw of splitList(list)) {
+    const [addr, bits, extra] = raw.split("/");
+    const v4 = /^(\d{1,3})(\.\d{1,3}){3}$/.test(addr);
+    const v6 = addr.includes(":") && /^[0-9a-f:.]+$/i.test(addr);
+    if (extra !== undefined || (!v4 && !v6))
+      return `${raw} is not an address or network (such as 10.0.0.0/8)`;
+    if (v4 && addr.split(".").some((o) => +o > 255))
+      return `${raw} is not an IPv4 address`;
+    if (bits !== undefined) {
+      const max = v4 ? 32 : 128;
+      if (!/^\d+$/.test(bits) || +bits > max)
+        return `${raw} has a prefix length above ${max}`;
+    }
+  }
+  return "";
+}
+
+export const splitList = (s: string) =>
+  s
+    .split(/[,\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** expiryText shows a grant's expiry: Never, or the day. */
+export function expiryText(at: string | null) {
+  if (!at) return "Never";
+  return new Date(at).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/** soon reports an expiry within 7 days (and not past). */
+export function soon(at: string | null, now = Date.now()) {
+  if (!at) return false;
+  const t = new Date(at).getTime();
+  return t > now && t - now < 7 * 86400_000;
+}
+
+/** outcomeTone colours an Activity outcome. */
+export function outcomeTone(outcome: string): Tone {
+  if (outcome === "success") return "good";
+  if (outcome.startsWith("refused") || outcome.startsWith("failed"))
+    return "bad";
+  return "warn";
+}
+
+/** outcomeText words an Activity outcome: "refused: level is Read" reads
+ * "Refused · level is Read". */
+export function outcomeText(outcome: string) {
+  if (outcome === "success") return "Done";
+  const [head, ...rest] = outcome.split(":");
+  const word = head.charAt(0).toUpperCase() + head.slice(1);
+  return rest.length ? `${word} · ${rest.join(":").trim()}` : word;
+}
+
+export const actionLabels: Record<string, string> = {
+  upload: "Upload",
+  download: "Download",
+  zip: "Download As Zip",
+  mkdir: "New Folder",
+  rename: "Rename",
+  delete: "Delete",
+  signin: "Sign-In",
+};
+export const actionLabel = (a: string) =>
+  actionLabels[a] ?? a.charAt(0).toUpperCase() + a.slice(1);

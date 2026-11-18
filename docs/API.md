@@ -96,6 +96,10 @@ Container input, revision/confirmation semantics, replacement recovery and suppo
 
 `/api/web-views/boards` keeps each person's own boards of embedded pages (replaced whole with the current `version`; 409 when stale), `PUT /api/web-views/board-order` orders them, `POST /api/web-views/probe` checks a page's framing, title and icon from Core, and `/api/web-views/settings` is the embed policy (changed by administrators). `GET /api/environments/{id}/web-apps` finds a server's container web interfaces (read access to the server) and `PUT /api/environments/{id}/web-address` sets the address browsers reach it at (write access). See [Web views](WEB-VIEWS.md).
 
+## File sharing
+
+`/api/file-shares` holds shares of servers' folders, disks and Docker volumes (`POST` to create, `PUT` with the current `version` to change, 409 when stale; `/archive` and `/restore`; `/confirm-mount` after a disk changed; `/usage` to read or measure usage), `GET /api/file-shares/sources?environment=` lists a server's mounts and volumes for a new share, and `/api/file-shares/{id}/grants` grants and revokes access (`principal` user, group or directory-group; `level` read, upload, write or manage; optional `expiresAt`, `allowCidrs` and `protocols`). `GET /api/file-shares/{id}/activity` pages a share's transfers and refusals (`before` cursor), and `GET /api/file-sharing/summary` counts. Holders of the `files.share` right manage every share; a Manage grant reaches its share's grants and Activity. The File Share page uses `/files-api/…` with the same session, which is not part of the contract. See [File sharing](FILE-SHARING.md).
+
 ## Client libraries
 
 The TypeScript (`clients/typescript`), Rust (`clients/rust`) and Python (`clients/python`) clients, and the `wmi` CLI's operation list, are generated from this catalog by `go run ./cmd/clients`, and `TestClientsFresh` fails when they are stale. The Terraform provider and Ansible collection under `integrations/` use the API with API keys. See [CLIENTS.md](CLIENTS.md).

@@ -5262,6 +5262,238 @@
     "Status": 200
   },
   {
+    "Name": "listFileShares",
+    "Method": "GET",
+    "Path": "/api/file-shares",
+    "Title": "List file shares",
+    "Note": "Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createFileShare",
+    "Method": "POST",
+    "Path": "/api/file-shares",
+    "Title": "Create a file share",
+    "Note": "Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).",
+    "Access": "user",
+    "Input": "FileShareInput",
+    "Output": "FileShare",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listSourcesForNewShares",
+    "Method": "GET",
+    "Path": "/api/file-shares/sources",
+    "Title": "List sources for new shares",
+    "Note": "For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileShare",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}",
+    "Title": "Read a file share",
+    "Note": "By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileShare",
+    "Method": "PUT",
+    "Path": "/api/file-shares/{id}",
+    "Title": "Change a file share",
+    "Note": "Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.",
+    "Access": "user",
+    "Input": "FileShareInput",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFileShare",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/archive",
+    "Title": "Archive a file share",
+    "Note": "Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreFileShare",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/restore",
+    "Title": "Restore a file share",
+    "Note": "Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "confirmShareSMount",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/confirm-mount",
+    "Title": "Confirm a share's mount",
+    "Note": "For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readShareSUsage",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/usage",
+    "Title": "Read a share's usage",
+    "Note": "Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareUsage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "measureShareSUsage",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/usage",
+    "Title": "Measure a share's usage",
+    "Note": "Measures the share's folder now through the server's agent (at most a million entries).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareUsage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listShareSGrants",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/grants",
+    "Title": "List a share's grants",
+    "Note": "Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareGrant[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "grantAccessToShare",
+    "Method": "POST",
+    "Path": "/api/file-shares/{id}/grants",
+    "Title": "Grant access to a share",
+    "Note": "principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).",
+    "Access": "user",
+    "Input": "FileShareGrantInput",
+    "Output": "FileShareGrant",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeGrant",
+    "Method": "PUT",
+    "Path": "/api/file-shares/{id}/grants/{grant}",
+    "Title": "Change a grant",
+    "Note": "Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).",
+    "Access": "user",
+    "Input": "FileShareGrantInput",
+    "Output": "FileShareGrant",
+    "Params": [
+      "id",
+      "grant"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revokeGrant",
+    "Method": "DELETE",
+    "Path": "/api/file-shares/{id}/grants/{grant}",
+    "Title": "Revoke a grant",
+    "Note": "Applies to open sessions at once. Audited (fileshare.grant.revoke).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "grant"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "searchPeopleAndGroupsToGrant",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/principals",
+    "Title": "Search people and groups to grant",
+    "Note": "q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileSharePrincipal[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readShareSActivity",
+    "Method": "GET",
+    "Path": "/api/file-shares/{id}/activity",
+    "Title": "Read a share's activity",
+    "Note": "Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileShareActivity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFileSharingSummary",
+    "Method": "GET",
+    "Path": "/api/file-sharing/summary",
+    "Title": "Read the File Sharing summary",
+    "Note": "Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileSharingSummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "allowOrStopFileChanges",
     "Method": "PUT",
     "Path": "/api/environments/{id}/host/files/settings",

@@ -1,0 +1,89 @@
+import { assert, test } from "../observe/lib/testing";
+import {
+  addressProblem,
+  outcomeText,
+  outcomeTone,
+  parseSize,
+  shareState,
+  sizeText,
+  slugOf,
+  soon,
+  usagePercent,
+  validSlug,
+  type Share,
+} from "./model";
+
+test("slugOf proposes a slug the server accepts", () => {
+  assert.equal(slugOf("Accounts Payable Drop"), "accounts-payable-drop");
+  assert.equal(slugOf("  Café Exports!! "), "cafe-exports");
+  assert.equal(slugOf("---"), "");
+  assert.ok(validSlug(slugOf("x".repeat(80) + " y")));
+  assert.ok(validSlug("ap-drop"));
+  assert.ok(!validSlug("Ap Drop"));
+  assert.ok(!validSlug("-ap"));
+  assert.ok(!validSlug("ap-"));
+});
+
+test("parseSize reads sizes people type", () => {
+  assert.equal(parseSize(""), null);
+  assert.equal(parseSize("500 GB"), 500e9);
+  assert.equal(parseSize("20GiB"), 20 * 2 ** 30);
+  assert.equal(parseSize("1048576"), 1048576);
+  assert.equal(parseSize("1.5 tb"), 1.5e12);
+  assert.ok(Number.isNaN(parseSize("lots")));
+  assert.ok(Number.isNaN(parseSize("0")));
+  assert.ok(Number.isNaN(parseSize("5 parsecs")));
+  assert.equal(sizeText(500e9), "500 GB");
+  assert.equal(sizeText(null), "");
+  assert.equal(sizeText(1230000), "1.23 MB");
+  assert.equal(sizeText(1234567), "1234567");
+  assert.equal(sizeText(1001), "1001");
+});
+
+test("addressProblem accepts addresses and ranges only", () => {
+  assert.equal(addressProblem(""), "");
+  assert.equal(addressProblem("10.0.0.0/8, 198.51.100.24 2001:db8::/32"), "");
+  assert.notEqual(addressProblem("10.0.0.0/33"), "");
+  assert.notEqual(addressProblem("300.1.1.1"), "");
+  assert.notEqual(addressProblem("example.com"), "");
+  assert.notEqual(addressProblem("10.0.0.0/8/1"), "");
+});
+
+test("shareState and usage", () => {
+  const s = {
+    state: "active",
+    mountChanged: false,
+    source: "folder",
+    hostManagement: true,
+    usedBytes: 95,
+    quotaBytes: 100,
+  } as Share;
+  assert.equal(usagePercent(s), 95);
+  assert.deepEqual(shareState(s), { tone: "warn", text: "Quota 95%" });
+  assert.equal(usagePercent({ usedBytes: 5, quotaBytes: null }), null);
+  assert.equal(shareState({ ...s, mountChanged: true }).text, "Mount Changed");
+  assert.equal(shareState({ ...s, state: "archived" }).text, "Archived");
+  assert.equal(
+    shareState({ ...s, hostManagement: false }).text,
+    "Host Management Off",
+  );
+  assert.equal(
+    shareState({ ...s, quotaBytes: null, source: "volume" }).text,
+    "Read Only On This Server",
+  );
+});
+
+test("Activity outcomes and expiry", () => {
+  assert.equal(outcomeText("success"), "Done");
+  assert.equal(
+    outcomeText("refused: level is Read"),
+    "Refused · level is Read",
+  );
+  assert.equal(outcomeTone("refused: x"), "bad");
+  assert.equal(outcomeTone("partial: x"), "warn");
+  const now = Date.parse("2026-11-18T00:00:00Z");
+  assert.ok(soon("2026-11-20T00:00:00Z", now));
+  assert.ok(!soon("2026-12-20T00:00:00Z", now));
+  assert.ok(!soon("2026-11-10T00:00:00Z", now));
+  assert.ok(!soon(null, now));
+});

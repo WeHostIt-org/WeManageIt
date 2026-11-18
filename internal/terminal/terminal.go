@@ -45,8 +45,8 @@ type Spec struct {
 // FilesSpec is what a file channel may do. The agent enforces it on top of
 // its own -host-root.
 type FilesSpec struct {
-	// Root is the host path the channel serves; "/" (the host root) is
-	// the only one this version accepts.
+	// Root is the host path the channel serves: "/" (the host root), or a
+	// share's folder, to which the agent confines every request.
 	Root string `json:"root"`
 	// ReadOnly refuses every change in the agent itself.
 	ReadOnly bool `json:"readOnly"`

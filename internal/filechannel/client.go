@@ -198,3 +198,10 @@ func HostError(err error) error {
 	}
 	return &hostinfo.Error{Status: 400, Message: msg}
 }
+
+// Usage counts the bytes of the regular files and the entries below p,
+// without following links; truncated says it stopped at MaxUsageEntries.
+func (c *Client) Usage(ctx context.Context, p string) (size, entries int64, truncated bool, err error) {
+	r, err := c.call(ctx, ExtUsage, Request{Path: p})
+	return r.Size, r.Entries, r.Truncated, err
+}

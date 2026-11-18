@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Access · Contoso File Exchange</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<header class="portal-top">
+  <span class="logo"><i></i>Contoso File Exchange</span>
+  <nav><a href="portal-shares.html">My Shares</a><a class="active" href="portal-access.html" aria-current="page">My Access</a></nav>
+  <span class="right">Jonas Lindqvist <span class="kind-tag">Share User</span><button>Sign Out</button></span>
+</header>
+<main class="portal-main">
+  <h1>My Access</h1>
+  <p class="muted">You sign in here with Google. File programs (SFTP, WebDAV) cannot use Google, so they use a file access password or an SSH key instead.</p>
+
+  <div class="two-col">
+    <div class="form-stack">
+      <section class="panel">
+        <div class="panel-heading"><h2>File Access Password</h2><span class="spacer"></span><span class="status good">Set · expires 31 Jan 2027</span></div>
+        <div class="panel-body form-stack">
+          <p class="muted detail">Created 6 Nov 2026 · last used today 12:44 from 192.0.2.140 (WebDAV)</p>
+          <div class="callout info">New password, shown once:</div>
+          <div class="copy-row"><span>hT4q-Vn8x-Rk2m-Wc9p-Jd6s-Lb3z</span><button data-sim="Copied">Copy</button></div>
+          <div class="toolbar"><button class="primary">Generate New Password</button><button>Choose My Own</button><button class="danger">Revoke</button></div>
+          <p class="muted detail">Changing it asks you to sign in with Google again.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><h2>SSH Keys</h2><span class="spacer"></span><button class="primary" data-open="key">Add SSH Key</button></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Name</th><th>Fingerprint</th><th>Last Used</th><th>Expires</th><th></th></tr></thead>
+          <tbody>
+            <tr><th scope="row">MacBook Pro<span class="sub">ssh-ed25519</span></th><td class="mono">SHA256:Gm7v…Q2rA</td><td>Yesterday · SFTP</td><td>Never</td><td><button class="text-button danger">Revoke</button></td></tr>
+            <tr><th scope="row">Office scanner script<span class="sub">ecdsa-sha2-nistp256</span></th><td class="mono">SHA256:Lx0e…8kTn</td><td>Never</td><td>31 Dec 2026</td><td><button class="text-button danger">Revoke</button></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-heading"><h2>Connect</h2></div>
+      <div class="panel-body form-stack">
+        <div class="tabs" role="tablist" aria-label="Protocol">
+          <button role="tab" aria-controls="c-sftp" data-hash="sftp">SFTP</button>
+          <button role="tab" aria-controls="c-dav" data-hash="webdav">WebDAV</button>
+          <button role="tab" aria-controls="c-ftps" data-hash="ftps">FTPS</button>
+        </div>
+        <div id="c-sftp" class="tabpanel form-stack" role="tabpanel">
+          <dl class="facts">
+            <dt>Host</dt><dd class="mono">files.contoso.example</dd>
+            <dt>Port</dt><dd class="mono">2222</dd>
+            <dt>Username</dt><dd class="mono">jonas.lindqvist</dd>
+            <dt>Password</dt><dd>Your file access password, or an SSH key</dd>
+          </dl>
+          <h3>Check The Server On First Connect</h3>
+          <div class="copy-row"><span>ED25519 SHA256:x7Qm2bH0kL9pVd3rT6yW1sNcE4fA8uJ5gZ0oKq2iMvc</span><button data-sim="Copied">Copy</button></div>
+          <h3>Command Line</h3>
+          <div class="copy-row"><span>sftp -P 2222 jonas.lindqvist@files.contoso.example</span><button data-sim="Copied">Copy</button></div>
+          <p class="detail muted">WinSCP, FileZilla, Cyberduck: protocol SFTP, the host and port above. Your shares appear as folders: <code>/q3-audit</code>. Accounts Payable Drop does not allow SFTP for you.</p>
+        </div>
+        <div id="c-dav" class="tabpanel form-stack" role="tabpanel" hidden>
+          <div class="copy-row"><span>https://files.contoso.example/dav/</span><button data-sim="Copied">Copy</button></div>
+          <p class="detail"><strong>Windows:</strong> File Explorer → This PC → Map Network Drive → paste the address → sign in with your username and file access password.</p>
+          <p class="detail"><strong>macOS:</strong> Finder → Go → Connect To Server (⌘K) → paste the address.</p>
+          <p class="detail muted">Large uploads are faster and resumable on this page or over SFTP.</p>
+        </div>
+        <div id="c-ftps" class="tabpanel form-stack" role="tabpanel" hidden>
+          <div class="callout">FTPS is not available on this server. Use SFTP or WebDAV.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="backdrop" id="key" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="k-title">
+    <div class="modal-head"><h2 id="k-title">Add SSH Key</h2><button data-close>Close</button></div>
+    <div class="modal-body">
+      <label class="field"><span>Public Key</span><textarea class="mono" rows="3" placeholder="ssh-ed25519 AAAA… name@computer"></textarea><small>Paste the contents of <code>~/.ssh/id_ed25519.pub</code>. Never the private key.</small></label>
+      <div class="form-grid">
+        <label class="field"><span>Name</span><input value="Work laptop"></label>
+        <label class="field"><span>Expires</span><input type="date"></label>
+      </div>
+    </div>
+    <div class="modal-foot"><button data-close>Cancel</button><button class="primary" data-close>Add Key</button></div>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

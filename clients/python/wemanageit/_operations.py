@@ -3538,6 +3538,163 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/files/settings", {"id": id}), query, None)
 
+    def list_file_shares(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List file shares.
+
+        Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).
+
+        ``GET /api/file-shares`` · requires any role.
+        """
+        return self.call("GET", "/api/file-shares", query, None)
+
+    def create_file_share(self, body: Any) -> Any:
+        """Create a file share.
+
+        Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+
+        ``POST /api/file-shares`` · requires any role.
+        Body schema: ``FileShareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/file-shares", None, body)
+
+    def list_sources_for_new_shares(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List sources for new shares.
+
+        For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.
+
+        ``GET /api/file-shares/sources`` · requires any role.
+        """
+        return self.call("GET", "/api/file-shares/sources", query, None)
+
+    def read_file_share(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a file share.
+
+        By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.
+
+        ``GET /api/file-shares/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}", {"id": id}), query, None)
+
+    def change_file_share(self, id: str, body: Any) -> Any:
+        """Change a file share.
+
+        Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.
+
+        ``PUT /api/file-shares/{id}`` · requires any role.
+        Body schema: ``FileShareInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-shares/{id}", {"id": id}), None, body)
+
+    def archive_file_share(self, id: str) -> Any:
+        """Archive a file share.
+
+        Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).
+
+        ``POST /api/file-shares/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/archive", {"id": id}), None, None)
+
+    def restore_file_share(self, id: str) -> Any:
+        """Restore a file share.
+
+        Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).
+
+        ``POST /api/file-shares/{id}/restore`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/restore", {"id": id}), None, None)
+
+    def confirm_share_s_mount(self, id: str) -> Any:
+        """Confirm a share's mount.
+
+        For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.
+
+        ``POST /api/file-shares/{id}/confirm-mount`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/confirm-mount", {"id": id}), None, None)
+
+    def read_share_s_usage(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a share's usage.
+
+        Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.
+
+        ``GET /api/file-shares/{id}/usage`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/usage", {"id": id}), query, None)
+
+    def measure_share_s_usage(self, id: str) -> Any:
+        """Measure a share's usage.
+
+        Measures the share's folder now through the server's agent (at most a million entries).
+
+        ``POST /api/file-shares/{id}/usage`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/usage", {"id": id}), None, None)
+
+    def list_share_s_grants(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a share's grants.
+
+        Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.
+
+        ``GET /api/file-shares/{id}/grants`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/grants", {"id": id}), query, None)
+
+    def grant_access_to_share(self, id: str, body: Any) -> Any:
+        """Grant access to a share.
+
+        principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).
+
+        ``POST /api/file-shares/{id}/grants`` · requires any role.
+        Body schema: ``FileShareGrantInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/file-shares/{id}/grants", {"id": id}), None, body)
+
+    def change_grant(self, id: str, grant: str, body: Any) -> Any:
+        """Change a grant.
+
+        Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).
+
+        ``PUT /api/file-shares/{id}/grants/{grant}`` · requires any role.
+        Body schema: ``FileShareGrantInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-shares/{id}/grants/{grant}", {"id": id, "grant": grant}), None, body)
+
+    def revoke_grant(self, id: str, grant: str) -> Any:
+        """Revoke a grant.
+
+        Applies to open sessions at once. Audited (fileshare.grant.revoke).
+
+        ``DELETE /api/file-shares/{id}/grants/{grant}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/file-shares/{id}/grants/{grant}", {"id": id, "grant": grant}), None, None)
+
+    def search_people_and_groups_to_grant(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search people and groups to grant.
+
+        q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.
+
+        ``GET /api/file-shares/{id}/principals`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/principals", {"id": id}), query, None)
+
+    def read_share_s_activity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a share's activity.
+
+        Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.
+
+        ``GET /api/file-shares/{id}/activity`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-shares/{id}/activity", {"id": id}), query, None)
+
+    def read_file_sharing_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the File Sharing summary.
+
+        Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.
+
+        ``GET /api/file-sharing/summary`` · requires any role.
+        """
+        return self.call("GET", "/api/file-sharing/summary", query, None)
+
     def allow_or_stop_file_changes(self, id: str, body: Any) -> Any:
         """Allow or stop file changes.
 

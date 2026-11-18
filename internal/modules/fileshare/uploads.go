@@ -49,9 +49,9 @@ type UploadOptions struct {
 
 type part struct {
 	Upload
-	env, user, name string
-	state           []byte
-	options         UploadOptions
+	env, share, user, name string
+	state                  []byte
+	options                UploadOptions
 	// stale: last touched more than partLife ago (findPart only).
 	stale bool
 }
@@ -100,6 +100,20 @@ func restore(state []byte) (hash.Hash, error) {
 // starting the same path and size again within a day resumes where the
 // part file stands. With opts.Create an existing file is refused at once.
 func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, size int64, opts UploadOptions) (Upload, error) {
+	return m.startUpload(ctx, place{agent: agent, root: "/", env: env}, user, p, size, opts)
+}
+
+// place is where an upload's part file lives: a server's host root (the
+// Files tab) or a share's folder on it.
+type place struct {
+	agent, root, env, share string
+}
+
+func (pl place) channel(ctx context.Context, m *Module) (*filechannel.Client, func(), error) {
+	return m.ChannelAt(ctx, pl.agent, pl.root, false)
+}
+
+func (m *Module) startUpload(ctx context.Context, pl place, user, p string, size int64, opts UploadOptions) (Upload, error) {
 	clean, err := target(p)
 	if err != nil {
 		return Upload{}, err
@@ -110,7 +124,7 @@ func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, si
 	if _, err = parseMode(opts.Mode); err != nil {
 		return Upload{}, err
 	}
-	c, release, err := m.Channel(ctx, agent, false)
+	c, release, err := pl.channel(ctx, m)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -126,7 +140,7 @@ func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, si
 			return Upload{}, &hostinfo.Error{Status: 409, Message: "A file or folder with that name already exists"}
 		}
 	}
-	old, err := m.findPart(ctx, env, user, clean)
+	old, err := m.findPart(ctx, pl, user, clean)
 	if err != nil {
 		return Upload{}, dbError(err)
 	}
@@ -144,7 +158,7 @@ func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, si
 			return Upload{}, dbError(err)
 		}
 	}
-	np := part{Upload: Upload{ID: platform.ID(), Path: clean, Size: size}, env: env, user: user, name: newPartName(), state: freshState(), options: opts}
+	np := part{Upload: Upload{ID: platform.ID(), Path: clean, Size: size}, env: pl.env, share: pl.share, user: user, name: newPartName(), state: freshState(), options: opts}
 	f, err := c.OpenFile(np.partPath(), os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 	if err != nil {
 		return Upload{}, filechannel.HostError(err)
@@ -153,8 +167,8 @@ func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, si
 		return Upload{}, filechannel.HostError(err)
 	}
 	options, _ := json.Marshal(opts)
-	if _, err = m.DB.Exec(ctx, `INSERT INTO file_upload_parts(id,environment_id,user_id,path,part_name,size,received,sha256_state,options) VALUES($1,$2,$3,$4,$5,$6,0,$7,$8)`,
-		np.ID, env, nullable(user), clean, np.name, size, np.state, options); err != nil {
+	if _, err = m.DB.Exec(ctx, `INSERT INTO file_upload_parts(id,environment_id,share_id,user_id,path,part_name,size,received,sha256_state,options) VALUES($1,$2,$3,$4,$5,$6,$7,0,$8,$9)`,
+		np.ID, pl.env, nullable(pl.share), nullable(user), clean, np.name, size, np.state, options); err != nil {
 		_ = c.RemovePart(ctx, np.partPath())
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
@@ -165,12 +179,12 @@ func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, si
 	return np.Upload, nil
 }
 
-const partColumns = `id,path,size,received,coalesce(environment_id::text,''),coalesce(user_id::text,''),part_name,sha256_state,options FROM file_upload_parts`
+const partColumns = `id,path,size,received,coalesce(environment_id::text,''),coalesce(share_id::text,''),coalesce(user_id::text,''),part_name,sha256_state,options FROM file_upload_parts`
 
 func scanPart(row pgx.Row) (*part, error) {
 	var p part
 	var options []byte
-	err := row.Scan(&p.ID, &p.Path, &p.Size, &p.Received, &p.env, &p.user, &p.name, &p.state, &options)
+	err := row.Scan(&p.ID, &p.Path, &p.Size, &p.Received, &p.env, &p.share, &p.user, &p.name, &p.state, &options)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -183,10 +197,10 @@ func scanPart(row pgx.Row) (*part, error) {
 
 // findPart finds the user's upload to p, of any age (the unique index
 // covers stale ones too); stale says whether it is past partLife.
-func (m *Module) findPart(ctx context.Context, env, user, p string) (*part, error) {
+func (m *Module) findPart(ctx context.Context, pl place, user, p string) (*part, error) {
 	var stale bool
-	found, err := scanPart(m.DB.QueryRow(ctx, `SELECT `+partColumns+` WHERE environment_id=$1 AND share_id IS NULL AND path=$2 AND user_id IS NOT DISTINCT FROM $3`,
-		env, p, nullable(user)))
+	found, err := scanPart(m.DB.QueryRow(ctx, `SELECT `+partColumns+` WHERE ((share_id IS NULL AND $4='' AND environment_id=$1) OR share_id::text=$4) AND path=$2 AND user_id IS NOT DISTINCT FROM $3`,
+		pl.env, p, nullable(user), pl.share))
 	if err != nil || found == nil {
 		return found, err
 	}
@@ -199,11 +213,11 @@ func (m *Module) findPart(ctx context.Context, env, user, p string) (*part, erro
 
 func lifeInterval() string { return fmt.Sprintf("%d seconds", int(partLife.Seconds())) }
 
-func (m *Module) getPart(ctx context.Context, env, user, id string) (*part, error) {
+func (m *Module) getPart(ctx context.Context, pl place, user, id string) (*part, error) {
 	if !uuidPattern.MatchString(id) {
 		return nil, &hostinfo.Error{Status: 404, Message: "Upload not found"}
 	}
-	p, err := scanPart(m.DB.QueryRow(ctx, `SELECT `+partColumns+` WHERE id=$1 AND environment_id=$2 AND user_id IS NOT DISTINCT FROM $3`, id, env, nullable(user)))
+	p, err := scanPart(m.DB.QueryRow(ctx, `SELECT `+partColumns+` WHERE id=$1 AND ((share_id IS NULL AND $4='' AND environment_id=$2) OR share_id::text=$4) AND user_id IS NOT DISTINCT FROM $3`, id, pl.env, nullable(user), pl.share))
 	err = dbError(err)
 	if err == nil && p == nil {
 		err = &hostinfo.Error{Status: 404, Message: "Upload not found; start it again"}
@@ -250,12 +264,16 @@ func (o *Offset) Error() string {
 // anything past the size is written, so sending the right piece again
 // still completes the upload.
 func (m *Module) WriteUpload(ctx context.Context, agent, env, user, id string, offset, length int64, body io.Reader) (Upload, error) {
+	return m.writeUpload(ctx, place{agent: agent, root: "/", env: env}, user, id, offset, length, body)
+}
+
+func (m *Module) writeUpload(ctx context.Context, pl place, user, id string, offset, length int64, body io.Reader) (Upload, error) {
 	unlock, err := m.lockUpload(id)
 	if err != nil {
 		return Upload{}, err
 	}
 	defer unlock()
-	p, err := m.getPart(ctx, env, user, id)
+	p, err := m.getPart(ctx, pl, user, id)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -270,7 +288,7 @@ func (m *Module) WriteUpload(ctx context.Context, agent, env, user, id string, o
 	if err != nil {
 		return Upload{}, err
 	}
-	c, release, err := m.Channel(ctx, agent, false)
+	c, release, err := pl.channel(ctx, m)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -307,7 +325,7 @@ func (m *Module) WriteUpload(ctx context.Context, agent, env, user, id string, o
 		return Upload{}, dbError(err)
 	}
 	if tag.RowsAffected() == 0 {
-		now, err := m.getPart(ctx, env, user, id)
+		now, err := m.getPart(ctx, pl, user, id)
 		if err != nil {
 			return Upload{}, err
 		}
@@ -321,12 +339,16 @@ func (m *Module) WriteUpload(ctx context.Context, agent, env, user, id string, o
 // part file (and against sha256, the client's, when given) and puts it in
 // place. It returns the new file and how many bytes it has.
 func (m *Module) CommitUpload(ctx context.Context, agent, env, user, id, sha string) (*hostinfo.Entry, Upload, error) {
+	return m.commitUpload(ctx, place{agent: agent, root: "/", env: env}, user, id, sha)
+}
+
+func (m *Module) commitUpload(ctx context.Context, pl place, user, id, sha string) (*hostinfo.Entry, Upload, error) {
 	unlock, err := m.lockUpload(id)
 	if err != nil {
 		return nil, Upload{}, err
 	}
 	defer unlock()
-	p, err := m.getPart(ctx, env, user, id)
+	p, err := m.getPart(ctx, pl, user, id)
 	if err != nil {
 		return nil, Upload{}, err
 	}
@@ -341,7 +363,7 @@ func (m *Module) CommitUpload(ctx context.Context, agent, env, user, id, sha str
 	if sha != "" && !strings.EqualFold(sha, want) {
 		return nil, p.Upload, &hostinfo.Error{Status: 409, Message: "The file Core received differs from the one sent (SHA-256); upload it again"}
 	}
-	c, release, err := m.Channel(ctx, agent, false)
+	c, release, err := pl.channel(ctx, m)
 	if err != nil {
 		return nil, p.Upload, err
 	}
@@ -362,12 +384,16 @@ func (m *Module) CommitUpload(ctx context.Context, agent, env, user, id, sha str
 // from the server and the upload forgotten. An upload already gone is not
 // an error.
 func (m *Module) AbortUpload(ctx context.Context, agent, env, user, id string) error {
+	return m.abortUpload(ctx, place{agent: agent, root: "/", env: env}, user, id)
+}
+
+func (m *Module) abortUpload(ctx context.Context, pl place, user, id string) error {
 	unlock, err := m.lockUpload(id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	p, err := m.getPart(ctx, env, user, id)
+	p, err := m.getPart(ctx, pl, user, id)
 	var h *hostinfo.Error
 	if errors.As(err, &h) && h.Status == 404 {
 		return nil
@@ -375,7 +401,7 @@ func (m *Module) AbortUpload(ctx context.Context, agent, env, user, id string) e
 	if err != nil {
 		return err
 	}
-	c, release, err := m.Channel(ctx, agent, false)
+	c, release, err := pl.channel(ctx, m)
 	if err != nil {
 		return err
 	}
@@ -477,15 +503,16 @@ func (m *Module) Sweep(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		var endpoint string
+		var endpoint, root string
 		var old bool
-		if err = m.DB.QueryRow(ctx, `SELECT e.endpoint, f.touched_at<now()-interval '7 days' FROM file_upload_parts f JOIN environments e ON e.id=f.environment_id WHERE f.id=$1`, p.ID).Scan(&endpoint, &old); err != nil {
+		if err = m.DB.QueryRow(ctx, `SELECT e.endpoint, f.touched_at<now()-interval '7 days', coalesce(s.path,'/') FROM file_upload_parts f JOIN environments e ON e.id=f.environment_id
+ LEFT JOIN file_shares s ON s.id=f.share_id WHERE f.id=$1`, p.ID).Scan(&endpoint, &old, &root); err != nil {
 			continue
 		}
 		removed := false
 		if agent, ok := strings.CutPrefix(endpoint, "agent://"); ok && !unreachable[agent] {
 			wait, cancel := context.WithTimeout(ctx, time.Minute)
-			c, release, err := m.Channel(wait, agent, false)
+			c, release, err := m.ChannelAt(wait, agent, root, false)
 			if err == nil {
 				removed = c.RemovePart(wait, p.partPath()) == nil
 				release()

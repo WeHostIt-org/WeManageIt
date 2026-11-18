@@ -2,11 +2,12 @@
 
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
-> from this design. Later phases are not built. The brainstorm decisions (marked **Agreed**) and every
-> recommendation of the first draft, including the answers to its questions, are approved; they are recorded in
-> [§19](#19-decisions-of-2026-11-17). One point is still open (§19). The mockups in
-> `G:\wmi-tmp\file-sharing-workspace\` are approved as they are; they are to be copied here beside this file with
-> their PNG exports, as the [library rules](README.md#maintenance) ask.
+> from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2). The
+> brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
+> questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
+> The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
+> [library rules](README.md#maintenance) ask for are still to be made).
 
 Builds on the [Files Manager](files-manager.md) design and [Files](../FILES.md) (the admin-only Files tab), the
 [Status monitoring](status-monitoring.md) design (custom hostnames with certificates), [High availability](../HIGH-AVAILABILITY.md),
@@ -180,7 +181,7 @@ CREATE TABLE file_shares(
  id uuid PRIMARY KEY, name text NOT NULL UNIQUE, slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'),
  description text NOT NULL DEFAULT '',
  source text NOT NULL CHECK (source IN ('folder','mount','volume','remote')),
- environment_id uuid REFERENCES environments(id) ON DELETE RESTRICT,     -- folder, mount, volume
+ environment_id uuid REFERENCES environments(id) ON DELETE SET NULL,     -- folder, mount, volume (archived: may be null)
  path text NOT NULL DEFAULT '',                                           -- folder, mount, remote
  mount_identity text NOT NULL DEFAULT '',                                 -- mount: filesystem UUID
  volume text NOT NULL DEFAULT '',                                         -- volume
@@ -505,6 +506,57 @@ Built, not yet released. User documentation: [FILES.md](../FILES.md#via-agent); 
 - **Agent version gate:** older agents are not told to upgrade; the Files tab falls back to the task path silently,
   and resumable uploads answer 501.
 - **Schema:** the extra `options` column, the foreign key and the `touched_at` index (§5.1).
+
+### 7.7 As built in F2
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md).
+
+**What was built**
+
+- Migration v2 (`file_shares`, `file_share_grants`, `file_transfers`), the right `files.share`, and the management API
+  of §15.1 for shares, grants, usage, Activity and the summary (`internal/modules/fileshare/shares.go`, `grants.go`,
+  `api.go`), with catalog entries.
+- **Sub-root channels.** `FilesSpec.Root` may now name a share's folder. The agent requires that the folder resolves
+  to itself under the host root (no link along its path), opens it as a second `os.Root`, and serves reads from it;
+  changes and the extended requests map share paths to host paths and go through `hostinfo` after checking that the
+  resolved parent lies inside the share (`internal/filechannel/server.go`, `toHost`). A new `wmi-usage` extended
+  request walks the share (at most a million entries). Core's pool is keyed by agent, root and read-only.
+- The resolver (`access.go`): grants of a person, their WeManageIt groups (the everyone group for `kind = 'person'`)
+  and directory groups (from `auth_identities.groups`), filtered by expiry, address and protocol, the highest level
+  winning; capped by the share's read-only flag, Host Management, Allow File Changes and Mount Changed; checked on
+  every request.
+- The `FS` interface (`fs.go`) with `agentFS` over the file channel, and `ShareFS` (`sharefs.go`) applying levels,
+  hidden files, quota, the largest file, Upload Only's own-uploads view, and Activity (`file_transfers` plus one audit
+  entry per transfer or change).
+- The File Share page's API (`portal.go`, `/files-api/…`, behind the session and the CSRF and origin checks) and its
+  web app (`web/files.html`, `web/src/files-portal/`): My Shares and the File Browser with resumable uploads (the F1
+  part files, keyed by share), ranged downloads, streamed zip downloads (10 GiB, 100,000 entries), New Folder, Rename,
+  Move and Delete. A minimal sign-in form is on the page; people with a second factor finish on the main sign-in.
+- The File Sharing workspace with the **Shares** page (list, New Share and Edit Share, share detail with the Access and
+  Activity tabs, Grant Access and Edit Access) after the mockups. **File Share** in the account menu for anyone with a
+  grant or the right.
+- Usage scans every 10 minutes for shares not measured within the hour, and Activity pruned after 90 days, in the
+  leader loop.
+
+**Departures, and why**
+
+- **Volume shares are read-only** on every agent: the agent's protected list covers `/var/lib/docker`, and changing
+  that list is a security decision outside this phase. The mockups' *Read Only On This Server* state is always shown.
+- **`environment_id` is `ON DELETE SET NULL`**, not `RESTRICT`, with the check allowing no server only for an archived
+  share: an active share keeps its server (removing it answers 409 and says to archive its shares), and an archived one
+  lets it go, since shares cannot be deleted. Such a share cannot be restored.
+- **Extra columns:** `file_shares.mount_changed`, `file_transfers.who` and `.detail`, and a check on
+  `max_file_bytes`.
+- **Grants are checked on every request** rather than cached with an epoch per session; the epoch counter exists for
+  the protocol servers (F4).
+- **Changes have a small race window** against local users on the server: Core checks a change's folder, then the
+  agent applies it with `hostinfo`'s own checks. A local user who swaps a folder inside a share for a link in between
+  can redirect that one change within what the agent may write anyway. Reads are race-free (`os.Root`). Documented
+  in FILE-SHARING.md.
+- **Omitted screens** (no mockup): none in F2. The share detail's **Links** and **Protocols** tabs come with F5 and F4;
+  the sidebar's **Links** and **File Activity** entries in the mockups point at the share detail and have no page of
+  their own, so they are not built.
 
 ## 8. The LAN connector for SMB and NFS
 

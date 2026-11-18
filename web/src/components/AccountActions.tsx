@@ -6,6 +6,7 @@ import {
   LogOut,
   ShieldCheck,
   Sun,
+  FolderOpen,
   Moon,
 } from "lucide-react";
 import { type User } from "../lib/api";
@@ -23,6 +24,7 @@ export default function AccountActions({
   onSettings,
   onEvents,
   onLogout,
+  fileShare = false,
   wikiOpen,
 }: {
   user: User;
@@ -34,6 +36,8 @@ export default function AccountActions({
   onSettings: () => void;
   onEvents: () => void;
   onLogout: () => void;
+  // fileShare shows the File Share page link, for people with a grant.
+  fileShare?: boolean;
   wikiOpen: boolean;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -100,6 +104,12 @@ export default function AccountActions({
             <ShieldCheck size={17} />
             Account &amp; Security
           </button>
+          {fileShare && (
+            <button onClick={() => location.assign("/files/")}>
+              <FolderOpen size={17} />
+              File Share
+            </button>
+          )}
           <button
             onClick={() =>
               saveAppearance({

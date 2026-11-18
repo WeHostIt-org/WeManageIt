@@ -1322,9 +1322,41 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	fileshareModule.Open = agentModule.Files
+	fileshareModule.Open, fileshareModule.OpenAt = agentModule.Files, agentModule.FilesAt
 	filesModule.Share = fileshareModule
 	leader = append(leader, func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
+	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,
+	// mounts and Docker volumes, grants, and the File Share page's API.
+	fileshareModule.HasRight, fileshareModule.StepUp, fileshareModule.AgentHost = a.HasRight, a.Recent, env.AgentHost
+	fileshareModule.Volumes = func(ctx context.Context, id string) ([]fileshare.Volume, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		engine, err := containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := engine.Call(ctx, "GET", "/volumes", nil)
+		if err != nil {
+			return nil, err
+		}
+		var list struct {
+			Volumes []struct{ Name, Driver, Mountpoint string }
+		}
+		if err = json.Unmarshal(raw, &list); err != nil {
+			return nil, err
+		}
+		out := []fileshare.Volume{}
+		for _, v := range list.Volumes {
+			out = append(out, fileshare.Volume{Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint})
+		}
+		return out, nil
+	}
+	fileshareModule.Register(private)
+	filesPortal := http.NewServeMux()
+	fileshareModule.RegisterPortal(filesPortal)
+	public.Handle("/files-api/", a.Protect(filesPortal))
 	filesModule.Register(private)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
@@ -1986,14 +2018,20 @@ func webFiles(webDir string) http.HandlerFunc {
 			platform.Error(w, 405, "Method not allowed")
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") {
 			platform.Error(w, 404, "Route not found")
 			return
 		}
 		clean := filepath.Clean("/" + r.URL.Path)
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil {
-			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
+		if _, err := os.Stat(p); err != nil || clean == "/files" {
+			// The File Share page (/files/…) is its own small app.
+			page := "index.html"
+			if clean == "/files" || strings.HasPrefix(clean, "/files/") || strings.HasPrefix(clean, `\files`) {
+				page = "files.html"
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			http.ServeFile(w, r, filepath.Join(webDir, page))
 			return
 		}
 		// The service worker and manifest are checked for updates each time.
@@ -2026,7 +2064,7 @@ func Security(next http.Handler) http.Handler {
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			// kubectl cannot send the header; with an API key in the
 			// Authorization header, other sites cannot forge its requests.

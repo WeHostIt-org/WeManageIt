@@ -54,7 +54,17 @@ export default defineConfig({
     proxy: {
       "/api": { target: "http://127.0.0.1:8080", ws: true },
       "/healthz": "http://127.0.0.1:8080",
+      "/files-api": "http://127.0.0.1:8080",
     },
   },
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    // The File Share page (/files/) is its own small app beside the main one.
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        files: path.resolve(__dirname, "files.html"),
+      },
+    },
+  },
 });

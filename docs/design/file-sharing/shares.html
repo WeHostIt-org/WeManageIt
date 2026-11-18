@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shares · File Sharing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div id="shell" data-page="Shares">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><span>Shares</span></div>
+  <div class="page-head">
+    <div class="titles">
+      <h1>Shares</h1>
+      <div class="meta"><span>14 active · 2 archived</span><span>Protocols: SFTP and SCP on :2222 · WebDAV on /dav/ · FTPS off</span></div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="protocols.html">Protocols</a>
+      <a class="btn primary" href="new-share.html">New Share</a>
+    </div>
+  </div>
+
+  <div class="metrics" role="list">
+    <div role="listitem"><span>Shares</span><strong>14</strong><small>9 on servers · 3 volumes · 2 gateway</small></div>
+    <div role="listitem"><span>People With Access</span><strong>61</strong><small>37 Share Users · 24 users</small></div>
+    <div role="listitem"><span>Active Links</span><strong>22</strong><small>3 expire this week</small></div>
+    <div role="listitem"><span>Transferred, 24 Hours</span><strong>48.6 GB</strong><small>1,284 files · 2 refused</small></div>
+  </div>
+
+  <section class="panel" aria-label="Shares">
+    <div class="panel-heading">
+      <div class="toolbar">
+        <input type="search" placeholder="Filter by name, server or path" aria-label="Filter shares">
+        <select aria-label="Source"><option>All Sources</option><option>Folder</option><option>Disk Or Mount</option><option>Docker Volume</option><option>Remote (Gateway)</option></select>
+        <select aria-label="State"><option>Active</option><option>Archived</option><option>All</option></select>
+      </div>
+      <span class="spacer"></span>
+      <span class="muted detail">Sorted by name</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Share</th><th scope="col">Source</th><th scope="col">Access</th><th scope="col">Protocols</th><th scope="col">Usage</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Accounts Payable Drop</a><span class="sub mono">/ap-drop</span></th>
+            <td><span class="kind-tag">Folder</span> fs-01<span class="sub mono">/srv/finance/ap-inbound</span></td>
+            <td>9 grants · 2 groups<span class="sub">4 links (1 drop box)</span></td>
+            <td>SFTP, WebDAV, Web</td>
+            <td>182 GB of 500 GB<div class="meter"><i style="width:36%"></i></div></td>
+            <td><span class="status good">Available</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Design Assets</a><span class="sub mono">/design</span></th>
+            <td><span class="kind-tag">Disk Or Mount</span> media-02<span class="sub mono">/mnt/assets (ext4, 4 TB)</span></td>
+            <td>Group “Design Team” · 6 Share Users<span class="sub">2 links</span></td>
+            <td>SFTP, SCP, WebDAV, Web</td>
+            <td>3.41 TB of 3.6 TB<div class="meter warn"><i style="width:94%"></i></div></td>
+            <td><span class="status warn">Quota 94%</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Grafana Provisioning</a><span class="sub mono">/grafana-config</span></th>
+            <td><span class="kind-tag">Docker Volume</span> obs-01<span class="sub mono">grafana_provisioning</span></td>
+            <td>3 users<span class="sub">No links</span></td>
+            <td>SFTP</td>
+            <td>14 MB<span class="sub">No quota</span></td>
+            <td><span class="status warn">Read Only On This Server</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Partner Exchange: Northwind</a><span class="sub mono">/northwind</span></th>
+            <td><span class="kind-tag">Gateway</span> Northwind SFTP<span class="sub mono">sftp://transfer.northwind.example/outbound</span></td>
+            <td>Directory group “AP-Clerks” (Contoso AD)<span class="sub">No links</span></td>
+            <td>Web, SFTP</td>
+            <td>Not measured<span class="sub">Remote location</span></td>
+            <td><span class="status good">Available</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Payroll Exports</a><span class="sub mono">/payroll</span></th>
+            <td><span class="kind-tag">Folder</span> hr-app-01<span class="sub mono">/var/lib/payroll/exports</span></td>
+            <td>2 users<span class="sub">Read Only share</span></td>
+            <td>SFTP</td>
+            <td>2.3 GB of 10 GB<div class="meter"><i style="width:23%"></i></div></td>
+            <td><span class="status bad">Server Unreachable</span><span class="sub">hr-app-01 last seen 14 min ago</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Scanner Inbox (Office LAN)</a><span class="sub mono">/scans</span></th>
+            <td><span class="kind-tag">Folder</span> office-gw<span class="sub mono">/srv/scans</span></td>
+            <td>Group “Front Office”<span class="sub">SMB on office-gw (LAN connector)</span></td>
+            <td>SMB, Web</td>
+            <td>41 GB of 100 GB<div class="meter"><i style="width:41%"></i></div></td>
+            <td><span class="status good">Available</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+          <tr>
+            <th scope="row"><a class="row-link" href="share-detail.html">Public Release Builds</a><span class="sub mono">/releases</span></th>
+            <td><span class="kind-tag">Gateway</span> Release Bucket (WebDAV)<span class="sub mono">https://dav.cdn.example/releases</span></td>
+            <td>Anonymous read (SFTP, Web) · 1 user<span class="sub">1 link</span></td>
+            <td>SFTP, WebDAV, Web</td>
+            <td>Not measured<span class="sub">Remote location</span></td>
+            <td><span class="status good">Available</span></td>
+            <td><button class="text-button">More</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-footer">Showing 7 of 14 · Usage measured hourly and adjusted by every write through WeManageIt</div>
+  </section>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

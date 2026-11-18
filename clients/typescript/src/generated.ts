@@ -352,6 +352,15 @@ export type FileChangeInput = { action: string; mode?: string; overwrite?: boole
 export type FileChanged = { entry: { mode: string; modified: string; name: string; size: number; target: string; type: string; } | null; };
 export type FileContent = string;
 export type FileDownload = string;
+export type FileShare = { allowChanges: boolean; allowSystem: boolean; anonymous: { protocols: string[] | null; upload: boolean; }; connection: string; connectionId: string; createdAt: string; createdBy: string; description: string; environmentId: string; grants: number; hostManagement: boolean; id: string; level: string; links: number; manage: boolean; maxFileBytes: number | null; mountChanged: boolean; mountIdentity: string; name: string; path: string; protocols: string[] | null; quotaBytes: number | null; readOnly: boolean; server: string; showHidden: boolean; slug: string; source: string; state: string; updatedAt: string; usedAt: string | null; usedBytes: number; version: number; volume: string; writable: boolean; writesUnavailable: string; };
+export type FileShareActivity = { before: number; items: ({ action: string; address: string; at: string; bytes: number; detail: string; id: number; linkId: string; outcome: string; path: string; protocol: string; session: string; shareId: string; userId: string; who: string; })[] | null; };
+export type FileShareGrant = { allowCidrs: string[] | null; createdAt: string; createdBy: string; detail: string; directoryGroup: string; expiresAt: string | null; groupId: string; id: string; kind: string; level: string; members: number; name: string; note: string; principal: string; protocols: string[] | null; providerId: string; shareId: string; userId: string; };
+export type FileShareGrantInput = { allowCidrs?: string[] | null; directoryGroup?: string; expiresAt?: string | null; groupId?: string; level: string; note?: string; principal: string; protocols?: string[] | null; providerId?: string; userId?: string; };
+export type FileShareInput = { allowSystem?: boolean; anonymous?: { protocols?: string[] | null; upload?: boolean; } | null; connectionId?: string; description?: string; environmentId?: string; maxFileBytes?: number | null; name: string; path?: string; protocols?: string[] | null; quotaBytes?: number | null; readOnly?: boolean; showHidden?: boolean; slug: string; source: string; version?: number; volume?: string; };
+export type FileSharePrincipal = { detail: string; id: string; kind: string; name: string; principal: string; };
+export type FileShareSources = { allowChanges: boolean; hostManagement: boolean; mounts: ({ device: string; fsType: string; identity: string; path: string; })[] | null; problems: string[] | null; volumes: ({ driver: string; mountpoint: string; name: string; })[] | null; };
+export type FileShareUsage = { quotaBytes: number | null; usedAt: string | null; usedBytes: number; };
+export type FileSharingSummary = { archived: number; bytes24h: number; files24h: number; gateway: number; links: number; linksExpiringSoon: number; onServers: number; people: number; refused24h: number; shareUsers: number; shares: number; users: number; volumes: number; };
 export type Finding = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingDetail = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingPage = { items: ({ advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; })[] | null; total: number; };
@@ -3554,6 +3563,108 @@ export interface Operations {
    * `GET /api/environments/{id}/host/files/settings` · requires administrator.
    */
   readServerSFileSettings(id: string, query?: Query): Promise<HostFileSettings>;
+  /**
+   * List file shares.
+   * Every share for holders of File sharing management (files.share) and administrators; otherwise only the shares the person holds a Manage grant on. state (active, archived or all; default active) and q (name or slug) filter. writable says whether grants above Read work now and writesUnavailable why not (the share is read-only, a volume share, or the server's Host Management or Allow File Changes is off).
+   * `GET /api/file-shares` · requires any role.
+   */
+  listFileShares(query?: Query): Promise<FileShare[]>;
+  /**
+   * Create a file share.
+   * Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+   * `POST /api/file-shares` · requires any role.
+   */
+  createFileShare(body: FileShareInput): Promise<FileShare>;
+  /**
+   * List sources for new shares.
+   * For environmentId (query): whether Host Management and Allow File Changes are on, the server's mounted disks (from the agent) and its Docker volumes. Needs File sharing management.
+   * `GET /api/file-shares/sources` · requires any role.
+   */
+  listSourcesForNewShares(query?: Query): Promise<FileShareSources>;
+  /**
+   * Read a file share.
+   * By ID or slug. For managers and holders of a Manage grant on it; 404 otherwise.
+   * `GET /api/file-shares/{id}` · requires any role.
+   */
+  readFileShare(id: string, query?: Query): Promise<FileShare>;
+  /**
+   * Change a file share.
+   * Name, description, read-only, quota, largest file, protocols, hidden files and anonymous access; the source cannot change. version must match (409 otherwise). Anonymous upload needs an administrator and a recent sign-in. Audited (fileshare.share.update) with before and after.
+   * `PUT /api/file-shares/{id}` · requires any role.
+   */
+  changeFileShare(id: string, body: FileShareInput): Promise<FileShare>;
+  /**
+   * Archive a file share.
+   * Stops every kind of access at once and revokes its links; grants are kept for a restore and files are left untouched. Needs File sharing management. Audited (fileshare.share.archive).
+   * `POST /api/file-shares/{id}/archive` · requires any role.
+   */
+  archiveFileShare(id: string): Promise<FileShare>;
+  /**
+   * Restore a file share.
+   * Brings an archived share back with its grants. Needs File sharing management. Audited (fileshare.share.restore).
+   * `POST /api/file-shares/{id}/restore` · requires any role.
+   */
+  restoreFileShare(id: string): Promise<FileShare>;
+  /**
+   * Confirm a share's mount.
+   * For a disk or mount share whose disk changed (mountChanged): accepts the disk now mounted at its path, so access resumes. 409 when nothing is mounted there. Needs File sharing management. Audited.
+   * `POST /api/file-shares/{id}/confirm-mount` · requires any role.
+   */
+  confirmShareSMount(id: string): Promise<FileShare>;
+  /**
+   * Read a share's usage.
+   * Bytes used as last measured (shares are measured at most hourly and after uploads) and the quota.
+   * `GET /api/file-shares/{id}/usage` · requires any role.
+   */
+  readShareSUsage(id: string, query?: Query): Promise<FileShareUsage>;
+  /**
+   * Measure a share's usage.
+   * Measures the share's folder now through the server's agent (at most a million entries).
+   * `POST /api/file-shares/{id}/usage` · requires any role.
+   */
+  measureShareSUsage(id: string): Promise<FileShareUsage>;
+  /**
+   * List a share's grants.
+   * Each grant's person, group or directory group, level (read, upload, write or manage), expiry, allowed addresses and protocols.
+   * `GET /api/file-shares/{id}/grants` · requires any role.
+   */
+  listShareSGrants(id: string, query?: Query): Promise<FileShareGrant[]>;
+  /**
+   * Grant access to a share.
+   * principal is user (userId), group (groupId) or directory-group (providerId and directoryGroup, a group name the provider reports at sign-in). Levels above read need a writable share. Holders of a Manage grant can give at most write. allowCidrs are addresses or CIDR ranges (empty: anywhere); protocols limit how it is used (empty: all the share allows). One grant per principal and share (409). Audited (fileshare.grant.create).
+   * `POST /api/file-shares/{id}/grants` · requires any role.
+   */
+  grantAccessToShare(id: string, body: FileShareGrantInput): Promise<FileShareGrant>;
+  /**
+   * Change a grant.
+   * Level, expiry, addresses, protocols and note; the principal cannot change. Applies to open sessions at once. Audited (fileshare.grant.update).
+   * `PUT /api/file-shares/{id}/grants/{grant}` · requires any role.
+   */
+  changeGrant(id: string, grant: string, body: FileShareGrantInput): Promise<FileShareGrant>;
+  /**
+   * Revoke a grant.
+   * Applies to open sessions at once. Audited (fileshare.grant.revoke).
+   * `DELETE /api/file-shares/{id}/grants/{grant}` · requires any role.
+   */
+  revokeGrant(id: string, grant: string): Promise<OK>;
+  /**
+   * Search people and groups to grant.
+   * q (query) matches active people, Share Users, groups and directory groups seen at sign-in; at most 50.
+   * `GET /api/file-shares/{id}/principals` · requires any role.
+   */
+  searchPeopleAndGroupsToGrant(id: string, query?: Query): Promise<FileSharePrincipal[]>;
+  /**
+   * Read a share's activity.
+   * Transfers, changes and refusals, newest first: action (uploads, downloads, changes, signins, refused), protocol and user filter; limit (1-200, default 50) and before (the previous page's before) page through it. Kept 90 days. For managers, holders of a Manage grant on the share, and holders of Auditing.
+   * `GET /api/file-shares/{id}/activity` · requires any role.
+   */
+  readShareSActivity(id: string, query?: Query): Promise<FileShareActivity>;
+  /**
+   * Read the File Sharing summary.
+   * Counts of shares by source, people with access, active links and the last 24 hours' transfers and refusals. Needs File sharing management.
+   * `GET /api/file-sharing/summary` · requires any role.
+   */
+  readFileSharingSummary(query?: Query): Promise<FileSharingSummary>;
   /**
    * Allow or stop file changes.
    * Turning changes on asks you to confirm it's you; turning them off does not. Audited (files.settings).
@@ -11018,6 +11129,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
   archiveCostBudget: ["POST","/api/costs/budgets/{id}/archive",["id"],false],
   archiveEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/archive",["id","evaluation"],false],
+  archiveFileShare: ["POST","/api/file-shares/{id}/archive",["id"],false],
   archiveFlowTemplate: ["POST","/api/flow-templates/{id}/archive",["id"],false],
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
   archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
@@ -11071,8 +11183,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
+  changeFileShare: ["PUT","/api/file-shares/{id}",["id"],true],
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
+  changeGrant: ["PUT","/api/file-shares/{id}/grants/{grant}",["id","grant"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
   changeHostFileOrFolder: ["POST","/api/environments/{id}/host/files/change",["id"],true],
   changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
@@ -11146,6 +11260,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
   configureStepCaAddOn: ["PUT","/api/addons/step-ca/settings",[],true],
   confirmOrRejectSuggestedRelationship: ["POST","/api/inventory/edges/{id}/decision",["id"],true],
+  confirmShareSMount: ["POST","/api/file-shares/{id}/confirm-mount",["id"],false],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
@@ -11191,6 +11306,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createEscalationPolicy: ["POST","/api/escalation-policies",[],true],
   createEvaluation: ["POST","/api/flows/{id}/evaluations",["id"],true],
   createEventTrigger: ["POST","/api/triggers",[],true],
+  createFileShare: ["POST","/api/file-shares",[],true],
   createFleetDeployment: ["POST","/api/fleets/deployments",[],true],
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
@@ -11425,6 +11541,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getDefaultOpenBaoBackend: ["GET","/api/secret-references/backend",[],false],
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
+  grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -11555,6 +11672,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExternalSubscriberSContactMethods: ["GET","/api/notify/subscribers/{id}/contact-methods",["id"],false],
   listExternalSubscriberSUnsubscribedContactMethods: ["GET","/api/notify/subscribers/{id}/unsubscribes",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
+  listFileShares: ["GET","/api/file-shares",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
   listFindings2: ["GET","/api/compliance/findings",[],false],
   listFindingsDueForFixCheck: ["GET","/api/vulnerabilities/rechecks",[],false],
@@ -11699,6 +11817,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
+  listShareSGrants: ["GET","/api/file-shares/{id}/grants",["id"],false],
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listShifts: ["GET","/api/oncall/schedules/{id}/shifts",["id"],false],
@@ -11707,6 +11826,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSourcePresets: ["GET","/api/notify/source-presets",[],false],
   listSourceSCapturedPayloads: ["GET","/api/notify/sources/{id}/samples",["id"],false],
   listSourceSRejectedRequests: ["GET","/api/notify/sources/{id}/rejects",["id"],false],
+  listSourcesForNewShares: ["GET","/api/file-shares/sources",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
@@ -11780,6 +11900,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   markNotificationUnread: ["POST","/api/notifications/{id}/unread",["id"],false],
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
+  measureShareSUsage: ["POST","/api/file-shares/{id}/usage",["id"],false],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
@@ -11954,6 +12075,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
+  readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
+  readFileSharingSummary: ["GET","/api/file-sharing/summary",[],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
   readFlameGraph: ["POST","/api/observe/profiles/flamegraph",[],true],
@@ -12086,6 +12209,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readServiceMap: ["GET","/api/inventory/graph",[],false],
+  readShareSActivity: ["GET","/api/file-shares/{id}/activity",["id"],false],
+  readShareSUsage: ["GET","/api/file-shares/{id}/usage",["id"],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
   readStackSCosts: ["GET","/api/costs/stacks/{id}",["id"],false],
@@ -12242,6 +12367,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreExternalSubscriberFromTrash: ["POST","/api/notify/subscribers/{id}/restore",["id"],false],
+  restoreFileShare: ["POST","/api/file-shares/{id}/restore",["id"],false],
   restoreFlowTemplate: ["POST","/api/flow-templates/{id}/restore",["id"],false],
   restoreFlowVersion: ["POST","/api/flows/{id}/versions/{version}/restore",["id","version"],true],
   restoreFreezeWindow: ["POST","/api/changes/freezes/{id}/restore",["id"],false],
@@ -12267,6 +12393,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
   revokeFreezeOverride: ["POST","/api/changes/overrides/{id}/revoke",["id"],false],
+  revokeGrant: ["DELETE","/api/file-shares/{id}/grants/{grant}",["id","grant"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
@@ -12364,6 +12491,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
   searchIndexStatus: ["GET","/api/search/status",[],false],
   searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
+  searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],

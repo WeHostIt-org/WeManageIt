@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Share · File Sharing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div id="shell" data-page="Shares">
+  <div class="crumbs"><a href="index.html">File Sharing</a><span>›</span><span>Shares</span></div>
+  <div class="page-head"><div class="titles"><h1>Shares</h1></div><div class="actions"><button class="primary" data-open="new">New Share</button></div></div>
+  <p class="mock-note">The New Share dialog opens over the Shares list. Pick each source to see its fields.</p>
+</div>
+
+<div class="backdrop" id="new">
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="new-title">
+    <div class="modal-head"><h2 id="new-title">New Share</h2><a class="btn" href="shares.html">Close</a></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <label class="field"><span>Name</span><input value="Accounts Payable Drop"></label>
+        <label class="field"><span>Slug</span><input class="mono" value="ap-drop"><small>In paths: <code>/ap-drop</code> over SFTP, <code>/dav/ap-drop/</code></small></label>
+      </div>
+      <label class="field"><span>Description</span><input value="Vendors and AP clerks exchange invoices here."></label>
+
+      <fieldset><legend>Source</legend>
+        <div data-choices class="choices">
+          <button class="choice" type="button" aria-pressed="true" data-show="src-folder"><strong>Folder On A Server</strong><small>A path on a server with an agent</small></button>
+          <button class="choice" type="button" data-show="src-mount"><strong>Disk Or Mount</strong><small>A whole disk or mount point on a server</small></button>
+          <button class="choice" type="button" data-show="src-volume"><strong>Docker Volume</strong><small>A local volume on a server’s Docker</small></button>
+          <button class="choice" type="button" data-show="src-remote"><strong>Remote Location</strong><small>A File Connection; WeManageIt is the gateway</small></button>
+        </div>
+
+        <div id="src-folder" class="form-stack">
+          <div class="form-grid">
+            <label class="field"><span>Server</span><select><option>fs-01 (Ubuntu 24.04 · agent 1.23.0)</option><option>media-02</option><option>hr-app-01</option></select></label>
+            <label class="field"><span>Folder</span><input class="mono" value="/srv/finance/ap-inbound"><small><button class="text-button" type="button">Browse</button></small></label>
+          </div>
+          <div class="callout info"><span class="status good">Host Management On</span> · <span class="status good">File Changes Allowed</span> on fs-01. Write grants and upload links are available.</div>
+        </div>
+
+        <div id="src-mount" class="form-stack" hidden>
+          <div class="form-grid">
+            <label class="field"><span>Server</span><select><option>media-02 (Debian 12 · agent 1.23.0)</option></select></label>
+            <label class="field"><span>Disk Or Mount</span><select>
+              <option>/mnt/assets · ext4 · 3.6 TB · UUID 7c1e…a90b</option>
+              <option>/mnt/archive · xfs · 12 TB · UUID 03fd…11c2</option>
+              <option disabled>/ · ext4 · 240 GB (the root cannot be shared)</option>
+            </select></label>
+          </div>
+          <div class="callout">If a different disk is later mounted here, the share shows <strong>Mount Changed</strong> and refuses access until you confirm it.</div>
+          <div class="callout bad"><span class="status warn">File Changes Not Allowed</span> on media-02: grants are limited to Read until an administrator turns on Allow File Changes for this server.</div>
+        </div>
+
+        <div id="src-volume" class="form-stack" hidden>
+          <div class="form-grid">
+            <label class="field"><span>Server</span><select><option>obs-01 (agent in a container)</option></select></label>
+            <label class="field"><span>Volume</span><select><option>grafana_provisioning · local · 14 MB</option><option>loki_data · local · 61 GB</option><option disabled>nfs_backups · driver nfs (only local volumes)</option></select></label>
+          </div>
+          <div class="callout"><strong>Read Only On This Server.</strong> This agent runs in a container with the host mounted read-only (<code>-v /:/host:ro</code>). Mount <code>/var/lib/docker/volumes</code> read-write for the agent to allow changes.</div>
+        </div>
+
+        <div id="src-remote" class="form-stack" hidden>
+          <div class="form-grid">
+            <label class="field"><span>File Connection</span><select><option>Northwind SFTP (sftp · transfer.northwind.example:22)</option><option>Release Bucket (WebDAV)</option><option>Legacy Mainframe Drop (FTPS)</option></select></label>
+            <label class="field"><span>Remote Folder</span><input class="mono" value="/outbound"></label>
+          </div>
+          <div class="callout info">People sign in to WeManageIt, and WeManageIt signs in to the remote server with the connection’s Credential. The remote server sees WeManageIt, not the person: Activity here is the record of who did what.</div>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Limits</legend>
+        <div class="form-grid">
+          <label class="field"><span>Quota</span><input value="500 GB"><small>Counted by WeManageIt; scanned hourly</small></label>
+          <label class="field"><span>Max File Size</span><input value="20 GB"></label>
+        </div>
+        <label class="check"><input type="checkbox"> <span>Read Only<small>Every grant is capped at Read</small></span></label>
+        <label class="check"><input type="checkbox"> <span>Show Hidden Files<small>Dot files; upload part files are always hidden</small></span></label>
+      </fieldset>
+
+      <fieldset><legend>Protocols</legend>
+        <div class="toolbar">
+          <label class="check"><input type="checkbox" checked> Web</label>
+          <label class="check"><input type="checkbox" checked> SFTP</label>
+          <label class="check"><input type="checkbox"> SCP</label>
+          <label class="check"><input type="checkbox" checked> WebDAV</label>
+          <label class="check"><input type="checkbox" disabled> FTPS (off for this instance)</label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="modal-foot"><span class="left">Next: grant access on the share’s Access tab</span><a class="btn" href="shares.html">Cancel</a><a class="btn primary" href="share-detail.html">Create Share</a></div>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

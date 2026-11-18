@@ -1,0 +1,145 @@
+# File sharing
+
+The **File sharing** workspace shares folders, disks and Docker volumes on your servers with the people you choose. A
+**share** is a named pointer to one place holding files, with its own grants. People with a grant open their shares
+on the **File Share** page at `/files/`, where they browse, download and upload in the browser.
+
+Shares are instance-wide: they belong to no automation workspace. The admin-only [Files](FILES.md) tab, which browses a
+whole server, is separate and unchanged.
+
+## Who manages shares
+
+- **Administrators** manage every share.
+- **File sharing management** (the `files.share` right, given in **Identity & access → Permissions**) lets others
+  create, change, archive and restore shares, grant and revoke access, and read Activity. Sharing a system folder and
+  allowing anonymous upload still need an administrator.
+- A **Manage grant** on a share lets its holder grant and revoke access to that share, read its Activity and see it in
+  **File sharing → Shares**. They can give at most Read And Write, and cannot change or archive the share.
+
+Others don't see the workspace. Anyone with a grant sees **File Share** in the account menu.
+
+## Shares
+
+**File sharing → Shares** lists shares with their source, access, protocols, usage and state. **New Share** asks for:
+
+- **Name** and **Slug.** The slug (lowercase letters, digits and dashes) names the share in addresses, such as
+  `/files/ap-drop/`. It is unique.
+- **Source:**
+  - **Folder On A Server:** an absolute path on a server with an agent, such as `/srv/exchange`. It must exist and be a
+    folder.
+  - **Disk Or Mount:** a mount point the server reports (from its mount table, with the filesystem's UUID where the
+    server has one). If a different disk is later mounted there, or none, the share shows **Mount Changed** and refuses
+    access until a manager clicks **Confirm The Disk Now Mounted**. Core checks the mount at most every 5 minutes.
+  - **Docker Volume:** a volume with the `local` driver on the server's Docker. Volume shares are **read-only**: the
+    agent never changes files under `/var/lib/docker`.
+  - **Remote Location** arrives with File Connections.
+- **Limits:** a **Quota** and a **Max File Size** (empty for none). Sizes read as `500 GB`, `20 GiB` or a number of
+  bytes.
+- **Read Only** caps every grant at Read. **Show Hidden Files** shows names starting with a dot; upload part files
+  (`.wmi-part-…`) are never shown or reachable.
+- **Protocols** the share allows. In this version only **Web** (the File Share page) answers; SFTP, SCP, WebDAV and
+  FTPS are saved now and work once their servers arrive.
+
+A share on a server needs **Host Management** on for that server, as the Files tab does. Grants above Read, and uploads,
+also need **Allow File Changes** (see [Files](FILES.md#via-agent)); without it a share works read-only, and its
+page says why. Turning either switch off takes effect at once.
+
+**System folders** are refused: `/` itself, `/proc`, `/sys`, `/dev`, `/etc`, `/root`, `/boot`, `/run`, `/var/run`,
+`/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/var/lib/docker`, `/var/lib/containerd`, `/var/lib/postgresql` and
+WeManageIt's own `/var/lib/wemanageit` and `/var/lib/wemanageit-agent`, anything inside them, and any folder that
+contains one (so `/var` is refused, `/srv/exchange` is not). An administrator can allow one with **Allow System
+Folder** after confirming it's them. The agent still refuses writes where it always does (see
+[Where an agent can write](FILES.md#where-an-agent-can-write)).
+
+**Edit** changes everything but the source. Edits are checked against the share's version, so two people editing at
+once can't overwrite each other's change. **Archive** stops every kind of access at once; grants are kept and no file
+is touched, and **Restore** brings the share back with its grants. A server with active shares cannot be removed;
+archive its shares first. An archived share whose server was removed stays listed (for its Activity) and cannot be
+restored.
+
+### Usage and quota
+
+Usage is WeManageIt's own count: each upload through WeManageIt adds to it at once, and Core measures every share's
+folder at most hourly (up to a million entries) through its agent. Changes made on the server by other means show at
+the next measurement. **Usage** on a share's API measures it now. A quota is enforced on uploads through WeManageIt
+(507 when full) and is approximate by design.
+
+## Access
+
+A share's **Access** tab lists its grants. **Grant Access** gives one of:
+
+| Level | What it allows |
+|---|---|
+| **Read** | List and download. |
+| **Upload Only** | Upload new files. They see only their own uploads, never replace a file, and never see anything else. |
+| **Read And Write** | Also replace, rename, move, make folders and delete. |
+| **Manage** | Also grant others (up to Read And Write) and read Activity. |
+
+Each grant is to a **person** (a user, or a Share User once they arrive), a **WeManageIt group** (members at the time
+of each request; the built-in everyone group means every regular account), or a **directory group** from an SSO or
+LDAP provider, matched by the group names the provider reported when the person last signed in.
+
+A grant can also have:
+
+- an **expiry**, after which it stops working;
+- **allowed addresses**, addresses or CIDR ranges (`10.40.0.0/16`, `198.51.100.24`); empty allows any;
+- **allowed protocols**; none chosen means every protocol the share allows.
+
+Someone with several grants on a share (their own and their groups') gets the highest level among those that apply to
+the address and protocol they use. Grants, archiving and the server's switches are checked on **every** request, so a
+change applies at once, including to an upload in progress.
+
+## The File Share page
+
+`/files/` lists the shares granted to the signed-in person, with their level, expiry, usage and quota, and **Open**.
+Inside a share:
+
+- **Browse** folders; the breadcrumb leads back. Folders and files from the server are listed as they are, except
+  hidden files (unless the share shows them) and upload part files.
+- **Download** a file (resumable: ranges are honoured), or a folder as a **zip**, streamed, up to 10 GiB and 100,000
+  files.
+- **Upload** with the button or by dropping files on the table. Uploads go in 8 MiB pieces and resume on their own
+  after a dropped connection. A name that exists asks **Replace**, **Keep Both** or **Skip**; Replace needs Read And
+  Write.
+- **New Folder**, **Rename**, **Move** and **Delete** for Read And Write.
+
+The server's name and the share's folder are never shown on this page. Downloads are always sent as attachments, so a
+shared HTML file can't run in WeManageIt's address.
+
+People who sign in with a second factor finish signing in on WeManageIt's main sign-in page and then open the File
+Share page from the account menu.
+
+## Activity
+
+A share's **Activity** tab lists uploads, downloads, changes and refusals, newest first, with who, the path, size,
+protocol, address and outcome; filter it by protocol and kind. It is kept 90 days. Every transfer and change is also
+in the audit trail, one entry per file: `fileshare.upload`, `fileshare.download`, `fileshare.mkdir`,
+`fileshare.rename` and `fileshare.delete`. Changes to shares and grants are audited as `fileshare.share.create`,
+`.update`, `.archive`, `.restore`, and `fileshare.grant.create`, `.update`, `.revoke`. Listings are not audited.
+
+## Safety
+
+- Every path is cleaned and confined to the share's folder. `..` never leaves it, and a symbolic link inside a share
+  that leads out of it is never followed, for reading or writing: the agent opens the share's folder as an `os.Root`
+  and resolves every link inside it. Changes go through the same checks as the Files tab, after Core checks that
+  their folder resolves inside the share.
+- A share's folder is checked when the share is created, and on the agent each time a channel to it opens: it must be
+  a folder, with no symbolic link along its path.
+- Names longer than 255 bytes, paths longer than 4,096 bytes, and names with control characters are refused.
+- The page's API (`/files-api/…`) takes the same session as the app, the same request-protection header and origin
+  check, and answers 404 for a share the person may not use, so share names can't be probed.
+- **Known limit:** someone with a shell on the server who swaps a folder inside a share for a symbolic link exactly
+  while a change is applied can race the check for that one change. Reads are not affected. Give shell access on file
+  servers accordingly.
+
+## Servers and agents
+
+Shares need agents from this version on: the agent confines a share's file channel to the share's folder. With an
+older agent, opening the share on the File Share page says *"Upgrade this server's agent to share files"*. The Files tab
+keeps working with older agents. See [Upgrades](UPGRADES.md).
+
+## API
+
+The management API is under `/api/file-shares` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
+File Share page's API is under `/files-api/` and is not part of the management contract: it is for the page, and may
+change between versions.

@@ -1,0 +1,329 @@
+/* File Sharing (docs/FILE-SHARING.md): the Shares pages and the File
+   Share page, after the approved mockups (docs/design/file-sharing/). */
+
+.fs-sub {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--secondary);
+  font-weight: 400;
+}
+.fs-kind {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.875rem;
+  background: var(--panel-raised);
+  color: var(--foreground);
+  border-radius: 5px;
+  padding: 0.05rem 0.45rem;
+  font-weight: 500;
+  vertical-align: middle;
+  white-space: nowrap;
+  margin-right: 0.35rem;
+}
+.fs-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-raised);
+  overflow: hidden;
+  margin-top: 0.3rem;
+  min-width: 6rem;
+}
+.fs-meter i {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.fs-meter.warn i {
+  background: var(--status-warn);
+}
+.fs-callout {
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--status-warn);
+  border-radius: 7px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.9375rem;
+  background: var(--panel);
+  margin: 0;
+}
+.fs-callout.info {
+  border-left-color: var(--cyan);
+}
+.fs-callout.bad {
+  border-left-color: var(--status-bad);
+}
+.fs-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.6rem;
+}
+.fs-choice {
+  border: 1px solid var(--control-edge);
+  border-radius: 9px;
+  padding: 0.7rem 0.8rem;
+  display: grid;
+  gap: 0.2rem;
+  cursor: pointer;
+  background: var(--panel);
+  color: var(--foreground);
+  text-align: left;
+  min-height: 0;
+  font: inherit;
+}
+.fs-choice strong {
+  font-size: 0.9375rem;
+}
+.fs-choice small {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  white-space: normal;
+}
+.fs-choice[aria-checked="true"] {
+  border: 2px solid var(--cyan);
+  background: var(--selected);
+  padding: calc(0.7rem - 1px) calc(0.8rem - 1px);
+}
+.fs-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.fs-form {
+  display: grid;
+  gap: 1rem;
+}
+.fs-form fieldset {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 0.8rem 1rem 1rem;
+  margin: 0;
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.fs-form legend {
+  font-weight: 600;
+  padding: 0 0.3rem;
+}
+.fs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  align-items: center;
+}
+.fs-check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.fs-check input {
+  margin-top: 0.25rem;
+}
+.fs-check small {
+  display: block;
+  color: var(--secondary);
+}
+.fs-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .fs-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.fs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.fs-picker {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 0.3rem;
+}
+.fs-picker button {
+  text-align: left;
+  display: grid;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  padding: 0.4rem 0.5rem;
+  border-radius: 5px;
+  min-height: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.fs-picker button:hover,
+.fs-picker button:focus-visible,
+.fs-picker button[aria-selected="true"] {
+  background: var(--selected);
+}
+.fs-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The File Share page. */
+.fs-portal {
+  min-height: 100vh;
+  background: var(--canvas);
+  color: var(--foreground);
+}
+.fs-portal-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.8rem 1.5rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: wrap;
+}
+.fs-portal-top .fs-logo {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.fs-portal-top .fs-logo i {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 6px;
+  background: var(--cyan);
+  display: inline-block;
+}
+.fs-portal-top nav {
+  display: flex;
+  gap: 0.25rem;
+}
+.fs-portal-top nav a {
+  text-decoration: none;
+  color: var(--secondary);
+  padding: 0.45rem 0.7rem;
+  border-radius: 7px;
+  font-size: 0.9375rem;
+}
+.fs-portal-top nav a[aria-current="page"] {
+  color: var(--cyan);
+  background: var(--selected);
+}
+.fs-portal-top .fs-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.9375rem;
+}
+.fs-portal-main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem 16px;
+  display: grid;
+  gap: var(--gap);
+}
+.fs-portal-main h1 {
+  margin: 0;
+}
+.fs-share-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--gap);
+}
+.fs-share-card {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+}
+.fs-share-card .fs-top {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.fs-share-card h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.125rem;
+}
+.fs-share-card p {
+  margin: 0;
+}
+.fs-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.fs-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.fs-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.9375rem;
+  color: var(--secondary);
+}
+.fs-crumbs button {
+  border: 0;
+  background: transparent;
+  color: var(--cyan);
+  padding: 0;
+  min-height: 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.fs-progress {
+  display: grid;
+  gap: 0.6rem;
+}
+.fs-progress-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.2rem 1rem;
+  font-size: 0.9375rem;
+  align-items: center;
+}
+.fs-progress-item .fs-meter {
+  grid-column: 1 / -1;
+}
+.fs-drop {
+  outline: 2px dashed var(--cyan);
+  outline-offset: 4px;
+}
+.fs-name {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+.fs-name svg {
+  flex: none;
+  color: var(--secondary);
+}
+.fs-signin {
+  max-width: 26rem;
+  margin: 4rem auto;
+  display: grid;
+  gap: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 1.5rem;
+}
+.link-button.fs-danger {
+  color: var(--status-bad);
+}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,6 +37,44 @@ var migrations = []string{
  started_at timestamptz NOT NULL DEFAULT now(), touched_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX file_upload_parts_one ON file_upload_parts(coalesce(share_id, environment_id, connection_id), path, coalesce(user_id, link_id));
 CREATE INDEX file_upload_parts_touched ON file_upload_parts(touched_at);`,
+	// 2 (F2): shares, grants and the transfers of each share (Activity).
+	// A share on a server keeps the server: it is archived, not removed, so
+	// the server cannot be removed while a share points at it.
+	`CREATE TABLE file_shares(
+ id uuid PRIMARY KEY, name text NOT NULL UNIQUE, slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'),
+ description text NOT NULL DEFAULT '',
+ source text NOT NULL CHECK (source IN ('folder','mount','volume','remote')),
+ environment_id uuid REFERENCES environments(id) ON DELETE SET NULL,
+ path text NOT NULL DEFAULT '', mount_identity text NOT NULL DEFAULT '', volume text NOT NULL DEFAULT '',
+ connection_id uuid,
+ read_only boolean NOT NULL DEFAULT false, allow_system boolean NOT NULL DEFAULT false,
+ quota_bytes bigint CHECK (quota_bytes IS NULL OR quota_bytes > 0), used_bytes bigint NOT NULL DEFAULT 0, used_at timestamptz,
+ max_file_bytes bigint CHECK (max_file_bytes IS NULL OR max_file_bytes > 0),
+ protocols text[] NOT NULL DEFAULT '{web,sftp,scp,webdav}', show_hidden boolean NOT NULL DEFAULT false,
+ anonymous jsonb NOT NULL DEFAULT '{}',
+ state text NOT NULL DEFAULT 'active' CHECK (state IN ('active','archived')),
+ mount_changed boolean NOT NULL DEFAULT false,
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1,
+ CHECK ((source IN ('folder','mount','volume')) = (environment_id IS NOT NULL) OR (state='archived' AND environment_id IS NULL)));
+CREATE TABLE file_share_grants(
+ id uuid PRIMARY KEY, share_id uuid NOT NULL REFERENCES file_shares(id) ON DELETE CASCADE,
+ principal text NOT NULL CHECK (principal IN ('user','group','directory-group')),
+ user_id uuid REFERENCES users(id) ON DELETE CASCADE, group_id uuid REFERENCES iam_groups(id) ON DELETE CASCADE,
+ provider_id uuid REFERENCES auth_providers(id) ON DELETE CASCADE, directory_group text NOT NULL DEFAULT '',
+ level text NOT NULL CHECK (level IN ('read','upload','write','manage')),
+ expires_at timestamptz, allow_cidrs cidr[] NOT NULL DEFAULT '{}', protocols text[] NOT NULL DEFAULT '{}',
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), note text NOT NULL DEFAULT '',
+ CHECK ((principal='user') = (user_id IS NOT NULL) AND (principal='group') = (group_id IS NOT NULL) AND (principal='directory-group') = (provider_id IS NOT NULL AND directory_group<>'')));
+CREATE UNIQUE INDEX file_share_grants_one ON file_share_grants(share_id, principal, coalesce(user_id,group_id,provider_id), directory_group);
+CREATE INDEX file_share_grants_user ON file_share_grants(user_id) WHERE user_id IS NOT NULL;
+CREATE TABLE file_transfers(
+ id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), share_id uuid, user_id uuid, link_id uuid,
+ protocol text NOT NULL, action text NOT NULL, path text NOT NULL, bytes bigint NOT NULL DEFAULT 0,
+ outcome text NOT NULL, client_ip inet, session text NOT NULL DEFAULT '', who text NOT NULL DEFAULT '', detail text NOT NULL DEFAULT '');
+CREATE INDEX file_transfers_share_at ON file_transfers(share_id, at DESC);
+CREATE INDEX file_transfers_at ON file_transfers(at);
+CREATE INDEX file_transfers_own ON file_transfers(share_id, user_id, at DESC) WHERE action='upload';`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -44,8 +83,32 @@ type Module struct {
 	// Open opens a file channel to an agent (agents.Module.Files); nil
 	// means Core has no channels and callers use the host task path.
 	Open func(ctx context.Context, agent string, readOnly bool) (*filechannel.Client, error)
+	// OpenAt opens a file channel confined to a share's folder
+	// (agents.Module.FilesAt); nil means only the host root, through Open.
+	OpenAt func(ctx context.Context, agent, root string, readOnly bool) (*filechannel.Client, error)
 
-	mu          sync.Mutex
+	// HasRight reports whether a person holds a right (auth.HasRight);
+	// administrators hold every right.
+	HasRight func(ctx context.Context, userID, right string) bool
+	// StepUp asks a person to confirm it's them (auth.Recent) before
+	// Allow System Folder.
+	StepUp func(http.ResponseWriter, *http.Request) bool
+	// AgentHost runs a host task (list, read) on an agent, for the folders,
+	// disks and mounts a server offers (environments.AgentHost).
+	AgentHost func(ctx context.Context, agent, action, path string) (*http.Response, error)
+	// Volumes lists a server's Docker volumes and finds one: name, driver
+	// and mount point (from GET /volumes on its Docker).
+	Volumes func(ctx context.Context, environmentID string) ([]Volume, error)
+
+	// Remote opens a remote-location share (File Connections, phase F6).
+	Remote func(ctx context.Context, s Share) (FS, error)
+
+	mu sync.Mutex
+	// mountChecked is when each mount share's disk was last checked.
+	mountChecked map[string]time.Time
+	// epoch counts grant and share changes, so open file sessions
+	// re-check their access at once.
+	epoch       int64
 	channels    map[channelKey]*channel
 	opening     map[channelKey]chan struct{}
 	unsupported map[string]time.Time
@@ -85,6 +148,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 
 type channelKey struct {
 	agent    string
+	root     string
 	readOnly bool
 }
 
@@ -109,16 +173,35 @@ const (
 // that predate channels (and when Core has none), and callers fall back
 // to the host task path.
 func (m *Module) Channel(ctx context.Context, agent string, readOnly bool) (*filechannel.Client, func(), error) {
-	if m.Open == nil {
-		return nil, nil, filechannel.ErrUnsupported
+	return m.ChannelAt(ctx, agent, "/", readOnly)
+}
+
+// ChannelAt is Channel for a channel confined to root, a share's folder
+// on the server. Channels are pooled per agent, root and read-only flag.
+func (m *Module) ChannelAt(ctx context.Context, agent, root string, readOnly bool) (*filechannel.Client, func(), error) {
+	open := m.OpenAt
+	if open == nil {
+		if m.Open == nil || root != "/" {
+			return nil, nil, filechannel.ErrUnsupported
+		}
+		open = func(ctx context.Context, agent, _ string, readOnly bool) (*filechannel.Client, error) {
+			return m.Open(ctx, agent, readOnly)
+		}
+	} else if root == "/" && m.Open != nil {
+		open = func(ctx context.Context, agent, _ string, readOnly bool) (*filechannel.Client, error) {
+			return m.Open(ctx, agent, readOnly)
+		}
 	}
-	key := channelKey{agent, readOnly}
+	key := channelKey{agent, root, readOnly}
 	m.mu.Lock()
 	if m.channels == nil {
 		m.channels, m.opening, m.unsupported, m.uploading = map[channelKey]*channel{}, map[channelKey]chan struct{}{}, map[string]time.Time{}, map[string]bool{}
 	}
 	if at, ok := m.unsupported[agent]; ok && time.Since(at) < recheck {
 		m.mu.Unlock()
+		if root != "/" {
+			return nil, nil, filechannel.ErrAgentTooOld
+		}
 		return nil, nil, filechannel.ErrUnsupported
 	}
 	lock := m.opening[key]
@@ -142,7 +225,7 @@ func (m *Module) Channel(ctx context.Context, agent string, readOnly bool) (*fil
 		return ch.c, m.release(ch), nil
 	}
 	m.mu.Unlock()
-	c, err := m.Open(ctx, agent, readOnly)
+	c, err := open(ctx, agent, root, readOnly)
 	if err != nil {
 		if errors.Is(err, filechannel.ErrUnsupported) {
 			m.mu.Lock()
@@ -214,7 +297,8 @@ func (m *Module) Start(ctx context.Context) {
 		tick := time.NewTicker(15 * time.Second)
 		defer tick.Stop()
 		sweep := time.Now()
-		var sweeping atomic.Bool
+		scan := time.Now().Add(-9 * time.Minute)
+		var sweeping, scanning atomic.Bool
 		for {
 			select {
 			case <-ctx.Done():
@@ -222,6 +306,15 @@ func (m *Module) Start(ctx context.Context) {
 				return
 			case now := <-tick.C:
 				m.prune(now)
+				// Shares' usage, each at most hourly, checked every 10
+				// minutes; Activity older than 90 days is pruned with it.
+				if now.Sub(scan) >= 10*time.Minute && scanning.CompareAndSwap(false, true) {
+					scan = now
+					go func() {
+						defer scanning.Store(false)
+						m.scanAll(ctx)
+					}()
+				}
 				// The sweep runs on its own, so a slow server never holds
 				// up pruning, and never twice at once.
 				if now.Sub(sweep) >= time.Hour && sweeping.CompareAndSwap(false, true) {

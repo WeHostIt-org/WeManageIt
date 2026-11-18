@@ -33,11 +33,21 @@ const (
 	ExtHash = "wmi-hash@wemanageit"
 	// ExtAbort removes an abandoned part file (hostinfo.RemovePart).
 	ExtAbort = "wmi-abort@wemanageit"
+	// ExtUsage counts the bytes and entries below a path (a share's quota
+	// scan), without following links, up to MaxUsageEntries entries.
+	ExtUsage = "wmi-usage@wemanageit"
 )
+
+// MaxUsageEntries bounds a usage scan; Reply.Truncated says it stopped.
+const MaxUsageEntries = 1_000_000
 
 // ErrUnsupported is returned when an agent cannot open a file channel
 // because it predates them; callers fall back to the host task path.
 var ErrUnsupported = errors.New("This server's agent predates the file channel")
+
+// ErrAgentTooOld is returned when an agent cannot serve a share's folder
+// because it predates File Sharing.
+var ErrAgentTooOld = errors.New("Upgrade this server's agent to share files")
 
 // Request is an extended request's JSON body.
 type Request struct {
@@ -59,6 +69,9 @@ type Reply struct {
 	Entry   *hostinfo.Entry `json:"entry,omitempty"`
 	SHA256  string          `json:"sha256,omitempty"`
 	Size    int64           `json:"size,omitempty"`
+	// Entries and Truncated answer a usage scan.
+	Entries   int64 `json:"entries,omitempty"`
+	Truncated bool  `json:"truncated,omitempty"`
 }
 
 // SFTP packet types this package reads.
