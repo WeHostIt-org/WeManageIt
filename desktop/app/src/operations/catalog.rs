@@ -168,6 +168,7 @@ pub static PAGES: &[&Spec] = &[
     &super::explore::EXPLORE,
     &super::metrics::METRICS,
     &super::logs::LOGS,
+    &super::traces::TRACES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

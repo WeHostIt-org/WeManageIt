@@ -85,6 +85,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Explore | **Query History** lists the queries you ran in the browser's Explore; choose one to draw it again over the range, with each series' last and highest value. **Data Sources** lists the sources with their language and health. |
 | Metrics | Lists every metric collected. Choose one to draw it over the range (counters as a rate), with its last, highest and lowest value. |
 | Logs | A chart of lines by level over the range, and the latest 200 lines with their level and service. Choose a line for its labels. |
+| Traces | Requests, error rate and the slowest p95 per service over the range, from the service map. Choose a service for the services it calls. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |

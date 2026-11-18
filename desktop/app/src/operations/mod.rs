@@ -20,6 +20,7 @@ mod dashboards;
 mod explore;
 mod logs;
 mod metrics;
+mod traces;
 // Automation (mockups 31–47).
 mod builds;
 mod checkouts;
