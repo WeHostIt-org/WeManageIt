@@ -22,6 +22,7 @@ mod logs;
 mod metrics;
 mod profiles;
 mod rules;
+mod silences;
 mod traces;
 // Automation (mockups 31–47).
 mod builds;
