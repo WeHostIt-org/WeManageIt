@@ -155,18 +155,66 @@ pub struct SnapshotHold {
 pub struct RestorePlan {
     pub id: String,
     pub snapshot_id: String,
+    pub snapshot: String,
     pub server: String,
+    /// False when restoring onto a different server than made the snapshot.
+    pub origin: bool,
     pub destination: String,
     pub target: String,
     #[serde(deserialize_with = "list")]
     pub paths: Vec<String>,
     pub overwrite: String,
-    pub plan: serde_json::Value,
+    pub plan: PlanCounts,
+    #[serde(deserialize_with = "list")]
+    pub sources: Vec<PlanSource>,
     pub digest: String,
+    /// What the person types back to run it; empty when nothing is asked.
     pub confirm: String,
     pub status: String,
     pub job_id: String,
     pub expires_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PlanCounts {
+    pub restored: i64,
+    pub updated: i64,
+    pub unchanged: i64,
+    pub bytes: i64,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PlanSource {
+    pub path: String,
+    /// planned, or skipped with a reason (a running container uses it).
+    pub status: String,
+    pub reason: String,
+    pub files: i64,
+    pub bytes: i64,
+}
+
+/// `GET /api/backup-restore-tests` (a bare array).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RestoreTest {
+    pub id: String,
+    pub snapshot: String,
+    pub policy: String,
+    pub server: String,
+    pub job_id: String,
+    pub trigger: String,
+    pub status: String,
+    pub files: i64,
+    pub verified: i64,
+    pub verified_bytes: i64,
+    pub problem_count: i64,
+    pub error: String,
+    pub seconds: f64,
+    pub started_at: String,
+    pub finished_at: Option<String>,
 }
 
 // ---- Status: status pages, their incidents and maintenance ----
@@ -317,6 +365,62 @@ pub struct PagesSummary {
     pub sent: i64,
     pub pending: i64,
     pub failed: i64,
+}
+
+/// `GET /api/incidents/{id}/timeline`: newest first; `before` pages on.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Timeline {
+    #[serde(deserialize_with = "list")]
+    pub items: Vec<TimelineItem>,
+    pub before: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TimelineItem {
+    pub at: String,
+    pub source: String,
+    pub kind: String,
+    pub title: String,
+    pub actor: String,
+    pub outcome: String,
+    pub event: Option<TimelineEvent>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TimelineEvent {
+    pub kind: String,
+    pub actor_name: String,
+    pub body: String,
+}
+
+/// `GET /api/oncall/now?policy=`: who each escalation step pages now.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct OnCallNow {
+    #[serde(deserialize_with = "list")]
+    pub steps: Vec<NowStep>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NowStep {
+    pub position: i64,
+    pub delay_minutes: i64,
+    #[serde(deserialize_with = "list")]
+    pub people: Vec<OnCallPerson>,
+    #[serde(deserialize_with = "list")]
+    pub problems: Vec<String>,
+}
+
+/// `GET /api/oncall/schedules/{id}/shifts`: `final` is who is on call.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ShiftPage {
+    #[serde(rename = "final", deserialize_with = "list")]
+    pub shifts: Vec<Shift>,
 }
 
 /// `GET /api/me/oncall`.
@@ -506,6 +610,23 @@ pub struct ChangeRequest {
     pub pass_until: Option<String>,
     pub created_at: String,
     pub resolved_at: Option<String>,
+}
+
+/// `GET /api/changes/overrides`: break-glass overrides.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChangeOverride {
+    pub id: String,
+    pub number: i64,
+    #[serde(deserialize_with = "list")]
+    pub freezes: Vec<String>,
+    pub reason: String,
+    pub actor: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    pub revoked_at: Option<String>,
+    pub active: bool,
+    pub changes: i64,
 }
 
 // ---- Approvals ----

@@ -15,6 +15,7 @@
 
 mod demo;
 mod menus;
+mod operations;
 mod pages;
 mod password;
 mod platforms;
@@ -120,6 +121,8 @@ struct App {
     // The logs pane: paused, and its lines before the filter.
     paused: Cell<bool>,
     log_raw: RefCell<String>,
+    // The Operations pages (mockups 17–23).
+    ops: RefCell<operations::OpsState>,
 }
 
 thread_local! {
@@ -205,6 +208,7 @@ fn main() {
         platform_tab: Cell::new(0),
         paused: Cell::new(false),
         log_raw: RefCell::default(),
+        ops: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
@@ -729,6 +733,7 @@ impl App {
         self.revealed.borrow_mut().clear();
         self.checked.borrow_mut().clear();
         self.close_deploy();
+        self.close_restore();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

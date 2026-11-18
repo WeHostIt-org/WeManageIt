@@ -53,7 +53,7 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, terminals, executions, alerts, notifications, about, appearance, later }
+export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, terminals, executions, alerts, notifications, about, appearance, later }
 
 // A service on the Service Map (mockup 16), placed in canvas pixels; tone
 // 2 or 3 for a degraded or down service.
@@ -85,6 +85,35 @@ export struct DeployParam {
     options: [string],
     chosen: int,
     required: bool,
+}
+
+// A stretch of a week on On-Call's lanes (mockup 21): from and width are
+// fractions of the week; tone 4 is you, 2 an override.
+export struct LaneSegment {
+    from: float,
+    width: float,
+    label: string,
+    tone: int,
+}
+
+export struct Lane {
+    label: string,
+    segments: [LaneSegment],
+}
+
+// A day on the Change Calendar (mockup 22). band is a freeze's title, from
+// band-from (a fraction of the day) to the end of the day.
+export struct CalEvent {
+    text: string,
+    tone: int,
+}
+
+export struct CalDay {
+    label: string,
+    today: bool,
+    events: [CalEvent],
+    band: string,
+    band-from: float,
 }
 
 export global AppState {
@@ -274,6 +303,53 @@ export global AppState {
     callback deploy-submit();
     callback deploy-cancel();
     callback deploy-view-file();
+    // Operations (mockups 17-23). A banner over the page (On-Call now),
+    // a form and buttons under the side table, a note box under the main
+    // table, the week's lanes and the calendar.
+    in property <string> banner-tag;
+    in property <int> banner-tone;
+    in property <string> banner-title;
+    in property <string> banner-text;
+    in property <[ActionItem]> banner-actions;
+    in property <string> list-side-text;
+    in property <[DeployParam]> list-side-form;
+    in property <[ActionItem]> list-side-buttons;
+    callback side-form-edited(int, string);
+    callback side-form-chosen(int, int);
+    in property <string> compose-placeholder;
+    in property <string> compose-button;
+    in-out property <string> compose-text;
+    callback compose-sent();
+    in property <string> lanes-title;
+    in property <[string]> lane-days;
+    in property <[Lane]> lanes;
+    in property <[CalDay]> cal-days;
+    in property <string> cal-range;
+    callback cal-step(int);
+    callback cal-chosen(int, int);
+    in property <int> approvals-count;
+    in property <int> incidents-count;
+    // Restore a snapshot (mockup 18): step 0 choose, 1 review the plan.
+    in-out property <bool> restore-open;
+    in property <string> restore-title;
+    in property <int> restore-step;
+    in property <[string]> restore-servers;
+    in-out property <int> restore-server;
+    in property <[string]> restore-destinations;
+    in-out property <int> restore-destination;
+    in-out property <string> restore-target;
+    in-out property <string> restore-paths;
+    in property <[string]> restore-overwrites;
+    in-out property <int> restore-overwrite;
+    in property <string> restore-plan;
+    in property <string> restore-word;
+    in-out property <string> restore-confirm;
+    in property <string> restore-error;
+    in property <bool> restore-busy;
+    callback restore-review();
+    callback restore-run();
+    callback restore-back();
+    callback restore-cancel();
     // Which platform's list a cluster page belongs to, for the sidebar.
     in property <Section> platform-kind;
     in-out property <bool> nav-platforms-open;

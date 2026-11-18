@@ -9,6 +9,7 @@ import { BrowserWaitPage } from "pages/browser-wait.slint";
 import { ShellPage } from "pages/shell.slint";
 import { StepUpDialog } from "pages/step-up.slint";
 import { DeployDialog } from "pages/deploy.slint";
+import { RestoreDialog } from "pages/restore.slint";
 import { SwitcherMenu, InboxPopover, AccountMenu } from "pages/menus.slint";
 import { Palette } from "std-widgets.slint";
 import { Tokens } from "theme/tokens.slint";
@@ -76,6 +77,10 @@ export component AppWindow inherits Window {
         y: 48px;
     }
     if AppState.page == Page.shell && AppState.deploy-open: DeployDialog {
+        width: parent.width;
+        height: parent.height;
+    }
+    if AppState.page == Page.shell && AppState.restore-open: RestoreDialog {
         width: parent.width;
         height: parent.height;
     }
