@@ -79,6 +79,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Connections | **Resources** lists connection resources with their type, folder and your access. **Credentials** lists sign-in credentials with their status and use. **Types** lists resource types. **Test** checks a resource or credential against the system it points at. Values, sealed fields and tokens are never shown. |
 | Storage | Lists the first 200 files in the workspace's storage with their size, who wrote them and how often they are read. Contents are not downloaded. |
 | Data Tables | Lists the tables and views in the workspace's database by schema, with an estimate of their rows. Choose one for its columns. Rows are not read. |
+| Flows | **Flows** lists flows with their version, last run and the time they save. **Run…** (pressed twice) starts a flow with no inputs, and **Cancel** stops a run under way. **Insights** shows the last 7 days' runs, failures and time saved beside the week before. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |

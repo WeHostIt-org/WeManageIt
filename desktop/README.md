@@ -27,7 +27,7 @@ cd desktop
 cargo run -p wemanageit-desktop
 ```
 
-`--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a Phase 4–6 page) shows a page with sample data and no
+`--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|flows|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a Phase 4–6 page) shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
 quit.
 

@@ -125,6 +125,7 @@ pub static PAGES: &[&Spec] = &[
     &super::connections::CONNECTIONS,
     &super::storage::STORAGE,
     &super::datatables::DATATABLES,
+    &super::flows::FLOWS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

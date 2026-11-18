@@ -20,6 +20,7 @@ mod checkouts;
 mod connections;
 mod datatables;
 mod delivery;
+mod flows;
 mod gitops;
 mod procedures;
 mod promotions;
