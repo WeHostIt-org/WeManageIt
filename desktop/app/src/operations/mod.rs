@@ -18,6 +18,7 @@ mod status;
 mod account;
 mod compliance;
 mod fail2ban;
+mod identity;
 mod software;
 mod vulnerabilities;
 

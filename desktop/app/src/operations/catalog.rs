@@ -105,6 +105,7 @@ pub static PAGES: &[&Spec] = &[
     &super::compliance::COMPLIANCE,
     &super::fail2ban::FAIL2BAN,
     &super::account::ACCOUNT,
+    &super::identity::IDENTITY,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
