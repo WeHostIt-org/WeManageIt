@@ -87,6 +87,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Logs | A chart of lines by level over the range, and the latest 200 lines with their level and service. Choose a line for its labels. |
 | Traces | Requests, error rate and the slowest p95 per service over the range, from the service map. Choose a service for the services it calls. |
 | Profiles | Lists the profile types collected. Choose one to draw its total over the range. |
+| Alert Rules | Lists alert and recording rules with how often they run, how many instances are firing or pending, their health and last evaluation. Choose one for its instances; **Pause…** (pressed twice) stops it and resolves the alerts it raised, and **Resume** starts it again. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
