@@ -6,7 +6,8 @@
 #     platform key, the file's name, address and SHA-256) to
 #     <release dir>/desktop.json, which scripts/release-sign.sh signs with
 #     the rest of the manifest;
-#   - lists the files in the release notes.
+#   - lists the files in the release notes. `release publish` then links
+#     them under the release's Assets, reading desktop.json.
 #
 #   VERSION=1.4.0 sh scripts/release-desktop.sh release dist
 #
@@ -82,7 +83,7 @@ cat >>"$dir/RELEASE_NOTES.md" <<EOF
 
 ### WeManageIt Desktop $app
 
-Signed-in apps update themselves through Core. The installers, named in the signed manifest:
+Download an installer under **Assets** below (sign in to GitLab first). Signed-in apps update themselves through Core. The installers, named in the signed manifest:
 
 \`\`\`
 $notes\`\`\`
