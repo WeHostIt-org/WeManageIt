@@ -682,6 +682,7 @@ impl App {
                 }
             });
         }
+        operations::catalog::forget_workspaces();
         // Each list refreshes when what it shows changes.
         for key in pages::LIVE_KEYS.into_iter().chain(operations::catalog::live_keys()) {
             let mut changed = router.subscribe(key);
@@ -742,6 +743,7 @@ impl App {
         self.drop_step_up();
         self.close_step_up();
         self.poll.stop();
+        operations::catalog::forget_workspaces();
         self.detach_all_terminals();
         self.close_search();
         // Nothing of the last server stays in memory, shown values included.

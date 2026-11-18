@@ -64,6 +64,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
 | Compose Stacks | Every stack, with **Deploy**, **Pull and Redeploy**, **Pull Images** and **Stop**; each action's output follows live. Choose a stack for its page (below). |
 | Executions | Every execution, with live output as it runs. **Copy Output** copies it, and **Cancel** stops one that is still running. |
+| Procedures | Under **Automation**, for administrators; like the other workspace pages it reads one Automation workspace, and **Workspace: …** in the header moves to the next. Lists procedures with their stages, steps, webhook and version. Choose one for its stages and last run; **Run Now…** (pressed twice) runs it, and **Cancel** stops a run under way. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |

@@ -9,6 +9,7 @@
 //! response is read, and the columns name the fields they show.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use serde_json::Value;
 use slint::{ComponentHandle, ModelRc, SharedString};
@@ -106,6 +107,7 @@ pub static PAGES: &[&Spec] = &[
     &super::fail2ban::FAIL2BAN,
     &super::account::ACCOUNT,
     &super::identity::IDENTITY,
+    &super::procedures::PROCEDURES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -144,6 +146,8 @@ pub struct Page {
     pub items: Vec<Value>,
     /// Set when the tab is for administrators and you are not one.
     pub refused: bool,
+    /// The Automation workspace shown, for a page that reads one.
+    pub workspace: String,
 }
 
 impl Page {
@@ -199,14 +203,69 @@ pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
     }
 }
 
+/// Automation workspaces: their ids and names, and the one chosen.
+static WORKSPACES: Mutex<(Vec<(String, String)>, String)> = Mutex::new((Vec::new(), String::new()));
+
+/// Whether a tab reads one Automation workspace (`{workspace}` in its path
+/// or query).
+fn scoped(t: &Tab) -> bool {
+    t.path.contains(WS) || t.query.iter().any(|q| q.1 == WS)
+}
+
+const WS: &str = "{workspace}";
+
+/// The chosen workspace, loading the list the first time: the one chosen
+/// before, else the default one, else the first.
+async fn workspace(client: &Client) -> wemanageit::Result<Option<(String, String)>> {
+    let known = WORKSPACES.lock().map(|w| w.0.is_empty()).unwrap_or(true);
+    if known {
+        let list = items(client.call("GET", "/api/workspaces", &[], None).await?, &Items::Auto);
+        let default = list.iter().find(|w| w["default"].as_bool() == Some(true)).map(|w| s(w, "id").into_owned());
+        if let Ok(mut w) = WORKSPACES.lock() {
+            w.0 = list.iter().map(|x| (s(x, "id").into_owned(), first(x, &["name", "id"]).into_owned())).collect();
+            if w.1.is_empty() || !w.0.iter().any(|(id, _)| *id == w.1) {
+                w.1 = default.or_else(|| w.0.first().map(|x| x.0.clone())).unwrap_or_default();
+            }
+        }
+    }
+    Ok(WORKSPACES.lock().ok().and_then(|w| w.0.iter().find(|(id, _)| *id == w.1).cloned()))
+}
+
+/// Moves to the next workspace.
+pub fn next_workspace() {
+    if let Ok(mut w) = WORKSPACES.lock() {
+        let at = w.0.iter().position(|(id, _)| *id == w.1).map_or(0, |i| (i + 1) % w.0.len().max(1));
+        if let Some((id, _)) = w.0.get(at).cloned() {
+            w.1 = id;
+        }
+    }
+}
+
+/// Forgets the workspaces, when signing in elsewhere.
+pub fn forget_workspaces() {
+    if let Ok(mut w) = WORKSPACES.lock() {
+        w.0.clear();
+    }
+}
+
 pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result<Page> {
     let spec = current();
     let t = tab_of(spec, tab);
     if t.admin && !admin {
-        return Ok(Page { spec, tab, items: vec![], refused: true });
+        return Ok(Page { spec, tab, items: vec![], refused: true, workspace: String::new() });
     }
-    let v = client.call("GET", t.path, t.query, None).await?;
-    Ok(Page { spec, tab, items: items(v, &t.items), refused: false })
+    let (path, query, workspace) = if scoped(t) {
+        let Some((id, name)) = workspace(client).await? else {
+            return Ok(Page { spec, tab, items: vec![], refused: false, workspace: "none".into() });
+        };
+        let query: Vec<(&str, String)> = t.query.iter().map(|(k, v)| (*k, if *v == WS { id.clone() } else { v.to_string() })).collect();
+        (t.path.replace(WS, &urlencode(&id)), query, name)
+    } else {
+        (t.path.to_string(), t.query.iter().map(|(k, v)| (*k, v.to_string())).collect(), String::new())
+    };
+    let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let v = client.call("GET", &path, &query, None).await?;
+    Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace })
 }
 
 // ---- Field helpers ------------------------------------------------------------
@@ -323,6 +382,19 @@ fn urlencode(x: &str) -> String {
         .collect()
 }
 
+/// Whether an execution is still under way.
+pub fn running(r: &Value) -> bool {
+    matches!(s(r, "state").as_ref(), "pending" | "running" | "queued" | "waiting")
+}
+
+/// The cancel path for an execution still under way.
+pub fn cancel_job(r: &Value) -> Option<String> {
+    if !running(r) {
+        return None;
+    }
+    with_id("/api/jobs/{}/cancel", r, if s(r, "jobId").is_empty() { "id" } else { "jobId" })
+}
+
 /// A side pane of label and value rows.
 pub fn facts(title: &str, pairs: &[(&str, String)], text: String) -> Side {
     Side {
@@ -368,6 +440,11 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     if p.refused {
         s.set_list_empty("This tab is for administrators.".into());
     }
+    match p.workspace.as_str() {
+        "" => {}
+        "none" => s.set_list_empty("You are in no Automation workspace yet.".into()),
+        name => super::header(s, vec![button("cat-ws", &format!("Workspace: {name} ›"), false)]),
+    }
     for (i, item) in p.items.iter().enumerate() {
         let cells = (t.cells)(item, n);
         let text = cells.iter().map(|c| format!("{} {}", c.text, c.sub)).collect::<Vec<_>>().join(" ");
@@ -378,6 +455,20 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
         let id = first(item, &["id", "name"]).into_owned();
         table.push(row(if id.is_empty() { i.to_string() } else { id }.as_str(), cells));
     }
+}
+
+/// A row with its fetched detail: the detail's fields over the row's, or a
+/// list as `detail`.
+pub fn merged(item: &Value, detail: Value) -> Value {
+    let mut out = item.clone();
+    match (out.as_object_mut(), detail) {
+        (Some(o), Value::Object(d)) => o.extend(d),
+        (Some(o), other) => {
+            o.insert("detail".into(), other);
+        }
+        _ => {}
+    }
+    out
 }
 
 /// Draws a side pane.
@@ -405,7 +496,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Value::Array(a) => a,
         _ => vec![],
     };
-    Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false })))
+    let workspace = if scoped(tab_of(spec, tab)) { "Platform".to_string() } else { String::new() };
+    Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false, workspace })))
 }
 
 /// The demo's side pane: the first item's.
@@ -436,11 +528,12 @@ impl App {
         let id = first(&item, &["id", "name"]).into_owned();
         let cached = self.ops.borrow().detail.as_ref().filter(|(d, _)| *d == id).map(|(_, v)| v.clone());
         match (t.detail, cached) {
-            (Some(_), Some(detail)) => show_side(&s, t, (t.side)(&detail, now())),
+            (Some(_), Some(detail)) => show_side(&s, t, (t.side)(&merged(&item, detail), now())),
             (Some(template), None) => {
                 show_side(&s, t, (t.side)(&item, now()));
                 let Some(client) = self.client() else { return };
-                let p = template.replace("{id}", &urlencode(&id));
+                let ws = WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default();
+                let p = template.replace("{id}", &urlencode(&id)).replace(WS, &urlencode(&ws));
                 self.rt.spawn(async move {
                     let got = client.call("GET", &p, &[], None).await;
                     crate::on_ui(move |app, _| {
@@ -457,6 +550,12 @@ impl App {
     }
 
     pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
+        if id == "cat-ws" {
+            next_workspace();
+            self.ops.borrow_mut().detail = None;
+            self.load();
+            return true;
+        }
         let Some(Some((t, item))) = self.catalog_page(|p| {
             let t = tab_of(p.spec, p.tab);
             t.acts.iter().any(|a| a.id == id).then(|| (t, i.and_then(|i| p.items.get(i)).cloned()))
@@ -464,10 +563,16 @@ impl App {
             return false;
         };
         let Some(act) = t.acts.iter().find(|a| a.id == id) else { return false };
-        let Some(item) = item else {
+        let Some(mut item) = item else {
             self.summary("Choose a row first.");
             return true;
         };
+        // With its detail, when loaded (such as its last run).
+        let id_of = first(&item, &["id", "name"]).into_owned();
+        let detail = self.ops.borrow().detail.as_ref().filter(|(d, _)| *d == id_of).map(|(_, v)| v.clone());
+        if let Some(d) = detail {
+            item = merged(&item, d);
+        }
         let Some(p) = (act.path)(&item) else {
             self.summary("That does not apply to this row.");
             return true;
