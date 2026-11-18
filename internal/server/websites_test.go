@@ -273,7 +273,7 @@ func TestWebsites(t *testing.T) {
 	env := id(call(admin, "POST", "/api/environments", map[string]any{"name": "web-01", "endpoint": "unix:///var/run/docker.sock", "tags": []string{}}, 200))
 
 	// Connecting a site validates its fields and references.
-	input := map[string]any{"name": "WeHostIt", "domains": []string{"wehostit.org", "WWW.wehostit.org", "wehostit.org"}, "repositoryId": repo, "contentDir": "/src/content/", "assetDirs": []string{"public"},
+	input := map[string]any{"name": "WeHostIt", "domains": []string{"wehostit.localhost", "WWW.wehostit.localhost", "wehostit.localhost"}, "repositoryId": repo, "contentDir": "/src/content/", "assetDirs": []string{"public"},
 		"environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "checkUrl": siteCheck.URL + "/"}
 	for _, bad := range []map[string]any{
 		{"name": "", "repositoryId": repo, "contentDir": "src/content"},
@@ -284,8 +284,8 @@ func TestWebsites(t *testing.T) {
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "image": "registry.example.com/site:latest"},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": platform.ID()},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "branch": "bad..branch"},
-		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "ftp://wehostit.org/"},
-		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "https://user:pass@wehostit.org/"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "ftp://wehostit.localhost/"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "https://user:pass@wehostit.localhost/"},
 	} {
 		call(admin, "POST", "/api/websites/sites", bad, 400)
 	}
@@ -299,7 +299,7 @@ func TestWebsites(t *testing.T) {
 	}
 	var got siteView
 	json.Unmarshal(call(admin, "GET", "/api/websites/sites/"+site, nil, 200), &got)
-	if got.Repository != "public-website" || got.ContentDir != "src/content" || got.Environment != "web-01" || got.Role != "admin" || strings.Join(got.Domains, ",") != "wehostit.org,www.wehostit.org" || got.Version != 1 {
+	if got.Repository != "public-website" || got.ContentDir != "src/content" || got.Environment != "web-01" || got.Role != "admin" || strings.Join(got.Domains, ",") != "wehostit.localhost,www.wehostit.localhost" || got.Version != 1 {
 		t.Fatalf("site %+v", got)
 	}
 
@@ -820,7 +820,7 @@ func TestWebsites(t *testing.T) {
 		}
 		return hits
 	}
-	if hits := websiteHits(editor, "wehostit.ORG"); len(hits) != 1 || hits[0].ID != site {
+	if hits := websiteHits(editor, "wehostit.LOCALHOST"); len(hits) != 1 || hits[0].ID != site {
 		t.Fatalf("search %+v", hits)
 	}
 	if hits := websiteHits(outsider, "wehostit"); len(hits) != 0 {
