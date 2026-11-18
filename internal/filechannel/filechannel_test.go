@@ -388,3 +388,45 @@ func TestIdle(t *testing.T) {
 		t.Fatal("idle channel stayed open")
 	}
 }
+
+// TestProtectedPaths: the channel refuses changes to hostinfo's protected
+// paths (protect.go), as host tasks do: plain SFTP writes, uploads through
+// a part file, renames and the change request, also through a link.
+func TestProtectedPaths(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "etc", "cron.d"), 0o755)
+	os.MkdirAll(filepath.Join(root, "srv"), 0o755)
+	os.WriteFile(filepath.Join(root, "srv", "job"), []byte("* * * * * root sh\n"), 0o644)
+	c := open(t, root, terminal.FilesSpec{Root: "/"})
+	if f, err := c.OpenFile("/etc/cron.d/x", os.O_WRONLY|os.O_CREATE|os.O_TRUNC); err == nil {
+		f.Write([]byte("* * * * * root sh\n"))
+		f.Close()
+	}
+	if f, err := c.OpenFile("/etc/cron.d/"+hostinfo.PartPrefix+"55555555", os.O_WRONLY|os.O_CREATE); err == nil {
+		f.Close()
+		t.Error("part file written in a protected folder")
+	}
+	if _, err := c.Commit(ctx, "/srv/"+hostinfo.PartPrefix+"55555555", "/etc/cron.d/x", hostinfo.Change{}); err == nil {
+		t.Error("committed into a protected folder")
+	}
+	if err := c.Rename("/srv/job", "/etc/cron.d/x"); err == nil {
+		t.Error("renamed into a protected folder")
+	}
+	if _, err := c.Change(ctx, "rename", "/srv/job", hostinfo.Change{Target: "/etc/cron.d/x"}); err == nil {
+		t.Error("change request renamed into a protected folder")
+	}
+	if _, err := c.Change(ctx, "mkdir", "/etc/cron.d/y", hostinfo.Change{}); status(t, err) != 403 {
+		t.Errorf("mkdir in a protected folder: %v", err)
+	}
+	if err := os.Symlink("../etc/cron.d", filepath.Join(root, "srv", "cron")); err == nil {
+		if f, err := c.OpenFile("/srv/cron/x", os.O_WRONLY|os.O_CREATE|os.O_TRUNC); err == nil {
+			f.Write([]byte("x"))
+			f.Close()
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "etc", "cron.d"))
+	if len(entries) != 0 {
+		t.Fatalf("protected folder changed: %v", entries)
+	}
+}
