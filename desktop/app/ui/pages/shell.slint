@@ -327,10 +327,11 @@ component Sidebar inherits Rectangle {
                 }
                 if AppState.nav-platforms-open: VerticalLayout {
                     spacing: 2px;
-                    for page in [{ label: "Docker Swarm", web: "Docker Swarm" }, { label: "Kubernetes", web: "Kubernetes" }, { label: "Proxmox", web: "Proxmox" }, { label: "Azure Containers", web: "Azure containers" }]: NavItem {
+                    for page in [{ label: "Docker Swarm", section: Section.swarm }, { label: "Kubernetes", section: Section.kubernetes }, { label: "Proxmox", section: Section.proxmox }, { label: "Azure Containers", section: Section.azure }]: NavItem {
                         text: page.label;
                         indent: 16px;
-                        clicked => { AppState.open-web-page(page.web); }
+                        active: AppState.section == page.section || (AppState.section == Section.platform && AppState.platform-kind == page.section);
+                        clicked => { AppState.choose-section(page.section); }
                     }
                 }
                 NavGroup {
@@ -784,7 +785,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

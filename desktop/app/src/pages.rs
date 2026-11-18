@@ -19,6 +19,7 @@ use wmi_desktop_core::models::{
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
+use crate::platforms::{self, Cluster, Kind};
 use crate::stepup::Retry;
 use crate::{on_ui, rows, term, ActionItem, App, AppState, AppWindow, Section, Stat, TableMenuItem};
 
@@ -56,6 +57,29 @@ pub enum Data {
     Assets(Box<Assets>),
     /// Monitoring's health checks, failing first (mockup 13).
     Checks(Vec<Monitor>),
+    /// A platform's clusters, or a cluster tab's rows, as the API sent
+    /// them (mockup 14).
+    Platform(Vec<serde_json::Value>),
+}
+
+/// The platform a section lists, if it is one.
+pub fn kind_of(section: Section) -> Option<Kind> {
+    match section {
+        Section::Swarm => Some(Kind::Swarm),
+        Section::Kubernetes => Some(Kind::Kubernetes),
+        Section::Proxmox => Some(Kind::Proxmox),
+        Section::Azure => Some(Kind::Azure),
+        _ => None,
+    }
+}
+
+fn section_of(kind: Kind) -> Section {
+    match kind {
+        Kind::Swarm => Section::Swarm,
+        Kind::Kubernetes => Section::Kubernetes,
+        Kind::Proxmox => Section::Proxmox,
+        Kind::Azure => Section::Azure,
+    }
 }
 
 /// The Monitoring page's tabs.
@@ -272,6 +296,13 @@ impl App {
             }
             return;
         }
+        if section == Section::Platform {
+            let page = self.platform.borrow().clone();
+            if let Some(page) = page {
+                self.open_platform(page);
+            }
+            return;
+        }
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
@@ -321,6 +352,17 @@ impl App {
                 vec![action("resolve", "Resolve", false, true)],
                 "The table lists open alerts · Enter opens one in your browser",
             ),
+            Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
+                let kind = kind_of(section).unwrap_or(Kind::Swarm);
+                (
+                    "Infrastructure",
+                    platforms::title(kind),
+                    platforms::description(kind),
+                    &[],
+                    vec![],
+                    "Enter opens a cluster's page · connect and change clusters in the browser",
+                )
+            }
             Section::Monitoring => (
                 "Infrastructure",
                 "Monitoring",
@@ -446,6 +488,9 @@ impl App {
             Section::Servers | Section::Hosts => rows::server_columns(),
             Section::Inventory => rows::asset_columns(),
             Section::Monitoring => rows::check_columns(),
+            Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
+                platforms::columns(platforms::list(kind_of(section).unwrap_or(Kind::Swarm)))
+            }
             Section::Hardware => rows::hardware_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
@@ -542,7 +587,112 @@ impl App {
                 self.render();
             }
             Some(Section::Monitoring) => self.monitoring_tab(tab),
+            Some(Section::Platform) => self.show_platform_tab(tab),
             _ => self.render(),
+        }
+    }
+
+    /// A cluster's page (mockup 14): its state and summary in the heading,
+    /// its platform's tabs, and a detail pane for the chosen row.
+    pub fn open_platform(&self, page: Cluster) {
+        let Some(ui) = self.state() else { return };
+        self.close_pane();
+        let s = ui.global::<AppState>();
+        s.set_section(Section::Platform);
+        s.set_platform_kind(section_of(page.kind));
+        s.set_list_area(format!("Infrastructure › {}", platforms::title(page.kind)).into());
+        s.set_list_title(page.name.as_str().into());
+        s.set_list_description(page.about.as_str().into());
+        let tone = platforms::state_tone(&page.state);
+        s.set_list_tag(rows::title_case(&page.state).into());
+        s.set_list_tag_tone(if tone == 0 { 4 } else { tone });
+        s.set_list_header_actions(ModelRc::default());
+        s.set_list_tabs(strings(&platforms::tabs(page.kind).iter().map(|t| t.title).collect::<Vec<_>>()));
+        s.set_list_tab_counts(ModelRc::default());
+        s.set_list_text_only(false);
+        s.set_stats(ModelRc::default());
+        s.set_list_menu(ModelRc::default());
+        s.set_list_button_width(0.0);
+        *self.platform.borrow_mut() = Some(page);
+        self.show_platform_tab(0);
+    }
+
+    fn show_platform_tab(&self, tab: i32) {
+        let Some(ui) = self.state() else { return };
+        let Some(page) = self.platform.borrow().clone() else { return };
+        let Some(spec) = platforms::tabs(page.kind).get(tab.max(0) as usize) else { return };
+        let s = ui.global::<AppState>();
+        self.close_pane();
+        self.poll.stop();
+        self.platform_tab.set(tab);
+        s.set_list_tab(tab);
+        clear_side(&s);
+        s.set_list_columns(platforms::columns(spec));
+        s.set_list_side_columns(rows::pane_columns());
+        s.set_list_side_width(360.0);
+        s.set_list_side_title("Details".into());
+        s.set_list_side_empty("Choose a row to see its details.".into());
+        let logs = platforms::has_logs(page.kind, spec.title);
+        s.set_list_actions(ModelRc::new(VecModel::from(if logs { vec![action("platform-logs", "Logs", false, true)] } else { vec![] })));
+        s.set_list_hint(
+            if logs {
+                "Read-only here · Enter follows the logs · deploy, scale and edit in the browser"
+            } else {
+                "Read-only here · deploy, scale and edit in the browser"
+            }
+            .into(),
+        );
+        s.set_list_filter_placeholder(format!("Filter {}", spec.title.to_lowercase()).into());
+        s.set_list_filter(SharedString::new());
+        s.set_list_selected(-1);
+        s.set_list_rows(ModelRc::default());
+        *self.data.borrow_mut() = Data::None;
+        self.visible.borrow_mut().clear();
+        s.set_list_summary("Loading…".into());
+        s.set_list_empty("Loading…".into());
+        self.load();
+    }
+
+    /// The detail pane for the chosen row of a cluster's tab.
+    fn platform_pane(&self, row: i32) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        let item = self.index(row).and_then(|i| match &*self.data.borrow() {
+            Data::Platform(list) => list.get(i).cloned(),
+            _ => None,
+        });
+        match item {
+            Some(v) => {
+                let title = platforms::text(platforms::at(&v, "name"));
+                s.set_list_side_title(if title.is_empty() { "Details".into() } else { title.into() });
+                s.set_list_side_rows(rows::model(platforms::details(&v).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
+            }
+            None => {
+                s.set_list_side_title("Details".into());
+                s.set_list_side_rows(ModelRc::default());
+            }
+        }
+    }
+
+    /// Follows the logs of a cluster tab's row, where the platform has them.
+    fn platform_logs(&self, row: i32) {
+        let Some(page) = self.platform.borrow().clone() else { return };
+        let Some(spec) = platforms::tabs(page.kind).get(self.platform_tab.get().max(0) as usize) else { return };
+        let item = self.index(row).and_then(|i| match &*self.data.borrow() {
+            Data::Platform(list) => list.get(i).cloned(),
+            _ => None,
+        });
+        let Some(v) = item else { return };
+        if let Some((url, query)) = platforms::logs(page.kind, spec.title, &page.id, &v) {
+            let name = platforms::row_id(&v, spec, 0);
+            let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            self.follow_logs(
+                &format!("Logs · {name}"),
+                &format!("{} · last 500 lines, following", page.name),
+                url,
+                &query,
+                format!("platform:{}:{name}", page.id),
+            );
         }
     }
 
@@ -929,6 +1079,8 @@ impl App {
             Some(Section::Networks) => "/#Networks".to_string(),
             Some(Section::Hosts) => "/#Hosts".to_string(),
             Some(Section::Monitoring) => "/#Monitors".to_string(),
+            Some(Section::Platform) => self.platform.borrow().as_ref().map(|p| platforms::web(p.kind).to_string()).unwrap_or_default(),
+            Some(section) if kind_of(section).is_some() => platforms::web(kind_of(section).unwrap_or(Kind::Swarm)).to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
             Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
@@ -956,12 +1108,18 @@ impl App {
         let tab = match section {
             Section::Stack => self.stack_tab.get(),
             Section::Monitoring => ui.global::<AppState>().get_list_tab(),
+            Section::Platform => self.platform_tab.get(),
             _ => self.server_tab.get(),
         };
+        let platform = self.platform.borrow().clone();
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
-            let result = fetch(&client, section, server, stack, tab).await;
+            let result = match (section, platform) {
+                (Section::Platform, Some(p)) => cluster_tab(&client, &p, tab).await,
+                (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
+                _ => fetch(&client, section, server, stack, tab).await,
+            };
             on_ui(move |app, ui| {
                 if app.generation.get() != generation {
                     return;
@@ -993,6 +1151,8 @@ impl App {
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
                                 Section::Stacks => "No Compose stacks match.",
                                 Section::Hosts => "No hosts yet.",
+                                Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => "None connected yet. Connect one in the browser.",
+                                Section::Platform => "Nothing here.",
                                 Section::Monitoring if s.get_list_tab() == 1 => "No Compose stacks yet.",
                                 Section::Monitoring => "No health checks yet. Add them in the browser under Monitors.",
                                 Section::Inventory => "The inventory is empty.",
@@ -1054,7 +1214,12 @@ impl App {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
         // The server page's tabs choose what loads, not a filter.
-        let tab = if matches!(s.get_section(), Section::Server | Section::Stack | Section::Monitoring) { -1 } else { s.get_list_tab() };
+        let tab = if matches!(s.get_section(), Section::Server | Section::Stack | Section::Monitoring | Section::Platform) { -1 } else { s.get_list_tab() };
+        let spec = match s.get_section() {
+            Section::Platform => self.platform.borrow().as_ref().and_then(|p| platforms::tabs(p.kind).get(self.platform_tab.get().max(0) as usize)),
+            section => kind_of(section).map(platforms::list),
+        };
+        let today = rows::today();
         let filter = s.get_list_filter().to_lowercase();
         let selected_id = self.selected_id();
         let data = self.data.borrow();
@@ -1082,6 +1247,7 @@ impl App {
             Data::Host(h) => h.host.as_ref().map(|x| rows::host_summary(x).len()).unwrap_or(0),
             Data::Assets(a) => a.items.len(),
             Data::Checks(l) => l.len(),
+            Data::Platform(l) => l.len(),
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1250,6 +1416,16 @@ impl App {
                 s.set_list_side_rows(rows::model(h.changes.iter().enumerate().map(|(i, t)| rows::change_row(t, i)).collect()));
                 s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(h.usage.as_ref(), h.host.as_ref()))));
             }
+            Data::Platform(list) => {
+                if let Some(spec) = spec {
+                    for (i, v) in list.iter().enumerate() {
+                        if keep(platforms::haystack(v)) {
+                            visible.push(i);
+                            table.push(platforms::row(v, spec, i, &today));
+                        }
+                    }
+                }
+            }
             Data::Checks(list) => {
                 for (i, m) in list.iter().enumerate() {
                     if keep(format!("{} {} {}", m.name, rows::check_target(m), m.state.message)) {
@@ -1350,6 +1526,9 @@ impl App {
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
         s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
+        if s.get_section() == Section::Platform {
+            self.platform_pane(reselect);
+        }
         if let Some(text) = checks_summary {
             s.set_list_summary(if shown == total { text } else { format!("{shown} of {total} shown · {text}") }.into());
         }
@@ -1385,6 +1564,10 @@ impl App {
             return;
         }
         let Some(i) = self.index(row) else { return };
+        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Platform) {
+            self.platform_pane(row);
+            return;
+        }
         let monitoring = self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Monitoring);
         if monitoring {
             let (check, stack) = match &*self.data.borrow() {
@@ -1410,8 +1593,23 @@ impl App {
     }
 
     fn activated(&self, row: i32) {
-        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Monitoring) {
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        if section == Some(Section::Monitoring) {
             self.selection_changed(row);
+            return;
+        }
+        if section == Some(Section::Platform) {
+            self.platform_logs(row);
+            return;
+        }
+        if let Some(kind) = section.and_then(kind_of) {
+            let item = self.index(row).and_then(|i| match &*self.data.borrow() {
+                Data::Platform(list) => list.get(i).cloned(),
+                _ => None,
+            });
+            if let Some(v) = item {
+                self.open_platform(platforms::cluster(kind, &v));
+            }
             return;
         }
         let Some(i) = self.index(row) else { return };
@@ -1472,7 +1670,7 @@ impl App {
             }
             Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
             Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
-            Data::Details(_) | Data::Checks(_) | Data::None => None,
+            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::None => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -1507,6 +1705,10 @@ impl App {
                 let body = json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS});
                 self.open_terminal(body, format!("{} (host)", e.name));
             }
+            return;
+        }
+        if id == "platform-logs" {
+            self.platform_logs(row);
             return;
         }
         if id == "inventory-browser" {
@@ -2563,6 +2765,24 @@ async fn stack_jobs(client: &Client, p: &StackPage, deploys_only: bool) -> weman
     let page: JobPage = client.call_as("GET", "/api/jobs", &query, None).await?;
     let more = page.next_cursor != 0;
     Ok((Data::Jobs(page.items), more.then(|| "the newest 50".to_string())))
+}
+
+/// A platform's clusters.
+async fn clusters(client: &Client, kind: Kind) -> wemanageit::Result<(Data, Option<String>)> {
+    let spec = platforms::list(kind);
+    let answer: serde_json::Value = client.call_as("GET", spec.path, &[], None).await?;
+    let mut list = platforms::items(answer, spec.items);
+    if kind == Kind::Kubernetes {
+        list.retain(|v| platforms::text(platforms::at(v, "kind")) == "kubernetes");
+    }
+    Ok((Data::Platform(list), None))
+}
+
+/// The rows of a cluster's tab.
+async fn cluster_tab(client: &Client, page: &Cluster, tab: i32) -> wemanageit::Result<(Data, Option<String>)> {
+    let Some(spec) = platforms::tabs(page.kind).get(tab.max(0) as usize) else { return Ok((Data::None, None)) };
+    let answer: serde_json::Value = client.call_as("GET", &path(spec.path, &[("id", &page.id)]), &[], None).await?;
+    Ok((Data::Platform(platforms::items(answer, spec.items)), None))
 }
 
 /// The server page's Overview (hardware false) or Hardware tab. Each part

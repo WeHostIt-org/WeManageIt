@@ -53,7 +53,7 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, terminals, executions, alerts, notifications, about, appearance, later }
+export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, terminals, executions, alerts, notifications, about, appearance, later }
 
 export global AppState {
     in-out property <Page> page: Page.connect;
@@ -214,6 +214,8 @@ export global AppState {
     // Sidebar pages the app does not have yet open in the web app; the
     // argument is the web app's page name.
     callback open-web-page(string);
+    // Which platform's list a cluster page belongs to, for the sidebar.
+    in property <Section> platform-kind;
     in-out property <bool> nav-platforms-open;
     in-out property <bool> nav-inventory-open;
     in property <int> image-update-count;

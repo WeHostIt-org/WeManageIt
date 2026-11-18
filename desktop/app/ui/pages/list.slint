@@ -232,7 +232,7 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if !AppState.list-text-only && AppState.list-side-columns.length == 0: HorizontalLayout {
+    if !AppState.list-text-only && AppState.section != Section.infra: HorizontalLayout {
         spacing: 10px;
         LineEdit {
             width: 300px;

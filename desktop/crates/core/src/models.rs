@@ -187,6 +187,8 @@ pub struct DesktopHandoff {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Logs {
+    // Azure Containers sends its logs as content.
+    #[serde(alias = "content")]
     pub logs: String,
     pub lines: i64,
     pub limited: bool,

@@ -443,7 +443,7 @@ pub fn today() -> String {
     date(secs / 86_400)
 }
 
-fn days_from(date: &str) -> Option<i64> {
+pub(crate) fn days_from(date: &str) -> Option<i64> {
     let mut parts = date.get(..10)?.split('-').map(|p| p.parse::<i64>().ok());
     let (y, m, dd) = (parts.next()??, parts.next()??, parts.next()??);
     let y = if m <= 2 { y - 1 } else { y };

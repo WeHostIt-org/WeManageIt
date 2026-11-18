@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -75,6 +75,46 @@ fn host_page(s: &AppState) {
     s.set_list_hint("Usage is sampled every minute · recent changes come from the inventory".into());
     crate::pages::set_row_extras(s, Section::Server, 0);
     s.set_section(Section::Server);
+}
+
+/// A Kubernetes cluster's Workloads tab (mockup 14), nextcloud chosen.
+fn kubernetes_page(s: &AppState) {
+    use crate::platforms;
+    let workload = |name: &str, kind: &str, ready: i64, desired: i64, state: &str, image: &str, created: &str| {
+        serde_json::json!({"name": name, "namespace": "apps", "kind": kind, "ready": ready, "desired": desired, "updated": ready, "available": ready,
+            "state": state, "images": [image], "created": created, "revision": "7", "problems": if ready < desired { vec!["Back-off restarting failed container (×14)"] } else { vec![] }})
+    };
+    let list = [
+        workload("nextcloud", "Deployment", 1, 2, "failing", "nextcloud:31.0.9-apache", "2026-11-06T10:00:00Z"),
+        workload("vaultwarden", "Deployment", 1, 1, "healthy", "vaultwarden/server:1.34.3", "2026-10-09T10:00:00Z"),
+        workload("postgres", "StatefulSet", 1, 1, "healthy", "postgres:17-alpine", "2026-10-09T10:00:00Z"),
+        workload("backup-nightly", "CronJob", 0, 0, "idle", "restic/restic:0.18", "2026-10-09T10:00:00Z"),
+        workload("node-exporter", "DaemonSet", 3, 3, "healthy", "prom/node-exporter:1.9", "2026-10-09T10:00:00Z"),
+    ];
+    let tab = &platforms::tabs(platforms::Kind::Kubernetes)[0];
+    s.set_list_area("Infrastructure › Kubernetes".into());
+    s.set_list_title("k3s-prod".into());
+    s.set_list_description("Kubernetes · agent://k3s-1".into());
+    s.set_list_tag(Default::default());
+    s.set_list_header_actions(ModelRc::default());
+    s.set_list_tabs(ModelRc::new(VecModel::from(
+        platforms::tabs(platforms::Kind::Kubernetes).iter().map(|t| slint::SharedString::from(t.title)).collect::<Vec<_>>(),
+    )));
+    s.set_list_tab(0);
+    s.set_list_actions(ModelRc::default());
+    s.set_list_filter_placeholder("Filter workloads".into());
+    s.set_list_columns(platforms::columns(tab));
+    s.set_list_rows(rows::model(list.iter().enumerate().map(|(i, v)| platforms::row(v, tab, i, "2026-11-18")).collect()));
+    s.set_list_selected(0);
+    s.set_list_summary("5 shown · updated live".into());
+    s.set_list_side_columns(rows::pane_columns());
+    s.set_list_side_width(360.0);
+    s.set_list_side_title("nextcloud".into());
+    s.set_list_side_rows(rows::model(platforms::details(&list[0]).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
+    s.set_list_hint("Read-only here · deploy, scale and edit in the browser".into());
+    s.set_platform_kind(Section::Kubernetes);
+    s.set_nav_platforms_open(true);
+    s.set_section(Section::Platform);
 }
 
 /// Monitoring (mockup 13): gitlab failing, its logs beside the checks.
@@ -438,8 +478,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "monitoring" | "inbox"
-        | "alerts" | "about" | "search" | "appearance" | "light" => {
+        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "monitoring"
+        | "kubernetes" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -588,6 +628,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "monitoring" {
                 monitoring_page(&s);
+            }
+            if which == "kubernetes" {
+                kubernetes_page(&s);
             }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
