@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"mime/multipart"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"text/template"
 	"text/template/parse"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -62,7 +64,7 @@ type tmplData struct {
 
 func newTmplData(now time.Time, f map[string]string, n Notification) *tmplData {
 	title, body := n.title(), n.body()
-	d := &tmplData{ID: n.Alert.ID, Key: fmt.Sprintf("wmi-%d", n.Alert.ID), Title: title, Body: body, Text: title + "\n" + body,
+	d := &tmplData{ID: n.Alert.ID, Key: n.key(), Title: title, Body: body, Text: title + "\n" + body,
 		Event: n.Event, Level: n.Alert.Level, Type: n.Alert.Type, Message: n.Alert.Message, Environment: n.Alert.Environment,
 		Resource: n.Alert.ResourceName, Details: map[string]string{}, StartedAt: n.Alert.StartedAt.UTC().Format(time.RFC3339),
 		SentAt: now.UTC().Format(time.RFC3339), Nonce: strconv.Itoa(int(rand.Int32())), Fields: map[string]string{}}
@@ -125,8 +127,10 @@ func (g *tmplGuard) str(s string) (string, error) {
 // (for parsing) checks sizes only. It also replaces the builtins that make
 // strings (print, println, html, js) with checked versions.
 func tmplFuncMap(g *tmplGuard) template.FuncMap {
-	str1 := func(f func(string) string) func(string) (string, error) {
-		return func(s string) (string, error) { return g.str(f(s)) }
+	// String functions also take numbers, booleans and missing values (as
+	// ""), which Notifications' source mappings read from JSON payloads.
+	str1 := func(f func(string) string) func(any) (string, error) {
+		return func(v any) (string, error) { return g.str(f(tmplString(v))) }
 	}
 	return template.FuncMap{
 		// json encodes a value, quotes included: {"text": {{json .Text}}}.
@@ -148,11 +152,63 @@ func tmplFuncMap(g *tmplGuard) template.FuncMap {
 		"lower": str1(strings.ToLower),
 		"trim":  str1(strings.TrimSpace),
 		// default returns def when v is empty: {{.Fields.from | default "WeManageIt"}}.
-		"default": func(def, v string) (string, error) {
-			if strings.TrimSpace(v) == "" {
-				return g.str(def)
+		"default": func(def string, v any) (string, error) {
+			if s := tmplString(v); strings.TrimSpace(s) != "" {
+				return g.str(s)
 			}
-			return g.str(v)
+			return g.str(def)
+		},
+		// snake lowercases a value and joins its words with underscores:
+		// "Pipeline Hook" becomes pipeline_hook.
+		"snake": str1(tmplSnake),
+		// markdownEscape escapes Markdown's special characters.
+		"markdownEscape": str1(func(s string) string {
+			var b strings.Builder
+			for _, r := range s {
+				if strings.ContainsRune("\\`*_{}[]()#+-.!|>~", r) {
+					b.WriteByte('\\')
+				}
+				b.WriteRune(r)
+			}
+			return b.String()
+		}),
+		// severityIcon is the icon notifications put before a level.
+		"severityIcon": str1(func(s string) string {
+			return map[string]string{"info": "ℹ️", "warning": "⚠️", "critical": "🔴"}[strings.ToLower(s)]
+		}),
+		// ago is how long before now an RFC 3339 time was: 5m, 3h, 2d.
+		"ago": func(v any) (string, error) {
+			t, err := time.Parse(time.RFC3339, tmplString(v))
+			if err != nil {
+				return "", err
+			}
+			d := time.Since(t)
+			switch {
+			case d < time.Minute:
+				return "just now", nil
+			case d < time.Hour:
+				return fmt.Sprintf("%dm", int(d.Minutes())), nil
+			case d < 48*time.Hour:
+				return fmt.Sprintf("%dh", int(d.Hours())), nil
+			}
+			return fmt.Sprintf("%dd", int(d.Hours()/24)), nil
+		},
+		// list makes a list of its arguments, to range over or join.
+		"list": func(items ...any) []any { return items },
+		// table writes a map as sorted "key: value" lines.
+		"table": func(v any) (string, error) {
+			lines := []string{}
+			switch m := v.(type) {
+			case map[string]string:
+				for _, k := range slices.Sorted(maps.Keys(m)) {
+					lines = append(lines, k+": "+m[k])
+				}
+			case map[string]any:
+				for _, k := range slices.Sorted(maps.Keys(m)) {
+					lines = append(lines, k+": "+tmplString(m[k]))
+				}
+			}
+			return g.str(strings.Join(lines, "\n"))
 		},
 		// ascii drops characters SMS gateways without Unicode cannot send.
 		"ascii": str1(func(s string) string {
@@ -261,6 +317,39 @@ func tmplFuncMap(g *tmplGuard) template.FuncMap {
 
 var tmplFuncs = tmplFuncMap(nil)
 
+// tmplString is a value as text: "" for nil, and JSON numbers without an
+// exponent.
+func tmplString(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case fmt.Stringer:
+		return v.String()
+	}
+	return fmt.Sprint(v)
+}
+
+func tmplSnake(s string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if gap && b.Len() > 0 {
+				b.WriteByte('_')
+			}
+			gap = false
+			b.WriteRune(r)
+		} else {
+			gap = true
+		}
+	}
+	return b.String()
+}
+
 func tmplZone(zone string) *time.Location {
 	if zone == "" || strings.EqualFold(zone, "UTC") {
 		return time.UTC
@@ -336,7 +425,7 @@ func tmplCheck(n parse.Node, depth int) error {
 			return errors.New("ranges can nest at most two deep")
 		}
 		if !tmplRangeable(n.Pipe) {
-			return errors.New("range only over .Details or .Fields")
+			return errors.New("range only over .Details, .Fields or list")
 		}
 		return errors.Join(tmplCheckPipe(n.Pipe), tmplCheck(n.List, depth+1), tmplCheck(n.ElseList, depth))
 	case *parse.TemplateNode:
@@ -375,7 +464,14 @@ func tmplCheckPipe(p *parse.PipeNode) error {
 }
 
 func tmplRangeable(p *parse.PipeNode) bool {
-	if p == nil || len(p.Cmds) != 1 || len(p.Cmds[0].Args) != 1 {
+	if p == nil || len(p.Cmds) != 1 || len(p.Cmds[0].Args) == 0 {
+		return false
+	}
+	// list's length is fixed by the template itself.
+	if id, ok := p.Cmds[0].Args[0].(*parse.IdentifierNode); ok && id.Ident == "list" {
+		return true
+	}
+	if len(p.Cmds[0].Args) != 1 {
 		return false
 	}
 	var ident []string
@@ -390,7 +486,8 @@ func tmplRangeable(p *parse.PipeNode) bool {
 	default:
 		return false
 	}
-	return len(ident) == 1 && (ident[0] == "Details" || ident[0] == "Fields")
+	// Notifications templates name them in lower case.
+	return len(ident) == 1 && slices.Contains([]string{"Details", "Fields", "details", "fields"}, ident[0])
 }
 
 type tmplWriter struct {
@@ -411,7 +508,7 @@ func (w *tmplWriter) Write(p []byte) (int, error) {
 // tmplRun renders a template within the time and size limits. Execution
 // runs on its own goroutine so the deadline returns at once; past it every
 // write and function call fails, so the goroutine stops soon after.
-func tmplRun(t *template.Template, data *tmplData) (string, error) {
+func tmplRun(t *template.Template, data any) (string, error) {
 	g := &tmplGuard{deadline: time.Now().Add(tmplMaxTime)}
 	run, err := t.Clone()
 	if err != nil {
@@ -443,6 +540,18 @@ func tmplRun(t *template.Template, data *tmplData) (string, error) {
 	case <-timer.C:
 		return "", fmt.Errorf("%s: took longer than a second", t.Name())
 	}
+}
+
+// CompileTemplate parses a template with the same functions and limits as
+// Alerter templates, for other modules (Notifications' source mappings).
+func CompileTemplate(name, src string) (*template.Template, error) {
+	return tmplCompile(name, src)
+}
+
+// RunTemplate renders a template from CompileTemplate within a second and
+// 64 KiB of output.
+func RunTemplate(t *template.Template, data any) (string, error) {
+	return tmplRun(t, data)
 }
 
 // tmplCache keeps parsed templates of saved destinations by source.

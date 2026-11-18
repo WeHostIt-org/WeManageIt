@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -109,7 +110,7 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		var d alerterDest
-		if plain, err := m.Vault.Open(dest); err == nil {
+		if plain, _, err := alerts.OpenDestination(m.Vault, id, dest); err == nil {
 			_ = json.Unmarshal([]byte(plain), &d)
 		}
 		cfg, ok := kumaNotificationConfig(name, kind, enabled, def, d, kinds, withSecrets)

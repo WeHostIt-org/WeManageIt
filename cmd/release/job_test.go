@@ -73,11 +73,28 @@ func TestReleaseJobPassesVersionToSigning(t *testing.T) {
 	}
 	// As plan writes it for a release (RELEASE_REASON is empty then).
 	write("release/release.env", "RELEASE=true\nRELEASE_REASON=\nVERSION=1.19.0\nPREVIOUS_VERSION=1.18.2\nBUMP=minor\nVERSION_MAJOR=1\nVERSION_MINOR=1.19\n")
-	write("bin/docker", "#!/bin/sh\ncat >/dev/null 2>&1 || true\n")
+	// docker logs its arguments and, like buildx, writes the digest a build
+	// produced to --metadata-file: a…a for linux/amd64, b…b for the others.
+	write("bin/docker", `#!/bin/sh
+meta= plat= prev=
+for a; do
+	case $prev in --metadata-file) meta=$a ;; --platform) plat=$a ;; esac
+	prev=$a
+done
+if [ -n "$meta" ]; then
+	case $plat in linux/amd64) c=a ;; *) c=b ;; esac
+	printf '{\n  "buildx.build.ref": "wmi/wmi0/x",\n  "containerimage.digest": "sha256:%s",\n  "image.name": "x"\n}\n' "$(printf '%064d' 0 | tr 0 $c)" >"$meta"
+fi
+echo "docker $*" >>docker.log
+cat >/dev/null 2>&1 || true
+`)
 	write("bin/sleep", "#!/bin/sh\n")
 	write("scripts/smoke-image.sh", "")
 	write("scripts/release-desktop.sh", "set -u\necho \"desktop $VERSION\"\n")
-	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE\"\n")
+	// The index check prints the index digest it checked: 0…1 for the
+	// server, 0…2 for the agent.
+	write("scripts/release-check-index.sh", "echo \"check $*\" >&2\ncase $1 in *server*) printf 'sha256:%064d\\n' 1 ;; *) printf 'sha256:%064d\\n' 2 ;; esac\n")
+	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE $SERVER_DIGEST $AGENT_DIGEST\"\n")
 
 	script := "set -e\n" + strings.Join(lines[start:end+1], "\n") + "\n"
 	cmd := exec.Command(sh, "-c", script)
@@ -95,6 +112,41 @@ func TestReleaseJobPassesVersionToSigning(t *testing.T) {
 	// The desktop section is written before signing, which includes it.
 	if i, j := strings.Index(string(out), "desktop 1.19.0"), strings.Index(string(out), "signing 1.19.0"); i < 0 || i > j {
 		t.Fatalf("scripts/release-desktop.sh did not run with the version before signing:\n%s", out)
+	}
+
+	// L-20: the index is made from the digests the builds reported, checked
+	// against them, and the checked digests are what signing gets.
+	a, b := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+	one, two := "sha256:"+strings.Repeat("0", 63)+"1", "sha256:"+strings.Repeat("0", 63)+"2"
+	for _, want := range []string{
+		"check registry.example.org/wmi/server:1.19.0 " + a + " " + b,
+		"check registry.example.org/wmi/agent:1.19.0 " + a + " " + b,
+		"signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent " + one + " " + two,
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("missing %q in the release job's output:\n%s", want, out)
+		}
+	}
+	log, err := os.ReadFile(filepath.Join(dir, "docker.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var creates int
+	for _, l := range strings.Split(string(log), "\n") {
+		if !strings.Contains(l, "imagetools create") {
+			continue
+		}
+		creates++
+		repo := "registry.example.org/wmi/agent"
+		if strings.Contains(l, "/server:") {
+			repo = "registry.example.org/wmi/server"
+		}
+		if !strings.HasSuffix(l, " "+repo+"@"+a+" "+repo+"@"+b) {
+			t.Errorf("the index is not made from the built digests: %s", l)
+		}
+	}
+	if creates != 2 {
+		t.Fatalf("want two indexes created, got %d:\n%s", creates, log)
 	}
 }
 

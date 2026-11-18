@@ -280,7 +280,17 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	if Install != "" {
 		r.Header.Set("X-WMI-Agent-Install", Install)
 	}
+	// Whether it refuses what would give Core the host through Docker, so
+	// Core can show which servers run without it.
+	if Restrictions != "" {
+		r.Header.Set("X-WMI-Agent-Restrictions", Restrictions)
+	}
 }
+
+// Restrictions is what the agent refuses whatever Core sends: "docker"
+// with -docker-restricted, "none" without. The agent sets it at start;
+// agents from before it send nothing.
+var Restrictions string
 
 // Install is "systemd" when the agent runs as the wemanageit-agent system
 // service and can upgrade itself from Core (NativeUpgradeTask). The agent

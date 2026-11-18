@@ -771,17 +771,59 @@ td {
   border-radius: 50%;
   background: var(--secondary);
 }
-.inbox-level.warning {
+.inbox-level.warn {
   background: #c27c00;
 }
-.inbox-level.critical {
-  background: #bd008f;
+.inbox-level.bad {
+  background: var(--pink);
 }
-.inbox-popover fieldset {
-  display: grid;
-  gap: 6px;
-  border: 0;
-  padding: 8px 4px;
+.inbox-level.good {
+  background: #2f9e5b;
+}
+.inbox-tabs {
+  margin: 0 4px 6px;
+}
+.inbox-tabs [role="tab"] {
+  width: auto;
+}
+.inbox-popover li {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+.inbox-popover li .inbox-open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.inbox-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding-top: 4px;
+  opacity: 0;
+}
+.inbox-popover li:hover .inbox-actions,
+.inbox-popover li:focus-within .inbox-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .inbox-actions {
+    opacity: 1;
+  }
+}
+.inbox-actions .icon-button {
+  width: auto;
+  padding: 4px;
+}
+.inbox-message {
+  display: block;
+  margin-top: 6px;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inbox-empty {
+  padding: 12px 4px;
 }
 .qr-code {
   display: block;

@@ -17,7 +17,7 @@
     "category": { "type": "string" },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 7, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 8, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8." },
     "icon": { "$ref": "#/$defs/icon" },
     "connection": { "type": "object" },
     "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, {field}, or (API 7) *.domain for the requests Core sends, never a handler's; a host or {field} may add via and pin." },

@@ -131,13 +131,14 @@ try {
   await page.getByRole("button", { name: "Delete snapshot" }).click();
   await expect(page.getByText("No snapshots yet")).toBeVisible();
 
-  // Alerters: create a webhook, send a test, keep its secret on edit.
-  await area("Overview");
+  // Channels (Alerters): create a webhook, send a test, keep its secret on
+  // edit. They live in the Notifications workspace.
+  await area("Notifications");
   await navigation()
-    .getByRole("button", { name: "Alerts", exact: true })
+    .getByRole("button", { name: "Channels", exact: true })
     .click();
-  await expect(page.getByText("All clear")).toBeVisible();
-  await page.getByRole("button", { name: "Add Alerter" }).click();
+  await expect(page.getByText("No Channels Yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add Channel" }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Name").fill("Ops webhook");
   await editor.getByLabel("Destination").selectOption("webhook");
@@ -145,9 +146,9 @@ try {
   await editor.getByLabel("Signing secret").fill("browser-secret");
   await editor.getByLabel("Stack unhealthy or down").uncheck();
   await editor.getByLabel("Minimum level").selectOption("critical");
-  await editor.getByRole("button", { name: "Save Alerter" }).click();
+  await editor.getByRole("button", { name: "Save Channel" }).click();
   await expect(page.getByRole("status")).toContainText("Ops webhook saved");
-  const alerters = page.getByRole("table", { name: "Alerters" });
+  const alerters = page.getByRole("table", { name: "Channels" });
   await expect(alerters).toContainText("critical and above");
   await expect(alerters).not.toContainText("Stack unhealthy");
   await alerters
@@ -167,7 +168,7 @@ try {
   );
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Save Alerter" })
+    .getByRole("button", { name: "Save Channel" })
     .click();
   // The reading size control is also a status output.
   await expect(
@@ -230,7 +231,10 @@ try {
       body: '{"ok":true}',
     });
   });
-  await page.getByRole("tab", { name: "Alerts" }).click();
+  await area("Overview");
+  await navigation()
+    .getByRole("button", { name: "Alerts", exact: true })
+    .click();
   await page.getByLabel("Alerts to show").selectOption("all");
   const table = page.getByRole("table", { name: "Alerts" });
   await expect(table).toContainText(

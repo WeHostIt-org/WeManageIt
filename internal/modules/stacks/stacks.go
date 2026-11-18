@@ -35,6 +35,11 @@ type Module struct {
 	// StackDirs are the directories adopted Git Stacks may keep running in
 	// (WMI_STACK_DIRS): their working directories must be below one.
 	StackDirs []string
+	// ConfineFiles refuses a project from its repository's files when a
+	// Compose file it reads (given, included or extended, or an env file)
+	// is outside the project or cannot be checked; an agent with
+	// -docker-restricted sets it (confine.go).
+	ConfineFiles bool
 	// Policy, when set, checks a deployment's Compose files against the
 	// governance policies of the environment's groups before deploying.
 	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error

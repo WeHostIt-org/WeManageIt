@@ -40,6 +40,21 @@ CREATE TABLE credential_oauth_states(state_hash text PRIMARY KEY,nonce_hash text
  expires_at timestamptz NOT NULL);
 INSERT INTO module_migrations VALUES('connresources',4);`
 
+// schemaNodeResourcesSaved notes who saved the node resources that exist
+// (databases, object storage, mail, brokers): saves of those types were
+// not noted before, and Flow nodes reach private networks only with one
+// an administrator saved (audit 2026-11 M-4). An existing resource counts
+// as its last editor's, when that is an active administrator now; the
+// rest stay refused until an administrator saves them again. The old rows
+// cannot tell a save under delegation from an administrator's own.
+const schemaNodeResourcesSaved = `
+INSERT INTO credential_state(resource_id,admin_saved)
+ SELECT r.id,true FROM connection_resources r JOIN users u ON u.username=r.updated_by
+ WHERE r.type IN ('postgresql','mysql','mssql','s3','smtp','redis','mongodb','oracledb','kafka','amqp','mqtt')
+  AND u.role='admin' AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())
+ ON CONFLICT(resource_id) DO UPDATE SET admin_saved=true;
+INSERT INTO module_migrations VALUES('connresources',5);`
+
 // allowedHostsField is on every credential type.
 func allowedHostsField() *actions.Schema {
 	return &actions.Schema{Type: "string", Title: "Allowed hosts",

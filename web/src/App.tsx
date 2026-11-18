@@ -147,6 +147,8 @@ import {
 } from "./modules/kubernetes/KubeDetail";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import { MyNotifications } from "./modules/notify/MyNotifications";
+import { AddOns as NotifyAddOns } from "./modules/notify/AddOns";
 import Inventory from "./modules/inventory/Inventory";
 import ServiceMap from "./modules/inventory/ServiceMap";
 import Hardware from "./modules/inventory/Hardware";
@@ -171,7 +173,7 @@ import SwarmPage from "./modules/swarm/Swarm";
 import Stacks from "./modules/stacks/Stacks";
 import { SharedValues } from "./modules/stacks/StackConfiguration";
 import Settings from "./modules/settings/Settings";
-import { leave } from "./lib/leave-guard";
+import { hasUnsaved, leave } from "./lib/leave-guard";
 import { leavesSettings, settingsHash } from "./lib/settings-catalog";
 import Audit from "./modules/settings/Audit";
 import {
@@ -265,7 +267,19 @@ import Compliance from "./modules/compliance/Compliance";
 import Fail2banPage from "./modules/fail2ban/Fail2ban";
 import CostPage from "./modules/costs/Cost";
 import Import from "./modules/imports/Import";
-import Alerts from "./modules/alerts/Alerts";
+import Alerts, { ChannelDeliveries, Channels } from "./modules/alerts/Alerts";
+import {
+  NotificationsOverview,
+  Upcoming,
+  upcomingPages,
+  type UpcomingPage,
+} from "./modules/notify/Notifications";
+import { Sources } from "./modules/notify/Sources";
+import { Events } from "./modules/notify/Events";
+import { Routes } from "./modules/notify/Routes";
+import { Subscribers } from "./modules/notify/Subscribers";
+import { NotificationSettings } from "./modules/notify/NotifySettings";
+import { Templates } from "./modules/notify/Templates";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
 import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
@@ -443,7 +457,16 @@ export default function App() {
       // changes asks first; staying puts the address back.
       const next = location.hash,
         back = shownHash.current;
-      if (pageRef.current === "Settings" && leavesSettings(back, next))
+      // Elsewhere, a page holding unsaved input (lib/leave-guard) asks before
+      // another page opens; moves within the page are its own to ask about.
+      const leavesPage =
+        pageRef.current !== "Settings" &&
+        hasUnsaved() &&
+        back.split("?")[0] !== next.split("?")[0];
+      if (
+        (pageRef.current === "Settings" && leavesSettings(back, next)) ||
+        leavesPage
+      )
         return leave(
           () => {
             shownHash.current = next;
@@ -764,9 +787,10 @@ export default function App() {
       .catch(() => undefined);
   }, [user?.id]);
   // guarded runs a navigation away from Settings once its unsaved changes
-  // are discarded (Settings asks); elsewhere it runs at once.
+  // are discarded (Settings asks), and from any other page holding unsaved
+  // input once that page has asked; otherwise it runs at once.
   function guarded(fn: () => void) {
-    if (pageRef.current === "Settings") leave(fn);
+    if (pageRef.current === "Settings" || hasUnsaved()) leave(fn);
     else fn();
   }
   // openSettings opens a Settings category, and a card in it, or the
@@ -1415,6 +1439,26 @@ export default function App() {
           ["Incident settings", Settings2],
         ] as [Page, typeof Server][])
       : []),
+    // Notifications: everyone keeps their own inbox preferences; operators
+    // and administrators read events and routing
+    // (the notifications.read right raises others to operator); Channels and
+    // Deliveries hold destinations' settings, for administrators.
+    ...(user.role !== "viewer"
+      ? ([
+          ["Notifications overview", LayoutDashboard],
+          ["Notification events", ScrollText],
+          ["Sources", Inbox],
+          ["Routes", Waypoints],
+          ["Event types", Tags],
+          ["Templates", FileText],
+          ...(admin ? [["Channels", Megaphone]] : []),
+          ["Subscribers", UserCog],
+          ...(admin ? [["Deliveries", History]] : []),
+          ["Notification add-ons", Puzzle],
+          ["Notification settings", Settings2],
+        ] as [Page, typeof Server][])
+      : []),
+    ["My notifications", BellRing] as [Page, typeof Server],
     // Observe: everyone explores and reads; administrators run ingestion,
     // storage and correlations.
     ["Explore", Telescope],
@@ -1641,6 +1685,8 @@ export default function App() {
             onSecurity={() => go("Security")}
             onReading={() => openSettings("account", "reading")}
             onAlerts={() => go("Alerts")}
+            onSettings={() => go("My notifications")}
+            onEvents={() => go("Notification events")}
             onLogout={logout}
             wikiOpen={!!wiki}
           />
@@ -1984,6 +2030,30 @@ export default function App() {
               {page === "Monitoring" && <Monitoring admin={admin} />}
               {page === "Alerts" && (
                 <Alerts user={user} environments={environments} />
+              )}
+              {page === "Notifications overview" && (
+                <NotificationsOverview user={user} />
+              )}
+              {page === "Channels" && admin && (
+                <Channels user={user} environments={environments} />
+              )}
+              {page === "Deliveries" && admin && <ChannelDeliveries />}
+              {page === "Sources" && <Sources user={user} />}
+              {page === "Notification events" && <Events user={user} />}
+              {page === "Templates" && <Templates user={user} />}
+              {page === "Subscribers" && <Subscribers user={user} />}
+              {page === "Notification settings" && (
+                <NotificationSettings user={user} />
+              )}
+              {page === "My notifications" && <MyNotifications />}
+              {page === "Notification add-ons" && (
+                <NotifyAddOns admin={admin} />
+              )}
+              {page === "Routes" && (
+                <Routes user={user} environments={environments} />
+              )}
+              {(upcomingPages as Page[]).includes(page) && (
+                <Upcoming page={page as UpcomingPage} title={pageTitle(page)} />
               )}
               {page === "Cost" && (
                 <CostPage

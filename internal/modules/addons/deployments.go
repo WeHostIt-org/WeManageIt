@@ -17,6 +17,18 @@ type Deployment struct {
 	Values   map[string]string
 }
 
+// Overall is the state that most needs attention among an add-on's
+// deployments, not-installed when there are none.
+func Overall(list []Deployment) string {
+	out := "not-installed"
+	for _, d := range list {
+		if rank[d.Status] > rank[out] {
+			out = d.Status
+		}
+	}
+	return out
+}
+
 // Deployments lists the installations of one add-on.
 func (m *Module) Deployments(ctx context.Context, addon string) ([]Deployment, error) {
 	installs, err := m.installations(ctx, addon)

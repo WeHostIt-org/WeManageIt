@@ -72,8 +72,8 @@ func HandleChange(root, action, p string, c Change, src io.Reader) (*Entry, erro
 
 // changeable resolves a path that may be changed: never the root itself, and
 // never the kernel's pseudo-filesystems, where a write changes the running
-// system rather than a file.
-func changeable(p string) (string, string, error) {
+// system rather than a file, nor a protected path (protect.go).
+func changeable(root, p string) (string, string, error) {
 	clean, rel, err := relative(p)
 	if err != nil {
 		return "", "", err
@@ -85,6 +85,9 @@ func changeable(p string) (string, string, error) {
 		if clean == d || strings.HasPrefix(clean, d+"/") {
 			return "", "", &Error{400, d + " is a system folder and cannot be changed here"}
 		}
+	}
+	if err := checkProtected(root, clean); err != nil {
+		return "", "", err
 	}
 	return clean, rel, nil
 }
@@ -152,7 +155,7 @@ func entryOf(r *os.Root, rel string) *Entry {
 // into place, so a failed or interrupted write never leaves a partial file;
 // a replaced file keeps its mode and owner.
 func Write(root, p string, c Change, src io.Reader) (*Entry, error) {
-	_, rel, err := changeable(p)
+	_, rel, err := changeable(root, p)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +245,7 @@ func digest(r *os.Root, rel string) (string, error) {
 
 // Mkdir creates one folder; its parent must exist.
 func Mkdir(root, p string, c Change) (*Entry, error) {
-	_, rel, err := changeable(p)
+	_, rel, err := changeable(root, p)
 	if err != nil {
 		return nil, err
 	}
@@ -264,11 +267,11 @@ func Mkdir(root, p string, c Change) (*Entry, error) {
 // Rename moves a file, folder or link to c.Target, which must not exist
 // unless c.Overwrite is set.
 func Rename(root, p string, c Change) (*Entry, error) {
-	_, rel, err := changeable(p)
+	_, rel, err := changeable(root, p)
 	if err != nil {
 		return nil, err
 	}
-	_, target, err := changeable(c.Target)
+	_, target, err := changeable(root, c.Target)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +302,7 @@ func Rename(root, p string, c Change) (*Entry, error) {
 // everything in it when c.Recursive is set. A link is removed, never what it
 // points to.
 func Delete(root, p string, c Change) error {
-	_, rel, err := changeable(p)
+	_, rel, err := changeable(root, p)
 	if err != nil {
 		return err
 	}
@@ -343,7 +346,7 @@ func readNames(r *os.Root, rel string) (int, error) {
 
 // Chmod sets a file's or folder's permissions; links are refused.
 func Chmod(root, p string, c Change) (*Entry, error) {
-	_, rel, err := changeable(p)
+	_, rel, err := changeable(root, p)
 	if err != nil {
 		return nil, err
 	}

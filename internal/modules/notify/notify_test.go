@@ -88,10 +88,10 @@ func TestAlertsBecomeEvents(t *testing.T) {
 	ctx := context.Background()
 	db, am, nm := setup(t, ctx)
 
-	// Core's alert types are in the catalogue.
+	// Core's alert types and its other events are in the catalogue.
 	var n int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM notify_event_types WHERE origin='core'`).Scan(&n); err != nil || n != len(alerts.Types) {
-		t.Fatalf("core types %d %v, want %d", n, err, len(alerts.Types))
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM notify_event_types WHERE origin='core'`).Scan(&n); err != nil || n != len(alerts.Types)+len(InternalTypeKeys()) {
+		t.Fatalf("core types %d %v, want %d", n, err, len(alerts.Types)+len(InternalTypeKeys()))
 	}
 
 	e := alerts.Event{Key: "backup:nightly", Type: alerts.BackupRun, Level: "warning", Title: "Backup partly saved: nightly", Message: "1 of 2 repositories", Details: map[string]string{"Policy": "nightly"}}
@@ -196,7 +196,7 @@ func TestAlertsBecomeEvents(t *testing.T) {
 
 	w = get(t, nm.eventTypes, "/api/notify/event-types", "operator", nil)
 	var types []EventType
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &types) != nil || len(types) != len(alerts.Types)+1 {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &types) != nil || len(types) != len(alerts.Types)+len(InternalTypeKeys())+1 {
 		t.Fatalf("event types %d %s", w.Code, w.Body)
 	}
 	w = get(t, nm.overview, "/api/notify/overview", "operator", nil)

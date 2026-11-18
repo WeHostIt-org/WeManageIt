@@ -11,6 +11,7 @@ import {
   PanelsTopLeft,
   Activity,
   Siren,
+  BellRing,
   Telescope,
   ChevronDown,
   Check,
@@ -36,6 +37,7 @@ const icons: Record<WorkspaceArea, LucideIcon> = {
   "Web views": PanelsTopLeft,
   Status: Activity,
   Incidents: Siren,
+  Notifications: BellRing,
   Observe: Telescope,
 };
 const descriptions: Record<WorkspaceArea, string> = {
@@ -50,6 +52,7 @@ const descriptions: Record<WorkspaceArea, string> = {
   "Web views": "Embedded pages and container web apps",
   Status: "Uptime monitors, maintenance and status",
   Incidents: "Incidents, on-call schedules and escalation",
+  Notifications: "Events, routing, channels and deliveries",
   Observe: "Explore metrics, logs and traces; alert rules and data sources",
 };
 export default function WorkspaceSwitcher({

@@ -473,6 +473,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	if command == nil {
 		command = exec.CommandContext
 	}
+	// An agent with -docker-restricted first checks that every file Compose
+	// would read for a project from its repository stays inside it.
+	if m.ConfineFiles && in.Archive != "" {
+		if err := confineProjectFiles(m.projectDir(in), base); err != nil {
+			return err
+		}
+	}
 	// With restrictions, the configuration Compose resolves (every file,
 	// include and env file, every variable expanded as Compose expands it)
 	// is checked before anything runs.

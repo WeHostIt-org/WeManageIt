@@ -227,6 +227,13 @@ export const settingsCategories: SettingsCategory[] = [
         "system roots",
         "agents",
       ]),
+      card("docker-restriction", "Docker Restriction", [
+        "docker-restricted",
+        "privileged containers",
+        "host paths",
+        "Check Connected Servers",
+        "agents",
+      ]),
       card("agent-certificates", "Agent Certificates", [
         "certificate authorities",
         "step-ca",
@@ -290,7 +297,8 @@ export const settingsCategories: SettingsCategory[] = [
   {
     slug: "notifications",
     title: "Notifications",
-    intro: "How WeManageIt sends mail, and where alert channels are set up.",
+    intro:
+      "How WeManageIt sends mail. Channels and deliveries live in the Notifications workspace.",
     admin: true,
     cards: [
       card("mail", "Mail Server", [
@@ -306,10 +314,16 @@ export const settingsCategories: SettingsCategory[] = [
     ],
     elsewhere: [
       away(
-        "Alerters",
-        "Alerts",
-        "Slack, Discord, Telegram, ntfy and webhook channels for alerts.",
-        ["slack", "discord", "telegram", "ntfy", "webhook", "channels"],
+        "Channels",
+        "Channels",
+        "Slack, Discord, Telegram, ntfy, email and webhook destinations for alerts.",
+        ["slack", "discord", "telegram", "ntfy", "webhook", "alerters"],
+      ),
+      away(
+        "Deliveries",
+        "Deliveries",
+        "Messages sent through Channels, retries and failures.",
+        ["retry", "failed notifications"],
       ),
       away(
         "Incident Settings",

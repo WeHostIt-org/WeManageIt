@@ -44,8 +44,22 @@ func (c *Client) composeTree(ctx context.Context, task agentprotocol.Task, out i
 	if len(body.Security) > 0 && json.Unmarshal(body.Security, &env.Security) != nil {
 		return errors.New("Invalid environment restrictions")
 	}
-	m := &stacks.Module{ProjectsDir: c.config.Projects}
-	return m.ExecuteAgentTree(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.DockerConfig, env, out)
+	m := &stacks.Module{ProjectsDir: c.config.Projects, ConfineFiles: c.config.DockerRestricted}
+	return m.ExecuteAgentTree(ctx, task.Action, task.Project, body.File, body.Commit, file.Name(), body.DockerConfig, c.restrictProject(env), out)
+}
+
+// restrictProject adds, under -docker-restricted, the agent's checks to the
+// environment a Compose task runs in, so stacks checks the configuration
+// Compose resolves (every --file, include and extends, with the env files)
+// before anything runs, and refuses one it cannot render. For a project
+// from its repository's files, Module.ConfineFiles also keeps every file
+// Compose reads inside the project.
+func (c *Client) restrictProject(env environments.Environment) environments.Environment {
+	if c.config.DockerRestricted {
+		env.Security = env.Security.Union(strictDocker)
+		env.Name = restrictedServer
+	}
+	return env
 }
 
 // projectName accepts Compose project names as Core validates them.

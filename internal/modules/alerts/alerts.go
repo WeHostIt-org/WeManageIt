@@ -121,11 +121,15 @@ const (
 	// owner, item, by and reason). An administrator reviews and saves it
 	// again.
 	RunBlocked = "run_blocked"
-	Test       = "test"
+	// NotifySource is a Notifications source rejecting 10 or more requests in
+	// 15 minutes (warning, key notify_source:<source>); its next accepted
+	// request resolves it.
+	NotifySource = "notify_source"
+	Test         = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -282,6 +286,14 @@ type Module struct {
 	// higher level ("escalate") or resolves ("resolve"), inside the
 	// transaction that writes it. Incidents queues its signals here.
 	OnChange func(ctx context.Context, tx pgx.Tx, id int64, event string) error
+	// SendContact sends a Notifications delivery to a subscriber's contact
+	// method (package incidents owns them). Its error never holds the
+	// destination.
+	SendContact func(ctx context.Context, contactMethodID string, n Notification) error
+	// Prefs, when set (Notifications), decides whose inbox an alert
+	// reaches and keeps the old inbox settings, which become each person's
+	// default preference.
+	Prefs InboxPrefs
 	// OnEvent is told about every alert change that the Notifications
 	// workspace records as an event, inside the transaction that writes it:
 	// "open", "update" (any level change), "resolve", or "event" (a one-time
@@ -385,7 +397,26 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, contactTargetSchema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=9)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, inboxContextSchema); err != nil {
+			return nil, err
+		}
+	}
 	if _, err = tx.Exec(ctx, attachmentSchema); err != nil {
+		return nil, err
+	}
+	if err = resealDestinations(ctx, tx, vault); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
@@ -405,6 +436,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notifications", m.listInbox)
 	mux.HandleFunc("POST /api/notifications/{id}/read", m.readOne)
 	mux.HandleFunc("POST /api/notifications/read", m.readAll)
+	mux.HandleFunc("POST /api/notifications/{id}/unread", m.inboxAction("unread"))
+	mux.HandleFunc("POST /api/notifications/{id}/archive", m.inboxAction("archive"))
+	mux.HandleFunc("POST /api/notifications/{id}/unarchive", m.inboxAction("unarchive"))
+	mux.HandleFunc("POST /api/notifications/{id}/snooze", m.inboxAction("snooze"))
 	mux.HandleFunc("GET /api/notifications/settings", m.getInboxSettings)
 	mux.HandleFunc("PUT /api/notifications/settings", m.saveInboxSettings)
 	mux.HandleFunc("POST /api/alerts/send", m.sendFlow)
@@ -811,7 +846,7 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 	for i := range list {
 		sealed := list[i].Destination.URL
 		list[i].Destination = Destination{}
-		raw, err := m.Vault.Open(sealed)
+		raw, _, err := OpenDestination(m.Vault, list[i].ID, sealed)
 		if err == nil {
 			err = json.Unmarshal([]byte(raw), &list[i].Destination)
 		}
@@ -1082,7 +1117,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var old Destination
-		if raw, err := m.Vault.Open(sealed); err == nil {
+		if raw, _, err := OpenDestination(m.Vault, id, sealed); err == nil {
 			_ = json.Unmarshal([]byte(raw), &old)
 		}
 		if kind == in.Kind {
@@ -1111,11 +1146,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		id = platform.ID()
 		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,version=version+1 WHERE id=$1 AND version=$11`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This Alerter changed; reload it and try again")
 			return

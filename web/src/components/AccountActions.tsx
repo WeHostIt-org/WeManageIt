@@ -20,6 +20,8 @@ export default function AccountActions({
   onSecurity,
   onReading,
   onAlerts,
+  onSettings,
+  onEvents,
   onLogout,
   wikiOpen,
 }: {
@@ -29,6 +31,8 @@ export default function AccountActions({
   onSecurity: () => void;
   onReading: () => void;
   onAlerts: () => void;
+  onSettings: () => void;
+  onEvents: () => void;
   onLogout: () => void;
   wikiOpen: boolean;
 }) {
@@ -67,7 +71,13 @@ export default function AccountActions({
       >
         <BookOpen size={20} />
       </a>
-      <NotificationInbox refreshSeconds={refreshSeconds} onAlerts={onAlerts} />
+      <NotificationInbox
+        refreshSeconds={refreshSeconds}
+        canEvents={user.role !== "viewer"}
+        onAlerts={onAlerts}
+        onSettings={onSettings}
+        onEvents={onEvents}
+      />
       {user.role === "admin" && onAdd && (
         <button className="header-add" onClick={onAdd}>
           <Plus size={18} />

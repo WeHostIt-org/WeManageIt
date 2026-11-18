@@ -9,8 +9,10 @@ checksums.
 ### Signed releases, verified upgrades (H7)
 
 - **Signing in the release job.** After pushing the images, the release job runs
-  `scripts/release-sign.sh`. It reads the digest of each multi-platform index
-  (`server` and `agent`). It signs both indexes in the registry with cosign, using a key and
+  `scripts/release-sign.sh`. It takes the digest of each multi-platform index
+  (`server` and `agent`) that `scripts/release-check-index.sh` checked against the digests
+  the build reported, not what the tag points to (L-20,
+  [21](21-secrets-ssrf-deps.md#release-path-follow-up-2026-11-17)). It signs both indexes in the registry with cosign, using a key and
   without the public transparency log. It reads the checksums of the agent binaries the
   server image serves (`/app/agents/SHA256SUMS`, built once for every platform). It then
   writes a manifest:
@@ -71,8 +73,11 @@ checksums.
   the registry name.
 - **Agent binaries.** The Core image builds `SHA256SUMS` next to the agent binaries in
   `/app/agents`, so the image signature covers both. Core serves the file at
-  `/agent/v1/download/SHA256SUMS`. `install.sh` checks the downloaded agent against it,
-  for both the systemd and recovery methods, and stops on a mismatch.
+  `/agent/v1/download/SHA256SUMS`. Since 2026-11-17, `install.sh` instead checks the
+  downloaded agent against the signed manifest of Core's release
+  (`/agent/v1/download/manifest.json` and `manifest.sig`) with the release key it
+  carries, and uses `SHA256SUMS` only with `--insecure-skip-signature`. See
+  [18, I-8](18-agent-trust.md#follow-up-2026-11-17-release-signature-in-installsh-i-8).
 
 Verifying an image by hand:
 
@@ -106,8 +111,10 @@ publishing an image or a release.
 ### Images, Compose and Helm
 
 - **Base images pinned by digest**, as multi-platform indexes, in `Dockerfile` and
-  `Dockerfile.agent`: Alpine 3.24, docker 28 CLI, Go 1.26 and Node 24. Update the tag and
-  the digest together.
+  `Dockerfile.agent`: Alpine 3.24, docker 28 CLI, Go 1.26.11 and Node 24. Update the tag and
+  the digest together. The CI images the release depends on, the BuildKit builder and the
+  bundled database in the Compose files are pinned the same way; see
+  [21](21-secrets-ssrf-deps.md#release-path-follow-up-2026-11-17) for how to refresh them.
 - **Core no longer runs as root.** The image has a `wmi` user (uid and gid 10001), and
   `/data` belongs to it. The entrypoint (`/usr/local/bin/wmi-entrypoint`, under tini, from
   `scripts/wmi-entrypoint.sh`) depends on how the container starts:

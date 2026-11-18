@@ -84,9 +84,9 @@ This workstream fixes the Core ↔ agent findings of the 2026-11-14 security rev
   - privileged execs;
   - execs, terminals, archive uploads and other changes in the agent's own container;
   - Docker plugins;
-  - Git Stacks, Compose projects from repositories and image builds, whose files arrive in an archive the agent does not check.
+  - Git Stacks, Compose projects from repositories and image builds, whose files arrive in an archive the agent does not check. Since the [follow-up of 2026-11-17](#follow-up-of-2026-11-17), Git Stacks and repository projects are checked instead.
 - **`-tunnel-ports`** (`WMI_TUNNEL_PORTS`, comma-separated) limits tunnels to the listed loopback ports, such as 22 and a step-ca add-on's port. Empty allows any, as before.
-- **Why off by default:** turning restrictions on would break existing servers whose containers use bind mounts or host networking. An administrator who wants the boundary sets both options. The installer keeps them through `--update-options`.
+- **Why off by default:** turning restrictions on would break existing servers whose containers use bind mounts or host networking. An administrator who wants the boundary sets both options. The installer keeps them through `--update-options`. New installs get `-docker-restricted` by default since the [follow-up of 2026-11-17](#follow-up-of-2026-11-17).
 
 ## Agent transport limits (L-9)
 
@@ -126,9 +126,130 @@ This workstream fixes the Core ↔ agent findings of the 2026-11-14 security rev
 
 No REST request or response shapes changed, so `docs/openapi.json` and the clients are unchanged.
 
+## Follow-up of 2026-11-17
+
+Three of the items this record left open, done in one change.
+
+### Host writes with `-os-updates`
+
+**Finding:** with `-os-updates` (and `-terminal`), the agent's unit runs with `ProtectSystem=false`. A host file write from Core could then add a systemd unit or a cron job, or replace the agent's identity or binary, and run code as root. Even the default unit (`ProtectSystem=strict`) left the agent's own state writable.
+
+**Now:**
+- Host changes (write, new folder, rename, delete, permissions) refuse, with 403, a path that is, lies inside or contains a protected one (so renaming or deleting `/etc` is refused too). Protected:
+  - the agent's state, configuration and binary: `/var/lib/wemanageit-agent`, `/etc/wemanageit`, `/usr/local/bin/wemanageit-agent`, and wherever its identity, key, CA file and executable are when they lie inside the host root;
+  - systemd and udev: `/etc/systemd`, `/run/systemd`, `/etc/xdg/systemd`, `/etc/udev`, `/run/udev`;
+  - other ways a program starts as root at boot: `/etc/init.d`, `/etc/rc.d`, `/etc/rc.local`, `/etc/init`, `/etc/inittab`, `/etc/local.d`, `/etc/runlevels`;
+  - cron, anacron and at: `/etc/crontab`, `/etc/cron.*`, `/etc/anacrontab`, `/etc/periodic`, `/var/spool/cron`, `/var/spool/anacron`, `/var/spool/at`;
+  - hooks of the package managers `-os-updates` runs: `/etc/apt/apt.conf(.d)`, `/etc/dpkg/dpkg.cfg(.d)`, `/etc/dnf/plugins`, `/etc/yum/pluginconf.d`, `/etc/pacman.d/hooks`;
+  - the loader's preload files: `/etc/ld.so.preload`, `/etc/ld.so.conf(.d)`;
+  - Docker's configuration and data: `/etc/docker`, `/var/lib/docker`, `/var/lib/containerd`;
+  - programs and libraries, which the default unit keeps read-only: `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/efi`.
+- **Links:** a path is checked as given and with its folders' symbolic links resolved inside the host root (absolute links from the host root), as `internal/sandbox` checks protected paths. A path whose links cannot be followed is refused. The last name is not followed: changes replace or remove a link, never its target.
+- This applies whatever the agent's options. Under the default unit, most of these paths were read-only already.
+- **Not a boundary:** other files (sudoers, PAM, SSH keys, shell profiles) still give root to whoever may write them, and with `-os-updates` Core still upgrades packages as root. [AGENT-SETUP.md](../AGENT-SETUP.md#what-the-agents-options-do-and-do-not-protect) says so.
+
+### Compose files inside archives
+
+**Finding:** under `-docker-restricted`, Git Stacks and Compose projects from repositories were refused outright, because their Compose files arrive in an archive the agent did not check.
+
+**Now** they run, with the agent's checks:
+- **Resolved configuration:** the agent adds its Environment Security restrictions (`environments.AgentRestricted`) to the project's environment. Before anything runs, the configuration Compose resolves from the extracted files (`docker compose config`) is checked, as for Core's restricted environments (security record 17, H-7). It has every `--file`, every `include` and `extends`, and the env files applied. A project Compose cannot render is refused.
+- **Files stay inside the project** (`stacks.Module.ConfineFiles`): every file Compose would read must be a regular file inside the project directory, with links followed only inside it:
+  - the `--file` and `--env-file` files;
+  - files they `include` or `extends` from, followed to any depth;
+  - the `env_file` and `label_file` files they name.
+
+  Otherwise a resolved configuration could carry a host file's content (`env_file: /etc/shadow`) into a container.
+- **Refused because they cannot be checked:** remote includes (Git, OCI, URLs), paths with variables or `~`, and files that cannot be read.
+- **Inline Compose:** `compose` and `compose-v2` tasks get the same resolved check. A Stack environment file is therefore no longer refused as "Compose files from the host"; only host Compose files are.
+- **Still refused:** image builds. A Compose service with a local build context fails the bind mount check (`local build contexts`).
+
+### `-docker-restricted` for new installs
+
+**Core shows which servers would be affected:**
+- Agents report whether they run with `-docker-restricted` in a new header, `X-WMI-Agent-Restrictions` (`docker` or `none`). Core keeps it in `agents.docker_restricted`, NULL for agents from before this release.
+- **`GET /api/agents/docker-restriction`** (administrators) lists the approved Docker servers with what their agents report, with counts.
+- **`GET /api/agents/{id}/docker-restriction`** checks one connected server. It asks the server's Docker engine through its agent and applies the agent's own policy to:
+  - containers as Docker inspects them, as if created again (leaving out the cgroup namespace Docker fills in, and the agent's own container);
+  - Swarm services, on a manager;
+  - Stacks: inline ones with the agent's Compose check (`stacks.CheckAgentCompose`, shared with the agent), a Git Stack with the configuration Compose rendered at its last deploy. A Git Stack without one is listed as unchecked.
+
+  An offline or sleeping server, or one already restricted, is not checked; the answer says why.
+- **Screen:** **Settings → Security → Docker Restriction**, below Agent Trust (administrators): the counts, each server's state, and **Check Server** / **Check Connected Servers**, which list the containers, Swarm services and Stacks that would be refused, with the reasons. Servers that cannot be checked show why (offline, asleep between check-ins with **Wake**, already restricted, or the error).
+
+**The installer** turns `-docker-restricted` on for new installs (systemd and Docker container methods):
+- `--no-docker-restricted` turns it off; `--docker-restricted` names it explicitly.
+- The install command dialog has **Restrict Docker**, ticked by default; unticked, `POST /api/agents/install` gets `dockerRestricted: false` and the command carries `--no-docker-restricted`.
+- Existing installs are not changed: `--upgrade` keeps the options, and `--update-options` keeps the agent's `-docker-restricted` unless one of the two flags is given.
+- The agent's own default (`WMI_DOCKER_RESTRICTED` unset) is still off, so existing servers and agents set up by hand keep working.
+
+### API changes
+
+- **`GET /api/agents`:** `dockerRestricted` (true, false or null).
+- **New:** `GET /api/agents/docker-restriction` and `GET /api/agents/{id}/docker-restriction` (administrators).
+- **Agent protocol:** the `X-WMI-Agent-Restrictions` header.
+- **Host changes:** 403 for protected paths.
+- **Installer:** `--docker-restricted` and `--no-docker-restricted`.
+- **`POST /api/agents/install`:** `dockerRestricted` (default true; false adds `--no-docker-restricted`).
+
+`docs/openapi.json`, the clients and `internal/cli/operations.json` were regenerated.
+
+## Follow-up 2026-11-17: release signature in `install.sh` (I-8)
+
+**What was wrong.** `install.sh` checked the agent it downloaded against `SHA256SUMS`, which came from the same Core over the same connection. A compromised Core, or anyone who could change what it serves, could serve another agent with a checksum to match. The release job already signs a manifest naming each agent binary's SHA-256 ([04](04-release-integrity.md)), and agents check it before they upgrade themselves. The installer did not.
+
+**What changed.**
+
+- **Core serves its release's manifest** next to the binaries:
+  - `GET /agent/v1/download/manifest.json` is the JSON the release job signed;
+  - `GET /agent/v1/download/manifest.sig` is its signature, base64, as `cosign sign-blob` writes it.
+
+  Core serves only a manifest that verifies with its release key and names its own version. It looks in three places, in order:
+  1. the newest release from the last release check;
+  2. the copy it kept (`version_settings.own_manifest`, new);
+  3. its own release, fetched by tag from a GitLab or GitHub feed. Because the route is public, Core tries this at most once every ten minutes after a failure.
+
+  Development builds answer 404 and say why.
+- **The installer checks the signature.** Its key is `internal/releasekey/release-signing.pub`, written into `install.sh`, so it does not arrive with the download it checks. This follows the agents' own upgrade check, which uses the key the agent carries, never one sent with the release. The installer:
+  1. verifies the signature with `openssl`: `dgst -sha256 -verify` for ECDSA P-256, the release key's type, and `pkeyutl -rawin` for Ed25519, the other type `releasekey` accepts (OpenSSL 3.0 or later);
+  2. requires the agent's SHA-256 to be the one the manifest gives for the platform.
+
+  This covers the system service, `--upgrade` and `--method recovery`. `SHA256SUMS` is used only with the opt-out below.
+- **Where the key comes from.**
+  - Core serves the script unchanged, so it is the repository's `install.sh` at Core's version.
+  - A fork that sets `WMI_RELEASE_PUBLIC_KEY` on Core gets that key written into the script it serves.
+  - `--release-key FILE` names a key on the command line.
+- **The installer fails closed.** When the signature cannot be checked at all, the installer stops and installs nothing. That happens when `openssl` is missing (or too old for an Ed25519 key), when Core is a development build, or when Core has no manifest for its release.
+  - `--insecure-skip-signature` falls back to Core's `SHA256SUMS`, with a warning, as before this change. The name follows the existing `--insecure-skip-checksum`, which still installs whatever the checks say and now implies it.
+  - A signature that does not verify, or an agent the verified manifest does not name, is refused even with `--insecure-skip-signature`.
+- **No fallback to the agent's own check.** The finding suggested running the downloaded agent to check its release when `openssl` is missing. That is circular: the binary under test would decide whether it is genuine, and a forged one would say yes. The installer refuses instead.
+- **Tests:**
+  - `TestInstallReleaseSignature` runs the script against a fake Core with real `openssl`. It covers a genuine release, a manifest signed with another key, a manifest changed after signing, the built-in key, a platform the manifest does not name, and an unsigned Core with and without the opt-out. With OpenSSL 3 it also checks an Ed25519 key; with older versions, that such a key is refused as unverifiable.
+  - `TestInstallUpgrade` now runs against a signed release.
+  - `TestInstallScriptReleaseKey` checks that the script's key matches `internal/releasekey`, and the fork override.
+  - `TestInstallScriptAndBinaries` covers the two new downloads.
+  - `TestOwnRelease` and `TestTagFeed` cover how Core finds its manifest.
+
+**What users notice.**
+
+- After the download, install commands print *The agent matches the signed release X*.
+- A server without `openssl` stops with a message that names it. Install `openssl`, or pass `--insecure-skip-signature`.
+- On a development build of Core, systemd and recovery installs need `--insecure-skip-signature`.
+- A released Core whose feed is neither GitLab nor GitHub is in the same position while a newer release than its own is the newest. Check for releases while Core runs the newest release, or use the opt-out.
+- `--method docker` is unchanged: it pulls the agent image by tag, as before.
+- No REST request or response shape changed, so `docs/openapi.json` and the clients are unchanged.
+
+**Known limits.**
+
+- **The script still comes from Core.** A compromised Core can serve an `install.sh` with another key or no check at all. This change stops a genuine script from being given a forged agent, from Core's agent directory, a volume, a proxy or the connection. An installer taken from the repository at Core's release tag, and compared with what Core serves, does not depend on Core at all; [AGENT-SETUP.md](../AGENT-SETUP.md#release-signature-check) explains how.
+- **No downgrade protection.** A compromised Core can serve an older genuine release with its manifest, and the installer accepts it.
+- **Key rotation** needs a new script, just as it needs new agents.
+- **Native agent upgrades** still read only the newest release's manifest, not the copy kept here.
+- **Not tested here:** a release signed in CI. Test keys stand in for it, and the manifest has the form `scripts/release-sign.sh` writes. The script ran with OpenSSL 1.1.1, so only the ECDSA path, the one the release key uses, was verified end to end.
+
 ## Not done here
 
-- **I-8, release signature in `install.sh`:** the installer still takes its checksum from Core over the same connection. Verifying the signed release manifest needs Core to serve it next to `SHA256SUMS` and `openssl` (or the downloaded agent's own check) in the script. That is a separate change.
-- **`-docker-restricted` by default:** a later release could make the restricted policy the default for new installs (an installer option), once Core shows which servers would be affected.
-- **Host writes with `-os-updates`:** `ProtectSystem=false` still lets a host write become root code execution. The documentation says so. Refusing writes to the agent's own state and to systemd and cron directories is a possible follow-up.
-- **Compose files inside archives:** Git Stacks and repository projects are refused under `-docker-restricted` rather than checked. Checking their files after extraction would let them run there.
+- **Turning the restriction on from Core:** the Docker Restriction card shows what it would refuse and the installer command to run, but Core cannot change an installed agent's options itself; an administrator runs `--update-options --docker-restricted` on the server (or edits the container agent's `compose.yaml`).
+- **Image builds under `-docker-restricted`:** still refused. Checking Dockerfiles and build options (`RUN --security=insecure`, entitlements, host networks) is not planned.
+
+The other items this record left open were done later: `-docker-restricted` for new installs, host writes with `-os-updates` and Compose files inside archives (follow-up of 2026-11-17 above), and I-8 (release signature in `install.sh`, above).

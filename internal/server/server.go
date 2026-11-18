@@ -168,6 +168,8 @@ type App struct {
 	Builders *builders.Module
 	// Incidents owns incidents, on-call and paging.
 	Incidents *incidents.Module
+	// Notifications routes events to Channels, people and incidents.
+	Notifications *notify.Module
 	// Runbooks holds Runbooks and their runs.
 	Runbooks *runbooks.Module
 	Changes  *changes.Module
@@ -363,6 +365,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	stackModule.Register(private)
+	agentModule.RestrictionFindings = stackModule.RestrictionFindings
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
 	if err != nil {
 		return nil, err
@@ -1446,13 +1449,67 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	runbookModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
 	// Notifications: every alert change is also recorded as a notification
-	// event, in the alert's own transaction (docs/NOTIFICATIONS.md).
+	// event, in the alert's own transaction, and webhook sources post events
+	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
 	notifyModule, err := notify.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
 	}
+	notifyModule.Vault = vault
+	notifyModule.Alerts = alertModule
+	notifyModule.Channels = alertModule
+	alertModule.Prefs = notifyModule
+	notifyModule.Base = actionModule.PublicURL
+	// Subscribers are reached through contact methods (incidents), on-call
+	// audiences through schedules and resource audiences through permissions.
+	notifyModule.Contacts = incidentModule
+	notifyModule.OnCall = incidentModule.OnCallNow
+	notifyModule.Concerned = a.Concerned
+	notifyModule.ResourceName = a.ResourceName
+	// Escalate steps open incidents; acknowledging or resolving one
+	// carries back to the route runs that opened or joined it.
+	notifyModule.Incidents = incidentModule
+	// WeManageIt's own events: Run Flow steps start Flows, and backup
+	// runs and image updates found are events (executions and Flow events
+	// are recorded in wireFlowNodes).
+	notifyModule.Flows = flowModule
+	if policyModule != nil {
+		policyModule.Finished = func(ctx context.Context, p backuppolicies.Policy, runID, status, message string) {
+			notifyModule.BackupEnded(ctx, p.ID, p.Name, p.Server, runID, status, message)
+		}
+	}
+	foundBefore := updateModule.OnFound
+	updateModule.OnFound = func(ctx context.Context, found []updates.Status) {
+		if foundBefore != nil {
+			foundBefore(ctx, found)
+		}
+		for _, s := range found {
+			notifyModule.UpdateFound(ctx, s.EnvironmentID, s.Environment, s.Image, s.RemoteDigest, s.Outdated)
+		}
+	}
+	incidentModule.Changed = chainIncident(incidentModule.Changed, func(ctx context.Context, c incidents.Change) {
+		var by string
+		if c.Event != "incident.resolved" {
+			_ = db.QueryRow(ctx, `SELECT COALESCE(u.username,'') FROM incidents i LEFT JOIN users u ON u.id=i.acknowledged_by WHERE i.id::text=$1`, c.ID).Scan(&by)
+		}
+		notifyModule.IncidentChanged(ctx, c.ID, c.Event, by)
+	})
+	alertModule.SendContact = incidentModule.SendToContact
 	alertModule.OnEvent = notifyModule.RecordAlert
+	// Plugin API 8: plugins add sources, Channel providers, event types
+	// and templates; their providers are Channel kinds like the built-in
+	// ones.
+	notifyModule.Plugins = notifyPlugins{pluginModule}
+	notifyModule.AddOnState = func(ctx context.Context, addon string) string {
+		list, err := addonModule.Deployments(ctx, addon)
+		if err != nil {
+			return "not-installed"
+		}
+		return addons.Overall(list)
+	}
+	alerts.SetDynamicKinds(notifyModule.PluginKinds)
 	notifyModule.Register(private)
+	notifyModule.RegisterPublic(public)
 	leader = append(leader, func(ctx context.Context) error { notifyModule.Start(ctx); return nil })
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
@@ -1513,7 +1570,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Plugin API 7: plugin nodes, with workspace Credentials.
 	pluginModule.Credentials = connModule
 	flowModule.UsePlugins(pluginModule)
-	pluginModule.NodesChanged = flowModule.PluginsChanged
+	pluginModule.NodesChanged = func() {
+		flowModule.PluginsChanged()
+		notifyModule.ForgetPlugins()
+	}
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
@@ -1563,7 +1623,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// same calls made directly do.
 	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
-	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule)
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -1831,6 +1891,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth, versionModule.Vault = queue, env, registryModule.EngineAuth, vault
 	// Agents that run as the system service upgrade their own binary.
 	versionModule.NativeUpgrade = agentModule.NativeUpgrade
+	// install.sh checks the agent it downloads against the signed manifest of
+	// the release Core runs, which Core serves next to the binaries.
+	agentModule.ReleaseManifest = versionModule.OwnRelease
 	versionModule.Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
 	// up: the version (which tells what to attack) is for signed-in users.
@@ -1866,7 +1929,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

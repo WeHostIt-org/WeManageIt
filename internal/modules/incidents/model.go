@@ -58,6 +58,9 @@ type Incident struct {
 	SuggestedRunbooks any           `json:"suggestedRunbooks,omitempty"`
 	Pages             *PagesSummary `json:"pages,omitempty"`
 	Commander         string        `json:"commander,omitempty"`
+	// Notify is the Notifications route that opened it and the events
+	// that opened or joined it, when an Escalate step did.
+	Notify *NotifyOrigin `json:"notify,omitempty"`
 }
 
 // Resource is something an incident is about: a permission kind (server,
