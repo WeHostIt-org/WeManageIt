@@ -21697,6 +21697,42 @@ pub struct HostUpdateCheckUpdatesItem {
     pub security: bool,
 }
 
+/// `HostUpload` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostUpload {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "size")]
+    pub size: i64,
+}
+
+/// `HostUploadCommit` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostUploadCommit {
+    #[serde(rename = "sha256", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sha256: ::std::option::Option<::std::string::String>,
+}
+
+/// `HostUploadInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostUploadInput {
+    #[serde(rename = "create", skip_serializing_if = "::std::option::Option::is_none")]
+    pub create: ::std::option::Option<bool>,
+    #[serde(rename = "mode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+}
+
 /// `ICSFeed` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

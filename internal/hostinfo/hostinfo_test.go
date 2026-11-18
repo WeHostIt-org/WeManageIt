@@ -97,6 +97,7 @@ func TestFilesystemBrowsingStaysInsideRoot(t *testing.T) {
 	write(t, root, "etc/hostname", "server-01\n")
 	write(t, root, "etc/app/config.yml", "a: 1\n")
 	write(t, parent, "outside.txt", "secret")
+	write(t, root, "etc/.wmi-part-0123456789ab", "upload in progress")
 	listing, err := List(root, "/etc")
 	if err != nil {
 		t.Fatal(err)

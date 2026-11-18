@@ -525,6 +525,8 @@ func readOnlyTask(t agentprotocol.Task) bool {
 		return true
 	case "host":
 		return !hostinfo.IsChange(t.Action)
+	case "terminal":
+		return readOnlyFiles(t)
 	case "docker", "kubernetes":
 		return (t.Method == http.MethodGet || t.Method == http.MethodHead) && !t.Artifact && len(t.Body) == 0 && t.Header.Get("X-Registry-Auth") == ""
 	}

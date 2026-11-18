@@ -21,12 +21,15 @@ import { bytes } from "../../components/workspace";
 import {
   changeFile,
   conflict,
+  downloadURL,
   fileBlob,
   fileSettings,
   listFolder,
   listSSHServers,
   save,
+  saveLink,
   setFileChanges,
+  uploadFile,
   writeFile,
   type FileSettings,
   type Route,
@@ -37,7 +40,6 @@ import {
   crumbs,
   editable,
   joinPath,
-  maxAgentDownload,
   maxUpload,
   nameProblem,
   resolvePath,
@@ -103,6 +105,9 @@ export default function FileManager({
     route.kind === "sftp" ? servers.find((s) => s.id === route.server) : null;
   const browsable = !agent || !settings || settings.hostManagement;
   const canChange = !agent || !!settings?.allowChanges;
+  const dropHint = agent
+    ? "Drop files here to upload"
+    : "Drop files here to upload, up to 64 MiB each";
   const routeLabel = agent
     ? "Via Agent" + (environmentName ? " · " + environmentName : "")
     : "Via SFTP" +
@@ -194,14 +199,15 @@ export default function FileManager({
   }
 
   async function download(e: HostEntry) {
-    const limit = agent ? maxAgentDownload : maxUpload;
-    if (e.size > limit)
+    const at = joinPath(folder, e.name);
+    if (!agent && e.size > maxUpload)
       throw new Error(
-        agent
-          ? `${e.name} is larger than 8 MiB, the most the agent downloads. An SSH Server linked to this Server downloads up to 64 MiB over SFTP.`
-          : `${e.name} is larger than 64 MiB, the most SFTP downloads.`,
+        `${e.name} is larger than 64 MiB, the most SFTP downloads.`,
       );
-    save(await fileBlob(route, joinPath(folder, e.name)), e.name);
+    // Over the agent's file channel a large file streams straight to disk.
+    if (agent && e.size > maxUpload)
+      return saveLink(downloadURL(route, at), e.name);
+    save(await fileBlob(route, at), e.name);
   }
   async function downloadOne(e: HostEntry) {
     setError("");
@@ -239,7 +245,9 @@ export default function FileManager({
     if (!canChange || !list.length) return;
     setError("");
     setNotice("");
-    const big = tooLarge(list),
+    // Over the agent there is no limit; agents that predate the file
+    // channel answer for themselves.
+    const big = agent ? [] : tooLarge(list),
       problems: string[] = [];
     if (big.length)
       problems.push(
@@ -248,11 +256,11 @@ export default function FileManager({
     const r = route,
       at = folder;
     let done = 0;
-    for (const f of list.filter((f) => f.size <= maxUpload)) {
+    for (const f of list.filter((f) => !big.includes(f.name))) {
       setBusy(`Uploading ${f.name}…`);
       const target = joinPath(at, f.name);
       try {
-        await writeFile(r, target, f, { create: true });
+        await uploadFile(r, target, f, { create: true });
         done++;
       } catch (e) {
         if (!conflict(e)) {
@@ -262,7 +270,7 @@ export default function FileManager({
         if (!(await askReplace(f.name))) continue;
         try {
           setBusy(`Replacing ${f.name}…`);
-          await writeFile(r, target, f);
+          await uploadFile(r, target, f);
           done++;
         } catch (e2) {
           problems.push(`${f.name}: ${message(e2)}`);
@@ -512,11 +520,7 @@ export default function FileManager({
                 </>
               )}
               <span className="file-spacer" />
-              {canChange && (
-                <small className="muted">
-                  Drop files here to upload, up to 64 MiB each
-                </small>
-              )}
+              {canChange && <small className="muted">{dropHint}</small>}
             </div>
           )}
           {listing?.truncated && (
@@ -661,9 +665,7 @@ export default function FileManager({
             {!listing && !error && <p className="muted host-empty">Loading…</p>}
           </div>
           {canChange && chosen.length === 0 && (
-            <p className="muted small file-hint">
-              Drop files here to upload, up to 64 MiB each
-            </p>
+            <p className="muted small file-hint">{dropHint}</p>
           )}
         </>
       )}

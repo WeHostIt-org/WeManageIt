@@ -8,7 +8,6 @@ import {
   type HostFile,
   type HostListing,
 } from "../../lib/api";
-import { base64Bytes } from "./paths";
 
 export type Route =
   { kind: "agent"; environment: string } | { kind: "sftp"; server: string };
@@ -80,6 +79,71 @@ export function writeFile(
   return api<{ entry: HostEntry | null }>(url, "PUT", content);
 }
 
+type Upload = { id: string; path: string; size: number; received: number };
+const piece = 8 << 20;
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** uploadFile uploads a file. Over the agent it is sent in 8 MiB pieces
+ * through the server's file channel, with no size limit: a piece that
+ * fails is sent again, and starting the same upload again (as the same
+ * user, within a day) continues where it stopped. Agents that predate the
+ * channel, and SFTP, take the file in one piece (64 MiB). create refuses
+ * to replace a file (409). */
+export async function uploadFile(
+  r: Route,
+  path: string,
+  file: File,
+  o: { create?: boolean; signal?: AbortSignal } = {},
+) {
+  if (r.kind !== "agent") return writeFile(r, path, file, o);
+  let up: Upload;
+  try {
+    up = await api<Upload>(base(r) + "/uploads", "POST", {
+      path,
+      size: file.size,
+      create: !!o.create,
+    });
+  } catch (e) {
+    if ((e as { status?: number }).status === 501)
+      return writeFile(r, path, file, o);
+    throw e;
+  }
+  const at = base(r) + "/uploads/" + encodeURIComponent(up.id);
+  // Cancelled, or given up on: remove the part from the server now rather
+  // than leaving it for a day. Best effort; the server sweeps it anyway.
+  const abandon = (e: unknown) => {
+    api(at, "DELETE").catch(() => undefined);
+    throw e;
+  };
+  let received = up.received,
+    failures = 0;
+  while (received < file.size) {
+    if (o.signal?.aborted) abandon(o.signal.reason);
+    try {
+      const next = await api<Upload>(
+        `${at}?offset=${received}`,
+        "PATCH",
+        file.slice(received, received + piece),
+      );
+      received = next.received;
+      failures = 0;
+    } catch (e) {
+      const err = e as { status?: number; body?: { received?: number } };
+      if (err.status === 409 && typeof err.body?.received === "number") {
+        received = err.body.received;
+        continue;
+      }
+      // A network drop or a server error: send the piece again, a few times.
+      if ((err.status === undefined || err.status >= 500) && ++failures <= 3) {
+        await pause(1000 * failures);
+        continue;
+      }
+      abandon(e);
+    }
+  }
+  return api<{ entry: HostEntry | null }>(at + "/commit", "POST", {});
+}
+
 export const changeFile = (r: Route, c: Change) =>
   api<{ entry: HostEntry | null }>(base(r) + "/change", "POST", c);
 
@@ -96,16 +160,15 @@ export const setFileChanges = (environment: string, allowChanges: boolean) =>
     { allowChanges },
   );
 
-/** fileBlob reads a file for download: base64 content over the agent
- * (8 MiB), the raw stream over SFTP (64 MiB). */
+/** downloadURL is a file's download: over the agent through its file
+ * channel (any size; 8 MiB on agents that predate it), over SFTP up to
+ * 64 MiB. */
+export const downloadURL = (r: Route, path: string) =>
+  "/api" + base(r) + "/download" + q(path);
+
+/** fileBlob reads a file for download into memory. */
 export async function fileBlob(r: Route, path: string): Promise<Blob> {
-  if (r.kind === "agent") {
-    const file = await readFile(r, path);
-    return new Blob([base64Bytes(file.content)], {
-      type: "application/octet-stream",
-    });
-  }
-  const response = await fetch("/api" + base(r) + "/download" + q(path), {
+  const response = await fetch(downloadURL(r, path), {
     credentials: "same-origin",
   });
   if (!response.ok) {
@@ -118,6 +181,15 @@ export async function fileBlob(r: Route, path: string): Promise<Blob> {
     );
   }
   return response.blob();
+}
+
+/** saveLink lets the browser download a file itself, streaming it to
+ * disk, for files too large to hold in memory. */
+export function saveLink(url: string, name: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
 }
 
 /** save hands a blob to the browser as a download. */

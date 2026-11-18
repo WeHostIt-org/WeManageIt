@@ -32,8 +32,8 @@ type backend interface {
 
 // agentBackend sends changes to an agent as signed host tasks.
 type agentBackend struct {
-	change_ func(ctx context.Context, id, action, path string, change hostinfo.Change, content string) (*http.Response, error)
-	agent   string
+	change_    func(ctx context.Context, id, action, path string, change hostinfo.Change, content string) (*http.Response, error)
+	agent, env string
 }
 
 func (a *agentBackend) change(ctx context.Context, action, p string, c hostinfo.Change, content string) (*hostinfo.Entry, error) {

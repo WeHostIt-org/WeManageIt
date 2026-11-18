@@ -22,6 +22,7 @@ import (
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/fileshare"
 	"wemanageit/internal/platform"
 )
 
@@ -35,6 +36,11 @@ type Module struct {
 	// StepUp asks the user to confirm it's them before Allow File Changes
 	// is turned on; without it the switch cannot be turned on.
 	StepUp func(http.ResponseWriter, *http.Request) bool
+	// Share opens file channels to agents (docs/design/file-sharing.md
+	// §7): downloads and uploads without the host task's size limits, and
+	// resumable uploads. Without it, or for agents that predate channels,
+	// the agent route uses host tasks.
+	Share *fileshare.Module
 }
 
 const schema = `CREATE TABLE IF NOT EXISTS host_file_changes (
@@ -71,6 +77,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/environments/{id}/host/files/settings", m.putSettings)
 	mux.HandleFunc("PUT /api/environments/{id}/host/files/content", m.agentWrite)
 	mux.HandleFunc("POST /api/environments/{id}/host/files/change", m.agentChange)
+	mux.HandleFunc("GET /api/environments/{id}/host/files/download", m.agentDownload)
+	mux.HandleFunc("POST /api/environments/{id}/host/files/uploads", m.uploadStart)
+	mux.HandleFunc("PATCH /api/environments/{id}/host/files/uploads/{upload}", m.uploadPiece)
+	mux.HandleFunc("POST /api/environments/{id}/host/files/uploads/{upload}/commit", m.uploadCommit)
+	mux.HandleFunc("DELETE /api/environments/{id}/host/files/uploads/{upload}", m.uploadAbort)
 
 	mux.HandleFunc("GET /api/ssh-servers", m.listServers)
 	mux.HandleFunc("POST /api/ssh-servers", m.createServer)
@@ -203,13 +214,24 @@ func (m *Module) agentBackend(w http.ResponseWriter, r *http.Request) (backend, 
 		platform.Error(w, 502, "Agent transport unavailable")
 		return nil, "", false
 	}
-	return &agentBackend{change_: m.Environments.AgentHostChange, agent: agent}, "agent:" + env.ID, true
+	tasks := &agentBackend{change_: m.Environments.AgentHostChange, agent: agent, env: env.ID}
+	if m.Share == nil {
+		return tasks, "agent:" + env.ID, true
+	}
+	// Agents with the file channel take changes through it; older ones
+	// through host tasks.
+	return &channelBackend{share: m.Share, tasks: tasks}, "agent:" + env.ID, true
 }
 
 func (m *Module) agentWrite(w http.ResponseWriter, r *http.Request) {
-	if be, target, ok := m.agentBackend(w, r); ok {
-		m.write(w, r, be, target)
+	be, target, ok := m.agentBackend(w, r)
+	if !ok {
+		return
 	}
+	if cb, ok := be.(*channelBackend); ok && m.streamWrite(w, r, cb.tasks, target) {
+		return
+	}
+	m.write(w, r, be, target)
 }
 
 func (m *Module) agentChange(w http.ResponseWriter, r *http.Request) {

@@ -25,8 +25,9 @@ type Session interface {
 }
 
 // Spec describes the process to start. Mode is "shell" (host, agent only),
-// "exec" (inside Container) or "tcp" (a byte tunnel to a loopback Port on
-// the server, agent only).
+// "exec" (inside Container), "tcp" (a byte tunnel to a loopback Port on
+// the server, agent only) or "files" (the file channel: SFTP over the
+// connection, agent only; package filechannel).
 type Spec struct {
 	Mode      string   `json:"mode"`
 	Container string   `json:"container,omitempty"`
@@ -36,6 +37,22 @@ type Spec struct {
 	Port int `json:"port,omitempty"`
 	Cols int `json:"cols"`
 	Rows int `json:"rows"`
+	// Files is a "files" channel's settings. The task carrying the spec
+	// is signed, so the agent knows they come from Core.
+	Files *FilesSpec `json:"files,omitempty"`
+}
+
+// FilesSpec is what a file channel may do. The agent enforces it on top of
+// its own -host-root.
+type FilesSpec struct {
+	// Root is the host path the channel serves; "/" (the host root) is
+	// the only one this version accepts.
+	Root string `json:"root"`
+	// ReadOnly refuses every change in the agent itself.
+	ReadOnly bool `json:"readOnly"`
+	// IdleSeconds closes the channel after that long without requests
+	// (default 120, at most 600).
+	IdleSeconds int `json:"idleSeconds,omitempty"`
 }
 
 // Control is a JSON text frame: resize (towards the process), ready, exit

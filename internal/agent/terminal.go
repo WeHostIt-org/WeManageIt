@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 
 	"github.com/coder/websocket"
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/filechannel"
 	"wemanageit/internal/terminal"
 )
 
@@ -34,16 +36,22 @@ func (c *Client) terminal(ctx context.Context, task agentprotocol.Task) {
 		log.Printf("Terminal connection: %v", err)
 		return
 	}
-	select {
-	case c.terminals <- struct{}{}:
-		defer func() { <-c.terminals }()
-	default:
-		terminal.Reject(ctx, conn, "This server already has the maximum of 16 open terminals")
-		return
-	}
 	var spec terminal.Spec
 	if json.Unmarshal(task.Body, &spec) != nil {
 		terminal.Reject(ctx, conn, "Invalid terminal request")
+		return
+	}
+	// File channels have their own limit, so transfers never use up the
+	// terminals (or the other way round).
+	slots, full := c.terminals, "This server already has the maximum of 16 open terminals"
+	if spec.Mode == filechannel.Mode {
+		slots, full = c.fileChannels, fmt.Sprintf("This server already has the maximum of %d open file channels", filechannel.MaxChannels)
+	}
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+	default:
+		terminal.Reject(ctx, conn, full)
 		return
 	}
 	session, err := c.openTerminal(ctx, spec)
@@ -74,6 +82,15 @@ func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal
 			return nil, err
 		}
 		return terminal.Tunnel(spec.Port)
+	case filechannel.Mode:
+		// The file channel needs host access (-host-root) like the host
+		// task path; Core's Host Management and Allow File Changes
+		// switches decide what it asks for, and the signed spec's
+		// ReadOnly is enforced here.
+		if spec.Files == nil {
+			return nil, errors.New("Invalid file channel request")
+		}
+		return filechannel.NewSession(c.config.HostRoot, *spec.Files)
 	}
 	return nil, errors.New("Unknown terminal mode")
 }

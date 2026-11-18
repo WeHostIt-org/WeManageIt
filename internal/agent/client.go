@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/filechannel"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/hoststats"
 	"wemanageit/internal/imagebuild"
@@ -137,7 +138,9 @@ type Client struct {
 	identity  agentprotocol.Identity
 	procRoot  string // Host /proc parent; replaced in tests.
 	terminals chan struct{}
-	kube      *http.Client
+	// fileChannels bounds open file channels (filechannel.MaxChannels).
+	fileChannels chan struct{}
+	kube         *http.Client
 	// buildCommand starts docker for image builds; tests replace it.
 	buildCommand imagebuild.Command
 	// osCommand starts package managers; tests replace it.
@@ -242,6 +245,7 @@ func New(config Config) (*Client, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
+	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
 	if config.Uptime {

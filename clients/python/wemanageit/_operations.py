@@ -3472,14 +3472,62 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/files", {"id": id}), query, None)
 
-    def download_host_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Download a host file.
+    def open_host_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Open a host file.
 
-        Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.
+        For the editor. Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited (host.download).
 
         ``GET /api/environments/{id}/host/files/content`` · requires administrator.
         """
         return self.call("GET", self._path("/api/environments/{id}/host/files/content", {"id": id}), query, None)
+
+    def download_host_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a host file.
+
+        The file as an attachment (application/octet-stream). Requires enabled host management. Any size when the server's agent has the file channel (read-only; also for a server waiting for approval); up to 8 MiB through a host task on older agents. Audited (host.download).
+
+        ``GET /api/environments/{id}/host/files/download`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/host/files/download", {"id": id}), query, None)
+
+    def start_or_resume_host_upload(self, id: str, body: Any) -> Any:
+        """Start or resume a host upload.
+
+        path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. An older unfinished upload of the same path is replaced. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
+
+        ``POST /api/environments/{id}/host/files/uploads`` · requires administrator.
+        Body schema: ``HostUploadInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/host/files/uploads", {"id": id}), None, body)
+
+    def send_piece_of_host_upload(self, id: str, upload: str, body: Any) -> Any:
+        """Send a piece of a host upload.
+
+        The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. A piece that goes past the upload's size is refused (413) without writing past it. Pieces are written to a hidden part file beside the target.
+
+        ``PATCH /api/environments/{id}/host/files/uploads/{upload}`` · requires administrator.
+        Body schema: ``FileContent`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/environments/{id}/host/files/uploads/{upload}", {"id": id, "upload": upload}), None, body)
+
+    def cancel_host_upload(self, id: str, upload: str) -> Any:
+        """Cancel a host upload.
+
+        Removes the upload's part file from the server at once (otherwise it is removed after 24 hours) and forgets the upload; one already gone is not an error. Needs the same switches as the upload.
+
+        ``DELETE /api/environments/{id}/host/files/uploads/{upload}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/host/files/uploads/{upload}", {"id": id, "upload": upload}), None, None)
+
+    def finish_host_upload(self, id: str, upload: str, body: Any) -> Any:
+        """Finish a host upload.
+
+        Once received equals size: the part file is checked against the SHA-256 of what Core received (and sha256, when sent) and renamed into place with the same checks as PUT content (create, a replaced file keeps its mode and owner). Audited (files.upload).
+
+        ``POST /api/environments/{id}/host/files/uploads/{upload}/commit`` · requires administrator.
+        Body schema: ``HostUploadCommit`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/host/files/uploads/{upload}/commit", {"id": id, "upload": upload}), None, body)
 
     def read_server_s_file_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a server's file settings.
@@ -3503,7 +3551,7 @@ class Operations:
     def upload_or_save_host_file(self, id: str, body: Any) -> Any:
         """Upload or save a host file.
 
-        The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
+        The body is the file: any size when the server's agent has the file channel (it streams to a hidden part file, checked by SHA-256, then renamed into place), at most 64 MiB on older agents. path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
 
         ``PUT /api/environments/{id}/host/files/content`` · requires administrator.
         Body schema: ``FileContent`` in the OpenAPI contract.
