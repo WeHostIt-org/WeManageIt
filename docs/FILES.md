@@ -20,7 +20,7 @@ Transfers and changes go through the server's **file channel**: an SFTP session 
 - **Uploads and edits** are written to a hidden part file (`.wmi-part-…`) in the same folder. Core and the agent each compute the SHA-256 of what arrived. Only when they match is the part renamed into place, so a reader never sees half a file. A part that fails the check is removed.
 - **Resumable uploads.** The Files tab sends files in 8 MiB pieces. If the connection drops, it continues from the last piece the server stored. A part left behind is removed after 24 hours.
 - **Replaced files** keep their mode and owner. New files take the mode you give, 0644 by default.
-- **Paths** are confined to the host root with `os.Root`, so links can't lead outside it. Part files are never followed through a link.
+- **Paths** are confined to the host root with `os.Root`, so links can't lead outside it. A part file is never written or put in place through a link, inside the root or out of it. Only regular files are read; FIFOs and devices are refused.
 - **Refused paths:** the root folder itself, and `/proc`, `/sys` and `/dev`, where a write changes the running system rather than a file.
 - **Limits:** at most 8 file channels per server at once; an idle channel closes after two minutes.
 

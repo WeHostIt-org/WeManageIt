@@ -168,27 +168,25 @@ func Write(root, p string, c Change, src io.Reader) (*Entry, error) {
 	var suffix [6]byte
 	_, _ = rand.Read(suffix[:])
 	tmp := path.Join(path.Dir(rel), "."+path.Base(rel)+".wmi-"+hex.EncodeToString(suffix[:]))
-	f, err := r.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := openNoFollow(r, tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, changeError(err)
 	}
 	done := false
 	defer func() {
+		_ = f.Close()
 		if !done {
 			_ = r.Remove(tmp)
 		}
 	}()
 	n, err := io.Copy(f, io.LimitReader(src, MaxUploadBytes+1))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
 	if err != nil {
 		return nil, changeError(err)
 	}
 	if n > MaxUploadBytes {
 		return nil, &Error{400, fmt.Sprintf("File exceeds the %d MiB upload limit", MaxUploadBytes>>20)}
 	}
-	if err = place(r, tmp, rel, mode, existing); err != nil {
+	if err = place(r, f, tmp, rel, mode, existing); err != nil {
 		return nil, err
 	}
 	done = true
@@ -233,20 +231,85 @@ func writeTarget(r *os.Root, rel string, c Change) (fs.FileMode, fs.FileInfo, er
 	}
 }
 
-// place gives the finished temporary file tmp its mode (and the owner of
-// the file it replaces) and renames it over rel.
-func place(r *os.Root, tmp, rel string, mode fs.FileMode, existing fs.FileInfo) error {
-	if err := r.Chmod(tmp, mode); err != nil {
-		return changeError(err)
-	}
+// place gives the finished temporary file f (named tmp) the owner of the
+// file it replaces and its mode, through the descriptor, closes it and
+// renames it over rel. A name swapped for a link or another file meanwhile
+// gets no owner or mode from the agent, and the rename is reported as failed
+// when what arrived at rel is not f.
+func place(r *os.Root, f *os.File, tmp, rel string, mode fs.FileMode, existing fs.FileInfo) error {
 	if existing != nil {
-		keepOwner(r, tmp, existing)
+		// Before the mode: changing the owner clears set-id bits.
+		keepOwner(f, existing)
 	}
-	if err := r.Rename(tmp, rel); err != nil {
+	if err := f.Chmod(mode); err != nil {
 		return changeError(err)
+	}
+	placed, err := f.Stat()
+	if err != nil {
+		return changeError(err)
+	}
+	if err = f.Close(); err != nil {
+		return changeError(err)
+	}
+	if err = r.Rename(tmp, rel); err != nil {
+		return changeError(err)
+	}
+	if now, err := r.Lstat(rel); err != nil || !os.SameFile(placed, now) {
+		return &Error{409, "The file was replaced by something else while it was put in place"}
 	}
 	return nil
 }
+
+// errLink refuses a link where a file the agent wrote must be.
+var errLink = &Error{400, "An upload part must be a regular file, not a link"}
+
+// OpenPart opens a part file in r without following a link (also one
+// within the root): it must be a regular file the agent owns, with no
+// other link. The file channel writes resumed uploads through it.
+func OpenPart(r *os.Root, rel string, flag int) (*os.File, error) {
+	f, err := openNoFollow(r, rel, flag, 0o600)
+	if err != nil {
+		return nil, changeError(err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, changeError(err)
+	}
+	if !info.Mode().IsRegular() || !soleOwn(info) {
+		f.Close()
+		return nil, &Error{400, "An upload part must be a regular file of the agent's own, with no other link"}
+	}
+	return f, nil
+}
+
+// OpenRead opens rel in r to read a regular file. The type is checked
+// before the open, so devices are not opened, and again on the descriptor,
+// which is opened without blocking, so a FIFO swapped in cannot hang the
+// reader. Pseudo-files under /proc and /sys are regular files and stay
+// readable; FIFOs, sockets and devices are refused.
+func OpenRead(r *os.Root, rel string) (*os.File, fs.FileInfo, error) {
+	if info, err := r.Stat(rel); err != nil {
+		return nil, nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, nil, errNotRegular
+	}
+	f, err := r.OpenFile(rel, readFlag, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errNotRegular
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+var errNotRegular = &Error{400, "Only regular files can be read"}
 
 // PartPrefix starts the name of a part file: an upload in progress, kept
 // hidden beside its target until Commit renames it into place (the file
@@ -295,8 +358,9 @@ func partOf(part, target string) (string, error) {
 // Commit puts a finished part file, written beside p, in place of p, with
 // the checks and guarantees of Write: c.Create refuses to replace a file,
 // c.Expect refuses a file changed since it was opened, and a replaced file
-// keeps its mode and owner. The part must be a regular file; a link named
-// as one is refused, never followed.
+// keeps its mode and owner. The part must be a regular file of the agent's
+// own with a single link; a link named as one is refused, never followed,
+// and mode and owner are set through its descriptor.
 func Commit(root, part, p string, c Change) (*Entry, error) {
 	_, rel, err := changeable(p)
 	if err != nil {
@@ -311,18 +375,16 @@ func Commit(root, part, p string, c Change) (*Entry, error) {
 		return nil, err
 	}
 	defer r.Close()
-	info, err := r.Lstat(partRel)
+	f, err := OpenPart(r, partRel, os.O_RDONLY)
 	if err != nil {
-		return nil, changeError(err)
+		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, &Error{400, "An upload part must be a regular file"}
-	}
+	defer f.Close()
 	mode, existing, err := writeTarget(r, rel, c)
 	if err != nil {
 		return nil, err
 	}
-	if err = place(r, partRel, rel, mode, existing); err != nil {
+	if err = place(r, f, partRel, rel, mode, existing); err != nil {
 		return nil, err
 	}
 	return entryOf(r, rel), nil
@@ -357,7 +419,7 @@ func RemovePart(root, part string) error {
 }
 
 func digest(r *os.Root, rel string) (string, error) {
-	f, err := r.Open(rel)
+	f, _, err := OpenRead(r, rel)
 	if err != nil {
 		return "", err
 	}

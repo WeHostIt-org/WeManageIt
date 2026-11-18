@@ -369,18 +369,14 @@ func Read(root, p string) (*File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	f, err := r.Open(rel)
+	f, info, err := OpenRead(r, rel)
+	if errors.Is(err, errNotRegular) {
+		return nil, &Error{400, "Only regular files can be downloaded"}
+	}
 	if err != nil {
 		return nil, fileError(err)
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, fileError(err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, &Error{400, "Only regular files can be downloaded"}
-	}
 	limit := fmt.Sprintf("File exceeds the %d MiB download limit", MaxFileBytes>>20)
 	if info.Size() > MaxFileBytes {
 		return nil, &Error{400, limit}
@@ -414,18 +410,14 @@ func Hash(root, p string, offset, length int64) (string, int64, error) {
 		return "", 0, err
 	}
 	defer r.Close()
-	f, err := r.Open(rel)
+	f, _, err := OpenRead(r, rel)
+	if errors.Is(err, errNotRegular) {
+		return "", 0, &Error{400, "Only regular files can be hashed"}
+	}
 	if err != nil {
 		return "", 0, fileError(err)
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return "", 0, fileError(err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", 0, &Error{400, "Only regular files can be hashed"}
-	}
 	var src io.Reader = io.NewSectionReader(f, offset, 1<<62)
 	if length >= 0 {
 		src = io.LimitReader(src, length)

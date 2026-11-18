@@ -217,16 +217,10 @@ func (h *handlers) Fileread(r *sftp.Request) (io.ReaderAt, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := h.root.Open(rel)
+	// Regular files only (pseudo-files under /proc and /sys are), checked
+	// before the open and on the descriptor: a FIFO or device is never read.
+	f, _, err := hostinfo.OpenRead(h.root, rel)
 	if err != nil {
-		return nil, fail(err)
-	}
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
-		if err == nil {
-			err = &hostinfo.Error{Status: 400, Message: "Only regular files can be downloaded"}
-		}
 		return nil, fail(err)
 	}
 	return f, nil
@@ -246,16 +240,18 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	}
 	flags := r.Pflags()
 	if hostinfo.IsPart(path.Base(rel)) {
-		if info, err := h.root.Lstat(rel); err == nil && !info.Mode().IsRegular() {
-			return nil, fail(&hostinfo.Error{Status: 400, Message: "An upload part must be a regular file"})
-		}
-		mode := os.O_WRONLY | os.O_CREATE | noFollow
-		if flags.Trunc {
-			mode |= os.O_TRUNC
-		}
-		f, err := h.root.OpenFile(rel, mode, 0o600)
+		// Opened without following a link, also one inside the root, and
+		// checked on the descriptor: a regular file of the agent's own with
+		// no other link. Truncating waits for that check.
+		f, err := hostinfo.OpenPart(h.root, rel, os.O_WRONLY|os.O_CREATE)
 		if err != nil {
 			return nil, fail(err)
+		}
+		if flags.Trunc {
+			if err = f.Truncate(0); err != nil {
+				f.Close()
+				return nil, fail(err)
+			}
 		}
 		return f, nil
 	}
@@ -268,7 +264,7 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	var id [12]byte
 	_, _ = rand.Read(id[:])
 	part := path.Join(path.Dir(rel), hostinfo.PartPrefix+hex.EncodeToString(id[:]))
-	f, err := h.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL|noFollow, 0o600)
+	f, err := h.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, fail(err)
 	}
