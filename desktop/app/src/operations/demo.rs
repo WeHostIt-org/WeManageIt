@@ -7,11 +7,11 @@ use wmi_desktop_core::ops::{
     StatusUpdate,
 };
 
-use super::{approvals, backups, changes, columns, heading, incidents, oncall, restore, status, Ops};
+use super::{approvals, backups, changes, columns, fleets, heading, incidents, oncall, restore, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 7] = ["backups", "restore", "status", "incident", "oncall", "changes", "approvals"];
+pub const PAGES: [&str; 8] = ["backups", "restore", "status", "incident", "oncall", "changes", "approvals", "fleets"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -37,6 +37,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::OnCall(p) => oncall::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Changes(p) => changes::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Approvals(p) => approvals::rows(s, p, &keep, &mut visible, &mut table),
+        Ops::Fleets(p) => fleets::rows(s, p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
@@ -324,6 +325,58 @@ pub fn page(s: &AppState, which: &str) {
             show(s, Section::Approvals, 0, &Ops::Approvals(page));
             let fields = approvals::side(s, &first);
             s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
+        }
+        "fleets" => {
+            let ago = |mins: i64| oncall::stamp(super::now() - mins * 60);
+            let ids =
+                |prefix: &str, n: usize| (1..=n).map(|i| serde_json::json!({"id": format!("{prefix}{i}"), "name": format!("{prefix}{i}")})).collect::<Vec<_>>();
+            let edge = vec![
+                serde_json::json!({"id": "eb1", "name": "edge-ber-1", "edge": true}),
+                serde_json::json!({"id": "eb2", "name": "edge-ber-2", "edge": true}),
+                serde_json::json!({"id": "em1", "name": "edge-muc-1", "edge": true}),
+                serde_json::json!({"id": "em2", "name": "edge-muc-2", "edge": true}),
+            ];
+            let page: fleets::Page = fleets::Page {
+                tab: 1,
+                groups: serde_json::from_value(serde_json::json!([
+                    {"id": "g1", "name": "Edge sites", "kind": "edge", "purpose": "site", "matchTags": ["edge"], "members": edge, "updatedAt": ago(3000), "updatedBy": "kyle"},
+                    {"id": "g2", "name": "Lab", "purpose": "stage", "members": ids("lab-", 5), "updatedAt": ago(9000), "updatedBy": "alex"},
+                    {"id": "g3", "name": "Production", "purpose": "stage", "matchTags": ["prod"], "members": ids("docker-0", 6), "updatedAt": ago(20000)},
+                    {"id": "g4", "name": "Customer Acme", "purpose": "customer", "members": ids("acme-", 2), "updatedAt": ago(40000)}
+                ]))
+                .unwrap_or_default(),
+                deployments: serde_json::from_value(serde_json::json!([
+                    {"id": "d1", "name": "node-exporter", "project": "node-exporter", "groupIds": ["g1"], "source": "git", "file": "main", "commit": "4f2a91c0",
+                     "autoReconcile": true, "targets": [{"environmentId": "eb1", "environment": "edge-ber-1", "state": "succeeded", "deployedAt": ago(200), "deployedBy": "kyle"}]},
+                    {"id": "d2", "name": "promtail", "project": "promtail", "groupIds": ["g1", "g2"], "source": "inline",
+                     "targets": [{"environmentId": "eb1", "environment": "edge-ber-1", "state": "succeeded", "deployedAt": ago(800), "deployedBy": "GitOps"}]},
+                    {"id": "d3", "name": "watchtower", "project": "watchtower", "groupIds": ["g2"], "environmentIds": [], "source": "inline",
+                     "targets": [{"environmentId": "lab-1", "environment": "lab-1", "state": "failed", "deployedAt": ago(4000), "deployedBy": "alex"}]}
+                ]))
+                .unwrap_or_default(),
+                jobs: serde_json::from_value(serde_json::json!([
+                    {"id": "j1", "name": "Rotate logs", "description": "Trim /var/log on every Edge server", "schedule": "0 3 * * *", "timezone": "UTC", "enabled": true,
+                     "nextRun": ago(-600), "groupIds": ["g1"], "lastRun": {"id": "r1", "trigger": "schedule", "actor": "Schedule", "startedAt": ago(840), "targets": []}},
+                    {"id": "j2", "name": "Collect diagnostics", "groupIds": ["g2"], "enabled": true}
+                ]))
+                .unwrap_or_default(),
+                policies: serde_json::from_value(serde_json::json!([
+                    {"id": "p1", "name": "Approved registries", "enforce": true, "groupIds": ["g1"], "checkedAt": ago(30),
+                     "report": {"environments": 4, "compliant": 4, "drift": [{"deploymentId": "d1", "deployment": "node-exporter", "environmentId": "eb1", "environment": "edge-ber-1", "state": "changed"}]}},
+                    {"id": "p2", "name": "Required labels", "groupIds": ["g2"]}
+                ]))
+                .ok(),
+            };
+            let plan: wmi_desktop_core::fleets::FleetPlan = serde_json::from_value(serde_json::json!({"commit": "4f2a91c0", "targets": [
+                {"environmentId": "eb1", "environment": "edge-ber-1", "action": "update", "diff": "- image: prom/node-exporter:v1.8.1\n+ image: prom/node-exporter:v1.8.2\n"},
+                {"environmentId": "eb2", "environment": "edge-ber-2", "action": "unchanged"},
+                {"environmentId": "em1", "environment": "edge-muc-1", "action": "blocked", "missing": ["SITE_ID"]},
+                {"environmentId": "em2", "environment": "edge-muc-2", "action": "unchanged"}
+            ]}))
+            .unwrap_or_default();
+            let first = page.deployments.first().cloned().unwrap_or_default();
+            show(s, Section::Fleets, 1, &Ops::Fleets(page));
+            fleets::deployment_side(s, &first, Some(&plan));
         }
         _ => {}
     }

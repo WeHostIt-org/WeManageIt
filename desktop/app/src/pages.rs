@@ -183,7 +183,7 @@ fn live_key(section: Section) -> &'static str {
 }
 
 /// Every key the app follows while signed in.
-pub const LIVE_KEYS: [&str; 11] = [
+pub const LIVE_KEYS: [&str; 12] = [
     "api:/environments",
     "api:/stacks",
     "api:/jobs",
@@ -195,6 +195,7 @@ pub const LIVE_KEYS: [&str; 11] = [
     "api:/oncall",
     "api:/changes",
     "api:/approvals",
+    "api:/fleets",
 ];
 
 pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
