@@ -19,6 +19,7 @@ mod builds;
 mod checkouts;
 mod gitops;
 mod procedures;
+mod promotions;
 mod runbooks;
 mod schedules;
 mod triggers;
