@@ -65,6 +65,7 @@ import {
   webdavText,
   type FileProtocol,
 } from "./model";
+import { ftpsText, ipv4Problem, passivePorts, passiveRange } from "./model";
 
 test("linkState words every state a link has", () => {
   assert.deepEqual(linkState("active"), { tone: "good", text: "Active" });
@@ -335,6 +336,69 @@ test("listenerText and listenProblem", () => {
   assert.ok(listenProblem("2222"));
   assert.ok(listenProblem(":99999"));
   assert.ok(listenProblem("host:x"));
+});
+
+test("passivePorts reads a passive port range", () => {
+  assert.deepEqual(passivePorts("50000–50099"), {
+    start: 50000,
+    end: 50099,
+    problem: "",
+  });
+  assert.deepEqual(passivePorts(" 50000 - 50099 "), {
+    start: 50000,
+    end: 50099,
+    problem: "",
+  });
+  assert.equal(passivePorts("50000-50000").problem, "");
+  assert.ok(passivePorts("50000").problem);
+  assert.ok(passivePorts("a-b").problem);
+  assert.ok(passivePorts("1000-1100").problem);
+  assert.ok(passivePorts("65000-65536").problem);
+  assert.ok(passivePorts("50099-50000").problem);
+  assert.equal(passivePorts("50000-50999").problem, "");
+  assert.ok(passivePorts("50000-51000").problem);
+  assert.equal(passiveRange(50000, 50099), "50000–50099");
+  assert.equal(passiveRange(), "50000–50099");
+});
+
+test("ipv4Problem and ftpsText", () => {
+  assert.equal(ipv4Problem(""), "");
+  assert.equal(ipv4Problem("203.0.113.10"), "");
+  assert.ok(ipv4Problem("203.0.113"));
+  assert.ok(ipv4Problem("203.0.113.256"));
+  assert.ok(ipv4Problem("::1"));
+  assert.ok(ipv4Problem("files.example"));
+  const p: FileProtocol = {
+    protocol: "ftps",
+    enabled: true,
+    listen: ":2121",
+    options: {
+      scp: false,
+      rsaKey: false,
+      maxConnections: 256,
+      maxPerAddress: 16,
+      idleMinutes: 10,
+    },
+    state: {
+      listening: true,
+      address: ":2121",
+      sessions: 2,
+      error: "",
+      role: "active",
+    },
+    available: true,
+    updatedAt: "",
+    version: 1,
+  };
+  assert.equal(ftpsText(p).text, "Listening On :2121 · 2 Sessions");
+  assert.equal(ftpsText({ ...p, enabled: false }).text, "Off");
+  assert.equal(
+    ftpsText({
+      ...p,
+      state: { ...p.state, listening: false, role: "standby" },
+    }).text,
+    "Served By The Active Core",
+  );
 });
 
 test("file connection labels, ports and addresses", () => {

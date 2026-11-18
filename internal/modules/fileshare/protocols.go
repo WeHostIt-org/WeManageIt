@@ -33,7 +33,7 @@ const hostKeyPurpose = "fileshare.hostkey"
 const oldKeyDays = 7
 
 // editableProtocols are the protocols this version can serve.
-var editableProtocols = map[string]bool{"sftp": true, "webdav": true}
+var editableProtocols = map[string]bool{"sftp": true, "webdav": true, "ftps": true}
 
 // ProtocolOptions are a protocol's switches. SFTP: SCP and the RSA host
 // key; every protocol: connection caps and idle timeout.
@@ -43,6 +43,23 @@ type ProtocolOptions struct {
 	MaxConnections int  `json:"maxConnections"`
 	MaxPerAddress  int  `json:"maxPerAddress"`
 	IdleMinutes    int  `json:"idleMinutes"`
+	// FTPS: ImplicitListen is an implicit-TLS address (empty: none);
+	// passive data connections use PassiveStart–PassiveEnd and announce
+	// PassiveHost (an IPv4 address; empty: the address the client
+	// reached). AllowPlain also serves anonymous read-only access without
+	// TLS (protocol ftp).
+	ImplicitListen string `json:"implicitListen,omitempty"`
+	PassiveStart   int    `json:"passiveStart,omitempty"`
+	PassiveEnd     int    `json:"passiveEnd,omitempty"`
+	PassiveHost    string `json:"passiveHost,omitempty"`
+	AllowPlain     bool   `json:"allowPlain,omitempty"`
+}
+
+// ftpsDefaults fills FTPS's passive range.
+func (o *ProtocolOptions) ftpsDefaults() {
+	if o.PassiveStart == 0 && o.PassiveEnd == 0 {
+		o.PassiveStart, o.PassiveEnd = ftpsPassiveStart, ftpsPassiveEnd
+	}
 }
 
 func (o *ProtocolOptions) defaults() {
@@ -113,6 +130,12 @@ func (m *Module) protocolRow(ctx context.Context, q pgx.Row) (protocolRow, error
 	}
 	_ = json.Unmarshal(opts, &p.Options)
 	p.Options.defaults()
+	if p.Protocol == "ftps" {
+		p.Options.ftpsDefaults()
+		if p.Listen == "" {
+			p.Listen = defaultFTPSListen
+		}
+	}
 	p.Available = editableProtocols[p.Protocol]
 	return p, nil
 }
@@ -321,8 +344,18 @@ func (m *Module) updateProtocol(w http.ResponseWriter, r *http.Request) {
 	case protocol == "webdav":
 		// WebDAV is served on Core's own HTTPS address, at /dav/.
 		in.Listen = ""
+	case in.Listen == "" && protocol == "ftps":
+		in.Listen = defaultFTPSListen
 	case in.Listen == "":
 		in.Listen = ":2222"
+	}
+	if protocol == "ftps" {
+		if err := checkFTPSOptions(&in); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	} else {
+		in.Options.ImplicitListen, in.Options.PassiveStart, in.Options.PassiveEnd, in.Options.PassiveHost, in.Options.AllowPlain = "", 0, 0, "", false
 	}
 	if in.Listen != "" {
 		if err := validListen(in.Listen); err != nil {
@@ -340,8 +373,10 @@ func (m *Module) updateProtocol(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Connections per address cannot be more than the total")
 		return
 	}
-	// Turning a protocol on opens a port to the internet: confirm it's you.
-	if in.Enabled && !cur.Enabled && (m.StepUp == nil || !m.StepUp(w, r)) {
+	// Turning a protocol on opens a port to the internet, and plain FTP
+	// sends in the clear: confirm it's you.
+	stepUp := (in.Enabled && !cur.Enabled) || (o.AllowPlain && !cur.Options.AllowPlain)
+	if stepUp && (m.StepUp == nil || !m.StepUp(w, r)) {
 		if m.StepUp == nil {
 			platform.Error(w, 403, "Confirm it's you first")
 		}
@@ -603,6 +638,22 @@ func (m *Module) connect(r *http.Request, shares []PortalShare) []Connect {
 				}
 			} else {
 				c.Note = "SFTP is not turned on for this server. Ask your administrator."
+			}
+			out = append(out, c)
+		}
+	}
+	if allowed["ftps"] {
+		if p, err := m.loadProtocol(ctx, "ftps"); err == nil {
+			c := Connect{Protocol: "ftps", Label: "FTPS"}
+			if p.Enabled {
+				c.Available, c.Host, c.Port = true, m.connectHost(ctx, r), listenPort(p.Listen, 2121)
+				c.Command = fmt.Sprintf("curl --ssl-reqd -u {user} ftp://%s:%d/", c.Host, c.Port)
+				c.Note = "FileZilla and WinSCP: FTP with explicit TLS (Require explicit FTP over TLS), passive mode, the host and port above. Sign in with your username and file access password."
+				if p.Options.ImplicitListen != "" {
+					c.Note += fmt.Sprintf(" Implicit TLS is on port %d.", listenPort(p.Options.ImplicitListen, 990))
+				}
+			} else {
+				c.Note = "FTPS is not turned on for this server. Ask your administrator."
 			}
 			out = append(out, c)
 		}

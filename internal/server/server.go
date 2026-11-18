@@ -1685,6 +1685,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	certificateModule.Register(private)
 	certificateModule.PublicURL = actionModule.PublicURL
+	// FTPS serves Core's certificate, so renewals apply.
+	fileshareModule.TLS = certificateModule.TLSConfig
 	// Compliance and drift: benchmarks, CEL policies at admission and
 	// continuously, drift, waivers, remediation and reports.
 	complianceModule, err := compliance.New(migrationCtx, db, vault, queue)

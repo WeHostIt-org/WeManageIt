@@ -14705,12 +14705,22 @@ pub struct FileProtocolInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FileProtocolInputOptions {
+    #[serde(rename = "allowPlain", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_plain: ::std::option::Option<bool>,
     #[serde(rename = "idleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub idle_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "implicitListen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub implicit_listen: ::std::option::Option<::std::string::String>,
     #[serde(rename = "maxConnections", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_connections: ::std::option::Option<i64>,
     #[serde(rename = "maxPerAddress", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_per_address: ::std::option::Option<i64>,
+    #[serde(rename = "passiveEnd", skip_serializing_if = "::std::option::Option::is_none")]
+    pub passive_end: ::std::option::Option<i64>,
+    #[serde(rename = "passiveHost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub passive_host: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "passiveStart", skip_serializing_if = "::std::option::Option::is_none")]
+    pub passive_start: ::std::option::Option<i64>,
     #[serde(rename = "rsaKey", skip_serializing_if = "::std::option::Option::is_none")]
     pub rsa_key: ::std::option::Option<bool>,
     #[serde(rename = "scp", skip_serializing_if = "::std::option::Option::is_none")]
@@ -14733,12 +14743,22 @@ pub struct FileProtocolOldHostKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FileProtocolOptions {
+    #[serde(rename = "allowPlain")]
+    pub allow_plain: bool,
     #[serde(rename = "idleMinutes")]
     pub idle_minutes: i64,
+    #[serde(rename = "implicitListen")]
+    pub implicit_listen: ::std::string::String,
     #[serde(rename = "maxConnections")]
     pub max_connections: i64,
     #[serde(rename = "maxPerAddress")]
     pub max_per_address: i64,
+    #[serde(rename = "passiveEnd")]
+    pub passive_end: i64,
+    #[serde(rename = "passiveHost")]
+    pub passive_host: ::std::string::String,
+    #[serde(rename = "passiveStart")]
+    pub passive_start: i64,
     #[serde(rename = "rsaKey")]
     pub rsa_key: bool,
     #[serde(rename = "scp")]

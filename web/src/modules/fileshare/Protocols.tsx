@@ -1,8 +1,8 @@
 // The Protocols page of the File Sharing workspace (docs/FILE-SHARING.md):
 // the protocol servers on Core and the File Share page's settings, after
 // the approved mockup (docs/design/file-sharing/protocols.html). This
-// version serves SFTP, SCP and WebDAV; FTPS and the LAN connectors join
-// the page as they are built. The Anonymous Access panel has no mockup of
+// version serves SFTP, SCP, WebDAV and FTPS; the LAN connectors join the
+// page as they are built. The Anonymous Access panel has no mockup of
 // its own: it is a small settings panel in the File Share Page panel's
 // style.
 import { useCallback, useEffect, useState } from "react";
@@ -11,8 +11,12 @@ import { useLive } from "../../lib/live";
 import { ErrorBox, Field, LiveNotice, SectionTitle } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import {
+  ftpsText,
+  ipv4Problem,
   limitProblem,
   listenProblem,
+  passivePorts,
+  passiveRange,
   listenerText,
   mbpsText,
   webdavText,
@@ -59,7 +63,8 @@ export default function Protocols() {
   const [error, setError] = useState("");
   const [pageDirty, setDirty] = useState(false);
   const [anonDirty, setAnonDirty] = useState(false);
-  const dirty = pageDirty || anonDirty;
+  const [ftpsDirty, setFtpsDirty] = useState(false);
+  const dirty = pageDirty || anonDirty || ftpsDirty;
   const load = useCallback(async () => {
     try {
       const [p, pg, st] = await Promise.all([
@@ -90,7 +95,8 @@ export default function Protocols() {
   );
   const sftp = list?.find((p) => p.protocol === "sftp");
   const webdav = list?.find((p) => p.protocol === "webdav" && p.available);
-  const standby = sftp?.state.role === "standby";
+  const ftps = list?.find((p) => p.protocol === "ftps" && p.available);
+  const standby = (list ?? []).some((p) => p.state.role === "standby");
   return (
     <>
       <SectionTitle
@@ -108,7 +114,8 @@ export default function Protocols() {
       {standby && (
         <p className="fs-callout">
           This Core is a standby: it forwards SFTP connections to the active
-          Core with the client’s address. Sessions are counted there.
+          Core with the client’s address. Sessions are counted there. FTPS is
+          served by the active Core only.
         </p>
       )}
       {!list || !page ? (
@@ -129,6 +136,15 @@ export default function Protocols() {
               key={webdav.version}
               p={webdav}
               onSaved={load}
+              onError={setError}
+            />
+          )}
+          {ftps && (
+            <FTPSPanel
+              key={ftps.version}
+              p={ftps}
+              onSaved={load}
+              onDirty={setFtpsDirty}
               onError={setError}
             />
           )}
@@ -440,6 +456,164 @@ function WebDAVPanel({
           certificate. Basic authentication over TLS with file access passwords;
           no cookies.
         </p>
+      </div>
+    </Panel>
+  );
+}
+
+function FTPSPanel({
+  p,
+  onSaved,
+  onDirty,
+  onError,
+}: {
+  p: FileProtocol;
+  onSaved: () => Promise<void>;
+  onDirty: (d: boolean) => void;
+  onError: (e: string) => void;
+}) {
+  const o = p.options;
+  const savedRange = passiveRange(o.passiveStart, o.passiveEnd);
+  const [listen, setListen] = useState(p.listen || ":2121");
+  const [implicit, setImplicit] = useState(o.implicitListen ?? "");
+  const [range, setRange] = useState(savedRange);
+  const [host, setHost] = useState(o.passiveHost ?? "");
+  const [plain, setPlain] = useState(!!o.allowPlain);
+  const [busy, setBusy] = useState(false);
+  const changed =
+    listen !== (p.listen || ":2121") ||
+    implicit !== (o.implicitListen ?? "") ||
+    range !== savedRange ||
+    host !== (o.passiveHost ?? "") ||
+    plain !== !!o.allowPlain;
+  useEffect(() => onDirty(changed), [changed, onDirty]);
+  const ports = passivePorts(range);
+  const problem =
+    listenProblem(listen) ||
+    (implicit.trim() ? listenProblem(implicit) : "") ||
+    ports.problem ||
+    ipv4Problem(host);
+  const state = ftpsText(p);
+  async function save(enabled: boolean) {
+    setBusy(true);
+    onError("");
+    try {
+      // Turning FTPS or Plain FTP on asks for step-up; api() handles it.
+      await api(`/file-protocols/ftps`, "PUT", {
+        enabled,
+        listen: listen.trim(),
+        version: p.version,
+        options: {
+          ...o,
+          implicitListen: implicit.trim(),
+          passiveStart: ports.start,
+          passiveEnd: ports.end,
+          passiveHost: host.trim(),
+          allowPlain: plain,
+        },
+      });
+      onDirty(false);
+      await onSaved();
+    } catch (e) {
+      onError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel
+      title="FTPS"
+      meta={
+        <Status tone={state.tone === "neutral" ? "unknown" : state.tone}>
+          {state.text}
+        </Status>
+      }
+      action={
+        <label className="check">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="FTPS on"
+            checked={p.enabled}
+            disabled={busy || (!p.enabled && !!problem)}
+            onChange={(e) => void save(e.target.checked)}
+          />
+          <span>{p.enabled ? "On" : "Off"}</span>
+        </label>
+      }
+    >
+      <div className="fs-protocol">
+        <div className="fs-form">
+          <div className="form-grid">
+            <Field label="Explicit TLS Port">
+              <input
+                className="mono"
+                value={listen}
+                onChange={(e) => setListen(e.target.value)}
+              />
+            </Field>
+            <Field label="Implicit TLS Port">
+              <input
+                className="mono"
+                value={implicit}
+                placeholder="Off (990)"
+                onChange={(e) => setImplicit(e.target.value)}
+              />
+            </Field>
+            <Field label="Passive Ports">
+              <input
+                className="mono"
+                value={range}
+                onChange={(e) => setRange(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Passive Address"
+              hint="The address clients connect to for data"
+            >
+              <input
+                className="mono"
+                value={host}
+                placeholder="The address the client reached"
+                onChange={(e) => setHost(e.target.value)}
+              />
+            </Field>
+          </div>
+          {problem && changed && <p className="fs-callout">{problem}</p>}
+          {changed && (
+            <div>
+              <button
+                className="primary"
+                disabled={busy || !!problem}
+                onClick={() => void save(p.enabled)}
+              >
+                Save
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="fs-form">
+          <h3>Plain FTP</h3>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={plain}
+              onChange={(e) => setPlain(e.target.checked)}
+            />
+            <span>
+              Allow Plain FTP
+              <small>
+                Usernames, passwords and files cross the network unencrypted.
+                Never for administrators, two-factor or SSO accounts.
+                Recommended only for anonymous read-only shares.
+              </small>
+            </span>
+          </label>
+          <p className="fs-callout bad">
+            When on, plain FTP is <strong>Not Encrypted</strong>: anonymous
+            read-only access only.
+          </p>
+        </div>
       </div>
     </Panel>
   );

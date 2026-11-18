@@ -29560,13 +29560,28 @@
           "options": {
             "additionalProperties": false,
             "properties": {
+              "allowPlain": {
+                "type": "boolean"
+              },
               "idleMinutes": {
                 "type": "integer"
+              },
+              "implicitListen": {
+                "type": "string"
               },
               "maxConnections": {
                 "type": "integer"
               },
               "maxPerAddress": {
+                "type": "integer"
+              },
+              "passiveEnd": {
+                "type": "integer"
+              },
+              "passiveHost": {
+                "type": "string"
+              },
+              "passiveStart": {
                 "type": "integer"
               },
               "rsaKey": {
@@ -29657,13 +29672,28 @@
           "options": {
             "additionalProperties": false,
             "properties": {
+              "allowPlain": {
+                "type": "boolean"
+              },
               "idleMinutes": {
                 "type": "integer"
+              },
+              "implicitListen": {
+                "type": "string"
               },
               "maxConnections": {
                 "type": "integer"
               },
               "maxPerAddress": {
+                "type": "integer"
+              },
+              "passiveEnd": {
+                "type": "integer"
+              },
+              "passiveHost": {
+                "type": "string"
+              },
+              "passiveStart": {
                 "type": "integer"
               },
               "rsaKey": {

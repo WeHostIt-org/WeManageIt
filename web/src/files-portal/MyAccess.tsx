@@ -112,7 +112,7 @@ export default function MyAccess({ me }: { me: Me }) {
       <p className="muted">
         {via
           ? `You sign in here with ${via}. `
-          : "File programs (SFTP, WebDAV) sign in with a file access password or an SSH key. "}
+          : "File programs (SFTP, FTPS, WebDAV) sign in with a file access password or an SSH key. "}
         {access?.signIn === "sso" &&
           `File programs cannot use ${via}, so they use a file access password or an SSH key instead.`}
         {access?.accountPassword &&

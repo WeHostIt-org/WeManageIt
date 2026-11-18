@@ -3,7 +3,7 @@
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
 > from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
-> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6, [§12.5](#125-as-built-in-f7) for F7). The
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6, [§12.5](#125-as-built-in-f7) for F7, [§6.6](#66-as-built-in-f8-ftps) for F8). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
 > The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
@@ -444,6 +444,40 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 - **Anonymous SFTP** waits for links and anonymous access (F5).
 - **Omitted screens** (no mockup): none beyond the mockup's WebDAV, FTPS and connector panels, which arrive with
   their phases; the hostname field shows the stored value read-only until F9.
+
+### 6.6 As built in F8 (FTPS)
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#ftps).
+
+**What was built**
+
+- `fileshare/ftps.go`: `github.com/fclairamb/ftpserverlib` v0.32.7 (MIT; brings `github.com/spf13/afero` v1.15.0,
+  Apache-2.0) with a driver over file sessions, as SFTP: list, download (REST for downloads), upload through
+  `ShareFS.Create` committed at the end of the transfer and dropped when the library reports an interrupted one,
+  mkdir, rename inside a share, delete. Explicit TLS on `listen`, implicit TLS on `options.implicitListen`, both with
+  Core's certificate (`certificates.TLSConfig`), TLS 1.2 minimum. Passive range and passive address options;
+  connection caps and idle timeout as SFTP. `ftps` is now editable in `file_protocols`.
+- TLS required on control and data for everyone (`PreAuthUser` sets it per connection); with `allowPlain` (step-up)
+  the server accepts plain connections but refuses a named account at `USER`, before its password; plain anonymous
+  sessions use protocol `ftp`, which a share must list in its anonymous protocols.
+- My Access lists FTPS. Web: the FTPS panel on Protocols after `protocols.html`.
+- Tests: `internal/server` `TestFTPS` with `github.com/jlaffaye/ftp`: explicit and implicit TLS, web password
+  refused, list, download, upload (3.6 MB), resumed upload refused, mkdir, rename, delete, root read-only, traversal,
+  named account refused on plain, anonymous over FTPS and (with Allow Plain FTP) plain, read-only, Activity protocols;
+  then the F6 FTPS client against it: a pinned-certificate File Connection, test, download, a gateway share, and an F7
+  transfer from the connection into a share. `fileshare` `TestFTPSOptions`.
+
+**Departures, and why**
+
+- **Active mode is off** (`DisableActiveMode`): `PORT` would let a client make Core connect anywhere.
+- **Upload resume** (`REST` + `STOR`, `APPE`) is refused, as for SFTP, rather than continuing part files.
+- **TLS session reuse** between control and data is not enforced (the library does not offer it); the data connection
+  must come from the control connection's address instead (`PasvConnectionsCheck`).
+- **Passive listeners bind every interface** (the library listens on `0.0.0.0`); the listen addresses are honoured.
+- **No certificate choice** (§6.2's dedicated certificate): FTPS serves Core's certificate; it comes with F9's
+  hostname.
+- **Standbys do not listen** for FTPS (no forwarding), as agreed in §17.
 
 ## 7. The streaming transfer path (phase F1, first)
 

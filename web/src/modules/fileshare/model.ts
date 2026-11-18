@@ -458,6 +458,12 @@ export type ProtocolOptions = {
   maxConnections: number;
   maxPerAddress: number;
   idleMinutes: number;
+  // FTPS only.
+  implicitListen?: string;
+  passiveStart?: number;
+  passiveEnd?: number;
+  passiveHost?: string;
+  allowPlain?: boolean;
 };
 export type FileProtocol = {
   protocol: string;
@@ -508,6 +514,52 @@ export function listenProblem(s: string) {
   if (!m) return "Use host:port or :port, such as :2222";
   const port = Number(m[2]);
   if (port < 1 || port > 65535) return "The port must be from 1 to 65535";
+  return "";
+}
+
+// ftpsText says how FTPS is doing. FTPS runs on the active Core only: a
+// standby does not listen.
+export function ftpsText(p: FileProtocol): { tone: Tone; text: string } {
+  if (p.enabled && p.state.role === "standby")
+    return { tone: "neutral", text: "Served By The Active Core" };
+  return listenerText(p);
+}
+
+// passivePorts reads FTPS's passive port range, "50000–50099" (a hyphen or
+// an en dash), as the server checks it: ports 1024 to 65535, at most 1000.
+export function passivePorts(s: string): {
+  start: number;
+  end: number;
+  problem: string;
+} {
+  const m = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(s);
+  if (!m)
+    return { start: 0, end: 0, problem: "Use a range, such as 50000–50099" };
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  let problem = "";
+  if (start < 1024 || end > 65535)
+    problem = "Passive ports must be from 1024 to 65535";
+  else if (start > end)
+    problem = "The first passive port must not be above the last";
+  else if (end - start + 1 > 1000) problem = "Use at most 1000 passive ports";
+  return { start, end, problem };
+}
+
+// passiveRange words a passive port range for its field.
+export const passiveRange = (start?: number, end?: number) =>
+  `${start ?? 50000}–${end ?? 50099}`;
+
+// ipv4Problem checks FTPS's passive address: empty, or an IPv4 address.
+export function ipv4Problem(s: string) {
+  const t = s.trim();
+  if (!t) return "";
+  const parts = t.split(".");
+  if (
+    parts.length !== 4 ||
+    parts.some((x) => !/^\d{1,3}$/.test(x) || Number(x) > 255)
+  )
+    return "The passive address must be an IPv4 address";
   return "";
 }
 

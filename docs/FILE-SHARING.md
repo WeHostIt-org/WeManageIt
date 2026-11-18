@@ -243,6 +243,32 @@ port to publish.
   Moving between shares is refused. Locks last at most 10 minutes. Downloads are sent with
   `X-Content-Type-Options: nosniff` and never run in a browser from Core's address.
 
+## FTPS
+
+FTPS is FTP with TLS, for programs and devices that speak nothing newer (FileZilla, WinSCP, scanners, older
+integrations). Use SFTP or WebDAV where you can.
+
+- **File sharing → Protocols → FTPS** turns it on (you confirm it's you); it is off by default. **Explicit TLS Port**
+  (default `:2121`) takes `AUTH TLS`; **Implicit TLS Port** (for example `:990`) is optional. Clients use passive
+  mode on the **Passive Ports** (default 50000–50099) and connect to the **Passive Address** (an IPv4 address; empty
+  uses the address the client reached). Open the listen and passive ports in your firewall; the passive ports listen
+  on every interface of the Core.
+- **TLS is required** on the control and data connections, with Core's own certificate, so renewals apply. Active
+  mode (`PORT`) is off: the server never connects out to an address a client names. A data connection must come from
+  the control connection's address.
+- **Signing in** works as for SFTP: the WeManageIt username with a file access password, a local Share User's account
+  password, or an LDAP Share User's directory password; never a regular account's web password. Failures count
+  towards the protocol lockout, not the web one.
+- **What you see** is the same tree as SFTP: `/` lists your shares that allow FTPS. Levels, quota, the largest file
+  size and hidden files apply; uploads land when complete. Resuming or appending to an upload (`REST` before
+  `STOR`, `APPE`) is refused: send the whole file. Resuming a download works. FTP sends no length, so a client that
+  drops the connection mid-upload without saying so leaves a short file; prefer SFTP for large uploads.
+- **Plain FTP.** **Allow Plain FTP** (you confirm it's you) also serves **anonymous read-only** access without TLS,
+  for shares whose anonymous access includes *FTP*. A named account on a plain connection is refused before it sends
+  a password. It is shown as *Not Encrypted*.
+- **High availability:** FTPS listens on the active Core only; a standby does not listen. Point clients at a name that
+  follows the active Core.
+
 ## Public links
 
 A link lets anyone who has it reach a folder or a file without an account: to send files to a customer, or to collect

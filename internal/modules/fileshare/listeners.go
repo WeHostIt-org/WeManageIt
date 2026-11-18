@@ -97,6 +97,7 @@ func (m *Module) listenerState(protocol string) ListenerState {
 // until ctx ends. Every Core runs it.
 func (m *Module) RunListeners(ctx context.Context) {
 	l := m.listenerFor("sftp")
+	fl, ftp := m.listenerFor("ftps"), &ftpServers{}
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	seen := int64(-1)
@@ -107,9 +108,11 @@ func (m *Module) RunListeners(ctx context.Context) {
 		if n := m.settings.Load(); n != seen || time.Since(last) >= 5*time.Second {
 			seen, last = n, time.Now()
 			m.applySFTP(ctx, l)
+			m.applyFTPS(ctx, fl, ftp)
 		}
 		select {
 		case <-ctx.Done():
+			ftp.stop()
 			l.mu.Lock()
 			if l.ln != nil {
 				_ = l.ln.Close()

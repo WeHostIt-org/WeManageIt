@@ -6,6 +6,7 @@ package fileshare
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log"
 	"net"
@@ -221,6 +222,9 @@ type Module struct {
 	// Secure says Core is served over HTTPS (behind a proxy, too): WebDAV
 	// refuses plain HTTP otherwise, and link cookies are __Host- ones.
 	Secure bool
+	// TLS is Core's TLS server configuration (certificates.TLSConfig), for
+	// FTPS; nil leaves FTPS off.
+	TLS func() *tls.Config
 
 	// anon counts anonymous sessions; shareLimits are the per-share
 	// anonymous bandwidth limiters.
