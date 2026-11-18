@@ -38,11 +38,20 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::Changes(p) => changes::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Approvals(p) => approvals::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Fleets(p) => fleets::rows(s, p, &keep, &mut visible, &mut table),
+        Ops::Catalog(p) => super::catalog::rows(s, p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
     s.set_list_selected(0);
     s.set_section(section);
+}
+
+/// A catalog page (Phases 4–6) with its sample items.
+pub fn catalog(s: &AppState, which: &str) {
+    if let Some((tab, ops)) = super::catalog::demo(s, which) {
+        show(s, Section::Catalog, tab, &ops);
+        super::catalog::demo_side(s, &ops);
+    }
 }
 
 fn today(clock: &str) -> String {

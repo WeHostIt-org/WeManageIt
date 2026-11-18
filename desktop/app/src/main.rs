@@ -683,7 +683,7 @@ impl App {
             });
         }
         // Each list refreshes when what it shows changes.
-        for key in pages::LIVE_KEYS {
+        for key in pages::LIVE_KEYS.into_iter().chain(operations::catalog::live_keys()) {
             let mut changed = router.subscribe(key);
             let mut stop_rx = stop.subscribe();
             self.rt.spawn(async move {

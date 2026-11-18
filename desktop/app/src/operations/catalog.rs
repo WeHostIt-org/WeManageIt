@@ -1,0 +1,539 @@
+//! The list-and-detail pages of Phases 4 to 6 (mockups 25 on): Security &
+//! Access, Automation and Observe. Each page is a [`Spec`]: its tabs, the
+//! Core list each tab reads, the columns and side pane drawn from a list
+//! item, and the buttons that act on it. Editors and builders stay in the
+//! browser.
+//!
+//! Secrets never reach a page: [`scrub`] drops every field whose name says
+//! it holds one (passwords, tokens, secrets, keys, variables) as soon as a
+//! response is read, and the columns name the fields they show.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::Value;
+use slint::{ComponentHandle, ModelRc, SharedString};
+use wemanageit::Client;
+
+use super::{button, model, now, row_button, Ops};
+use crate::rows::{cell, columns, row};
+use crate::{ActionItem, App, AppState, Stat, TableCell, TableColumn, TableRow};
+
+/// A page: its heading, tabs and where it lives in the browser.
+pub struct Spec {
+    /// The `--demo` name.
+    pub slug: &'static str,
+    pub crumb: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub tabs: &'static [Tab],
+    pub tab_names: &'static [&'static str],
+    /// The web app's page, such as `/#Vulnerabilities`.
+    pub web: &'static str,
+    /// The live-update key whose changes reload the page.
+    pub live: &'static str,
+    pub hint: &'static str,
+}
+
+/// What a side pane shows for the chosen item.
+#[derive(Default)]
+pub struct Side {
+    pub title: String,
+    pub columns: Vec<(&'static str, f32)>,
+    pub rows: Vec<TableRow>,
+    pub empty: String,
+    pub text: String,
+    /// Ids of the tab's [`Act`]s to show as buttons, primary last.
+    pub buttons: Vec<&'static str>,
+}
+
+/// A button that sends one request about the chosen item.
+pub struct Act {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub primary: bool,
+    pub method: &'static str,
+    /// The request's path for an item; None when it does not apply.
+    pub path: fn(&Value) -> Option<String>,
+    pub body: fn(&Value) -> Option<Value>,
+    /// Asked once before sending: press the button again to confirm.
+    pub confirm: Option<&'static str>,
+    pub done: &'static str,
+}
+
+/// Counts over a whole list.
+pub type Stats = fn(&[Value]) -> Vec<Stat>;
+
+/// Where a tab's list is in Core's response.
+pub enum Items {
+    /// A bare list, or `{items: […]}`.
+    Auto,
+    /// At a JSON pointer, such as `/servers`.
+    At(&'static str),
+    /// Made from the response (already scrubbed).
+    With(fn(Value) -> Vec<Value>),
+}
+
+/// A tab: the list it reads and how an item is drawn.
+pub struct Tab {
+    /// The GET path of the list.
+    pub path: &'static str,
+    pub query: &'static [(&'static str, &'static str)],
+    /// Where the list is in the response.
+    pub items: Items,
+    /// Only administrators may read it.
+    pub admin: bool,
+    pub columns: &'static [(&'static str, f32)],
+    pub cells: fn(&Value, i64) -> Vec<TableCell>,
+    pub side: fn(&Value, i64) -> Side,
+    /// A GET path for an item's detail (`{id}` is its id); the side pane is
+    /// then drawn from the detail.
+    pub detail: Option<&'static str>,
+    /// Counts over the whole list, above the table.
+    pub stats: Option<Stats>,
+    /// Toolbar buttons (they need a chosen row).
+    pub toolbar: &'static [&'static str],
+    pub acts: &'static [Act],
+    pub empty: &'static str,
+    /// Sample items for `--demo`.
+    pub demo: fn() -> Value,
+}
+
+/// Every page, in sidebar order. The sidebar's indexes point here.
+pub static PAGES: &[&Spec] = &[
+    &super::vulnerabilities::VULNERABILITIES,
+    &super::software::SOFTWARE,
+    &super::compliance::COMPLIANCE,
+    &super::fail2ban::FAIL2BAN,
+    &super::account::ACCOUNT,
+    &super::identity::IDENTITY,
+];
+
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+/// The page the sidebar chose last.
+pub fn current() -> &'static Spec {
+    PAGES.get(CURRENT.load(Ordering::Relaxed)).copied().unwrap_or(PAGES[0])
+}
+
+pub fn choose(index: usize) {
+    CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
+}
+
+/// The live-update keys the catalog pages follow, each once.
+pub fn live_keys() -> Vec<&'static str> {
+    let mut keys: Vec<&'static str> = PAGES.iter().map(|p| p.live).filter(|k| !k.is_empty()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.retain(|k| !crate::pages::LIVE_KEYS.contains(k));
+    keys
+}
+
+pub fn index_of(slug: &str) -> Option<usize> {
+    let slug = slug.split(':').next().unwrap_or(slug);
+    PAGES.iter().position(|p| p.slug == slug)
+}
+
+fn tab_of(spec: &'static Spec, tab: i32) -> &'static Tab {
+    spec.tabs.get(tab.max(0) as usize).unwrap_or(&spec.tabs[0])
+}
+
+/// What a catalog page loaded: one tab's items.
+pub struct Page {
+    pub spec: &'static Spec,
+    pub tab: i32,
+    pub items: Vec<Value>,
+    /// Set when the tab is for administrators and you are not one.
+    pub refused: bool,
+}
+
+impl Page {
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+// ---- Reading -----------------------------------------------------------------
+
+/// Field names that hold secrets: matched in lowercase, anywhere in the name.
+const SECRET_PARTS: [&str; 9] = ["password", "passwd", "passphrase", "secret", "token", "privatekey", "private_key", "apikey", "credentialvalue"];
+/// Field names that hold secrets when they are the whole name.
+const SECRET_NAMES: [&str; 9] = ["key", "env", "envs", "variables", "vars", "value", "values", "cookie", "authorization"];
+/// Endings that say a field is about a secret, not the secret itself.
+const SAFE_ENDINGS: [&str; 10] = ["id", "ids", "at", "count", "prefix", "name", "hint", "expires", "set", "configured"];
+
+fn is_secret(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    // Flags such as hasSecret say whether one is set.
+    if n.starts_with("has") || SAFE_ENDINGS.iter().any(|e| n.ends_with(e) && n.len() > e.len()) {
+        return false;
+    }
+    SECRET_NAMES.contains(&n.as_str()) || SECRET_PARTS.iter().any(|p| n.contains(p))
+}
+
+/// Drops every field that holds a secret, at any depth.
+pub fn scrub(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            o.retain(|k, _| !is_secret(k));
+            o.values_mut().for_each(scrub);
+        }
+        Value::Array(a) => a.iter_mut().for_each(scrub),
+        _ => {}
+    }
+}
+
+/// The list in a response.
+pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
+    scrub(&mut v);
+    let list = match at {
+        Items::Auto => match v {
+            Value::Object(mut o) => o.remove("items").unwrap_or(Value::Null),
+            other => other,
+        },
+        Items::At(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
+        Items::With(f) => return f(v),
+    };
+    match list {
+        Value::Array(a) => a,
+        _ => vec![],
+    }
+}
+
+pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result<Page> {
+    let spec = current();
+    let t = tab_of(spec, tab);
+    if t.admin && !admin {
+        return Ok(Page { spec, tab, items: vec![], refused: true });
+    }
+    let v = client.call("GET", t.path, t.query, None).await?;
+    Ok(Page { spec, tab, items: items(v, &t.items), refused: false })
+}
+
+// ---- Field helpers ------------------------------------------------------------
+
+/// A string field (numbers and booleans as text), or "".
+pub fn s<'a>(v: &'a Value, key: &str) -> std::borrow::Cow<'a, str> {
+    match v.get(key) {
+        Some(Value::String(x)) => x.as_str().into(),
+        Some(Value::Number(x)) => x.to_string().into(),
+        Some(Value::Bool(x)) => x.to_string().into(),
+        _ => "".into(),
+    }
+}
+
+/// The first non-empty of several string fields.
+pub fn first<'a>(v: &'a Value, keys: &[&str]) -> std::borrow::Cow<'a, str> {
+    keys.iter().map(|k| s(v, k)).find(|x| !x.is_empty()).unwrap_or_default()
+}
+
+pub fn n(v: &Value, key: &str) -> i64 {
+    v.get(key).and_then(|x| x.as_i64().or_else(|| x.as_f64().map(|f| f as i64))).unwrap_or(0)
+}
+
+/// A list field (empty when missing or null).
+pub fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
+    v.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+}
+
+/// A list of strings joined with commas.
+pub fn joined(v: &Value, key: &str) -> String {
+    list(v, key).iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+}
+
+/// A time field as `Today 03:00`, or `fallback` when it is empty.
+pub fn time(v: &Value, key: &str, now: i64, fallback: &str) -> String {
+    let t = s(v, key);
+    if t.is_empty() || t.starts_with("0001-") {
+        fallback.into()
+    } else {
+        super::when(&t, now)
+    }
+}
+
+/// A state word as a Title Case tag and its tone (1 good, 2 warning, 3 bad,
+/// 4 accent).
+pub fn tag(state: &str) -> (String, i32) {
+    let k = state.to_ascii_lowercase().replace(['_', '-'], " ");
+    let tone = match k.as_str() {
+        "" => 0,
+        "ok" | "active" | "enabled" | "succeeded" | "success" | "healthy" | "compliant" | "pass" | "passed" | "online" | "approved" | "fixed" | "resolved"
+        | "synced" | "in sync" | "idle" | "ready" | "connected" | "current" | "up" => 1,
+        "pending" | "warning" | "warn" | "medium" | "degraded" | "expiring" | "paused" | "disabled" | "stale" | "waiting" | "requested" | "unknown"
+        | "drifted" | "out of sync" | "outdated" | "skipped" => 2,
+        "failed" | "failure" | "error" | "critical" | "high" | "down" | "banned" | "expired" | "denied" | "rejected" | "fail" | "non compliant"
+        | "noncompliant" | "offline" | "revoked" | "firing" => 3,
+        "running" | "queued" | "new" | "open" | "in progress" | "syncing" | "building" => 4,
+        _ => 0,
+    };
+    (crate::rows::title_case(&k), tone)
+}
+
+/// A severity as a Title Case word and tone: critical red, high amber.
+pub fn severity(level: &str) -> (String, i32) {
+    let tone = match level.to_ascii_lowercase().as_str() {
+        "critical" => 3,
+        "high" => 2,
+        _ => 0,
+    };
+    (crate::rows::title_case(level), tone)
+}
+
+/// A role as people read it: `Administrator`, `Operator`, `Viewer`.
+pub fn role(name: &str) -> String {
+    match name {
+        "admin" => "Administrator".into(),
+        other => crate::rows::title_case(other),
+    }
+}
+
+/// A due time: `In 3 d` ahead, otherwise as [`time`].
+pub fn due(v: &Value, key: &str, now: i64) -> String {
+    match super::secs(&s(v, key)) {
+        Some(t) if t > now => format!("In {}", super::span(t - now)),
+        _ => time(v, key, now, "—"),
+    }
+}
+
+pub fn tag_cell(state: &str, sub: impl Into<SharedString>) -> TableCell {
+    let (t, tone) = tag(state);
+    cell(if t.is_empty() { "—".to_string() } else { t }, sub, tone)
+}
+
+pub fn stat(label: &str, value: impl ToString, detail: &str, tone: i32) -> Stat {
+    Stat { label: label.into(), value: value.to_string().into(), detail: detail.into(), tone }
+}
+
+/// `1 server` / `3 servers`.
+pub fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// A path with an item's field in place of `{}`.
+pub fn with_id(template: &str, v: &Value, key: &str) -> Option<String> {
+    let id = s(v, key);
+    (!id.is_empty()).then(|| template.replace("{}", &urlencode(&id)))
+}
+
+fn urlencode(x: &str) -> String {
+    x.bytes()
+        .map(|c| match c {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (c as char).to_string(),
+            _ => format!("%{c:02X}"),
+        })
+        .collect()
+}
+
+/// A side pane of label and value rows.
+pub fn facts(title: &str, pairs: &[(&str, String)], text: String) -> Side {
+    Side {
+        title: title.into(),
+        columns: vec![("", 140.0), ("", 260.0)],
+        rows: pairs
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .enumerate()
+            .map(|(i, (k, v))| row(&i.to_string(), vec![cell(*k, "", 0), cell(v.as_str(), "", 0)]))
+            .collect(),
+        empty: String::new(),
+        text,
+        buttons: vec![],
+    }
+}
+
+// ---- The page ------------------------------------------------------------------
+
+pub fn columns_of(tab: i32) -> ModelRc<TableColumn> {
+    columns(tab_of(current(), tab).columns)
+}
+
+pub fn empty(tab: i32) -> &'static str {
+    tab_of(current(), tab).empty
+}
+
+pub fn setup(s: &AppState, tab: i32) {
+    let t = tab_of(current(), tab);
+    s.set_list_side_width(420.0);
+    s.set_list_side_title("Choose a row".into());
+    s.set_list_side_columns(columns(&[("", 140.0), ("", 260.0)]));
+    s.set_list_side_empty("Choose a row to see more.".into());
+    let bar: Vec<ActionItem> = t.toolbar.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| row_button(a.id, a.label, a.primary)).collect();
+    super::toolbar(s, bar);
+    s.set_list_hint(current().hint.into());
+}
+
+pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
+    let t = tab_of(p.spec, p.tab);
+    let n = now();
+    s.set_stats(model(t.stats.map(|f| f(&p.items)).unwrap_or_default()));
+    if p.refused {
+        s.set_list_empty("This tab is for administrators.".into());
+    }
+    for (i, item) in p.items.iter().enumerate() {
+        let cells = (t.cells)(item, n);
+        let text = cells.iter().map(|c| format!("{} {}", c.text, c.sub)).collect::<Vec<_>>().join(" ");
+        if !keep(text) {
+            continue;
+        }
+        visible.push(i);
+        let id = first(item, &["id", "name"]).into_owned();
+        table.push(row(if id.is_empty() { i.to_string() } else { id }.as_str(), cells));
+    }
+}
+
+/// Draws a side pane.
+pub fn show_side(s: &AppState, t: &Tab, side: Side) {
+    s.set_list_side_title(side.title.into());
+    s.set_list_side_columns(columns(&side.columns));
+    s.set_list_side_rows(crate::rows::model(side.rows));
+    s.set_list_side_empty(if side.empty.is_empty() { "Nothing more to show.".into() } else { side.empty.into() });
+    s.set_list_side_text(side.text.into());
+    let buttons: Vec<ActionItem> = side.buttons.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| button(a.id, a.label, a.primary)).collect();
+    s.set_list_side_buttons(model(buttons));
+}
+
+/// The demo page for a slug (`vulnerabilities`, or `vulnerabilities:1`
+/// for its second tab): sample items in place of Core's.
+pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
+    let (slug, tab) = which.split_once(':').map_or((which, 0), |(a, b)| (a, b.parse().unwrap_or(0)));
+    let index = index_of(slug)?;
+    choose(index);
+    s.set_catalog_page(index as i32);
+    let spec = current();
+    let mut sample = (tab_of(spec, tab).demo)();
+    scrub(&mut sample);
+    let items = match sample {
+        Value::Array(a) => a,
+        _ => vec![],
+    };
+    Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false })))
+}
+
+/// The demo's side pane: the first item's.
+pub fn demo_side(s: &AppState, ops: &Ops) {
+    if let Ops::Catalog(p) = ops {
+        let t = tab_of(p.spec, p.tab);
+        if let Some(v) = p.items.first() {
+            show_side(s, t, (t.side)(v, now()));
+        }
+    }
+}
+
+impl App {
+    fn catalog_page<R>(&self, f: impl FnOnce(&Page) -> R) -> Option<R> {
+        self.with_ops(|o| match o {
+            Ops::Catalog(p) => Some(f(p)),
+            _ => None,
+        })
+        .flatten()
+    }
+
+    /// A row was chosen: its side pane, fetching its detail when the tab
+    /// has one.
+    pub(super) fn catalog_selected(&self, i: usize) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        let Some(Some((t, item))) = self.catalog_page(|p| p.items.get(i).map(|v| (tab_of(p.spec, p.tab), v.clone()))) else { return };
+        let id = first(&item, &["id", "name"]).into_owned();
+        let cached = self.ops.borrow().detail.as_ref().filter(|(d, _)| *d == id).map(|(_, v)| v.clone());
+        match (t.detail, cached) {
+            (Some(_), Some(detail)) => show_side(&s, t, (t.side)(&detail, now())),
+            (Some(template), None) => {
+                show_side(&s, t, (t.side)(&item, now()));
+                let Some(client) = self.client() else { return };
+                let p = template.replace("{id}", &urlencode(&id));
+                self.rt.spawn(async move {
+                    let got = client.call("GET", &p, &[], None).await;
+                    crate::on_ui(move |app, _| {
+                        if let Ok(mut v) = got {
+                            scrub(&mut v);
+                            app.ops.borrow_mut().detail = Some((id, v));
+                            app.catalog_selected(i);
+                        }
+                    });
+                });
+            }
+            (None, _) => show_side(&s, t, (t.side)(&item, now())),
+        }
+    }
+
+    pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
+        let Some(Some((t, item))) = self.catalog_page(|p| {
+            let t = tab_of(p.spec, p.tab);
+            t.acts.iter().any(|a| a.id == id).then(|| (t, i.and_then(|i| p.items.get(i)).cloned()))
+        }) else {
+            return false;
+        };
+        let Some(act) = t.acts.iter().find(|a| a.id == id) else { return false };
+        let Some(item) = item else {
+            self.summary("Choose a row first.");
+            return true;
+        };
+        let Some(p) = (act.path)(&item) else {
+            self.summary("That does not apply to this row.");
+            return true;
+        };
+        if let Some(ask) = act.confirm {
+            let key = format!("{id} {p}");
+            let mut ops = self.ops.borrow_mut();
+            if ops.armed != key {
+                ops.armed = key;
+                drop(ops);
+                self.summary(format!("{ask} Press {} again to confirm.", act.label));
+                return true;
+            }
+            ops.armed.clear();
+        }
+        self.request(act.method, p, (act.body)(&item), act.done);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrubs_secrets_at_any_depth() {
+        let mut v = serde_json::json!({
+            "name": "ci", "password": "hunter2", "tokenPrefix": "wmi_ab", "apiToken": "s3cret", "keyId": "k1",
+            "nested": [{"clientSecret": "x", "env": {"A": "b"}, "variables": {"K": "v"}, "secretSet": true, "value": "v"}]
+        });
+        scrub(&mut v);
+        let text = v.to_string();
+        for bad in ["hunter2", "s3cret", "\"x\"", "\"b\"", "\"v\""] {
+            assert!(!text.contains(bad), "{bad} in {text}");
+        }
+        assert_eq!((s(&v, "tokenPrefix"), s(&v, "keyId")), ("wmi_ab".into(), "k1".into()));
+        assert_eq!(v["nested"][0]["secretSet"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn reads_lists_and_tags() {
+        assert_eq!(items(serde_json::json!({"items": [1, 2]}), &Items::Auto).len(), 2);
+        assert_eq!(items(serde_json::json!({"sessions": [1]}), &Items::At("/sessions")).len(), 1);
+        assert_eq!(items(serde_json::json!(null), &Items::Auto).len(), 0);
+        assert_eq!(tag("non_compliant"), ("Non Compliant".into(), 3));
+        assert_eq!(tag("succeeded"), ("Succeeded".into(), 1));
+        assert_eq!(with_id("/api/x/{}/run", &serde_json::json!({"id": "a b"}), "id"), Some("/api/x/a%20b/run".into()));
+    }
+
+    #[test]
+    fn every_page_has_tabs_and_names() {
+        for p in PAGES {
+            assert!(p.tabs.len() == p.tab_names.len() || (p.tab_names.is_empty() && p.tabs.len() == 1), "{}", p.slug);
+            for t in p.tabs {
+                for id in t.toolbar {
+                    assert!(t.acts.iter().any(|a| a.id == *id), "{} {id}", p.slug);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_sidebar_points_at_the_pages() {
+        let shell = include_str!("../../ui/pages/shell.slint");
+        for (i, p) in PAGES.iter().enumerate() {
+            assert!(shell.contains(&format!("{{ label: \"{}\", page: {i} }}", p.title)), "{} at {i}", p.title);
+        }
+    }
+}

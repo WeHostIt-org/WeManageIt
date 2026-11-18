@@ -435,8 +435,14 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.notifications;
                     clicked => { AppState.choose-section(Section.notifications); }
                 }
+                SectionLabel { text: "SECURITY & ACCESS"; }
+                for page in [{ label: "Vulnerabilities", page: 0 }, { label: "Software", page: 1 }, { label: "Compliance", page: 2 }, { label: "Fail2ban", page: 3 }, { label: "Security & Sign-In", page: 4 }, { label: "Identity & Access", page: 5 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                 SectionLabel { text: "LATER PHASES"; }
-                for name in ["Security & Access", "Observe"]: NavItem {
+                for name in ["Observe"]: NavItem {
                     text: name;
                     dimmed: true;
                     clicked => {
@@ -830,7 +836,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.backups || AppState.section == Section.status || AppState.section == Section.incidents || AppState.section == Section.incident || AppState.section == Section.oncall || AppState.section == Section.changes || AppState.section == Section.approvals || AppState.section == Section.fleets || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.backups || AppState.section == Section.status || AppState.section == Section.incidents || AppState.section == Section.incident || AppState.section == Section.oncall || AppState.section == Section.changes || AppState.section == Section.approvals || AppState.section == Section.fleets || AppState.section == Section.catalog || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {
