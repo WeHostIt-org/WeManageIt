@@ -3,9 +3,10 @@
 // routed to channels and subscribers. Delivery reuses the alerts module's
 // Alerters (shown as Channels) and its delivery queue.
 //
-// This first piece records every alert change as a notification event and
-// serves the event-type catalogue and the event stream. Routing, sources,
-// templates and subscribers are added on the same tables.
+// It records every alert change as a notification event, accepts events
+// from inbound webhook sources (verified, rate limited and mapped by Go
+// templates), and serves the event-type catalogue and the event stream.
+// Routing, templates and subscribers are added on the same tables.
 package notify
 
 import (
@@ -25,7 +26,7 @@ import (
 // InternalSource is the built-in WeManageIt source. It cannot be removed.
 const InternalSource = "00000000-0000-4000-8000-00000000a1e7"
 
-// Retention is how long events are kept.
+// Retention is how long events are kept unless Settings say otherwise.
 const Retention = 30 * 24 * time.Hour
 
 // ReadRight lets people without the operator role read the workspace.
@@ -33,8 +34,40 @@ const ReadRight = "notifications.read"
 
 // Module stores notification events and serves the workspace API.
 type Module struct {
-	DB  *pgxpool.Pool
-	Now func() time.Time
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Alerts raises the alert for a source rejecting requests.
+	Alerts Alerter
+	// Channels queues what routes send (the alerts module).
+	Channels Channels
+	// Contacts reaches people's and external subscribers' contact methods
+	// (package incidents owns them).
+	Contacts Contacts
+	// Incidents opens incidents for Escalate steps.
+	Incidents Incidents
+	// Flows starts Flows for Run Flow steps (package flows).
+	Flows Flows
+	// OnCall is who an on-call schedule puts on call now (package
+	// incidents), for on-call audiences.
+	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
+	// Concerned is who has a permission on one resource (package auth), for
+	// resource audiences.
+	Concerned func(ctx context.Context, kind, id string) ([]string, error)
+	// ResourceName names one resource (package auth), for what a resource
+	// audience follows.
+	ResourceName func(ctx context.Context, kind, id string) string
+	// Plugins are installed plugins' sources, providers, event types and
+	// templates (plugin API 8, plugins.go).
+	Plugins Plugins
+	// AddOnState is a Core add-on's overall state (package addons), for
+	// the Add-Ons tab.
+	AddOnState func(ctx context.Context, addon string) string
+	// Base is Core's public address, for sources' endpoints.
+	Base   func(context.Context) string
+	Now    func() time.Time
+	limits limiter
+	wake   chan struct{}
+	pcache pluginCache
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -55,13 +88,61 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaRouting); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaAudiences); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaInbox); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaEscalate); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaPlugins); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='notify' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaSettings); err != nil {
+			return nil, err
+		}
+	}
 	if err = syncCore(ctx, tx); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db}, nil
+	return &Module{DB: db, wake: make(chan struct{}, 1)}, nil
 }
 
 func (m *Module) now() time.Time {
@@ -74,13 +155,42 @@ func (m *Module) now() time.Time {
 // Register adds the API.
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notify/overview", m.overview)
+	mux.HandleFunc("GET /api/notify/add-ons", m.addOns)
 	mux.HandleFunc("GET /api/notify/event-types", m.eventTypes)
 	mux.HandleFunc("GET /api/notify/events", m.events)
 	mux.HandleFunc("GET /api/notify/events/{id}", m.event)
+	m.registerSources(mux)
+	m.registerRoutes(mux)
+	m.registerTemplates(mux)
+	m.registerSubscribers(mux)
+	m.registerAudiences(mux)
+	m.registerSettings(mux)
+	m.registerSubscribersPage(mux)
 }
 
-// Start prunes events older than Retention every hour. Run it on the leader.
+// Start prunes events older than Retention every hour, and routes events
+// and advances route runs every 2 seconds or when woken. Run it on the
+// leader.
+// Work routes new events and advances everything due now: runs, held
+// deliveries and digests. Start calls it every few seconds.
+func (m *Module) Work(ctx context.Context) error { return m.work(ctx) }
+
 func (m *Module) Start(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			if err := m.work(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("Notifications: routes: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			case <-m.wake:
+			}
+		}
+	}()
 	go func() {
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
@@ -97,8 +207,22 @@ func (m *Module) Start(ctx context.Context) {
 	}()
 }
 
+// prune drops what Settings no longer keep: events (with their runs),
+// sent messages' rendered text, and finished delivery records of events.
+// Deliveries of alerts' direct rules go with their alert, as before.
 func (m *Module) prune(ctx context.Context) error {
-	_, err := m.DB.Exec(ctx, `DELETE FROM notify_events WHERE received_at < $1`, m.now().Add(-Retention))
+	s, now := m.Settings(ctx), m.now()
+	day := 24 * time.Hour
+	_, err := m.DB.Exec(ctx, `DELETE FROM notify_events WHERE received_at < $1`, now.Add(-time.Duration(s.EventDays)*day))
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `UPDATE alert_deliveries SET rendered=NULL WHERE rendered IS NOT NULL AND created_at < $1`, now.Add(-time.Duration(s.MessageDays)*day))
+	}
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `DELETE FROM alert_deliveries WHERE alert_id IS NULL AND event_id IS NOT NULL AND state IN ('sent','exhausted','cancelled','suppressed') AND created_at < $1`, now.Add(-time.Duration(s.DeliveryDays)*day))
+	}
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `DELETE FROM notify_seen WHERE seen_at < $1`, m.now().Add(-SeenWindow))
+	}
 	return err
 }
 
@@ -130,6 +254,9 @@ type Event struct {
 	Fields     map[string]string `json:"fields"`
 	DedupKey   string            `json:"dedupKey"`
 	ReceivedAt time.Time         `json:"receivedAt"`
+	// Digest, on the event a Digest step's run sends, lists the events it
+	// collected, newest first.
+	Digest []Event `json:"-"`
 }
 
 // RecordAlert records an alert change as an event, inside the transaction
@@ -210,6 +337,9 @@ type EventPage struct {
 	Events []Event `json:"events"`
 	// NextBefore continues the list (before=NextBefore); 0 ends it.
 	NextBefore int64 `json:"nextBefore"`
+	// Counts, by event ID, are the routes that took each event and its
+	// deliveries sent.
+	Counts map[string]EventCount `json:"counts"`
 }
 
 func (m *Module) events(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +360,15 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
+	var digest int64
+	if v := q.Get("digest"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			platform.Error(w, 400, "digest must be a digest ID")
+			return
+		}
+		digest = n
+	}
 	severity := q.Get("severity")
 	if severity != "" && severity != "info" && severity != "warning" && severity != "critical" {
 		platform.Error(w, 400, "severity must be info, warning or critical")
@@ -237,7 +376,8 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT `+eventColumns+` FROM notify_events e JOIN notify_sources s ON s.id=e.source_id
  WHERE ($1=0 OR e.id<$1) AND ($2='' OR e.type=$2 OR (right($2,2)='.*' AND starts_with(e.type,left($2,-1))))
- AND ($3='' OR e.source_id::text=$3) AND ($4='' OR e.severity=$4) ORDER BY e.id DESC LIMIT $5`, before, q.Get("type"), q.Get("source"), severity, limit)
+ AND ($3='' OR e.source_id::text=$3) AND ($4='' OR e.severity=$4)
+ AND ($6=0 OR e.id=ANY(SELECT unnest(event_ids) FROM notify_digests WHERE id=$6)) ORDER BY e.id DESC LIMIT $5`, before, q.Get("type"), q.Get("source"), severity, limit, digest)
 	if err != nil {
 		platform.Error(w, 500, "Could not read events")
 		return
@@ -265,6 +405,10 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	if n < limit {
 		page.NextBefore = 0
 	}
+	if page.Counts, err = m.eventCounts(r.Context(), page.Events); err != nil {
+		platform.Error(w, 500, "Could not read events")
+		return
+	}
 	platform.JSON(w, 200, page)
 }
 
@@ -286,7 +430,12 @@ func (m *Module) event(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the event")
 		return
 	}
-	platform.JSON(w, 200, e)
+	d, err := m.detail(r.Context(), e)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the event")
+		return
+	}
+	platform.JSON(w, 200, d)
 }
 
 func (m *Module) eventTypes(w http.ResponseWriter, r *http.Request) {

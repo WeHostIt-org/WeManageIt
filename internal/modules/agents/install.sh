@@ -37,6 +37,11 @@
 #   --system-roots      also trust the system's certificate authorities for
 #                       Core when its own authority is pinned, as while Core
 #                       moves to a publicly trusted certificate
+#   --no-docker-restricted
+#                       let Core run privileged containers, host paths and
+#                       namespaces, Docker plugins and image builds here; new
+#                       installs refuse them (-docker-restricted) by default
+#   --docker-restricted refuse them (the default for new installs)
 #   --force             replace an existing installation and identity
 #
 # On a server whose systemd agent is already enrolled, without a key:
@@ -46,7 +51,9 @@
 #                       --system-roots, --ssh-certificates), keeping its
 #                       identity and any other flags, and restart it;
 #                       --projects and --stack-dirs replace its projects and
-#                       stack directories, which are kept otherwise
+#                       stack directories, which are kept otherwise;
+#                       --docker-restricted or --no-docker-restricted turns
+#                       -docker-restricted on or off, kept otherwise
 #   --upgrade           replace the agent with Core's version, keeping the
 #                       previous binary; it is put back if the new one does
 #                       not start
@@ -54,15 +61,27 @@
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
 #   --ca-sha256 HASH    the SHA-256 digest FILE must have
+#   --release-key FILE  the release signing key (PEM) to check the agent's
+#                       release with, instead of the one in this script; for
+#                       a fork that signs its own releases
+#   --insecure-skip-signature
+#                       when the release signature cannot be checked (no
+#                       openssl, a development build of Core, no signed
+#                       release on Core), check the agent only against the
+#                       checksums Core serves (not recommended)
 #   --insecure-skip-checksum
-#                       install the downloaded agent even when Core serves no
-#                       checksum for it or it does not match (not recommended)
+#                       install the downloaded agent even when it does not
+#                       match its signed release or Core's checksum
+#                       (not recommended; implies --insecure-skip-signature)
 # See docs/AGENT-SETUP.md.
 set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
 host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= projects= stack_dirs= mode=install
+# docker_restricted is 1 (on), 0 (off) or empty: on for a new install, and
+# what the agent runs with for --update-options (Security 18).
+docker_restricted=
 # WMI_INSTALL_ROOT moves the files --update-options and --upgrade change
 # under another directory, for the installer's tests.
 root=${WMI_INSTALL_ROOT:-}
@@ -98,11 +117,27 @@ download() { # url file
 	return 1
 }
 
-# verify_agent FILE PLATFORM checks a downloaded agent against the
-# SHA256SUMS built into Core's image with the agent binaries, and refuses
-# it when the checksum is missing or differs, unless
-# --insecure-skip-checksum was given.
-skip_checksum=
+# The WeManageIt release signing key (internal/releasekey/release-signing.pub).
+# The release job signs a manifest naming the SHA-256 of each agent binary
+# Core serves, with this key; Core serves the manifest of its own release
+# at /agent/v1/download/manifest.json and the signature at manifest.sig.
+# The key is part of this script rather than downloaded: a Core or
+# connection that serves another agent cannot serve a matching signature.
+# Core replaces it only when WMI_RELEASE_PUBLIC_KEY gives a fork's key.
+release_key='-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExFd0/dMt93mwN2Vbab0QzHgeKT/0
+YOy6MUiKVs75lsF+XgQ/Q96KEzsB1zQM2JGtv2X5F9h4EqYBrGa0odKNqQ==
+-----END PUBLIC KEY-----'
+release_key_file=
+
+# verify_agent FILE PLATFORM checks a downloaded agent against the signed
+# manifest of the release Core runs and refuses it when the signature or
+# the SHA-256 does not match. When the signature cannot be checked at all
+# (no openssl, nothing signed on Core), it refuses too, unless
+# --insecure-skip-signature was given: then it checks the agent against the
+# SHA256SUMS built into Core's image with the agent binaries, as before.
+# --insecure-skip-checksum installs the agent whatever the checks say.
+skip_checksum= skip_signature=
 checksum_failed() {
 	if [ -n "$skip_checksum" ]; then
 		warn "$* (installing anyway: --insecure-skip-checksum)"
@@ -110,7 +145,68 @@ checksum_failed() {
 		fail "$*. Run the command again, or pass --insecure-skip-checksum to install it anyway"
 	fi
 }
+# signature_unavailable REASON returns 1 so the caller falls back to Core's
+# checksum when the signature check was skipped, and stops otherwise.
+signature_unavailable() {
+	if [ -n "$skip_signature" ] || [ -n "$skip_checksum" ]; then
+		warn "$*; checking the agent only against Core's checksum (--insecure-skip-signature)"
+		return 1
+	fi
+	fail "$*. The agent's release signature cannot be checked, so nothing was installed. See docs/AGENT-SETUP.md; --insecure-skip-signature checks the agent only against Core's checksum (not recommended)"
+}
+# verify_signed FILE PLATFORM checks FILE against the signed release
+# manifest; it returns 1 only when the check was skipped.
+verify_signed() {
+	command -v openssl >/dev/null 2>&1 || { signature_unavailable "openssl is not installed"; return 1; }
+	sigdir=$(mktemp -d)
+	if ! download "$core/agent/v1/download/manifest.json" "$sigdir/manifest.json" ||
+		! download "$core/agent/v1/download/manifest.sig" "$sigdir/manifest.sig"; then
+		rm -rf "$sigdir"
+		signature_unavailable "Core serves no signed release manifest (a development build, or Core has not found its release yet)"
+		return 1
+	fi
+	if [ -n "$release_key_file" ]; then
+		cat "$release_key_file" >"$sigdir/key.pem" || { rm -rf "$sigdir"; fail "cannot read $release_key_file"; }
+	else
+		printf '%s\n' "$release_key" >"$sigdir/key.pem"
+	fi
+	# cosign sign-blob writes the signature in base64: ECDSA P-256 over the
+	# manifest's SHA-256, or Ed25519 over the manifest, which openssl checks
+	# from 3.0 (pkeyutl -rawin).
+	if openssl pkey -pubin -in "$sigdir/key.pem" -noout -text 2>/dev/null | grep -qi ed25519 &&
+		! openssl pkeyutl -help 2>&1 | grep -q -- -rawin; then
+		rm -rf "$sigdir"
+		signature_unavailable "the release key is an Ed25519 key, which this openssl ($(openssl version 2>/dev/null)) cannot check; OpenSSL 3.0 or later can"
+		return 1
+	fi
+	ok=
+	if tr -d '\r\n' <"$sigdir/manifest.sig" | openssl base64 -d -A -out "$sigdir/manifest.der" 2>/dev/null && [ -s "$sigdir/manifest.der" ]; then
+		if openssl dgst -sha256 -verify "$sigdir/key.pem" -signature "$sigdir/manifest.der" "$sigdir/manifest.json" >/dev/null 2>&1 ||
+			openssl pkeyutl -verify -pubin -inkey "$sigdir/key.pem" -rawin -in "$sigdir/manifest.json" -sigfile "$sigdir/manifest.der" >/dev/null 2>&1; then
+			ok=1
+		fi
+	fi
+	if [ -z "$ok" ]; then
+		rm -rf "$sigdir"
+		checksum_failed "the release manifest Core serves is not signed with the WeManageIt release key"
+		return 0
+	fi
+	release=$(sed -n 's/^{"version":"\([^"]*\)".*/\1/p' "$sigdir/manifest.json")
+	want=$(grep -o "\"$2\":\"sha256:[0-9a-f]*\"" "$sigdir/manifest.json" | head -1 | sed 's/.*"sha256:\([0-9a-f]*\)"$/\1/')
+	rm -rf "$sigdir"
+	if [ -z "$want" ]; then
+		checksum_failed "the signed release ${release:-manifest} names no $2 agent"
+		return 0
+	fi
+	got=$(sha256sum "$1" | cut -d' ' -f1)
+	if [ "$got" = "$want" ]; then
+		say "The agent matches the signed release ${release:-manifest}"
+	else
+		checksum_failed "the downloaded agent is not the one release ${release:-manifest} signed"
+	fi
+}
 verify_agent() {
+	verify_signed "$1" "$2" && return 0
 	sums=$(mktemp)
 	if ! download "$core/agent/v1/download/SHA256SUMS" "$sums"; then
 		rm -f "$sums"
@@ -230,6 +326,7 @@ managed_flags() {
 	[ -z "$uptime" ] || f="$f -uptime"
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"
+	[ "$docker_restricted" != 1 ] || f="$f -docker-restricted"
 	printf '%s' "$f"
 }
 
@@ -340,6 +437,8 @@ update_options() {
 		-host-root | -projects | -stack-dirs) skip=$t ;;
 		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
 		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots | -tunnel) ;;
+		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
+		-docker-restricted=*) [ -n "$docker_restricted" ] || docker_restricted=0 ;;
 		*) kept="$kept $t" ;;
 		esac
 	done
@@ -366,6 +465,9 @@ update_options() {
 	say "          now: ${after# }"
 	if [ -z "$system_roots" ] && grep -q '^WMI_SYSTEM_ROOTS=true' "$root/etc/wemanageit/agent.env" 2>/dev/null; then
 		echo "    WMI_SYSTEM_ROOTS=true in /etc/wemanageit/agent.env still applies"
+	fi
+	if [ "$docker_restricted" != 1 ] && grep -q '^WMI_DOCKER_RESTRICTED=true' "$root/etc/wemanageit/agent.env" 2>/dev/null; then
+		echo "    WMI_DOCKER_RESTRICTED=true in /etc/wemanageit/agent.env still applies"
 	fi
 	restart_agent && return 0
 	# The agent does not run with the new options: put the drop-ins back
@@ -580,6 +682,7 @@ install_docker() {
 		[ -z "$builds" ] || echo "      - -builds"
 		[ -z "$uptime" ] || echo "      - -uptime"
 		[ -z "$system_roots" ] || echo "      - -system-roots"
+		[ "$docker_restricted" != 1 ] || echo "      - -docker-restricted"
 		[ -z "$ca_file" ] || echo "      - -ca=/etc/wemanageit/core-ca.pem"
 		echo "    volumes:"
 		echo "      - /var/run/docker.sock:/var/run/docker.sock"
@@ -630,12 +733,16 @@ main() {
 		--os-updates) os_updates=1 host_management=1; shift ;;
 		--system-roots) system_roots=1; shift ;;
 		--ssh-certificates) ssh_certificates=1; shift ;;
+		--docker-restricted) docker_restricted=1; shift ;;
+		--no-docker-restricted) docker_restricted=0; shift ;;
 		--update-options) mode=update; shift ;;
 		--upgrade) mode=upgrade; shift ;;
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
 		--insecure-skip-checksum) skip_checksum=1; shift ;;
+		--insecure-skip-signature) skip_signature=1; shift ;;
+		--release-key) release_key_file=${2:-}; shift 2 ;;
 		*) fail "unknown option $1" ;;
 		esac
 	done
@@ -667,6 +774,12 @@ main() {
 		return
 	fi
 	[ -n "$key" ] || fail "the onboarding key is missing (WMI_ONBOARDING_KEY); copy the whole command from Add environment in Core"
+	# New installs refuse what would give Core the host through Docker
+	# unless told otherwise (docs/AGENT-SETUP.md).
+	[ -n "$docker_restricted" ] || docker_restricted=1
+	if [ "$docker_restricted" = 1 ] && [ -n "$builds" ] && [ "$method" != recovery ]; then
+		warn "image builds are refused with the Docker restriction; add --no-docker-restricted to allow them on this server"
+	fi
 	[ -n "$name" ] || name=$(uname -n)
 	if [ -n "$ca_file" ]; then
 		# Work on a copy only root can change, then check its digest.

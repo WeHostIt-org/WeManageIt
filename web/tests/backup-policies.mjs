@@ -2625,7 +2625,9 @@ try {
     deliveryRows[0].attempts = 0;
     return json(route, { ok: true });
   });
-  await page.getByRole("tab", { name: "Deliveries" }).click();
+  // Deliveries moved from an Alerts tab to the Notifications workspace;
+  // the old link still opens them.
+  await page.evaluate(() => (location.hash = "#Alerts?tab=deliveries"));
   await expect(page.getByLabel("Delivery counts")).toHaveText(
     "0 waiting · 0 retrying · 1 given up",
   );

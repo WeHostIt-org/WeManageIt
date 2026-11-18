@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,6 +46,10 @@ type Module struct {
 	Current string
 
 	upgrades
+	// ownMu guards ownTried, Core's last request for its own release
+	// (OwnRelease).
+	ownMu    sync.Mutex
+	ownTried time.Time
 }
 
 // Release is the newest published release and when it was checked.
@@ -136,7 +141,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.versions.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+telemetrySchema+upgradeSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+telemetrySchema+upgradeSchema+ownSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Current: version.Version}, tx.Commit(ctx)
@@ -357,15 +362,7 @@ func (m *Module) Check(ctx context.Context) error {
 	if feed == "" {
 		return errNoFeed
 	}
-	token := ""
-	var err error
-	if sealed != "" {
-		if m.Vault == nil {
-			err = feedError("Core cannot open the release feed's access token")
-		} else if token, _, err = m.Vault.OpenFor(feedTokenPurpose, "release-feed", sealed); err != nil {
-			err = feedError("The release feed's access token cannot be opened with this master key; enter it again")
-		}
-	}
+	token, err := m.feedToken(sealed)
 	var release Release
 	if err == nil {
 		release, err = m.fetch(ctx, feed, token)
@@ -379,6 +376,21 @@ func (m *Module) Check(ctx context.Context) error {
 	_, err = m.DB.Exec(ctx, `UPDATE version_settings SET latest=$1,latest_url=$2,released_at=$3,checked_at=$4,error='',manifest=$5,manifest_signature=$6`,
 		release.Version, release.URL, release.ReleasedAt, m.now(), release.manifest, release.signature)
 	return err
+}
+
+// feedToken opens the release feed's sealed access token ("" when none).
+func (m *Module) feedToken(sealed string) (string, error) {
+	if sealed == "" {
+		return "", nil
+	}
+	if m.Vault == nil {
+		return "", feedError("Core cannot open the release feed's access token")
+	}
+	token, _, err := m.Vault.OpenFor(feedTokenPurpose, "release-feed", sealed)
+	if err != nil {
+		return "", feedError("The release feed's access token cannot be opened with this master key; enter it again")
+	}
+	return token, nil
 }
 
 // fetch asks the feed for its latest release. token, when set, is sent as a

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/procedures/steps"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 
@@ -18,18 +19,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Step struct {
-	Action  string   `json:"action"`
-	Targets []string `json:"targets"`
-	Tags    []string `json:"tags"`
-	Image   string   `json:"image,omitempty"`
-	// Arguments are an action.run step's inputs for its Actions.
-	Arguments map[string]any `json:"arguments,omitempty"`
-}
-type Stage struct {
-	Name  string `json:"name"`
-	Steps []Step `json:"steps"`
-}
+// Step, Stage and Target are defined in package steps, which modules that
+// only describe a Procedure import instead of this one.
+type (
+	Step   = steps.Step
+	Stage  = steps.Stage
+	Target = steps.Target
+)
+
 type Procedure struct {
 	ID string `json:"id"`
 	// WorkspaceID places a new Procedure (the default workspace when empty);
@@ -42,12 +39,6 @@ type Procedure struct {
 	Stages      []Stage `json:"stages"`
 	Webhook     bool    `json:"webhook"`
 	HasSecret   bool    `json:"hasSecret"`
-}
-type Target struct {
-	ID   string   `json:"id"`
-	Name string   `json:"name"`
-	Kind string   `json:"kind"`
-	Tags []string `json:"tags"`
 }
 type Preparer func(context.Context, string, string, string) (jobs.Prepared, error)
 type Module struct {

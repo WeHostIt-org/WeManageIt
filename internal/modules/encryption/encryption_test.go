@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/platform"
 )
@@ -47,7 +48,7 @@ func fixture(t *testing.T) (*pgxpool.Pool, *platform.Vault) {
 	_, err = db.Exec(ctx, `CREATE TABLE agents(id uuid PRIMARY KEY REFERENCES environments(id),last_seen timestamptz NOT NULL DEFAULT now(),revoked boolean NOT NULL DEFAULT false,transport text NOT NULL DEFAULT '');
 CREATE TABLE workers(group_name text,name text,last_seen timestamptz NOT NULL DEFAULT now(),transport text NOT NULL DEFAULT '');
 CREATE TABLE audit_destinations(name text,kind text,address text,transport text,enabled boolean);
-CREATE TABLE alerters(name text,destination text,enabled boolean);
+CREATE TABLE alerters(id text,name text,destination text,enabled boolean);
 CREATE TABLE plugins(id text,connection text);
 CREATE TABLE auth_settings(public_url text)`)
 	if err != nil {
@@ -115,7 +116,9 @@ INSERT INTO auth_settings VALUES('http://wmi.example.org:9387')`)
 	if _, err = db.Exec(ctx, `INSERT INTO plugins VALUES('mailcow',$1),('netbird',$2)`, seal(map[string]any{"url": "http://mail.example.org"}), seal(map[string]any{"url": "https://netbird.example.org"})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(ctx, `INSERT INTO alerters VALUES('mail',$1,true),('hook',$2,true)`, seal(map[string]any{"host": "smtp.example.org", "security": "none"}), seal(map[string]any{"url": "https://hooks.example.org"})); err != nil {
+	// One destination sealed the old way, one bound to its Alerter's row.
+	hook, _ := json.Marshal(map[string]any{"url": "http://hooks.example.org"})
+	if _, err = db.Exec(ctx, `INSERT INTO alerters VALUES('a1','mail',$1,true),('a2','hook',$2,true)`, seal(map[string]any{"host": "smtp.example.org", "security": "none"}), vault.SealFor(alerts.DestinationPurpose, "a2", string(hook))); err != nil {
 		t.Fatal(err)
 	}
 	tlsCore.Observe(PlainRedirected)
@@ -139,7 +142,7 @@ INSERT INTO auth_settings VALUES('http://wmi.example.org:9387')`)
 	if c := find(r, "plugins"); c == nil || c.State != Plain || strings.Join(c.Items, ",") != "mailcow" {
 		t.Fatalf("plugins: %+v", c)
 	}
-	if c := find(r, "alerters"); c == nil || c.State != Plain || strings.Join(c.Items, ",") != "mail" {
+	if c := find(r, "alerters"); c == nil || c.State != Plain || strings.Join(c.Items, ",") != "hook,mail" {
 		t.Fatalf("alerters: %+v", c)
 	}
 	if c := find(r, "public-url"); c == nil || c.State != Plain {

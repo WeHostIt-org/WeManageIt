@@ -64,6 +64,18 @@ export type Runbook = {
 
 export type Incident = {
   id: string;
+  /** notify is the Notifications route that opened it and the events that
+   * opened or joined it (an Escalate step). */
+  notify?: {
+    route: string;
+    events: {
+      eventId: number;
+      title: string;
+      how: string;
+      at: string;
+      resolvedAt: string | null;
+    }[];
+  };
   number: number;
   title: string;
   summary: string;

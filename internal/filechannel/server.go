@@ -234,7 +234,7 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	if h.readOnly {
 		return nil, fail(errReadOnly)
 	}
-	clean, rel, err := hostinfo.Changeable(r.Filepath)
+	clean, rel, err := hostinfo.Changeable(h.hostRoot, r.Filepath)
 	if err != nil {
 		return nil, fail(err)
 	}

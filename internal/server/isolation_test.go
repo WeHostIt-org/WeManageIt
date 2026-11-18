@@ -178,7 +178,8 @@ func TestScriptIsolation(t *testing.T) {
 	// Deno runs in a container sandbox without subprocesses.
 	deno := idOf(call("POST", "/api/actions", map[string]any{"name": "deno boxed", "runtime": "deno", "script": "export default () => 1", "settings": map[string]any{"environmentId": server, "sandbox": map[string]any{"mode": "container"}}}, 200))
 	if state, output = run(deno); state != "succeeded" || !strings.Contains(output, "entrypoint [deno] cmd [run --quiet --no-prompt --no-config --allow-env=") || strings.Contains(output, "--allow-run") ||
-		!strings.Contains(output, "--allow-net --allow-read=/work --allow-write=/work /work/main.ts] image denoland/deno:") {
+		!strings.Contains(output, "--allow-net --deny-net=169.254.169.254,") ||
+		!strings.Contains(output, " --allow-read=/work --allow-write=/work /work/main.ts] image denoland/deno:") {
 		t.Fatalf("deno container %s %s", state, output)
 	}
 	runner.mu.Lock()

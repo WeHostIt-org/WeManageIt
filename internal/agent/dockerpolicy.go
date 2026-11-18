@@ -25,14 +25,16 @@ import (
 //   - privileged execs, and execs, archive uploads and changes in the
 //     agent's own container (which holds its identity);
 //   - plugin installs (plugins run with host privileges);
-//   - Compose definitions with any of the above;
-//   - Git Stack and repository-tree deploys, whose Compose files arrive in
-//     an archive the agent does not check, and image builds.
+//   - Compose definitions with any of the above, inline or, for Git Stacks
+//     and repository projects, as Compose resolves them from the extracted
+//     files (restrictProject; a file outside the project or one that cannot
+//     be checked is refused);
+//   - image builds, whose Dockerfiles the agent does not check.
 
 // strictDocker is the policy -docker-restricted enforces.
-var strictDocker = environments.Security{DenyBindMounts: true, DenyPrivileged: true, DenyHostNamespaces: true, DenyDevices: true, DenyCapabilities: true}
+var strictDocker = environments.AgentRestricted
 
-const restrictedServer = "This server (-docker-restricted)"
+const restrictedServer = environments.AgentRestrictedName
 
 var apiVersion = regexp.MustCompile(`^/v[0-9]+(\.[0-9]+)?(/|$)`)
 
@@ -108,27 +110,20 @@ func (c *Client) ownContainer(ref string) bool {
 }
 
 // checkCompose refuses a Compose definition (and a bundle's extra files)
-// -docker-restricted does not allow.
+// -docker-restricted does not allow (stacks.CheckAgentCompose, which Core
+// also uses to show what would be refused).
 func (c *Client) checkCompose(definition string, options []byte) error {
 	if !c.config.DockerRestricted {
 		return nil
 	}
-	files := []string{definition}
-	var values map[string]string
+	var opts *stacks.ExecutionOptions
 	if len(options) > 0 {
-		var opts stacks.ExecutionOptions
-		if json.Unmarshal(options, &opts) != nil {
+		opts = &stacks.ExecutionOptions{}
+		if json.Unmarshal(options, opts) != nil {
 			return errors.New("Invalid Compose options")
 		}
-		for _, f := range opts.Configuration.Files {
-			files = append(files, f.Content)
-		}
-		values = opts.Variables
-		if len(opts.Configuration.HostFiles) > 0 || opts.Configuration.EnvFile != "" {
-			return &environments.Restricted{Environment: restrictedServer, What: "Compose files from the host"}
-		}
 	}
-	return strictDocker.CheckCompose(restrictedServer, files, values)
+	return stacks.CheckAgentCompose(definition, opts)
 }
 
 // checkTerminal refuses terminals -docker-restricted does not allow: a
@@ -149,8 +144,8 @@ func (c *Client) tunnelAllowed(port int) error {
 	return errors.New("This server's agent allows tunnels only to its -tunnel-ports")
 }
 
-// refuseUnchecked refuses, under -docker-restricted, work whose Compose
-// files or Dockerfiles arrive in an archive the agent does not check.
+// refuseUnchecked refuses, under -docker-restricted, work whose files
+// arrive in an archive the agent does not check (image builds).
 func (c *Client) refuseUnchecked(what string) error {
 	if c.config.DockerRestricted {
 		return &environments.Restricted{Environment: restrictedServer, What: what}

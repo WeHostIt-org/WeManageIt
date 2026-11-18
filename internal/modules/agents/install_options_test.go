@@ -1,11 +1,19 @@
 package agents
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -18,6 +26,53 @@ type installHost struct {
 	root, bin  string
 	systemctl  string // log of systemctl calls
 	scriptPath string
+	// release holds the manifest.json and manifest.sig the fake Core
+	// serves, signed with signer; keyPath is its public key, which run
+	// passes with --release-key.
+	release, keyPath string
+	signer           *ecdsa.PrivateKey
+}
+
+// newAgent is the agent the fake Core serves.
+const newAgent = "#!/bin/sh\necho 1.22.0\n"
+
+// requireOpenSSL skips tests that check a release signature, which
+// install.sh does with openssl.
+func requireOpenSSL(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("openssl"); err != nil {
+		t.Skip("openssl required")
+	}
+}
+
+// publish signs a release manifest naming binary as the linux-amd64 agent,
+// in the form scripts/release-sign.sh writes, for the fake Core to serve.
+func (h *installHost) publish(binary string) {
+	h.t.Helper()
+	sum := sha256.Sum256([]byte(binary))
+	manifest := `{"version":"1.22.0","images":{"server":{"repository":"r/server","digest":"sha256:` + strings.Repeat("a", 64) +
+		`"}},"binaries":{"linux-amd64":"sha256:` + hex.EncodeToString(sum[:]) + `","linux-arm64":"sha256:` + strings.Repeat("b", 64) + `"}}`
+	digest := sha256.Sum256([]byte(manifest))
+	sig, err := ecdsa.SignASN1(rand.Reader, h.signer, digest[:])
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.serve(manifest, base64.StdEncoding.EncodeToString(sig))
+}
+
+// serve sets what the fake Core answers for manifest.json and
+// manifest.sig; an empty value answers 404.
+func (h *installHost) serve(manifest, signature string) {
+	h.t.Helper()
+	for name, content := range map[string]string{"manifest.json": manifest, "manifest.sig": signature} {
+		path := filepath.Join(h.release, name)
+		os.Remove(path)
+		if content != "" {
+			if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+				h.t.Fatal(err)
+			}
+		}
+	}
 }
 
 func newInstallHost(t *testing.T) *installHost {
@@ -46,8 +101,9 @@ case "$1" in is-active) [ -z "$WMI_TEST_DOWN" ] || exit 3; [ -n "$WMI_TEST_FAIL_
 		// curl -fsSL --retry 3 [--cacert CA] -o FILE URL
 		"curl": `while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
 case "$1" in
+*/manifest.json | */manifest.sig) [ -f "$WMI_TEST_RELEASE/${1##*/}" ] || exit 22; cat "$WMI_TEST_RELEASE/${1##*/}" >"$out" ;;
 */SHA256SUMS) printf '%s  wemanageit-agent-linux-amd64\n' "$WMI_TEST_SUM" >"$out" ;;
-*/linux-amd64) printf '#!/bin/sh\necho 1.22.0\n' >"$out" ;;
+*/linux-amd64 | */linux-arm) printf '#!/bin/sh\necho 1.22.0\n' >"$out" ;;
 *) exit 22 ;;
 esac`,
 	}
@@ -56,6 +112,13 @@ esac`,
 	}
 	h.scriptPath = filepath.Join(dir, "install.sh")
 	os.WriteFile(h.scriptPath, installScript, 0644)
+	h.release = filepath.Join(dir, "release")
+	os.MkdirAll(h.release, 0755)
+	h.signer, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(&h.signer.PublicKey)
+	h.keyPath = filepath.ToSlash(filepath.Join(dir, "release.pem"))
+	os.WriteFile(h.keyPath, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), 0644)
+	h.publish(newAgent)
 	return h
 }
 
@@ -72,9 +135,15 @@ func (h *installHost) read(name string) string {
 }
 
 func (h *installHost) run(env []string, args ...string) (string, error) {
+	return h.runScript(env, append(args, "--release-key", h.keyPath)...)
+}
+
+// runScript runs install.sh with exactly args.
+func (h *installHost) runScript(env []string, args ...string) (string, error) {
 	cmd := exec.Command("sh", append([]string{filepath.ToSlash(h.scriptPath)}, args...)...)
-	sum := sha256.Sum256([]byte("#!/bin/sh\necho 1.22.0\n"))
-	cmd.Env = append(os.Environ(), "PATH="+h.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "WMI_INSTALL_ROOT="+h.root, "WMI_TEST_SUM="+hex.EncodeToString(sum[:]))
+	sum := sha256.Sum256([]byte(newAgent))
+	cmd.Env = append(os.Environ(), "PATH="+h.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "WMI_INSTALL_ROOT="+h.root, "WMI_TEST_SUM="+hex.EncodeToString(sum[:]),
+		"WMI_TEST_RELEASE="+filepath.ToSlash(h.release))
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -251,9 +320,10 @@ func TestInstallStackDirsSafety(t *testing.T) {
 }
 
 // TestInstallUpgrade: --upgrade replaces the agent with Core's, checked
-// against Core's checksums, keeps the previous binary, and puts it back
+// against the signed release, keeps the previous binary, and puts it back
 // when the new one does not stay running.
 func TestInstallUpgrade(t *testing.T) {
+	requireOpenSSL(t)
 	h := newInstallHost(t)
 	out, err := h.run(nil, "--upgrade")
 	if err != nil {
@@ -274,14 +344,121 @@ func TestInstallUpgrade(t *testing.T) {
 		t.Fatal("the previous agent was not put back")
 	}
 
-	// A binary that does not match Core's checksum is never installed.
+	// A binary that does not match Core's checksum is never installed
+	// (with --insecure-skip-signature, Core's checksum is the only check).
 	h = newInstallHost(t)
-	if out, err = h.run([]string{"WMI_TEST_SUM=" + strings.Repeat("0", 64)}, "--upgrade"); err == nil || !strings.Contains(out, "does not match its checksum") {
+	h.serve("", "")
+	if out, err = h.run([]string{"WMI_TEST_SUM=" + strings.Repeat("0", 64)}, "--upgrade", "--insecure-skip-signature"); err == nil || !strings.Contains(out, "does not match its checksum") {
 		t.Fatalf("checksum: %v\n%s", err, out)
 	}
 	if !strings.Contains(h.read("usr/local/bin/wemanageit-agent"), "1.21.4") {
 		t.Fatal("a mismatched agent was installed")
 	}
+}
+
+// TestInstallReleaseSignature: install.sh installs only the agent the
+// signed manifest of Core's release names, checked with the release key it
+// carries (or --release-key), and refuses, rather than falling back to
+// Core's checksum, when the signature cannot be checked, unless told to
+// with --insecure-skip-signature (I-8, docs/security/18-agent-trust.md).
+func TestInstallReleaseSignature(t *testing.T) {
+	requireOpenSSL(t)
+	untouched := func(h *installHost) {
+		t.Helper()
+		if !strings.Contains(h.read("usr/local/bin/wemanageit-agent"), "1.21.4") {
+			t.Fatal("the agent was replaced")
+		}
+	}
+	upgraded := func(h *installHost) {
+		t.Helper()
+		if !strings.Contains(h.read("usr/local/bin/wemanageit-agent"), "1.22.0") {
+			t.Fatal("the agent was not upgraded")
+		}
+	}
+
+	// A genuine release: the agent is checked against it, and Core's
+	// checksum, which may be anything, does not matter.
+	h := newInstallHost(t)
+	out, err := h.run([]string{"WMI_TEST_SUM=" + strings.Repeat("0", 64)}, "--upgrade")
+	if err != nil || !strings.Contains(out, "matches the signed release 1.22.0") {
+		t.Fatalf("signed: %v\n%s", err, out)
+	}
+	upgraded(h)
+
+	// An Ed25519 release key, which releasekey also accepts (a fork's);
+	// openssl checks it from 3.0, whose pkeyutl has -rawin.
+	h = newInstallHost(t)
+	manifest, _ := os.ReadFile(filepath.Join(h.release, "manifest.json"))
+	edPub, edKey, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(edPub)
+	os.WriteFile(h.keyPath, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), 0644)
+	h.serve(string(manifest), base64.StdEncoding.EncodeToString(ed25519.Sign(edKey, manifest)))
+	if help, _ := exec.Command("openssl", "pkeyutl", "-help").CombinedOutput(); strings.Contains(string(help), "-rawin") {
+		if out, err = h.run(nil, "--upgrade"); err != nil || !strings.Contains(out, "matches the signed release 1.22.0") {
+			t.Fatalf("ed25519: %v\n%s", err, out)
+		}
+		upgraded(h)
+	} else {
+		// An older openssl cannot check it: refused as unverifiable.
+		t.Log("openssl before 3.0: checking that an Ed25519 key is refused as unverifiable")
+		if out, err = h.run(nil, "--upgrade"); err == nil || !strings.Contains(out, "OpenSSL 3.0 or later can") {
+			t.Fatalf("ed25519, old openssl: %v\n%s", err, out)
+		}
+		untouched(h)
+	}
+
+	// A Core that serves another agent with a checksum to match it, and a
+	// manifest signed with another key naming it: refused.
+	h = newInstallHost(t)
+	h.signer, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	h.publish(newAgent)
+	if out, err = h.run(nil, "--upgrade"); err == nil || !strings.Contains(out, "not signed with the WeManageIt release key") {
+		t.Fatalf("other key: %v\n%s", err, out)
+	}
+	untouched(h)
+	// --insecure-skip-signature does not accept a bad signature.
+	if out, err = h.run(nil, "--upgrade", "--insecure-skip-signature"); err == nil || !strings.Contains(out, "not signed with the WeManageIt release key") {
+		t.Fatalf("other key, skip signature: %v\n%s", err, out)
+	}
+	untouched(h)
+
+	// A manifest changed after signing.
+	h = newInstallHost(t)
+	manifest, _ = os.ReadFile(filepath.Join(h.release, "manifest.json"))
+	os.WriteFile(filepath.Join(h.release, "manifest.json"), []byte(strings.Replace(string(manifest), `"version":"1.22.0"`, `"version":"1.22.1"`, 1)), 0644)
+	if out, err = h.run(nil, "--upgrade"); err == nil || !strings.Contains(out, "not signed with the WeManageIt release key") {
+		t.Fatalf("changed manifest: %v\n%s", err, out)
+	}
+	untouched(h)
+
+	// The key built into the script is not the test key, so a release
+	// signed with the test key is refused without --release-key.
+	h = newInstallHost(t)
+	if out, err = h.runScript(nil, "--upgrade"); err == nil || !strings.Contains(out, "not signed with the WeManageIt release key") {
+		t.Fatalf("built-in key: %v\n%s", err, out)
+	}
+	untouched(h)
+
+	// A signed release that names no agent for this platform.
+	h = newInstallHost(t)
+	h.write("../bin/uname", "#!/bin/sh\ncase \"$1\" in -s) echo Linux ;; -m) echo armv7l ;; *) echo web ;; esac\n")
+	if out, err = h.run(nil, "--upgrade"); err == nil || !strings.Contains(out, "names no linux-arm agent") {
+		t.Fatalf("no platform: %v\n%s", err, out)
+	}
+	untouched(h)
+
+	// Nothing signed on Core (a development build): refused, unless
+	// --insecure-skip-signature, which falls back to Core's checksum.
+	h = newInstallHost(t)
+	h.serve("", "")
+	if out, err = h.run(nil, "--upgrade"); err == nil || !strings.Contains(out, "Core serves no signed release manifest") || !strings.Contains(out, "--insecure-skip-signature") {
+		t.Fatalf("unsigned: %v\n%s", err, out)
+	}
+	untouched(h)
+	if out, err = h.run(nil, "--upgrade", "--insecure-skip-signature"); err != nil || !strings.Contains(out, "checking the agent only against Core's checksum") {
+		t.Fatalf("unsigned, skip signature: %v\n%s", err, out)
+	}
+	upgraded(h)
 }
 
 // --ssh-certificates adds the sshd drop-in, -tunnel and the directory the
@@ -323,5 +500,65 @@ func TestInstallSSHCertificates(t *testing.T) {
 	}
 	if install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); strings.Contains(install, "-tunnel") || strings.Contains(install, "/etc/ssh") {
 		t.Fatalf("install.conf keeps SSH certificates:\n%s", install)
+	}
+}
+
+// TestInstallDockerRestricted (Security 18, follow-up of 2026-11-17): new
+// installs run the agent with -docker-restricted unless told otherwise;
+// --update-options keeps what an installed agent runs with unless
+// --docker-restricted or --no-docker-restricted is given.
+func TestInstallDockerRestricted(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	conf := "etc/systemd/system/wemanageit-agent.service.d/install.conf"
+	h.write(conf, "[Service]\nExecStart=\n"+prefix+" -host-root /\n")
+	step := func(want string, args ...string) {
+		t.Helper()
+		out, err := h.run(nil, append([]string{"--update-options"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if got := h.read(conf); !strings.Contains(got, prefix+want+"\n") {
+			t.Fatalf("%v: install.conf:\n%s", args, got)
+		}
+	}
+	// An existing agent is not restricted by an update.
+	step(" -host-root / -uptime", "--host-management", "--uptime")
+	step(" -host-root / -docker-restricted", "--host-management", "--docker-restricted")
+	// Kept when not named, also from a hand-written -docker-restricted=true.
+	step(" -host-root / -uptime -docker-restricted", "--host-management", "--uptime")
+	h.write(conf, "[Service]\nExecStart=\n"+prefix+" -host-root / -docker-restricted=true -plugin-relay\n")
+	step(" -host-root / -docker-restricted -plugin-relay", "--host-management")
+	step(" -host-root / -plugin-relay", "--host-management", "--no-docker-restricted")
+	step(" -host-root / -plugin-relay", "--host-management")
+
+	// A new install turns it on: it says so when builds are asked for,
+	// which the restriction refuses. (--method bogus stops before
+	// anything is installed.)
+	install := func(args ...string) string {
+		out, _ := h.run([]string{"WMI_ONBOARDING_KEY=k"}, append([]string{"--core", "https://core.example.org", "--method", "bogus", "--builds"}, args...)...)
+		if !strings.Contains(out, "--method must be") {
+			t.Fatalf("%v: %s", args, out)
+		}
+		return out
+	}
+	if out := install(); !strings.Contains(out, "image builds are refused with the Docker restriction") {
+		t.Fatalf("new install without the restriction:\n%s", out)
+	}
+	if out := install("--no-docker-restricted"); strings.Contains(out, "Docker restriction") {
+		t.Fatalf("--no-docker-restricted:\n%s", out)
+	}
+	// managed_flags names it.
+	fn := regexp.MustCompile(`(?ms)^managed_flags\(\) \{.*?^\}$`).Find(installScript)
+	if fn == nil {
+		t.Fatal("managed_flags() not found in install.sh")
+	}
+	script := filepath.Join(t.TempDir(), "flags.sh")
+	os.WriteFile(script, []byte("docker_restricted=$1\n"+string(fn)+"\nmanaged_flags\n"), 0644)
+	for value, want := range map[string]string{"1": " -docker-restricted", "0": "", "": ""} {
+		out, err := exec.Command("sh", filepath.ToSlash(script), value).Output()
+		if err != nil || string(out) != want {
+			t.Fatalf("managed_flags with %q: %q %v", value, out, err)
+		}
 	}
 }

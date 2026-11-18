@@ -249,9 +249,13 @@ func scanContact(row interface{ Scan(...any) error }) (ContactMethod, error) {
 }
 
 func (m *Module) listContacts(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT `+contactColumns+` FROM contact_methods WHERE user_id::text=$1 ORDER BY created_at`, platform.CurrentUser(r).ID)
+	m.listContactsOf(w, r, userOwner(r))
+}
+
+func (m *Module) listContactsOf(w http.ResponseWriter, r *http.Request, o owner) {
+	rows, err := m.DB.Query(r.Context(), `SELECT `+contactColumns+` FROM contact_methods WHERE `+o.col+`::text=$1 ORDER BY created_at`, o.id)
 	if err != nil {
-		platform.Error(w, 500, "Could not load your contact methods")
+		platform.Error(w, 500, "Could not load the contact methods")
 		return
 	}
 	defer rows.Close()
@@ -274,11 +278,15 @@ type ContactMethodInput struct {
 }
 
 func (m *Module) saveContact(w http.ResponseWriter, r *http.Request) {
+	m.saveContactOf(w, r, userOwner(r), r.PathValue("id"))
+}
+
+func (m *Module) saveContactOf(w http.ResponseWriter, r *http.Request, o owner, id string) {
 	var in ContactMethodInput
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	u := platform.CurrentUser(r)
+	creating := id == ""
 	ctx := r.Context()
 	in.Label = strings.TrimSpace(in.Label)
 	if in.Label == "" || len(in.Label) > 60 {
@@ -288,13 +296,12 @@ func (m *Module) saveContact(w http.ResponseWriter, r *http.Request) {
 	if in.Fields == nil {
 		in.Fields = map[string]string{}
 	}
-	id := r.PathValue("id")
 	var old map[string]string
 	changed := true
 	if id != "" {
 		var sealed, kind string
 		var version int
-		if err := m.DB.QueryRow(ctx, `SELECT kind,destination,version FROM contact_methods WHERE id::text=$1 AND user_id::text=$2`, id, u.ID).Scan(&kind, &sealed, &version); err != nil {
+		if err := m.DB.QueryRow(ctx, `SELECT kind,destination,version FROM contact_methods WHERE id::text=$1 AND `+o.col+`::text=$2`, id, o.id).Scan(&kind, &sealed, &version); err != nil {
 			platform.Error(w, 404, "Contact method not found")
 			return
 		}
@@ -310,7 +317,7 @@ func (m *Module) saveContact(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var err error
-		if old, err = m.openContact(u.ID, sealed); err != nil {
+		if old, err = m.openContact(o.id, sealed); err != nil {
 			platform.Error(w, 500, "Could not read the stored contact method")
 			return
 		}
@@ -332,28 +339,28 @@ func (m *Module) saveContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hint := hintOf(in.Kind, in.Fields)
-	sealed := m.sealContact(u.ID, in.Fields)
+	sealed := m.sealContact(o.id, in.Fields)
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		var err error
 		if id == "" {
 			var n int
-			if err = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE user_id::text=$1`, u.ID).Scan(&n); err != nil {
+			if err = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE `+o.col+`::text=$1`, o.id).Scan(&n); err != nil {
 				return err
 			}
 			if n >= 10 {
 				return httpError{400, "At most 10 contact methods"}
 			}
 			id = newID()
-			_, err = tx.Exec(ctx, `INSERT INTO contact_methods(id,user_id,kind,label,destination,hint) VALUES($1,$2,$3,$4,$5,$6)`, id, u.ID, in.Kind, in.Label, sealed, hint)
+			_, err = tx.Exec(ctx, `INSERT INTO contact_methods(id,`+o.col+`,kind,label,destination,hint) VALUES($1,$2,$3,$4,$5,$6)`, id, o.id, in.Kind, in.Label, sealed, hint)
 		} else {
 			// A changed destination needs verifying again.
-			_, err = tx.Exec(ctx, `UPDATE contact_methods SET label=$3,destination=$4,hint=$5,verified_at=CASE WHEN $6 THEN NULL ELSE verified_at END,version=version+1 WHERE id::text=$1 AND user_id::text=$2`,
-				id, u.ID, in.Label, sealed, hint, changed)
+			_, err = tx.Exec(ctx, `UPDATE contact_methods SET label=$3,destination=$4,hint=$5,verified_at=CASE WHEN $6 THEN NULL ELSE verified_at END,version=version+1 WHERE id::text=$1 AND `+o.col+`::text=$2`,
+				id, o.id, in.Label, sealed, hint, changed)
 		}
 		if err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "incident.contact.save", id, "success", nil, map[string]any{"kind": in.Kind, "label": in.Label, "hint": hint})
+		return platform.AuditTx(ctx, tx, r, o.audit+".save", id, "success", nil, map[string]any{"kind": in.Kind, "label": in.Label, "hint": hint})
 	})
 	if err != nil {
 		m.writeErr(w, err)
@@ -361,29 +368,32 @@ func (m *Module) saveContact(w http.ResponseWriter, r *http.Request) {
 	}
 	c, _ := scanContact(m.DB.QueryRow(ctx, `SELECT `+contactColumns+` FROM contact_methods WHERE id::text=$1`, id))
 	status := 200
-	if r.PathValue("id") == "" {
+	if creating {
 		status = 201
 	}
 	platform.JSON(w, status, c)
 }
 
 func (m *Module) deleteContact(w http.ResponseWriter, r *http.Request) {
-	u := platform.CurrentUser(r)
+	m.deleteContactOf(w, r, userOwner(r), r.PathValue("id"))
+}
+
+func (m *Module) deleteContactOf(w http.ResponseWriter, r *http.Request, o owner, id string) {
 	ctx := r.Context()
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		var verified bool
-		if err := tx.QueryRow(ctx, `SELECT verified_at IS NOT NULL FROM contact_methods WHERE id::text=$1 AND user_id::text=$2`, r.PathValue("id"), u.ID).Scan(&verified); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT verified_at IS NOT NULL FROM contact_methods WHERE id::text=$1 AND `+o.col+`::text=$2`, id, o.id).Scan(&verified); err != nil {
 			return httpError{404, "Contact method not found"}
 		}
 		var others int
-		_ = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE user_id::text=$1 AND verified_at IS NOT NULL AND id::text<>$2`, u.ID, r.PathValue("id")).Scan(&others)
-		if verified && others == 0 && m.onSchedule(ctx, tx, u.ID) {
+		_ = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE `+o.col+`::text=$1 AND verified_at IS NOT NULL AND id::text<>$2`, o.id, id).Scan(&others)
+		if o.col == "user_id" && verified && others == 0 && m.onSchedule(ctx, tx, o.id) {
 			return httpError{409, "You are on an on-call schedule; add another verified method before removing your last one"}
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM contact_methods WHERE id::text=$1`, r.PathValue("id")); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM contact_methods WHERE id::text=$1`, id); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "incident.contact.delete", r.PathValue("id"), "success", nil, nil)
+		return platform.AuditTx(ctx, tx, r, o.audit+".delete", id, "success", nil, nil)
 	})
 	if err != nil {
 		m.writeErr(w, err)
@@ -404,16 +414,19 @@ type VerifyInput struct {
 }
 
 func (m *Module) verifyContact(w http.ResponseWriter, r *http.Request) {
+	m.verifyContactOf(w, r, userOwner(r), r.PathValue("id"))
+}
+
+func (m *Module) verifyContactOf(w http.ResponseWriter, r *http.Request, o owner, id string) {
 	var in VerifyInput
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	u := platform.CurrentUser(r)
 	ctx := r.Context()
 	var digest []byte
 	var expires *time.Time
 	var attempts int
-	if err := m.DB.QueryRow(ctx, `SELECT verify_digest,verify_expires,verify_attempts FROM contact_methods WHERE id::text=$1 AND user_id::text=$2`, r.PathValue("id"), u.ID).Scan(&digest, &expires, &attempts); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT verify_digest,verify_expires,verify_attempts FROM contact_methods WHERE id::text=$1 AND `+o.col+`::text=$2`, id, o.id).Scan(&digest, &expires, &attempts); err != nil {
 		platform.Error(w, 404, "Contact method not found")
 		return
 	}
@@ -421,19 +434,19 @@ func (m *Module) verifyContact(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Send a new code first (Test)")
 		return
 	}
-	sum := sha256.Sum256([]byte(r.PathValue("id") + ":" + strings.TrimSpace(in.Code)))
+	sum := sha256.Sum256([]byte(id + ":" + strings.TrimSpace(in.Code)))
 	if subtle.ConstantTimeCompare(sum[:], digest) != 1 {
-		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET verify_attempts=verify_attempts+1 WHERE id::text=$1`, r.PathValue("id"))
+		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET verify_attempts=verify_attempts+1 WHERE id::text=$1`, id)
 		platform.Error(w, 400, "That code is not right")
 		return
 	}
-	_, err := m.DB.Exec(ctx, `UPDATE contact_methods SET verified_at=now(),verify_digest=NULL,verify_expires=NULL,verify_attempts=0 WHERE id::text=$1`, r.PathValue("id"))
+	_, err := m.DB.Exec(ctx, `UPDATE contact_methods SET verified_at=now(),verify_digest=NULL,verify_expires=NULL,verify_attempts=0 WHERE id::text=$1`, id)
 	if err != nil {
 		platform.Error(w, 500, "Could not verify")
 		return
 	}
-	platform.Audit(m.DB, r, "incident.contact.verify", r.PathValue("id"), "success")
-	c, _ := scanContact(m.DB.QueryRow(ctx, `SELECT `+contactColumns+` FROM contact_methods WHERE id::text=$1`, r.PathValue("id")))
+	platform.Audit(m.DB, r, o.audit+".verify", id, "success")
+	c, _ := scanContact(m.DB.QueryRow(ctx, `SELECT `+contactColumns+` FROM contact_methods WHERE id::text=$1`, id))
 	platform.JSON(w, 200, c)
 }
 
@@ -446,20 +459,23 @@ type TestResult struct {
 }
 
 func (m *Module) testContact(w http.ResponseWriter, r *http.Request) {
-	u := platform.CurrentUser(r)
+	m.testContactOf(w, r, userOwner(r), r.PathValue("id"))
+}
+
+func (m *Module) testContactOf(w http.ResponseWriter, r *http.Request, o owner, id string) {
 	ctx := r.Context()
 	var kind, sealed string
-	if err := m.DB.QueryRow(ctx, `SELECT kind,destination FROM contact_methods WHERE id::text=$1 AND user_id::text=$2`, r.PathValue("id"), u.ID).Scan(&kind, &sealed); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT kind,destination FROM contact_methods WHERE id::text=$1 AND `+o.col+`::text=$2`, id, o.id).Scan(&kind, &sealed); err != nil {
 		platform.Error(w, 404, "Contact method not found")
 		return
 	}
 	var recent int
-	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM incident_contact_tests WHERE user_id::text=$1 AND at>now()-interval '1 hour'`, u.ID).Scan(&recent)
+	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM incident_contact_tests WHERE `+o.col+`::text=$1 AND at>now()-interval '1 hour'`, o.id).Scan(&recent)
 	if recent >= 5 {
 		platform.Error(w, 429, "At most 5 tests an hour")
 		return
 	}
-	f, err := m.openContact(u.ID, sealed)
+	f, err := m.openContact(o.id, sealed)
 	if err != nil {
 		platform.Error(w, 500, "Could not read the stored contact method")
 		return
@@ -469,33 +485,33 @@ func (m *Module) testContact(w http.ResponseWriter, r *http.Request) {
 	if kind == "email" || kind == "sms" {
 		code, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
 		text := fmt.Sprintf("%06d", code.Int64())
-		sum := sha256.Sum256([]byte(r.PathValue("id") + ":" + text))
+		sum := sha256.Sum256([]byte(id + ":" + text))
 		n.Alert.Title = "WeManageIt verification code: " + text
-		n.Alert.Message = "Enter this code in My on-call to verify this contact method. It expires in 15 minutes."
-		if _, err = m.DB.Exec(ctx, `UPDATE contact_methods SET verify_digest=$2,verify_expires=now()+interval '15 minutes',verify_attempts=0 WHERE id::text=$1`, r.PathValue("id"), sum[:]); err != nil {
+		n.Alert.Message = o.codeHelp
+		if _, err = m.DB.Exec(ctx, `UPDATE contact_methods SET verify_digest=$2,verify_expires=now()+interval '15 minutes',verify_attempts=0 WHERE id::text=$1`, id, sum[:]); err != nil {
 			platform.Error(w, 500, "Could not send a code")
 			return
 		}
 		out.CodeSent = true
 	}
-	err = m.sendContact(ctx, u.ID, "", kind, f, n)
+	err = m.sendContact(ctx, o.id, "", kind, f, n)
 	if err == nil {
 		out.OK, out.Message = true, "Sent"
 		if kind != "email" && kind != "sms" {
-			_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET verified_at=COALESCE(verified_at,now()),last_result='sent',last_sent_at=now() WHERE id::text=$1`, r.PathValue("id"))
+			_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET verified_at=COALESCE(verified_at,now()),last_result='sent',last_sent_at=now() WHERE id::text=$1`, id)
 		}
 	} else {
 		out.Message = scrub(err.Error())
-		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result=$2 WHERE id::text=$1`, r.PathValue("id"), out.Message)
+		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result=$2 WHERE id::text=$1`, id, out.Message)
 	}
-	_ = m.recordTest(ctx, u.ID, r.PathValue("id"))
-	platform.Audit(m.DB, r, "incident.contact.test", r.PathValue("id"), map[bool]string{true: "success", false: "failed"}[out.OK])
+	_ = m.recordTest(ctx, o, id)
+	platform.Audit(m.DB, r, o.audit+".test", id, map[bool]string{true: "success", false: "failed"}[out.OK])
 	platform.JSON(w, 200, out)
 }
 
 // recordTest keeps a count of tests for the rate limit.
-func (m *Module) recordTest(ctx context.Context, userID, contact string) error {
-	_, err := m.DB.Exec(ctx, `INSERT INTO incident_contact_tests(user_id,contact_method_id) VALUES($1,$2)`, userID, contact)
+func (m *Module) recordTest(ctx context.Context, o owner, contact string) error {
+	_, err := m.DB.Exec(ctx, `INSERT INTO incident_contact_tests(`+o.col+`,contact_method_id) VALUES($1,$2)`, o.id, contact)
 	return err
 }
 

@@ -81,7 +81,7 @@ func TestAPI7Compatibility(t *testing.T) {
 			t.Errorf("%s with api 6: %s", name, p)
 		}
 	}
-	if API != 7 {
+	if API < 7 {
 		t.Fatalf("API is %d", API)
 	}
 }

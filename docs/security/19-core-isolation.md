@@ -78,3 +78,9 @@ docker compose exec postgres sh -c "sed -i 's/^local\(.*\)trust$/local\1scram-sh
 - Metadata addresses are never reachable.
 
 **What users notice:** a resource saved by a workspace developer that points at a private or loopback address is refused at connect time. An administrator can re-save the resource, or add the host to the Flow settings' private hosts.
+
+**Follow-up fix (2026-11-16)**
+- **What was wrong:** only Credential types recorded who saved them. Saves of database, object storage, mail and broker resources were never recorded, so `AdminSaved` was always false and none of them could reach a private address, even after an administrator re-saved one.
+- **What changed:** saves of those types are recorded too (`connresources/resources.go`).
+- **On upgrade:** a one-time migration (`connresources` version 5) marks an existing resource of those types as administrator-saved when its last editor is an active administrator now. Resources last saved by anyone else stay refused until an administrator re-saves them.
+- **Known limit:** the old rows hold only the last editor's username, so the migration cannot tell an administrator's own save from one made by a run with that administrator's delegated access. New saves do make that distinction.

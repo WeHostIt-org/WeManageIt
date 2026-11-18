@@ -74,3 +74,27 @@ CREATE TABLE notify_unsubscribes(subscriber_id uuid NOT NULL REFERENCES notify_s
 INSERT INTO notify_sources(id,slug,name,description,kind,mode) VALUES('` + InternalSource + `','wemanageit','WeManageIt',
  'Alerts and events from WeManageIt itself.','internal','internal');
 INSERT INTO module_migrations VALUES('notify',1);`
+
+// schemaRouting (version 2) marks which events routes have seen. Events
+// recorded before routes existed count as routed, so turning routing on
+// sends nothing about the past.
+const schemaRouting = `ALTER TABLE notify_events ADD COLUMN routed_at timestamptz;
+UPDATE notify_events SET routed_at=received_at;
+CREATE INDEX notify_events_unrouted ON notify_events(id) WHERE routed_at IS NULL;
+CREATE INDEX notify_runs_route ON notify_runs(route_id,created_at DESC);
+INSERT INTO module_migrations VALUES('notify',2);`
+
+// schemaAudiences (version 3) completes subscribers and audiences for
+// editing, and adds the deliveries a subscriber's digest or quiet hours
+// hold back (released by the worker; never deleted, so the trace stays
+// complete).
+const schemaAudiences = `ALTER TABLE notify_subscribers ADD COLUMN version integer NOT NULL DEFAULT 1,ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE notify_audiences ADD COLUMN description text NOT NULL DEFAULT '',ADD COLUMN version integer NOT NULL DEFAULT 1,
+ ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+CREATE TABLE notify_held(id bigserial PRIMARY KEY,subscriber_id uuid NOT NULL REFERENCES notify_subscribers(id) ON DELETE CASCADE,
+ contact_method_id uuid NOT NULL,event_id bigint NOT NULL,run_id bigint NOT NULL,step_id text NOT NULL,
+ reason text NOT NULL CHECK(reason IN ('digest','quiet')),release_at timestamptz NOT NULL,notification jsonb NOT NULL,
+ target_name text NOT NULL DEFAULT '',target_kind text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),released_at timestamptz);
+CREATE INDEX notify_held_due ON notify_held(release_at) WHERE released_at IS NULL;
+CREATE INDEX notify_held_open ON notify_held(subscriber_id,contact_method_id) WHERE released_at IS NULL;
+INSERT INTO module_migrations VALUES('notify',3);`

@@ -184,8 +184,12 @@ var Rights = []Right{
 		match: []string{"POST /api/builds"}},
 	{Name: "incidents.manage", Label: "Incident management", Description: "Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team. It never shows incidents its holder could not otherwise see.",
 		match: []string{"* /api/incident-rules*", "* /api/incident-integrations*", "* /api/oncall/*", "* /api/escalation-policies*", "* /api/incident-providers*", "* /api/incident-assets/*"}},
-	{Name: "notifications.read", Label: "Read notifications", Description: "The Notifications workspace: its overview, event types and events. It never shows events about servers or resources its holder could not otherwise read.",
-		match: []string{"GET /api/notify/*"}},
+	{Name: "notifications.read", Label: "Read notifications", Description: "The Notifications workspace: its overview, event types, events with their route runs, sources (never their secrets), routes and templates, simulating routes and previewing templates. It never shows events about servers or resources its holder could not otherwise read.",
+		match: []string{"GET /api/notify/*", "POST /api/notify/routes/simulate", "POST /api/notify/routes/{id}/simulate", "POST /api/notify/templates/preview"}},
+	{Name: "notifications.manage", Label: "Manage notifications", Description: "Create, change, test and move to Trash Notifications sources, routes and templates, rotate sources' secrets, try their mappings and order routes. Secrets are shown only once, when made.",
+		match: []string{"POST /api/notify/sources*", "PUT /api/notify/sources*", "DELETE /api/notify/sources*", "POST /api/notify/routes*", "PUT /api/notify/routes*", "DELETE /api/notify/routes*", "POST /api/notify/templates*", "PUT /api/notify/templates*", "DELETE /api/notify/templates*"}},
+	{Name: "notifications.retry", Label: "Retry notifications", Description: "Cancel Notifications route runs that are waiting.",
+		match: []string{"POST /api/notify/runs*"}},
 	{Name: "changes.manage", Label: "Change management", Description: "Create, change, disable, archive and restore change freeze windows. It does not override them.",
 		match: []string{"POST /api/changes/freezes", "PUT /api/changes/freezes/{id}", "POST /api/changes/freezes/{id}/archive", "POST /api/changes/freezes/{id}/restore"}},
 	{Name: "changes.override", Label: "Freeze override", Separated: true, Description: "Open and revoke emergency overrides of change freeze windows, with a reason; every override is audited and sent to Alerters.",
@@ -458,6 +462,11 @@ func (m *Module) permissions(ctx context.Context, principal, kind string) ([]Per
 		out[i].TargetName = m.resourceName(ctx, out[i].Kind, out[i].Target)
 	}
 	return out, nil
+}
+
+// ResourceName reads a resource's name, or "" when it is not one resource.
+func (m *Module) ResourceName(ctx context.Context, kind, id string) string {
+	return m.resourceName(ctx, kind, id)
 }
 
 // resourceName reads a resource's name, or "" when it is not one resource.

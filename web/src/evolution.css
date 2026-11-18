@@ -2726,6 +2726,85 @@ input[type="file"]::file-selector-button:hover {
   margin-bottom: 0.5rem;
 }
 
+/* Settings → Docker Restriction: servers, and what the restriction would
+   refuse on each below its row */
+.docker-restriction table th small,
+.docker-restriction table td small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.docker-restriction td small,
+.docker-restriction tr.findings > td {
+  white-space: normal;
+}
+.docker-restriction .button-row > button {
+  flex: none;
+}
+.docker-restriction .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  align-items: center;
+}
+.docker-restriction tr.expanded > * {
+  border-bottom: 0;
+}
+.docker-restriction tr.findings > td {
+  padding-top: 0;
+}
+.restriction-findings {
+  background: var(--canvas);
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  padding: 0.875rem 1rem;
+}
+.restriction-findings h5 {
+  margin: 0 0 0.375rem;
+  font-size: var(--text-data);
+  font-weight: 650;
+}
+.restriction-findings ul {
+  margin: 0 0 0.875rem;
+  padding: 0;
+  list-style: none;
+}
+.restriction-findings li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) 1fr;
+  gap: 0.25rem 1rem;
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--divider);
+}
+.restriction-findings li:first-child {
+  border-top: 0;
+}
+.restriction-findings .reasons {
+  color: var(--status-warn);
+}
+.restriction-findings .reasons.unknown {
+  color: var(--secondary);
+}
+.restriction-findings > :last-child {
+  margin-bottom: 0;
+}
+.docker-restriction .note {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+.docker-restriction .note p:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 800px) {
+  .restriction-findings li {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Settings → Workspaces across the instance: a table across the whole grid */
 .settings-grid > .instance-workspaces {
   grid-column: 1 / -1;

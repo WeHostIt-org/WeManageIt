@@ -81,7 +81,7 @@
         {
           "file": "ALERTS.md",
           "label": "Alerts",
-          "pages": ["Alerts"]
+          "pages": ["Alerts", "Channels", "Deliveries"]
         },
         {
           "file": "COST.md",
@@ -543,6 +543,26 @@
             "Incident rules",
             "Inbound integrations",
             "Incident settings"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Notifications",
+      "entries": [
+        {
+          "file": "NOTIFICATIONS.md",
+          "label": "Notifications",
+          "pages": [
+            "Notifications overview",
+            "Notification events",
+            "Sources",
+            "Routes",
+            "Event types",
+            "Templates",
+            "Subscribers",
+            "Notification add-ons",
+            "Notification settings"
           ]
         }
       ]

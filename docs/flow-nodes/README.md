@@ -12,6 +12,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Webhook | `trigger.webhook` | Trigger | Starts a run for each request to its URL below `/r`. | [webhook.md](webhook.md) |
 | Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
 | Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |
+| Notification Event | `trigger.notify` | Trigger | Starts a run when a notification route's Run Flow step names the Flow, with the event as its item. | [notification-event.md](notification-event.md) |
 | WeManageIt Event | `trigger.wmi` | Trigger | Starts a run when an incident, alert, Stack, Procedure, Runbook or approval event happens. | [wemanageit-event.md](wemanageit-event.md) |
 | Postgres Trigger | `trigger.postgres` | Trigger | Starts a run for each NOTIFY on PostgreSQL channels, through LISTEN on a PostgreSQL Connection Resource. | [postgres-trigger.md](postgres-trigger.md) |
 | Redis Trigger | `trigger.redis` | Trigger | Starts a run for each message published on Redis or Valkey channels. | [redis-trigger.md](redis-trigger.md) |

@@ -100,7 +100,7 @@ func restore(state []byte) (hash.Hash, error) {
 // starting the same path and size again within a day resumes where the
 // part file stands. With opts.Create an existing file is refused at once.
 func (m *Module) StartUpload(ctx context.Context, agent, env, user, p string, size int64, opts UploadOptions) (Upload, error) {
-	clean, _, err := hostinfo.Changeable(p)
+	clean, err := target(p)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -415,7 +415,7 @@ func (m *Module) finish(ctx context.Context, c *filechannel.Client, partPath, ta
 // file, verified and committed with c's checks (Create, Expect, Mode). It
 // returns the new file and the bytes written.
 func (m *Module) Stream(ctx context.Context, agent, p string, change hostinfo.Change, body io.Reader) (*hostinfo.Entry, int64, error) {
-	clean, _, err := hostinfo.Changeable(p)
+	clean, err := target(p)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -504,6 +504,20 @@ func (m *Module) Sweep(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// target checks an upload's path on Core: absolute, clean and not the
+// root. The agent applies the rest of hostinfo's rules (system folders,
+// protected paths, links) when it writes and commits.
+func target(p string) (string, error) {
+	clean, err := hostinfo.CleanPath(p)
+	if err != nil {
+		return "", err
+	}
+	if clean == "/" {
+		return "", &hostinfo.Error{Status: 400, Message: "The root folder cannot be changed"}
+	}
+	return clean, nil
 }
 
 // parseMode checks an octal mode as hostinfo does.

@@ -75,6 +75,10 @@ The nodes use these endpoints:
 - `POST /api/observe/query`
 - `/api/inventory`
 
+## Notification Event Trigger
+
+A **[Notification Event](flow-nodes/notification-event.md)** trigger starts its Flow when a notification route's **Run Flow** step names it, with the event as the run's item ([Notifications](NOTIFICATIONS.md#run-flow)). The events below are notification events too, so a route can pick them, with their severity and subject, and start a Flow.
+
 ## WeManageIt Event Trigger
 
 A **[WeManageIt Event](flow-nodes/wemanageit-event.md)** trigger starts its Flow when one of the events it lists happens. The event comes in as the run's item, with `event` and `at` added.

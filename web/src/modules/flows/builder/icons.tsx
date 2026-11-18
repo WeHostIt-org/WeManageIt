@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Bell,
   Box,
   Clock,
   Cloud,
@@ -48,6 +49,7 @@ const byType: Record<string, LucideIcon> = {
   "trigger.manual": Play,
   "trigger.schedule": Clock,
   "trigger.error": TriangleAlert,
+  "trigger.notify": Bell,
   "core.noop": ArrowRight,
   "core.merge": Merge,
   "core.if": GitBranch,

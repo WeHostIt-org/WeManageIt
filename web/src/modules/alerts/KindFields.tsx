@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Field } from "../../components/ui";
+import { Facts } from "../../components/workspace";
 
 export type KindField = {
   key: string;
@@ -11,6 +12,8 @@ export type KindField = {
   placeholder?: string;
   default?: string;
   multiline?: boolean;
+  // egress marks the one host a plugin's provider may reach.
+  egress?: boolean;
 };
 
 export type Kind = {
@@ -21,6 +24,20 @@ export type Kind = {
   docs?: string;
   builtin?: boolean;
   preset?: boolean;
+  // Plugin providers (plugin API 8): the plugin's name and version, and
+  // the message format Notifications renders for them.
+  plugin?: string;
+  pluginVersion?: string;
+  format?: string;
+};
+
+const formatNames: Record<string, string> = {
+  text: "Plain Text",
+  markdown: "Markdown",
+  html: "HTML",
+  slack: "Slack",
+  discord: "Discord",
+  webhook: "Webhook JSON",
 };
 
 export const kindGroups: [string, string][] = [
@@ -81,6 +98,7 @@ export function KindSelect({
                 {list.map((k) => (
                   <option key={k.name} value={k.name}>
                     {k.label}
+                    {k.plugin ? " · Plugin" : ""}
                   </option>
                 ))}
               </optgroup>
@@ -111,9 +129,13 @@ export function KindFields({
   const render = (f: KindField) => {
     const stored =
       f.type === "secret" && configured.includes("fields." + f.key);
-    const hint = stored
+    let hint = stored
       ? "Stored; leave empty to keep it" + (f.hint ? ". " + f.hint : "")
       : f.hint || (f.required ? undefined : "Optional");
+    if (f.egress)
+      hint = [f.hint, "The plugin sends here and can reach no other host."]
+        .filter(Boolean)
+        .join(" ");
     const v = values[f.key] ?? "";
     let input;
     switch (f.multiline ? "textarea" : f.type) {
@@ -185,6 +207,13 @@ export function KindFields({
   };
   return (
     <>
+      {kind.plugin && (
+        <p>
+          <span className="kind-tag">
+            Plugin · {kind.plugin} {kind.pluginVersion ?? ""}
+          </span>
+        </p>
+      )}
       {kind.docs && (
         <p className="muted">
           <a href={kind.docs} target="_blank" rel="noreferrer noopener">
@@ -196,6 +225,20 @@ export function KindFields({
         {kind.fields.filter((f) => !wide(f)).map(render)}
       </div>
       {kind.fields.filter(wide).map(render)}
+      {kind.plugin && (
+        <Facts
+          items={[
+            [
+              "Message Format",
+              formatNames[kind.format ?? ""] ?? kind.format ?? "Plain Text",
+            ],
+            [
+              "Sent By",
+              `The ${kind.plugin} plugin, in WeManageIt's plugin sandbox`,
+            ],
+          ]}
+        />
+      )}
     </>
   );
 }

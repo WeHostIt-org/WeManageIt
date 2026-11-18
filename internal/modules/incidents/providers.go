@@ -365,7 +365,7 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 	n := alerts.Notification{Event: "test", Alert: alerts.Alert{Title: "WeManageIt paging provider test: " + p.Name, Level: "info", Message: "Pages for this scope go out through this provider.", StartedAt: m.now(), Details: map[string]string{}}}
 	err = alerts.Send(m.providerContext(ctx, p), m.pageClient(ctx), alerts.Alerter{Name: p.Name, Kind: p.Kind, Destination: d}, n)
 	m.providerResult(ctx, p.ID, err)
-	_ = m.recordTest(ctx, v.user.ID, "")
+	_ = m.recordTest(ctx, owner{col: "user_id", id: v.user.ID}, "")
 	out := TestResult{OK: err == nil, Message: "Sent"}
 	if err != nil {
 		out.Message = scrub(err.Error())

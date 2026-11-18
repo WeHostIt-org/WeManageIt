@@ -30,6 +30,7 @@ import { InstanceWorkspaces } from "./InstanceWorkspaces";
 import { InstanceConfig } from "./InstanceConfig";
 import { HTTPS } from "./HTTPS";
 import { AgentTrust } from "./AgentTrust";
+import { DockerRestriction } from "./DockerRestriction";
 import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
@@ -60,6 +61,7 @@ const wide = new Set([
   "people",
   "https",
   "agent-trust",
+  "docker-restriction",
   "agent-certificates",
   "teleport",
   "audit-forwarding",
@@ -195,6 +197,7 @@ export default function Settings({
     boundaries: <AccessBoundaries admin={admin} />,
     https: <HTTPS />,
     "agent-trust": <AgentTrust />,
+    "docker-restriction": <DockerRestriction />,
     "agent-certificates": <AgentCertificates />,
     teleport: <TeleportSettings />,
     encryption: <Encryption />,

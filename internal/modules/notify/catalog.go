@@ -52,14 +52,15 @@ var alertLabels = map[string]string{
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
 	alerts.CostBudget:              "Cost Budget or Cost Source",
 	alerts.AIUsage:                 "AI Usage Limit",
+	alerts.RunBlocked:              "Unreviewed Run Blocked",
+	alerts.NotifySource:            "Notification Source Rejecting Requests",
 }
 
 // AlertType is the event type of an alert type: alert.<type>.
 func AlertType(alertType string) string { return "alert." + alertType }
 
 // CoreTypes are the event types WeManageIt raises itself: one per alert
-// type. Other internal events (jobs, Flow events) join when they are
-// recorded as notification events.
+// type, then its other events (internal.go).
 func CoreTypes() []EventType {
 	out := make([]EventType, 0, len(alerts.Types))
 	for _, t := range alerts.Types {
@@ -68,6 +69,9 @@ func CoreTypes() []EventType {
 			label = titleOf(t)
 		}
 		out = append(out, EventType{Key: AlertType(t), Label: label, Description: "WeManageIt alert: " + label + ".", Origin: "core", SourceID: InternalSource, DefaultSeverity: "warning", Confirmed: true})
+	}
+	for _, t := range internalTypes {
+		out = append(out, EventType{Key: t.key, Label: t.label, Description: t.description, Origin: "core", SourceID: InternalSource, DefaultSeverity: t.severity, Confirmed: true})
 	}
 	return out
 }

@@ -15,6 +15,8 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { Status } from "../../components/workspace";
+import { failingChannels } from "../notify/Notifications";
 import { Deliveries } from "./Deliveries";
 import { InstanceHealth } from "./HealthBanner";
 import { useContributions } from "../marketplace/Contributions";
@@ -110,6 +112,7 @@ export const alertTypes: [string, string][] = [
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],
   ["run_blocked", "Unreviewed run blocked"],
+  ["notify_source", "Notification source rejecting requests"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -159,8 +162,9 @@ function since(from: string, to: string | null) {
   return Math.round(m / 1440) + " d";
 }
 
-// Alerts lists open and recent alerts, and lets administrators set up
-// Alerters that deliver them.
+// Alerts lists open and recent alerts. The Alerters that deliver them are
+// the Notifications workspace's Channels, and their deliveries its
+// Deliveries page; links to the old Alerts tabs land there.
 export default function Alerts({
   user,
   environments,
@@ -168,26 +172,69 @@ export default function Alerts({
   user: User;
   environments: Environment[];
 }) {
+  return <AlertsView user={user} environments={environments} tab="alerts" />;
+}
+
+// Channels lists the Alerters (shared destinations) for administrators,
+// with their direct rules, and adds, edits, tests and deletes them.
+export function Channels({
+  user,
+  environments,
+}: {
+  user: User;
+  environments: Environment[];
+}) {
+  return <AlertsView user={user} environments={environments} tab="channels" />;
+}
+
+// ChannelDeliveries is the Notifications workspace's Deliveries page.
+export function ChannelDeliveries() {
+  return (
+    <>
+      <SectionTitle
+        eyebrow="NOTIFICATIONS"
+        title="Deliveries"
+        description="Every message sent through a Channel, waiting, retrying or given up on, with its attempts."
+      />
+      <Deliveries />
+    </>
+  );
+}
+
+function AlertsView({
+  user,
+  environments,
+  tab,
+}: {
+  user: User;
+  environments: Environment[];
+  tab: "alerts" | "channels";
+}) {
   const admin = user.role === "admin",
     operator = user.role !== "viewer",
     types = useAlertTypes();
-  const [tab, setTab] = useState<"alerts" | "alerters" | "deliveries">(
-      "alerts",
-    ),
-    [state, setState] = useState<"open" | "all">("open"),
+  const [state, setState] = useState<"open" | "all">("open"),
     [alerts, setAlerts] = useState<Alert[]>([]),
     [alerters, setAlerters] = useState<Alerter[]>([]),
     [stacks, setStacks] = useState<Stack[]>([]),
     [kindList, setKindList] = useState<Kind[]>([]),
     [editing, setEditing] = useState<Alerter | null>(null),
     [remove, setRemove] = useState<Alerter | null>(null),
+    [failing, setFailing] = useState<Map<string, string>>(new Map()),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
   async function load() {
     try {
-      setAlerts(await api<Alert[]>("/alerts?state=" + state));
-      if (admin) setAlerters(await api<Alerter[]>("/alerters"));
+      if (tab === "alerts")
+        setAlerts(await api<Alert[]>("/alerts?state=" + state));
+      else if (admin) {
+        setAlerters(await api<Alerter[]>("/alerters"));
+        const unsent = await api<{
+          deliveries: { alerter: string; alerterId: string; state: string }[];
+        }>("/alert-deliveries?state=unsent");
+        setFailing(failingChannels(unsent.deliveries));
+      }
       setError("");
     } catch (e) {
       setError(message(e));
@@ -197,9 +244,9 @@ export default function Alerts({
     void load();
     const timer = setInterval(load, 15000);
     return () => clearInterval(timer);
-  }, [state]);
+  }, [state, tab]);
   useEffect(() => {
-    if (admin) {
+    if (admin && tab === "channels") {
       api<Stack[]>("/stacks")
         .then(setStacks)
         .catch(() => setStacks([]));
@@ -207,7 +254,7 @@ export default function Alerts({
         .then(setKindList)
         .catch(() => setKindList([]));
     }
-  }, [admin]);
+  }, [admin, tab]);
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     setNotice("");
@@ -226,15 +273,19 @@ export default function Alerts({
   return (
     <>
       <SectionTitle
-        eyebrow="STAY INFORMED"
-        title="Alerts"
-        description="Problems with Servers, containers and Stacks, and where WeManageIt tells you about them."
+        eyebrow={tab === "alerts" ? "STAY INFORMED" : "NOTIFICATIONS"}
+        title={tab === "alerts" ? "Alerts" : "Channels"}
+        description={
+          tab === "alerts"
+            ? "Problems with Servers, containers and Stacks, as they open and resolve."
+            : "Shared destinations, such as chat, push, email and webhooks. Direct rules choose which alerts each one receives."
+        }
         action={
-          admin && (
+          admin &&
+          tab === "channels" && (
             <button
               className="primary"
               onClick={() => {
-                setTab("alerters");
                 setEditing({
                   id: "",
                   name: "",
@@ -255,7 +306,7 @@ export default function Alerts({
               }}
             >
               <BellPlus size={17} />
-              Add Alerter
+              Add Channel
             </button>
           )
         }
@@ -266,39 +317,16 @@ export default function Alerts({
           {notice}
         </div>
       )}
-      {admin && (
-        <div className="host-tabs" role="tablist">
-          <button
-            role="tab"
-            aria-selected={tab === "alerts"}
-            className={tab === "alerts" ? "active" : ""}
-            onClick={() => setTab("alerts")}
-          >
-            Alerts
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === "alerters"}
-            className={tab === "alerters" ? "active" : ""}
-            onClick={() => setTab("alerters")}
-          >
-            Alerters ({alerters.length})
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === "deliveries"}
-            className={tab === "deliveries" ? "active" : ""}
-            onClick={() => setTab("deliveries")}
-          >
-            Deliveries
-          </button>
-        </div>
-      )}
-      {tab === "deliveries" ? (
-        <Deliveries />
-      ) : tab === "alerts" ? (
+      {tab === "alerts" ? (
         <>
           {admin && <InstanceHealth />}
+          {admin && (
+            <p className="muted small">
+              Where alerts are sent is set up under Notifications:{" "}
+              <a href="#Channels">Channels</a> and{" "}
+              <a href="#Deliveries">Deliveries</a>.
+            </p>
+          )}
           <div className="toolbar">
             <select
               aria-label="Alerts to show"
@@ -369,7 +397,7 @@ export default function Alerts({
                       <td>
                         {a.deliveries.length === 0 ? (
                           <small className="muted">
-                            No Alerter selected it
+                            No Channel selected it
                           </small>
                         ) : (
                           a.deliveries.map((d, i) => (
@@ -414,18 +442,23 @@ export default function Alerts({
             </div>
           )}
         </>
+      ) : !admin ? (
+        <Empty title="Administrators Only">
+          Only administrators set up where notifications are sent.
+        </Empty>
       ) : alerters.length === 0 ? (
-        <Empty title="No Alerters Yet">
-          Add an Alerter to send alerts to Slack, Discord, Telegram, ntfy,
-          Gotify, Apprise, email or your own webhook.
+        <Empty title="No Channels Yet">
+          Add a Channel to send alerts to Slack, Discord, Telegram, ntfy,
+          Gotify, Apprise, email, your own webhook and many more services.
         </Empty>
       ) : (
         <div className="table-wrap">
-          <table aria-label="Alerters">
+          <table aria-label="Channels">
             <thead>
               <tr>
-                <th>ALERTER</th>
-                <th>RULES</th>
+                <th>CHANNEL</th>
+                <th>STATE</th>
+                <th>DIRECT RULES</th>
                 <th>LAST DELIVERY</th>
                 <th>ACTIONS</th>
               </tr>
@@ -439,8 +472,16 @@ export default function Alerts({
                       {kindList.find((k) => k.name === a.kind)?.label ??
                         kinds.find(([k]) => k === a.kind)?.[1] ??
                         a.kind}
-                      {!a.enabled && " · paused"}
                     </small>
+                  </td>
+                  <td>
+                    {!a.enabled ? (
+                      <Status tone="neutral">Paused</Status>
+                    ) : failing.has(a.id) ? (
+                      <Status tone="bad">Failing</Status>
+                    ) : (
+                      <Status tone="good">Healthy</Status>
+                    )}
                   </td>
                   <td>
                     <small>
@@ -522,7 +563,7 @@ export default function Alerts({
         />
       )}
       {remove && (
-        <Modal title="Delete Alerter?" onClose={() => setRemove(null)}>
+        <Modal title="Delete Channel?" onClose={() => setRemove(null)}>
           <p>
             <strong>{remove.name}</strong> stops receiving alerts, and its
             delivery history is removed.
@@ -536,10 +577,10 @@ export default function Alerts({
                 void act(async () => {
                   await api(`/alerters/${remove.id}`, "DELETE");
                   setRemove(null);
-                }, "Alerter deleted.")
+                }, "Channel deleted.")
               }
             >
-              Delete Alerter
+              Delete Channel
             </button>
           </div>
         </Modal>
@@ -781,11 +822,7 @@ function AlerterEditor({
     telegram: ["Bot API URL (optional)", "https://api.telegram.org"],
   };
   return (
-    <Modal
-      title={a.id ? "Edit Alerter" : "Add an Alerter"}
-      onClose={onClose}
-      wide
-    >
+    <Modal title={a.id ? "Edit Channel" : "Add Channel"} onClose={onClose} wide>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -1006,7 +1043,7 @@ function AlerterEditor({
           </>
         )}
         <fieldset>
-          <legend>Rules</legend>
+          <legend>Direct Rules</legend>
           <div className="checks">
             {alertTypes.map(([t, label]) => (
               <label className="check" key={t}>
@@ -1097,7 +1134,7 @@ function AlerterEditor({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save Alerter"}
+            {busy ? "Saving…" : "Save Channel"}
           </button>
         </div>
       </form>

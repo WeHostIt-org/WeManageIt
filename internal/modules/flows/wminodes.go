@@ -20,7 +20,7 @@ import (
 // Approval covers them; the others run per item.
 
 func init() {
-	for _, t := range []NodeType{eventTrigger{}, procedureNode{}, stackNode{}, commandNode{}, incidentNode{}, alertNode{},
+	for _, t := range []NodeType{eventTrigger{}, notifyTrigger{}, procedureNode{}, stackNode{}, commandNode{}, incidentNode{}, alertNode{},
 		runbookNode{}, changeCheckNode{}, observeNode{}, inventoryNode{}} {
 		registerNode(t)
 	}

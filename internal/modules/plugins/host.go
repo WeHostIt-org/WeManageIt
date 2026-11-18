@@ -84,6 +84,9 @@ type invocation struct {
 	// Credential is a node's workspace Credential, whose hosts Core reaches
 	// for the handler (API 7, nodes.go).
 	Credential *credentials.Use
+	// NotifyHosts, when not nil, are the only hosts a Notifications
+	// handler reaches, as host:port (API 8, notify8.go).
+	NotifyHosts []string
 }
 
 type invocationKey struct{}
