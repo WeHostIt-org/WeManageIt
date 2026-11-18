@@ -18,6 +18,7 @@ mod status;
 pub mod chart;
 mod dashboards;
 mod explore;
+mod metrics;
 // Automation (mockups 31–47).
 mod builds;
 mod checkouts;

@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use slint::{ModelRc, VecModel};
 
 use crate::{ChartData, ChartSeries};
@@ -52,6 +52,14 @@ pub fn range() -> (&'static str, &'static str, &'static str, i64) {
 
 pub fn next_range() {
     RANGE.store((RANGE.load(Ordering::Relaxed) + 1) % RANGES.len(), Ordering::Relaxed);
+}
+
+/// A `/api/observe/query` body for one query over the chosen range.
+pub fn query(uid: &str, expr: &str, legend: &str) -> Value {
+    json!({
+        "from": range().1, "to": "now",
+        "queries": [{"refId": "A", "datasource": {"uid": uid}, "expr": expr, "legendFormat": legend, "maxDataPoints": 300}]
+    })
 }
 
 /// The frames for refId A of a query answer, or of one panel's, with the
@@ -230,7 +238,6 @@ pub fn timeseries(resp: &Value, panel: Option<&str>, title: &str, unit: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn reads_columns_into_lines() {
