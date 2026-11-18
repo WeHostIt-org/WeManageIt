@@ -1,0 +1,86 @@
+# WeManageIt Desktop
+
+WeManageIt Desktop is a native app for Windows and Linux, with macOS to follow. It runs your day-to-day operations without a browser: servers, containers, Compose stacks, executions, alerts, notifications and terminals. It talks to WeManageIt Core through the same API as the web app, so everything you do in it follows the same permissions and appears in the same audit log. Pages the app does not have yet open in your browser.
+
+The app is not a web page in a window. It draws its own Graphite interface, keeps your sign-ins in the operating system's keychain and works with several Core servers.
+
+## Installing
+
+Each WeManageIt release that built the app lists its installers under **Assets** on the release page; see [WeManageIt Desktop installers](RELEASES.md#wemanageit-desktop-installers).
+
+- **Windows** (x64): run the `.msi`. The app appears in the Start menu as WeManageIt Desktop.
+- **Linux** (x86_64 or arm64): download the `.AppImage`, make it executable (`chmod +x`) and run it. The pipeline also builds `.deb` and `.rpm` packages. Linux builds need glibc 2.36 or newer (Debian 12, Ubuntu 23.04, Fedora 37 or later).
+- **macOS**: not yet. The macOS build needs a Mac build runner, which does not exist yet.
+
+The installers are not signed yet, so Windows SmartScreen asks you to confirm the first time you run the app (**More info**, then **Run anyway**).
+
+## Adding a server and signing in
+
+The first time you open the app it asks for a server. Enter the address you use for WeManageIt in a browser and choose **Check**. The app checks that the address uses HTTPS, which Core version it runs and whether that version works with this app. Then sign in in one of three ways:
+
+- **Continue in Browser** (the usual choice). The app opens your browser at the server's **Allow WeManageIt Desktop?** page. Sign in there as you normally do, with single sign-on, a passkey, or your password and second factor, and approve. The browser hands the sign-in back to the app, which never sees your password.
+- **Sign In With Password**: for accounts on the server itself or its directory. Enter your user name and password, then the code from your authenticator app or a recovery code if the account has one.
+- **Use an API Key**: for automation or a restricted account. An API key cannot open account and identity pages, and the app says so where it falls short.
+
+Sign-ins are kept only in the operating system's keychain (Windows Credential Manager, the macOS Keychain or the Linux Secret Service), never in the settings file or a log. Sessions renew themselves as you work and end when you choose **Sign Out** in the account menu or when the server ends them. Desktop sign-ins appear on the **Sessions** page of your account in the web app, where you can also sign them out.
+
+To add another server, open the server switcher at the top left and choose **Add a Server**. Each saved server keeps its own sign-in.
+
+## Confirm It's You
+
+Actions that need a fresh confirmation in the web app need one here too. The **Confirm It's You** dialog asks for a code from your authenticator app or your password, or offers **Confirm in Browser** for passkeys and single sign-on. Once you confirm, the action goes ahead.
+
+## The window
+
+- **Sidebar**: the pages, grouped as in the web app. Pages under **Later Phases** are on their way to the app; until then they open in your browser.
+- **Top bar**: the server switcher, search, the notifications bell and your account menu.
+- **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in the app, and anything else opens in your browser. `Ctrl+Enter` opens the full search page in your browser.
+- **Status bar**: whether live updates are connected, the server's version, and an update when one is ready.
+- **Open in Browser** on every page opens the same page in the web app.
+
+## Pages
+
+| Page | What you can do |
+| --- | --- |
+| Overview | Counts of servers, containers and stacks, and the open alerts. |
+| Servers | Every server with its state, engine, container count, CPU and memory, agent version and last contact. Choose one for its page: Containers, Compose Stacks and Executions, and **Open Terminal** for a host shell. Images, Networks and Volumes open in your browser. |
+| Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
+| Compose Stacks | Every stack. **Deploy**, **Redeploy**, **Pull Images** and **Stop**, and view the Compose file. Each action's output follows live. |
+| Executions | Every execution, with live output as it runs. **Copy Output** copies it, and **Cancel** stops one that is still running. |
+| Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
+| Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
+| Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
+
+## Notifications
+
+New items in your notification inbox also appear as notifications from your operating system. On Linux, click one to open what it is about. The server decides what reaches your inbox, under **Settings › Notifications** in the web app.
+
+## Appearance
+
+Choose **Appearance** in the account menu to set the theme (**System**, **Light** or **Dark**), contrast (**Standard** or **More**) and density (**Comfortable** or **Compact**). These are kept on this computer; the web app keeps its own in your browser.
+
+## Updates
+
+After you sign in, and once a day, the app asks the server for the newest WeManageIt Desktop it knows of. When there is a newer one, the app downloads it through the server and checks it against the release's signed manifest. It keeps the download only if the signature and checksum match. The status bar then says an update is ready:
+
+- on Windows and with an AppImage, it installs when you quit the app;
+- otherwise the installer opens for you to finish.
+
+The server only knows of a release once it has checked its release feed (**Settings › Versions** in the web app). About shows the app's version and the last update check.
+
+## Settings file
+
+The app keeps its settings (saved servers, the last server and appearance) in `settings.json`:
+
+- Windows: `%APPDATA%\WeManageIt Desktop\settings.json`
+- Linux: `~/.config/wemanageit-desktop/settings.json`
+
+The Appearance page shows where it is on your computer. It never holds a password, session or key. `"noUpdateCheck": true` turns update checks off.
+
+## Known limits
+
+- No macOS build yet, and the installers are not signed.
+- Server Images, Networks and Volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
+- **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.
+- On Windows, notifications may not show the app's own name yet.
+- Websites, Web Views, plugin pages, status-page editors and the Flow and Action builders are web content by nature and stay in the browser.
