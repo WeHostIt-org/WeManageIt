@@ -112,6 +112,7 @@ pub static PAGES: &[&Spec] = &[
     &super::schedules::SCHEDULES,
     &super::triggers::TRIGGERS,
     &super::workers::WORKERS,
+    &super::checkouts::CHECKOUTS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
