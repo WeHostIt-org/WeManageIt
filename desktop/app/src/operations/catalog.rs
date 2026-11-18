@@ -177,6 +177,7 @@ pub static PAGES: &[&Spec] = &[
     &super::rules::RULES,
     &super::silences::SILENCES,
     &super::slos::SLOS,
+    &super::cost::COST,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

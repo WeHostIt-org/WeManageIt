@@ -16,6 +16,7 @@ mod restore;
 mod status;
 // Observe (mockups 48–57).
 pub mod chart;
+mod cost;
 mod dashboards;
 mod explore;
 mod logs;
