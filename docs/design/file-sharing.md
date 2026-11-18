@@ -730,6 +730,26 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
 - Tests: `internal/fileconnector` (checks, a real NFS client against an in-memory SFTP tree, allowlist, Core gone) and
   `internal/server/connectors_test.go` (TestNFSConnector end to end with a real agent and go-nfs-client;
   TestNFSConnectorOptionMissing); `TestInstallFileConnector`.
+
+### 8.6 Decision in F11: SMB dropped
+
+Phase F11 was to adopt and harden a Go SMB2 server (§8.3) and add an SMB client, and the plan allowed dropping SMB "in
+favour of WebDAV mounts if the library work does not hold up". It does not hold up, so **SMB is dropped**:
+
+- The candidates are not a sound base. `hirochachacha/go-smb2` (BSD-2) is a **client**, and the server code derived
+  from that family (such as the fork named in §8.3) is single-purpose, has no release process or security record,
+  and was not written to face hostile clients. We found no maintained pure-Go SMB2/3 server offering SMB 3.1.1 with
+  signing and encryption. Hardening one into something we could expose to a whole network
+  (signing and encryption required, NTLMv2 with Core verifying sealed NT hashes, a fuzzing harness, compound and
+  credit handling, oplocks and leases) is a project of its own, not a phase.
+- Shipping a weak SMB server would undo the point of the LAN connector: the agent's listener faces every machine on
+  the network, and SMB's attack surface is large.
+- Consequences: no `smb` connector (API 400; the agent's `-file-connector smb` and the installer refuse it), no
+  `file_access_secrets.nt_hash` column, no SMB client for File Connections (an SMB client without the server was not
+  worth a library on its own; mounting the SMB server on an agent's server and sharing the folder covers it).
+  `file_connectors.protocol` keeps `smb` in its check so a later version can add it without a migration.
+- Windows and macOS clients use WebDAV (Map Network Drive / Connect to Server), SFTP or FTPS; documented in
+  FILE-SHARING.md#smb. Revisit if a maintained, audited pure-Go SMB 3.1.1 server appears.
 - **Libraries:** `github.com/willscott/go-nfs` v0.0.4 (Apache-2.0), `github.com/go-git/go-billy/v5` v5.6.0
   (Apache-2.0), and their dependencies `github.com/hashicorp/golang-lru/v2` v2.0.7 (MPL-2.0, used unmodified) and
   `github.com/rasky/go-xdr` (ISC); `github.com/willscott/go-nfs-client` (BSD-2) in tests only.
@@ -1411,7 +1431,7 @@ entries, tests and the README status row updated.
 | **F8 FTPS server** | `ftpserverlib`; explicit and implicit TLS; passive range; plain FTP switch and its limits. | FTPS for legacy clients. |
 | **F9 File Share hostname** | `file_page_settings` hostname, proof, certificate, `FileHosts`. | `files.example.com`. |
 | **F10 LAN connector: NFS** | Migration v9; agent option `-file-connector`; connector task and stream; go-nfs on the agent; Connectors panel. NFS client for File Connections. | NFS on the customer LAN. |
-| **F11 LAN connector: SMB** | Hardened Go SMB server on the agent (§19, decision 8; dropped for WebDAV if it does not hold up), NT hashes, SMB client for File Connections. | SMB on the customer LAN. |
+| **F11 LAN connector: SMB** | Hardened Go SMB server on the agent (§19, decision 8; dropped for WebDAV if it does not hold up), NT hashes, SMB client for File Connections. **Dropped (§8.6):** no sound pure-Go SMB server. | WebDAV, SFTP and FTPS for Windows and macOS clients. |
 | **Later** | §13. | |
 
 Each phase that adds a dependency starts with a licence check and reports the Core and agent binary size difference

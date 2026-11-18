@@ -370,7 +370,26 @@ connection open and reconnects within a minute when it drops; the agent stops li
 If the identity loses access to a presented share, the connection ends and is opened again. Activity records NFS
 downloads with the protocol `nfs`; changes are audited (`fileshare.connector.create`, `.update`).
 
-Not in this version: writing over NFS, client counts, and an NFS client for File Connections. SMB is not available.
+Not in this version: writing over NFS, client counts, and an NFS client for File Connections. SMB is not available
+(see [SMB](#smb)).
+
+## SMB
+
+**WeManageIt does not serve SMB, and has no SMB client.** We found no sound SMB 2/3 server written in pure Go: the
+existing code is a client, or experimental server forks without a release process, SMB 3.1.1 signing and encryption,
+or hardening against hostile clients. A file server that accepts connections from a whole network must be one we can
+stand behind, so rather than ship something weak, SMB was dropped. Core and the agent refuse it: the connector API
+answers 400, and `-file-connector smb` and `install.sh --file-connector smb` stop with an error.
+
+For Windows and macOS clients, use instead:
+
+- **WebDAV** (`https://<core>/dav/`, or the File Share hostname): Windows maps it as a network drive
+  (`net use Z: https://files.example.com/dav/`, or **Map Network Drive** in Explorer) and macOS connects to it from
+  Finder (**Go → Connect to Server**). It works across the internet, over HTTPS.
+- **SFTP** with a client such as WinSCP, Cyberduck or FileZilla, or **FTPS** for software that only speaks FTP.
+- **NFS** through a LAN connector for Linux and macOS machines on one network (read-only).
+
+To reach an existing SMB server's files from WeManageIt, mount it on a server with an agent and share that folder.
 
 ## File Connections
 
