@@ -67,6 +67,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Procedures | Under **Automation**, for administrators; like the other workspace pages it reads one Automation workspace, and **Workspace: …** in the header moves to the next. Lists procedures with their stages, steps, webhook and version. Choose one for its stages and last run; **Run Now…** (pressed twice) runs it, and **Cancel** stops a run under way. |
 | Runbooks | **Runbooks** lists step-by-step guides with their owner, published version, open runs and last run (with its progress). **Runs** lists runs with their subject, state and progress. |
 | Schedules | Lists schedules with what they run, when, the next run and their state (with recent failures). Choose one for its recent runs. |
+| Triggers | For administrators. Lists event triggers with what they watch, what they run and their state. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |

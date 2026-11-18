@@ -18,6 +18,7 @@ mod status;
 mod procedures;
 mod runbooks;
 mod schedules;
+mod triggers;
 // Security & Access (mockups 25–30).
 mod account;
 mod compliance;
