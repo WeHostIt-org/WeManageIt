@@ -6,6 +6,7 @@
 mod backups;
 pub mod demo;
 mod incidents;
+mod oncall;
 mod restore;
 mod status;
 
@@ -26,6 +27,7 @@ pub enum Ops {
     Backups(backups::Page),
     Status(status::Page),
     Incidents(incidents::Page),
+    OnCall(oncall::Page),
 }
 
 impl Ops {
@@ -34,6 +36,7 @@ impl Ops {
             Ops::Backups(p) => p.len(),
             Ops::Status(p) => p.len(),
             Ops::Incidents(p) => p.len(),
+            Ops::OnCall(p) => p.len(),
         }
     }
 }
@@ -49,6 +52,8 @@ pub struct OpsState {
     pub side: Vec<(String, String)>,
     /// The record a detail page shows, such as an incident's id.
     pub focus: String,
+    /// The row the side form belongs to, so a reload keeps what was typed.
+    pub form_owner: String,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -112,7 +117,7 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
 }
 
 pub fn is_ops(section: Section) -> bool {
-    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident)
+    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall)
 }
 
 /// The live-update key whose changes refresh a section.
@@ -120,6 +125,7 @@ pub fn live_key(section: Section) -> &'static str {
     match section {
         Section::Status => "api:/uptime",
         Section::Incidents | Section::Incident => "api:/incidents",
+        Section::Oncall => "api:/oncall",
         _ => "",
     }
 }
@@ -148,6 +154,14 @@ pub fn heading(section: Section) -> Heading {
             vec![],
             incidents::hint(section),
         ),
+        Section::Oncall => (
+            "Operations › On-Call",
+            "On-Call",
+            "Who is on call now, your shifts and the escalation policies that page people.",
+            &oncall::TABS,
+            vec![],
+            oncall::hint(0),
+        ),
         Section::Incident => ("Operations › Incidents", "Loading…", "", &incidents::DETAIL_TABS, vec![], incidents::hint(section)),
         _ => ("", "", "", &[], vec![], ""),
     }
@@ -158,6 +172,7 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
         Section::Backups => backups::table(tab),
         Section::Status => status::table(tab),
         Section::Incidents | Section::Incident => incidents::table(section, tab),
+        Section::Oncall => oncall::table(tab),
         _ => ModelRc::default(),
     }
 }
@@ -168,6 +183,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Backups => backups::empty(tab),
         Section::Status => status::empty(tab),
         Section::Incidents | Section::Incident => incidents::empty(section, tab),
+        Section::Oncall => oncall::empty(tab),
         _ => "Nothing to show.",
     }
 }
@@ -178,6 +194,7 @@ pub fn web(section: Section, tab: i32, focus: &str) -> String {
         Section::Incidents | Section::Incident => incidents::web(section, focus),
         Section::Backups => "/#Backups".into(),
         Section::Status => status::web(tab).into(),
+        Section::Oncall => oncall::web(tab).into(),
         _ => String::new(),
     }
 }
@@ -188,6 +205,7 @@ pub async fn fetch(client: &Client, section: Section, tab: i32, focus: String) -
         Section::Backups => Ops::Backups(backups::fetch(client, tab).await?),
         Section::Status => Ops::Status(status::fetch(client, tab).await?),
         Section::Incidents | Section::Incident => Ops::Incidents(incidents::fetch(client, section, tab, &focus).await?),
+        Section::Oncall => Ops::OnCall(oncall::fetch(client, tab).await?),
         _ => return Ok((Data::None, None)),
     };
     Ok((Data::Ops(Box::new(ops)), None))
@@ -312,6 +330,10 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             status::setup(s, tab);
             s.set_list_hint(status::hint(tab).into());
         }
+        Section::Oncall => {
+            oncall::setup(s, tab);
+            s.set_list_hint(oncall::hint(tab).into());
+        }
         Section::Incidents | Section::Incident => {
             incidents::setup(s, section, tab);
             s.set_list_hint(incidents::hint(section).into());
@@ -354,6 +376,7 @@ impl App {
             Ops::Backups(p) => backups::rows(s, p, keep, visible, table),
             Ops::Status(p) => status::rows(p, keep, visible, table),
             Ops::Incidents(p) => incidents::rows(s, p, keep, visible, table),
+            Ops::OnCall(p) => oncall::rows(s, p, keep, visible, table),
         }
     }
 
@@ -381,8 +404,10 @@ impl App {
     pub fn ops_reselected(&self, row: i32) {
         let Some(i) = usize::try_from(row).ok().and_then(|r| self.visible.borrow().get(r).copied()) else { return };
         let section = self.ui.upgrade().map(|ui| ui.global::<AppState>().get_section());
-        if section == Some(Section::Status) {
-            self.status_selected(i);
+        match section {
+            Some(Section::Status) => self.status_selected(i),
+            Some(Section::Oncall) => self.oncall_selected(i),
+            _ => {}
         }
     }
 
@@ -400,6 +425,7 @@ impl App {
         match section {
             Some(Section::Backups) => self.backups_selected(i),
             Some(Section::Status) => self.status_selected(i),
+            Some(Section::Oncall) => self.oncall_selected(i),
             _ => {}
         }
     }
@@ -423,6 +449,7 @@ impl App {
             Some(Section::Backups) => self.backups_action(id, i),
             Some(Section::Status) => self.status_action(id, i),
             Some(Section::Incidents) | Some(Section::Incident) => self.incidents_action(id, i),
+            Some(Section::Oncall) => self.oncall_action(id, i),
             _ => false,
         }
     }
@@ -434,6 +461,10 @@ impl App {
                 self.backups_side(row);
                 true
             }
+            Some(Section::Oncall) => {
+                self.oncall_side(row);
+                true
+            }
             _ => false,
         }
     }
@@ -442,7 +473,26 @@ impl App {
 
     pub(crate) fn set_form(&self, s: &AppState, fields: Vec<Field>) {
         s.set_list_side_form(model(fields.iter().map(Field::param).collect()));
-        self.ops.borrow_mut().form = fields;
+        let mut ops = self.ops.borrow_mut();
+        ops.form = fields;
+        ops.form_owner.clear();
+    }
+
+    /// The side form for a row: when it is the same row as before (a live
+    /// reload), what was typed or chosen stays.
+    pub(crate) fn set_owned_form(&self, s: &AppState, owner: &str, mut fields: Vec<Field>) {
+        {
+            let ops = self.ops.borrow();
+            if ops.form_owner == owner {
+                for f in &mut fields {
+                    if let Some(old) = ops.form.iter().find(|o| o.key == f.key) {
+                        f.value = old.value.clone();
+                    }
+                }
+            }
+        }
+        self.set_form(s, fields);
+        self.ops.borrow_mut().form_owner = owner.to_string();
     }
 
     /// The side form's value for `key`.

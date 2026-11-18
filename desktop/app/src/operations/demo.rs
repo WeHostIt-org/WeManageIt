@@ -7,11 +7,11 @@ use wmi_desktop_core::ops::{
     StatusUpdate,
 };
 
-use super::{backups, columns, heading, incidents, restore, status, Ops};
+use super::{backups, columns, heading, incidents, oncall, restore, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 4] = ["backups", "restore", "status", "incident"];
+pub const PAGES: [&str; 5] = ["backups", "restore", "status", "incident", "oncall"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -34,6 +34,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::Backups(p) => backups::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Status(p) => status::rows(p, &keep, &mut visible, &mut table),
         Ops::Incidents(p) => incidents::rows(s, p, &keep, &mut visible, &mut table),
+        Ops::OnCall(p) => oncall::rows(s, p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
@@ -211,6 +212,64 @@ pub fn page(s: &AppState, which: &str) {
             .unwrap_or_default();
             let d = incidents::Detail { incident, tab: incidents::DetailTab::Timeline(timeline), now, pages: vec![] };
             show(s, Section::Incident, 1, &Ops::Incidents(incidents::Page::Detail(Box::new(d))));
+            s.set_list_selected(-1);
+        }
+        "oncall" => {
+            use wmi_desktop_core::ops::{ActionItem, Incident, MyOnCall, OnCallSchedule, Shift};
+            let start = super::now().div_euclid(86_400) * 86_400;
+            let at = |d: i64, h: i64| oncall::stamp(start + d * 86_400 + h * 3600);
+            let shift = |layer: &str, who: &str, id: &str, a: (i64, i64), b: (i64, i64)| Shift {
+                layer: layer.into(),
+                user_id: id.into(),
+                name: who.into(),
+                starts: at(a.0, a.1),
+                ends: at(b.0, b.1),
+            };
+            let sched = |id: &str, name: &str| OnCallSchedule { id: id.into(), name: name.into(), ..Default::default() };
+            let week = vec![
+                (sched("s1", "Homelab primary"), vec![shift("l", "kyle", "me", (0, 0), (3, 9)), shift("l", "kim", "u2", (3, 9), (7, 0))]),
+                (
+                    sched("s2", "Homelab backup"),
+                    vec![shift("l", "kim", "u2", (0, 0), (3, 9)), shift("l", "kyle", "me", (3, 9), (5, 9)), shift("override", "alex", "u3", (5, 9), (7, 0))],
+                ),
+                (sched("s3", "Business hours"), vec![shift("l", "alex", "u3", (0, 8), (4, 18)), shift("l", "alex", "u3", (6, 8), (7, 0))]),
+            ];
+            let my = MyOnCall {
+                shifts: vec![
+                    shift("s1", "Homelab primary", "me", (0, -1), (3, 9)),
+                    shift("s2", "Homelab backup", "me", (3, 9), (5, 9)),
+                    shift("s1", "Homelab primary", "me", (7, 9), (14, 9)),
+                ],
+                incidents: vec![Incident {
+                    id: "u142".into(),
+                    number: 142,
+                    title: "GitLab is down".into(),
+                    severity: 2,
+                    state: "triggered".into(),
+                    triggered_at: at(0, 0),
+                    ..Default::default()
+                }],
+                action_items: vec![
+                    ActionItem {
+                        id: "a1".into(),
+                        number: 139,
+                        title: "Add disk alerts for docker-01".into(),
+                        state: "open".into(),
+                        created_at: at(-4, 0),
+                        ..Default::default()
+                    },
+                    ActionItem {
+                        id: "a2".into(),
+                        number: 139,
+                        title: "Document the GitLab restore".into(),
+                        state: "open".into(),
+                        created_at: at(-4, 0),
+                        ..Default::default()
+                    },
+                ],
+                on_call_now: true,
+            };
+            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, week, start }))));
             s.set_list_selected(-1);
         }
         _ => {}

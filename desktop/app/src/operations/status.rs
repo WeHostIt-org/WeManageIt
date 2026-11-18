@@ -251,7 +251,7 @@ impl App {
         if let Some(x) = self.chosen_incident(i) {
             let s = ui.global::<AppState>();
             let fields = incident_side(&s, &x);
-            self.set_form(&s, fields);
+            self.set_owned_form(&s, &x.id, fields);
         }
     }
 

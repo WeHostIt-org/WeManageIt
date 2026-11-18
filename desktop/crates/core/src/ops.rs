@@ -530,6 +530,19 @@ pub struct OnCallPerson {
     pub until: Option<String>,
 }
 
+/// `GET /api/oncall/schedules/{id}/overrides`: someone covering a shift.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ScheduleOverride {
+    pub id: String,
+    pub user_id: String,
+    pub username: String,
+    pub starts: String,
+    pub ends: String,
+    pub replaces: String,
+    pub reason: String,
+}
+
 /// `GET /api/escalation-policies`. Targets are shown as names only.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
