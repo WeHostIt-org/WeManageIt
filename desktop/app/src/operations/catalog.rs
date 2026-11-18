@@ -97,7 +97,8 @@ pub struct Tab {
 }
 
 /// Every page, in sidebar order. The sidebar's indexes point here.
-pub static PAGES: &[&Spec] = &[&super::vulnerabilities::VULNERABILITIES, &super::software::SOFTWARE, &super::compliance::COMPLIANCE];
+pub static PAGES: &[&Spec] =
+    &[&super::vulnerabilities::VULNERABILITIES, &super::software::SOFTWARE, &super::compliance::COMPLIANCE, &super::fail2ban::FAIL2BAN];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 
