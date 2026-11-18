@@ -44,6 +44,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/files"
+	"wemanageit/internal/modules/fileshare"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -143,6 +144,8 @@ type App struct {
 	// waivers.
 	Compliance *compliance.Module
 	Hosts      *hosts.Module
+	// FileShare holds the file channels to agents (File Sharing, phase 1).
+	FileShare  *fileshare.Module
 	Kubernetes *kubernetes.Module
 	// Swarm manages Docker Swarms through their manager servers.
 	Swarm    *swarm.Module
@@ -1310,6 +1313,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	filesModule.Resources, filesModule.Service, filesModule.StepUp = connModule, connModule, a.Recent
+	// File Sharing's first part: the streaming file channel to agents,
+	// which the Files tab uses for large and resumable transfers.
+	fileshareModule, err := fileshare.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	fileshareModule.Open = agentModule.Files
+	filesModule.Share = fileshareModule
+	leader = append(leader, func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
 	filesModule.Register(private)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
@@ -1866,7 +1878,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop
