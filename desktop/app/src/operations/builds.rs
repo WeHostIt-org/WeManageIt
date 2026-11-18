@@ -78,6 +78,8 @@ pub static BUILDS: Spec = Spec {
         toolbar: &["ib-run"],
         acts: BUILD_ACTS,
         empty: "No image builds.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "b1", "name": "wmi-web", "number": 214, "source": "git", "branch": "main", "lastCommit": "a91c2e7f", "image": "registry.example.com/wmi/web", "tags": ["latest", "3.42.0"],
@@ -156,6 +158,8 @@ pub static RUNNERS: Spec = Spec {
         toolbar: &["br-check"],
         acts: RUNNER_ACTS,
         empty: "No build runners.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "r1", "name": "docker-03", "kind": "servers", "slots": 2, "updatedAt": "2026-10-30T10:00:00Z", "servers": [{"name": "docker-03", "online": true}]},

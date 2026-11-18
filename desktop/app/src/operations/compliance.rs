@@ -201,6 +201,8 @@ pub static COMPLIANCE: Spec = Spec {
             toolbar: &["co-scan"],
             acts: FINDING_ACTS,
             empty: "No open findings.",
+            body: None,
+            chart: None,
             demo: demo_findings,
         },
         Tab {
@@ -216,6 +218,8 @@ pub static COMPLIANCE: Spec = Spec {
             toolbar: &["co-reject", "co-approve"],
             acts: WAIVER_ACTS,
             empty: "No waivers. They are requested in the browser.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "w1", "reason": "Auditd replaced by Wazuh on docker-03", "kind": "finding", "severity": "low", "ownerName": "alex", "ownerActive": true, "status": "pending", "covered": "1 finding", "expiresAt": "2026-12-01T00:00:00Z"}]),
         },
         Tab {
@@ -231,6 +235,8 @@ pub static COMPLIANCE: Spec = Spec {
             toolbar: &["co-drift"],
             acts: DRIFT_ACTS,
             empty: "No drift.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "d1", "detector": "files", "asset": "web-01", "assetName": "web-01", "key": "/etc/ssh/sshd_config", "kind": "changed", "desired": "x", "actual": "y", "firstSeen": "2026-11-18T05:00:00Z"}]),
         },
         Tab {
@@ -246,6 +252,8 @@ pub static COMPLIANCE: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No scans yet.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "s1", "benchmarkId": "cis-ubuntu-24", "asset": "web-01", "status": "succeeded", "passed": 212, "startedAt": "2026-11-18T06:00:00Z", "finishedAt": "2026-11-18T06:02:41Z"}]),
         },
     ],

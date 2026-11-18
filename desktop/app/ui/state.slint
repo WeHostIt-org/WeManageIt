@@ -2,6 +2,7 @@
 // properties and handles the callbacks (src/main.rs, src/pages.rs).
 import { TableColumn, TableRow, TableMenuItem } from "components/data-table.slint";
 import { TermRow } from "components/terminal-view.slint";
+import { ChartData } from "components/chart.slint";
 
 export struct Chip {
     text: string,
@@ -316,6 +317,9 @@ export global AppState {
     in property <string> banner-text;
     in property <[ActionItem]> banner-actions;
     in property <string> list-side-text;
+    // Charts (mockups 48–57): above the table, and in the side pane.
+    in property <ChartData> top-chart;
+    in property <ChartData> side-chart;
     in property <[DeployParam]> list-side-form;
     in property <[ActionItem]> list-side-buttons;
     callback side-form-edited(int, string);

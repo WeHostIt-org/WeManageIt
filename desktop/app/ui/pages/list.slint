@@ -6,6 +6,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
+import { Chart } from "../components/chart.slint";
 import { AppState, Section } from "../state.slint";
 
 component TabBar inherits HorizontalLayout {
@@ -389,6 +390,10 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
+    // A chart over the table (mockups 51 and 57).
+    if AppState.section == Section.catalog && (AppState.top-chart.title != "" || AppState.top-chart.note != ""): Chart {
+        data: AppState.top-chart;
+    }
     if AppState.banner-title != "": Rectangle {
         height: 72px;
         background: Graphite.panel;
@@ -750,6 +755,10 @@ export component ListPage inherits VerticalLayout {
                 color: Graphite.foreground;
                 font-weight: 600;
                 font-size: 15px;
+            }
+            // The chosen row's chart (mockups 48–56).
+            if AppState.section == Section.catalog && (AppState.side-chart.title != "" || AppState.side-chart.note != ""): Chart {
+                data: AppState.side-chart;
             }
             DataTable {
                 vertical-stretch: 1;

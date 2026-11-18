@@ -81,6 +81,8 @@ pub static SCRIPTS: Spec = Spec {
         toolbar: &["sc-cancel", "sc-run"],
         acts: ACTS,
         empty: "No scripts in this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "a1", "name": "export-orders", "description": "Orders to Parquet", "runtime": "python", "version": 6, "updatedBy": "alex", "updatedAt": "2026-11-11T10:00:00Z",

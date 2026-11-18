@@ -125,6 +125,8 @@ pub static DELIVERY: Spec = Spec {
         toolbar: &["dl-push", "dl-pull"],
         acts: ACTS,
         empty: "No delivery settings.",
+        body: None,
+        chart: None,
         demo: || {
             Value::Array(settings(json!({
                 "workspaceId": "w1", "promotesTo": ["Production"], "protected": true, "requireApprovals": 2, "requireCi": true, "bypassUsers": ["kyle"],

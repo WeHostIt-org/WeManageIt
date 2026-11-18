@@ -74,6 +74,8 @@ pub static TRIGGERS: Spec = Spec {
         toolbar: &[],
         acts: &[],
         empty: "No triggers in this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "t1", "name": "Support mailbox", "kind": "email", "flowId": "f1", "events": 1204, "lastEventAt": "2026-11-18T09:31:00Z", "status": "listening", "address": "x+token@in.example.com"},

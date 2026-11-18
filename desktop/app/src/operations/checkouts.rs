@@ -81,6 +81,8 @@ pub static CHECKOUTS: Spec = Spec {
         toolbar: &["co-run", "co-pull"],
         acts: ACTS,
         empty: "No checkouts.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "c1", "name": "site-builder", "repository": "infra/site", "server": "web-01", "lastCommit": "a91c2e7f00", "syncedAt": "2026-11-18T08:10:00Z", "env": {"DEPLOY_KEY": "s3cret"}},

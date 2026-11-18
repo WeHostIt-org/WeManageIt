@@ -14,6 +14,9 @@ mod incidents;
 mod oncall;
 mod restore;
 mod status;
+// Observe (mockups 48–57).
+pub mod chart;
+mod dashboards;
 // Automation (mockups 31–47).
 mod builds;
 mod checkouts;
@@ -100,6 +103,10 @@ pub struct OpsState {
     pub detail: Option<(String, Value)>,
     /// The button pressed once and waiting to be pressed again to confirm.
     pub armed: String,
+    /// The chosen row's chart answer: its id and what Core sent.
+    pub chart: Option<(String, Value)>,
+    /// The id of the catalog row chosen last.
+    pub chosen: String,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -477,6 +484,7 @@ impl App {
             let mut ops = self.ops.borrow_mut();
             ops.plan = None;
             ops.detail = None;
+            ops.chart = None;
             ops.armed.clear();
             if section == Section::Catalog {
                 ops.focus = if is_admin(s) { "admin".into() } else { String::new() };
@@ -496,6 +504,7 @@ impl App {
             let mut ops = self.ops.borrow_mut();
             ops.pick = None;
             ops.detail = None;
+            ops.chart = None;
             ops.armed.clear();
         }
         self.close_pane();

@@ -110,6 +110,8 @@ pub static PROMOTIONS: Spec = Spec {
         toolbar: &["pm-refresh", "pm-reject", "pm-approve"],
         acts: ACTS,
         empty: "No promotions in this workspace.",
+        body: None,
+        chart: None,
         demo: || {
             json!([
                 {"id": "m1", "sourceName": "Platform", "targetName": "Production", "message": "Nightly backups v4", "status": "open", "items": [{"kind": "procedure", "name": "backups"}, {"kind": "schedule", "name": "nightly"}],

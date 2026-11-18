@@ -171,6 +171,8 @@ pub static FAIL2BAN: Spec = Spec {
             toolbar: &["f2b-refresh"],
             acts: SERVER_ACTS,
             empty: "No servers report fail2ban.",
+            body: None,
+            chart: None,
             demo: || {
                 json!({"servers": [
                     {"environmentId": "e1", "name": "edge-ber-1", "state": "ok", "version": "1.1.0", "jails": 3, "banned": 22, "bans24h": 96, "spiking": true, "checkedAt": "2026-11-18T09:40:00Z"},
@@ -193,6 +195,8 @@ pub static FAIL2BAN: Spec = Spec {
             toolbar: &["f2b-unban"],
             acts: ADDRESS_ACTS,
             empty: "No address is banned now.",
+            body: None,
+            chart: None,
             demo: demo_addresses,
         },
         Tab {
@@ -208,6 +212,8 @@ pub static FAIL2BAN: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No ban or unban requests.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "r1", "op": "unban", "address": "198.51.100.9", "state": "done", "requestedBy": "kyle", "createdAt": "2026-11-18T08:00:00Z", "steps": [{"server": "web-01", "state": "succeeded"}]}]),
         },
     ],

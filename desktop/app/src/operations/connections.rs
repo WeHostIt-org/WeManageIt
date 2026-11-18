@@ -114,6 +114,8 @@ pub static CONNECTIONS: Spec = Spec {
             toolbar: &["cn-test"],
             acts: ACTS,
             empty: "No resources in this workspace.",
+            body: None,
+            chart: None,
             demo: || {
                 json!([
                     {"id": "c1", "name": "orders-db", "description": "Primary Postgres", "type": "postgresql", "folder": "data", "access": "edit", "value": {"host": "db"}, "secrets": ["password"], "updatedBy": "alex", "updatedAt": "2026-11-12T10:00:00Z"},
@@ -134,6 +136,8 @@ pub static CONNECTIONS: Spec = Spec {
             toolbar: &["cn-test"],
             acts: ACTS,
             empty: "No credentials in this workspace.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "k1", "name": "GitHub (ops bot)", "type": "github", "status": "connected", "connectedBy": "kyle", "connectedAt": "2026-09-01T10:00:00Z", "uses": 14, "lastUsedAt": "2026-11-18T07:00:00Z", "lastUsedIn": "flow onboard"}]),
         },
         Tab {
@@ -149,6 +153,8 @@ pub static CONNECTIONS: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No resource types.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "t1", "name": "postgresql", "title": "PostgreSQL", "builtin": true, "testable": true}, {"id": "t2", "name": "acme-api", "title": "Acme API", "testable": false}]),
         },
     ],

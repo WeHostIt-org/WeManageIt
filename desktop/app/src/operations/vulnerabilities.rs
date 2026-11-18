@@ -294,6 +294,8 @@ pub static VULNERABILITIES: Spec = Spec {
             toolbar: &["vu-investigating", "vu-fix"],
             acts: FINDING_ACTS,
             empty: "No open vulnerabilities on the servers you can see.",
+            body: None,
+            chart: None,
             demo: demo_findings,
         },
         Tab {
@@ -309,6 +311,8 @@ pub static VULNERABILITIES: Spec = Spec {
             toolbar: &["vu-reject", "vu-approve"],
             acts: EXCEPTION_ACTS,
             empty: "No exceptions. They are requested in the browser.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "x1", "kind": "accept", "advisory": "CVE-2026-1102", "package": "zlib", "scope": "all", "justification": "Not reachable: zlib is only used for logs", "requester": "alex", "requestedAt": "2026-11-17T10:00:00Z", "status": "pending", "findings": 6}]),
         },
         Tab {
@@ -324,6 +328,8 @@ pub static VULNERABILITIES: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No build or deploy has met the gate yet.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "g1", "at": "2026-11-18T08:00:00Z", "kind": "deployment", "environment": "web-01", "subject": "web (nginx:1.27)", "outcome": "blocked", "reasons": ["CVE-2026-31337 is critical and known exploited"]}]),
         },
         Tab {
@@ -339,6 +345,8 @@ pub static VULNERABILITIES: Spec = Spec {
             toolbar: &["vu-check"],
             acts: SBOM_ACTS,
             empty: "Nothing scanned yet.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "a1", "kind": "image", "name": "nginx:1.27", "os": "debian 12", "components": 142, "format": "cyclonedx", "ecosystems": ["deb"], "open": {"critical": 1, "high": 2}, "lastScan": {"status": "succeeded", "at": "2026-11-18T06:00:00Z"}, "resources": [{"environment": "web-01", "name": "web-nginx-1", "kind": "container"}]}]),
         },
     ],

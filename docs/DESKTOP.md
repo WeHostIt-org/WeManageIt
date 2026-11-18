@@ -81,6 +81,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Data Tables | Lists the tables and views in the workspace's database by schema, with an estimate of their rows. Choose one for its columns. Rows are not read. |
 | Flows | **Flows** lists flows with their version, last run and the time they save. **Run…** (pressed twice) starts a flow with no inputs, and **Cancel** stops a run under way. **Insights** shows the last 7 days' runs, failures and time saved beside the week before. |
 | Scripts | For administrators. Lists scripts with their runtime, version and last run. Choose one for its recent runs; **Run…** (pressed twice) runs it with its default arguments, and **Cancel** stops a run under way. |
+| Dashboards | Under **Observe**. Lists your dashboards and the ones shared with you, with their widgets, tags and your access. Choose one for its widgets and a chart of its first time-series widget. **Range: …** in the header moves between the last hour, 6 hours, 24 hours and 7 days, here and on the other Observe pages that draw over time. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |

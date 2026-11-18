@@ -87,6 +87,8 @@ pub static RUNBOOKS: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No runbooks in this workspace.",
+            body: None,
+            chart: None,
             demo: || {
                 json!([
                     {"id": "r1", "name": "Restore a Postgres database", "owner": "alex", "published": 7, "openRuns": 1,
@@ -109,6 +111,8 @@ pub static RUNBOOKS: Spec = Spec {
             toolbar: &[],
             acts: &[],
             empty: "No runs yet.",
+            body: None,
+            chart: None,
             demo: || json!([{"id": "x", "number": 41, "title": "Restore orders DB", "runbookName": "Restore a Postgres database", "state": "running", "progress": {"done": 4, "total": 11}, "startedBy": "alex", "startedAt": "2026-11-18T09:00:00Z"}]),
         },
     ],
