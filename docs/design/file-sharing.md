@@ -3,7 +3,7 @@
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
 > from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
-> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5). The
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
 > The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
@@ -948,6 +948,43 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 A remote-location share keeps its own grants; users never see the remote credential. The remote server sees Core's
 address and the connection's identity, so its own logs name WeManageIt, not the person: Activity is the record of who
 did what (§16.4).
+
+### 12.4 As built in F6
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#file-connections).
+
+**What was built**
+
+- Migration v6: `file_connections` as §5.6 plus `saved_by` (whose use of the Credential a gateway share relies on),
+  `version`, `last_check`, `last_ok` and `last_result`; the foreign key from `file_shares.connection_id`.
+- API (`fileshare/connections.go`): list (with SSH Servers for administrators, read-through), create, read, change
+  (version), test, browse and download, for File sharing management. Credential kinds: `ssh` for SFTP, the existing
+  `basic_auth` for FTPS and WebDAV (no new `password` type was needed); its allowed hosts must name the host.
+  Private addresses (resolved at save) need an instance administrator (`admin_saved`); metadata addresses are refused.
+  Pinning reads the certificate at save (SHA-256 of the leaf).
+- Clients (`fileshare/remote.go`), pooled per connection, version and identity for 3 idle minutes, every dial
+  through `probe.GuardedDialer`: SFTP with `sshdial` and `pkg/sftp`; FTPS with `github.com/jlaffaye/ftp` v0.2.4
+  (ISC), up to 4 idle control connections, data connections through the same guarded dialer; WebDAV with
+  `github.com/studio-b12/gowebdav` v0.13.0 (BSD-3-Clause) for properties and changes, and plain requests for ranged
+  reads and streamed writes (gowebdav buffers writes of unknown length in memory). Writes go to `~wmi-part-<hex>` and
+  are renamed on commit; FTPS and WebDAV writes are streams, with up to 64 MiB of out-of-order pieces held.
+- Gateway shares: `source remote` with `connectionId` and a folder checked through the connection; `backend` opens
+  it as the connection's last saver.
+- Web: **File sharing → File Connections** after `connections.html` (without its Transfer Jobs panel, F7), and Remote
+  Location in New Share after `new-share.html`.
+- Tests: `internal/server` `TestFileConnections`: SFTP and WebDAV connections to this Core's own servers in front of
+  a real agent, and gateway shares on both used through the File Share page, SFTP and WebDAV. The FTPS client is
+  tested with the FTPS server in F8.
+
+**Departures, and why**
+
+- **Via Server is not built:** an agent's tunnel reaches only its own loopback ports; dialling other LAN hosts needs a
+  new, security-sensitive agent capability. The column exists; the API refuses it.
+- **Web uploads to gateway shares** answer 501: resumable uploads keep part files on an agent. Protocol uploads work.
+- **Dot names:** part files are `~wmi-part-…`, not dot files, because servers that hide dot files (WeManageIt
+  itself) refuse them.
+- **No delete route** for connections (none in §15.1); a connection in use cannot be removed (foreign key).
 
 ### 12.3 Transfer Jobs
 

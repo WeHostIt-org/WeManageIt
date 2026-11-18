@@ -355,8 +355,12 @@ export type FileAccessSecretCreated = { password: string; secret: { createdAt: s
 export type FileAccessSecretInput = { expiresAt?: string | null; generate?: boolean; kind: string; name?: string; password?: string; publicKey?: string; };
 export type FileChangeInput = { action: string; mode?: string; overwrite?: boolean; path: string; recursive?: boolean; target?: string; };
 export type FileChanged = { entry: { mode: string; modified: string; name: string; size: number; target: string; type: string; } | null; };
+export type FileConnection = { adminSaved: boolean; basePath: string; createdAt: string; credentialId: string; credentialName: string; host: string; id: string; lastCheck: string | null; lastOk: boolean; lastResult: string; name: string; options: { certificate: string; pinCertificate: boolean; tls: string; }; port: number; protocol: string; savedBy: string; source: string; updatedAt: string; usedBy: string[] | null; version: number; viaEnvironmentId: string; workspaceId: string; };
+export type FileConnectionInput = { basePath?: string; credentialId: string; host: string; name: string; options?: { certificate?: string; pinCertificate?: boolean; tls?: string; }; port?: number; protocol: string; version?: number; viaEnvironmentId?: string; workspaceId: string; };
+export type FileConnectionTest = { entries: number; message: string; ok: boolean; seconds: number; };
 export type FileContent = string;
 export type FileDownload = string;
+export type FileListing = { entries: ({ mode: string; modified: string; name: string; size: number; type: string; })[] | null; path: string; share: { caps: { create: boolean; download: boolean; list: boolean; manage: boolean; modify: boolean; ownOnly: boolean; }; description: string; expires: string | null; level: string; name: string; protocols: string[] | null; quotaBytes: number | null; slug: string; unavailable: string; uploadedToday: number; usedBytes: number; }; };
 export type FilePage = { helpText: string; hostname: string; path: string; state: string; title: string; };
 export type FilePageInput = { helpText?: string; title?: string; };
 export type FileProtocol = { available: boolean; enabled: boolean; hostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; listen: string; oldHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; options: { idleMinutes: number; maxConnections: number; maxPerAddress: number; rsaKey: boolean; scp: boolean; }; protocol: string; rsaHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; state: { address: string; error: string; listening: boolean; role: string; sessions: number; }; updatedAt: string; version: number; };
@@ -3590,7 +3594,7 @@ export interface Operations {
   listFileShares(query?: Query): Promise<FileShare[]>;
   /**
    * Create a file share.
-   * Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+   * Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
    * `POST /api/file-shares` · requires any role.
    */
   createFileShare(body: FileShareInput): Promise<FileShare>;
@@ -3791,6 +3795,48 @@ export interface Operations {
    * `PUT /api/file-page` · requires administrator.
    */
   changeFileSharePageSettings(body: FilePageInput): Promise<FilePage>;
+  /**
+   * List File Connections.
+   * Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
+   * `GET /api/file-connections` · requires any role.
+   */
+  listFileConnections(query?: Query): Promise<FileConnection[]>;
+  /**
+   * Add a File Connection.
+   * Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).
+   * `POST /api/file-connections` · requires any role.
+   */
+  addFileConnection(body: FileConnectionInput): Promise<FileConnection>;
+  /**
+   * Read a File Connection.
+   * Needs File sharing management.
+   * `GET /api/file-connections/{id}` · requires any role.
+   */
+  readFileConnection(id: string, query?: Query): Promise<FileConnection>;
+  /**
+   * Change a File Connection.
+   * As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).
+   * `PUT /api/file-connections/{id}` · requires any role.
+   */
+  changeFileConnection(id: string, body: FileConnectionInput): Promise<FileConnection>;
+  /**
+   * Test a File Connection.
+   * Connects as the caller and lists the base folder; the result is kept as the connection's last check.
+   * `POST /api/file-connections/{id}/test` · requires any role.
+   */
+  testFileConnection(id: string): Promise<FileConnectionTest>;
+  /**
+   * Browse a File Connection.
+   * ?path= under the base folder, as the caller.
+   * `GET /api/file-connections/{id}/files` · requires any role.
+   */
+  browseFileConnection(id: string, query?: Query): Promise<FileListing>;
+  /**
+   * Download from a File Connection.
+   * ?path=; sent as an attachment. Audited (fileshare.connection.download).
+   * `GET /api/file-connections/{id}/files/download` · requires any role.
+   */
+  downloadFromFileConnection(id: string, query?: Query): Promise<FileDownload>;
   /**
    * Read File Sharing settings.
    * Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
@@ -11245,6 +11291,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
   addExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods",["id"],true],
   addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
+  addFileConnection: ["POST","/api/file-connections",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
@@ -11311,6 +11358,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   banAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/ban",["id"],true],
   bindConnectionSScopesToWorkspaces: ["PUT","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
+  browseFileConnection: ["GET","/api/file-connections/{id}/files",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   browseOpenBaoSecrets: ["GET","/api/secret-references/browse",[],false],
   browseSSHServerFolder: ["GET","/api/ssh-servers/{id}/files",["id"],false],
@@ -11340,6 +11388,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
+  changeFileConnection: ["PUT","/api/file-connections/{id}",["id"],true],
   changeFileProtocol: ["PUT","/api/file-protocols/{protocol}",["protocol"],true],
   changeFileShare: ["PUT","/api/file-shares/{id}",["id"],true],
   changeFileSharePageSettings: ["PUT","/api/file-page",[],true],
@@ -11653,6 +11702,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
+  downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/download",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
@@ -11835,6 +11885,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExternalSubscriberSContactMethods: ["GET","/api/notify/subscribers/{id}/contact-methods",["id"],false],
   listExternalSubscriberSUnsubscribedContactMethods: ["GET","/api/notify/subscribers/{id}/unsubscribes",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
+  listFileConnections: ["GET","/api/file-connections",[],false],
   listFileShares: ["GET","/api/file-shares",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
   listFindings2: ["GET","/api/compliance/findings",[],false],
@@ -12243,6 +12294,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
+  readFileConnection: ["GET","/api/file-connections/{id}",["id"],false],
   readFileProtocolSettings: ["GET","/api/file-protocols",[],false],
   readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
   readFileSharePageSettings: ["GET","/api/file-page",[],false],
@@ -12747,6 +12799,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/test",["id","cid"],false],
+  testFileConnection: ["POST","/api/file-connections/{id}/test",["id"],false],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testIncidentRules: ["POST","/api/incident-rules/test",[],true],
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],

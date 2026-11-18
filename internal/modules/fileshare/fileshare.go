@@ -18,6 +18,7 @@ import (
 
 	"wemanageit/internal/filechannel"
 	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
 )
 
@@ -137,6 +138,19 @@ CREATE TABLE file_settings(
  updated_by uuid REFERENCES users(id) ON DELETE SET NULL, updated_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO file_settings DEFAULT VALUES;
 UPDATE file_shares SET anonymous=jsonb_set(anonymous,'{upload}','false') WHERE anonymous ? 'upload';`,
+	// 6 (F6): File Connections. saved_by is whose use of the Credential a
+	// gateway share relies on; admin_saved lets it reach private networks.
+	`CREATE TABLE file_connections(
+ id uuid PRIMARY KEY, name text NOT NULL UNIQUE,
+ protocol text NOT NULL CHECK (protocol IN ('sftp','ftps','webdav','smb','nfs')),
+ host text NOT NULL, port integer NOT NULL CHECK (port BETWEEN 1 AND 65535), base_path text NOT NULL DEFAULT '/',
+ workspace_id uuid NOT NULL, credential_id uuid,
+ via_environment_id uuid REFERENCES environments(id) ON DELETE SET NULL,
+ options jsonb NOT NULL DEFAULT '{}', admin_saved boolean NOT NULL DEFAULT false,
+ saved_by uuid REFERENCES users(id) ON DELETE SET NULL, created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1,
+ last_check timestamptz, last_ok boolean NOT NULL DEFAULT false, last_result text NOT NULL DEFAULT '');
+ALTER TABLE file_shares ADD CONSTRAINT file_shares_connection FOREIGN KEY (connection_id) REFERENCES file_connections(id) ON DELETE RESTRICT;`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -167,8 +181,14 @@ type Module struct {
 	// SignIn checks file programs' sign-ins (auth.Module).
 	SignIn SignIn
 
-	// Remote opens a remote-location share (File Connections, phase F6).
+	// Remote opens a remote-location share; nil means File Connections
+	// (remoteShare).
 	Remote func(ctx context.Context, s Share) (FS, error)
+	// Resources opens File Connections' Credentials; CredentialService
+	// records each use (connresources.Module).
+	Resources         credentials.Resources
+	CredentialService credentials.Service
+	remotePool        *remotePool
 
 	// Vault seals the protocol servers' host keys.
 	Vault *platform.Vault

@@ -26,6 +26,7 @@ require (
 	github.com/gravitational/teleport/api v0.0.0-20260825163510-1283425b60ec
 	github.com/jackc/pglogrepl v0.0.0-20260824121319-4ae5c490f7ce
 	github.com/jackc/pgx/v5 v5.9.2
+	github.com/jlaffaye/ftp v0.2.4
 	github.com/klauspost/compress v1.20.2
 	github.com/microsoft/go-mssqldb v1.11.2
 	github.com/mochi-mqtt/server/v2 v2.7.9

@@ -3698,7 +3698,7 @@ impl Client {
 
     /// Create a file share.
     ///
-    /// Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+    /// Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
     ///
     /// `POST /api/file-shares` · requires any role.
     ///
@@ -4018,6 +4018,73 @@ impl Client {
     /// Body schema: `FilePageInput` in the OpenAPI contract.
     pub async fn change_file_share_page_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/file-page", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List File Connections.
+    ///
+    /// Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
+    ///
+    /// `GET /api/file-connections` · requires any role.
+    pub async fn list_file_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/file-connections", query, None).await
+    }
+
+    /// Add a File Connection.
+    ///
+    /// Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).
+    ///
+    /// `POST /api/file-connections` · requires any role.
+    ///
+    /// Body schema: `FileConnectionInput` in the OpenAPI contract.
+    pub async fn add_file_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/file-connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a File Connection.
+    ///
+    /// Needs File sharing management.
+    ///
+    /// `GET /api/file-connections/{id}` · requires any role.
+    pub async fn read_file_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connections/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a File Connection.
+    ///
+    /// As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).
+    ///
+    /// `PUT /api/file-connections/{id}` · requires any role.
+    ///
+    /// Body schema: `FileConnectionInput` in the OpenAPI contract.
+    pub async fn change_file_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/file-connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test a File Connection.
+    ///
+    /// Connects as the caller and lists the base folder; the result is kept as the connection's last check.
+    ///
+    /// `POST /api/file-connections/{id}/test` · requires any role.
+    pub async fn test_file_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/file-connections/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// Browse a File Connection.
+    ///
+    /// ?path= under the base folder, as the caller.
+    ///
+    /// `GET /api/file-connections/{id}/files` · requires any role.
+    pub async fn browse_file_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connections/{id}/files", &[("id", id)]), query, None).await
+    }
+
+    /// Download from a File Connection.
+    ///
+    /// ?path=; sent as an attachment. Audited (fileshare.connection.download).
+    ///
+    /// `GET /api/file-connections/{id}/files/download` · requires any role.
+    pub async fn download_from_file_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/file-connections/{id}/files/download", &[("id", id)]), query, None).await
     }
 
     /// Read File Sharing settings.

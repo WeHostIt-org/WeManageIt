@@ -1331,6 +1331,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Protocol servers (SFTP and SCP): sign-in through auth, host keys
 	// sealed with the master key.
 	fileshareModule.SignIn, fileshareModule.Vault, fileshareModule.PublicURL = a, vault, actionModule.PublicURL
+	fileshareModule.Resources, fileshareModule.CredentialService = connModule, connModule
 	fileshareModule.Volumes = func(ctx context.Context, id string) ([]fileshare.Volume, error) {
 		e, credentials, err := env.Get(ctx, id)
 		if err != nil {

@@ -103,7 +103,7 @@ type ShareInput struct {
 }
 
 const shareColumns = `s.id,s.name,s.slug,s.description,s.source,coalesce(s.environment_id::text,''),coalesce(e.name,''),s.path,s.mount_identity,s.volume,
- coalesce(s.connection_id::text,''),s.read_only,s.allow_system,s.quota_bytes,s.used_bytes,s.used_at,s.max_file_bytes,s.protocols,s.show_hidden,s.anonymous,
+ coalesce(s.connection_id::text,''),coalesce((SELECT fc.name FROM file_connections fc WHERE fc.id=s.connection_id),''),s.read_only,s.allow_system,s.quota_bytes,s.used_bytes,s.used_at,s.max_file_bytes,s.protocols,s.show_hidden,s.anonymous,
  s.state,s.mount_changed,coalesce(cu.username,''),s.created_at,s.updated_at,s.version,
  coalesce((SELECT enabled FROM host_management WHERE environment_id=s.environment_id),false),
  coalesce((SELECT allowed FROM host_file_changes WHERE environment_id=s.environment_id),false),
@@ -115,7 +115,7 @@ func scanShare(row pgx.Row) (Share, error) {
 	var s Share
 	var anon []byte
 	err := row.Scan(&s.ID, &s.Name, &s.Slug, &s.Description, &s.Source, &s.EnvironmentID, &s.Server, &s.Path, &s.MountIdentity, &s.Volume,
-		&s.ConnectionID, &s.ReadOnly, &s.AllowSystem, &s.QuotaBytes, &s.UsedBytes, &s.UsedAt, &s.MaxFileBytes, &s.Protocols, &s.ShowHidden, &anon,
+		&s.ConnectionID, &s.Connection, &s.ReadOnly, &s.AllowSystem, &s.QuotaBytes, &s.UsedBytes, &s.UsedAt, &s.MaxFileBytes, &s.Protocols, &s.ShowHidden, &anon,
 		&s.State, &s.MountChanged, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.HostManagement, &s.AllowChanges, &s.Grants)
 	if err != nil {
 		return s, err
@@ -253,7 +253,7 @@ func (m *Module) listShares(w http.ResponseWriter, r *http.Request) {
 		var s Share
 		var anon []byte
 		if err := rows.Scan(&s.ID, &s.Name, &s.Slug, &s.Description, &s.Source, &s.EnvironmentID, &s.Server, &s.Path, &s.MountIdentity, &s.Volume,
-			&s.ConnectionID, &s.ReadOnly, &s.AllowSystem, &s.QuotaBytes, &s.UsedBytes, &s.UsedAt, &s.MaxFileBytes, &s.Protocols, &s.ShowHidden, &anon,
+			&s.ConnectionID, &s.Connection, &s.ReadOnly, &s.AllowSystem, &s.QuotaBytes, &s.UsedBytes, &s.UsedAt, &s.MaxFileBytes, &s.Protocols, &s.ShowHidden, &anon,
 			&s.State, &s.MountChanged, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.HostManagement, &s.AllowChanges, &s.Grants, &s.Links); err != nil {
 			fail(w, err)
 			return
@@ -389,10 +389,42 @@ func (m *Module) createShare(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Volume = in.Volume
 	case "remote":
-		platform.Error(w, 400, "Remote locations need File Connections, which are not available yet")
-		return
+		// A gateway share: a folder on a File Connection, checked through it.
+		c, err := m.connection(ctx, in.ConnectionID)
+		if err != nil {
+			platform.Error(w, 400, "Choose a File Connection")
+			return
+		}
+		p, err := CleanPath(in.Path)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		fs, err := m.openRemote(ctx, c, c.SavedByID, p)
+		if err == nil {
+			var e Entry
+			if e, err = fs.Stat(ctx, "/"); err == nil && e.Type != "directory" {
+				err = badRequest(p + " is not a folder on " + c.Name)
+			}
+		}
+		if err != nil {
+			if errors.Is(err, errNotFound) {
+				err = badRequest("No folder " + p + " on " + c.Name)
+			}
+			fail(w, err)
+			return
+		}
+		s.Path, s.ConnectionID = p, c.ID
+		if slices.Contains(in.Protocols, "nfs") || slices.Contains(in.Protocols, "smb") {
+			platform.Error(w, 400, "Gateway shares are served over the web, SFTP, SCP, WebDAV and FTPS")
+			return
+		}
 	default:
 		platform.Error(w, 400, "Source must be folder, mount, volume or remote")
+		return
+	}
+	if s.Source == "remote" {
+		m.insertShare(w, r, s, in)
 		return
 	}
 	src, err := m.serverSource(ctx, in.EnvironmentID)
@@ -451,6 +483,12 @@ func (m *Module) createShare(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	m.insertShare(w, r, s, in)
+}
+
+// insertShare saves a checked new share.
+func (m *Module) insertShare(w http.ResponseWriter, r *http.Request, s Share, in ShareInput) {
+	ctx := r.Context()
 	anon := Anonymous{Protocols: []string{}}
 	anonJSON, _ := json.Marshal(anon)
 	u := platform.CurrentUser(r)
@@ -460,10 +498,10 @@ func (m *Module) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, `INSERT INTO file_shares(id,name,slug,description,source,environment_id,path,mount_identity,volume,read_only,allow_system,quota_bytes,max_file_bytes,protocols,show_hidden,anonymous,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-		s.ID, in.Name, in.Slug, in.Description, s.Source, s.EnvironmentID, s.Path, s.MountIdentity, s.Volume, in.ReadOnly, s.AllowSystem, in.QuotaBytes, in.MaxFileBytes,
-		in.Protocols, in.ShowHidden, anonJSON, nullable(u.ID))
+	_, err = tx.Exec(ctx, `INSERT INTO file_shares(id,name,slug,description,source,environment_id,path,mount_identity,volume,read_only,allow_system,quota_bytes,max_file_bytes,protocols,show_hidden,anonymous,created_by,connection_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+		s.ID, in.Name, in.Slug, in.Description, s.Source, nullable(s.EnvironmentID), s.Path, s.MountIdentity, s.Volume, in.ReadOnly, s.AllowSystem, in.QuotaBytes, in.MaxFileBytes,
+		in.Protocols, in.ShowHidden, anonJSON, nullable(u.ID), nullable(s.ConnectionID))
 	if err != nil {
 		if unique(err) {
 			platform.Error(w, 409, "A share with this name or slug already exists")
@@ -473,7 +511,7 @@ func (m *Module) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "fileshare.share.create", s.ID, "success",
-		map[string]any{"name": in.Name, "slug": in.Slug, "source": s.Source, "server": s.EnvironmentID, "path": s.Path, "volume": s.Volume, "allowSystem": s.AllowSystem})); err != nil {
+		map[string]any{"name": in.Name, "slug": in.Slug, "source": s.Source, "server": s.EnvironmentID, "connection": s.ConnectionID, "path": s.Path, "volume": s.Volume, "allowSystem": s.AllowSystem})); err != nil {
 		fail(w, err)
 		return
 	}

@@ -203,6 +203,7 @@ import Boards from "./modules/webviews/Boards";
 import Shares from "./modules/fileshare/Shares";
 import ShareUsers from "./modules/fileshare/ShareUsers";
 import Protocols from "./modules/fileshare/Protocols";
+import FileConnections from "./modules/fileshare/Connections";
 import DashboardPage from "./modules/dashboard/Dashboard";
 import ManageDashboards from "./modules/dashboard/Manage";
 import { loadPreferences as loadDashboardPreferences } from "./modules/dashboard/model";
@@ -1456,6 +1457,9 @@ export default function App() {
       ? [["Share Users", UserRound] as [Page, typeof Server]]
       : []),
     ...(admin ? [["Protocols", Network] as [Page, typeof Server]] : []),
+    ...(admin || fileSharing.manage
+      ? [["File Connections", Cable] as [Page, typeof Server]]
+      : []),
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -2219,6 +2223,7 @@ export default function App() {
               {page === "Shares" && <Shares user={user} />}
               {page === "Share Users" && <ShareUsers />}
               {page === "Protocols" && <Protocols />}
+              {page === "File Connections" && <FileConnections />}
               {page === "Boards" && (
                 <WebViewsBoundary label="Boards">
                   <Boards

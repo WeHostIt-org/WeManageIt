@@ -5278,7 +5278,7 @@
     "Method": "POST",
     "Path": "/api/file-shares",
     "Title": "Create a file share",
-    "Note": "Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).",
+    "Note": "Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).",
     "Access": "user",
     "Input": "FileShareInput",
     "Output": "FileShare",
@@ -5728,6 +5728,100 @@
     "Input": "FilePageInput",
     "Output": "FilePage",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFileConnections",
+    "Method": "GET",
+    "Path": "/api/file-connections",
+    "Title": "List File Connections",
+    "Note": "Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addFileConnection",
+    "Method": "POST",
+    "Path": "/api/file-connections",
+    "Title": "Add a File Connection",
+    "Note": "Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).",
+    "Access": "user",
+    "Input": "FileConnectionInput",
+    "Output": "FileConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readFileConnection",
+    "Method": "GET",
+    "Path": "/api/file-connections/{id}",
+    "Title": "Read a File Connection",
+    "Note": "Needs File sharing management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeFileConnection",
+    "Method": "PUT",
+    "Path": "/api/file-connections/{id}",
+    "Title": "Change a File Connection",
+    "Note": "As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).",
+    "Access": "user",
+    "Input": "FileConnectionInput",
+    "Output": "FileConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testFileConnection",
+    "Method": "POST",
+    "Path": "/api/file-connections/{id}/test",
+    "Title": "Test a File Connection",
+    "Note": "Connects as the caller and lists the base folder; the result is kept as the connection's last check.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileConnectionTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseFileConnection",
+    "Method": "GET",
+    "Path": "/api/file-connections/{id}/files",
+    "Title": "Browse a File Connection",
+    "Note": "?path= under the base folder, as the caller.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFromFileConnection",
+    "Method": "GET",
+    "Path": "/api/file-connections/{id}/files/download",
+    "Title": "Download from a File Connection",
+    "Note": "?path=; sent as an attachment. Audited (fileshare.connection.download).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FileDownload",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

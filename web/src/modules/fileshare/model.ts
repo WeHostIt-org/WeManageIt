@@ -16,6 +16,7 @@ export type Share = {
   path: string;
   mountIdentity?: string;
   volume?: string;
+  connectionId?: string;
   connection?: string;
   readOnly: boolean;
   allowSystem: boolean;
@@ -50,6 +51,7 @@ export type ShareInput = {
   environmentId?: string;
   path?: string;
   volume?: string;
+  connectionId?: string;
   readOnly: boolean;
   allowSystem?: boolean;
   quotaBytes: number | null;
@@ -727,3 +729,198 @@ export function attemptsText(left: number) {
 /** linkPageTitle is a link page's document title: "<label> · <title>". */
 export const linkPageTitle = (label: string, title: string) =>
   [label, title || "File Share"].filter(Boolean).join(" · ");
+
+// File Connections (phase F6): servers WeManageIt reaches as a client.
+
+export type ConnectionProtocol = "sftp" | "ftps" | "webdav";
+export type ConnectionOptions = {
+  tls?: "explicit" | "implicit" | "";
+  pinCertificate?: boolean;
+  certificate?: string;
+};
+export type FileConnection = {
+  id: string;
+  name: string;
+  protocol: ConnectionProtocol;
+  host: string;
+  port: number;
+  basePath: string;
+  workspaceId: string;
+  credentialId: string;
+  credentialName: string;
+  viaEnvironmentId?: string;
+  options: ConnectionOptions;
+  adminSaved: boolean;
+  savedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  lastCheck: string | null;
+  lastResult: string;
+  lastOk: boolean;
+  usedBy: string[] | null;
+  source: "connection" | "ssh-server";
+};
+export type FileConnectionInput = {
+  name: string;
+  protocol: ConnectionProtocol;
+  host: string;
+  port: number;
+  basePath: string;
+  workspaceId: string;
+  credentialId: string;
+  options: ConnectionOptions;
+  version?: number;
+};
+export type ConnectionTest = {
+  ok: boolean;
+  message: string;
+  entries: number;
+  seconds: number;
+};
+export type RemoteEntry = {
+  name: string;
+  type: string;
+  size: number;
+  modified: string;
+};
+export type RemoteListing = { path: string; entries: RemoteEntry[] | null };
+
+/** connectionProtocolLabel names a connection's protocol as the File
+ * Connections table shows it: "FTPS (explicit)". */
+export function connectionProtocolLabel(
+  c: Pick<FileConnection, "protocol" | "options">,
+) {
+  if (c.protocol === "sftp") return "SFTP";
+  if (c.protocol === "webdav") return "WebDAV";
+  if (c.protocol === "ftps")
+    return `FTPS (${c.options?.tls === "implicit" ? "implicit" : "explicit"})`;
+  return String(c.protocol).toUpperCase();
+}
+
+/** defaultPort is a protocol's usual port: 22, 21 (990 with implicit
+ * TLS), 443. */
+export function defaultPort(protocol: ConnectionProtocol, tls?: string) {
+  if (protocol === "sftp") return 22;
+  if (protocol === "ftps") return tls === "implicit" ? 990 : 21;
+  return 443;
+}
+
+/** credentialType is the Credential type a protocol signs in with. */
+export const credentialType = (protocol: ConnectionProtocol) =>
+  protocol === "sftp" ? "ssh" : "basic_auth";
+
+const hostText = (h: string) => (h.includes(":") ? `[${h}]` : h);
+
+/** connectionAddress words where a connection goes: WebDAV as its HTTPS
+ * address, the others as host:port with the base folder beneath. */
+export function connectionAddress(
+  c: Pick<FileConnection, "protocol" | "host" | "port" | "basePath">,
+): { address: string; folder: string } {
+  const base = c.basePath && c.basePath !== "/" ? c.basePath : "";
+  if (c.protocol === "webdav") {
+    const port = c.port && c.port !== 443 ? `:${c.port}` : "";
+    return { address: `https://${hostText(c.host)}${port}${base}`, folder: "" };
+  }
+  return { address: `${hostText(c.host)}:${c.port}`, folder: base };
+}
+
+/** savedByText says who saved a connection, or where an SSH Server is
+ * managed. */
+export function savedByText(
+  c: Pick<FileConnection, "source" | "adminSaved" | "savedBy">,
+) {
+  if (c.source === "ssh-server") return "From Infrastructure → SSH Servers";
+  if (c.adminSaved || !c.savedBy) return "Saved by an administrator";
+  return `Saved by ${c.savedBy}`;
+}
+
+/** credentialText words a connection's Credential and what it signs in
+ * with: "cdn-dav (password, pinned certificate)". */
+export function credentialText(
+  c: Pick<FileConnection, "protocol" | "credentialName" | "options">,
+) {
+  if (!c.credentialName) return "None";
+  const parts = [c.protocol === "sftp" ? "ssh" : "password"];
+  if (c.protocol !== "sftp" && c.options?.pinCertificate)
+    parts.push("pinned certificate");
+  return `${c.credentialName} (${parts.join(", ")})`;
+}
+
+/** usedByText lists the shares that use a connection. */
+export function usedByText(usedBy: string[] | null) {
+  return usedBy?.length
+    ? usedBy.map((n) => `Share “${n}”`).join(" · ")
+    : "Not Used";
+}
+
+/** checkTime words when a check ran: the time today, else the day. */
+export function checkTime(at: string, now = new Date()) {
+  const d = new Date(at);
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** lastCheckText is a connection's last check as the table shows it,
+ * with the server's message as its title. */
+export function lastCheckText(
+  c: Pick<FileConnection, "lastCheck" | "lastOk" | "lastResult">,
+  now = new Date(),
+): { tone: Tone; text: string; title: string } {
+  if (!c.lastCheck) return { tone: "neutral", text: "Not Checked", title: "" };
+  const at = checkTime(c.lastCheck, now);
+  if (c.lastOk)
+    return { tone: "good", text: `OK · ${at}`, title: c.lastResult };
+  const word = /certificate/i.test(c.lastResult)
+    ? "Certificate Changed"
+    : /host key/i.test(c.lastResult)
+      ? "Host Key Changed"
+      : "Failed";
+  return { tone: "bad", text: `${word} · ${at}`, title: c.lastResult };
+}
+
+/** testText words a connection test's result. */
+export function testText(t: ConnectionTest) {
+  if (!t.ok) return t.message || "Failed";
+  const n = t.entries === 1 ? "1 entry" : `${t.entries} entries`;
+  return `Connected · ${n} · ${t.seconds.toFixed(1)} s`;
+}
+
+/** connectionProblem checks the connection dialog before it is sent;
+ * "" when it reads. */
+export function connectionProblem(o: {
+  name: string;
+  host: string;
+  port: string;
+  basePath: string;
+  credentialId: string;
+}) {
+  if (!o.name.trim()) return "Enter a name.";
+  const h = o.host.trim();
+  if (!h) return "Enter the host.";
+  if (/[\s/]/.test(h) || /^[a-z]+:\/\//i.test(h))
+    return "Enter only the host name or address, without a scheme or path.";
+  const port = Number(o.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    return "The port must be from 1 to 65535.";
+  if (o.basePath.trim() && !o.basePath.trim().startsWith("/"))
+    return "The base folder is an absolute path, such as /outbound.";
+  if (!o.credentialId) return "Choose a Credential.";
+  return "";
+}
+
+/** folderCrumbs splits a path into its folders, each with its own path. */
+export function folderCrumbs(path: string) {
+  const out = [{ label: "/", path: "/" }];
+  let at = "";
+  for (const part of path.split("/").filter(Boolean)) {
+    at += "/" + part;
+    out.push({ label: part, path: at });
+  }
+  return out;
+}
+
+/** joinRemote joins a folder and a name in a connection's paths. */
+export const joinRemote = (folder: string, name: string) =>
+  (folder.endsWith("/") ? folder : folder + "/") + name;

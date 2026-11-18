@@ -14436,9 +14436,190 @@ pub struct FileChangedEntry {
     pub r#type: ::std::string::String,
 }
 
+/// `FileConnection` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnection {
+    #[serde(rename = "adminSaved")]
+    pub admin_saved: bool,
+    #[serde(rename = "basePath")]
+    pub base_path: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "credentialId")]
+    pub credential_id: ::std::string::String,
+    #[serde(rename = "credentialName")]
+    pub credential_name: ::std::string::String,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastCheck", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_check: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastOk")]
+    pub last_ok: bool,
+    #[serde(rename = "lastResult")]
+    pub last_result: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "options")]
+    pub options: FileConnectionOptions,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "protocol")]
+    pub protocol: ::std::string::String,
+    #[serde(rename = "savedBy")]
+    pub saved_by: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "usedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub used_by: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "viaEnvironmentId")]
+    pub via_environment_id: ::std::string::String,
+    #[serde(rename = "workspaceId")]
+    pub workspace_id: ::std::string::String,
+}
+
+/// `FileConnectionInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectionInput {
+    #[serde(rename = "basePath", skip_serializing_if = "::std::option::Option::is_none")]
+    pub base_path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "credentialId")]
+    pub credential_id: ::std::string::String,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<FileConnectionInputOptions>,
+    #[serde(rename = "port", skip_serializing_if = "::std::option::Option::is_none")]
+    pub port: ::std::option::Option<i64>,
+    #[serde(rename = "protocol")]
+    pub protocol: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "viaEnvironmentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub via_environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "workspaceId")]
+    pub workspace_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectionInputOptions {
+    #[serde(rename = "certificate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificate: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pinCertificate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pin_certificate: ::std::option::Option<bool>,
+    #[serde(rename = "tls", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tls: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectionOptions {
+    #[serde(rename = "certificate")]
+    pub certificate: ::std::string::String,
+    #[serde(rename = "pinCertificate")]
+    pub pin_certificate: bool,
+    #[serde(rename = "tls")]
+    pub tls: ::std::string::String,
+}
+
+/// `FileConnectionTest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileConnectionTest {
+    #[serde(rename = "entries")]
+    pub entries: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "seconds")]
+    pub seconds: f64,
+}
+
 pub type FileContent = ::std::string::String;
 
 pub type FileDownload = ::std::string::String;
+
+/// `FileListing` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileListing {
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<FileListingEntriesItem>>,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "share")]
+    pub share: FileListingShare,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileListingEntriesItem {
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "modified")]
+    pub modified: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileListingShare {
+    #[serde(rename = "caps")]
+    pub caps: FileListingShareCaps,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "expires", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "protocols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub protocols: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "quotaBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quota_bytes: ::std::option::Option<i64>,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "unavailable")]
+    pub unavailable: ::std::string::String,
+    #[serde(rename = "uploadedToday")]
+    pub uploaded_today: i64,
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FileListingShareCaps {
+    #[serde(rename = "create")]
+    pub create: bool,
+    #[serde(rename = "download")]
+    pub download: bool,
+    #[serde(rename = "list")]
+    pub list: bool,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "modify")]
+    pub modify: bool,
+    #[serde(rename = "ownOnly")]
+    pub own_only: bool,
+}
 
 /// `FilePage` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

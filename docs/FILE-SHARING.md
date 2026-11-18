@@ -285,6 +285,40 @@ files from people without accounts, use a drop-box link.
 (50 Mbit/s for all anonymous connections to one share together) and **Anonymous Connections** (32 at once on each
 Core). 0 means no limit. Anonymous downloads are recorded in Activity as `anonymous` with the address.
 
+## File Connections
+
+**File sharing → File Connections** lists the servers WeManageIt reaches as a client: to browse them, to put a gateway
+share in front of them, or (later) to copy to and from. People with File sharing management add them; administrators
+also see their SSH Servers here (changed under Infrastructure → SSH Servers).
+
+- **New Connection:** SFTP, FTPS (explicit `AUTH TLS` or implicit TLS) or WebDAV (HTTPS); name, host, port, the
+  **Base Folder** everything is under, and a Credential from a workspace: an **SSH** Credential for SFTP (its pinned
+  host keys are checked) or a **Basic Auth** Credential (user and password) for FTPS and WebDAV. The Credential's
+  allowed hosts must name the host, and you need use of the Credential. SMB and NFS connections come later.
+- **Pin The Server Certificate** (FTPS, WebDAV) reads the server's certificate when you save and refuses the
+  connection if it ever changes; a self-signed certificate then works too. Without it the certificate must be valid
+  for the host name.
+- **Networks.** Every connection goes through Core's egress guard: cloud metadata addresses are never reachable, and
+  private, loopback and link-local addresses only for connections an instance administrator saved. Reaching a server
+  through one of your servers' agents (**Via Server**) is not available yet.
+- **Test** connects and lists the base folder; **Browse** opens folders and downloads files (downloads are audited as
+  `fileshare.connection.download`). **Last Check** shows the last test or failure.
+- Saving is audited as `fileshare.connection.create` and `.update`. A connection that a share uses cannot be
+  removed.
+
+### Gateway shares
+
+A share's source can be **Remote Location**: a folder on a File Connection. People reach it like any share (the File
+Share page, SFTP, SCP, WebDAV) with their own grants and file access passwords, and never see the connection's
+Credential: WeManageIt signs in to the remote server as the connection, using the Credential as the person who saved
+the connection last. The remote server's logs therefore name WeManageIt; Activity records who did what. Shares on a
+connection show a **Gateway** tag.
+
+Limits: uploads from the File Share page in the browser are not available on gateway shares yet (use SFTP or
+WebDAV); FTPS and WebDAV servers take an upload in order, so a client resuming part-way through is refused; uploads
+are written under a temporary `~wmi-part-…` name and renamed when complete; usage is not measured, so quotas count
+only what is uploaded through WeManageIt; symbolic links on an SFTP server are listed but never followed.
+
 ## Activity
 
 A share's **Activity** tab lists uploads, downloads, changes and refusals, newest first, with who, the path, size,
@@ -324,7 +358,7 @@ keeps working with older agents. See [Upgrades](UPGRADES.md).
 ## API
 
 The management API is under `/api/file-shares`, `/api/share-users`, `/api/file-protocols`, `/api/file-page` and
-`/api/file-sharing/settings`, links under `/api/file-shares/{id}/links`, and
+`/api/file-sharing/settings`, links under `/api/file-shares/{id}/links`, File Connections under `/api/file-connections`, and
 your own file access under
 `/api/me/file-access` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
 File Share page's API is under `/files-api/` and is not part of the management contract: it is for the page, and may

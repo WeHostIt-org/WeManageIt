@@ -1,5 +1,19 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  connectionAddress,
+  connectionProblem,
+  connectionProtocolLabel,
+  credentialText,
+  credentialType,
+  defaultPort,
+  folderCrumbs,
+  joinRemote,
+  lastCheckText,
+  savedByText,
+  testText,
+  usedByText,
+} from "./model";
+import {
   addressProblem,
   keyProblem,
   listenerText,
@@ -308,4 +322,170 @@ test("listenerText and listenProblem", () => {
   assert.ok(listenProblem("2222"));
   assert.ok(listenProblem(":99999"));
   assert.ok(listenProblem("host:x"));
+});
+
+test("file connection labels, ports and addresses", () => {
+  assert.equal(
+    connectionProtocolLabel({ protocol: "sftp", options: {} }),
+    "SFTP",
+  );
+  assert.equal(
+    connectionProtocolLabel({ protocol: "webdav", options: {} }),
+    "WebDAV",
+  );
+  assert.equal(
+    connectionProtocolLabel({ protocol: "ftps", options: {} }),
+    "FTPS (explicit)",
+  );
+  assert.equal(
+    connectionProtocolLabel({ protocol: "ftps", options: { tls: "implicit" } }),
+    "FTPS (implicit)",
+  );
+  assert.equal(defaultPort("sftp"), 22);
+  assert.equal(defaultPort("ftps", "explicit"), 21);
+  assert.equal(defaultPort("ftps", "implicit"), 990);
+  assert.equal(defaultPort("webdav"), 443);
+  assert.equal(credentialType("sftp"), "ssh");
+  assert.equal(credentialType("webdav"), "basic_auth");
+  assert.deepEqual(
+    connectionAddress({
+      protocol: "sftp",
+      host: "transfer.example",
+      port: 22,
+      basePath: "/outbound",
+    }),
+    { address: "transfer.example:22", folder: "/outbound" },
+  );
+  assert.deepEqual(
+    connectionAddress({
+      protocol: "ftps",
+      host: "fd00::1",
+      port: 21,
+      basePath: "/",
+    }),
+    { address: "[fd00::1]:21", folder: "" },
+  );
+  assert.deepEqual(
+    connectionAddress({
+      protocol: "webdav",
+      host: "dav.example",
+      port: 443,
+      basePath: "/releases",
+    }),
+    { address: "https://dav.example/releases", folder: "" },
+  );
+  assert.equal(
+    connectionAddress({
+      protocol: "webdav",
+      host: "dav.example",
+      port: 8443,
+      basePath: "",
+    }).address,
+    "https://dav.example:8443",
+  );
+});
+
+test("file connection rows", () => {
+  assert.equal(
+    savedByText({ source: "ssh-server", adminSaved: true, savedBy: "" }),
+    "From Infrastructure → SSH Servers",
+  );
+  assert.equal(
+    savedByText({ source: "connection", adminSaved: true, savedBy: "root" }),
+    "Saved by an administrator",
+  );
+  assert.equal(
+    savedByText({ source: "connection", adminSaved: false, savedBy: "maya" }),
+    "Saved by maya",
+  );
+  assert.equal(
+    credentialText({ protocol: "sftp", credentialName: "k", options: {} }),
+    "k (ssh)",
+  );
+  assert.equal(
+    credentialText({
+      protocol: "webdav",
+      credentialName: "dav",
+      options: { pinCertificate: true },
+    }),
+    "dav (password, pinned certificate)",
+  );
+  assert.equal(
+    credentialText({ protocol: "ftps", credentialName: "", options: {} }),
+    "None",
+  );
+  assert.equal(usedByText(null), "Not Used");
+  assert.equal(usedByText(["A", "B"]), "Share “A” · Share “B”");
+  const now = new Date(2026, 10, 18, 14, 0);
+  assert.equal(
+    lastCheckText({ lastCheck: null, lastOk: false, lastResult: "" }, now).text,
+    "Not Checked",
+  );
+  const ok = lastCheckText(
+    {
+      lastCheck: new Date(2026, 10, 18, 6, 0).toISOString(),
+      lastOk: true,
+      lastResult: "3 entries",
+    },
+    now,
+  );
+  assert.equal(ok.tone, "good");
+  assert.ok(ok.text.startsWith("OK · "));
+  assert.equal(ok.title, "3 entries");
+  const bad = lastCheckText(
+    {
+      lastCheck: new Date(2026, 10, 1, 2, 0).toISOString(),
+      lastOk: false,
+      lastResult: "the server certificate changed",
+    },
+    now,
+  );
+  assert.equal(bad.tone, "bad");
+  assert.ok(bad.text.startsWith("Certificate Changed · "));
+  assert.ok(
+    lastCheckText(
+      {
+        lastCheck: now.toISOString(),
+        lastOk: false,
+        lastResult: "connection refused",
+      },
+      now,
+    ).text.startsWith("Failed · "),
+  );
+  assert.equal(
+    testText({ ok: true, message: "", entries: 3, seconds: 0.42 }),
+    "Connected · 3 entries · 0.4 s",
+  );
+  assert.equal(
+    testText({ ok: false, message: "refused", entries: 0, seconds: 1 }),
+    "refused",
+  );
+});
+
+test("file connection checks and paths", () => {
+  const ok = {
+    name: "N",
+    host: "h.example",
+    port: "22",
+    basePath: "/x",
+    credentialId: "c",
+  };
+  assert.equal(connectionProblem(ok), "");
+  assert.equal(connectionProblem({ ...ok, basePath: "" }), "");
+  assert.ok(connectionProblem({ ...ok, name: " " }));
+  assert.ok(connectionProblem({ ...ok, host: "" }));
+  assert.ok(connectionProblem({ ...ok, host: "https://h.example" }));
+  assert.ok(connectionProblem({ ...ok, host: "h/x" }));
+  assert.ok(connectionProblem({ ...ok, port: "0" }));
+  assert.ok(connectionProblem({ ...ok, port: "x" }));
+  assert.ok(connectionProblem({ ...ok, basePath: "x" }));
+  assert.ok(connectionProblem({ ...ok, credentialId: "" }));
+  assert.deepEqual(folderCrumbs("/"), [{ label: "/", path: "/" }]);
+  assert.deepEqual(folderCrumbs("/a/b"), [
+    { label: "/", path: "/" },
+    { label: "a", path: "/a" },
+    { label: "b", path: "/a/b" },
+  ]);
+  assert.equal(joinRemote("/", "f"), "/f");
+  assert.equal(joinRemote("/a", "f"), "/a/f");
 });

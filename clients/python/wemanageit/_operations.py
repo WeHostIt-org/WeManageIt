@@ -3550,7 +3550,7 @@ class Operations:
     def create_file_share(self, body: Any) -> Any:
         """Create a file share.
 
-        Needs File sharing management. source is folder, mount or volume (remote comes with File Connections). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
+        Needs File sharing management. source is folder, mount, volume or remote (a gateway share: connectionId and a path that is a folder on that File Connection). A folder or mount share names environmentId and an absolute path that exists on the server as a directory; a volume share names a local-driver Docker volume, shared read-only. System folders (/, /etc, /root, /boot, /proc, /sys, /dev, /usr, /var/lib/docker and others) are refused unless allowSystem, which needs an administrator and a recent sign-in. slug (lowercase letters, digits and hyphens) is unique and is the share's name in the File Share page and protocols. Audited (fileshare.share.create).
 
         ``POST /api/file-shares`` · requires any role.
         Body schema: ``FileShareInput`` in the OpenAPI contract.
@@ -3860,6 +3860,71 @@ class Operations:
         Body schema: ``FilePageInput`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/file-page", None, body)
+
+    def list_file_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List File Connections.
+
+        Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
+
+        ``GET /api/file-connections`` · requires any role.
+        """
+        return self.call("GET", "/api/file-connections", query, None)
+
+    def add_file_connection(self, body: Any) -> Any:
+        """Add a File Connection.
+
+        Needs File sharing management and use of the Credential (an ssh Credential for sftp, a basic_auth one for ftps and webdav, whose allowed hosts must name the host). Hosts on private networks need an instance administrator; cloud metadata addresses are refused. options: tls (explicit or implicit, FTPS) and pinCertificate (the certificate is read and pinned now). viaEnvironmentId is not available yet (400). Audited (fileshare.connection.create).
+
+        ``POST /api/file-connections`` · requires any role.
+        Body schema: ``FileConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/file-connections", None, body)
+
+    def read_file_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a File Connection.
+
+        Needs File sharing management.
+
+        ``GET /api/file-connections/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-connections/{id}", {"id": id}), query, None)
+
+    def change_file_connection(self, id: str, body: Any) -> Any:
+        """Change a File Connection.
+
+        As create, with the current version (409 when it changed). The protocol cannot change. Only an administrator may change where a connection an administrator saved goes. Audited (fileshare.connection.update).
+
+        ``PUT /api/file-connections/{id}`` · requires any role.
+        Body schema: ``FileConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/file-connections/{id}", {"id": id}), None, body)
+
+    def test_file_connection(self, id: str) -> Any:
+        """Test a File Connection.
+
+        Connects as the caller and lists the base folder; the result is kept as the connection's last check.
+
+        ``POST /api/file-connections/{id}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/file-connections/{id}/test", {"id": id}), None, None)
+
+    def browse_file_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse a File Connection.
+
+        ?path= under the base folder, as the caller.
+
+        ``GET /api/file-connections/{id}/files`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-connections/{id}/files", {"id": id}), query, None)
+
+    def download_from_file_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download from a File Connection.
+
+        ?path=; sent as an attachment. Audited (fileshare.connection.download).
+
+        ``GET /api/file-connections/{id}/files/download`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/file-connections/{id}/files/download", {"id": id}), query, None)
 
     def read_file_sharing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read File Sharing settings.

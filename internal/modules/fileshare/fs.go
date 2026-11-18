@@ -317,6 +317,9 @@ func (m *Module) backend(ctx context.Context, s Share) (FS, error) {
 	if m.Remote != nil {
 		return m.Remote(ctx, s)
 	}
+	if s.Source == "remote" {
+		return m.remoteShare(ctx, s)
+	}
 	return nil, &hostinfo.Error{Status: 502, Message: "This share's source is not available on this Core"}
 }
 

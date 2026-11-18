@@ -53,6 +53,9 @@ import {
   type Sources,
   type Summary,
   type Transfer,
+  type FileConnection,
+  connectionAddress,
+  connectionProtocolLabel,
 } from "./model";
 import { LinksTab, ProtocolsTab } from "./ShareLinks";
 import "./fileshare.css";
@@ -98,7 +101,31 @@ export default function Shares({ user }: { user: User }) {
   );
 }
 
-function sourceCell(s: Share) {
+/** useConnections loads the File Connections a gateway share may use, to
+ * name a share's connection; empty for people who may not list them. */
+function useConnections(when = true) {
+  const [list, setList] = useState<FileConnection[] | null>(null);
+  useEffect(() => {
+    if (!when) return;
+    api<FileConnection[]>("/file-connections")
+      .then((l) => setList(l.filter((c) => c.source === "connection")))
+      .catch(() => setList([]));
+  }, [when]);
+  return list;
+}
+
+/** connectionName names a gateway share's File Connection. */
+const connectionName = (s: Share, list: FileConnection[] | null) =>
+  s.connection ||
+  list?.find((c) => c.id === s.connectionId)?.name ||
+  "File Connection";
+
+/** sourceWhere names where a share's files are: its server, or its File
+ * Connection for a gateway share. */
+const sourceWhere = (s: Share, list: FileConnection[] | null) =>
+  s.source === "remote" ? connectionName(s, list) : (s.server ?? "—");
+
+function sourceCell(s: Share, connections: FileConnection[] | null) {
   const where =
     s.source === "volume"
       ? s.volume
@@ -107,8 +134,8 @@ function sourceCell(s: Share) {
         : s.path + (s.mountIdentity ? ` (${s.mountIdentity})` : "");
   return (
     <>
-      <span className="fs-kind">{sourceLabels[s.source]}</span>
-      {s.server || s.connection}
+      <span className="fs-kind">{sourceLabels[s.source]}</span>{" "}
+      {s.source === "remote" ? connectionName(s, connections) : s.server}
       <span className="fs-sub mono">{where}</span>
     </>
   );
@@ -177,6 +204,9 @@ function ShareList({ user }: { user: User }) {
   const { stale } = useLive(["api:/file-shares"], load, {
     dirty: () => creating,
   });
+  const connections = useConnections(
+    !!list?.some((s) => s.source === "remote"),
+  );
   const shown = (list ?? []).filter((s) => !source || s.source === source);
   return (
     <>
@@ -240,13 +270,11 @@ function ShareList({ user }: { user: User }) {
             onChange={(e) => setSource(e.target.value)}
           >
             <option value="">All Sources</option>
-            {(Object.keys(sourceLabels) as Source[])
-              .filter((k) => k !== "remote")
-              .map((k) => (
-                <option key={k} value={k}>
-                  {sourceLabels[k]}
-                </option>
-              ))}
+            {(Object.keys(sourceLabels) as Source[]).map((k) => (
+              <option key={k} value={k}>
+                {k === "remote" ? "Remote (Gateway)" : sourceLabels[k]}
+              </option>
+            ))}
           </select>
           <select
             aria-label="State"
@@ -305,7 +333,7 @@ function ShareList({ user }: { user: User }) {
                         </button>
                         <span className="fs-sub mono">/{s.slug}</span>
                       </td>
-                      <td>{sourceCell(s)}</td>
+                      <td>{sourceCell(s, connections)}</td>
                       <td>
                         {s.grants === 1 ? "1 grant" : `${s.grants} grants`}
                         <span className="fs-sub">
@@ -405,6 +433,13 @@ function ShareDialog({
   const [chosen, setChosen] = useState<string[]>(share?.protocols ?? ["web"]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const remote = source === "remote";
+  const connections = useConnections(remote);
+  const [connectionId, setConnectionId] = useState("");
+  useEffect(() => {
+    if (connections && !connections.some((c) => c.id === connectionId))
+      setConnectionId(connections[0]?.id ?? "");
+  }, [connections, connectionId]);
   useEffect(() => {
     if (share) return;
     api<Server[]>("/agents")
@@ -432,11 +467,15 @@ function ShareDialog({
       ? "The slug is lowercase letters, digits and dashes."
       : Number.isNaN(quotaBytes) || Number.isNaN(maxFileBytes)
         ? "Write sizes as numbers with a unit, such as 500 GB."
-        : !share && source !== "volume" && !path.startsWith("/")
-          ? "Enter the folder as an absolute path, such as /srv/exchange."
-          : !share && source === "volume" && !volume
-            ? "Choose a volume."
-            : "";
+        : !share && remote && !connectionId
+          ? "Choose a File Connection."
+          : !share && source !== "volume" && !path.startsWith("/")
+            ? remote
+              ? "Enter the remote folder as a path, such as /outbound."
+              : "Enter the folder as an absolute path, such as /srv/exchange."
+            : !share && source === "volume" && !volume
+              ? "Choose a volume."
+              : "";
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (problem) return setError(problem);
@@ -459,13 +498,19 @@ function ShareDialog({
             ...input,
             version: share.version,
           })
-        : await api<Share>("/file-shares", "POST", {
-            ...input,
-            source,
-            environmentId: server,
-            path: source === "volume" ? "" : path.trim(),
-            volume: source === "volume" ? volume : "",
-          });
+        : await api<Share>(
+            "/file-shares",
+            "POST",
+            remote
+              ? { ...input, source, connectionId, path: path.trim() }
+              : {
+                  ...input,
+                  source,
+                  environmentId: server,
+                  path: source === "volume" ? "" : path.trim(),
+                  volume: source === "volume" ? volume : "",
+                },
+          );
       onSaved(saved);
     } catch (e) {
       setError(message(e));
@@ -535,7 +580,7 @@ function ShareDialog({
                   [
                     "remote",
                     "Remote Location",
-                    "A File Connection; arrives with File Connections",
+                    "A File Connection; WeManageIt is the gateway",
                   ],
                 ] as [Source, string, string][]
               ).map(([id, label, detail]) => (
@@ -545,7 +590,6 @@ function ShareDialog({
                   role="radio"
                   className="fs-choice"
                   aria-checked={source === id}
-                  disabled={id === "remote"}
                   onClick={() => setSource(id)}
                 >
                   <strong>{label}</strong>
@@ -553,76 +597,130 @@ function ShareDialog({
                 </button>
               ))}
             </div>
-            <div className="form-grid">
-              <Field label="Server">
-                <select
-                  value={server}
-                  onChange={(e) => setServer(e.target.value)}
-                >
-                  {servers.length === 0 && <option value="">No servers</option>}
-                  {servers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                      {s.online ? "" : " (offline)"}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {source === "folder" && (
-                <Field
-                  label="Folder"
-                  hint="An absolute path on the server, such as /srv/exchange."
-                >
-                  <input
-                    className="mono"
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                  />
-                </Field>
-              )}
-              {source === "mount" && (
-                <Field label="Disk Or Mount">
-                  <select
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
+            {remote && (
+              <>
+                <div className="form-grid">
+                  <Field
+                    label="File Connection"
+                    hint={
+                      connections && connections.length === 0
+                        ? "No File Connections yet. Add one under File Sharing → File Connections."
+                        : undefined
+                    }
                   >
-                    <option value="">Choose a mount</option>
-                    {sources?.mounts.map((m) => (
-                      <option
-                        key={m.path}
-                        value={m.path}
-                        disabled={m.path === "/"}
-                      >
-                        {m.path} · {m.fsType}
-                        {m.identity ? ` · ${m.identity}` : ""}
-                        {m.path === "/" ? " (the root cannot be shared)" : ""}
+                    <select
+                      value={connectionId}
+                      disabled={!connections?.length}
+                      onChange={(e) => setConnectionId(e.target.value)}
+                    >
+                      {connections === null ? (
+                        <option value="">Loading…</option>
+                      ) : connections.length === 0 ? (
+                        <option value="">No File Connections</option>
+                      ) : (
+                        connections.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({connectionProtocolLabel(c)} ·{" "}
+                            {connectionAddress(c).address})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </Field>
+                  <Field
+                    label="Remote Folder"
+                    hint="A folder under the connection’s base folder, such as /outbound."
+                  >
+                    <input
+                      className="mono"
+                      value={path}
+                      placeholder="/"
+                      onChange={(e) => setPath(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <p className="fs-callout info">
+                  People sign in to WeManageIt, and WeManageIt signs in to the
+                  remote server with the connection’s Credential. The remote
+                  server sees WeManageIt, not the person: Activity here is the
+                  record of who did what.
+                </p>
+              </>
+            )}
+            {!remote && (
+              <div className="form-grid">
+                <Field label="Server">
+                  <select
+                    value={server}
+                    onChange={(e) => setServer(e.target.value)}
+                  >
+                    {servers.length === 0 && (
+                      <option value="">No servers</option>
+                    )}
+                    {servers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                        {s.online ? "" : " (offline)"}
                       </option>
                     ))}
                   </select>
                 </Field>
-              )}
-              {source === "volume" && (
-                <Field label="Volume">
-                  <select
-                    value={volume}
-                    onChange={(e) => setVolume(e.target.value)}
+                {source === "folder" && (
+                  <Field
+                    label="Folder"
+                    hint="An absolute path on the server, such as /srv/exchange."
                   >
-                    <option value="">Choose a volume</option>
-                    {sources?.volumes.map((v) => (
-                      <option
-                        key={v.name}
-                        value={v.name}
-                        disabled={v.driver !== "local"}
-                      >
-                        {v.name} · {v.driver}
-                        {v.driver !== "local" ? " (only local volumes)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-            </div>
-            {sources && chosenServer && (
+                    <input
+                      className="mono"
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                    />
+                  </Field>
+                )}
+                {source === "mount" && (
+                  <Field label="Disk Or Mount">
+                    <select
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                    >
+                      <option value="">Choose a mount</option>
+                      {sources?.mounts.map((m) => (
+                        <option
+                          key={m.path}
+                          value={m.path}
+                          disabled={m.path === "/"}
+                        >
+                          {m.path} · {m.fsType}
+                          {m.identity ? ` · ${m.identity}` : ""}
+                          {m.path === "/" ? " (the root cannot be shared)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                {source === "volume" && (
+                  <Field label="Volume">
+                    <select
+                      value={volume}
+                      onChange={(e) => setVolume(e.target.value)}
+                    >
+                      <option value="">Choose a volume</option>
+                      {sources?.volumes.map((v) => (
+                        <option
+                          key={v.name}
+                          value={v.name}
+                          disabled={v.driver !== "local"}
+                        >
+                          {v.name} · {v.driver}
+                          {v.driver !== "local" ? " (only local volumes)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </div>
+            )}
+            {!remote && sources && chosenServer && (
               <p
                 className={
                   sources.hostManagement && sources.allowChanges
@@ -660,18 +758,19 @@ function ShareDialog({
                 /var/lib/docker.
               </p>
             )}
-            {sources?.problems.map((p) => (
-              <p key={p} className="fs-callout bad">
-                {p}
-              </p>
-            ))}
+            {!remote &&
+              sources?.problems.map((p) => (
+                <p key={p} className="fs-callout bad">
+                  {p}
+                </p>
+              ))}
           </fieldset>
         ) : (
           <Facts
             items={[
               [
                 "Source",
-                `${sourceLabels[share.source]} on ${share.server ?? "—"}`,
+                `${sourceLabels[share.source]} on ${sourceWhere(share, connections)}`,
               ],
               ["Path", share.source === "volume" ? share.volume : share.path],
             ]}
@@ -796,6 +895,7 @@ function ShareDetail({
   const [revoking, setRevoking] = useState<Grant | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [filter, setFilter] = useState("");
+  const connections = useConnections(share?.source === "remote");
   const load = useCallback(async () => {
     try {
       const s = await api<Share>(`/file-shares/${encodeURIComponent(id)}`);
@@ -860,7 +960,10 @@ function ShareDetail({
             <span className="fs-kind">{sourceLabels[share.source]}</span>
           </h1>
           <p className="fs-meta">
-            <span>Server {share.server ?? "—"}</span>
+            <span>
+              {share.source === "remote" ? "Connection" : "Server"}{" "}
+              {sourceWhere(share, connections)}
+            </span>
             <span className="mono">
               {share.source === "volume" ? share.volume : share.path}
             </span>
@@ -1076,32 +1179,36 @@ function ShareDetail({
                 items={[
                   [
                     "Source",
-                    `${sourceLabels[share.source]} on ${share.server ?? "—"}`,
+                    `${sourceLabels[share.source]} on ${sourceWhere(share, connections)}`,
                   ],
                   [
                     "Path",
                     share.source === "volume" ? share.volume : share.path,
                   ],
-                  [
-                    "Host Management",
-                    <Status
-                      key="hm"
-                      tone={share.hostManagement ? "good" : "bad"}
-                    >
-                      {share.hostManagement ? "On" : "Off"}
-                    </Status>,
-                  ],
-                  [
-                    "File Changes",
-                    <span key="fc">
-                      <Status tone={share.allowChanges ? "good" : "warn"}>
-                        {share.allowChanges ? "Allowed" : "Not Allowed"}
-                      </Status>{" "}
-                      <span className="muted">
-                        needed for write grants and uploads
-                      </span>
-                    </span>,
-                  ],
+                  ...(share.source === "remote"
+                    ? []
+                    : ([
+                        [
+                          "Host Management",
+                          <Status
+                            key="hm"
+                            tone={share.hostManagement ? "good" : "bad"}
+                          >
+                            {share.hostManagement ? "On" : "Off"}
+                          </Status>,
+                        ],
+                        [
+                          "File Changes",
+                          <span key="fc">
+                            <Status tone={share.allowChanges ? "good" : "warn"}>
+                              {share.allowChanges ? "Allowed" : "Not Allowed"}
+                            </Status>{" "}
+                            <span className="muted">
+                              needed for write grants and uploads
+                            </span>
+                          </span>,
+                        ],
+                      ] as [string, React.ReactNode][])),
                   ["Read Only", share.readOnly ? "Yes" : "No"],
                   [
                     "Quota",
