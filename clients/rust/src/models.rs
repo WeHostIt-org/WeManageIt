@@ -56805,6 +56805,275 @@ pub struct TokenTestInput {
     pub token: ::std::string::String,
 }
 
+/// `TransferJob` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJob {
+    #[serde(rename = "alerters", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerters: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "editedInFlowBuilder")]
+    pub edited_in_flow_builder: bool,
+    #[serde(rename = "flowId")]
+    pub flow_id: ::std::string::String,
+    #[serde(rename = "flowMissing")]
+    pub flow_missing: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "nextRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_run: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "options")]
+    pub options: TransferJobOptions,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "runs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runs: ::std::option::Option<::std::vec::Vec<TransferJobRunsItem>>,
+    #[serde(rename = "schedule")]
+    pub schedule: TransferJobSchedule,
+    #[serde(rename = "source")]
+    pub source: TransferJobSource,
+    #[serde(rename = "target")]
+    pub target: TransferJobTarget,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "workspaceId")]
+    pub workspace_id: ::std::string::String,
+}
+
+/// `TransferJobInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobInput {
+    #[serde(rename = "alerters", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerters: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<TransferJobInputOptions>,
+    #[serde(rename = "schedule")]
+    pub schedule: TransferJobInputSchedule,
+    #[serde(rename = "source")]
+    pub source: TransferJobInputSource,
+    #[serde(rename = "target")]
+    pub target: TransferJobInputTarget,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "workspaceId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace_id: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobInputOptions {
+    #[serde(rename = "exclude", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "include", skip_serializing_if = "::std::option::Option::is_none")]
+    pub include: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "largerThan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub larger_than: ::std::option::Option<i64>,
+    #[serde(rename = "mirrorDeletions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mirror_deletions: ::std::option::Option<bool>,
+    #[serde(rename = "newerThanDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub newer_than_days: ::std::option::Option<i64>,
+    #[serde(rename = "overwrite", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overwrite: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "verify", skip_serializing_if = "::std::option::Option::is_none")]
+    pub verify: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobInputSchedule {
+    #[serde(rename = "every", skip_serializing_if = "::std::option::Option::is_none")]
+    pub every: ::std::option::Option<i64>,
+    #[serde(rename = "expression", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expression: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "time", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "timezone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timezone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "weekdays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub weekdays: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobInputSource {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobInputTarget {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobOptions {
+    #[serde(rename = "exclude", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "include", skip_serializing_if = "::std::option::Option::is_none")]
+    pub include: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "largerThan")]
+    pub larger_than: i64,
+    #[serde(rename = "mirrorDeletions")]
+    pub mirror_deletions: bool,
+    #[serde(rename = "newerThanDays")]
+    pub newer_than_days: i64,
+    #[serde(rename = "overwrite")]
+    pub overwrite: ::std::string::String,
+    #[serde(rename = "verify")]
+    pub verify: ::std::string::String,
+}
+
+/// `TransferJobRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobRun {
+    #[serde(rename = "dryRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dry_run: ::std::option::Option<bool>,
+}
+
+/// `TransferJobRunResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobRunResult {
+    #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actions: ::std::option::Option<::std::vec::Vec<TransferJobRunResultActionsItem>>,
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "copied")]
+    pub copied: i64,
+    #[serde(rename = "dryRun")]
+    pub dry_run: bool,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "failures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failures: ::std::option::Option<::std::vec::Vec<TransferJobRunResultFailuresItem>>,
+    #[serde(rename = "moved")]
+    pub moved: i64,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "trashed")]
+    pub trashed: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobRunResultActionsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobRunResultFailuresItem {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobRunsItem {
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "copied")]
+    pub copied: i64,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "firstFailure")]
+    pub first_failure: ::std::string::String,
+    #[serde(rename = "moved")]
+    pub moved: i64,
+    #[serde(rename = "runId")]
+    pub run_id: ::std::string::String,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "trashed")]
+    pub trashed: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobSchedule {
+    #[serde(rename = "every")]
+    pub every: i64,
+    #[serde(rename = "expression")]
+    pub expression: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "time")]
+    pub time: ::std::string::String,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+    #[serde(rename = "weekdays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub weekdays: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobSource {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TransferJobTarget {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
 /// `Trigger` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

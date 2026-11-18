@@ -19,6 +19,7 @@ import (
 	"wemanageit/internal/filechannel"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/credentials"
+	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/platform"
 )
 
@@ -151,6 +152,18 @@ UPDATE file_shares SET anonymous=jsonb_set(anonymous,'{upload}','false') WHERE a
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1,
  last_check timestamptz, last_ok boolean NOT NULL DEFAULT false, last_result text NOT NULL DEFAULT '');
 ALTER TABLE file_shares ADD CONSTRAINT file_shares_connection FOREIGN KEY (connection_id) REFERENCES file_connections(id) ON DELETE RESTRICT;`,
+	// 7 (F7): Transfer Jobs (§5.7): the form behind a Flow with one File
+	// Transfer node. flow_version is the Flow's version this form saved
+	// (another means it was edited in the Flow Builder); runs keeps the
+	// last 20 runs' counts.
+	`CREATE TABLE file_transfer_jobs(
+ id uuid PRIMARY KEY, name text NOT NULL, workspace_id uuid NOT NULL, flow_id uuid NOT NULL UNIQUE, flow_version integer NOT NULL DEFAULT 1,
+ mode text NOT NULL CHECK (mode IN ('copy','move','sync')),
+ source jsonb NOT NULL, target jsonb NOT NULL, options jsonb NOT NULL DEFAULT '{}', schedule jsonb NOT NULL DEFAULT '{}',
+ alerters text[] NOT NULL DEFAULT '{}', runs jsonb NOT NULL DEFAULT '[]',
+ owner_id uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+ version integer NOT NULL DEFAULT 1);
+CREATE UNIQUE INDEX file_transfer_jobs_name ON file_transfer_jobs(lower(name));`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -162,6 +175,10 @@ type Module struct {
 	// OpenAt opens a file channel confined to a share's folder
 	// (agents.Module.FilesAt); nil means only the host root, through Open.
 	OpenAt func(ctx context.Context, agent, root string, readOnly bool) (*filechannel.Client, error)
+
+	// Flows saves and runs Transfer Jobs' Flows; nil makes Transfer Jobs
+	// unavailable.
+	Flows *flows.Module
 
 	// HasRight reports whether a person holds a right (auth.HasRight);
 	// administrators hold every right.

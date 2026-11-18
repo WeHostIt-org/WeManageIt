@@ -2223,7 +2223,7 @@ export default function App() {
               {page === "Shares" && <Shares user={user} />}
               {page === "Share Users" && <ShareUsers />}
               {page === "Protocols" && <Protocols />}
-              {page === "File Connections" && <FileConnections />}
+              {page === "File Connections" && <FileConnections user={user} />}
               {page === "Boards" && (
                 <WebViewsBoundary label="Boards">
                   <Boards

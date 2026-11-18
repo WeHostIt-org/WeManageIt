@@ -924,3 +924,427 @@ export function folderCrumbs(path: string) {
 /** joinRemote joins a folder and a name in a connection's paths. */
 export const joinRemote = (folder: string, name: string) =>
   (folder.endsWith("/") ? folder : folder + "/") + name;
+
+// Transfer Jobs (docs/FILE-SHARING.md): a job is saved as a Flow with one
+// File Transfer node and its schedule, after the approved mockup
+// (docs/design/file-sharing/transfer-job.html).
+
+export type TransferMode = "copy" | "move" | "sync";
+export type TransferEndKind = "share" | "connection";
+export type TransferEnd = {
+  kind: TransferEndKind;
+  id: string;
+  path: string;
+  /** The share's or File Connection's name; empty when it is gone. */
+  name: string;
+};
+export type TransferOptions = {
+  include: string[];
+  exclude: string[];
+  newerThanDays: number;
+  largerThan: number;
+  overwrite: "ifNewer" | "never" | "always";
+  verify: "sha256" | "size";
+  mirrorDeletions: boolean;
+};
+export type ScheduleKind =
+  "manual" | "minutes" | "hours" | "daily" | "weekly" | "cron";
+export type TransferSchedule = {
+  kind: ScheduleKind;
+  every?: number;
+  /** HH:MM, for daily and weekly. */
+  time?: string;
+  weekdays?: string[];
+  expression?: string;
+  timezone?: string;
+};
+export type TransferRun = {
+  runId: string;
+  state: string;
+  startedAt: string;
+  finishedAt: string | null;
+  actor: string;
+  copied: number;
+  bytes: number;
+  skipped: number;
+  moved: number;
+  trashed: number;
+  failed: number;
+  firstFailure?: string;
+};
+export type TransferJob = {
+  id: string;
+  name: string;
+  workspaceId: string;
+  flowId: string;
+  editedInFlowBuilder: boolean;
+  flowMissing?: boolean;
+  mode: TransferMode;
+  source: TransferEnd;
+  target: TransferEnd;
+  options: TransferOptions;
+  schedule: TransferSchedule;
+  alerters: string[] | null;
+  ownerId: string;
+  owner: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  nextRun: string | null;
+  runs: TransferRun[] | null;
+};
+export type TransferJobInput = {
+  name: string;
+  workspaceId: string;
+  mode: TransferMode;
+  source: Omit<TransferEnd, "name">;
+  target: Omit<TransferEnd, "name">;
+  options: TransferOptions;
+  schedule: TransferSchedule;
+  alerters: string[];
+  version?: number;
+};
+export type TransferAction = { path: string; action: string; bytes: number };
+export type TransferResult = {
+  dryRun: boolean;
+  copied: number;
+  bytes: number;
+  skipped: number;
+  moved: number;
+  trashed: number;
+  failed: number;
+  failures: { path: string; error: string }[] | null;
+  actions?: TransferAction[] | null;
+};
+
+export const transferModes: {
+  id: TransferMode;
+  label: string;
+  detail: string;
+}[] = [
+  { id: "copy", label: "Copy", detail: "Source stays as it is" },
+  {
+    id: "move",
+    label: "Move",
+    detail: "Source files are removed after a verified copy",
+  },
+  { id: "sync", label: "Sync", detail: "Make the target match the source" },
+];
+export const modeLabel = (m: string) =>
+  transferModes.find((x) => x.id === m)?.label ?? m;
+
+export const weekdays: [string, string, string][] = [
+  ["mon", "Mon", "Monday"],
+  ["tue", "Tue", "Tuesday"],
+  ["wed", "Wed", "Wednesday"],
+  ["thu", "Thu", "Thursday"],
+  ["fri", "Fri", "Friday"],
+  ["sat", "Sat", "Saturday"],
+  ["sun", "Sun", "Sunday"],
+];
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+/** scheduleText words a job's schedule as the Transfer Jobs table shows
+ * it: "Daily 06:00", "Every 30 minutes", "Weekly, Sunday 02:00". */
+export function scheduleText(s: TransferSchedule) {
+  const zone = s.timezone && s.timezone !== "UTC" ? ` ${s.timezone}` : "";
+  switch (s.kind) {
+    case "manual":
+      return "Only When Run";
+    case "minutes":
+      return s.every === 1 ? "Every minute" : `Every ${s.every} minutes`;
+    case "hours":
+      return s.every === 1 ? "Every hour" : `Every ${s.every} hours`;
+    case "daily":
+      return `Daily ${s.time}${zone}`;
+    case "weekly": {
+      const one = s.weekdays?.length === 1;
+      const days = weekdays
+        .filter(([id]) => s.weekdays?.includes(id))
+        .map(([, short, long]) => (one ? long : short));
+      return `Weekly, ${days.join(", ")} ${s.time}${zone}`;
+    }
+    case "cron":
+      return `Cron ${s.expression}${zone}`;
+  }
+  return String(s.kind);
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** whenText words a run's time near now: "14:30" today, "Tomorrow 06:00",
+ * "Yesterday 06:00", "Sun 02:00" within a week, else "18 Nov 02:00". */
+export function whenText(at: string | Date, now = new Date()) {
+  const d = new Date(at);
+  const days = Math.round((day(d).getTime() - day(now).getTime()) / 864e5);
+  const t = clock(d);
+  if (days === 0) return t;
+  if (days === 1) return `Tomorrow ${t}`;
+  if (days === -1) return `Yesterday ${t}`;
+  if (Math.abs(days) < 7) return `${weekdays[(d.getDay() + 6) % 7][1]} ${t}`;
+  return `${d.getDate()} ${months[d.getMonth()]} ${t}`;
+}
+
+/** countText writes a count with thousands separators: "1,204". */
+export const countText = (n: number) =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/** filesText counts files: "1 file", "1,204 files". */
+export const filesText = (n: number) =>
+  n === 1 ? "1 file" : `${countText(n)} files`;
+
+/** transferBytes writes bytes in decimal units: "318 MB", "1.5 GB". */
+export function transferBytes(n: number) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1000;
+    i++;
+  }
+  const v = n >= 10 || i === 0 ? Math.round(n) : +n.toFixed(1);
+  return `${v} ${units[i]}`;
+}
+
+/** durationText words how long a run took: "45 s", "3 min 12 s". */
+export function durationText(from: string, to: string | null) {
+  if (!to) return "";
+  const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1e3));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
+  return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+
+/** runText is a run's state as the Last Run column shows it:
+ * "Done · 42 files · 318 MB", or "Failed · <first failure>". */
+export function runText(r: TransferRun | undefined): {
+  tone: Tone;
+  text: string;
+  title: string;
+} {
+  if (!r) return { tone: "neutral", text: "Never Run", title: "" };
+  switch (r.state) {
+    case "pending":
+      return { tone: "neutral", text: "Queued", title: "" };
+    case "running":
+      return { tone: "neutral", text: "Running", title: "" };
+    case "cancelled":
+      return { tone: "warn", text: "Cancelled", title: "" };
+    case "failed":
+      return {
+        tone: "bad",
+        text: r.firstFailure ? `Failed · ${r.firstFailure}` : "Failed",
+        title: r.firstFailure ?? "",
+      };
+  }
+  const parts = ["Done"];
+  if (r.copied || !r.failed) parts.push(filesText(r.copied));
+  if (r.bytes) parts.push(transferBytes(r.bytes));
+  if (r.failed)
+    return {
+      tone: "warn",
+      text: [...parts, `${countText(r.failed)} failed`].join(" · "),
+      title: r.firstFailure ?? "",
+    };
+  return { tone: "good", text: parts.join(" · "), title: "" };
+}
+
+/** runsLabel describes the Recent Runs dots for screen readers. */
+export function runsLabel(runs: TransferRun[]) {
+  const ok = runs.filter((r) => r.state === "succeeded").length;
+  const bad = runs.filter((r) => r.state === "failed").length;
+  const n = runs.length === 1 ? "Last run" : `Last ${runs.length} runs`;
+  return `${n}: ${ok} succeeded, ${bad} failed`;
+}
+
+export const transferActionLabels: Record<string, string> = {
+  copy: "Copy",
+  replace: "Replace",
+  move: "Move",
+  trash: "Move To Trash",
+};
+export const transferActionLabel = (a: string) => transferActionLabels[a] ?? a;
+
+/** splitPatterns reads a comma-separated pattern list: "*.pdf, *.xml". */
+export const splitPatterns = (s: string) =>
+  s
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+/** flowLink opens a job's Flow in the Flow Builder. */
+export const flowLink = (flowId: string) =>
+  "#Flows?flow=" + encodeURIComponent(flowId);
+/** flowRunsLink lists a job's Flow runs on the Executions page. */
+export const flowRunsLink = (flowId: string) =>
+  "#Executions?q=" + encodeURIComponent("resource:flow:" + flowId);
+
+/** JobForm is the Transfer Job page's form, as typed. */
+export type JobForm = {
+  name: string;
+  workspaceId: string;
+  mode: TransferMode;
+  sourceKind: TransferEndKind;
+  sourceId: string;
+  sourcePath: string;
+  targetKind: TransferEndKind;
+  targetId: string;
+  targetPath: string;
+  include: string;
+  exclude: string;
+  newerThan: string;
+  /** Kept as saved: the form has no field for it. */
+  largerThan: number;
+  overwrite: TransferOptions["overwrite"];
+  verify: TransferOptions["verify"];
+  mirrorDeletions: boolean;
+  runs: ScheduleKind;
+  every: string;
+  /** The time and its zone, as written: "06:00 Europe/London". */
+  at: string;
+  weekdays: string[];
+  expression: string;
+  timezone: string;
+  alert: boolean;
+  alerters: string[];
+};
+
+/** jobForm fills the form from a saved job, or with a new job's defaults
+ * in the browser's time zone. */
+export function jobForm(j: TransferJob | undefined, zone: string): JobForm {
+  const s = j?.schedule;
+  const tz = s?.timezone || zone || "UTC";
+  return {
+    name: j?.name ?? "",
+    workspaceId: j?.workspaceId ?? "",
+    mode: j?.mode ?? "copy",
+    sourceKind: j?.source.kind ?? "connection",
+    sourceId: j?.source.id ?? "",
+    sourcePath: j?.source.path ?? "/",
+    targetKind: j?.target.kind ?? "share",
+    targetId: j?.target.id ?? "",
+    targetPath: j?.target.path ?? "/",
+    include: (j?.options.include ?? []).join(", "),
+    exclude: (j?.options.exclude ?? []).join(", "),
+    newerThan: j?.options.newerThanDays ? String(j.options.newerThanDays) : "",
+    largerThan: j?.options.largerThan ?? 0,
+    overwrite: j?.options.overwrite || "ifNewer",
+    verify: j?.options.verify || "sha256",
+    mirrorDeletions: j?.options.mirrorDeletions ?? false,
+    runs: s?.kind ?? "daily",
+    every: String(s?.every || (s?.kind === "hours" ? 1 : 30)),
+    at: `${s?.time || "06:00"} ${tz}`,
+    weekdays: s?.weekdays?.length ? s.weekdays : ["mon"],
+    expression: s?.expression ?? "",
+    timezone: tz,
+    alert: !!j?.alerters?.length,
+    alerters: j?.alerters ?? [],
+  };
+}
+
+/** parseAt reads "06:00 Europe/London" (the zone is optional) into a time
+ * and a zone; null when the time does not read. */
+export function parseAt(text: string, zone: string) {
+  const m = /^\s*([01]?\d|2[0-3]):([0-5]\d)(?:\s+(\S+))?\s*$/.exec(text);
+  if (!m) return null;
+  return { time: `${pad(Number(m[1]))}:${m[2]}`, timezone: m[3] || zone };
+}
+
+/** jobInput checks the form and makes the request body, or says what to
+ * fix. */
+export function jobInput(
+  f: JobForm,
+  version?: number,
+): { input: TransferJobInput; problem?: undefined } | { problem: string } {
+  const name = f.name.trim();
+  if (!name) return { problem: "Enter a name." };
+  if (name.length > 70)
+    return { problem: "The name is at most 70 characters." };
+  if (!f.workspaceId) return { problem: "Choose a workspace." };
+  if (!f.sourceId) return { problem: "Choose the source." };
+  if (!f.targetId) return { problem: "Choose the target." };
+  for (const p of [f.sourcePath, f.targetPath])
+    if (p.trim() && !p.trim().startsWith("/"))
+      return { problem: "A folder is an absolute path, such as /outbound." };
+  const newer = /^\s*(\d*)\s*(days?)?\s*$/i.exec(f.newerThan);
+  const days = newer ? Number(newer[1] || 0) : NaN;
+  if (!Number.isInteger(days) || days > 3650)
+    return { problem: "Only Files Newer Than is 0 to 3650 days." };
+  let schedule: TransferSchedule;
+  switch (f.runs) {
+    case "manual":
+      schedule = { kind: "manual", timezone: f.timezone };
+      break;
+    case "minutes":
+    case "hours": {
+      const every = Number(f.every);
+      const max = f.runs === "minutes" ? 59 : 23;
+      if (!Number.isInteger(every) || every < 1 || every > max)
+        return {
+          problem: `Every N ${f.runs === "minutes" ? "Minutes" : "Hours"} is 1 to ${max}.`,
+        };
+      schedule = { kind: f.runs, every, timezone: f.timezone };
+      break;
+    }
+    case "daily":
+    case "weekly": {
+      const at = parseAt(f.at, f.timezone);
+      if (!at)
+        return {
+          problem: "Give the time as HH:MM, then a time zone if needed.",
+        };
+      if (f.runs === "weekly" && !f.weekdays.length)
+        return { problem: "Choose the days to run on." };
+      schedule = {
+        kind: f.runs,
+        time: at.time,
+        timezone: at.timezone,
+        ...(f.runs === "weekly" ? { weekdays: f.weekdays } : {}),
+      };
+      break;
+    }
+    case "cron":
+      if (!f.expression.trim())
+        return { problem: "Give a cron expression, such as 0 2 * * *." };
+      schedule = {
+        kind: "cron",
+        expression: f.expression.trim(),
+        timezone: f.timezone,
+      };
+      break;
+    default:
+      return { problem: "Choose when the job runs." };
+  }
+  if (f.alert && !f.alerters.length)
+    return { problem: "Choose the Alerters to alert, or No Alert." };
+  return {
+    input: {
+      name,
+      workspaceId: f.workspaceId,
+      mode: f.mode,
+      source: {
+        kind: f.sourceKind,
+        id: f.sourceId,
+        path: f.sourcePath.trim() || "/",
+      },
+      target: {
+        kind: f.targetKind,
+        id: f.targetId,
+        path: f.targetPath.trim() || "/",
+      },
+      options: {
+        include: splitPatterns(f.include),
+        exclude: splitPatterns(f.exclude),
+        newerThanDays: days,
+        largerThan: f.largerThan,
+        overwrite: f.overwrite,
+        verify: f.verify,
+        mirrorDeletions: f.mode === "sync" && f.mirrorDeletions,
+      },
+      schedule,
+      alerters: f.alert ? f.alerters : [],
+      ...(version !== undefined ? { version } : {}),
+    },
+  };
+}

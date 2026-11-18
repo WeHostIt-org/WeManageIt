@@ -394,3 +394,86 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A Transfer Job's page: its panels stack in each column; the form's
+   fieldset only disables it once the Flow was edited in the Builder. */
+.fs-job {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.fs-ends {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.fs-ends fieldset {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 0.8rem 1rem 1rem;
+  margin: 0;
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.fs-ends legend {
+  font-weight: 600;
+  padding: 0 0.3rem;
+}
+.fs-arrow {
+  font-size: 1.5rem;
+  color: var(--secondary);
+}
+@media (max-width: 800px) {
+  .fs-ends {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fs-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+.fs-days,
+.fs-alerters {
+  margin-top: 1rem;
+}
+.fs-alerters {
+  display: grid;
+  gap: 0.4rem;
+}
+.fs-runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fs-runs i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--secondary);
+  box-sizing: border-box;
+}
+.fs-runs i.succeeded {
+  border-color: var(--status-good);
+  background: var(--status-good);
+}
+.fs-runs i.failed {
+  border-color: var(--status-bad);
+  position: relative;
+}
+.fs-runs i.failed::after {
+  content: "×";
+  position: absolute;
+  inset: -4px 0 0 1px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--status-bad);
+}
+.fs-runs i.cancelled {
+  border-color: var(--status-warn);
+}

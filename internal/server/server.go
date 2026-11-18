@@ -1332,6 +1332,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// sealed with the master key.
 	fileshareModule.SignIn, fileshareModule.Vault, fileshareModule.PublicURL = a, vault, actionModule.PublicURL
 	fileshareModule.Resources, fileshareModule.CredentialService = connModule, connModule
+	fileshareModule.Flows, flowModule.Transfers = flowModule, fileshareModule
 	fileshareModule.Volumes = func(ctx context.Context, id string) ([]fileshare.Volume, error) {
 		e, credentials, err := env.Get(ctx, id)
 		if err != nil {

@@ -3,7 +3,7 @@
 > **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
 > `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
 > from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
-> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6). The
+> "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6, [§12.5](#125-as-built-in-f7) for F7). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).
 > The approved mockups are in [file-sharing/](file-sharing/index.html) beside this file (HTML; the PNG exports the
@@ -1004,6 +1004,42 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
 - **Run as:** the job's owner; the run is refused if the owner lost access to either end. Each run's transfers are in
   `file_transfers` with `protocol = 'job'`.
 - **Resume:** a job interrupted mid-file continues from the part file on the next run.
+
+### 12.5 As built in F7
+
+Built on branch `claude/file-sharing-f2-11`, not yet released. User documentation:
+[FILE-SHARING.md](../FILE-SHARING.md#transfer-jobs), [flow-nodes/file-transfer.md](../flow-nodes/file-transfer.md).
+
+**What was built**
+
+- Migration v7: `file_transfer_jobs` as §5.7, plus `workspace_id`, `flow_version` (the Flow version this form
+  saved; a different one means *Edited In Flow Builder*), `schedule`, `alerters`, `runs` (the last 20 runs'
+  counts), `updated_at` and `version`. No `schedule_id`: the Flow's Schedule node owns its Schedule.
+- The File Transfer node `core.fileTransfer` (`flows/filetransfer.go`, group Files) calls
+  `flows.FileTransfers`, which `fileshare/transfers.go` implements: walk the source (at most 200,000 files, symlinks
+  and part files skipped), filters, overwrite rule, stream with SHA-256, commit, verify (size, or read back and
+  compare), remove from the source for Move, Mirror Deletions into `.wmi-trash/<date>/`. Share ends go through
+  `ShareFS` with the run's user's grants (Caller protocol `job`), so quota, hidden files and Activity apply; File
+  Connection ends need File sharing management and use of the Credential. Overlapping ends of one share or
+  connection are refused.
+- Flows gained `SaveGraph` (the old save handler's body, shared), `RunFlow`, `RecentRuns`, `NextRun` and
+  `LoadFlow` for other modules.
+- API (`fileshare/transferjobs.go`): list, create, read, change (version), run (`dryRun` answers at once). Saving
+  needs File sharing management and the workspace developer role, checks both ends as the saver and builds the
+  graph: Start and Schedule into File Transfer; On Failure into Send Alert when Alerters are chosen.
+- Web: the Transfer Jobs panel on File Connections and the job page after `transfer-job.html`.
+- Tests: `internal/server` `TestTransferJobs` (grants needed, checks, dry run, Run Now through the jobs worker into a
+  real agent's folders with filters and Activity, skipping unchanged files, Sync with Mirror Deletions, Move refused
+  without Read And Write, clamped folders, overlap, connection ends refused without the right, version and Flow
+  Builder 409s, audits); `fileshare` `TestTransferPatterns`, `TestTransferChecks`; flows `TestNodeDocs`.
+
+**Departures, and why**
+
+- **Object Storage ends** are not built: the node takes shares and File Connections. Storage needs its own reader
+  and writer and a permission model for workspace Storage in a transfer; later.
+- **Resume:** an interrupted file starts again from the beginning; part files are dropped, not continued.
+- **Copies run one file at a time** on Core's worker; agent-to-agent copies stream Core-in-the-middle.
+- **On Failure** names Alerters by ID (the mockup's single named group is a list here).
 
 ## 13. Later (not in the first version)
 

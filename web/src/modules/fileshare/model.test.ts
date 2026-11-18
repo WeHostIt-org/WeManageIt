@@ -12,6 +12,19 @@ import {
   savedByText,
   testText,
   usedByText,
+  durationText,
+  filesText,
+  flowRunsLink,
+  jobForm,
+  jobInput,
+  parseAt,
+  runText,
+  runsLabel,
+  scheduleText,
+  splitPatterns,
+  transferBytes,
+  whenText,
+  type TransferJob,
 } from "./model";
 import {
   addressProblem,
@@ -488,4 +501,173 @@ test("file connection checks and paths", () => {
   ]);
   assert.equal(joinRemote("/", "f"), "/f");
   assert.equal(joinRemote("/a", "f"), "/a/f");
+});
+
+test("transfer job schedules, times and counts", () => {
+  assert.equal(scheduleText({ kind: "daily", time: "06:00" }), "Daily 06:00");
+  assert.equal(
+    scheduleText({ kind: "daily", time: "06:00", timezone: "Europe/London" }),
+    "Daily 06:00 Europe/London",
+  );
+  assert.equal(
+    scheduleText({ kind: "minutes", every: 30 }),
+    "Every 30 minutes",
+  );
+  assert.equal(
+    scheduleText({ kind: "weekly", time: "02:00", weekdays: ["sun"] }),
+    "Weekly, Sunday 02:00",
+  );
+  assert.equal(
+    scheduleText({ kind: "weekly", time: "02:00", weekdays: ["sun", "mon"] }),
+    "Weekly, Mon, Sun 02:00",
+  );
+  assert.equal(scheduleText({ kind: "manual" }), "Only When Run");
+  assert.equal(
+    scheduleText({ kind: "cron", expression: "0 2 * * *" }),
+    "Cron 0 2 * * *",
+  );
+  const now = new Date(2026, 10, 18, 12, 0);
+  assert.equal(whenText(new Date(2026, 10, 18, 14, 30), now), "14:30");
+  assert.equal(whenText(new Date(2026, 10, 19, 6, 0), now), "Tomorrow 06:00");
+  assert.equal(whenText(new Date(2026, 10, 17, 6, 0), now), "Yesterday 06:00");
+  assert.equal(whenText(new Date(2026, 10, 22, 2, 0), now), "Sun 02:00");
+  assert.equal(whenText(new Date(2026, 11, 1, 2, 5), now), "1 Dec 02:05");
+  assert.equal(filesText(1), "1 file");
+  assert.equal(filesText(1204), "1,204 files");
+  assert.equal(transferBytes(318e6), "318 MB");
+  assert.equal(transferBytes(1.5e9), "1.5 GB");
+  assert.equal(transferBytes(12), "12 B");
+  assert.equal(
+    durationText("2026-11-18T06:00:00Z", "2026-11-18T06:03:12Z"),
+    "3 min 12 s",
+  );
+  assert.equal(durationText("2026-11-18T06:00:00Z", null), "");
+  assert.deepEqual(splitPatterns(" *.pdf, ,*.xml "), ["*.pdf", "*.xml"]);
+  assert.equal(flowRunsLink("f1"), "#Executions?q=resource%3Aflow%3Af1");
+});
+
+test("transfer job runs read as the table shows them", () => {
+  const run = {
+    runId: "r",
+    state: "succeeded",
+    startedAt: "2026-11-18T06:00:00Z",
+    finishedAt: "2026-11-18T06:03:12Z",
+    actor: "maya",
+    copied: 42,
+    bytes: 318e6,
+    skipped: 116,
+    moved: 0,
+    trashed: 0,
+    failed: 0,
+  };
+  assert.deepEqual(runText(run), {
+    tone: "good",
+    text: "Done · 42 files · 318 MB",
+    title: "",
+  });
+  assert.equal(runText(undefined).text, "Never Run");
+  assert.equal(
+    runText({ ...run, state: "failed", firstFailure: "certificate changed" })
+      .text,
+    "Failed · certificate changed",
+  );
+  assert.equal(runText({ ...run, failed: 2 }).tone, "warn");
+  assert.equal(runText({ ...run, state: "running" }).text, "Running");
+  assert.equal(
+    runsLabel([run, { ...run, state: "failed" }]),
+    "Last 2 runs: 1 succeeded, 1 failed",
+  );
+});
+
+test("transfer job form round-trips and checks", () => {
+  const f = {
+    ...jobForm(undefined, "Europe/London"),
+    name: " Nightly ",
+    workspaceId: "w",
+    sourceId: "s",
+    targetId: "t",
+    include: "*.pdf, *.xml",
+    newerThan: "2 days",
+  };
+  assert.equal(f.at, "06:00 Europe/London");
+  const r = jobInput(f);
+  assert.ok(!r.problem);
+  if (r.problem === undefined) {
+    assert.equal(r.input.name, "Nightly");
+    assert.deepEqual(r.input.options.include, ["*.pdf", "*.xml"]);
+    assert.equal(r.input.options.newerThanDays, 2);
+    assert.deepEqual(r.input.schedule, {
+      kind: "daily",
+      time: "06:00",
+      timezone: "Europe/London",
+    });
+    assert.deepEqual(r.input.alerters, []);
+    assert.equal(r.input.version, undefined);
+  }
+  assert.ok(jobInput({ ...f, name: "" }).problem);
+  assert.ok(jobInput({ ...f, sourceId: "" }).problem);
+  assert.ok(jobInput({ ...f, sourcePath: "x" }).problem);
+  assert.ok(jobInput({ ...f, newerThan: "soon" }).problem);
+  assert.ok(jobInput({ ...f, at: "25:00" }).problem);
+  assert.ok(jobInput({ ...f, runs: "minutes", every: "60" }).problem);
+  assert.ok(jobInput({ ...f, runs: "weekly", weekdays: [] }).problem);
+  assert.ok(jobInput({ ...f, runs: "cron", expression: " " }).problem);
+  assert.ok(jobInput({ ...f, alert: true, alerters: [] }).problem);
+  const weekly = jobInput(
+    { ...f, runs: "weekly", at: "2:05", weekdays: ["sun"] },
+    3,
+  );
+  assert.ok(!weekly.problem);
+  if (weekly.problem === undefined) {
+    assert.deepEqual(weekly.input.schedule, {
+      kind: "weekly",
+      time: "02:05",
+      timezone: "Europe/London",
+      weekdays: ["sun"],
+    });
+    assert.equal(weekly.input.version, 3);
+  }
+  const copy = jobInput({ ...f, mirrorDeletions: true });
+  assert.equal(
+    copy.problem === undefined && copy.input.options.mirrorDeletions,
+    false,
+  );
+  assert.deepEqual(parseAt("06:00", "UTC"), { time: "06:00", timezone: "UTC" });
+  assert.equal(parseAt("6pm", "UTC"), null);
+  const job: TransferJob = {
+    id: "j",
+    name: "N",
+    workspaceId: "w",
+    flowId: "f",
+    editedInFlowBuilder: false,
+    mode: "sync",
+    source: { kind: "share", id: "s", path: "/a", name: "S" },
+    target: { kind: "connection", id: "t", path: "/b", name: "T" },
+    options: {
+      include: ["*.pdf"],
+      exclude: [],
+      newerThanDays: 0,
+      largerThan: 0,
+      overwrite: "never",
+      verify: "size",
+      mirrorDeletions: true,
+    },
+    schedule: { kind: "minutes", every: 15, timezone: "UTC" },
+    alerters: ["a"],
+    ownerId: "u",
+    owner: "maya",
+    createdAt: "",
+    updatedAt: "",
+    version: 2,
+    nextRun: null,
+    runs: [],
+  };
+  const back = jobInput(jobForm(job, "Europe/London"), job.version);
+  assert.ok(!back.problem);
+  if (back.problem === undefined) {
+    assert.deepEqual(back.input.options, job.options);
+    assert.deepEqual(back.input.schedule, job.schedule);
+    assert.deepEqual(back.input.alerters, ["a"]);
+    assert.equal(back.input.source.path, "/a");
+  }
 });

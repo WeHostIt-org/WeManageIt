@@ -4087,6 +4087,58 @@ impl Client {
         self.call("GET", &crate::path("/api/file-connections/{id}/files/download", &[("id", id)]), query, None).await
     }
 
+    /// List Transfer Jobs.
+    ///
+    /// Needs File sharing management. Each job with its last run and next run.
+    ///
+    /// `GET /api/transfer-jobs` · requires any role.
+    pub async fn list_transfer_jobs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/transfer-jobs", query, None).await
+    }
+
+    /// Add a Transfer Job.
+    ///
+    /// Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+    ///
+    /// `POST /api/transfer-jobs` · requires any role.
+    ///
+    /// Body schema: `TransferJobInput` in the OpenAPI contract.
+    pub async fn add_transfer_job<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/transfer-jobs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Transfer Job.
+    ///
+    /// Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.
+    ///
+    /// `GET /api/transfer-jobs/{id}` · requires any role.
+    pub async fn read_transfer_job(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/transfer-jobs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Transfer Job.
+    ///
+    /// As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).
+    ///
+    /// `PUT /api/transfer-jobs/{id}` · requires any role.
+    ///
+    /// Body schema: `TransferJobInput` in the OpenAPI contract.
+    pub async fn change_transfer_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/transfer-jobs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Transfer Job.
+    ///
+    /// dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).
+    ///
+    /// `POST /api/transfer-jobs/{id}/run` · requires any role.
+    ///
+    /// Body schema: `TransferJobRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_transfer_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/transfer-jobs/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read File Sharing settings.
     ///
     /// Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.

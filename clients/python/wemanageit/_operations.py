@@ -3926,6 +3926,55 @@ class Operations:
         """
         return self.call("GET", self._path("/api/file-connections/{id}/files/download", {"id": id}), query, None)
 
+    def list_transfer_jobs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Transfer Jobs.
+
+        Needs File sharing management. Each job with its last run and next run.
+
+        ``GET /api/transfer-jobs`` · requires any role.
+        """
+        return self.call("GET", "/api/transfer-jobs", query, None)
+
+    def add_transfer_job(self, body: Any) -> Any:
+        """Add a Transfer Job.
+
+        Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+
+        ``POST /api/transfer-jobs`` · requires any role.
+        Body schema: ``TransferJobInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/transfer-jobs", None, body)
+
+    def read_transfer_job(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Transfer Job.
+
+        Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.
+
+        ``GET /api/transfer-jobs/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/transfer-jobs/{id}", {"id": id}), query, None)
+
+    def change_transfer_job(self, id: str, body: Any) -> Any:
+        """Change a Transfer Job.
+
+        As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).
+
+        ``PUT /api/transfer-jobs/{id}`` · requires any role.
+        Body schema: ``TransferJobInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/transfer-jobs/{id}", {"id": id}), None, body)
+
+    def run_transfer_job(self, id: str, body: Any) -> Any:
+        """Run a Transfer Job.
+
+        dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).
+
+        ``POST /api/transfer-jobs/{id}/run`` · requires any role.
+        Body schema: ``TransferJobRun`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/transfer-jobs/{id}/run", {"id": id}), None, body)
+
     def read_file_sharing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read File Sharing settings.
 

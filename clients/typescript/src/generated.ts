@@ -1205,6 +1205,10 @@ export type TokenExchanged = { expiresAt: string; key: string; role: string; ser
 export type TokenRevocation = { id?: string; jti?: string; reason?: string; revokedAt?: string; revokedBy?: string; subject?: string; until?: string; };
 export type TokenTest = { claims: Record<string, unknown> | null; error: string; ok: boolean; role: string; rule: number; serviceAccount: string; subject: string; };
 export type TokenTestInput = { token: string; };
+export type TransferJob = { alerters: string[] | null; createdAt: string; editedInFlowBuilder: boolean; flowId: string; flowMissing: boolean; id: string; mode: string; name: string; nextRun: string | null; options: { exclude: string[] | null; include: string[] | null; largerThan: number; mirrorDeletions: boolean; newerThanDays: number; overwrite: string; verify: string; }; owner: string; ownerId: string; runs: ({ actor: string; bytes: number; copied: number; failed: number; finishedAt: string | null; firstFailure: string; moved: number; runId: string; skipped: number; startedAt: string; state: string; trashed: number; })[] | null; schedule: { every: number; expression: string; kind: string; time: string; timezone: string; weekdays: string[] | null; }; source: { id: string; kind: string; name: string; path: string; }; target: { id: string; kind: string; name: string; path: string; }; updatedAt: string; version: number; workspaceId: string; };
+export type TransferJobInput = { alerters?: string[] | null; mode: string; name: string; options?: { exclude?: string[] | null; include?: string[] | null; largerThan?: number; mirrorDeletions?: boolean; newerThanDays?: number; overwrite?: string; verify?: string; }; schedule: { every?: number; expression?: string; kind?: string; time?: string; timezone?: string; weekdays?: string[] | null; }; source: { id?: string; kind?: string; path?: string; }; target: { id?: string; kind?: string; path?: string; }; version?: number; workspaceId?: string; };
+export type TransferJobRun = { dryRun?: boolean; };
+export type TransferJobRunResult = { actions: ({ action: string; bytes: number; path: string; })[] | null; bytes: number; copied: number; dryRun: boolean; failed: number; failures: ({ error: string; path: string; })[] | null; moved: number; skipped: number; trashed: number; };
 export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
@@ -3837,6 +3841,36 @@ export interface Operations {
    * `GET /api/file-connections/{id}/files/download` · requires any role.
    */
   downloadFromFileConnection(id: string, query?: Query): Promise<FileDownload>;
+  /**
+   * List Transfer Jobs.
+   * Needs File sharing management. Each job with its last run and next run.
+   * `GET /api/transfer-jobs` · requires any role.
+   */
+  listTransferJobs(query?: Query): Promise<TransferJob[]>;
+  /**
+   * Add a Transfer Job.
+   * Needs File sharing management and the developer role in the workspace. Saves a Flow named Transfer: <name> with a File Transfer node, a Schedule (unless manual) and, with alerters, an On Failure alert; the saver (who the job runs as) needs Read on a source share (Read And Write to move), Upload Only or more on a target share, and use of a File Connection's Credential. Audited (fileshare.transferjob.create).
+   * `POST /api/transfer-jobs` · requires any role.
+   */
+  addTransferJob(body: TransferJobInput): Promise<TransferJob>;
+  /**
+   * Read a Transfer Job.
+   * Needs File sharing management. With its last 10 runs; editedInFlowBuilder when its Flow changed outside this form.
+   * `GET /api/transfer-jobs/{id}` · requires any role.
+   */
+  readTransferJob(id: string, query?: Query): Promise<TransferJob>;
+  /**
+   * Change a Transfer Job.
+   * As create, with the current version (409 when it changed, or when its Flow was edited in the Flow Builder). The saver becomes its owner. Audited (fileshare.transferjob.update).
+   * `PUT /api/transfer-jobs/{id}` · requires any role.
+   */
+  changeTransferJob(id: string, body: TransferJobInput): Promise<TransferJob>;
+  /**
+   * Run a Transfer Job.
+   * dryRun answers 200 at once with what would be transferred (a TransferResult), changing nothing; otherwise the Flow is queued as the caller (202, runId). Audited (fileshare.transferjob.run).
+   * `POST /api/transfer-jobs/{id}/run` · requires any role.
+   */
+  runTransferJob(id: string, body: TransferJobRun): Promise<Job>;
   /**
    * Read File Sharing settings.
    * Anonymous access limits: anonConnMbps (each connection, default 10), anonShareMbps (all anonymous connections to one share together, default 50) and anonSessions (anonymous connections on this Core, default 32); 0 means no limit. anonActive is the number of anonymous connections now.
@@ -11310,6 +11344,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addSSHServer: ["POST","/api/ssh-servers",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
+  addTransferJob: ["POST","/api/transfer-jobs",[],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
   analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
@@ -11428,6 +11463,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
   changeSwarmService: ["PUT","/api/swarms/{id}/services/{service}",["id","service"],true],
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
+  changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
@@ -12067,6 +12103,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
@@ -12463,6 +12500,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readTrace: ["GET","/api/observe/traces/{traceId}",["traceId"],false],
+  readTransferJob: ["GET","/api/transfer-jobs/{id}",["id"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeKuma: ["POST","/api/uptime/imports",[],true],
   readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
@@ -12668,6 +12706,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
+  runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],

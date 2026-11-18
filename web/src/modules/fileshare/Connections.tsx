@@ -2,10 +2,11 @@
 // (docs/FILE-SHARING.md): servers WeManageIt reaches as a client, over
 // SFTP, FTPS or WebDAV, with the New Connection dialog and a folder
 // browser, after the approved mockup (docs/design/file-sharing/
-// connections.html). Transfer Jobs join the page in a later phase; SSH
-// Servers are listed for administrators and browsed where they live.
+// connections.html), and the Transfer Jobs between shares and connections,
+// whose pages open over this one (TransferJob.tsx). SSH Servers are listed
+// for administrators and browsed where they live.
 import { useCallback, useEffect, useState } from "react";
-import { api, message } from "../../lib/api";
+import { api, message, type User } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { detailHash } from "../../lib/workspaces";
 import {
@@ -29,18 +30,34 @@ import {
   folderCrumbs,
   joinRemote,
   lastCheckText,
+  modeLabel,
+  runText,
   savedByText,
+  scheduleText,
   testText,
   usedByText,
+  whenText,
   type ConnectionProtocol,
   type ConnectionTest,
   type FileConnection,
   type FileConnectionInput,
   type RemoteListing,
+  type TransferEnd,
+  type TransferJob,
 } from "./model";
+import TransferJobPage, { openJob, useJobLocation } from "./TransferJob";
 import "./fileshare.css";
 
-export default function Connections() {
+export default function Connections({ user }: { user?: User }) {
+  const job = useJobLocation();
+  return job ? (
+    <TransferJobPage key={job} id={job} user={user} />
+  ) : (
+    <ConnectionList />
+  );
+}
+
+function ConnectionList() {
   const [list, setList] = useState<FileConnection[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -247,6 +264,7 @@ export default function Connections() {
           </span>
         </div>
       </Panel>
+      <TransferJobs />
       {editing && (
         <ConnectionDialog
           connection={editing === "new" ? undefined : editing}
@@ -261,6 +279,119 @@ export default function Connections() {
         <BrowseDialog connection={browsing} onClose={() => setBrowsing(null)} />
       )}
     </>
+  );
+}
+
+/** endCell names a job's source or target, with its folder unless it is
+ * the root. */
+function endCell(e: TransferEnd) {
+  return (
+    <>
+      {e.name ||
+        (e.kind === "share" ? "Unavailable Share" : "Unavailable Connection")}
+      {e.path && e.path !== "/" && (
+        <>
+          {" "}
+          <span className="mono">{e.path}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** TransferJobs lists the Transfer Jobs, each opening on its own page. */
+function TransferJobs() {
+  const [list, setList] = useState<TransferJob[] | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      setList(await api<TransferJob[]>("/transfer-jobs"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useLive(["api:/transfer-jobs"], load);
+  return (
+    <Panel
+      title="Transfer Jobs"
+      flush
+      action={
+        <button className="primary" onClick={() => openJob("new")}>
+          New Transfer Job
+        </button>
+      }
+    >
+      <ErrorBox error={error} />
+      {!list ? (
+        !error && <p className="panel-note">Loading Transfer Jobs…</p>
+      ) : list.length === 0 ? (
+        <Empty title="No Transfer Jobs Yet">
+          A Transfer Job copies, moves or syncs files between shares and File
+          Connections, on a schedule or when run.
+        </Empty>
+      ) : (
+        <div className="table-wrap">
+          <table aria-label="Transfer Jobs">
+            <thead>
+              <tr>
+                <th>JOB</th>
+                <th>MODE</th>
+                <th>FROM → TO</th>
+                <th>SCHEDULE</th>
+                <th>LAST RUN</th>
+                <th>NEXT RUN</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((j) => {
+                const last = runText(j.runs?.[0]);
+                return (
+                  <tr key={j.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => openJob(j.id)}
+                      >
+                        {j.name}
+                      </button>
+                      {j.flowMissing ? (
+                        <span className="fs-sub">Flow Missing</span>
+                      ) : (
+                        j.editedInFlowBuilder && (
+                          <span className="fs-sub">Edited In Flow Builder</span>
+                        )
+                      )}
+                    </td>
+                    <td>{modeLabel(j.mode)}</td>
+                    <td>
+                      {endCell(j.source)} → {endCell(j.target)}
+                    </td>
+                    <td>{scheduleText(j.schedule)}</td>
+                    <td>
+                      <span title={last.title || undefined}>
+                        <Status tone={last.tone}>{last.text}</Status>
+                      </span>
+                    </td>
+                    <td>
+                      {j.nextRun
+                        ? whenText(j.nextRun)
+                        : j.schedule.kind === "manual"
+                          ? "Only When Run"
+                          : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
   );
 }
 

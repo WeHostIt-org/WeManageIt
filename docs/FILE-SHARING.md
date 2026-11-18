@@ -319,6 +319,39 @@ WebDAV); FTPS and WebDAV servers take an upload in order, so a client resuming p
 are written under a temporary `~wmi-part-…` name and renamed when complete; usage is not measured, so quotas count
 only what is uploaded through WeManageIt; symbolic links on an SFTP server are listed but never followed.
 
+## Transfer Jobs
+
+**File sharing → File Connections → Transfer Jobs** copies files on a schedule between shares and File Connections:
+pull a partner's SFTP folder into a share every morning, move finished exports to an archive server, or keep two
+folders in step. People with File sharing management and the developer role in a workspace make them.
+
+- **From And To:** a Source and a Target, each a share or a File Connection with a folder. The target folder must
+  exist. Object Storage ends are not available yet.
+- **What To Transfer:** **Copy** (the source stays as it is), **Move** (each source file is removed after its copy is
+  verified) or **Sync** (the target is made to match the source). **Include** and **Exclude** take patterns separated
+  by commas: `*.csv` matches names in every folder, `reports/*.pdf` a path from the source folder. **Only Files
+  Newer Than** a number of days. **When A File Exists:** Replace If Newer, Never Replace or Always Replace. **Verify:**
+  SHA-256 (the copy is read back and compared) or Size Only.
+- **Mirror Deletions** (Sync only): files in the target that are gone from the source are moved to
+  `.wmi-trash/<date>/` in the target folder. Nothing is ever removed from the target; empty that folder yourself
+  when you no longer need it.
+- **Schedule And Alerts:** Daily At, Every N Minutes, Weekly On, Cron or Only When Run, in a time zone; **On Failure**
+  sends an alert to the Alerters you choose.
+- **Run As:** a job runs as whoever saved it last. A share end uses their own grants (Read on a source, Read And
+  Write to move out of it; Upload Only or more on a target, Read And Write to replace or trash files), so a job
+  stops working when their access does; a File Connection end needs File sharing management and use of its
+  Credential. The share's quota, maximum file size and hidden files apply, and each file is in the share's
+  **Activity** (protocol *job*).
+- **Dry Run** lists what would be transferred without changing anything. **Run Now** starts a run; **Recent Runs**
+  shows the last ten with what each copied, skipped and failed.
+
+A job is saved as a Flow named **Transfer: <name>** with one [File Transfer](flow-nodes/file-transfer.md) node and its
+schedule, so its runs are in **Executions** and it can be retried like any Flow. **Open In Flow Builder** opens it;
+once you change it there, the Transfer Job form is read-only and shows **Edited In Flow Builder**.
+
+Saving and running are audited as `fileshare.transferjob.create`, `.update` and `.run`; each run's counts as
+`fileshare.transfer.run`. A file interrupted part-way starts again from the beginning on the next run.
+
 ## Activity
 
 A share's **Activity** tab lists uploads, downloads, changes and refusals, newest first, with who, the path, size,
@@ -358,7 +391,7 @@ keeps working with older agents. See [Upgrades](UPGRADES.md).
 ## API
 
 The management API is under `/api/file-shares`, `/api/share-users`, `/api/file-protocols`, `/api/file-page` and
-`/api/file-sharing/settings`, links under `/api/file-shares/{id}/links`, File Connections under `/api/file-connections`, and
+`/api/file-sharing/settings`, links under `/api/file-shares/{id}/links`, File Connections under `/api/file-connections`, Transfer Jobs under `/api/transfer-jobs`, and
 your own file access under
 `/api/me/file-access` (see [API](API.md#file-sharing) and [openapi.json](openapi.json)). The
 File Share page's API is under `/files-api/` and is not part of the management contract: it is for the page, and may
