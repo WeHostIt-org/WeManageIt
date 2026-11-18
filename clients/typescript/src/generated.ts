@@ -3489,16 +3489,22 @@ export interface Operations {
   downloadHostFile(id: string, query?: Query): Promise<FileDownload>;
   /**
    * Start or resume a host upload.
-   * path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
+   * path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. An older unfinished upload of the same path is replaced. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
    * `POST /api/environments/{id}/host/files/uploads` · requires administrator.
    */
   startOrResumeHostUpload(id: string, body: HostUploadInput): Promise<HostUpload>;
   /**
    * Send a piece of a host upload.
-   * The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. Pieces are written to a hidden part file beside the target.
+   * The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. A piece that goes past the upload's size is refused (413) without writing past it. Pieces are written to a hidden part file beside the target.
    * `PATCH /api/environments/{id}/host/files/uploads/{upload}` · requires administrator.
    */
   sendPieceOfHostUpload(id: string, upload: string, body: FileContent): Promise<HostUpload>;
+  /**
+   * Cancel a host upload.
+   * Removes the upload's part file from the server at once (otherwise it is removed after 24 hours) and forgets the upload; one already gone is not an error. Needs the same switches as the upload.
+   * `DELETE /api/environments/{id}/host/files/uploads/{upload}` · requires administrator.
+   */
+  cancelHostUpload(id: string, upload: string): Promise<OK>;
   /**
    * Finish a host upload.
    * Once received equals size: the part file is checked against the SHA-256 of what Core received (and sha256, when sent) and renamed into place with the same checks as PUT content (create, a replaced file keeps its mode and owner). Audited (files.upload).
@@ -10606,6 +10612,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
   cancelFlowRunSAutomaticRetry: ["POST","/api/flow-runs/{job}/cancel-retry",["job"],false],
+  cancelHostUpload: ["DELETE","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],false],
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],

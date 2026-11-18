@@ -81,6 +81,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/host/files/uploads", m.uploadStart)
 	mux.HandleFunc("PATCH /api/environments/{id}/host/files/uploads/{upload}", m.uploadPiece)
 	mux.HandleFunc("POST /api/environments/{id}/host/files/uploads/{upload}/commit", m.uploadCommit)
+	mux.HandleFunc("DELETE /api/environments/{id}/host/files/uploads/{upload}", m.uploadAbort)
 
 	mux.HandleFunc("GET /api/ssh-servers", m.listServers)
 	mux.HandleFunc("POST /api/ssh-servers", m.createServer)

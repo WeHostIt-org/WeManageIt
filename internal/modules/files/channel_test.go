@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -194,6 +195,79 @@ func TestAgentFilesThroughChannel(t *testing.T) {
 		t.Errorf("channels opened %d, want one read-only and one writable", opened)
 	}
 
+	// A piece crossing the size is refused without writing past it, with or
+	// without a Content-Length, and the right piece then completes it.
+	small := []byte("0123456789")
+	start = `{"path":"/srv/crossing.bin","size":10}`
+	json.Unmarshal(do("POST", base+"/uploads", text(start), 200), &up)
+	do("PATCH", base+"/uploads/"+up.ID+"?offset=0", strings.NewReader("0123too much here"), 413)
+	do("PATCH", base+"/uploads/"+up.ID+"?offset=0", io.MultiReader(strings.NewReader("0123"), strings.NewReader("too much here")), 413)
+	do("PATCH", base+"/uploads/"+up.ID+"?offset=0", bytes.NewReader(small[:4]), 200)
+	do("PATCH", base+"/uploads/"+up.ID+"?offset=4", io.MultiReader(bytes.NewReader(small[4:]), strings.NewReader("x")), 413)
+	do("PATCH", base+"/uploads/"+up.ID+"?offset=4", bytes.NewReader(small[4:]), 200)
+	do("POST", base+"/uploads/"+up.ID+"/commit", text(`{}`), 200)
+	if got, _ := os.ReadFile(filepath.Join(root, "srv", "crossing.bin")); string(got) != string(small) {
+		t.Fatalf("crossing upload %q", got)
+	}
+
+	// A cancelled upload is removed at once.
+	start = `{"path":"/srv/cancelled.bin","size":10}`
+	json.Unmarshal(do("POST", base+"/uploads", text(start), 200), &up)
+	do("PATCH", base+"/uploads/"+up.ID+"?offset=0", bytes.NewReader(small[:3]), 200)
+	do("DELETE", base+"/uploads/"+up.ID, nil, 200)
+	do("DELETE", base+"/uploads/"+up.ID, nil, 200)
+	do("POST", base+"/uploads/"+up.ID+"/commit", text(`{}`), 404)
+	noParts := func() {
+		t.Helper()
+		entries, _ := os.ReadDir(filepath.Join(root, "srv"))
+		for _, e := range entries {
+			if hostinfo.IsPart(e.Name()) {
+				t.Fatalf("part left: %s", e.Name())
+			}
+		}
+	}
+	noParts()
+
+	// An upload older than a day is not resumed, and starting the same path
+	// again replaces it rather than failing on the unique index.
+	json.Unmarshal(do("POST", base+"/uploads", text(start), 200), &up)
+	db.Exec(ctx, `UPDATE file_upload_parts SET touched_at=now()-interval '2 days' WHERE id=$1`, up.ID)
+	var fresh fileshare.Upload
+	json.Unmarshal(do("POST", base+"/uploads", text(start), 200), &fresh)
+	if fresh.ID == up.ID {
+		t.Fatal("resumed an upload past its life")
+	}
+	db.Exec(ctx, `UPDATE file_upload_parts SET touched_at=now()-interval '2 days' WHERE id=$1`, fresh.ID)
+	// The sweep leaves parts alone while Allow File Changes is off, and
+	// removes them once it is on.
+	do("PUT", base+"/settings", text(`{"allowChanges":false}`), 200)
+	if err := share.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	db.QueryRow(ctx, `SELECT count(*) FROM file_upload_parts WHERE id=$1`, fresh.ID).Scan(&rows)
+	if rows != 1 {
+		t.Fatal("swept with changes off")
+	}
+	do("PUT", base+"/settings", text(`{"allowChanges":true}`), 200)
+	if err := share.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db.QueryRow(ctx, `SELECT count(*) FROM file_upload_parts WHERE id=$1`, fresh.ID).Scan(&rows)
+	if rows != 0 {
+		t.Fatal("not swept")
+	}
+	noParts()
+
+	// Names with ; , ' ( ) are encoded in filename* (RFC 5987).
+	os.WriteFile(filepath.Join(root, "srv", "a;b,c'(d) é.txt"), []byte("x"), 0o644)
+	req := httptest.NewRequest("GET", base+"/download?path="+url.QueryEscape("/srv/a;b,c'(d) é.txt"), nil).WithContext(platform.WithUser(ctx, user))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if cd := rec.Header().Get("Content-Disposition"); rec.Code != 200 || !strings.HasSuffix(cd, "filename*=UTF-8''a%3Bb%2Cc%27%28d%29%20%C3%A9.txt") {
+		t.Fatalf("download %d, disposition %q", rec.Code, cd)
+	}
+
 	// Agents that predate the channel: host tasks, with their limits.
 	share.Close()
 	supported = false
@@ -209,11 +283,48 @@ func TestAgentFilesThroughChannel(t *testing.T) {
 
 	var n int
 	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='host.download'`).Scan(&n)
-	if n != 4 {
+	if n != 5 {
 		t.Errorf("download audit entries %d", n)
 	}
 	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='files.upload' AND outcome='success'`).Scan(&n)
-	if n != 3 {
+	if n != 4 {
 		t.Errorf("upload audit entries %d", n)
+	}
+}
+
+// growing writes more than its file's size said: a log written to while it
+// downloads, or a pseudo-file of size 0.
+type growing []byte
+
+func (g growing) WriteTo(w io.Writer) (int64, error) {
+	n, err := w.Write(g)
+	return int64(n), err
+}
+
+// TestServeFile: a file is sent as the size it had, also when it grew; a
+// file of size 0 (pseudo-files) streams without Content-Length; a file
+// that shrank fails.
+func TestServeFile(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		src     growing
+		size    int64
+		want    string
+		length  string
+		success bool
+	}{
+		{"grew", growing("first part, then more"), 10, "first part", "10", true},
+		{"exact", growing("exact"), 5, "exact", "5", true},
+		{"pseudo", growing("cpu MHz: 3000"), 0, "cpu MHz: 3000", "", true},
+		{"shrank", growing("abc"), 10, "abc", "10", false},
+	} {
+		w := httptest.NewRecorder()
+		ok := serveFile(w, c.src, "f.txt", c.size)
+		if ok != c.success || w.Body.String() != c.want || w.Header().Get("Content-Length") != c.length {
+			t.Errorf("%s: ok %v body %q length %q", c.name, ok, w.Body.String(), w.Header().Get("Content-Length"))
+		}
+	}
+	if got := extValue("a;b,c'(d) é.txt"); got != "a%3Bb%2Cc%27%28d%29%20%C3%A9.txt" {
+		t.Errorf("extValue %q", got)
 	}
 }

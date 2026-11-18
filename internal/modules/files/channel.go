@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -177,19 +176,86 @@ func (m *Module) agentDownload(w http.ResponseWriter, r *http.Request) {
 		fail(w, agentStatus(filechannel.HostError(err)))
 		return
 	}
-	attachment(w, path.Base(p), info.Size())
-	n, err := f.WriteTo(extendingWriter{w, &extendDeadlines{rc: http.NewResponseController(w)}})
-	if err == nil && n == info.Size() {
+	if serveFile(w, f, path.Base(p), info.Size()) {
 		outcome = "success"
 	}
 }
 
+// maxUnsized bounds a download whose file reports no size (pseudo-files
+// under /proc and /sys), which is sent without Content-Length.
+const maxUnsized = 64 << 20
+
+// serveFile sends src, a file Stat reported size bytes for, as an
+// attachment. A file with a size is sent as that many bytes, as it stood
+// when the download started, also when it grows meanwhile (a log); one that
+// shrinks fails. A file of size 0 may be a pseudo-file whose content has no
+// size: it is streamed without Content-Length, up to maxUnsized.
+func serveFile(w http.ResponseWriter, src io.WriterTo, name string, size int64) bool {
+	unsized := size <= 0
+	if unsized {
+		size = maxUnsized
+		attachment(w, name, -1)
+	} else {
+		attachment(w, name, size)
+	}
+	out := &cappedWriter{w: extendingWriter{w, &extendDeadlines{rc: http.NewResponseController(w)}}, left: size}
+	n, err := src.WriteTo(out)
+	switch {
+	case errors.Is(err, errCapped):
+		// Grown since: the size it had was sent. Unsized: cut off.
+		return !unsized
+	case err != nil:
+		return false
+	default:
+		return unsized || n == size
+	}
+}
+
+var errCapped = errors.New("download reached its size")
+
+// cappedWriter writes at most left bytes, then stops the copy with
+// errCapped.
+type cappedWriter struct {
+	w    io.Writer
+	left int64
+}
+
+func (c *cappedWriter) Write(p []byte) (int, error) {
+	over := int64(len(p)) > c.left
+	if over {
+		p = p[:c.left]
+	}
+	n, err := c.w.Write(p)
+	c.left -= int64(n)
+	if err == nil && over {
+		err = errCapped
+	}
+	return n, err
+}
+
 func attachment(w http.ResponseWriter, name string, size int64) {
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q; filename*=UTF-8''%s", sanitize(name), url.PathEscape(name)))
-	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q; filename*=UTF-8''%s", sanitize(name), extValue(name)))
+	if size >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
+}
+
+// extValue encodes a header parameter value as RFC 5987 (ext-value):
+// every byte but attr-char is percent-encoded.
+func extValue(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("!#$&+-.^_`|~", c) >= 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }
 
 // downloadByTask is the download for agents without the file channel: a
@@ -308,7 +374,7 @@ func (m *Module) uploadPiece(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "offset (the bytes already sent) is required")
 		return
 	}
-	up, err := m.Share.WriteUpload(r.Context(), cb.tasks.agent, cb.tasks.env, platform.CurrentUser(r).ID, r.PathValue("upload"), offset, longBody(w, r))
+	up, err := m.Share.WriteUpload(r.Context(), cb.tasks.agent, cb.tasks.env, platform.CurrentUser(r).ID, r.PathValue("upload"), offset, r.ContentLength, longBody(w, r))
 	if err != nil {
 		uploadFail(w, err)
 		return
@@ -335,4 +401,19 @@ func (m *Module) uploadCommit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, Changed{Entry: entry})
+}
+
+// uploadAbort ends a cancelled upload: the part file is removed from the
+// server at once instead of after a day. Needs the same switches as the
+// upload; an upload already gone is not an error.
+func (m *Module) uploadAbort(w http.ResponseWriter, r *http.Request) {
+	cb, _, ok := m.uploadBackend(w, r)
+	if !ok {
+		return
+	}
+	if err := m.Share.AbortUpload(r.Context(), cb.tasks.agent, cb.tasks.env, platform.CurrentUser(r).ID, r.PathValue("upload")); err != nil {
+		uploadFail(w, err)
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

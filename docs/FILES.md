@@ -18,7 +18,7 @@ Transfers and changes go through the server's **file channel**: an SFTP session 
 - **No size limit.** Uploads and downloads stream through the channel, so large files are neither held in Core's memory nor staged.
 - **Same checks as before.** The agent applies every change with the same code host tasks use: both switches, the refused paths below, and confinement to the host root. A server waiting for approval gets only a read-only channel, so it can be browsed and downloaded from, never changed.
 - **Uploads and edits** are written to a hidden part file (`.wmi-part-…`) in the same folder. Core and the agent each compute the SHA-256 of what arrived. Only when they match is the part renamed into place, so a reader never sees half a file. A part that fails the check is removed.
-- **Resumable uploads.** The Files tab sends files in 8 MiB pieces. If the connection drops, it continues from the last piece the server stored. A part left behind is removed after 24 hours.
+- **Resumable uploads.** The Files tab sends files in 8 MiB pieces. If the connection drops, it continues from the last piece the server stored. An upload the tab gives up on is removed from the server at once. A part left behind is removed after 24 hours, while Host Management and Allow File Changes are both on; with either off, it stays (hidden) until they are on again, because the agent is sent no changes then. Starting an upload of the same file after 24 hours starts it anew.
 - **Replaced files** keep their mode and owner. New files take the mode you give, 0644 by default.
 - **Paths** are confined to the host root with `os.Root`, so links can't lead outside it. A part file is never written or put in place through a link, inside the root or out of it. Only regular files are read; FIFOs and devices are refused.
 - **Refused paths:** the root folder itself, and `/proc`, `/sys` and `/dev`, where a write changes the running system rather than a file.
@@ -79,6 +79,9 @@ See the [OpenAPI contract](openapi.json). All routes are admin-only.
 - `POST /api/environments/{id}/host/files/uploads`: `{"path", "size", "create", "mode"}` starts a resumable upload, or resumes the caller's unfinished upload of the same path and size. It returns `{"id", "path", "size", "received"}`.
 - `PATCH /api/environments/{id}/host/files/uploads/{upload}?offset=`: the body is the next piece (up to 64 MiB), starting at `offset`, which must equal `received`. A mismatch answers 409 with `received`, so the client continues from there.
 - `POST /api/environments/{id}/host/files/uploads/{upload}/commit`: `{"sha256"}` (optional) checks, verifies with the agent and puts the file in place. Recorded as `files.upload` with `resumable: true`.
+- `DELETE /api/environments/{id}/host/files/uploads/{upload}`: cancels an upload, removing its part file from the server at once.
+
+Downloads send a file as the size it had when the download started, also when it grows meanwhile (a log). Pseudo-files under `/proc` and `/sys`, which report no size, are sent without `Content-Length`, up to 64 MiB. Only regular files are read; FIFOs, sockets and devices are refused (400).
 - `POST /api/environments/{id}/host/files/change`: `{"action": "mkdir"|"rename"|"delete"|"chmod", "path", "target", "mode", "recursive", "overwrite"}`.
 - `GET|POST /api/ssh-servers` (`?environment=` filters by Linked Server), and `GET|PUT|DELETE /api/ssh-servers/{id}`.
 - `GET /api/ssh-servers/{id}/files?path=` and `/files/content?path=` have the same shapes as the agent's `/host/files` routes. `GET /files/download?path=` streams the file.
@@ -90,7 +93,7 @@ Errors:
 |---|---|
 | 403 | Changes aren't allowed, or the path is read-only or not permitted. |
 | 409 | The file exists, or changed since it was opened, or an upload piece's offset isn't where the upload stands. |
-| 413 | An upload piece goes past the size given, or a whole-file upload to an agent without the file channel is over 64 MiB. |
+| 413 | An upload piece goes past the size given (nothing past the size is written, so sending the right piece again continues the upload), or a whole-file upload to an agent without the file channel is over 64 MiB. |
 | 501 | Resumable uploads: the server's agent predates the file channel. Upload the file in one piece instead (the Files tab does this itself). |
 | 502 | The agent or the SSH server couldn't be reached, or the agent needs an upgrade. |
 

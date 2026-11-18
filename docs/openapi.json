@@ -179457,7 +179457,7 @@
     },
     "/api/environments/{id}/host/files/uploads": {
       "post": {
-        "description": "path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).",
+        "description": "path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. An older unfinished upload of the same path is replaced. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).",
         "operationId": "post_api_environments_id_host_files_uploads",
         "parameters": [
           {
@@ -179608,8 +179608,157 @@
       }
     },
     "/api/environments/{id}/host/files/uploads/{upload}": {
+      "delete": {
+        "description": "Removes the upload's part file from the server at once (otherwise it is removed after 24 hours) and forgets the upload; one already gone is not an error. Needs the same switches as the upload.",
+        "operationId": "delete_api_environments_id_host_files_uploads_upload_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "upload",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Cancel a host upload",
+        "tags": [
+          "environments"
+        ],
+        "x-access": "admin"
+      },
       "patch": {
-        "description": "The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. Pieces are written to a hidden part file beside the target.",
+        "description": "The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. A piece that goes past the upload's size is refused (413) without writing past it. Pieces are written to a hidden part file beside the target.",
         "operationId": "patch_api_environments_id_host_files_uploads_upload_",
         "parameters": [
           {

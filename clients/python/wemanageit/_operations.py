@@ -3493,7 +3493,7 @@ class Operations:
     def start_or_resume_host_upload(self, id: str, body: Any) -> Any:
         """Start or resume a host upload.
 
-        path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
+        path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. An older unfinished upload of the same path is replaced. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
 
         ``POST /api/environments/{id}/host/files/uploads`` · requires administrator.
         Body schema: ``HostUploadInput`` in the OpenAPI contract.
@@ -3503,12 +3503,21 @@ class Operations:
     def send_piece_of_host_upload(self, id: str, upload: str, body: Any) -> Any:
         """Send a piece of a host upload.
 
-        The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. Pieces are written to a hidden part file beside the target.
+        The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. A piece that goes past the upload's size is refused (413) without writing past it. Pieces are written to a hidden part file beside the target.
 
         ``PATCH /api/environments/{id}/host/files/uploads/{upload}`` · requires administrator.
         Body schema: ``FileContent`` in the OpenAPI contract.
         """
         return self.call("PATCH", self._path("/api/environments/{id}/host/files/uploads/{upload}", {"id": id, "upload": upload}), None, body)
+
+    def cancel_host_upload(self, id: str, upload: str) -> Any:
+        """Cancel a host upload.
+
+        Removes the upload's part file from the server at once (otherwise it is removed after 24 hours) and forgets the upload; one already gone is not an error. Needs the same switches as the upload.
+
+        ``DELETE /api/environments/{id}/host/files/uploads/{upload}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/host/files/uploads/{upload}", {"id": id, "upload": upload}), None, None)
 
     def finish_host_upload(self, id: str, upload: str, body: Any) -> Any:
         """Finish a host upload.

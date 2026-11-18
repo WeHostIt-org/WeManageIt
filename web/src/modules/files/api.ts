@@ -93,7 +93,7 @@ export async function uploadFile(
   r: Route,
   path: string,
   file: File,
-  o: { create?: boolean } = {},
+  o: { create?: boolean; signal?: AbortSignal } = {},
 ) {
   if (r.kind !== "agent") return writeFile(r, path, file, o);
   let up: Upload;
@@ -109,9 +109,16 @@ export async function uploadFile(
     throw e;
   }
   const at = base(r) + "/uploads/" + encodeURIComponent(up.id);
+  // Cancelled, or given up on: remove the part from the server now rather
+  // than leaving it for a day. Best effort; the server sweeps it anyway.
+  const abandon = (e: unknown) => {
+    api(at, "DELETE").catch(() => undefined);
+    throw e;
+  };
   let received = up.received,
     failures = 0;
   while (received < file.size) {
+    if (o.signal?.aborted) abandon(o.signal.reason);
     try {
       const next = await api<Upload>(
         `${at}?offset=${received}`,
@@ -131,7 +138,7 @@ export async function uploadFile(
         await pause(1000 * failures);
         continue;
       }
-      throw e;
+      abandon(e);
     }
   }
   return api<{ entry: HostEntry | null }>(at + "/commit", "POST", {});

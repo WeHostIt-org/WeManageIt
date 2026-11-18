@@ -3638,7 +3638,7 @@ impl Client {
 
     /// Start or resume a host upload.
     ///
-    /// path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
+    /// path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. An older unfinished upload of the same path is replaced. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
     ///
     /// `POST /api/environments/{id}/host/files/uploads` · requires administrator.
     ///
@@ -3649,13 +3649,22 @@ impl Client {
 
     /// Send a piece of a host upload.
     ///
-    /// The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. Pieces are written to a hidden part file beside the target.
+    /// The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. A piece that goes past the upload's size is refused (413) without writing past it. Pieces are written to a hidden part file beside the target.
     ///
     /// `PATCH /api/environments/{id}/host/files/uploads/{upload}` · requires administrator.
     ///
     /// Body schema: `FileContent` in the OpenAPI contract.
     pub async fn send_piece_of_host_upload<B: Serialize + ?Sized>(&self, id: &str, upload: &str, body: &B) -> Result<Value> {
         self.call("PATCH", &crate::path("/api/environments/{id}/host/files/uploads/{upload}", &[("id", id), ("upload", upload)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a host upload.
+    ///
+    /// Removes the upload's part file from the server at once (otherwise it is removed after 24 hours) and forgets the upload; one already gone is not an error. Needs the same switches as the upload.
+    ///
+    /// `DELETE /api/environments/{id}/host/files/uploads/{upload}` · requires administrator.
+    pub async fn cancel_host_upload(&self, id: &str, upload: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/host/files/uploads/{upload}", &[("id", id), ("upload", upload)]), &[], None).await
     }
 
     /// Finish a host upload.
