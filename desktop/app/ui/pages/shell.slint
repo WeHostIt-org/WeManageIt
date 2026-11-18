@@ -391,7 +391,7 @@ component Sidebar inherits Rectangle {
                 }
                 NavItem {
                     text: "Incidents";
-                    count: AppState.incidents-count > 0 ? "{AppState.incidents-count}" : "";
+                    count: AppState.incidents-count > 0 ? "\{AppState.incidents-count}" : "";
                     active: AppState.section == Section.incidents || AppState.section == Section.incident;
                     clicked => { AppState.choose-section(Section.incidents); }
                 }
@@ -407,7 +407,7 @@ component Sidebar inherits Rectangle {
                 }
                 NavItem {
                     text: "Approvals";
-                    count: AppState.approvals-count > 0 ? "{AppState.approvals-count}" : "";
+                    count: AppState.approvals-count > 0 ? "\{AppState.approvals-count}" : "";
                     active: AppState.section == Section.approvals;
                     clicked => { AppState.choose-section(Section.approvals); }
                 }

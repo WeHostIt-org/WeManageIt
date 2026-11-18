@@ -3,6 +3,7 @@
 //! file; this one routes the list page's events to them and holds what they
 //! share: the side form, times and the page state.
 
+mod approvals;
 mod backups;
 mod changes;
 pub mod demo;
@@ -30,6 +31,7 @@ pub enum Ops {
     Incidents(incidents::Page),
     OnCall(oncall::Page),
     Changes(changes::Page),
+    Approvals(approvals::Page),
 }
 
 impl Ops {
@@ -40,6 +42,7 @@ impl Ops {
             Ops::Incidents(p) => p.len(),
             Ops::OnCall(p) => p.len(),
             Ops::Changes(p) => p.len(),
+            Ops::Approvals(p) => p.len(),
         }
     }
 }
@@ -59,6 +62,8 @@ pub struct OpsState {
     pub form_owner: String,
     /// The day and item chosen on the Change Calendar.
     pub pick: Option<(i32, i32)>,
+    /// The approvals already seen waiting, so only new ones are announced.
+    pub seen_approvals: Option<std::collections::HashSet<String>>,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -126,7 +131,7 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
 }
 
 pub fn is_ops(section: Section) -> bool {
-    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall | Section::Changes)
+    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall | Section::Changes | Section::Approvals)
 }
 
 /// The live-update key whose changes refresh a section.
@@ -136,6 +141,7 @@ pub fn live_key(section: Section) -> &'static str {
         Section::Incidents | Section::Incident => "api:/incidents",
         Section::Oncall => "api:/oncall",
         Section::Changes => "api:/changes",
+        Section::Approvals => "api:/approvals",
         _ => "",
     }
 }
@@ -180,6 +186,14 @@ pub fn heading(section: Section) -> Heading {
             vec![],
             changes::hint(0),
         ),
+        Section::Approvals => (
+            "Operations › Approvals",
+            "Approvals",
+            "Runs, changes and deploys waiting for someone to approve them.",
+            &approvals::TABS,
+            vec![],
+            approvals::hint(0),
+        ),
         Section::Incident => ("Operations › Incidents", "Loading…", "", &incidents::DETAIL_TABS, vec![], incidents::hint(section)),
         _ => ("", "", "", &[], vec![], ""),
     }
@@ -192,6 +206,7 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
         Section::Incidents | Section::Incident => incidents::table(section, tab),
         Section::Oncall => oncall::table(tab),
         Section::Changes => changes::table(tab),
+        Section::Approvals => approvals::table(tab),
         _ => ModelRc::default(),
     }
 }
@@ -204,6 +219,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Incidents | Section::Incident => incidents::empty(section, tab),
         Section::Oncall => oncall::empty(tab),
         Section::Changes => changes::empty(tab),
+        Section::Approvals => approvals::empty(tab),
         _ => "Nothing to show.",
     }
 }
@@ -216,6 +232,7 @@ pub fn web(section: Section, tab: i32, focus: &str) -> String {
         Section::Status => status::web(tab).into(),
         Section::Oncall => oncall::web(tab).into(),
         Section::Changes => changes::web(tab).into(),
+        Section::Approvals => "/#Approvals".into(),
         _ => String::new(),
     }
 }
@@ -227,6 +244,7 @@ pub async fn fetch(client: &Client, section: Section, tab: i32, focus: String) -
         Section::Status => Ops::Status(status::fetch(client, tab).await?),
         Section::Incidents | Section::Incident => Ops::Incidents(incidents::fetch(client, section, tab, &focus).await?),
         Section::Oncall => Ops::OnCall(oncall::fetch(client, tab).await?),
+        Section::Approvals => Ops::Approvals(approvals::fetch(client, tab).await?),
         Section::Changes => Ops::Changes(changes::fetch(client, tab, focus.parse().unwrap_or(0)).await?),
         _ => return Ok((Data::None, None)),
     };
@@ -352,6 +370,10 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             status::setup(s, tab);
             s.set_list_hint(status::hint(tab).into());
         }
+        Section::Approvals => {
+            approvals::setup(s, tab);
+            s.set_list_hint(approvals::hint(tab).into());
+        }
         Section::Changes => {
             changes::setup(s, tab);
             s.set_list_hint(changes::hint(tab).into());
@@ -410,6 +432,7 @@ impl App {
             Ops::Incidents(p) => incidents::rows(s, p, keep, visible, table),
             Ops::OnCall(p) => oncall::rows(s, p, keep, visible, table),
             Ops::Changes(p) => changes::rows(s, p, keep, visible, table),
+            Ops::Approvals(p) => approvals::rows(s, p, keep, visible, table),
         }
     }
 
@@ -440,6 +463,7 @@ impl App {
         match section {
             Some(Section::Status) => self.status_selected(i),
             Some(Section::Oncall) => self.oncall_selected(i),
+            Some(Section::Approvals) => self.approvals_selected(i),
             _ => {}
         }
     }
@@ -459,6 +483,7 @@ impl App {
             Some(Section::Backups) => self.backups_selected(i),
             Some(Section::Status) => self.status_selected(i),
             Some(Section::Oncall) => self.oncall_selected(i),
+            Some(Section::Approvals) => self.approvals_selected(i),
             _ => {}
         }
     }
@@ -484,6 +509,7 @@ impl App {
             Some(Section::Incidents) | Some(Section::Incident) => self.incidents_action(id, i),
             Some(Section::Oncall) => self.oncall_action(id, i),
             Some(Section::Changes) => self.changes_action(id, i),
+            Some(Section::Approvals) => self.approvals_action(id, i),
             _ => false,
         }
     }

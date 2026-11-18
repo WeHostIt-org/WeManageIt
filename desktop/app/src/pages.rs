@@ -183,7 +183,7 @@ fn live_key(section: Section) -> &'static str {
 }
 
 /// Every key the app follows while signed in.
-pub const LIVE_KEYS: [&str; 10] = [
+pub const LIVE_KEYS: [&str; 11] = [
     "api:/environments",
     "api:/stacks",
     "api:/jobs",
@@ -194,6 +194,7 @@ pub const LIVE_KEYS: [&str; 10] = [
     "api:/incidents",
     "api:/oncall",
     "api:/changes",
+    "api:/approvals",
 ];
 
 pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
@@ -2168,8 +2169,11 @@ impl App {
     /// A live-update key changed: refresh the counts, and the list when it
     /// shows that kind of thing (at most once a second).
     pub fn on_live(&self, key: &str) {
-        if matches!(key, "api:/alerts" | "api:/notifications") {
+        if matches!(key, "api:/alerts" | "api:/notifications" | "api:/incidents") {
             self.refresh_counts();
+        }
+        if key == "api:/approvals" {
+            self.poll_approvals();
         }
         let Some(ui) = self.state() else { return };
         let section = ui.global::<AppState>().get_section();

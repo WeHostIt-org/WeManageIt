@@ -7,11 +7,11 @@ use wmi_desktop_core::ops::{
     StatusUpdate,
 };
 
-use super::{backups, changes, columns, heading, incidents, oncall, restore, status, Ops};
+use super::{approvals, backups, changes, columns, heading, incidents, oncall, restore, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 6] = ["backups", "restore", "status", "incident", "oncall", "changes"];
+pub const PAGES: [&str; 7] = ["backups", "restore", "status", "incident", "oncall", "changes", "approvals"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -36,6 +36,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::Incidents(p) => incidents::rows(s, p, &keep, &mut visible, &mut table),
         Ops::OnCall(p) => oncall::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Changes(p) => changes::rows(s, p, &keep, &mut visible, &mut table),
+        Ops::Approvals(p) => approvals::rows(s, p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
@@ -291,6 +292,38 @@ pub fn page(s: &AppState, which: &str) {
             .unwrap_or_default();
             show(s, Section::Changes, 0, &Ops::Changes(changes::Page::Calendar(Box::new(changes::Week { cal, start }))));
             s.set_list_selected(-1);
+        }
+        "approvals" => {
+            let ago = |mins: i64| oncall::stamp(super::now() - mins * 60);
+            let ahead = |mins: i64| oncall::stamp(super::now() + mins * 60);
+            let change: wmi_desktop_core::ops::Approval = serde_json::from_value(serde_json::json!({
+                "id": "a12", "kind": "change", "title": "Restart docker-01 during the weekend freeze", "sourceName": "Change request #12",
+                "description": "Resource: docker-01\nFreeze: Weekend freeze (block)\nReason: Disk is full; GitLab is down (#142)",
+                "form": {"type": "object", "properties": {"passMinutes": {"type": "integer", "title": "Pass valid for", "enum": [60, 120, 240], "x-wmi-labels": ["1 hour", "2 hours", "4 hours"], "default": 120}}},
+                "disallowSelf": true, "startedBy": "kim", "state": "waiting", "createdAt": ago(12), "expiresAt": ahead(240), "canRespond": true
+            }))
+            .unwrap_or_default();
+            let runbook: wmi_desktop_core::ops::Approval = serde_json::from_value(serde_json::json!({
+                "id": "a13", "kind": "runbook", "title": "Prune old images on all servers", "sourceName": "Runbook · Monthly cleanup, step 3",
+                "startedBy": "Schedule", "state": "waiting", "createdAt": ago(120), "expiresAt": ahead(1320), "canRespond": true
+            }))
+            .unwrap_or_default();
+            let deploy = wmi_desktop_core::models::TemplateDeployment {
+                id: "d1".into(),
+                state: "pending".into(),
+                template_title: "Nextcloud".into(),
+                environment: "docker-03".into(),
+                name: "nextcloud".into(),
+                requested_by: "alex".into(),
+                created_at: ago(60),
+                ..Default::default()
+            };
+            let first = approvals::Ask::Approval(Box::new(change.clone()));
+            let page =
+                approvals::Page { tab: 0, items: vec![first.clone(), approvals::Ask::Deploy(Box::new(deploy)), approvals::Ask::Approval(Box::new(runbook))] };
+            show(s, Section::Approvals, 0, &Ops::Approvals(page));
+            let fields = approvals::side(s, &first);
+            s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
         }
         _ => {}
     }

@@ -668,6 +668,20 @@ impl App {
                 }
             });
         }
+        // Approvals waiting: checked every minute until Core sends an
+        // "approval requested" event (docs/DESKTOP.md, known limits).
+        {
+            let mut stop_rx = stop.subscribe();
+            self.rt.spawn(async move {
+                let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+                loop {
+                    tokio::select! {
+                        _ = stop_rx.changed() => return,
+                        _ = every.tick() => on_ui(|app, _| app.poll_approvals()),
+                    }
+                }
+            });
+        }
         // Each list refreshes when what it shows changes.
         for key in pages::LIVE_KEYS {
             let mut changed = router.subscribe(key);
@@ -697,6 +711,9 @@ impl App {
         s.set_open_alerts(0);
         s.set_unread_count(0);
         *self.seen.borrow_mut() = None;
+        self.ops.borrow_mut().seen_approvals = None;
+        s.set_approvals_count(0);
+        s.set_incidents_count(0);
         s.set_term_open(false);
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });

@@ -603,8 +603,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_page(Page::Waiting);
         }
         "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "monitoring"
-        | "kubernetes" | "templates" | "servicemap" | "backups" | "restore" | "status" | "incident" | "oncall" | "changes" | "inbox" | "alerts" | "about"
-        | "search" | "appearance" | "light" => {
+        | "kubernetes" | "templates" | "servicemap" | "backups" | "restore" | "status" | "incident" | "oncall" | "changes" | "approvals" | "inbox"
+        | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
