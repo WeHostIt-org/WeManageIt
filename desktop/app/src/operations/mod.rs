@@ -1,5 +1,6 @@
 //! The Operations pages (mockups 17–23): Backups, Status, Incidents,
-//! On-Call, the Change Calendar and Approvals. Each area lives in its own
+//! On-Call, the Change Calendar and Approvals, and Fleets (mockup 24, under
+//! Infrastructure), which works the same way. Each area lives in its own
 //! file; this one routes the list page's events to them and holds what they
 //! share: the side form, times and the page state.
 
@@ -7,6 +8,7 @@ mod approvals;
 mod backups;
 mod changes;
 pub mod demo;
+mod fleets;
 mod incidents;
 mod oncall;
 mod restore;
@@ -32,6 +34,7 @@ pub enum Ops {
     OnCall(oncall::Page),
     Changes(changes::Page),
     Approvals(approvals::Page),
+    Fleets(fleets::Page),
 }
 
 impl Ops {
@@ -43,6 +46,7 @@ impl Ops {
             Ops::OnCall(p) => p.len(),
             Ops::Changes(p) => p.len(),
             Ops::Approvals(p) => p.len(),
+            Ops::Fleets(p) => p.len(),
         }
     }
 }
@@ -64,6 +68,8 @@ pub struct OpsState {
     pub pick: Option<(i32, i32)>,
     /// The approvals already seen waiting, so only new ones are announced.
     pub seen_approvals: Option<std::collections::HashSet<String>>,
+    /// The fleet deployment plan last reviewed, by deployment id.
+    pub plan: Option<(String, wmi_desktop_core::fleets::FleetPlan)>,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -131,7 +137,10 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
 }
 
 pub fn is_ops(section: Section) -> bool {
-    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall | Section::Changes | Section::Approvals)
+    matches!(
+        section,
+        Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall | Section::Changes | Section::Approvals | Section::Fleets
+    )
 }
 
 /// The live-update key whose changes refresh a section.
@@ -142,6 +151,7 @@ pub fn live_key(section: Section) -> &'static str {
         Section::Oncall => "api:/oncall",
         Section::Changes => "api:/changes",
         Section::Approvals => "api:/approvals",
+        Section::Fleets => "api:/fleets",
         _ => "",
     }
 }
@@ -194,6 +204,14 @@ pub fn heading(section: Section) -> Heading {
             vec![],
             approvals::hint(0),
         ),
+        Section::Fleets => (
+            "Infrastructure › Fleets",
+            "Fleets",
+            "Groups of servers, the stacks deployed across them, Edge jobs and the policies they are held to.",
+            &fleets::TABS,
+            vec![],
+            fleets::hint(0),
+        ),
         Section::Incident => ("Operations › Incidents", "Loading…", "", &incidents::DETAIL_TABS, vec![], incidents::hint(section)),
         _ => ("", "", "", &[], vec![], ""),
     }
@@ -207,6 +225,7 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
         Section::Oncall => oncall::table(tab),
         Section::Changes => changes::table(tab),
         Section::Approvals => approvals::table(tab),
+        Section::Fleets => fleets::table(tab),
         _ => ModelRc::default(),
     }
 }
@@ -220,6 +239,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Oncall => oncall::empty(tab),
         Section::Changes => changes::empty(tab),
         Section::Approvals => approvals::empty(tab),
+        Section::Fleets => fleets::empty(tab),
         _ => "Nothing to show.",
     }
 }
@@ -233,6 +253,7 @@ pub fn web(section: Section, tab: i32, focus: &str) -> String {
         Section::Oncall => oncall::web(tab).into(),
         Section::Changes => changes::web(tab).into(),
         Section::Approvals => "/#Approvals".into(),
+        Section::Fleets => "/#Fleets".into(),
         _ => String::new(),
     }
 }
@@ -245,6 +266,7 @@ pub async fn fetch(client: &Client, section: Section, tab: i32, focus: String) -
         Section::Incidents | Section::Incident => Ops::Incidents(incidents::fetch(client, section, tab, &focus).await?),
         Section::Oncall => Ops::OnCall(oncall::fetch(client, tab).await?),
         Section::Approvals => Ops::Approvals(approvals::fetch(client, tab).await?),
+        Section::Fleets => Ops::Fleets(fleets::fetch(client, tab).await?),
         Section::Changes => Ops::Changes(changes::fetch(client, tab, focus.parse().unwrap_or(0)).await?),
         _ => return Ok((Data::None, None)),
     };
@@ -374,6 +396,10 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             approvals::setup(s, tab);
             s.set_list_hint(approvals::hint(tab).into());
         }
+        Section::Fleets => {
+            fleets::setup(s, tab);
+            s.set_list_hint(fleets::hint(tab).into());
+        }
         Section::Changes => {
             changes::setup(s, tab);
             s.set_list_hint(changes::hint(tab).into());
@@ -399,6 +425,7 @@ impl App {
             ops.focus = "0".into();
             ops.pick = None;
         }
+        self.ops.borrow_mut().plan = None;
         setup(s, section, 0);
     }
 
@@ -433,6 +460,7 @@ impl App {
             Ops::OnCall(p) => oncall::rows(s, p, keep, visible, table),
             Ops::Changes(p) => changes::rows(s, p, keep, visible, table),
             Ops::Approvals(p) => approvals::rows(s, p, keep, visible, table),
+            Ops::Fleets(p) => fleets::rows(s, p, keep, visible, table),
         }
     }
 
@@ -464,6 +492,7 @@ impl App {
             Some(Section::Status) => self.status_selected(i),
             Some(Section::Oncall) => self.oncall_selected(i),
             Some(Section::Approvals) => self.approvals_selected(i),
+            Some(Section::Fleets) => self.fleets_selected(i),
             _ => {}
         }
     }
@@ -484,6 +513,7 @@ impl App {
             Some(Section::Status) => self.status_selected(i),
             Some(Section::Oncall) => self.oncall_selected(i),
             Some(Section::Approvals) => self.approvals_selected(i),
+            Some(Section::Fleets) => self.fleets_selected(i),
             _ => {}
         }
     }
@@ -510,6 +540,7 @@ impl App {
             Some(Section::Oncall) => self.oncall_action(id, i),
             Some(Section::Changes) => self.changes_action(id, i),
             Some(Section::Approvals) => self.approvals_action(id, i),
+            Some(Section::Fleets) => self.fleets_action(id, i),
             _ => false,
         }
     }

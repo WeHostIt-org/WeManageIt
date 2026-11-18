@@ -6,9 +6,11 @@
 //!   with PKCE), with a password, or with an API key.
 //! - [`models`] holds the API shapes the app reads; [`ops`] those of the
 //!   Operations pages (Backups, Status, Incidents, Change Calendar, Approvals).
+//! - [`fleets`] has the Fleets page's shapes, without variables.
 //! - [`live`] routes `/api/events` updates to the views that show them.
 //! - [`settings`] keeps saved servers and preferences; never secrets.
 
+pub mod fleets;
 pub mod live;
 pub mod models;
 pub mod ops;
