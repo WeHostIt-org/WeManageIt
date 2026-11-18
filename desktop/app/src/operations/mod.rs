@@ -4,6 +4,7 @@
 //! share: the side form, times and the page state.
 
 mod backups;
+mod changes;
 pub mod demo;
 mod incidents;
 mod oncall;
@@ -28,6 +29,7 @@ pub enum Ops {
     Status(status::Page),
     Incidents(incidents::Page),
     OnCall(oncall::Page),
+    Changes(changes::Page),
 }
 
 impl Ops {
@@ -37,6 +39,7 @@ impl Ops {
             Ops::Status(p) => p.len(),
             Ops::Incidents(p) => p.len(),
             Ops::OnCall(p) => p.len(),
+            Ops::Changes(p) => p.len(),
         }
     }
 }
@@ -54,6 +57,8 @@ pub struct OpsState {
     pub focus: String,
     /// The row the side form belongs to, so a reload keeps what was typed.
     pub form_owner: String,
+    /// The day and item chosen on the Change Calendar.
+    pub pick: Option<(i32, i32)>,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -114,10 +119,14 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
     s.on_restore_cancel(move || a.close_restore());
     let a = app.clone();
     s.on_compose_sent(move || a.ops_compose());
+    let a = app.clone();
+    s.on_cal_step(move |dir| a.cal_step(dir));
+    let a = app.clone();
+    s.on_cal_chosen(move |d, e| a.cal_chosen(d, e));
 }
 
 pub fn is_ops(section: Section) -> bool {
-    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall)
+    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident | Section::Oncall | Section::Changes)
 }
 
 /// The live-update key whose changes refresh a section.
@@ -126,6 +135,7 @@ pub fn live_key(section: Section) -> &'static str {
         Section::Status => "api:/uptime",
         Section::Incidents | Section::Incident => "api:/incidents",
         Section::Oncall => "api:/oncall",
+        Section::Changes => "api:/changes",
         _ => "",
     }
 }
@@ -162,6 +172,14 @@ pub fn heading(section: Section) -> Heading {
             vec![],
             oncall::hint(0),
         ),
+        Section::Changes => (
+            "Operations › Change Calendar",
+            "Change Calendar",
+            "What changed, what is planned and when changes are frozen.",
+            &changes::TABS,
+            vec![],
+            changes::hint(0),
+        ),
         Section::Incident => ("Operations › Incidents", "Loading…", "", &incidents::DETAIL_TABS, vec![], incidents::hint(section)),
         _ => ("", "", "", &[], vec![], ""),
     }
@@ -173,6 +191,7 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
         Section::Status => status::table(tab),
         Section::Incidents | Section::Incident => incidents::table(section, tab),
         Section::Oncall => oncall::table(tab),
+        Section::Changes => changes::table(tab),
         _ => ModelRc::default(),
     }
 }
@@ -184,6 +203,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Status => status::empty(tab),
         Section::Incidents | Section::Incident => incidents::empty(section, tab),
         Section::Oncall => oncall::empty(tab),
+        Section::Changes => changes::empty(tab),
         _ => "Nothing to show.",
     }
 }
@@ -195,6 +215,7 @@ pub fn web(section: Section, tab: i32, focus: &str) -> String {
         Section::Backups => "/#Backups".into(),
         Section::Status => status::web(tab).into(),
         Section::Oncall => oncall::web(tab).into(),
+        Section::Changes => changes::web(tab).into(),
         _ => String::new(),
     }
 }
@@ -206,6 +227,7 @@ pub async fn fetch(client: &Client, section: Section, tab: i32, focus: String) -
         Section::Status => Ops::Status(status::fetch(client, tab).await?),
         Section::Incidents | Section::Incident => Ops::Incidents(incidents::fetch(client, section, tab, &focus).await?),
         Section::Oncall => Ops::OnCall(oncall::fetch(client, tab).await?),
+        Section::Changes => Ops::Changes(changes::fetch(client, tab, focus.parse().unwrap_or(0)).await?),
         _ => return Ok((Data::None, None)),
     };
     Ok((Data::Ops(Box::new(ops)), None))
@@ -330,6 +352,10 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             status::setup(s, tab);
             s.set_list_hint(status::hint(tab).into());
         }
+        Section::Changes => {
+            changes::setup(s, tab);
+            s.set_list_hint(changes::hint(tab).into());
+        }
         Section::Oncall => {
             oncall::setup(s, tab);
             s.set_list_hint(oncall::hint(tab).into());
@@ -346,6 +372,11 @@ impl App {
     /// Sets up an Operations page after the shared heading: its side pane
     /// and anything that is not a table.
     pub fn ops_setup(&self, section: Section, s: &AppState) {
+        if section == Section::Changes {
+            let mut ops = self.ops.borrow_mut();
+            ops.focus = "0".into();
+            ops.pick = None;
+        }
         setup(s, section, 0);
     }
 
@@ -356,6 +387,7 @@ impl App {
         let section = s.get_section();
         clear_side(&s);
         clear(&s);
+        self.ops.borrow_mut().pick = None;
         self.close_pane();
         s.set_list_columns(columns(section, tab));
         s.set_list_rows(ModelRc::default());
@@ -377,6 +409,7 @@ impl App {
             Ops::Status(p) => status::rows(p, keep, visible, table),
             Ops::Incidents(p) => incidents::rows(s, p, keep, visible, table),
             Ops::OnCall(p) => oncall::rows(s, p, keep, visible, table),
+            Ops::Changes(p) => changes::rows(s, p, keep, visible, table),
         }
     }
 
@@ -450,6 +483,7 @@ impl App {
             Some(Section::Status) => self.status_action(id, i),
             Some(Section::Incidents) | Some(Section::Incident) => self.incidents_action(id, i),
             Some(Section::Oncall) => self.oncall_action(id, i),
+            Some(Section::Changes) => self.changes_action(id, i),
             _ => false,
         }
     }

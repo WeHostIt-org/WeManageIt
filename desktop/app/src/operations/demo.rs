@@ -7,11 +7,11 @@ use wmi_desktop_core::ops::{
     StatusUpdate,
 };
 
-use super::{backups, columns, heading, incidents, oncall, restore, status, Ops};
+use super::{backups, changes, columns, heading, incidents, oncall, restore, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 5] = ["backups", "restore", "status", "incident", "oncall"];
+pub const PAGES: [&str; 6] = ["backups", "restore", "status", "incident", "oncall", "changes"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -35,6 +35,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::Status(p) => status::rows(p, &keep, &mut visible, &mut table),
         Ops::Incidents(p) => incidents::rows(s, p, &keep, &mut visible, &mut table),
         Ops::OnCall(p) => oncall::rows(s, p, &keep, &mut visible, &mut table),
+        Ops::Changes(p) => changes::rows(s, p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
@@ -270,6 +271,25 @@ pub fn page(s: &AppState, which: &str) {
                 on_call_now: true,
             };
             show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, week, start }))));
+            s.set_list_selected(-1);
+        }
+        "changes" => {
+            let start = changes::monday(super::now(), 0);
+            let at = |d: i64, clock: &str| format!("{}T{clock}:00Z", crate::rows::date(start / 86_400 + d));
+            let cal: wmi_desktop_core::ops::ChangeCalendar = serde_json::from_value(serde_json::json!({
+                "events": [
+                    {"id": "e1", "at": at(0, "09:12"), "label": "gitlab redeploy", "decision": "allow", "state": "succeeded"},
+                    {"id": "e2", "at": at(0, "14:30"), "label": "image updates ×4", "decision": "allow", "state": "succeeded"},
+                    {"id": "e3", "at": at(1, "08:44"), "label": "docker-01 restart", "decision": "block", "actor": "kim"},
+                    {"id": "e4", "at": at(1, "22:00"), "label": "OS updates docker-02", "decision": "allow", "state": "succeeded"},
+                    {"id": "e5", "at": at(2, "03:00"), "label": "backup restore test", "decision": "allow", "state": "succeeded"}
+                ],
+                "planned": [{"id": "p1", "source": "schedule", "class": "host-maintenance", "kind": "proxmox.update", "label": "Proxmox 9.1 upgrade",
+                    "at": at(3, "20:00"), "until": at(3, "23:00"), "servers": ["pve-1", "pve-2", "pve-3"], "conflict": "block", "link": "#Proxmox"}],
+                "freezes": [{"freezeId": "f", "title": "Weekend freeze", "mode": "block", "from": at(4, "18:00"), "to": at(7, "00:00")}]
+            }))
+            .unwrap_or_default();
+            show(s, Section::Changes, 0, &Ops::Changes(changes::Page::Calendar(Box::new(changes::Week { cal, start }))));
             s.set_list_selected(-1);
         }
         _ => {}
