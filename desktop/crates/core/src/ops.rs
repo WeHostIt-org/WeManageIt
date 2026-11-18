@@ -313,7 +313,13 @@ pub struct Incident {
     pub urgency: String,
     pub state: String,
     pub source: String,
+    pub escalation_policy_id: String,
     pub escalation_policy: String,
+    /// maintenance or rule when nobody is paged for it.
+    pub suppressed: String,
+    pub resolve_reason: String,
+    #[serde(deserialize_with = "list")]
+    pub runbooks: Vec<Runbook>,
     pub escalation_step: i64,
     pub next_escalation_at: Option<String>,
     pub signal_count: i64,
@@ -365,6 +371,47 @@ pub struct PagesSummary {
     pub sent: i64,
     pub pending: i64,
     pub failed: i64,
+}
+
+/// A runbook linked to an incident's resources.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Runbook {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub url: String,
+}
+
+/// `GET /api/incidents/{id}/pages`: each page sent, or still to send.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PageDelivery {
+    pub id: i64,
+    pub username: String,
+    pub alerter: String,
+    pub kind: String,
+    pub provider: String,
+    pub event: String,
+    pub step: i64,
+    pub round: i64,
+    pub state: String,
+    pub attempts: i64,
+    pub error: String,
+    pub due: String,
+    pub sent_at: Option<String>,
+}
+
+/// `GET /api/incidents/{id}/review`: the post-incident review, in Markdown
+/// sections.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Review {
+    pub state: String,
+    pub owner: String,
+    pub due_at: Option<String>,
+    pub sections: std::collections::BTreeMap<String, String>,
+    pub published_at: Option<String>,
 }
 
 /// `GET /api/incidents/{id}/timeline`: newest first; `before` pages on.

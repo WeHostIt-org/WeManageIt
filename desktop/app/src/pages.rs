@@ -183,7 +183,8 @@ fn live_key(section: Section) -> &'static str {
 }
 
 /// Every key the app follows while signed in.
-pub const LIVE_KEYS: [&str; 7] = ["api:/environments", "api:/stacks", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals", "api:/uptime"];
+pub const LIVE_KEYS: [&str; 8] =
+    ["api:/environments", "api:/stacks", "api:/jobs", "api:/alerts", "api:/notifications", "api:/terminals", "api:/uptime", "api:/incidents"];
 
 pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row }
@@ -1184,7 +1185,7 @@ impl App {
             Some(section) if kind_of(section).is_some() => platforms::web(kind_of(section).unwrap_or(Kind::Swarm)).to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
             Some(section) if crate::operations::is_ops(section) => {
-                crate::operations::web(section, self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0))
+                self.ops_web(section, self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0))
             }
             Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
@@ -1217,13 +1218,14 @@ impl App {
             _ => self.server_tab.get(),
         };
         let platform = self.platform.borrow().clone();
+        let focus = self.ops.borrow().focus.clone();
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
             let result = match (section, platform) {
                 (Section::Platform, Some(p)) => cluster_tab(&client, &p, tab).await,
                 (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
-                (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab).await,
+                (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab, focus).await,
                 _ => fetch(&client, section, server, stack, tab).await,
             };
             on_ui(move |app, ui| {
@@ -2110,10 +2112,14 @@ impl App {
         self.rt.spawn(async move {
             let alerts: wemanageit::Result<Vec<Alert>> = client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "1000")], None).await;
             let inbox: wemanageit::Result<Inbox> = client.call_as("GET", "/api/notifications", &[("unread", "true"), ("limit", "20")], None).await;
+            let incidents = crate::operations::open_incidents(&client).await;
             on_ui(move |app, ui| {
                 let s = ui.global::<AppState>();
                 if let Ok(a) = alerts {
                     s.set_open_alerts(a.len() as i32);
+                }
+                if let Some(n) = incidents {
+                    s.set_incidents_count(n);
                 }
                 if let Ok(i) = inbox {
                     s.set_unread_count(i.unread as i32);

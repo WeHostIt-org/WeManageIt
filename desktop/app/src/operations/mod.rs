@@ -5,6 +5,7 @@
 
 mod backups;
 pub mod demo;
+mod incidents;
 mod restore;
 mod status;
 
@@ -24,6 +25,7 @@ pub use restore::RestoreForm;
 pub enum Ops {
     Backups(backups::Page),
     Status(status::Page),
+    Incidents(incidents::Page),
 }
 
 impl Ops {
@@ -31,6 +33,7 @@ impl Ops {
         match self {
             Ops::Backups(p) => p.len(),
             Ops::Status(p) => p.len(),
+            Ops::Incidents(p) => p.len(),
         }
     }
 }
@@ -44,6 +47,8 @@ pub struct OpsState {
     pub restore: Option<RestoreForm>,
     /// What each side-table row opens: an id and a label.
     pub side: Vec<(String, String)>,
+    /// The record a detail page shows, such as an incident's id.
+    pub focus: String,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -102,16 +107,19 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
     s.on_restore_run(move || a.restore_run());
     let a = app.clone();
     s.on_restore_cancel(move || a.close_restore());
+    let a = app.clone();
+    s.on_compose_sent(move || a.ops_compose());
 }
 
 pub fn is_ops(section: Section) -> bool {
-    matches!(section, Section::Backups | Section::Status)
+    matches!(section, Section::Backups | Section::Status | Section::Incidents | Section::Incident)
 }
 
 /// The live-update key whose changes refresh a section.
 pub fn live_key(section: Section) -> &'static str {
     match section {
         Section::Status => "api:/uptime",
+        Section::Incidents | Section::Incident => "api:/incidents",
         _ => "",
     }
 }
@@ -132,6 +140,15 @@ pub fn heading(section: Section) -> Heading {
             vec![],
             status::hint(0),
         ),
+        Section::Incidents => (
+            "Operations › Incidents",
+            "Incidents",
+            "Incidents raised from alerts and integrations, and who is working on them.",
+            &incidents::TABS,
+            vec![],
+            incidents::hint(section),
+        ),
+        Section::Incident => ("Operations › Incidents", "Loading…", "", &incidents::DETAIL_TABS, vec![], incidents::hint(section)),
         _ => ("", "", "", &[], vec![], ""),
     }
 }
@@ -140,6 +157,7 @@ pub fn columns(section: Section, tab: i32) -> ModelRc<TableColumn> {
     match section {
         Section::Backups => backups::table(tab),
         Section::Status => status::table(tab),
+        Section::Incidents | Section::Incident => incidents::table(section, tab),
         _ => ModelRc::default(),
     }
 }
@@ -149,13 +167,15 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
     match section {
         Section::Backups => backups::empty(tab),
         Section::Status => status::empty(tab),
+        Section::Incidents | Section::Incident => incidents::empty(section, tab),
         _ => "Nothing to show.",
     }
 }
 
 /// The web app's page for a section.
-pub fn web(section: Section, tab: i32) -> String {
+pub fn web(section: Section, tab: i32, focus: &str) -> String {
     match section {
+        Section::Incidents | Section::Incident => incidents::web(section, focus),
         Section::Backups => "/#Backups".into(),
         Section::Status => status::web(tab).into(),
         _ => String::new(),
@@ -163,10 +183,11 @@ pub fn web(section: Section, tab: i32) -> String {
 }
 
 /// Fetches a section's tab.
-pub async fn fetch(client: &Client, section: Section, tab: i32) -> wemanageit::Result<(Data, Option<String>)> {
+pub async fn fetch(client: &Client, section: Section, tab: i32, focus: String) -> wemanageit::Result<(Data, Option<String>)> {
     let ops = match section {
         Section::Backups => Ops::Backups(backups::fetch(client, tab).await?),
         Section::Status => Ops::Status(status::fetch(client, tab).await?),
+        Section::Incidents | Section::Incident => Ops::Incidents(incidents::fetch(client, section, tab, &focus).await?),
         _ => return Ok((Data::None, None)),
     };
     Ok((Data::Ops(Box::new(ops)), None))
@@ -181,6 +202,11 @@ pub(crate) async fn list<T: DeserializeOwned>(client: &Client, p: &str, query: &
         _ => Value::Array(vec![]),
     };
     Ok(serde_json::from_value::<Option<Vec<T>>>(items)?.unwrap_or_default())
+}
+
+/// The open incidents, for the sidebar's count.
+pub async fn open_incidents(client: &Client) -> Option<i32> {
+    incidents::open_count(client).await
 }
 
 /// Clears what only Operations pages show, when any page opens.
@@ -286,6 +312,10 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             status::setup(s, tab);
             s.set_list_hint(status::hint(tab).into());
         }
+        Section::Incidents | Section::Incident => {
+            incidents::setup(s, section, tab);
+            s.set_list_hint(incidents::hint(section).into());
+        }
         _ => {}
     }
 }
@@ -323,6 +353,26 @@ impl App {
         match ops {
             Ops::Backups(p) => backups::rows(s, p, keep, visible, table),
             Ops::Status(p) => status::rows(p, keep, visible, table),
+            Ops::Incidents(p) => incidents::rows(s, p, keep, visible, table),
+        }
+    }
+
+    /// The web app's page for what is shown, down to the record.
+    pub fn ops_web(&self, section: Section, tab: i32) -> String {
+        let number = self
+            .with_ops(|o| match o {
+                Ops::Incidents(incidents::Page::Detail(d)) => Some(d.incident.number.to_string()),
+                _ => None,
+            })
+            .flatten()
+            .unwrap_or_default();
+        web(section, tab, &number)
+    }
+
+    /// The note box under a page's table was sent.
+    pub fn ops_compose(&self) {
+        if self.ui.upgrade().map(|ui| ui.global::<AppState>().get_section()) == Some(Section::Incident) {
+            self.incident_note();
         }
     }
 
@@ -360,6 +410,7 @@ impl App {
         match section {
             Some(Section::Backups) => self.backups_activated(i),
             Some(Section::Status) => self.status_activated(i),
+            Some(Section::Incidents) => self.incidents_activated(i),
             _ => {}
         }
     }
@@ -371,6 +422,7 @@ impl App {
         match section {
             Some(Section::Backups) => self.backups_action(id, i),
             Some(Section::Status) => self.status_action(id, i),
+            Some(Section::Incidents) | Some(Section::Incident) => self.incidents_action(id, i),
             _ => false,
         }
     }

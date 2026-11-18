@@ -7,11 +7,11 @@ use wmi_desktop_core::ops::{
     StatusUpdate,
 };
 
-use super::{backups, columns, heading, restore, status, Ops};
+use super::{backups, columns, heading, incidents, restore, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 3] = ["backups", "restore", "status"];
+pub const PAGES: [&str; 4] = ["backups", "restore", "status", "incident"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -33,6 +33,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
     match ops {
         Ops::Backups(p) => backups::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Status(p) => status::rows(p, &keep, &mut visible, &mut table),
+        Ops::Incidents(p) => incidents::rows(s, p, &keep, &mut visible, &mut table),
     }
     s.set_list_summary(format!("{} shown · updated live", table.len()).into());
     s.set_list_rows(crate::rows::model(table));
@@ -180,6 +181,37 @@ pub fn page(s: &AppState, which: &str) {
             show(s, Section::Status, 1, &Ops::Status(status::Page::Incidents(list, pages)));
             let fields = status::incident_side(s, &first);
             s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
+        }
+        "incident" => {
+            let incident: wmi_desktop_core::ops::Incident = serde_json::from_value(serde_json::json!({
+                "id": "u142", "number": 142, "title": "GitLab is down", "severity": 2, "state": "triggered",
+                "source": "alert \u{201c}gitlab-web down\u{201d}", "signalCount": 3, "triggeredAt": today("08:41"),
+                "escalationPolicy": "Homelab default", "escalationPolicyId": "p", "escalationStep": 2,
+                "nextEscalationAt": today("08:52"), "can": ["acknowledge", "resolve", "note"],
+                "responders": [{"userId": "1", "username": "kyle"}, {"userId": "2", "username": "kim"}],
+                "resources": [{"kind": "server", "id": "e1", "name": "docker-01"}, {"kind": "stack", "id": "s1", "name": "gitlab"}],
+                "runbooks": [{"id": "r", "title": "GitLab recovery"}]
+            }))
+            .unwrap_or_default();
+            let now: wmi_desktop_core::ops::OnCallNow = serde_json::from_value(serde_json::json!({"steps": [
+                {"position": 1, "people": [{"id": "1", "name": "kyle"}]},
+                {"position": 2, "people": [{"id": "2", "name": "kim"}]},
+                {"position": 3, "people": [{"id": "t", "name": "Platform team"}]}
+            ]}))
+            .unwrap_or_default();
+            let item =
+                |at: &str, title: &str, outcome: &str| serde_json::json!({"at": today(at), "source": "", "kind": "event", "title": title, "outcome": outcome});
+            let timeline: wmi_desktop_core::ops::Timeline = serde_json::from_value(serde_json::json!({"items": [
+                item("08:47", "Paged kim by push and SMS", "escalation step 2"),
+                item("08:46", "Signal: postgres-gitlab unhealthy", "merged in"),
+                {"at": today("08:44"), "kind": "note", "title": "Note", "event": {"kind": "note", "actorName": "kyle", "body": "disk on docker-01 at 100%"}},
+                item("08:42", "Paged kyle by push", "escalation step 1 · not acknowledged in 5 min"),
+                item("08:41", "Triggered from alert gitlab-web down on docker-01", "")
+            ]}))
+            .unwrap_or_default();
+            let d = incidents::Detail { incident, tab: incidents::DetailTab::Timeline(timeline), now, pages: vec![] };
+            show(s, Section::Incident, 1, &Ops::Incidents(incidents::Page::Detail(Box::new(d))));
+            s.set_list_selected(-1);
         }
         _ => {}
     }
