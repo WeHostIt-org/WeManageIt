@@ -170,6 +170,30 @@ shared HTML file can't run in WeManageIt's address.
 People who sign in with a second factor finish signing in on WeManageIt's main sign-in page and then open the File
 Share page from the account menu.
 
+### Its own hostname
+
+The File Share page can have a hostname of its own, such as `files.example.com`, so that people outside never see
+Core's address. An administrator enters it under File sharing → Protocols → **File Share Page** → **Hostname** and
+saves (this asks you to confirm it's you). Then:
+
+1. Add a `TXT` record named `_wemanageit-files.<hostname>` holding the token the panel shows (`wmi-files-…`; it is
+   public, not a secret).
+2. Point the hostname at Core: a DNS record for Core's address, or a route on the reverse proxy in front of Core.
+3. Press **Verify**. Core looks up the record and fetches `/.well-known/wemanageit-files/<token>` on the hostname
+   (HTTPS, then HTTP). Both must pass.
+
+Once verified, Core gets a certificate for the name as it does for status page domains: from Let's Encrypt when Core
+serves HTTPS itself and the name is public, from Core's own authority for a private name, or none when a proxy ends TLS.
+On that hostname only the File Share page (`/files/`), links (`/s/…`), WebDAV (`/dav/`) and password sign-in answer;
+`/` leads to `/files/`, and the main app, its API, agents and SCIM are not found. People with a second factor or
+single sign-on sign in on Core's main address. A failed re-check of a verified name keeps it working and shows the
+error. Clearing the field removes the name.
+
+Core refuses its own names and status page domains. A name on the same site as Core (for example `files.example.com`
+next to `core.example.com`) needs **Same Site As Core** ticked, because pages there count as same-site to Core's
+cookies; a name under another domain is safer. Changes and checks are audited (`fileshare.hostname.update`,
+`fileshare.hostname.verify`).
+
 ## SFTP and SCP
 
 File programs such as `sftp`, `scp`, WinSCP, FileZilla, Cyberduck and rclone reach the same shares over SFTP.

@@ -1687,6 +1687,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	certificateModule.PublicURL = actionModule.PublicURL
 	// FTPS serves Core's certificate, so renewals apply.
 	fileshareModule.TLS = certificateModule.TLSConfig
+	// The File Share hostname gets its certificate as status domains do.
+	fileshareModule.CoreNames = certificateModule.CoreNames
+	fileshareModule.SetHostname = func(host string) {
+		names := []certificates.Name{}
+		if host != "" {
+			mode := "internal"
+			switch {
+			case !certificateModule.ServesTLS():
+				mode = "proxy"
+			case certificates.PublicName(host):
+				mode = "acme"
+			}
+			names = append(names, certificates.Name{Host: host, Mode: mode})
+		}
+		certificateModule.SetNames("file-share", names)
+	}
+	fileshareModule.HostCert = func(host string) fileshare.HostCertificate {
+		st := certificateModule.NameState(host)
+		return fileshare.HostCertificate{Mode: st.Mode, State: st.State, Error: st.Error, NotAfter: st.NotAfter}
+	}
 	// Compliance and drift: benchmarks, CEL policies at admission and
 	// continuously, drift, waivers, remediation and reports.
 	complianceModule, err := compliance.New(migrationCtx, db, vault, queue)
@@ -1986,7 +2006,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
-	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
+	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
 	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {

@@ -29449,6 +29449,65 @@
       "FilePage": {
         "additionalProperties": false,
         "properties": {
+          "certificate": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "error": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "notAfter": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "routing": {
+                    "type": "boolean"
+                  },
+                  "txt": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "helpText": {
             "type": "string"
           },
@@ -29458,11 +29517,31 @@
           "path": {
             "type": "string"
           },
+          "record": {
+            "type": "string"
+          },
+          "sameSite": {
+            "type": "boolean"
+          },
           "state": {
             "type": "string"
           },
           "title": {
             "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -29472,6 +29551,19 @@
         "properties": {
           "helpText": {
             "type": "string"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sameSite": {
+            "type": "boolean"
           },
           "title": {
             "type": "string"
@@ -210324,7 +210416,7 @@
     },
     "/api/file-page": {
       "get": {
-        "description": "Path, hostname (with its state) and the page's title and help text.",
+        "description": "Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.",
         "operationId": "get_api_file_page",
         "parameters": [],
         "responses": {
@@ -210444,7 +210536,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. Audited (fileshare.page.update).",
+        "description": "title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; \"\" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).",
         "operationId": "put_api_file_page",
         "parameters": [
           {
@@ -210579,6 +210671,139 @@
           }
         ],
         "summary": "Change the File Share page settings",
+        "tags": [
+          "file-page"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/file-page/domain/verify": {
+      "post": {
+        "description": "Checks the TXT record _wemanageit-files.\u003chostname\u003e holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/\u003ctoken\u003e). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).",
+        "operationId": "post_api_file_page_domain_verify",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilePage"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Verify the File Share hostname",
         "tags": [
           "file-page"
         ],

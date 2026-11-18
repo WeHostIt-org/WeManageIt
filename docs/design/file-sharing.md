@@ -306,7 +306,7 @@ CREATE TABLE file_transfer_jobs(
 
 The job row is a convenience record: the Flow is the truth (§12.3).
 
-### 5.8 Version 8 (phases F10 and F11): LAN connectors
+### 5.8 Version 9 (phases F10 and F11): LAN connectors
 
 ```sql
 CREATE TABLE file_connectors(
@@ -865,6 +865,26 @@ On that host only `/files/…`, `/files-api/…`, `/s/…` (links), `/dav/…` (
 paths answer; the main app, `/api/`, agents, SCIM and webhooks are not found there (a `FileHosts` wrapper next to
 `StatusHosts` in `server.go`). A name same-site with Core needs the `sameSite` confirmation, as in Security 13.
 
+### 10.5 As built in F9
+
+- Migration v8 adds `checked_at`, `verified_at`, `check_txt`, `check_routing`, `check_error` and `same_site` to
+  `file_page_settings`; the LAN connectors' migration becomes v9 (§5.8).
+- `PUT /api/file-page` takes `hostname` (nil keeps, `""` removes) and `sameSite`. A new name is normalised (lower case,
+  IDNA, no port, IP or wildcard, at least one dot), checked against Core's names (`CoreNames`) and status domains,
+  needs step-up, gets a new token (`wmi-files-<32 hex>`) and starts `pending`. `POST /api/file-page/domain/verify`
+  (admin) checks the TXT record and routing (the well-known proof, HTTPS then HTTP, up to three redirects on the same
+  host; tokens compared in constant time) and sets `verified` or `failed`; a verified name stays verified on a failed
+  re-check. There is no periodic re-check, and DNS pointing at configured targets is not an alternative to the TXT
+  record: both TXT and routing are required.
+- `FileHosts` (`hostname.go`) sits between `PreviewHosts` and `StatusHosts`. It caches the state for 15 seconds. On the
+  hostname: the proof answers while pending; ACME challenges pass; anything else is 404 until verified; then `/` → 302
+  `/files/`, and only `/files/`, `/files-api/`, `/s/`, `/dav/`, `/assets/`, `/icons/`, `/robots.txt`, `/favicon.ico`
+  and `POST /api/auth/login|logout` pass. Only password sign-in works there; 2FA and SSO finish on Core's address.
+- The certificate goes through `certificates.SetNames("file-share", …)`: `acme` for a public name when Core serves
+  TLS, `internal` for a private one, `proxy` when a proxy ends TLS. The panel shows its state; there is no issue date
+  in the API, so the panel shows "valid until" instead of the mockup's "issued".
+- Tests: `internal/server/filehost_test.go` (TestFileHostname) and `fileshare/hostname_test.go`.
+
 ## 11. Public links
 
 ### 11.1 Kinds
@@ -1356,7 +1376,7 @@ entries, tests and the README status row updated.
 | **F7 Transfer Jobs** | Migration v7; File Transfer node; Transfer Jobs page and editor; schedules, alerts, run history. | Scheduled copy, move and sync. |
 | **F8 FTPS server** | `ftpserverlib`; explicit and implicit TLS; passive range; plain FTP switch and its limits. | FTPS for legacy clients. |
 | **F9 File Share hostname** | `file_page_settings` hostname, proof, certificate, `FileHosts`. | `files.example.com`. |
-| **F10 LAN connector: NFS** | Migration v8; agent option `-file-connector`; connector task and stream; go-nfs on the agent; Connectors panel. NFS client for File Connections. | NFS on the customer LAN. |
+| **F10 LAN connector: NFS** | Migration v9; agent option `-file-connector`; connector task and stream; go-nfs on the agent; Connectors panel. NFS client for File Connections. | NFS on the customer LAN. |
 | **F11 LAN connector: SMB** | Hardened Go SMB server on the agent (§19, decision 8; dropped for WebDAV if it does not hold up), NT hashes, SMB client for File Connections. | SMB on the customer LAN. |
 | **Later** | §13. | |
 

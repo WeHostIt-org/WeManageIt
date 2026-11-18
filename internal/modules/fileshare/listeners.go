@@ -109,6 +109,7 @@ func (m *Module) RunListeners(ctx context.Context) {
 			seen, last = n, time.Now()
 			m.applySFTP(ctx, l)
 			m.applyFTPS(ctx, fl, ftp)
+			m.syncHostname(ctx)
 		}
 		select {
 		case <-ctx.Done():

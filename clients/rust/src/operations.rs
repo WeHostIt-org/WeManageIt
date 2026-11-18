@@ -4002,7 +4002,7 @@ impl Client {
 
     /// Read the File Share page settings.
     ///
-    /// Path, hostname (with its state) and the page's title and help text.
+    /// Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.
     ///
     /// `GET /api/file-page` · requires administrator.
     pub async fn read_file_share_page_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -4011,13 +4011,22 @@ impl Client {
 
     /// Change the File Share page settings.
     ///
-    /// title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. Audited (fileshare.page.update).
+    /// title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; "" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).
     ///
     /// `PUT /api/file-page` · requires administrator.
     ///
     /// Body schema: `FilePageInput` in the OpenAPI contract.
     pub async fn change_file_share_page_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/file-page", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Verify the File Share hostname.
+    ///
+    /// Checks the TXT record _wemanageit-files.<hostname> holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/<token>). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).
+    ///
+    /// `POST /api/file-page/domain/verify` · requires administrator.
+    pub async fn verify_file_share_hostname(&self) -> Result<Value> {
+        self.call("POST", "/api/file-page/domain/verify", &[], None).await
     }
 
     /// List File Connections.

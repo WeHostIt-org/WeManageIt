@@ -380,6 +380,17 @@
   min-width: 0;
 }
 
+/* Protocols: the File Share hostname's status and DNS instructions. */
+.fs-host {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  line-height: 1.5;
+}
+.fs-host .fs-copy {
+  justify-self: stretch;
+}
+
 /* Protocols: settings beside the host key, stacked on narrow screens. */
 .fs-protocol {
   display: grid;

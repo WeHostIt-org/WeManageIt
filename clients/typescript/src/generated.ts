@@ -361,8 +361,8 @@ export type FileConnectionTest = { entries: number; message: string; ok: boolean
 export type FileContent = string;
 export type FileDownload = string;
 export type FileListing = { entries: ({ mode: string; modified: string; name: string; size: number; type: string; })[] | null; path: string; share: { caps: { create: boolean; download: boolean; list: boolean; manage: boolean; modify: boolean; ownOnly: boolean; }; description: string; expires: string | null; level: string; name: string; protocols: string[] | null; quotaBytes: number | null; slug: string; unavailable: string; uploadedToday: number; usedBytes: number; }; };
-export type FilePage = { helpText: string; hostname: string; path: string; state: string; title: string; };
-export type FilePageInput = { helpText?: string; title?: string; };
+export type FilePage = { certificate: { error: string; mode: string; notAfter: string | null; state: string; } | null; check: { at: string; error: string; routing: boolean; txt: boolean; } | null; helpText: string; hostname: string; path: string; record: string; sameSite: boolean; state: string; title: string; token: string; verifiedAt: string | null; };
+export type FilePageInput = { helpText?: string; hostname?: string | null; sameSite?: boolean; title?: string; };
 export type FileProtocol = { available: boolean; enabled: boolean; hostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; listen: string; oldHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; options: { allowPlain: boolean; idleMinutes: number; implicitListen: string; maxConnections: number; maxPerAddress: number; passiveEnd: number; passiveHost: string; passiveStart: number; rsaKey: boolean; scp: boolean; }; protocol: string; rsaHostKey: { algorithm: string; fingerprint: string; knownHosts: string; until: string | null; } | null; state: { address: string; error: string; listening: boolean; role: string; sessions: number; }; updatedAt: string; version: number; };
 export type FileProtocolInput = { enabled: boolean; listen: string; options?: { allowPlain?: boolean; idleMinutes?: number; implicitListen?: string; maxConnections?: number; maxPerAddress?: number; passiveEnd?: number; passiveHost?: string; passiveStart?: number; rsaKey?: boolean; scp?: boolean; }; version?: number; };
 export type FileShare = { allowChanges: boolean; allowSystem: boolean; anonymous: { protocols: string[] | null; upload: boolean; }; connection: string; connectionId: string; createdAt: string; createdBy: string; description: string; environmentId: string; grants: number; hostManagement: boolean; id: string; level: string; links: number; manage: boolean; maxFileBytes: number | null; mountChanged: boolean; mountIdentity: string; name: string; path: string; protocols: string[] | null; quotaBytes: number | null; readOnly: boolean; server: string; showHidden: boolean; slug: string; source: string; state: string; updatedAt: string; usedAt: string | null; usedBytes: number; version: number; volume: string; writable: boolean; writesUnavailable: string; };
@@ -3789,16 +3789,22 @@ export interface Operations {
   rotateSSHHostKey(): Promise<FileProtocol>;
   /**
    * Read the File Share page settings.
-   * Path, hostname (with its state) and the page's title and help text.
+   * Path, hostname with its state (none, pending, verified or failed), the TXT record and token that prove it, the last check, the certificate's state once verified, and the page's title and help text.
    * `GET /api/file-page` · requires administrator.
    */
   readFileSharePageSettings(query?: Query): Promise<FilePage>;
   /**
    * Change the File Share page settings.
-   * title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. Audited (fileshare.page.update).
+   * title (at most 80 characters) and helpText (at most 500), one line each, shown on the File Share page. hostname (optional; "" removes it) sets the File Share hostname: a DNS name, not Core's own or a status page's; one on the same site as Core needs sameSite. A new hostname needs step-up, starts pending with a new token and is audited (fileshare.hostname.update). Audited (fileshare.page.update).
    * `PUT /api/file-page` · requires administrator.
    */
   changeFileSharePageSettings(body: FilePageInput): Promise<FilePage>;
+  /**
+   * Verify the File Share hostname.
+   * Checks the TXT record _wemanageit-files.<hostname> holds the token and that the hostname reaches this Core (/.well-known/wemanageit-files/<token>). Both pass: verified, and the hostname gets a certificate and serves only the File Share page. A failed re-check of a verified name keeps it verified and records the error. Audited (fileshare.hostname.verify).
+   * `POST /api/file-page/domain/verify` · requires administrator.
+   */
+  verifyFileShareHostname(): Promise<FilePage>;
   /**
    * List File Connections.
    * Needs File sharing management. Saved client connections (SFTP, FTPS, WebDAV) with their Credential's name, the shares that use them and the last check; for administrators also SSH Servers, as source ssh-server (read-through).
@@ -12968,6 +12974,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   useConfigMapOrSecretInWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",["id","ns","kind","name"],true],
   verifyAuditChain: ["GET","/api/audit/verify",[],false],
   verifyExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/verify",["id","cid"],true],
+  verifyFileShareHostname: ["POST","/api/file-page/domain/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],

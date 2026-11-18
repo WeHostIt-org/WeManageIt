@@ -66,6 +66,60 @@ import {
   type FileProtocol,
 } from "./model";
 import { ftpsText, ipv4Problem, passivePorts, passiveRange } from "./model";
+import { pageHostText, sameSiteProblem, type FilePage } from "./model";
+
+test("pageHostText words the File Share hostname", () => {
+  const date = (at: string) => at.slice(0, 10);
+  const p: FilePage = {
+    path: "/files",
+    hostname: "",
+    state: "none",
+    sameSite: false,
+    title: "",
+    helpText: "",
+  };
+  assert.equal(pageHostText(p, date), null);
+  const host = { ...p, hostname: "files.example.com" };
+  assert.deepEqual(pageHostText({ ...host, state: "pending" }, date), {
+    tone: "warn",
+    text: "Pending Verification",
+  });
+  assert.deepEqual(pageHostText({ ...host, state: "failed" }, date), {
+    tone: "bad",
+    text: "Verification Failed",
+  });
+  const ok = { ...host, state: "verified" as const };
+  assert.deepEqual(pageHostText(ok, date), { tone: "good", text: "Verified" });
+  const cert = (state: string, notAfter?: string) =>
+    pageHostText(
+      { ...ok, certificate: { mode: "acme", state, notAfter } },
+      date,
+    );
+  assert.deepEqual(cert("valid", "2027-01-03T00:00:00Z"), {
+    tone: "good",
+    text: "Verified · certificate valid until 2027-01-03",
+  });
+  assert.equal(
+    cert("internal", "2027-01-03T00:00:00Z")?.text,
+    "Verified · certificate valid until 2027-01-03",
+  );
+  assert.equal(cert("waiting")?.text, "Verified · certificate pending");
+  assert.equal(cert("proxy")?.text, "Verified · certificate from the proxy");
+  assert.deepEqual(cert("failed"), {
+    tone: "warn",
+    text: "Verified · certificate failed",
+  });
+  assert.deepEqual(cert("unavailable"), {
+    tone: "warn",
+    text: "Verified · no certificate",
+  });
+  assert.ok(
+    sameSiteProblem(
+      "The name is on the same site as Core (core.example.com): pages there could send requests",
+    ),
+  );
+  assert.ok(!sameSiteProblem("Hostname is not a valid DNS name"));
+});
 
 test("linkState words every state a link has", () => {
   assert.deepEqual(linkState("active"), { tone: "good", text: "Active" });

@@ -165,6 +165,11 @@ ALTER TABLE file_shares ADD CONSTRAINT file_shares_connection FOREIGN KEY (conne
  owner_id uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
  version integer NOT NULL DEFAULT 1);
 CREATE UNIQUE INDEX file_transfer_jobs_name ON file_transfer_jobs(lower(name));`,
+	// 8 (F9): the File Share hostname's last check. (Design §5.8 numbered
+	// LAN connectors 8; they are 9, as F9 came first.)
+	`ALTER TABLE file_page_settings ADD COLUMN checked_at timestamptz, ADD COLUMN verified_at timestamptz,
+ ADD COLUMN check_txt boolean NOT NULL DEFAULT false, ADD COLUMN check_routing boolean NOT NULL DEFAULT false,
+ ADD COLUMN check_error text NOT NULL DEFAULT '', ADD COLUMN same_site boolean NOT NULL DEFAULT false;`,
 }
 
 // Module keeps file channels to agents and the uploads through them.
@@ -225,6 +230,13 @@ type Module struct {
 	// TLS is Core's TLS server configuration (certificates.TLSConfig), for
 	// FTPS; nil leaves FTPS off.
 	TLS func() *tls.Config
+	// SetHostname gives the certificates module the verified File Share
+	// hostname ("" for none); CoreNames are Core's own names; HostCert is
+	// the hostname's certificate state. nil leaves each out.
+	SetHostname func(host string)
+	CoreNames   func() []string
+	HostCert    func(host string) HostCertificate
+	hosts       fileHosts
 
 	// anon counts anonymous sessions; shareLimits are the per-share
 	// anonymous bandwidth limiters.

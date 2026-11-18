@@ -500,26 +500,56 @@ func (m *Module) rotateKey(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// FilePage is the File Share page's settings.
+// FilePage is the File Share page's settings. State is the hostname's:
+// none, pending, verified or failed. Record and Token are the TXT record
+// that proves it (public, not a secret).
 type FilePage struct {
-	Path     string `json:"path"`
-	Hostname string `json:"hostname"`
-	State    string `json:"state"`
-	Title    string `json:"title"`
-	HelpText string `json:"helpText"`
+	Path        string           `json:"path"`
+	Hostname    string           `json:"hostname"`
+	State       string           `json:"state"`
+	Record      string           `json:"record,omitempty"`
+	Token       string           `json:"token,omitempty"`
+	SameSite    bool             `json:"sameSite"`
+	Check       *HostCheck       `json:"check,omitempty"`
+	VerifiedAt  *time.Time       `json:"verifiedAt,omitempty"`
+	Certificate *HostCertificate `json:"certificate,omitempty"`
+	Title       string           `json:"title"`
+	HelpText    string           `json:"helpText"`
 }
 
-// FilePageInput changes the File Share page's title and help text (the
-// hostname comes with phase F9).
+// FilePageInput changes the File Share page's title, help text and
+// hostname (nil keeps it; "" removes it). SameSite confirms a hostname on
+// the same site as Core.
 type FilePageInput struct {
-	Title    string `json:"title"`
-	HelpText string `json:"helpText"`
+	Title    string  `json:"title"`
+	HelpText string  `json:"helpText"`
+	Hostname *string `json:"hostname,omitempty"`
+	SameSite bool    `json:"sameSite,omitempty"`
 }
 
 func (m *Module) filePage(ctx context.Context) (FilePage, error) {
 	var p FilePage
-	err := m.DB.QueryRow(ctx, `SELECT path,hostname,state,title,help_text FROM file_page_settings`).Scan(&p.Path, &p.Hostname, &p.State, &p.Title, &p.HelpText)
-	return p, err
+	var checked *time.Time
+	var c HostCheck
+	err := m.DB.QueryRow(ctx, `SELECT path,hostname,state,token,same_site,checked_at,check_txt,check_routing,check_error,verified_at,title,help_text FROM file_page_settings`).
+		Scan(&p.Path, &p.Hostname, &p.State, &p.Token, &p.SameSite, &checked, &c.TXT, &c.Routing, &c.Error, &p.VerifiedAt, &p.Title, &p.HelpText)
+	if err != nil {
+		return p, err
+	}
+	if p.Hostname != "" {
+		p.Record = "_wemanageit-files." + p.Hostname
+	} else {
+		p.Token = ""
+	}
+	if checked != nil {
+		c.At = *checked
+		p.Check = &c
+	}
+	if p.State == "verified" && m.HostCert != nil {
+		cert := m.HostCert(p.Hostname)
+		p.Certificate = &cert
+	}
+	return p, nil
 }
 
 func (m *Module) getFilePage(w http.ResponseWriter, r *http.Request) {
@@ -557,6 +587,35 @@ func (m *Module) updateFilePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
+	cur, err := m.filePage(ctx)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	host := cur.Hostname
+	if in.Hostname != nil {
+		host = ""
+		if strings.TrimSpace(*in.Hostname) != "" {
+			if host, err = normalizeHost(*in.Hostname); err != nil {
+				platform.Error(w, 400, err.Error())
+				return
+			}
+		}
+	}
+	changed := host != cur.Hostname
+	if changed && host != "" {
+		if err := m.checkNewHostname(ctx, host, in.SameSite); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		// A new name serves sign-in pages: confirm it's you.
+		if m.StepUp == nil || !m.StepUp(w, r) {
+			if m.StepUp == nil {
+				platform.Error(w, 403, "Confirm it's you first")
+			}
+			return
+		}
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		fail(w, err)
@@ -567,6 +626,21 @@ func (m *Module) updateFilePage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if changed {
+		state, token := "none", ""
+		if host != "" {
+			state, token = "pending", newHostToken()
+		}
+		if _, err = tx.Exec(ctx, `UPDATE file_page_settings SET hostname=$1,token=$2,state=$3,same_site=$4,checked_at=NULL,verified_at=NULL,check_txt=false,check_routing=false,check_error=''`,
+			host, token, state, in.SameSite && host != ""); err != nil {
+			fail(w, err)
+			return
+		}
+		if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "fileshare.hostname.update", "file-page", "success", map[string]any{"hostname": host, "was": cur.Hostname, "sameSite": in.SameSite})); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "fileshare.page.update", "file-page", "success", in)); err != nil {
 		fail(w, err)
 		return
@@ -574,6 +648,10 @@ func (m *Module) updateFilePage(w http.ResponseWriter, r *http.Request) {
 	if err = tx.Commit(ctx); err != nil {
 		fail(w, err)
 		return
+	}
+	if changed {
+		m.hostState(ctx, true)
+		m.syncHostname(ctx)
 	}
 	p, err := m.filePage(ctx)
 	if err != nil {

@@ -487,10 +487,71 @@ export type FileProtocol = {
 export type FilePage = {
   path: string;
   hostname: string;
-  state: string;
+  state: "none" | "pending" | "verified" | "failed";
+  // The TXT record's name and value that prove the hostname; a public
+  // proof value, not a secret.
+  record?: string;
+  token?: string;
+  sameSite: boolean;
+  check?: { txt: boolean; routing: boolean; error?: string; at: string };
+  verifiedAt?: string;
+  certificate?: {
+    mode: string;
+    state: string;
+    error?: string;
+    notAfter?: string;
+  };
   title: string;
   helpText: string;
 };
+
+// pageHostText is the File Share hostname's status line on the Protocols
+// page; null when there is no hostname. date formats a moment.
+export function pageHostText(
+  p: FilePage,
+  date: (at: string) => string,
+): { tone: Tone; text: string } | null {
+  switch (p.state) {
+    case "pending":
+      return { tone: "warn", text: "Pending Verification" };
+    case "failed":
+      return { tone: "bad", text: "Verification Failed" };
+    case "verified": {
+      const c = p.certificate;
+      const weak = c?.state === "failed" || c?.state === "unavailable";
+      return {
+        tone: weak ? "warn" : "good",
+        text: "Verified" + (c ? " · " + certificateText(c, date) : ""),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function certificateText(
+  c: NonNullable<FilePage["certificate"]>,
+  date: (at: string) => string,
+) {
+  if (c.notAfter && (c.state === "valid" || c.state === "internal"))
+    return `certificate valid until ${date(c.notAfter)}`;
+  switch (c.state) {
+    case "waiting":
+      return "certificate pending";
+    case "proxy":
+      return "certificate from the proxy";
+    case "unavailable":
+      return "no certificate";
+    default:
+      return `certificate ${c.state}`;
+  }
+}
+
+// sameSiteProblem says whether a save failed because the hostname is on
+// the same site as Core, which the administrator may confirm.
+export function sameSiteProblem(error: string) {
+  return /same site as Core/i.test(error);
+}
 
 // listenerText says how a protocol's listener is doing, as the Protocols
 // page's heading shows it.

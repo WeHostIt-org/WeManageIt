@@ -5,14 +5,16 @@
 // page as they are built. The Anonymous Access panel has no mockup of
 // its own: it is a small settings panel in the File Share Page panel's
 // style.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Field, LiveNotice, SectionTitle } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import {
   ftpsText,
+  pageHostText,
   ipv4Problem,
+  sameSiteProblem,
   limitProblem,
   listenProblem,
   passivePorts,
@@ -158,7 +160,7 @@ export default function Protocols() {
             />
           )}
           <PagePanel
-            key={page.title + page.helpText}
+            key={page.title + page.helpText + page.hostname}
             page={page}
             onSaved={load}
             onDirty={setDirty}
@@ -739,15 +741,42 @@ function PagePanel({
 }) {
   const [title, setTitle] = useState(page.title);
   const [help, setHelp] = useState(page.helpText);
+  const [host, setHost] = useState(page.hostname);
+  const [sameSite, setSameSite] = useState(false);
+  const [sameSiteError, setSameSiteError] = useState("");
   const [busy, setBusy] = useState(false);
-  const changed = title !== page.title || help !== page.helpText;
+  const hostChanged = host.trim() !== page.hostname;
+  const changed = title !== page.title || help !== page.helpText || hostChanged;
   useEffect(() => onDirty(changed), [changed, onDirty]);
+  const hostId = useId();
+  const status = pageHostText(page, day);
   async function save() {
     setBusy(true);
     onError("");
     try {
-      await api("/file-page", "PUT", { title, helpText: help });
+      // A new hostname may ask for step-up; api() handles it.
+      await api("/file-page", "PUT", {
+        title,
+        helpText: help,
+        ...(hostChanged ? { hostname: host.trim() } : {}),
+        ...(hostChanged && sameSite ? { sameSite: true } : {}),
+      });
+      setSameSiteError("");
       onDirty(false);
+      await onSaved();
+    } catch (e) {
+      const m = message(e);
+      if (sameSiteProblem(m)) setSameSiteError(m);
+      else onError(m);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function verify() {
+    setBusy(true);
+    onError("");
+    try {
+      await api("/file-page/domain/verify", "POST");
       await onSaved();
     } catch (e) {
       onError(message(e));
@@ -762,17 +791,51 @@ function PagePanel({
           <Field label="Path On Core">
             <input className="mono" value={page.path} readOnly />
           </Field>
-          <Field
-            label="Hostname"
-            hint="A hostname of its own comes in a later update"
-          >
+          <div className="field">
+            <label htmlFor={hostId}>Hostname</label>
             <input
+              id={hostId}
               className="mono"
-              value={page.hostname}
-              readOnly
+              value={host}
+              maxLength={253}
               placeholder="None"
+              spellCheck={false}
+              autoCapitalize="off"
+              onChange={(e) => {
+                setHost(e.target.value);
+                setSameSiteError("");
+                setSameSite(false);
+              }}
             />
-          </Field>
+            {status && !hostChanged && (
+              <div className="fs-host small muted">
+                <Status tone={status.tone}>{status.text}</Status>
+                {page.state !== "verified" && page.record && page.token && (
+                  <>
+                    <span>Add a TXT record named</span>
+                    <CopyRow text={page.record} />
+                    <span>with the value</span>
+                    <CopyRow text={page.token} />
+                    <span>then point the hostname at Core.</span>
+                    <span>
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => void verify()}
+                      >
+                        Verify
+                      </button>
+                    </span>
+                  </>
+                )}
+                {page.check?.error && <span>{page.check.error}</span>}
+                {page.state === "verified" && page.certificate?.error && (
+                  <span>{page.certificate.error}</span>
+                )}
+              </div>
+            )}
+          </div>
           <Field label="Title">
             <input
               maxLength={80}
@@ -788,6 +851,19 @@ function PagePanel({
             />
           </Field>
         </div>
+        {sameSiteError && hostChanged && (
+          <>
+            <p className="fs-callout">{sameSiteError}</p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={sameSite}
+                onChange={(e) => setSameSite(e.target.checked)}
+              />
+              <span>Same Site As Core</span>
+            </label>
+          </>
+        )}
         {changed && (
           <div>
             <button

@@ -14625,16 +14625,54 @@ pub struct FileListingShareCaps {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FilePage {
+    #[serde(rename = "certificate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificate: ::std::option::Option<FilePageCertificate>,
+    #[serde(rename = "check", skip_serializing_if = "::std::option::Option::is_none")]
+    pub check: ::std::option::Option<FilePageCheck>,
     #[serde(rename = "helpText")]
     pub help_text: ::std::string::String,
     #[serde(rename = "hostname")]
     pub hostname: ::std::string::String,
     #[serde(rename = "path")]
     pub path: ::std::string::String,
+    #[serde(rename = "record")]
+    pub record: ::std::string::String,
+    #[serde(rename = "sameSite")]
+    pub same_site: bool,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+    #[serde(rename = "token")]
+    pub token: ::std::string::String,
+    #[serde(rename = "verifiedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub verified_at: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FilePageCertificate {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "notAfter", skip_serializing_if = "::std::option::Option::is_none")]
+    pub not_after: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FilePageCheck {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "routing")]
+    pub routing: bool,
+    #[serde(rename = "txt")]
+    pub txt: bool,
 }
 
 /// `FilePageInput` in the OpenAPI contract.
@@ -14643,6 +14681,10 @@ pub struct FilePage {
 pub struct FilePageInput {
     #[serde(rename = "helpText", skip_serializing_if = "::std::option::Option::is_none")]
     pub help_text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostname", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hostname: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sameSite", skip_serializing_if = "::std::option::Option::is_none")]
+    pub same_site: ::std::option::Option<bool>,
     #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
     pub title: ::std::option::Option<::std::string::String>,
 }

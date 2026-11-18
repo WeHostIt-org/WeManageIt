@@ -51,6 +51,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/file-protocols/{protocol}", m.updateProtocol)
 	mux.HandleFunc("GET /api/file-page", m.getFilePage)
 	mux.HandleFunc("PUT /api/file-page", m.updateFilePage)
+	mux.HandleFunc("POST /api/file-page/domain/verify", m.verifyHostname)
 	mux.HandleFunc("GET /api/file-sharing/settings", m.getSettings)
 	mux.HandleFunc("GET /api/file-connections", m.listConnections)
 	mux.HandleFunc("POST /api/file-connections", m.saveConnection)
