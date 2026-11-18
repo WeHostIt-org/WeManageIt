@@ -32,7 +32,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 
 ## The window
 
-- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. The pages in those two groups and under **Later Phases** are on their way to the app; until then they open the same page in your browser.
+- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. The pages under **Later Phases** are on their way to the app; until then they open the same page in your browser.
 - **Top bar**: the server switcher, search, the notifications bell and your account menu.
 - **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in the app, and anything else opens in your browser. `Ctrl+Enter` opens the full search page in your browser.
 - **Status bar**: whether live updates are connected, the server's version, and an update when one is ready.
@@ -54,6 +54,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Hosts | Every machine WeManageIt manages. `Enter` opens its page at the Overview tab. |
 | Inventory | Every asset the inventory knows, with its kind, health, location, owner, project and tags. `Enter` opens the asset in your browser, where you edit, import and export. |
 | Hardware | Physical machines and devices with their maker, model, serial, asset tag, site and rack, lifecycle and warranty end. Warranty dates turn amber 90 days before they end and red after, unless the machine is retired. `Enter` opens the asset in your browser. |
+| Service Map | **Map** draws your services in boxes grouped by stack (or by the group the server gives them), with lines for what routes to, depends on or runs on what. Choosing a service, or moving with the arrow keys, highlights its connections and lists its kind, health, group, what reaches it and what it reaches beside the map. The filter jumps to the first service that matches, and `Enter` opens the service in your browser. **Table** lists the same services with their connections. |
 | Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
 | Compose Stacks | Every stack, with **Deploy**, **Pull and Redeploy**, **Pull Images** and **Stop**; each action's output follows live. Choose a stack for its page (below). |
 | Executions | Every execution, with live output as it runs. **Copy Output** copies it, and **Cancel** stops one that is still running. |
@@ -108,6 +109,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - Exporting the inventory to CSV and editing assets happen in your browser: **Export in Browser** opens the Inventory page there. Host disks and uptime need host management on the server's agent.
 - Monitoring's line shows the last 40 check results, not a full 24 hours, and Service Logs follows a whole stack rather than one chosen service.
 - The Platforms pages are read-only: deploying, scaling, restarting, editing YAML and connecting clusters happen in your browser. Kubernetes has no cluster-wide events or pod logs here yet, because the API keeps them on each workload's own page.
+- The Service Map has no zoom or **Fit**; scroll to see a large map. Very large inventories come back grouped, so the map then shows groups rather than every service, and it stops at 150 services.
 - Adding template sources, editing templates and approving deploys happen in your browser.
 - Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.

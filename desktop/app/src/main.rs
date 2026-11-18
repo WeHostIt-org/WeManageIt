@@ -20,6 +20,7 @@ mod password;
 mod platforms;
 mod rows;
 mod search;
+mod servicemap;
 mod stepup;
 mod templates;
 mod term;
@@ -109,6 +110,8 @@ struct App {
     checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
+    // The service chosen on the Service Map (mockup 16), or -1.
+    map_selected: Cell<i32>,
     // The open Deploy dialog (mockup 15); dropped when it closes.
     deploy: RefCell<Option<templates::DeployForm>>,
     // A platform cluster's page (mockup 14) and its tab.
@@ -197,6 +200,7 @@ fn main() {
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
         deploy: RefCell::new(None),
+        map_selected: Cell::new(-1),
         platform: RefCell::new(None),
         platform_tab: Cell::new(0),
         paused: Cell::new(false),

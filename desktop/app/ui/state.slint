@@ -53,7 +53,27 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, terminals, executions, alerts, notifications, about, appearance, later }
+export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, terminals, executions, alerts, notifications, about, appearance, later }
+
+// A service on the Service Map (mockup 16), placed in canvas pixels; tone
+// 2 or 3 for a degraded or down service.
+export struct MapNode {
+    x: float,
+    y: float,
+    title: string,
+    sub: string,
+    tone: int,
+    selected: bool,
+}
+
+// A frame around the services of one stack or kind.
+export struct MapFrame {
+    label: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+}
 
 // A template parameter in the Deploy dialog: kind 0 text, 1 secret,
 // 2 a choice from options.
@@ -226,6 +246,17 @@ export global AppState {
     // Sidebar pages the app does not have yet open in the web app; the
     // argument is the web app's page name.
     callback open-web-page(string);
+    // The Service Map (mockup 16): edges as path commands, the chosen
+    // service's in map-hot.
+    in property <[MapNode]> map-nodes;
+    in property <[MapFrame]> map-frames;
+    in property <string> map-hot;
+    in property <string> map-cold;
+    in property <float> map-width: 400;
+    in property <float> map-height: 200;
+    callback map-chosen(int);
+    callback map-step(int);
+    callback map-opened();
     // Deploy a template (mockup 15).
     in-out property <bool> deploy-open;
     in property <string> deploy-title;

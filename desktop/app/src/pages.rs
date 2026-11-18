@@ -62,6 +62,8 @@ pub enum Data {
     Platform(Vec<serde_json::Value>),
     /// App Templates and the servers they can go to (mockup 15).
     Templates(Box<crate::templates::TemplateList>),
+    /// The Service Map, laid out (mockup 16).
+    Map(Box<crate::servicemap::ServiceMap>),
 }
 
 /// The platform a section lists, if it is one.
@@ -230,6 +232,20 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_output_filter_edited(move |_| a.refilter());
     crate::templates::wire(app, &s);
     let a = app.clone();
+    s.on_map_chosen(move |i| a.choose_service(i));
+    let a = app.clone();
+    s.on_map_step(move |d| {
+        let n = match &*a.data.borrow() {
+            Data::Map(m) => m.nodes.len() as i32,
+            _ => 0,
+        };
+        if n > 0 {
+            a.choose_service((a.map_selected.get() + d).rem_euclid(n));
+        }
+    });
+    let a = app.clone();
+    s.on_map_opened(move || a.open_service(a.map_selected.get()));
+    let a = app.clone();
     s.on_output_close(move || a.close_pane());
     let a = app.clone();
     s.on_term_input(move |text, ctrl| a.term_key(&text, ctrl));
@@ -366,6 +382,14 @@ impl App {
                     "Enter opens a cluster's page · connect and change clusters in the browser",
                 )
             }
+            Section::Servicemap => (
+                "Infrastructure",
+                "Service Map",
+                "How services reach each other, from container networks, published ports and observed traffic.",
+                &crate::servicemap::TABS,
+                vec![],
+                "Click a service to see what it reaches · arrow keys move between services · Enter opens it in the browser",
+            ),
             Section::Templates => (
                 "Infrastructure",
                 "App Templates",
@@ -499,6 +523,7 @@ impl App {
             Section::Servers | Section::Hosts => rows::server_columns(),
             Section::Inventory => rows::asset_columns(),
             Section::Monitoring => rows::check_columns(),
+            Section::Servicemap => crate::servicemap::table_columns(),
             Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
                 platforms::columns(platforms::list(kind_of(section).unwrap_or(Kind::Swarm)))
             }
@@ -518,6 +543,14 @@ impl App {
             self.checked.borrow_mut().clear();
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("images-check", "Check Now", false, false)])));
             s.set_list_hint(images_hint(0).into());
+        }
+        if section == Section::Servicemap {
+            self.map_selected.set(-1);
+            s.set_list_side_columns(rows::pane_columns());
+            s.set_list_side_width(340.0);
+            s.set_list_side_title("Choose a service".into());
+            s.set_list_side_empty("Choose a service to see what it reaches and what reaches it.".into());
+            s.set_list_filter_placeholder("Find a service".into());
         }
         if matches!(section, Section::Inventory | Section::Hardware) {
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("inventory-browser", "Export in Browser", false, false)])));
@@ -600,6 +633,50 @@ impl App {
             Some(Section::Monitoring) => self.monitoring_tab(tab),
             Some(Section::Platform) => self.show_platform_tab(tab),
             _ => self.render(),
+        }
+    }
+
+    /// Chooses a service on the Service Map: redraws its edges in cyan and
+    /// fills the detail pane.
+    fn choose_service(&self, i: i32) {
+        self.map_selected.set(i);
+        self.draw_map();
+    }
+
+    fn draw_map(&self) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        let data = self.data.borrow();
+        let Data::Map(m) = &*data else { return };
+        let selected = usize::try_from(self.map_selected.get()).ok().filter(|i| *i < m.nodes.len());
+        let (hot, cold) = crate::servicemap::edge_paths(m, selected);
+        s.set_map_nodes(crate::servicemap::map_nodes(m, selected));
+        s.set_map_frames(crate::servicemap::map_frames(m));
+        s.set_map_hot(hot.into());
+        s.set_map_cold(cold.into());
+        s.set_map_width(m.width);
+        s.set_map_height(m.height);
+        match selected {
+            Some(i) => {
+                s.set_list_side_title(m.nodes[i].name.as_str().into());
+                s.set_list_side_rows(rows::model(crate::servicemap::details(m, i).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
+            }
+            None => {
+                s.set_list_side_title("Choose a service".into());
+                s.set_list_side_rows(ModelRc::default());
+            }
+        }
+    }
+
+    /// Opens a service's asset page in the browser.
+    fn open_service(&self, i: i32) {
+        let target = match &*self.data.borrow() {
+            Data::Map(m) if m.grouped => Some("/#Service%20map".to_string()),
+            Data::Map(m) => usize::try_from(i).ok().and_then(|i| m.nodes.get(i)).map(|n| format!("/#inventory/asset/{}", n.id)),
+            _ => None,
+        };
+        if let Some(t) = target {
+            self.open_browser(&t);
         }
     }
 
@@ -1091,6 +1168,7 @@ impl App {
             Some(Section::Hosts) => "/#Hosts".to_string(),
             Some(Section::Monitoring) => "/#Monitors".to_string(),
             Some(Section::Templates) => "/#App%20templates".to_string(),
+            Some(Section::Servicemap) => "/#Service%20map".to_string(),
             Some(Section::Platform) => self.platform.borrow().as_ref().map(|p| platforms::web(p.kind).to_string()).unwrap_or_default(),
             Some(section) if kind_of(section).is_some() => platforms::web(kind_of(section).unwrap_or(Kind::Swarm)).to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
@@ -1164,6 +1242,7 @@ impl App {
                                 Section::Stacks => "No Compose stacks match.",
                                 Section::Hosts => "No hosts yet.",
                                 Section::Templates => "No templates yet. Add a template source in the browser.",
+                                Section::Servicemap => "The inventory has no services yet.",
                                 Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => "None connected yet. Connect one in the browser.",
                                 Section::Platform => "Nothing here.",
                                 Section::Monitoring if s.get_list_tab() == 1 => "No Compose stacks yet.",
@@ -1262,6 +1341,7 @@ impl App {
             Data::Checks(l) => l.len(),
             Data::Platform(l) => l.len(),
             Data::Templates(t) => t.items.len(),
+            Data::Map(m) => m.nodes.len(),
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1276,6 +1356,7 @@ impl App {
         let checked = self.checked.borrow();
         let revealed = self.revealed.borrow();
         let mut checks_summary = None;
+        let mut redraw_map = false;
         match &*data {
             Data::None => {}
             Data::Stacks(list) => {
@@ -1430,6 +1511,21 @@ impl App {
                 s.set_list_side_rows(rows::model(h.changes.iter().enumerate().map(|(i, t)| rows::change_row(t, i)).collect()));
                 s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(h.usage.as_ref(), h.host.as_ref()))));
             }
+            Data::Map(m) => {
+                for (i, n) in m.nodes.iter().enumerate() {
+                    if keep(format!("{} {}", n.name, n.kind)) {
+                        visible.push(i);
+                        table.push(crate::servicemap::table_row(m, i));
+                    }
+                }
+                // Find a service: the first match is chosen on the map.
+                if !filter.is_empty() {
+                    if let Some(first) = visible.first() {
+                        self.map_selected.set(*first as i32);
+                    }
+                }
+                redraw_map = true;
+            }
             Data::Templates(list) => {
                 for (i, (t, _)) in list.items.iter().enumerate() {
                     if keep(format!("{} {} {} {}", t.title, t.name, t.description, t.categories.join(" "))) {
@@ -1551,6 +1647,9 @@ impl App {
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
         }
+        if redraw_map {
+            self.draw_map();
+        }
         if let Some(text) = checks_summary {
             s.set_list_summary(if shown == total { text } else { format!("{shown} of {total} shown · {text}") }.into());
         }
@@ -1590,6 +1689,12 @@ impl App {
             self.platform_pane(row);
             return;
         }
+        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Servicemap) {
+            if let Some(i) = self.index(row) {
+                self.choose_service(i as i32);
+            }
+            return;
+        }
         let monitoring = self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Monitoring);
         if monitoring {
             let (check, stack) = match &*self.data.borrow() {
@@ -1622,6 +1727,12 @@ impl App {
         }
         if section == Some(Section::Platform) {
             self.platform_logs(row);
+            return;
+        }
+        if section == Some(Section::Servicemap) {
+            if let Some(i) = self.index(row) {
+                self.open_service(i as i32);
+            }
             return;
         }
         if section == Some(Section::Templates) {
@@ -1698,7 +1809,7 @@ impl App {
             }
             Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
             Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
-            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::None => None,
+            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::None => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -2932,6 +3043,7 @@ async fn fetch(
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
         Section::Templates => crate::templates::fetch(client).await?,
+        Section::Servicemap => crate::servicemap::fetch(client).await?,
         Section::Monitoring if tab == 1 => (Data::Stacks(stacks(client).await?), None),
         Section::Monitoring => {
             let mut list: Vec<Monitor> = client.call_as("GET", "/api/uptime/monitors", &[("recent", "1")], None).await?;

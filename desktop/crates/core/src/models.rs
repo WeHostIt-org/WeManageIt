@@ -1034,3 +1034,77 @@ mod template_tests {
         assert_eq!((t.title.as_str(), t.parameters[0].kind.as_str(), t.parameters[1].options[1].value.as_str()), ("Vaultwarden", "password", "b"));
     }
 }
+
+/// `GET /api/inventory/graph`: assets and how they connect. Large maps
+/// come back grouped, as groups and the edges between them.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Graph {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub groups: Vec<GraphGroup>,
+    pub group_edges: Vec<GroupEdge>,
+    pub grouped: bool,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GraphNode {
+    pub id: String,
+    pub key: String,
+    pub kind: String,
+    pub name: String,
+    pub health: String,
+    pub owner: Option<NamedRef>,
+    pub project: Option<NamedRef>,
+    pub stage: String,
+    pub location: String,
+    pub group: String,
+}
+
+/// An edge: runs-on, part-of, depends-on, routes-to, stores-on…
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GraphEdge {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub via: String,
+    pub label: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GraphGroup {
+    pub id: String,
+    pub label: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GroupEdge {
+    pub from: String,
+    pub to: String,
+    pub count: i64,
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_graph() {
+        let g: Graph = serde_json::from_str(
+            r#"{"nodes":[{"id":"n1","kind":"container","name":"gitlab","health":"down","owner":null,"group":""}],
+            "edges":[{"id":"e1","from":"n1","to":"n2","type":"part-of","state":"active","evidence":{}}],
+            "groups":[],"groupEdges":[],"grouped":false,"truncated":false,"focus":""}"#,
+        )
+        .unwrap();
+        assert_eq!((g.nodes[0].health.as_str(), g.edges[0].kind.as_str()), ("down", "part-of"));
+    }
+}

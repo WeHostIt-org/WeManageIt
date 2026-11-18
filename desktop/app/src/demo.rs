@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -75,6 +75,76 @@ fn host_page(s: &AppState) {
     s.set_list_hint("Usage is sampled every minute · recent changes come from the inventory".into());
     crate::pages::set_row_extras(s, Section::Server, 0);
     s.set_section(Section::Server);
+}
+
+/// The Service Map (mockup 16), authentik-server chosen.
+fn service_map_page(s: &AppState) {
+    use crate::servicemap;
+    use wmi_desktop_core::models::{Graph, GraphEdge, GraphNode};
+    let node = |id: &str, kind: &str, health: &str, group: &str| GraphNode {
+        id: id.into(),
+        name: id.into(),
+        kind: kind.into(),
+        health: health.into(),
+        group: group.into(),
+        ..Default::default()
+    };
+    let edge = |from: &str, to: &str, kind: &str| GraphEdge { from: from.into(), to: to.into(), kind: kind.into(), ..Default::default() };
+    let g = Graph {
+        nodes: vec![
+            node("authentik", "stack", "ok", ""),
+            node("gitlab-stack", "stack", "ok", ""),
+            node("authentik-server", "container", "ok", ""),
+            node("postgres-authentik", "container", "ok", ""),
+            node("gitlab", "container", "down", ""),
+            node("gitlab-runner", "container", "ok", ""),
+            node("postgres-gitlab", "container", "ok", ""),
+            node("traefik", "container", "ok", "Edge"),
+            node("Internet", "endpoint", "", "Edge"),
+        ],
+        edges: vec![
+            edge("authentik-server", "authentik", "part-of"),
+            edge("postgres-authentik", "authentik", "part-of"),
+            edge("gitlab", "gitlab-stack", "part-of"),
+            edge("gitlab-runner", "gitlab-stack", "part-of"),
+            edge("postgres-gitlab", "gitlab-stack", "part-of"),
+            edge("authentik-server", "postgres-authentik", "depends-on"),
+            edge("gitlab", "postgres-gitlab", "depends-on"),
+            edge("gitlab-runner", "gitlab", "depends-on"),
+            edge("traefik", "authentik-server", "routes-to"),
+            edge("traefik", "gitlab", "routes-to"),
+            edge("Internet", "traefik", "routes-to"),
+        ],
+        ..Default::default()
+    };
+    let mut m = servicemap::layout(g);
+    m.frames.iter_mut().for_each(|f| f.0 = f.0.replace("GITLAB-STACK", "GITLAB"));
+    let i = m.nodes.iter().position(|n| n.name == "authentik-server");
+    let (hot, cold) = servicemap::edge_paths(&m, i);
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Service Map".into());
+    s.set_list_description("How services reach each other, from container networks, published ports and observed traffic.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_header_actions(ModelRc::default());
+    s.set_list_tabs(ModelRc::new(VecModel::from(servicemap::TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+    s.set_list_tab(0);
+    s.set_list_actions(ModelRc::default());
+    s.set_list_filter_placeholder("Find a service".into());
+    s.set_list_columns(servicemap::table_columns());
+    s.set_list_summary(format!("{} shown · updated live", m.nodes.len()).into());
+    s.set_map_nodes(servicemap::map_nodes(&m, i));
+    s.set_map_frames(servicemap::map_frames(&m));
+    s.set_map_hot(hot.into());
+    s.set_map_cold(cold.into());
+    s.set_map_width(m.width);
+    s.set_map_height(m.height);
+    s.set_list_side_columns(rows::pane_columns());
+    s.set_list_side_width(340.0);
+    s.set_list_side_title("authentik-server".into());
+    s.set_list_side_rows(rows::model(servicemap::details(&m, i.unwrap_or(0)).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
+    s.set_list_hint("Click a service to see what it reaches · arrow keys move between services · Enter opens it in the browser".into());
+    s.set_nav_inventory_open(true);
+    s.set_section(Section::Servicemap);
 }
 
 /// App Templates (mockup 15) with the Deploy dialog open.
@@ -533,7 +603,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_page(Page::Waiting);
         }
         "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "monitoring"
-        | "kubernetes" | "templates" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+        | "kubernetes" | "templates" | "servicemap" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -688,6 +758,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "templates" {
                 templates_page(&s);
+            }
+            if which == "servicemap" {
+                service_map_page(&s);
             }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
