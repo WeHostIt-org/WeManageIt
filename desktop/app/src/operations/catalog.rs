@@ -119,6 +119,10 @@ pub struct Request {
 }
 
 impl Request {
+    pub fn get(path: impl Into<String>) -> Request {
+        Request { method: "GET", path: path.into(), body: None }
+    }
+
     pub fn post(path: impl Into<String>, body: Value) -> Request {
         Request { method: "POST", path: path.into(), body: Some(body) }
     }
@@ -172,6 +176,7 @@ pub static PAGES: &[&Spec] = &[
     &super::profiles::PROFILES,
     &super::rules::RULES,
     &super::silences::SILENCES,
+    &super::slos::SLOS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

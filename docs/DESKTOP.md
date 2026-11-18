@@ -89,6 +89,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Profiles | Lists the profile types collected. Choose one to draw its total over the range. |
 | Alert Rules | Lists alert and recording rules with how often they run, how many instances are firing or pending, their health and last evaluation. Choose one for its instances; **Pause…** (pressed twice) stops it and resolves the alerts it raised, and **Resume** starts it again. |
 | Silences | Lists silences with what they match, their state, when they end and why. **Expire…** (pressed twice) ends one now; Core keeps it as expired. |
+| SLOs | Lists service level objectives with their target and window. Choose one for its report: what it achieved, the error budget left and its burn rate over 1 hour, 6 hours, 1 day and 3 days, as a chart. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
