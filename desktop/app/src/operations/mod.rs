@@ -15,6 +15,7 @@ mod oncall;
 mod restore;
 mod status;
 // Security & Access (mockups 25–30).
+mod account;
 mod compliance;
 mod fail2ban;
 mod software;

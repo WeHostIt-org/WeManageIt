@@ -72,6 +72,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Software | Every package found in images and hosts with its version, ecosystem, licenses and how many servers and stacks use it. Choose one to see up to 25 places it runs. Read-only. |
 | Compliance | **Findings** lists open findings with their asset, severity, source and when they were first seen, with counts by severity above; choose one for its controls, rationale and fix, and **Scan Asset** scans that server again. **Waivers** lists waivers; **Approve** and **Reject** decide a pending one. **Drift** lists what changed on each asset; **Check Now** looks again. **Scans** lists recent benchmark scans. |
 | Fail2ban | **Servers** lists each server's fail2ban with its state, jails, banned addresses and bans in the last day (marked when they spike); **Refresh** reads one again. **Banned Addresses** lists addresses banned now; choose one to see each server and jail, and **Unban Everywhere…** (pressed twice) unbans it from all of them, which may ask you to confirm it's you or wait for approval. **Requests** lists ban and unban requests and their progress. |
+| Security & Sign-In | **Sessions** lists where you are signed in, with the device, address, sign-in method and assurance; **Sign Out Session…** (pressed twice) signs another session out. **API Keys** lists your keys with their role, scopes, last use and expiry, never the key. **Sign-In Methods** shows your password, authenticator app, recovery codes, passkeys and linked logins. Signed in with an API key, Core lists none of these. |
 
 ## A stack's page
 
@@ -132,6 +133,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - Software: exports (CycloneDX, SPDX) and a server's or stack's full package list stay in the browser. The list shows the first 1,000 packages.
 - Compliance: frameworks, benchmarks, policies, admission, remediation plans, reports, settings and requesting waivers stay in the browser. Drift names what changed but not its values (they can hold configuration), and raw scan reports open in the browser.
 - Fail2ban: banning an address and the settings (approvals, protected addresses) stay in the browser, because a ban can lock people out. Each server's ban history is in the browser too.
+- Security & Sign-In: making and revoking API keys, passkeys, the authenticator app, recovery codes, your password and email, and linking logins stay in the browser.
 - Adding template sources, editing templates and approving deploys happen in your browser.
 - Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.

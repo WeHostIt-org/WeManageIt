@@ -69,6 +69,8 @@ pub enum Items {
     Auto,
     /// At a JSON pointer, such as `/servers`.
     At(&'static str),
+    /// Made from the response (already scrubbed).
+    With(fn(Value) -> Vec<Value>),
 }
 
 /// A tab: the list it reads and how an item is drawn.
@@ -97,8 +99,13 @@ pub struct Tab {
 }
 
 /// Every page, in sidebar order. The sidebar's indexes point here.
-pub static PAGES: &[&Spec] =
-    &[&super::vulnerabilities::VULNERABILITIES, &super::software::SOFTWARE, &super::compliance::COMPLIANCE, &super::fail2ban::FAIL2BAN];
+pub static PAGES: &[&Spec] = &[
+    &super::vulnerabilities::VULNERABILITIES,
+    &super::software::SOFTWARE,
+    &super::compliance::COMPLIANCE,
+    &super::fail2ban::FAIL2BAN,
+    &super::account::ACCOUNT,
+];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 
@@ -183,6 +190,7 @@ pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
             other => other,
         },
         Items::At(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
+        Items::With(f) => return f(v),
     };
     match list {
         Value::Array(a) => a,
@@ -267,6 +275,14 @@ pub fn severity(level: &str) -> (String, i32) {
         _ => 0,
     };
     (crate::rows::title_case(level), tone)
+}
+
+/// A role as people read it: `Administrator`, `Operator`, `Viewer`.
+pub fn role(name: &str) -> String {
+    match name {
+        "admin" => "Administrator".into(),
+        other => crate::rows::title_case(other),
+    }
 }
 
 /// A due time: `In 3 d` ahead, otherwise as [`time`].
