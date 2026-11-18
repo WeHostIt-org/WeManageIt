@@ -328,7 +328,10 @@ func TestIntegrationNodesRefusePrivateForDeveloperResources(t *testing.T) {
 	if _, _, err := runIntegration(t, mail, "core.sendEmail", map[string]any{"to": "a@example.com", "subject": "s", "text": "t"}, "", items(map[string]any{})...); err == nil || !strings.Contains(err.Error(), "blocked") {
 		t.Fatalf("send email, developer resource on loopback: %v", err)
 	}
-	db := &fakeResources{res: map[string]credentials.Resource{"res": {ID: "res", Name: "db", Type: "postgresql", Values: map[string]any{
+	// The connection string names the host, as connresources.DSN builds it:
+	// with none, pgx falls back to its default, which on Linux is a socket
+	// in /tmp and never reaches the guard.
+	db := &fakeResources{dsn: "postgres://u:p@127.0.0.1:1/d?sslmode=disable", res: map[string]credentials.Resource{"res": {ID: "res", Name: "db", Type: "postgresql", Values: map[string]any{
 		"host": "127.0.0.1", "port": "1", "user": "u", "password": "p", "dbname": "d"}}}}
 	if _, _, err := runIntegration(t, db, "core.database", map[string]any{"operation": "executeQuery", "query": "SELECT 1"}, "", items(map[string]any{})...); err == nil || !strings.Contains(err.Error(), "blocked") {
 		t.Fatalf("database, developer resource on loopback: %v", err)
