@@ -281,7 +281,7 @@ component Sidebar inherits Rectangle {
         }
         NavItem {
             text: "Compose Stacks";
-            active: AppState.section == Section.stacks;
+            active: AppState.section == Section.stacks || AppState.section == Section.stack;
             clicked => { AppState.choose-section(Section.stacks); }
         }
         NavItem {
@@ -704,7 +704,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

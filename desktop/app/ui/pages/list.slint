@@ -76,7 +76,7 @@ component OutputPane inherits Rectangle {
                     }
                 }
             }
-            VerticalLayout {
+            if !AppState.list-text-only: VerticalLayout {
                 alignment: center;
                 Button {
                     text: "Close";
@@ -207,7 +207,7 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    HorizontalLayout {
+    if !AppState.list-text-only: HorizontalLayout {
         spacing: 10px;
         LineEdit {
             width: 300px;
@@ -234,7 +234,7 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    HorizontalLayout {
+    if !AppState.list-text-only: HorizontalLayout {
         Rectangle {
             horizontal-stretch: 1;
         }
@@ -242,7 +242,7 @@ export component ListPage inherits VerticalLayout {
             text: AppState.list-summary;
         }
     }
-    DataTable {
+    if !AppState.list-text-only: DataTable {
         vertical-stretch: AppState.output-visible ? 1 : 2;
         columns: AppState.list-columns;
         rows: AppState.list-rows;

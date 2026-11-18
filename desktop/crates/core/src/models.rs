@@ -293,6 +293,95 @@ pub struct Stack {
     pub updated: String,
     /// The Compose file. Administrators see it on the web too.
     pub definition: String,
+    pub configuration: StackConfiguration,
+    pub version: i64,
+    /// The services the Compose file declares.
+    pub services: Option<Vec<DeclaredService>>,
+    /// The commit a Git Stack was last deployed at, and the latest fetched.
+    pub git_commit: String,
+    pub git_latest: String,
+}
+
+/// A stack's settings: where its Compose file comes from and its
+/// environment. The environment holds secrets, so it is shown masked.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackConfiguration {
+    /// editor (or empty), host or git.
+    pub source: String,
+    pub env_file: String,
+    /// Variable name to Shared Value name.
+    pub bindings: Option<std::collections::BTreeMap<String, String>>,
+    pub ignored_services: Option<Vec<String>>,
+    pub git: Option<StackGit>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackGit {
+    pub branch: String,
+    pub run_directory: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DeclaredService {
+    pub name: String,
+    pub image: String,
+    pub build: bool,
+}
+
+/// `GET /api/stacks/{id}/services`: the stack's running services.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackServices {
+    pub services: Vec<StackService>,
+    pub health: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackService {
+    pub name: String,
+    /// healthy, starting or unhealthy.
+    pub state: String,
+    pub ignored: bool,
+    pub containers: Vec<ServiceContainer>,
+}
+
+/// A container as the Docker engine lists it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ServiceContainer {
+    #[serde(rename = "Id")]
+    pub id: String,
+    #[serde(rename = "Image")]
+    pub image: String,
+    #[serde(rename = "State")]
+    pub state: String,
+    #[serde(rename = "Status")]
+    pub status: String,
+}
+
+/// `GET /api/stacks/{id}/git`: only its deploy records are used here.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackGitInfo {
+    pub deployments: Vec<DeployRecord>,
+}
+
+/// One deploy of a Git Stack. Its rendered configuration has every value
+/// masked by the server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeployRecord {
+    pub id: i64,
+    pub commit: String,
+    pub branch: String,
+    pub actor: String,
+    pub deployed_at: String,
+    pub config: String,
+    pub rendered: bool,
 }
 
 /// An item of `GET /api/stacks/status`.
@@ -417,5 +506,32 @@ mod phase1_tests {
 
         let inbox: Inbox = serde_json::from_str(r#"{"items":[{"id":3,"alertId":9,"title":"x","readAt":null}],"unread":1}"#).unwrap();
         assert_eq!(inbox.items.unwrap()[0].alert_id, 9);
+    }
+}
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_stack_its_services_and_deploys() {
+        let s: Stack = serde_json::from_str(
+            r#"{"id":"s1","name":"authentik","environmentId":"e1","definition":"services: {}","version":18,"gitCommit":"4c1e9a2",
+            "configuration":{"source":"git","envFile":"A=1","bindings":{"DB":"db_password"},"git":{"repositoryId":"r","branch":"main"}},
+            "services":[{"name":"server","image":"ghcr.io/goauthentik/server"}]}"#,
+        )
+        .unwrap();
+        assert_eq!((s.version, s.configuration.git.unwrap().branch.as_str()), (18, "main"));
+        assert_eq!(s.configuration.bindings.unwrap()["DB"], "db_password");
+
+        let sv: StackServices = serde_json::from_str(
+            r#"{"services":[{"name":"server","state":"healthy","ignored":false,"containers":[{"Id":"c1","Names":["/x"],"Image":"img","State":"running","Status":"Up"}]}],"health":"healthy"}"#,
+        )
+        .unwrap();
+        assert_eq!(sv.services[0].containers[0].state, "running");
+
+        let g: StackGitInfo =
+            serde_json::from_str(r#"{"deployments":[{"id":2,"commit":"4c1e9a2","branch":"main","actor":"kim","deployedAt":"t","rendered":true}]}"#).unwrap();
+        assert_eq!(g.deployments[0].actor, "kim");
     }
 }

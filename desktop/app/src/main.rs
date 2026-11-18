@@ -98,6 +98,11 @@ struct App {
     // The server page (mockup 04) and its tab.
     server: RefCell<Option<wmi_desktop_core::models::Environment>>,
     server_tab: Cell<i32>,
+    // The stack page (mockup 05), its tab, and the environment variables
+    // whose values the person chose to show.
+    stack: RefCell<Option<pages::StackPage>>,
+    stack_tab: Cell<i32>,
+    revealed: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
 }
@@ -174,6 +179,9 @@ fn main() {
         search_hits: RefCell::default(),
         server: RefCell::new(None),
         server_tab: Cell::new(0),
+        stack: RefCell::new(None),
+        stack_tab: Cell::new(0),
+        revealed: RefCell::default(),
         preview_ids: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
@@ -322,11 +330,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     state.on_cancel_waiting(move || a.cancel_waiting());
     let a = app.clone();
-    state.on_open_in_browser(move || {
-        if let Some(c) = a.conn.borrow().as_ref() {
-            let _ = wmi_desktop_platform::open_url(&c.address);
-        }
-    });
+    state.on_open_in_browser(move || a.open_browser(&a.web_page()));
     let a = app.clone();
     state.on_sign_out(move || a.sign_out());
 }
@@ -697,6 +701,10 @@ impl App {
         self.poll.stop();
         self.detach_all_terminals();
         self.close_search();
+        // Nothing of the last server stays in memory, shown values included.
+        *self.data.borrow_mut() = pages::Data::None;
+        *self.stack.borrow_mut() = None;
+        self.revealed.borrow_mut().clear();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

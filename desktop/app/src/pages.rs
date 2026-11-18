@@ -13,8 +13,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, Inbox, InboxItem, Job, JobPage, LocalImage, Logs, Stack, StackStatus,
-    Summary, TerminalSession,
+    Alert, ContainerItem, ContainerPage, DeployRecord, DockerNetwork, DockerVolume, Environment, Inbox, InboxItem, Job, JobPage, LocalImage, Logs, Stack,
+    StackGitInfo, StackService, StackServices, StackStatus, Summary, TerminalSession,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -38,7 +38,27 @@ pub enum Data {
     Images(Vec<LocalImage>),
     Networks(Vec<DockerNetwork>),
     Volumes(Vec<DockerVolume>),
+    /// The stack page's Overview: a label, a value and its tone.
+    Details(Vec<(String, String, i32)>),
+    Services(Vec<StackService>),
+    /// The stack's environment; written values are masked until revealed.
+    Env(Vec<rows::EnvEntry>),
+    /// A Git Stack's deploy records, newest first.
+    Deploys(Vec<DeployRecord>),
 }
+
+/// The stack page (mockup 05): the stack, its state and its server.
+#[derive(Clone)]
+pub struct StackPage {
+    pub stack: Stack,
+    pub status: Option<StackStatus>,
+    pub server: String,
+}
+
+/// The stack page's tabs.
+pub const STACK_TABS: [&str; 6] = ["Overview", "Services", "Compose File", "Environment", "Executions", "History"];
+/// The web app's stack tab that matches each of the desktop's.
+const STACK_WEB_TABS: [&str; 6] = ["overview", "overview", "configuration", "configuration", "overview", "info"];
 
 /// What the split pane under the list shows.
 pub enum Pane {
@@ -50,7 +70,7 @@ pub enum Pane {
 fn live_key(section: Section) -> &'static str {
     match section {
         Section::Servers | Section::Server | Section::Containers => "api:/environments",
-        Section::Stacks => "api:/stacks",
+        Section::Stacks | Section::Stack => "api:/stacks",
         Section::Executions => "api:/jobs",
         Section::Overview | Section::Alerts => "api:/alerts",
         Section::Notifications => "api:/notifications",
@@ -157,10 +177,18 @@ impl App {
             }
             return;
         }
+        if section == Section::Stack {
+            let page = self.stack.borrow().clone();
+            if let Some(page) = page {
+                self.open_stack(page);
+            }
+            return;
+        }
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(section);
+        s.set_list_text_only(false);
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
@@ -236,7 +264,7 @@ impl App {
                     action("compose", "Compose File", false, true),
                     action("history", "History", false, true),
                 ],
-                "Enter shows the Compose file · actions show their live output underneath",
+                "Enter opens a stack · actions show their live output underneath",
             ),
             Section::Terminals => (
                 "Infrastructure",
@@ -321,16 +349,17 @@ impl App {
         s.set_list_tag_tone(tone);
         s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("server-terminal", "Open Terminal", false, false)])));
         s.set_list_tabs(strings(&SERVER_TABS));
+        s.set_list_text_only(false);
         s.set_stats(ModelRc::default());
         *self.server.borrow_mut() = Some(env);
         self.show_server_tab(0);
     }
 
     fn tab_chosen(&self, tab: i32) {
-        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Server) {
-            self.show_server_tab(tab);
-        } else {
-            self.render();
+        match self.state().map(|ui| ui.global::<AppState>().get_section()) {
+            Some(Section::Server) => self.show_server_tab(tab),
+            Some(Section::Stack) => self.show_stack_tab(tab),
+            _ => self.render(),
         }
     }
 
@@ -364,7 +393,7 @@ impl App {
                     action("stop", "Stop", false, true),
                     action("compose", "Compose File", false, true),
                 ],
-                "Enter shows the Compose file · actions show their live output underneath",
+                "Enter opens a stack · actions show their live output underneath",
                 "stacks",
             ),
             2 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
@@ -397,6 +426,121 @@ impl App {
         self.load();
     }
 
+    /// A stack's page (mockup 05): its state, server and source in the
+    /// heading, its actions as header buttons, and six tabs.
+    pub fn open_stack(&self, page: StackPage) {
+        let Some(ui) = self.state() else { return };
+        self.close_pane();
+        let s = ui.global::<AppState>();
+        s.set_section(Section::Stack);
+        let state = page.status.as_ref().map(|x| x.state.as_str()).unwrap_or("");
+        let (tag, tone) = rows::stack_state(state);
+        let c = &page.stack.configuration;
+        let mut about = vec![format!("On {}", if page.server.is_empty() { "an unknown server" } else { &page.server })];
+        match (c.source.as_str(), &c.git) {
+            ("git", Some(g)) => {
+                let commit: String = page.stack.git_commit.chars().take(7).collect();
+                about.push(if commit.is_empty() { format!("from Git ({})", g.branch) } else { format!("from Git ({} @ {commit})", g.branch) });
+            }
+            ("host", _) => about.push("files on the server".into()),
+            _ => {}
+        }
+        if page.stack.version > 0 {
+            about.push(format!("version {}", page.stack.version));
+        }
+        s.set_list_area("Infrastructure › Compose Stacks".into());
+        s.set_list_title(page.stack.name.as_str().into());
+        s.set_list_description(about.join(" · ").into());
+        s.set_list_tag(tag.into());
+        s.set_list_tag_tone(tone);
+        s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
+            action("stack-pull", "Pull Images", false, false),
+            action("stack-stop", "Stop", false, false),
+            action("stack-redeploy", "Redeploy", true, false),
+        ])));
+        s.set_list_tabs(strings(&STACK_TABS));
+        s.set_stats(ModelRc::default());
+        let same = self.stack.borrow().as_ref().is_some_and(|p| p.stack.id == page.stack.id);
+        if !same {
+            self.revealed.borrow_mut().clear();
+            self.stack_tab.set(0);
+        }
+        *self.stack.borrow_mut() = Some(page);
+        self.show_stack_tab(self.stack_tab.get());
+    }
+
+    /// Shows one of the stack page's tabs. The Compose File is text that
+    /// fills the page; editing stays in the browser.
+    fn show_stack_tab(&self, tab: i32) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        self.close_pane();
+        self.stack_tab.set(tab);
+        s.set_list_tab(tab);
+        s.set_list_text_only(tab == 2);
+        let git = self.stack.borrow().as_ref().is_some_and(|p| p.stack.configuration.source == "git");
+        let (columns, actions, hint, what) = match tab {
+            0 => (rows::detail_columns(), vec![], "Open in Browser for links, drift and cost", "details"),
+            1 => (rows::service_columns(), vec![action("logs", "Logs", false, true)], "Enter follows a service's logs", "services"),
+            2 => (ModelRc::default(), vec![], "Read-only here · edit the Compose file in the browser", ""),
+            3 => (
+                rows::env_columns(),
+                vec![action("reveal", "Show Value", false, true), action("copy-value", "Copy Value", false, true)],
+                "Values written in the stack stay masked until you show one · edit them in the browser",
+                "variables",
+            ),
+            4 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
+            _ if git => (rows::deploy_columns(), vec![], "Each deploy, newest first · Enter shows the configuration it ran, values masked", "deploys"),
+            _ => (rows::job_columns(), vec![], "Each deploy, newest first · Enter shows its output", "deploys"),
+        };
+        s.set_list_columns(columns);
+        s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        set_row_extras(&s, Section::Stack, tab);
+        s.set_list_hint(hint.into());
+        s.set_list_filter_placeholder(format!("Filter {what}").into());
+        s.set_list_filter(SharedString::new());
+        s.set_list_selected(-1);
+        s.set_list_rows(ModelRc::default());
+        *self.data.borrow_mut() = Data::None;
+        self.visible.borrow_mut().clear();
+        if tab == 4 {
+            let weak = self.ui.clone();
+            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
+                if weak.upgrade().is_some() {
+                    on_ui(|app, _| app.load());
+                }
+            });
+        } else {
+            self.poll.stop();
+        }
+        if tab == 2 {
+            let page = self.stack.borrow().clone();
+            if let Some(p) = page {
+                self.show_text("Compose File", &format!("{} · read-only; edit it in the browser", p.stack.name), &p.stack.definition);
+            }
+            return;
+        }
+        s.set_list_summary("Loading…".into());
+        s.set_list_empty("Loading…".into());
+        self.load();
+    }
+
+    /// The web app's page for what the desktop shows now, for Open in
+    /// Browser: a server's or a stack's page, or the start page.
+    pub fn web_page(&self) -> String {
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        match section {
+            Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
+            Some(Section::Stack) => self
+                .stack
+                .borrow()
+                .as_ref()
+                .map(|p| format!("/#stack/{}/{}", p.stack.id, STACK_WEB_TABS[self.stack_tab.get().clamp(0, 5) as usize]))
+                .unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+
     /// Fetches the current section.
     pub fn load(&self) {
         let Some(ui) = self.state() else { return };
@@ -406,11 +550,12 @@ impl App {
             self.load_stats(client.clone());
         }
         let server = self.server.borrow().clone();
-        let tab = self.server_tab.get();
+        let stack = self.stack.borrow().clone();
+        let tab = if section == Section::Stack { self.stack_tab.get() } else { self.server_tab.get() };
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
-            let result = fetch(&client, section, server, tab).await;
+            let result = fetch(&client, section, server, stack, tab).await;
             on_ui(move |app, ui| {
                 if app.generation.get() != generation {
                     return;
@@ -439,6 +584,13 @@ impl App {
                                     3 => "No images on this server match.",
                                     4 => "No networks on this server match.",
                                     _ => "No volumes on this server match.",
+                                },
+                                Section::Stack => match app.stack_tab.get() {
+                                    0 => "Nothing to show.",
+                                    1 => "No services are running. Deploy the stack to start them.",
+                                    3 => "This stack sets no environment variables.",
+                                    4 => "No executions for this stack match.",
+                                    _ => "No deploys recorded yet.",
                                 },
                                 _ => "Nothing to show.",
                             }
@@ -480,7 +632,7 @@ impl App {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
         // The server page's tabs choose what loads, not a filter.
-        let tab = if s.get_section() == Section::Server { -1 } else { s.get_list_tab() };
+        let tab = if matches!(s.get_section(), Section::Server | Section::Stack) { -1 } else { s.get_list_tab() };
         let filter = s.get_list_filter().to_lowercase();
         let selected_id = self.selected_id();
         let data = self.data.borrow();
@@ -499,7 +651,12 @@ impl App {
             Data::Images(l) => l.len(),
             Data::Networks(l) => l.len(),
             Data::Volumes(l) => l.len(),
+            Data::Details(l) => l.len(),
+            Data::Services(l) => l.len(),
+            Data::Env(l) => l.len(),
+            Data::Deploys(l) => l.len(),
         };
+        let revealed = self.revealed.borrow();
         match &*data {
             Data::None => {}
             Data::Stacks(list) => {
@@ -600,7 +757,41 @@ impl App {
                     }
                 }
             }
+            Data::Details(list) => {
+                for (i, (label, value, tone)) in list.iter().enumerate() {
+                    if keep(format!("{label} {value}")) {
+                        visible.push(i);
+                        table.push(rows::detail_row(label, value, *tone));
+                    }
+                }
+            }
+            Data::Services(list) => {
+                for (i, sv) in list.iter().enumerate() {
+                    if keep(format!("{} {}", sv.name, sv.containers.iter().map(|c| c.image.as_str()).collect::<Vec<_>>().join(" "))) {
+                        visible.push(i);
+                        table.push(rows::service_row(sv));
+                    }
+                }
+            }
+            Data::Env(list) => {
+                // Only names are searched, so a filter cannot find a hidden value.
+                for (i, e) in list.iter().enumerate() {
+                    if keep(e.key.clone()) {
+                        visible.push(i);
+                        table.push(rows::env_row(e, revealed.contains(&e.key)));
+                    }
+                }
+            }
+            Data::Deploys(list) => {
+                for (i, d) in list.iter().enumerate() {
+                    if keep(format!("{} {} {}", d.commit, d.branch, d.actor)) {
+                        visible.push(i);
+                        table.push(rows::deploy_row(d));
+                    }
+                }
+            }
         }
+        drop(revealed);
         drop(data);
         // Keep the same row selected when it is still shown.
         let reselect = selected_id.and_then(|id| table.iter().position(|r| r.id == id.as_str())).map(|i| i as i32).unwrap_or(-1);
@@ -647,7 +838,10 @@ impl App {
             Browser,
             Read(i64),
             Attach(TerminalSession),
-            Compose(String, String),
+            Stack(StackPage),
+            ServiceLogs(String),
+            Reveal(String),
+            Text(String, String),
             Page(String),
         }
         let server_page = |tab: &str| self.server.borrow().as_ref().map(|e| Next::Page(format!("/#server/{}/{tab}", e.id)));
@@ -662,8 +856,15 @@ impl App {
             Data::Volumes(_) => server_page("volumes"),
             Data::Inbox(l) => l.get(i).map(|n| Next::Read(n.id)),
             Data::Terminals(l) => l.get(i).map(|t| Next::Attach(t.clone())),
-            Data::Stacks(l) => l.get(i).map(|(s, _, _)| Next::Compose(s.name.clone(), s.definition.clone())),
-            Data::None => None,
+            Data::Stacks(l) => l.get(i).map(|(s, status, server)| Next::Stack(StackPage { stack: s.clone(), status: status.clone(), server: server.clone() })),
+            Data::Services(l) => l.get(i).map(|sv| Next::ServiceLogs(sv.name.clone())),
+            Data::Env(l) => l.get(i).map(|e| Next::Reveal(e.key.clone())),
+            Data::Deploys(l) => l.get(i).map(|d| {
+                let commit: String = d.commit.chars().take(10).collect();
+                let config = if d.rendered { d.config.clone() } else { "The server did not render a configuration for this deploy.".to_string() };
+                Next::Text(format!("Deploy {commit} · {}", rows::short_time(&d.deployed_at)), config)
+            }),
+            Data::Details(_) | Data::None => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -676,7 +877,10 @@ impl App {
                 self.open_browser("");
             }
             Some(Next::Attach(t)) => self.attach_terminal(t),
-            Some(Next::Compose(name, definition)) => self.show_text(&format!("Compose File · {name}"), "Read-only; edit it in the browser.", &definition),
+            Some(Next::Stack(page)) => self.open_stack(page),
+            Some(Next::ServiceLogs(service)) => self.show_service_logs(&service),
+            Some(Next::Reveal(key)) => self.toggle_reveal(&key),
+            Some(Next::Text(title, text)) => self.show_text(&title, "As rendered on the server before up, with every value masked", &text),
             None => {}
         }
     }
@@ -690,9 +894,25 @@ impl App {
             }
             return;
         }
+        if let Some(verb) = id.strip_prefix("stack-") {
+            let page = self.stack.borrow().clone();
+            if let Some(p) = page {
+                let (action, body, label) = match verb {
+                    "redeploy" => ("deploy", json!({}), "Redeploy"),
+                    "pull" => ("pull", json!({}), "Pull Images"),
+                    _ => ("stop", json!({}), "Stop"),
+                };
+                // Its output follows under the Executions tab (mockup 05).
+                if self.stack_tab.get() != 4 {
+                    self.show_stack_tab(4);
+                }
+                self.run_stack(path("/api/stacks/{id}/{action}", &[("id", &p.stack.id), ("action", action)]), &p.stack.name, body, label);
+            }
+            return;
+        }
         match id {
             "open" => return self.activated(row),
-            "browser" | "add-server" => return self.open_browser(""),
+            "browser" | "add-server" => return self.open_browser(&self.web_page()),
             "row-button" => return self.alert_button(row),
             _ => {}
         }
@@ -707,6 +927,9 @@ impl App {
             Stack(String, String, serde_json::Value, String),
             Text(String, String),
             History(String),
+            ServiceLogs(String),
+            Reveal(String),
+            Copy(String, String),
         }
         let todo = {
             let data = self.data.borrow();
@@ -757,6 +980,9 @@ impl App {
                 }),
                 (Data::Stacks(l), "compose", Some(i)) => l.get(i).map(|(s, _, _)| Do::Text(s.name.clone(), s.definition.clone())),
                 (Data::Stacks(l), "history", Some(i)) => l.get(i).map(|(s, _, _)| Do::History(s.name.clone())),
+                (Data::Services(l), "logs", Some(i)) => l.get(i).map(|sv| Do::ServiceLogs(sv.name.clone())),
+                (Data::Env(l), "reveal", Some(i)) => l.get(i).map(|e| Do::Reveal(e.key.clone())),
+                (Data::Env(l), "copy-value", Some(i)) => l.get(i).map(|e| Do::Copy(e.key.clone(), e.value.clone())),
                 _ => None,
             }
         };
@@ -769,6 +995,14 @@ impl App {
             Some(Do::Attach(t)) => self.attach_terminal(t),
             Some(Do::Stack(p, name, body, label)) => self.run_stack(p, &name, body, &label),
             Some(Do::Text(name, definition)) => self.show_text(&format!("Compose File · {name}"), "Read-only; edit it in the browser.", &definition),
+            Some(Do::ServiceLogs(service)) => self.show_service_logs(&service),
+            Some(Do::Reveal(key)) => self.toggle_reveal(&key),
+            Some(Do::Copy(key, value)) => {
+                if let Ok(mut clip) = arboard::Clipboard::new() {
+                    let _ = clip.set_text(value);
+                    self.summary(format!("Copied the value of {key}."));
+                }
+            }
             Some(Do::History(name)) => {
                 self.choose_section(Section::Executions);
                 if let Some(ui) = self.state() {
@@ -916,7 +1150,7 @@ impl App {
         }
         let Some(ui) = self.state() else { return };
         let section = ui.global::<AppState>().get_section();
-        let server_page = section == Section::Server && matches!(key, "api:/stacks" | "api:/jobs");
+        let server_page = matches!(section, Section::Server | Section::Stack) && matches!(key, "api:/stacks" | "api:/jobs");
         if (live_key(section) != key && !server_page) || self.reload.running() {
             return;
         }
@@ -1062,17 +1296,42 @@ impl App {
 
     /// A container's last 500 log lines, refreshed every few seconds.
     fn show_logs(&self, env: &Environment, c: &ContainerItem) {
-        let Some(client) = self.client() else { return };
-        let name = c.name();
-        let mut stop =
-            self.open_pane(&format!("Logs · {name}"), &format!("{} · last 500 lines, following", env.name), vec![action("copy", "Copy", false, false)]);
-        *self.pane.borrow_mut() = Some(Pane::Logs { container: c.id.clone() });
         let p = path("/api/environments/{id}/containers/{container}/logs", &[("id", &env.id), ("container", &c.id)]);
-        let container = c.id.clone();
+        self.follow_logs(&format!("Logs · {}", c.name()), &format!("{} · last 500 lines, following", env.name), p, &[], c.id.clone());
+    }
+
+    /// A stack service's merged container logs, following them.
+    fn show_service_logs(&self, service: &str) {
+        let Some(p) = self.stack.borrow().clone() else { return };
+        let url = path("/api/stacks/{id}/logs", &[("id", &p.stack.id)]);
+        let key = format!("stack:{}:{service}", p.stack.id);
+        self.follow_logs(&format!("Logs · {service}"), &format!("{} · last 500 lines, following", p.stack.name), url, &[("service", service)], key);
+    }
+
+    /// Asks for the selected variable's value to be shown or masked again.
+    fn toggle_reveal(&self, key: &str) {
+        {
+            let mut revealed = self.revealed.borrow_mut();
+            if !revealed.remove(key) {
+                revealed.insert(key.to_string());
+            }
+        }
+        self.render();
+    }
+
+    /// Follows logs at `p` in the split pane; `key` names what they belong to.
+    fn follow_logs(&self, title: &str, subtitle: &str, p: String, query: &[(&str, &str)], key: String) {
+        let Some(client) = self.client() else { return };
+        let mut stop = self.open_pane(title, subtitle, vec![action("copy", "Copy", false, false)]);
+        *self.pane.borrow_mut() = Some(Pane::Logs { container: key.clone() });
+        let mut query: Vec<(String, String)> = query.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        query.push(("tail".into(), "500".into()));
+        let container = key;
         self.rt.spawn(async move {
+            let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
             let mut last = String::new();
             loop {
-                let result: wemanageit::Result<Logs> = client.call_as("GET", &p, &[("tail", "500")], None).await;
+                let result: wemanageit::Result<Logs> = client.call_as("GET", &p, &query, None).await;
                 let failed = result.is_err();
                 let text = match result {
                     Ok(l) if l.logs.is_empty() => "No log lines.".to_string(),
@@ -1370,6 +1629,10 @@ pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
             ("stop", "Stop"),
             ("browser", "Open in Browser"),
         ],
+        (Section::Stacks, _) | (Section::Server, 1) => {
+            &[("open", "Open"), ("redeploy", "Pull and Redeploy"), ("pull", "Pull Images"), ("stop", "Stop"), ("compose", "Compose File")]
+        }
+        (Section::Stack, 1) => &[("logs", "Logs")],
         _ => &[],
     };
     let items: Vec<TableMenuItem> = menu.iter().map(|(id, label)| TableMenuItem { id: (*id).into(), label: (*label).into() }).collect();
@@ -1458,8 +1721,97 @@ pub const SERVER_TABS: [&str; 6] = ["Containers", "Compose Stacks", "Executions"
 /// The hint under the server page's read-only tabs.
 const READ_ONLY: &str = "Read-only here · Open in Browser to pull, prune or remove";
 
-async fn fetch(client: &Client, section: Section, server: Option<Environment>, tab: i32) -> wemanageit::Result<(Data, Option<String>)> {
+/// The rows of a stack's Overview tab.
+fn stack_details(p: &StackPage, services: Option<&StackServices>) -> Vec<(String, String, i32)> {
+    let mut out = Vec::new();
+    let mut add = |label: &str, value: String, tone: i32| out.push((label.to_string(), value, tone));
+    let st = p.status.as_ref();
+    let (state, tone) = rows::stack_state(st.map(|x| x.state.as_str()).unwrap_or(""));
+    add("State", state, tone);
+    if let Some(x) = st {
+        add("Containers", format!("{} of {} running", x.running, x.containers), 0);
+    }
+    if let Some(sv) = services {
+        let (health, tone) = match sv.health.as_str() {
+            "healthy" => ("Healthy".to_string(), 1),
+            "starting" => ("Starting".to_string(), 2),
+            "unhealthy" => ("Unhealthy".to_string(), 3),
+            other => (rows::title_case(if other.is_empty() { "unknown" } else { other }), 0),
+        };
+        add("Health", health, tone);
+    }
+    if let Some(d) = st.and_then(|x| x.last_deploy.as_ref()) {
+        add("Last Deploy", format!("{} {}", rows::title_case(&d.state), rows::short_time(&d.finished)), if d.state == "failed" { 3 } else { 0 });
+    }
+    add("Server", p.server.clone(), 0);
+    let c = &p.stack.configuration;
+    let source = match c.source.as_str() {
+        "git" => "Git repository",
+        "host" => "Files on the server",
+        _ => "Edited in WeManageIt",
+    };
+    add("Source", source.to_string(), 0);
+    if let Some(g) = &c.git {
+        add("Branch", g.branch.clone(), 0);
+        add("Deployed Commit", p.stack.git_commit.chars().take(10).collect(), 0);
+        if !p.stack.git_latest.is_empty() && p.stack.git_latest != p.stack.git_commit {
+            add("Latest Commit", format!("{} (not deployed)", p.stack.git_latest.chars().take(10).collect::<String>()), 2);
+        }
+    }
+    let declared: Vec<String> = p.stack.services.iter().flatten().map(|d| d.name.clone()).collect();
+    add("Services", declared.join(", "), 0);
+    if let Some(ignored) = c.ignored_services.as_ref().filter(|i| !i.is_empty()) {
+        add("Ignored Services", ignored.join(", "), 0);
+    }
+    add("Version", p.stack.version.to_string(), 0);
+    add("Updated", rows::short_time(&p.stack.updated), 0);
+    out
+}
+
+/// A stack's executions (its job resource is compose:<endpoint>:<name>),
+/// or only its deploys.
+async fn stack_jobs(client: &Client, p: &StackPage, deploys_only: bool) -> wemanageit::Result<(Data, Option<String>)> {
+    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+    let Some(env) = envs.into_iter().find(|e| e.id == p.stack.environment_id) else { return Ok((Data::Jobs(vec![]), None)) };
+    let resource = format!("compose:{}:{}", env.endpoint.trim_end_matches('/'), p.stack.name);
+    let mut query = vec![("resource", resource.as_str())];
+    if deploys_only {
+        query.push(("kind", "compose.deploy"));
+    }
+    let page: JobPage = client.call_as("GET", "/api/jobs", &query, None).await?;
+    let more = page.next_cursor != 0;
+    Ok((Data::Jobs(page.items), more.then(|| "the newest 50".to_string())))
+}
+
+async fn fetch(
+    client: &Client,
+    section: Section,
+    server: Option<Environment>,
+    stack: Option<StackPage>,
+    tab: i32,
+) -> wemanageit::Result<(Data, Option<String>)> {
     Ok(match section {
+        Section::Stack => {
+            let Some(p) = stack else { return Ok((Data::None, None)) };
+            let services_path = path("/api/stacks/{id}/services", &[("id", &p.stack.id)]);
+            let services = || client.call_as::<StackServices>("GET", &services_path, &[], None);
+            match tab {
+                0 => {
+                    // The services make the health line; the page shows without them.
+                    let sv = services().await.ok();
+                    (Data::Details(stack_details(&p, sv.as_ref())), None)
+                }
+                1 => (Data::Services(services().await?.services), None),
+                3 => (Data::Env(rows::env_entries(&p.stack.configuration)), None),
+                4 => stack_jobs(client, &p, false).await?,
+                5 if p.stack.configuration.source == "git" => {
+                    let info: StackGitInfo = client.call_as("GET", &path("/api/stacks/{id}/git", &[("id", &p.stack.id)]), &[], None).await?;
+                    (Data::Deploys(info.deployments), None)
+                }
+                5 => stack_jobs(client, &p, true).await?,
+                _ => (Data::None, None),
+            }
+        }
         Section::Server => {
             let Some(env) = server else { return Ok((Data::None, None)) };
             match tab {

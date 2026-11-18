@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -6,6 +6,77 @@ use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentCon
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+
+/// The stack page (mockup 05) on its Environment tab, or its Compose File.
+fn stack_page(s: &AppState, compose: bool) {
+    let act = |id: &str, label: &str, primary: bool, needs_row: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row };
+    s.set_list_area("Infrastructure › Compose Stacks".into());
+    s.set_list_title("authentik".into());
+    s.set_list_description("On docker-01 · from Git (main @ 4c1e9a2) · version 18".into());
+    s.set_list_tag("Running".into());
+    s.set_list_tag_tone(1);
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
+        act("stack-pull", "Pull Images", false, false),
+        act("stack-stop", "Stop", false, false),
+        act("stack-redeploy", "Redeploy", true, false),
+    ])));
+    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::STACK_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+    s.set_section(Section::Stack);
+    crate::pages::set_row_extras(s, Section::Stack, if compose { 2 } else { 3 });
+    if compose {
+        s.set_list_tab(2);
+        s.set_list_text_only(true);
+        s.set_list_hint("Read-only here · edit the Compose file in the browser".into());
+        s.set_output_title("Compose File".into());
+        s.set_output_subtitle("authentik · read-only; edit it in the browser".into());
+        s.set_output_actions(ModelRc::new(VecModel::from(vec![act("copy", "Copy", false, false)])));
+        s.set_output_text(
+            "services:
+  server:
+    image: ghcr.io/goauthentik/server:2026.8.2
+    command: server
+    env_file: .env
+    ports:
+      - \"9000:9000\"
+    depends_on:
+      - postgresql
+  worker:
+    image: ghcr.io/goauthentik/server:2026.8.2
+    command: worker
+    env_file: .env
+  postgresql:
+    image: postgres:17-alpine
+    volumes:
+      - database:/var/lib/postgresql/data
+volumes:
+  database:
+"
+            .into(),
+        );
+        s.set_output_visible(true);
+        return;
+    }
+    let c = wmi_desktop_core::models::StackConfiguration {
+        env_file: "AUTHENTIK_SECRET_KEY=not-shown
+PG_PASS=not-shown
+AUTHENTIK_EMAIL__HOST=smtp.example.com
+AUTHENTIK_EMAIL__PASSWORD=bao://secret/authentik/smtp#password
+AUTHENTIK_ERROR_REPORTING__ENABLED=
+"
+        .into(),
+        bindings: Some([("PG_USER".to_string(), "authentik_db_user".to_string())].into()),
+        ..Default::default()
+    };
+    let env = rows::env_entries(&c);
+    s.set_list_tab(3);
+    s.set_list_actions(ModelRc::new(VecModel::from(vec![act("reveal", "Show Value", false, true), act("copy-value", "Copy Value", false, true)])));
+    s.set_list_hint("Values written in the stack stay masked until you show one · edit them in the browser".into());
+    s.set_list_filter_placeholder("Filter variables".into());
+    s.set_list_columns(rows::env_columns());
+    s.set_list_rows(rows::model(env.iter().map(|e| rows::env_row(e, e.key == "AUTHENTIK_EMAIL__HOST")).collect()));
+    s.set_list_selected(2);
+    s.set_list_summary("6 shown · updated live".into());
+}
 
 fn sample_servers() -> Vec<Environment> {
     let server = |id: &str, name: &str, endpoint: &str, kind: &str, mode: &str, asleep: bool, tags: &[&str]| Environment {
@@ -47,7 +118,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "images" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -182,7 +253,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 crate::pages::set_row_extras(&s, Section::Alerts, 0);
                 s.set_section(Section::Alerts);
             }
-            if which == "server" || which == "images" {
+            if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
                     id: id.into(),
                     names: vec![format!("/{name}")],
@@ -253,6 +324,9 @@ pub fn show(ui: &AppWindow, which: &str) {
                     s.set_list_rows(rows::model(list.iter().map(rows::image_row).collect()));
                     s.set_list_summary("5 shown · updated live".into());
                     crate::pages::set_row_extras(&s, Section::Server, 3);
+                }
+                if which == "stack" || which == "compose" {
+                    stack_page(&s, which == "compose");
                 }
             }
             s.set_page(Page::Shell);

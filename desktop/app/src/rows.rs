@@ -2,7 +2,8 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, DockerNetwork, DockerVolume, Environment, InboxItem, Job, LocalImage, Stack, StackStatus, TerminalSession,
+    Alert, ContainerItem, DeployRecord, DockerNetwork, DockerVolume, Environment, InboxItem, Job, LocalImage, Stack, StackConfiguration, StackService,
+    StackStatus, TerminalSession,
 };
 use wmi_desktop_terminal::Row;
 
@@ -246,6 +247,114 @@ pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> T
     )
 }
 
+/// The stack page's Overview: a label and a value per row.
+pub fn detail_columns() -> ModelRc<TableColumn> {
+    columns(&[("Detail", 220.0), ("Value", 700.0)])
+}
+
+pub fn detail_row(label: &str, value: &str, tone: i32) -> TableRow {
+    row(label, vec![cell(label, "", 0), cell(or_dash(value), "", tone)])
+}
+
+pub fn service_columns() -> ModelRc<TableColumn> {
+    columns(&[("Service", 260.0), ("Health", 140.0), ("Containers", 130.0), ("Image", 380.0), ("Status", 220.0)])
+}
+
+pub fn service_row(s: &StackService) -> TableRow {
+    let (health, tone) = match s.state.as_str() {
+        _ if s.ignored => ("Ignored".to_string(), 0),
+        "healthy" => ("Healthy".to_string(), 1),
+        "starting" => ("Starting".to_string(), 2),
+        "unhealthy" => ("Unhealthy".to_string(), 3),
+        other => (title_case(or_dash(other)), 0),
+    };
+    let running = s.containers.iter().filter(|c| c.state == "running").count();
+    let first = s.containers.first();
+    row(
+        &s.name,
+        vec![
+            cell(s.name.as_str(), "", 0),
+            cell(health, "", tone),
+            cell(format!("{running} of {}", s.containers.len()), "", 0),
+            cell(or_dash(first.map(|c| c.image.as_str()).unwrap_or("")), "", 0),
+            cell(or_dash(first.map(|c| c.status.as_str()).unwrap_or("")), "", 0),
+        ],
+    )
+}
+
+/// Where an environment variable's value comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnvSource {
+    /// Written in the stack's environment: may be a secret, so masked.
+    Value,
+    /// A bao:// reference to OpenBao; the reference itself is not secret.
+    Secret,
+    /// Bound to a Shared Value by name.
+    Shared,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvEntry {
+    pub key: String,
+    pub value: String,
+    pub source: EnvSource,
+}
+
+/// The variables of a stack's environment, in file order, then its Shared
+/// Value bindings by name. Comments and blank lines are left out.
+pub fn env_entries(c: &StackConfiguration) -> Vec<EnvEntry> {
+    let mut out: Vec<EnvEntry> = c
+        .env_file
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            let line = line.strip_prefix("export ").unwrap_or(line);
+            let (key, value) = line.split_once('=').unwrap_or((line, ""));
+            let value = value.trim().trim_matches(|q| q == '"' || q == '\'').to_string();
+            let source = if value.starts_with("bao://") { EnvSource::Secret } else { EnvSource::Value };
+            Some(EnvEntry { key: key.trim().to_string(), value, source })
+        })
+        .collect();
+    for (key, name) in c.bindings.iter().flatten() {
+        out.push(EnvEntry { key: key.clone(), value: name.clone(), source: EnvSource::Shared });
+    }
+    out
+}
+
+pub fn env_columns() -> ModelRc<TableColumn> {
+    columns(&[("Variable", 300.0), ("Value", 440.0), ("Source", 200.0)])
+}
+
+/// The mask the server uses for env values.
+pub const MASK: &str = "••••••";
+
+/// A variable's row. Written values stay masked unless `revealed`.
+pub fn env_row(e: &EnvEntry, revealed: bool) -> TableRow {
+    let (value, source) = match e.source {
+        EnvSource::Value if e.value.is_empty() => ("Empty".to_string(), "Stack environment"),
+        EnvSource::Value if !revealed => (MASK.to_string(), "Stack environment"),
+        EnvSource::Value => (e.value.clone(), "Stack environment"),
+        EnvSource::Secret => (e.value.clone(), "OpenBao secret"),
+        EnvSource::Shared => (e.value.clone(), "Shared Value"),
+    };
+    row(&e.key, vec![cell(e.key.as_str(), "", 0), cell(value, "", 0), cell(source, "", 0)])
+}
+
+pub fn deploy_columns() -> ModelRc<TableColumn> {
+    columns(&[("Commit", 200.0), ("Branch", 200.0), ("Deployed By", 200.0), ("Deployed", 200.0)])
+}
+
+pub fn deploy_row(d: &DeployRecord) -> TableRow {
+    let commit: String = d.commit.chars().take(10).collect();
+    row(
+        &d.id.to_string(),
+        vec![cell(or_dash(&commit), "", 0), cell(or_dash(&d.branch), "", 0), cell(or_dash(&d.actor), "", 0), cell(short_time(&d.deployed_at), "", 0)],
+    )
+}
+
 /// A size in bytes as `1.4 GB` (decimal units, as the web app shows them);
 /// a negative size is unknown.
 pub fn bytes(n: i64) -> String {
@@ -429,6 +538,25 @@ mod tests {
         assert_eq!(bytes(38_600_000), "39 MB");
         assert_eq!(bytes(3_412_000_000), "3.4 GB");
         assert_eq!(bytes(-1), "—");
+    }
+
+    #[test]
+    fn masks_written_values_in_a_stack_environment() {
+        let c = StackConfiguration {
+            env_file: "# comment\n\nexport DB_PASSWORD=\"hunter2\"\nAPI=bao://secret/web#key\nEMPTY=\n".into(),
+            bindings: Some([("SMTP".to_string(), "smtp_password".to_string())].into()),
+            ..Default::default()
+        };
+        let e = env_entries(&c);
+        let keys: Vec<&str> = e.iter().map(|x| x.key.as_str()).collect();
+        assert_eq!(keys, ["DB_PASSWORD", "API", "EMPTY", "SMTP"]);
+        assert_eq!(e[0].value, "hunter2");
+        let value = |x: &EnvEntry, shown| env_row(x, shown).cells.row_data(1).unwrap().text.to_string();
+        assert_eq!(value(&e[0], false), MASK);
+        assert_eq!(value(&e[0], true), "hunter2");
+        assert_eq!(value(&e[1], false), "bao://secret/web#key");
+        assert_eq!(value(&e[2], false), "Empty");
+        assert_eq!(value(&e[3], false), "smtp_password");
     }
 
     #[test]

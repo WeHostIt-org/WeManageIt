@@ -45,11 +45,24 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Overview | Counts of servers, containers and stacks, and the open alerts. |
 | Servers | Every server with its state, engine, container count, CPU and memory, agent version and last contact. Choose one for its page: Containers, Compose Stacks and Executions, and **Open Terminal** for a host shell. The Images, Networks and Volumes tabs list what is on the server, with sizes and the containers using each; they are read-only, and `Enter` opens the same tab in your browser to pull, prune or remove. |
 | Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
-| Compose Stacks | Every stack. **Deploy**, **Redeploy**, **Pull Images** and **Stop**, and view the Compose file. Each action's output follows live. |
+| Compose Stacks | Every stack, with **Deploy**, **Pull and Redeploy**, **Pull Images** and **Stop**; each action's output follows live. Choose a stack for its page (below). |
 | Executions | Every execution, with live output as it runs. **Copy Output** copies it, and **Cancel** stops one that is still running. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
+
+## A stack's page
+
+Choosing a stack opens its page. The heading shows its state, its server, where its Compose file comes from (for a Git stack, the branch and deployed commit) and its version. **Redeploy**, **Pull Images** and **Stop** are at the top; each runs on the Executions tab, where its output follows live.
+
+- **Overview**: state, running containers, health, the last deploy, the source and the services the Compose file declares. For a Git stack it also shows the branch, the deployed commit, and the latest commit when it isn't deployed yet.
+- **Services**: each running service with its health, containers, image and status. `Enter` or **Logs** follows the service's logs.
+- **Compose File**: the stack's Compose file, read-only. Edit it in your browser.
+- **Environment**: the stack's variables. Values written in the stack are masked until you choose **Show Value** (or press `Enter`) on one; **Copy Value** copies a value without showing it. OpenBao references and Shared Value bindings show what they point to, since that isn't secret. The filter searches names only. Shown values are forgotten when you sign out. Edit variables in your browser.
+- **Executions**: every execution of this stack, newest first. Selecting one follows its output.
+- **History**: each deploy, newest first. For a Git stack these are its deploy records (commit, branch, who deployed it and when), and `Enter` shows the configuration it ran with every value masked; for other stacks they are its deploy executions.
+
+**Open in Browser** opens the same stack in the web app.
 
 ## Notifications
 
@@ -80,6 +93,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 ## Known limits
 
 - No macOS build yet, and the installers are not signed.
+- Executions can't be run again from the app yet: the API has no re-run for them.
 - Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations, Security, Automation and Observe pages beyond those listed above, open in your browser for now.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.
 - On Windows, notifications may not show the app's own name yet.
