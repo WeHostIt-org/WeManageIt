@@ -60,6 +60,8 @@ pub enum Data {
     /// A platform's clusters, or a cluster tab's rows, as the API sent
     /// them (mockup 14).
     Platform(Vec<serde_json::Value>),
+    /// App Templates and the servers they can go to (mockup 15).
+    Templates(Box<crate::templates::TemplateList>),
 }
 
 /// The platform a section lists, if it is one.
@@ -226,6 +228,7 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_output_action(move |id| a.output_action(&id));
     let a = app.clone();
     s.on_output_filter_edited(move |_| a.refilter());
+    crate::templates::wire(app, &s);
     let a = app.clone();
     s.on_output_close(move || a.close_pane());
     let a = app.clone();
@@ -363,6 +366,14 @@ impl App {
                     "Enter opens a cluster's page · connect and change clusters in the browser",
                 )
             }
+            Section::Templates => (
+                "Infrastructure",
+                "App Templates",
+                "Ready-made Compose stacks from your template sources.",
+                &[],
+                vec![],
+                "Choose a template to deploy it · add sources and edit templates in the browser",
+            ),
             Section::Monitoring => (
                 "Infrastructure",
                 "Monitoring",
@@ -1079,6 +1090,7 @@ impl App {
             Some(Section::Networks) => "/#Networks".to_string(),
             Some(Section::Hosts) => "/#Hosts".to_string(),
             Some(Section::Monitoring) => "/#Monitors".to_string(),
+            Some(Section::Templates) => "/#App%20templates".to_string(),
             Some(Section::Platform) => self.platform.borrow().as_ref().map(|p| platforms::web(p.kind).to_string()).unwrap_or_default(),
             Some(section) if kind_of(section).is_some() => platforms::web(kind_of(section).unwrap_or(Kind::Swarm)).to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
@@ -1151,6 +1163,7 @@ impl App {
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
                                 Section::Stacks => "No Compose stacks match.",
                                 Section::Hosts => "No hosts yet.",
+                                Section::Templates => "No templates yet. Add a template source in the browser.",
                                 Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => "None connected yet. Connect one in the browser.",
                                 Section::Platform => "Nothing here.",
                                 Section::Monitoring if s.get_list_tab() == 1 => "No Compose stacks yet.",
@@ -1248,6 +1261,7 @@ impl App {
             Data::Assets(a) => a.items.len(),
             Data::Checks(l) => l.len(),
             Data::Platform(l) => l.len(),
+            Data::Templates(t) => t.items.len(),
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1415,6 +1429,14 @@ impl App {
                 }
                 s.set_list_side_rows(rows::model(h.changes.iter().enumerate().map(|(i, t)| rows::change_row(t, i)).collect()));
                 s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(h.usage.as_ref(), h.host.as_ref()))));
+            }
+            Data::Templates(list) => {
+                for (i, (t, _)) in list.items.iter().enumerate() {
+                    if keep(format!("{} {} {} {}", t.title, t.name, t.description, t.categories.join(" "))) {
+                        visible.push(i);
+                        table.push(crate::templates::card(t));
+                    }
+                }
             }
             Data::Platform(list) => {
                 if let Some(spec) = spec {
@@ -1602,6 +1624,12 @@ impl App {
             self.platform_logs(row);
             return;
         }
+        if section == Some(Section::Templates) {
+            if let Some(i) = self.index(row) {
+                self.open_deploy(i);
+            }
+            return;
+        }
         if let Some(kind) = section.and_then(kind_of) {
             let item = self.index(row).and_then(|i| match &*self.data.borrow() {
                 Data::Platform(list) => list.get(i).cloned(),
@@ -1670,7 +1698,7 @@ impl App {
             }
             Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
             Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
-            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::None => None,
+            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::None => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -1881,7 +1909,7 @@ impl App {
     }
 
     /// Shows fixed text in the split pane.
-    fn show_text(&self, title: &str, subtitle: &str, text: &str) {
+    pub(crate) fn show_text(&self, title: &str, subtitle: &str, text: &str) {
         let _stop = self.open_pane(title, subtitle, vec![action("copy", "Copy", false, false)]);
         *self.pane.borrow_mut() = None;
         if let Some(ui) = self.state() {
@@ -2029,7 +2057,7 @@ impl App {
     }
 
     /// An execution's output, following it while it runs.
-    fn show_job(&self, job: &Job) {
+    pub(crate) fn show_job(&self, job: &Job) {
         let Some(client) = self.client() else { return };
         let Some(router) = self.conn.borrow().as_ref().map(|c| c.router.clone()) else { return };
         let label = if job.label.is_empty() { rows::title_case(&job.kind) } else { job.label.clone() };
@@ -2903,6 +2931,7 @@ async fn fetch(
         Section::Infra => infra(client).await?,
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
+        Section::Templates => crate::templates::fetch(client).await?,
         Section::Monitoring if tab == 1 => (Data::Stacks(stacks(client).await?), None),
         Section::Monitoring => {
             let mut list: Vec<Monitor> = client.call_as("GET", "/api/uptime/monitors", &[("recent", "1")], None).await?;

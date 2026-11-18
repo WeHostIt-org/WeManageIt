@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -75,6 +75,60 @@ fn host_page(s: &AppState) {
     s.set_list_hint("Usage is sampled every minute · recent changes come from the inventory".into());
     crate::pages::set_row_extras(s, Section::Server, 0);
     s.set_section(Section::Server);
+}
+
+/// App Templates (mockup 15) with the Deploy dialog open.
+fn templates_page(s: &AppState) {
+    use wmi_desktop_core::models::AppTemplate;
+    let t = |title: &str, what: &str| AppTemplate {
+        id: title.into(),
+        name: title.to_lowercase(),
+        title: title.into(),
+        categories: vec![what.into()],
+        kind: "compose".into(),
+        ..Default::default()
+    };
+    let list = [
+        t("Vaultwarden", "Password manager"),
+        t("Nextcloud", "Files and collaboration"),
+        t("Uptime Kuma", "Status monitoring"),
+        t("Gitea", "Git hosting"),
+        t("Paperless-ngx", "Documents"),
+        t("Immich", "Photos"),
+    ];
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("App Templates".into());
+    s.set_list_description("Ready-made Compose stacks from your template sources.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_header_actions(ModelRc::default());
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_filter_placeholder("Filter app templates".into());
+    s.set_list_rows(rows::model(list.iter().map(crate::templates::card).collect()));
+    s.set_list_summary("6 shown · updated live".into());
+    s.set_list_hint("Choose a template to deploy it · add sources and edit templates in the browser".into());
+    s.set_nav_inventory_open(true);
+    s.set_section(Section::Templates);
+    let param = |label: &str, kind: i32, value: &str| crate::DeployParam {
+        label: label.into(),
+        hint: Default::default(),
+        kind,
+        value: value.into(),
+        options: ModelRc::default(),
+        chosen: 0,
+        required: kind == 1,
+    };
+    s.set_deploy_title("Deploy Vaultwarden".into());
+    s.set_deploy_text("Creates a Compose stack from the template and deploys it. Its output follows live.".into());
+    s.set_deploy_name("vaultwarden".into());
+    s.set_deploy_servers(ModelRc::new(VecModel::from(vec![slint::SharedString::from("docker-02"), "docker-01".into()])));
+    s.set_deploy_server(0);
+    s.set_deploy_params(ModelRc::new(VecModel::from(vec![
+        param("Domain", 0, "vault.example.com"),
+        param("Admin token", 1, "k3Jq9vTzP2mWx7Lr"),
+        param("Data volume", 0, "vaultwarden-data"),
+    ])));
+    s.set_deploy_open(true);
 }
 
 /// A Kubernetes cluster's Workloads tab (mockup 14), nextcloud chosen.
@@ -479,7 +533,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_page(Page::Waiting);
         }
         "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "updates" | "host" | "hardware" | "monitoring"
-        | "kubernetes" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+        | "kubernetes" | "templates" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -631,6 +685,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "kubernetes" {
                 kubernetes_page(&s);
+            }
+            if which == "templates" {
+                templates_page(&s);
             }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {

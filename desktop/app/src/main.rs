@@ -21,6 +21,7 @@ mod platforms;
 mod rows;
 mod search;
 mod stepup;
+mod templates;
 mod term;
 mod update;
 
@@ -108,6 +109,8 @@ struct App {
     checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
+    // The open Deploy dialog (mockup 15); dropped when it closes.
+    deploy: RefCell<Option<templates::DeployForm>>,
     // A platform cluster's page (mockup 14) and its tab.
     platform: RefCell<Option<platforms::Cluster>>,
     platform_tab: Cell<i32>,
@@ -193,6 +196,7 @@ fn main() {
         revealed: RefCell::default(),
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
+        deploy: RefCell::new(None),
         platform: RefCell::new(None),
         platform_tab: Cell::new(0),
         paused: Cell::new(false),
@@ -720,6 +724,7 @@ impl App {
         *self.stack.borrow_mut() = None;
         self.revealed.borrow_mut().clear();
         self.checked.borrow_mut().clear();
+        self.close_deploy();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

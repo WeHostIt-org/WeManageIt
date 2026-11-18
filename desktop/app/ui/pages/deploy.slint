@@ -1,0 +1,166 @@
+// Deploy a template (mockup 15): a stack name, a server and the template's
+// parameters. Values are sent once with the deploy and not kept.
+import { LineEdit, ComboBox, ScrollView } from "std-widgets.slint";
+import { Button } from "../components/basics.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState } from "../state.slint";
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 16px;
+    Text {
+        width: 140px;
+        text: root.label;
+        color: Graphite.foreground;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    @children
+}
+
+export component DeployDialog inherits Rectangle {
+    background: #000000a8;
+    TouchArea { }
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                AppState.deploy-cancel();
+                return accept;
+            }
+            reject
+        }
+        card := Rectangle {
+            width: min(560px, root.width - 48px);
+            height: min(body.preferred-height, root.height - 48px);
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            background: Graphite.panel;
+            border-radius: Tokens.panel-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            clip: true;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: AppState.deploy-title;
+            body := VerticalLayout {
+                padding: 24px;
+                spacing: 12px;
+                Text {
+                    text: AppState.deploy-title;
+                    color: Graphite.foreground;
+                    font-size: 19px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: AppState.deploy-text;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                Row {
+                    label: "Stack name";
+                    LineEdit {
+                        height: 36px;
+                        text <=> AppState.deploy-name;
+                        accessible-label: "Stack name";
+                    }
+                }
+                Row {
+                    label: "Server";
+                    ComboBox {
+                        height: 36px;
+                        model: AppState.deploy-servers;
+                        current-index <=> AppState.deploy-server;
+                    }
+                }
+                for p[i] in AppState.deploy-params: VerticalLayout {
+                    spacing: 2px;
+                    Row {
+                        label: p.label + (p.required ? " *" : "");
+                        if p.kind == 0: LineEdit {
+                            height: 36px;
+                            text: p.value;
+                            placeholder-text: p.hint;
+                            accessible-label: p.label;
+                            edited(text) => {
+                                AppState.deploy-param-edited(i, text);
+                            }
+                        }
+                        if p.kind == 1: HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                height: 36px;
+                                input-type: InputType.password;
+                                text: p.value;
+                                placeholder-text: p.hint;
+                                accessible-label: p.label;
+                                edited(text) => {
+                                    AppState.deploy-param-edited(i, text);
+                                }
+                            }
+                            Button {
+                                text: "Generate";
+                                clicked => {
+                                    AppState.deploy-generate(i);
+                                }
+                            }
+                        }
+                        if p.kind == 2: ComboBox {
+                            height: 36px;
+                            model: p.options;
+                            current-index: p.chosen;
+                            selected(value) => {
+                                AppState.deploy-param-chosen(i, self.current-index);
+                            }
+                        }
+                    }
+                }
+                if AppState.deploy-note != "": Text {
+                    text: AppState.deploy-note;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "Secrets are sent once and stored on the server like any stack's environment; the app does not keep them.";
+                    color: Graphite.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if AppState.deploy-error != "": Text {
+                    text: AppState.deploy-error;
+                    color: Tokens.bad;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button {
+                        text: "View Compose File";
+                        clicked => {
+                            AppState.deploy-view-file();
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Cancel";
+                        clicked => {
+                            AppState.deploy-cancel();
+                        }
+                    }
+                    Button {
+                        primary: true;
+                        text: AppState.deploy-busy ? "Deploying…" : "Deploy";
+                        enabled: !AppState.deploy-busy && AppState.deploy-servers.length > 0;
+                        clicked => {
+                            AppState.deploy-submit();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

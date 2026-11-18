@@ -955,3 +955,82 @@ mod monitor_tests {
         assert_eq!(list[0].state.recent[0].latency_ms, Some(42));
     }
 }
+
+/// `GET /api/templates/catalogs`: a catalog of app templates. People who
+/// are not administrators see published catalogs with redacted templates.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TemplateCatalog {
+    pub id: String,
+    pub name: String,
+    pub published: bool,
+    pub templates: Vec<AppTemplate>,
+}
+
+/// An app template: a Compose file or Kubernetes manifests with parameters.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppTemplate {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub categories: Vec<String>,
+    /// compose or kubernetes.
+    pub kind: String,
+    pub source: String,
+    /// Empty unless the person is an administrator.
+    pub definition: String,
+    pub parameters: Vec<TemplateParameter>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TemplateParameter {
+    pub name: String,
+    pub label: String,
+    pub description: String,
+    /// text, number, boolean, select or password.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub default: String,
+    pub required: bool,
+    pub options: Vec<TemplateOption>,
+    /// Fixed by an administrator: not asked for.
+    pub preset: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TemplateOption {
+    pub label: String,
+    pub value: String,
+}
+
+/// `POST /api/templates/deploy`: queued, or pending an approval.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TemplateDeployment {
+    pub id: String,
+    pub state: String,
+    pub job_id: String,
+    pub note: String,
+}
+
+#[cfg(test)]
+mod template_tests {
+    use super::*;
+
+    #[test]
+    fn reads_catalogs() {
+        let list: Vec<TemplateCatalog> = serde_json::from_str(
+            r#"[{"id":"c1","name":"Homelab","published":true,"templates":[{"id":"t1","name":"vaultwarden","title":"Vaultwarden",
+            "categories":["Password manager"],"kind":"compose","definition":"","parameters":[{"name":"ADMIN_TOKEN","label":"Admin token",
+            "type":"password","required":true},{"name":"MODE","type":"select","default":"b","options":[{"label":"A","value":"a"},{"label":"B","value":"b"}]}]}]}]"#,
+        )
+        .unwrap();
+        let t = &list[0].templates[0];
+        assert_eq!((t.title.as_str(), t.parameters[0].kind.as_str(), t.parameters[1].options[1].value.as_str()), ("Vaultwarden", "password", "b"));
+    }
+}
