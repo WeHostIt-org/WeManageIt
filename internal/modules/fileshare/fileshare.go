@@ -9,11 +9,13 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/filechannel"
+	"wemanageit/internal/hostinfo"
 )
 
 // migrations are the module's schema versions, applied in order and
@@ -45,7 +47,7 @@ type Module struct {
 
 	mu          sync.Mutex
 	channels    map[channelKey]*channel
-	opening     map[channelKey]*sync.Mutex
+	opening     map[channelKey]chan struct{}
 	unsupported map[string]time.Time
 	uploading   map[string]bool
 }
@@ -113,7 +115,7 @@ func (m *Module) Channel(ctx context.Context, agent string, readOnly bool) (*fil
 	key := channelKey{agent, readOnly}
 	m.mu.Lock()
 	if m.channels == nil {
-		m.channels, m.opening, m.unsupported, m.uploading = map[channelKey]*channel{}, map[channelKey]*sync.Mutex{}, map[string]time.Time{}, map[string]bool{}
+		m.channels, m.opening, m.unsupported, m.uploading = map[channelKey]*channel{}, map[channelKey]chan struct{}{}, map[string]time.Time{}, map[string]bool{}
 	}
 	if at, ok := m.unsupported[agent]; ok && time.Since(at) < recheck {
 		m.mu.Unlock()
@@ -121,12 +123,18 @@ func (m *Module) Channel(ctx context.Context, agent string, readOnly bool) (*fil
 	}
 	lock := m.opening[key]
 	if lock == nil {
-		lock = &sync.Mutex{}
+		lock = make(chan struct{}, 1)
 		m.opening[key] = lock
 	}
 	m.mu.Unlock()
-	lock.Lock()
-	defer lock.Unlock()
+	// One request opens a channel while the others wait for it, each only
+	// as long as its own context allows.
+	select {
+	case lock <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, &hostinfo.Error{Status: 502, Message: "The server's agent did not open a file channel in time"}
+	}
+	defer func() { <-lock }()
 	m.mu.Lock()
 	if ch := m.channels[key]; ch != nil && alive(ch.c) {
 		ch.users++
@@ -206,6 +214,7 @@ func (m *Module) Start(ctx context.Context) {
 		tick := time.NewTicker(15 * time.Second)
 		defer tick.Stop()
 		sweep := time.Now()
+		var sweeping atomic.Bool
 		for {
 			select {
 			case <-ctx.Done():
@@ -213,11 +222,16 @@ func (m *Module) Start(ctx context.Context) {
 				return
 			case now := <-tick.C:
 				m.prune(now)
-				if now.Sub(sweep) >= time.Hour {
+				// The sweep runs on its own, so a slow server never holds
+				// up pruning, and never twice at once.
+				if now.Sub(sweep) >= time.Hour && sweeping.CompareAndSwap(false, true) {
 					sweep = now
-					if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
-						log.Printf("File upload sweep: %v", err)
-					}
+					go func() {
+						defer sweeping.Store(false)
+						if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
+							log.Printf("File upload sweep: %v", err)
+						}
+					}()
 				}
 			}
 		}

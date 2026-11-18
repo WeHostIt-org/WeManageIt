@@ -3,7 +3,9 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
+	"time"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/filechannel"
@@ -24,13 +26,40 @@ func (m *Module) Files(ctx context.Context, id string, readOnly bool) (*filechan
 		}
 		return nil, err
 	}
-	c, err := filechannel.NewClient(s)
-	if err != nil {
-		s.Close()
-		return nil, err
+	// The SFTP handshake has no context of its own: bound it, so a request
+	// to an agent that stopped answering, and those waiting behind it for
+	// the same channel, do not hang.
+	type opened struct {
+		c   *filechannel.Client
+		err error
 	}
-	return c, nil
+	done := make(chan opened, 1)
+	go func() {
+		c, err := filechannel.NewClient(s)
+		done <- opened{c, err}
+	}()
+	timer := time.NewTimer(handshakeTimeout)
+	defer timer.Stop()
+	select {
+	case o := <-done:
+		if o.err != nil {
+			s.Close()
+		}
+		return o.c, o.err
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+	s.Close() // ends NewClient, whose result is dropped
+	go func() {
+		if o := <-done; o.c != nil {
+			o.c.Close()
+		}
+	}()
+	return nil, errors.New("The server's agent did not start the file channel in time")
 }
+
+// handshakeTimeout bounds a file channel's SFTP handshake.
+var handshakeTimeout = 30 * time.Second
 
 // readOnlyFiles reports whether a terminal task opens a read-only file
 // channel, which only reads (the agent enforces the signed flag).
