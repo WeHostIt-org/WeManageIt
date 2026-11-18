@@ -119,6 +119,7 @@ pub static PAGES: &[&Spec] = &[
     &super::gitops::SYNCS,
     &super::promotions::PROMOTIONS,
     &super::delivery::DELIVERY,
+    &super::connections::CONNECTIONS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

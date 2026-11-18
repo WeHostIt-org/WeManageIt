@@ -17,6 +17,7 @@ mod status;
 // Automation (mockups 31–47).
 mod builds;
 mod checkouts;
+mod connections;
 mod delivery;
 mod gitops;
 mod procedures;
