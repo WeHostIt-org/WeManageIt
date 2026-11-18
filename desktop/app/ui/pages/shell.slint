@@ -422,7 +422,7 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.executions;
                     clicked => { AppState.choose-section(Section.executions); }
                 }
-                for page in [{ label: "Procedures", page: 6 }, { label: "Runbooks", page: 7 }, { label: "Schedules", page: 8 }, { label: "Triggers", page: 9 }, { label: "Workers", page: 10 }, { label: "Checkouts", page: 11 }, { label: "Image Builds", page: 12 }, { label: "Build Runners", page: 13 }, { label: "GitOps Automation", page: 14 }, { label: "Resource Syncs", page: 15 }, { label: "Changes & Promotion", page: 16 }, { label: "Delivery Settings", page: 17 }, { label: "Connections", page: 18 }, { label: "Storage", page: 19 }]: NavItem {
+                for page in [{ label: "Procedures", page: 6 }, { label: "Runbooks", page: 7 }, { label: "Schedules", page: 8 }, { label: "Triggers", page: 9 }, { label: "Workers", page: 10 }, { label: "Checkouts", page: 11 }, { label: "Image Builds", page: 12 }, { label: "Build Runners", page: 13 }, { label: "GitOps Automation", page: 14 }, { label: "Resource Syncs", page: 15 }, { label: "Changes & Promotion", page: 16 }, { label: "Delivery Settings", page: 17 }, { label: "Connections", page: 18 }, { label: "Storage", page: 19 }, { label: "Data Tables", page: 20 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }

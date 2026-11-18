@@ -18,6 +18,7 @@ mod status;
 mod builds;
 mod checkouts;
 mod connections;
+mod datatables;
 mod delivery;
 mod gitops;
 mod procedures;
