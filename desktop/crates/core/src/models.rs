@@ -199,6 +199,79 @@ pub struct Logs {
 pub struct ContainerPage {
     pub items: Vec<ContainerItem>,
     pub total: i64,
+    /// How many containers are in each state (running, exited and so on).
+    pub states: std::collections::BTreeMap<String, i64>,
+}
+
+/// `GET /api/infrastructure/overview`: servers with their latest usage,
+/// what needs attention, and counts.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraOverview {
+    pub counts: InfraCounts,
+    pub servers: Vec<InfraServer>,
+    pub items: Vec<InfraItem>,
+    /// Sources that could not be read.
+    pub unavailable: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraCounts {
+    pub servers: i64,
+    pub online: i64,
+    pub offline: i64,
+    pub image_updates: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraServer {
+    pub environment_id: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    pub kind: String,
+    pub latest: Option<UsageSample>,
+    pub thresholds: Thresholds,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UsageSample {
+    /// Percent of all cores.
+    pub cpu: f64,
+    pub memory_used: i64,
+    pub memory_total: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Thresholds {
+    pub cpu_warning: f64,
+    pub cpu_critical: f64,
+}
+
+/// Something that needs attention: an alert, a threshold breach, an
+/// offline agent, waiting image updates or a failed deployment.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraItem {
+    pub id: String,
+    /// alert, threshold, agent, image-updates or deployment.
+    pub source: String,
+    pub category: String,
+    /// critical, warning or info.
+    pub level: String,
+    pub title: String,
+    pub detail: String,
+    pub environment_id: String,
+    pub environment: String,
+    pub resource_kind: String,
+    pub resource_id: String,
+    pub resource_name: String,
+    /// The web app's page that handles it.
+    pub page: String,
+    pub job_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -533,5 +606,29 @@ mod stack_tests {
         let g: StackGitInfo =
             serde_json::from_str(r#"{"deployments":[{"id":2,"commit":"4c1e9a2","branch":"main","actor":"kim","deployedAt":"t","rendered":true}]}"#).unwrap();
         assert_eq!(g.deployments[0].actor, "kim");
+    }
+}
+
+#[cfg(test)]
+mod infra_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_infrastructure_overview() {
+        let o: InfraOverview = serde_json::from_str(
+            r#"{"generatedAt":"t","liveSeconds":10,"counts":{"servers":12,"online":11,"offline":1,"critical":0,"warnings":2,"firing":0,"imageUpdates":7,"failedDeployments":0},
+            "servers":[{"environmentId":"e1","name":"docker-01","tags":["production"],"supported":true,"kind":"docker","agent":null,
+              "latest":{"at":"t","cpu":31.5,"memoryUsed":18200000000,"memoryTotal":32000000000,"diskUsed":1,"diskTotal":2,"disks":[]},
+              "thresholds":{"cpuWarning":70,"cpuCritical":90,"memoryWarning":80,"memoryCritical":95,"diskWarning":80,"diskCritical":90},"alerts":[]}],
+            "items":[{"id":"a1","source":"agent","category":"Server","level":"critical","title":"backup-01","detail":"Offline","environmentId":"e2",
+              "environment":"backup-01","resourceKind":"server","resourceId":"e2","resourceName":"backup-01","page":"Servers","incident":null,"at":"t"}],"unavailable":[]}"#,
+        )
+        .unwrap();
+        assert_eq!((o.counts.offline, o.counts.image_updates), (1, 7));
+        assert_eq!(o.servers[0].latest.as_ref().unwrap().cpu, 31.5);
+        assert_eq!(o.servers[0].thresholds.cpu_warning, 70.0);
+        assert_eq!(o.items[0].resource_kind, "server");
+        let page: ContainerPage = serde_json::from_str(r#"{"items":[],"total":9,"states":{"running":7,"exited":2}}"#).unwrap();
+        assert_eq!(page.states["running"], 7);
     }
 }

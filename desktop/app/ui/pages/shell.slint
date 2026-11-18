@@ -4,8 +4,8 @@
 // later phases open in the browser.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { LineEdit } from "std-widgets.slint";
-import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, NavGroup, Dot } from "../components/basics.slint";
 import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
 import { AppearancePage } from "appearance.slint";
@@ -262,62 +262,107 @@ component Sidebar inherits Rectangle {
     VerticalLayout {
         padding: 10px;
         spacing: 2px;
-        NavItem {
-            text: "Overview";
-            active: AppState.section == Section.overview;
-            clicked => { AppState.choose-section(Section.overview); }
-        }
-        SectionLabel { text: "INFRASTRUCTURE"; }
-        NavItem {
-            text: "Servers";
-            count: AppState.server-count > 0 ? "\{AppState.server-count}" : "";
-            active: AppState.section == Section.servers || AppState.section == Section.server;
-            clicked => { AppState.choose-section(Section.servers); }
-        }
-        NavItem {
-            text: "Containers";
-            active: AppState.section == Section.containers;
-            clicked => { AppState.choose-section(Section.containers); }
-        }
-        NavItem {
-            text: "Compose Stacks";
-            active: AppState.section == Section.stacks || AppState.section == Section.stack;
-            clicked => { AppState.choose-section(Section.stacks); }
-        }
-        NavItem {
-            text: "Terminals";
-            active: AppState.section == Section.terminals;
-            clicked => { AppState.choose-section(Section.terminals); }
-        }
-        SectionLabel { text: "AUTOMATION"; }
-        NavItem {
-            text: "Executions";
-            active: AppState.section == Section.executions;
-            clicked => { AppState.choose-section(Section.executions); }
-        }
-        SectionLabel { text: "ALERTS"; }
-        NavItem {
-            text: "Alerts";
-            count: AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
-            active: AppState.section == Section.alerts;
-            clicked => { AppState.choose-section(Section.alerts); }
-        }
-        NavItem {
-            text: "Notifications";
-            count: AppState.unread-count > 0 ? "\{AppState.unread-count}" : "";
-            active: AppState.section == Section.notifications;
-            clicked => { AppState.choose-section(Section.notifications); }
-        }
-        SectionLabel { text: "LATER PHASES"; }
-        for name in ["Backups", "Security & Access", "Status & Incidents", "Observe"]: NavItem {
-            text: name;
-            dimmed: true;
-            clicked => {
-                AppState.choose-section(Section.later);
-            }
-        }
-        Rectangle {
+        ScrollView {
             vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 2px;
+                alignment: start;
+                NavItem {
+                    text: "Overview";
+                    active: AppState.section == Section.overview;
+                    clicked => { AppState.choose-section(Section.overview); }
+                }
+                SectionLabel { text: "INFRASTRUCTURE"; }
+                NavItem {
+                    text: "Infra Overview";
+                    active: AppState.section == Section.infra;
+                    clicked => { AppState.choose-section(Section.infra); }
+                }
+                NavItem {
+                    text: "Servers";
+                    count: AppState.server-count > 0 ? "\{AppState.server-count}" : "";
+                    active: AppState.section == Section.servers || AppState.section == Section.server;
+                    clicked => { AppState.choose-section(Section.servers); }
+                }
+                NavItem {
+                    text: "Containers";
+                    active: AppState.section == Section.containers;
+                    clicked => { AppState.choose-section(Section.containers); }
+                }
+                NavItem {
+                    text: "Compose Stacks";
+                    active: AppState.section == Section.stacks || AppState.section == Section.stack;
+                    clicked => { AppState.choose-section(Section.stacks); }
+                }
+                // Pages built in later parts open in the web app until then.
+                for page in [{ label: "Images", web: "Images" }, { label: "Networks", web: "Networks" }, { label: "Volumes", web: "Volumes" }]: NavItem {
+                    text: page.label;
+                    clicked => { AppState.open-web-page(page.web); }
+                }
+                NavItem {
+                    text: "Image Updates";
+                    count: AppState.image-update-count > 0 ? "\{AppState.image-update-count}" : "";
+                    clicked => { AppState.open-web-page("Image updates"); }
+                }
+                NavItem {
+                    text: "Terminals";
+                    active: AppState.section == Section.terminals;
+                    clicked => { AppState.choose-section(Section.terminals); }
+                }
+                NavGroup {
+                    text: "Platforms";
+                    count: "4";
+                    open <=> AppState.nav-platforms-open;
+                }
+                if AppState.nav-platforms-open: VerticalLayout {
+                    spacing: 2px;
+                    for page in [{ label: "Docker Swarm", web: "Docker Swarm" }, { label: "Kubernetes", web: "Kubernetes" }, { label: "Proxmox", web: "Proxmox" }, { label: "Azure Containers", web: "Azure containers" }]: NavItem {
+                        text: page.label;
+                        indent: 16px;
+                        clicked => { AppState.open-web-page(page.web); }
+                    }
+                }
+                NavGroup {
+                    text: "Inventory & Maps";
+                    count: "6";
+                    open <=> AppState.nav-inventory-open;
+                }
+                if AppState.nav-inventory-open: VerticalLayout {
+                    spacing: 2px;
+                    for page in [{ label: "Hosts", web: "Hosts" }, { label: "Inventory", web: "Inventory" }, { label: "Hardware", web: "Hardware" }, { label: "Monitoring", web: "Monitoring" }, { label: "Service Map", web: "Service map" }, { label: "App Templates", web: "App templates" }]: NavItem {
+                        text: page.label;
+                        indent: 16px;
+                        clicked => { AppState.open-web-page(page.web); }
+                    }
+                }
+                SectionLabel { text: "AUTOMATION"; }
+                NavItem {
+                    text: "Executions";
+                    active: AppState.section == Section.executions;
+                    clicked => { AppState.choose-section(Section.executions); }
+                }
+                SectionLabel { text: "ALERTS"; }
+                NavItem {
+                    text: "Alerts";
+                    count: AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
+                    active: AppState.section == Section.alerts;
+                    clicked => { AppState.choose-section(Section.alerts); }
+                }
+                NavItem {
+                    text: "Notifications";
+                    count: AppState.unread-count > 0 ? "\{AppState.unread-count}" : "";
+                    active: AppState.section == Section.notifications;
+                    clicked => { AppState.choose-section(Section.notifications); }
+                }
+                SectionLabel { text: "LATER PHASES"; }
+                for name in ["Backups", "Security & Access", "Status & Incidents", "Observe"]: NavItem {
+                    text: name;
+                    dimmed: true;
+                    clicked => {
+                        AppState.choose-section(Section.later);
+                    }
+                }
+            }
         }
         Rectangle {
             height: 1px;
@@ -704,7 +749,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

@@ -11,7 +11,8 @@ export struct TableColumn {
 }
 
 // tone 0 is plain text; 1–4 draw the cell as a Tag (good, warning, bad,
-// accent). sub is a second, smaller line.
+// accent). sub is a second, smaller line. tone 10–12 draw a meter (normal,
+// warning, bad) filled to sub, a fraction from 0 to 1, beside the text.
 export struct TableCell {
     text: string,
     sub: string,
@@ -162,7 +163,33 @@ export component DataTable inherits Rectangle {
                                 overflow: elide;
                             }
                         }
-                        if cell.tone != 0: Tag {
+                        if cell.tone >= 10: HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 96px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: Graphite.panel-raised;
+                                    clip: true;
+                                    Rectangle {
+                                        x: 0px;
+                                        width: parent.width * clamp(cell.sub.to-float(), 0, 1);
+                                        height: parent.height;
+                                        background: cell.tone == 12 ? Tokens.bad : cell.tone == 11 ? Tokens.warn : Graphite.cyan;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: cell.text;
+                                color: Graphite.foreground;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if cell.tone != 0 && cell.tone < 10: Tag {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
                             text: cell.text;

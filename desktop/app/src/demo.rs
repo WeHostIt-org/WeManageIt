@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -6,6 +6,83 @@ use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentCon
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+
+/// The Infrastructure Overview (mockup 10), with Platforms open.
+fn infra_page(s: &AppState) {
+    use wmi_desktop_core::models::{InfraCounts, InfraItem, InfraOverview, InfraServer, Thresholds, UsageSample};
+    let server = |id: &str, name: &str, tag: &str, cpu: f64, used: i64, total: i64| InfraServer {
+        environment_id: id.into(),
+        name: name.into(),
+        tags: vec![tag.into()],
+        kind: "docker".into(),
+        latest: Some(UsageSample { cpu, memory_used: used, memory_total: total }),
+        thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
+    };
+    let item = |id: &str, source: &str, level: &str, kind: &str, title: &str, env: &str, detail: &str| InfraItem {
+        id: id.into(),
+        source: source.into(),
+        level: level.into(),
+        resource_kind: kind.into(),
+        environment_id: "1".into(),
+        title: title.into(),
+        environment: env.into(),
+        detail: detail.into(),
+        ..Default::default()
+    };
+    let mut infra = crate::pages::Infra {
+        overview: InfraOverview {
+            counts: InfraCounts { servers: 12, online: 11, offline: 1, image_updates: 7 },
+            servers: vec![
+                server("1", "ci-runner-1", "ci", 77.0, 12_000_000_000, 16_000_000_000),
+                server("2", "mail-01", "mail", 64.0, 7_100_000_000, 8_000_000_000),
+                server("3", "docker-01", "production", 31.0, 18_200_000_000, 32_000_000_000),
+                server("4", "docker-02", "production", 12.0, 9_800_000_000, 32_000_000_000),
+            ],
+            items: vec![
+                item("a", "agent", "critical", "environment", "backup-01", "backup-01", "Last seen 2 h ago"),
+                item("b", "alert", "warning", "container", "gitlab", "docker-01", "Health check failing for 12 min"),
+                item("c", "image-updates", "info", "environment", "7 image updates", "docker-01", "authentik, gitlab and postgres"),
+                item("d", "alert", "warning", "stack", "monitoring", "docker-02", "4 of 5 services running"),
+                item("e", "deployment", "warning", "", "Deployment of mailcow failed", "mail-01", "On mail-01 · the latest deployment in the last 24 hours"),
+            ],
+            unavailable: vec![],
+        },
+        platforms: [1, 2, 3],
+        ..Default::default()
+    };
+    let stack = |name: &str, state: &str| {
+        let st = wmi_desktop_core::models::Stack { id: name.into(), name: name.into(), ..Default::default() };
+        let status = wmi_desktop_core::models::StackStatus { id: name.into(), state: state.into(), ..Default::default() };
+        (st, Some(status), "docker-01".to_string())
+    };
+    infra.stacks = ["authentik", "gitlab", "mailcow", "nextcloud", "vaultwarden"].iter().map(|n| stack(n, "running")).collect();
+    infra.stacks.push(stack("monitoring", "partial"));
+    for (id, n) in [("1", (4, 4)), ("2", (18, 18)), ("3", (42, 44)), ("4", (37, 41))] {
+        infra.containers.insert(id.into(), n);
+    }
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Infrastructure Overview".into());
+    s.set_list_description("Everything WeManageIt runs, across every server and platform.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_header_actions(ModelRc::default());
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_columns(rows::busy_columns());
+    let servers = &infra.overview.servers;
+    s.set_list_rows(rows::model(servers.iter().map(|sv| rows::busy_row(sv, infra.containers.get(&sv.environment_id).map(|c| c.1))).collect()));
+    s.set_list_main_title("Busiest Servers".into());
+    s.set_list_side_title("Needs Attention".into());
+    s.set_list_side_columns(rows::attention_columns());
+    s.set_list_side_button_width(150.0);
+    s.set_list_side_rows(rows::model(infra.overview.items.iter().map(rows::attention_row).collect()));
+    s.set_stats(ModelRc::new(VecModel::from(crate::pages::infra_stats(&infra))));
+    s.set_image_update_count(7);
+    s.set_list_summary("4 shown · updated live".into());
+    s.set_list_hint("Enter opens a server · each Needs Attention button opens what needs you".into());
+    s.set_nav_platforms_open(true);
+    crate::pages::set_row_extras(s, Section::Infra, 0);
+    s.set_section(Section::Infra);
+}
 
 /// The stack page (mockup 05) on its Environment tab, or its Compose File.
 fn stack_page(s: &AppState, compose: bool) {
@@ -118,7 +195,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_waiting_text("Waiting for the browser… (expires in 4:58)".into());
             s.set_page(Page::Waiting);
         }
-        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "inbox" | "alerts" | "about" | "search" | "appearance" | "light" => {
+        "shell" | "terminal" | "stepup" | "server" | "images" | "stack" | "compose" | "infra" | "inbox" | "alerts" | "about" | "search" | "appearance"
+        | "light" => {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
             s.set_username("kim".into());
@@ -252,6 +330,9 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_summary("4 shown · updated live".into());
                 crate::pages::set_row_extras(&s, Section::Alerts, 0);
                 s.set_section(Section::Alerts);
+            }
+            if which == "infra" {
+                infra_page(&s);
             }
             if matches!(which, "server" | "images" | "stack" | "compose") {
                 let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {

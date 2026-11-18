@@ -2,8 +2,8 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, DeployRecord, DockerNetwork, DockerVolume, Environment, InboxItem, Job, LocalImage, Stack, StackConfiguration, StackService,
-    StackStatus, TerminalSession,
+    Alert, ContainerItem, DeployRecord, DockerNetwork, DockerVolume, Environment, InboxItem, InfraItem, InfraServer, Job, LocalImage, Stack,
+    StackConfiguration, StackService, StackStatus, TerminalSession,
 };
 use wmi_desktop_terminal::Row;
 
@@ -245,6 +245,82 @@ pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> T
             cell(short_time(&stack.updated), "", 0),
         ],
     )
+}
+
+/// The Infrastructure Overview's Busiest Servers (mockup 10).
+pub fn busy_columns() -> ModelRc<TableColumn> {
+    columns(&[("Server", 240.0), ("CPU", 190.0), ("Memory", 170.0), ("Containers", 110.0)])
+}
+
+/// A server's row: CPU as a meter that turns amber and red at its own
+/// thresholds, memory used of total, and its container count.
+pub fn busy_row(s: &InfraServer, containers: Option<i64>) -> TableRow {
+    let (cpu, memory) = match &s.latest {
+        Some(l) => {
+            let t = &s.thresholds;
+            let tone = if t.cpu_critical > 0.0 && l.cpu >= t.cpu_critical {
+                12
+            } else if t.cpu_warning > 0.0 && l.cpu >= t.cpu_warning {
+                11
+            } else {
+                10
+            };
+            let memory = if l.memory_total > 0 { format!("{} / {}", bytes(l.memory_used), bytes(l.memory_total)) } else { "—".into() };
+            (cell(format!("{:.0}%", l.cpu), format!("{:.3}", l.cpu / 100.0), tone), memory)
+        }
+        None => (cell("No sample", "", 0), "—".into()),
+    };
+    row(
+        &s.environment_id,
+        vec![
+            cell(s.name.as_str(), s.tags.first().map(String::as_str).unwrap_or(""), 0),
+            cpu,
+            cell(memory, "", 0),
+            cell(containers.map(|n| n.to_string()).unwrap_or_else(|| "—".into()), "", 0),
+        ],
+    )
+}
+
+pub fn attention_columns() -> ModelRc<TableColumn> {
+    columns(&[("State", 120.0), ("What", 380.0)])
+}
+
+/// What a Needs Attention item's tag says.
+pub fn attention_tag(i: &InfraItem) -> (String, i32) {
+    match (i.source.as_str(), i.level.as_str()) {
+        ("image-updates", _) => ("Update".into(), 4),
+        ("agent", _) => ("Offline".into(), 3),
+        ("deployment", _) => ("Failed".into(), 3),
+        (_, "critical") => ("Critical".into(), 3),
+        (_, "warning") => ("Warning".into(), 2),
+        (_, level) => (title_case(or_dash(level)), 4),
+    }
+}
+
+/// The label of a Needs Attention item's button, by what it opens.
+pub fn attention_button(i: &InfraItem) -> &'static str {
+    match (i.source.as_str(), i.resource_kind.as_str()) {
+        ("image-updates", _) => "Review",
+        (_, "stack") => "Open Stack",
+        (_, "container") => "Logs",
+        ("deployment", _) => "Open in Browser",
+        (_, "environment") if !i.environment_id.is_empty() => "Open Server",
+        _ => "Open in Browser",
+    }
+}
+
+pub fn attention_row(i: &InfraItem) -> TableRow {
+    let (tag, tone) = attention_tag(i);
+    let mut about = Vec::new();
+    if !i.environment.is_empty() && i.environment != i.resource_name && i.environment != i.title && !i.detail.contains(&i.environment) {
+        about.push(i.environment.as_str());
+    }
+    if !i.detail.is_empty() {
+        about.push(i.detail.as_str());
+    }
+    let mut r = row(&i.id, vec![cell(tag, "", tone), cell(i.title.as_str(), about.join(" · "), 0)]);
+    r.button = attention_button(i).into();
+    r
 }
 
 /// The stack page's Overview: a label and a value per row.
@@ -538,6 +614,35 @@ mod tests {
         assert_eq!(bytes(38_600_000), "39 MB");
         assert_eq!(bytes(3_412_000_000), "3.4 GB");
         assert_eq!(bytes(-1), "—");
+    }
+
+    #[test]
+    fn shows_busy_servers_and_what_needs_attention() {
+        use wmi_desktop_core::models::{Thresholds, UsageSample};
+        let text = |r: &TableRow, i: usize| r.cells.row_data(i).unwrap();
+        let mut s = InfraServer {
+            environment_id: "e1".into(),
+            name: "mail-01".into(),
+            tags: vec!["mail".into()],
+            latest: Some(UsageSample { cpu: 64.4, memory_used: 7_100_000_000, memory_total: 8_000_000_000 }),
+            thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
+            ..Default::default()
+        };
+        let r = busy_row(&s, Some(18));
+        assert_eq!((text(&r, 1).text.as_str(), text(&r, 1).sub.as_str(), text(&r, 1).tone), ("64%", "0.644", 11));
+        assert_eq!(text(&r, 2).text.as_str(), "7.1 GB / 8.0 GB");
+        assert_eq!(text(&r, 3).text.as_str(), "18");
+        s.latest = None;
+        assert_eq!(text(&busy_row(&s, None), 1).text.as_str(), "No sample");
+
+        let item =
+            |source: &str, kind: &str| InfraItem { source: source.into(), resource_kind: kind.into(), environment_id: "e1".into(), ..Default::default() };
+        assert_eq!(attention_button(&item("agent", "environment")), "Open Server");
+        assert_eq!(attention_button(&item("alert", "stack")), "Open Stack");
+        assert_eq!(attention_button(&item("alert", "container")), "Logs");
+        assert_eq!(attention_button(&item("image-updates", "environment")), "Review");
+        assert_eq!(attention_button(&item("deployment", "")), "Open in Browser");
+        assert_eq!(attention_tag(&item("agent", "environment")), ("Offline".to_string(), 3));
     }
 
     #[test]

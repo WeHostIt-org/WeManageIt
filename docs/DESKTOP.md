@@ -32,7 +32,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 
 ## The window
 
-- **Sidebar**: the pages, grouped as in the web app. Pages under **Later Phases** are on their way to the app; until then they open in your browser.
+- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. Images, Networks, Volumes, Image Updates, those two groups and the pages under **Later Phases** are on their way to the app; until then they open the same page in your browser.
 - **Top bar**: the server switcher, search, the notifications bell and your account menu.
 - **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in the app, and anything else opens in your browser. `Ctrl+Enter` opens the full search page in your browser.
 - **Status bar**: whether live updates are connected, the server's version, and an update when one is ready.
@@ -43,6 +43,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Page | What you can do |
 | --- | --- |
 | Overview | Counts of servers, containers and stacks, and the open alerts. |
+| Infra Overview | Cards for servers online, containers running, Compose stacks running, waiting image updates and connected platforms. **Busiest Servers** lists each server's CPU (amber and red at its own thresholds), memory and containers, busiest first; `Enter` opens the server. **Needs Attention** lists offline servers, failing checks, image updates and failed deployments, each with a button that opens the server, the stack, a container's logs or the page in your browser. Usage refreshes every 10 seconds while the page is open. |
 | Servers | Every server with its state, engine, container count, CPU and memory, agent version and last contact. Choose one for its page: Containers, Compose Stacks and Executions, and **Open Terminal** for a host shell. The Images, Networks and Volumes tabs list what is on the server, with sizes and the containers using each; they are read-only, and `Enter` opens the same tab in your browser to pull, prune or remove. |
 | Containers | Every container on every server, with a filter. Use the row's **⋮** menu for **Logs**, **Open Terminal**, **Inspect**, **Start**, **Stop**, **Restart** and **Open in Browser**. |
 | Compose Stacks | Every stack, with **Deploy**, **Pull and Redeploy**, **Pull Images** and **Stop**; each action's output follows live. Choose a stack for its page (below). |

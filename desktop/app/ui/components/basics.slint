@@ -174,6 +174,8 @@ export component NavItem inherits Rectangle {
     in property <string> count;
     in property <bool> active;
     in property <bool> dimmed;
+    // Items inside a folding group sit further in.
+    in property <length> indent;
     callback clicked;
     height: 34px;
     border-radius: Tokens.radius;
@@ -184,7 +186,7 @@ export component NavItem inherits Rectangle {
         root.clicked();
     }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 12px + root.indent;
         padding-right: 12px;
         Text {
             horizontal-stretch: 1;
@@ -207,6 +209,67 @@ export component NavItem inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
+        }
+    }
+}
+
+// A sidebar group that folds open (Platforms, Inventory & Maps).
+export component NavGroup inherits Rectangle {
+    in property <string> text;
+    in property <string> count;
+    in-out property <bool> open;
+    height: 30px;
+    border-radius: Tokens.radius;
+    background: touch.has-hover ? Graphite.panel-raised : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-expand => {
+        root.open = !root.open;
+    }
+    accessible-action-default => {
+        root.open = !root.open;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        // A chevron, drawn: right when folded, down when open.
+        Rectangle {
+            width: 10px;
+            Path {
+                width: 10px;
+                height: 10px;
+                y: (parent.height - 10px) / 2;
+                commands: root.open ? "M 1 3 L 5 7 L 9 3" : "M 3 1 L 7 5 L 3 9";
+                viewbox-width: 10;
+                viewbox-height: 10;
+                stroke: Graphite.muted;
+                stroke-width: 1.5px;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Graphite.muted;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        Text {
+            text: root.count;
+            color: Graphite.muted;
+            font-size: 11.5px;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open = !root.open;
         }
     }
 }

@@ -13,8 +13,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, ContainerItem, ContainerPage, DeployRecord, DockerNetwork, DockerVolume, Environment, Inbox, InboxItem, Job, JobPage, LocalImage, Logs, Stack,
-    StackGitInfo, StackService, StackServices, StackStatus, Summary, TerminalSession,
+    Alert, ContainerItem, ContainerPage, DeployRecord, DockerNetwork, DockerVolume, Environment, Inbox, InboxItem, InfraOverview, Job, JobPage, LocalImage,
+    Logs, Stack, StackGitInfo, StackService, StackServices, StackStatus, Summary, TerminalSession,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -45,6 +45,20 @@ pub enum Data {
     Env(Vec<rows::EnvEntry>),
     /// A Git Stack's deploy records, newest first.
     Deploys(Vec<DeployRecord>),
+    /// The Infrastructure Overview (mockup 10).
+    Infra(Box<Infra>),
+}
+
+/// What the Infrastructure Overview shows.
+#[derive(Default)]
+pub struct Infra {
+    pub overview: InfraOverview,
+    pub envs: Vec<Environment>,
+    pub stacks: Vec<(Stack, Option<StackStatus>, String)>,
+    /// Each server's containers by its id: (running, total).
+    pub containers: std::collections::HashMap<String, (i64, i64)>,
+    /// Connected Swarms, Kubernetes clusters and Proxmox clusters.
+    pub platforms: [usize; 3],
 }
 
 /// The stack page (mockup 05): the stack, its state and its server.
@@ -69,7 +83,7 @@ pub enum Pane {
 /// The live-update key whose changes refresh each section.
 fn live_key(section: Section) -> &'static str {
     match section {
-        Section::Servers | Section::Server | Section::Containers => "api:/environments",
+        Section::Servers | Section::Server | Section::Containers | Section::Infra => "api:/environments",
         Section::Stacks | Section::Stack => "api:/stacks",
         Section::Executions => "api:/jobs",
         Section::Overview | Section::Alerts => "api:/alerts",
@@ -120,6 +134,10 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_list_activated(move |row| a.activated(row));
     let a = app.clone();
     s.on_list_action(move |id, row| a.list_action(&id, row));
+    let a = app.clone();
+    s.on_list_side_activated(move |row| a.side_activated(row));
+    let a = app.clone();
+    s.on_open_web_page(move |page| a.open_browser(&format!("/#{}", crate::search::encode(&page))));
     let a = app.clone();
     s.on_output_action(move |id| a.output_action(&id));
     let a = app.clone();
@@ -189,6 +207,7 @@ impl App {
         let s = ui.global::<AppState>();
         s.set_section(section);
         s.set_list_text_only(false);
+        clear_side(&s);
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
@@ -197,6 +216,14 @@ impl App {
             s.set_term_open(true);
         }
         let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
+            Section::Infra => (
+                "Infrastructure",
+                "Infrastructure Overview",
+                "Everything WeManageIt runs, across every server and platform.",
+                &[],
+                vec![],
+                "Enter opens a server · each Needs Attention button opens what needs you",
+            ),
             Section::Overview => (
                 "",
                 "Overview",
@@ -291,6 +318,7 @@ impl App {
         s.set_list_rows(ModelRc::default());
         s.set_list_columns(match section {
             Section::Overview => rows::alert_columns(),
+            Section::Infra => rows::busy_columns(),
             Section::Servers => rows::server_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
@@ -302,10 +330,19 @@ impl App {
         });
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
+        if section == Section::Infra {
+            s.set_list_main_title("Busiest Servers".into());
+            s.set_list_side_title("Needs Attention".into());
+            s.set_list_side_columns(rows::attention_columns());
+            s.set_list_side_button_width(150.0);
+            s.set_list_side_empty("Nothing needs you right now.".into());
+        }
         // Executions and terminals change without list events; poll them.
-        if matches!(section, Section::Executions | Section::Terminals) {
+        // The overview's usage is sampled live while someone looks at it.
+        if matches!(section, Section::Executions | Section::Terminals | Section::Infra) {
             let weak = self.ui.clone();
-            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
+            let every = if section == Section::Infra { 10 } else { 5 };
+            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(every), move || {
                 if weak.upgrade().is_some() {
                     on_ui(|app, _| app.load());
                 }
@@ -350,6 +387,7 @@ impl App {
         s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("server-terminal", "Open Terminal", false, false)])));
         s.set_list_tabs(strings(&SERVER_TABS));
         s.set_list_text_only(false);
+        clear_side(&s);
         s.set_stats(ModelRc::default());
         *self.server.borrow_mut() = Some(env);
         self.show_server_tab(0);
@@ -459,6 +497,7 @@ impl App {
             action("stack-redeploy", "Redeploy", true, false),
         ])));
         s.set_list_tabs(strings(&STACK_TABS));
+        clear_side(&s);
         s.set_stats(ModelRc::default());
         let same = self.stack.borrow().as_ref().is_some_and(|p| p.stack.id == page.stack.id);
         if !same {
@@ -525,11 +564,47 @@ impl App {
         self.load();
     }
 
+    /// A Needs Attention item's button or Enter: opens the server, stack or
+    /// container logs it is about, or its page in the browser.
+    fn side_activated(&self, row: i32) {
+        enum Go {
+            Server(Environment),
+            Stack(StackPage),
+            Logs(Environment, ContainerItem),
+            Browser(String),
+        }
+        let go = {
+            let data = self.data.borrow();
+            let Data::Infra(infra) = &*data else { return };
+            let Some(item) = usize::try_from(row).ok().and_then(|r| infra.overview.items.get(r)) else { return };
+            let env = infra.envs.iter().find(|e| e.id == item.environment_id).cloned();
+            let stack = infra.stacks.iter().find(|(st, _, _)| st.id == item.resource_id);
+            match (item.source.as_str(), item.resource_kind.as_str(), env, stack) {
+                ("image-updates", ..) => Go::Browser("Image updates".into()),
+                (_, "stack", _, Some((st, status, server))) => Go::Stack(StackPage { stack: st.clone(), status: status.clone(), server: server.clone() }),
+                (_, "container", Some(env), _) => {
+                    let id = if item.resource_id.is_empty() { item.resource_name.clone() } else { item.resource_id.clone() };
+                    Go::Logs(env, ContainerItem { id, names: vec![format!("/{}", item.resource_name)], ..Default::default() })
+                }
+                ("deployment", ..) => Go::Browser(item.page.clone()),
+                (_, "environment", Some(env), _) => Go::Server(env),
+                _ => Go::Browser(item.page.clone()),
+            }
+        };
+        match go {
+            Go::Server(env) => self.open_server(env),
+            Go::Stack(page) => self.open_stack(page),
+            Go::Logs(env, c) => self.show_logs(&env, &c),
+            Go::Browser(page) => self.open_browser(&if page.is_empty() { String::new() } else { format!("/#{}", crate::search::encode(&page)) }),
+        }
+    }
+
     /// The web app's page for what the desktop shows now, for Open in
     /// Browser: a server's or a stack's page, or the start page.
     pub fn web_page(&self) -> String {
         let section = self.state().map(|ui| ui.global::<AppState>().get_section());
         match section {
+            Some(Section::Infra) => "/#Infrastructure%20overview".to_string(),
             Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
             Some(Section::Stack) => self
                 .stack
@@ -570,6 +645,7 @@ impl App {
                         s.set_list_empty(
                             match section {
                                 Section::Overview => "No open alerts. All quiet.",
+                                Section::Infra => "No servers yet.",
                                 Section::Servers => "No servers yet.",
                                 Section::Containers => "No containers match.",
                                 Section::Executions => "No executions match.",
@@ -655,6 +731,7 @@ impl App {
             Data::Services(l) => l.len(),
             Data::Env(l) => l.len(),
             Data::Deploys(l) => l.len(),
+            Data::Infra(i) => i.overview.servers.len(),
         };
         let revealed = self.revealed.borrow();
         match &*data {
@@ -790,6 +867,22 @@ impl App {
                     }
                 }
             }
+            Data::Infra(infra) => {
+                // Busiest first; servers without a sample last.
+                let mut order: Vec<usize> = (0..infra.overview.servers.len()).collect();
+                let cpu = |i: usize| infra.overview.servers[i].latest.as_ref().map(|l| l.cpu).unwrap_or(-1.0);
+                order.sort_by(|a, b| cpu(*b).total_cmp(&cpu(*a)));
+                for i in order {
+                    let sv = &infra.overview.servers[i];
+                    if keep(format!("{} {}", sv.name, sv.tags.join(" "))) {
+                        visible.push(i);
+                        table.push(rows::busy_row(sv, infra.containers.get(&sv.environment_id).map(|c| c.1)));
+                    }
+                }
+                s.set_list_side_rows(rows::model(infra.overview.items.iter().map(rows::attention_row).collect()));
+                s.set_stats(ModelRc::new(VecModel::from(infra_stats(infra))));
+                s.set_image_update_count(infra.overview.counts.image_updates as i32);
+            }
         }
         drop(revealed);
         drop(data);
@@ -864,6 +957,10 @@ impl App {
                 let config = if d.rendered { d.config.clone() } else { "The server did not render a configuration for this deploy.".to_string() };
                 Next::Text(format!("Deploy {commit} · {}", rows::short_time(&d.deployed_at)), config)
             }),
+            Data::Infra(infra) => {
+                let id = infra.overview.servers.get(i).map(|sv| sv.environment_id.clone()).unwrap_or_default();
+                infra.envs.iter().find(|e| e.id == id).map(|e| Next::Server(e.clone()))
+            }
             Data::Details(_) | Data::None => None,
         };
         match next {
@@ -1721,6 +1818,79 @@ pub const SERVER_TABS: [&str; 6] = ["Containers", "Compose Stacks", "Executions"
 /// The hint under the server page's read-only tabs.
 const READ_ONLY: &str = "Read-only here · Open in Browser to pull, prune or remove";
 
+/// The Infrastructure Overview: the overview itself, then counts the cards
+/// need. Only the overview is required; the rest show as unknown without.
+async fn infra(client: &Client) -> wemanageit::Result<(Data, Option<String>)> {
+    let overview: InfraOverview = client.call_as("GET", "/api/infrastructure/overview", &[], None).await?;
+    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
+    let stacks = stacks(client).await.unwrap_or_default();
+    let pages = futures_util::future::join_all(envs.iter().filter(|e| e.kind != "kubernetes").map(|e| {
+        let p = path("/api/environments/{id}/containers/page", &[("id", &e.id)]);
+        async move {
+            let page: wemanageit::Result<ContainerPage> = client.call_as("GET", &p, &[("limit", "1")], None).await;
+            (e.id.clone(), page)
+        }
+    }))
+    .await;
+    let containers = pages.into_iter().filter_map(|(id, page)| page.ok().map(|p| (id, (p.states.get("running").copied().unwrap_or(0), p.total)))).collect();
+    let swarms: Vec<serde_json::Value> = client.call_as("GET", "/api/swarms", &[], None).await.unwrap_or_default();
+    // Proxmox is for administrators; others see none.
+    let proxmox: Vec<serde_json::Value> = client.call_as("GET", "/api/proxmox", &[], None).await.unwrap_or_default();
+    let kubernetes = envs.iter().filter(|e| e.kind == "kubernetes").count();
+    let note = (!overview.unavailable.is_empty()).then(|| format!("could not read {}", overview.unavailable.join(", ")));
+    let infra = Infra { overview, envs, stacks, containers, platforms: [swarms.len(), kubernetes, proxmox.len()] };
+    Ok((Data::Infra(Box::new(infra)), note))
+}
+
+/// The Infrastructure Overview's cards (mockup 10).
+pub fn infra_stats(i: &Infra) -> Vec<Stat> {
+    let c = &i.overview.counts;
+    let card = |label: &str, value: String, detail: String, tone: i32| Stat { label: label.into(), value: value.into(), detail: detail.into(), tone };
+    let (running, total) = i.containers.values().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    let state = |st: &str| i.stacks.iter().filter(|(_, s, _)| s.as_ref().is_some_and(|s| s.state == st)).count();
+    let (up, partial) = (state("running"), state("partial"));
+    let updates = i.overview.items.iter().filter(|x| x.source == "image-updates").count();
+    let [swarm, kube, proxmox] = i.platforms;
+    let platforms: Vec<String> =
+        [(swarm, "Swarm"), (kube, "Kubernetes"), (proxmox, "Proxmox")].iter().filter(|(n, _)| *n > 0).map(|(n, k)| format!("{n} {k}")).collect();
+    vec![
+        card(
+            "Servers",
+            format!("{} / {}", c.online, c.servers),
+            if c.offline > 0 { format!("{} offline", c.offline) } else { "All online".into() },
+            if c.offline > 0 { 3 } else { 0 },
+        ),
+        card(
+            "Containers",
+            if i.containers.is_empty() { "—".into() } else { format!("{running} / {total}") },
+            if total > running { format!("{} stopped", total - running) } else { "All running".into() },
+            0,
+        ),
+        card(
+            "Compose Stacks",
+            format!("{up} / {}", i.stacks.len()),
+            if partial > 0 { format!("{partial} partial") } else { "None partial".into() },
+            if partial > 0 { 2 } else { 0 },
+        ),
+        card(
+            "Image Updates",
+            c.image_updates.to_string(),
+            if updates > 0 { format!("across {updates} server{}", if updates == 1 { "" } else { "s" }) } else { "Images are current".into() },
+            if c.image_updates > 0 { 4 } else { 0 },
+        ),
+        card("Platforms", (swarm + kube + proxmox).to_string(), if platforms.is_empty() { "None connected".into() } else { platforms.join(" · ") }, 0),
+    ]
+}
+
+/// Takes away the second table only the Infrastructure Overview has.
+fn clear_side(s: &AppState) {
+    s.set_list_main_title(SharedString::new());
+    s.set_list_side_title(SharedString::new());
+    s.set_list_side_columns(ModelRc::default());
+    s.set_list_side_rows(ModelRc::default());
+    s.set_list_side_button_width(0.0);
+}
+
 /// The rows of a stack's Overview tab.
 fn stack_details(p: &StackPage, services: Option<&StackServices>) -> Vec<(String, String, i32)> {
     let mut out = Vec::new();
@@ -1826,6 +1996,7 @@ async fn fetch(
                 _ => (Data::Volumes(client.call_as("GET", &path("/api/environments/{id}/volumes", &[("id", &env.id)]), &[], None).await?), None),
             }
         }
+        Section::Infra => infra(client).await?,
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
