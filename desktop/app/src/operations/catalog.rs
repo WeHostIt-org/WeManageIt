@@ -70,6 +70,9 @@ pub enum Items {
     Auto,
     /// At a JSON pointer, such as `/servers`.
     At(&'static str),
+    /// At a JSON pointer, a list of stored files whose `key` (their path,
+    /// not a secret) is kept as `path` before scrubbing.
+    Files(&'static str),
     /// Made from the response (already scrubbed).
     With(fn(Value) -> Vec<Value>),
 }
@@ -120,6 +123,7 @@ pub static PAGES: &[&Spec] = &[
     &super::promotions::PROMOTIONS,
     &super::delivery::DELIVERY,
     &super::connections::CONNECTIONS,
+    &super::storage::STORAGE,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -200,13 +204,22 @@ pub fn scrub(v: &mut Value) {
 
 /// The list in a response.
 pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
+    if let Items::Files(pointer) = at {
+        if let Some(Value::Array(a)) = v.pointer_mut(pointer) {
+            for o in a.iter_mut().filter_map(Value::as_object_mut) {
+                if let Some(k) = o.remove("key") {
+                    o.insert("path".into(), k);
+                }
+            }
+        }
+    }
     scrub(&mut v);
     let list = match at {
         Items::Auto => match v {
             Value::Object(mut o) => o.remove("items").unwrap_or(Value::Null),
             other => other,
         },
-        Items::At(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
+        Items::At(pointer) | Items::Files(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
         Items::With(f) => return f(v),
     };
     match list {

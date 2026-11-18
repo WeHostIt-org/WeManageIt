@@ -24,6 +24,7 @@ mod procedures;
 mod promotions;
 mod runbooks;
 mod schedules;
+mod storage;
 mod triggers;
 mod workers;
 // Security & Access (mockups 25–30).

@@ -77,6 +77,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Changes & Promotion | For administrators. Lists promotion requests from the workspace with their items, status and reviews. **Refresh** compares again; **Approve…** and **Reject…** (each pressed twice) review an open one. |
 | Delivery Settings | For administrators. Shows how the workspace promotes, what it protects and how it syncs with Git, as read-only settings. **Git Pull…** and **Git Push…** (each pressed twice) sync it with Git. |
 | Connections | **Resources** lists connection resources with their type, folder and your access. **Credentials** lists sign-in credentials with their status and use. **Types** lists resource types. **Test** checks a resource or credential against the system it points at. Values, sealed fields and tokens are never shown. |
+| Storage | Lists the first 200 files in the workspace's storage with their size, who wrote them and how often they are read. Contents are not downloaded. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
