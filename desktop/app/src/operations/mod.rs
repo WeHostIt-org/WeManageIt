@@ -14,6 +14,22 @@ mod incidents;
 mod oncall;
 mod restore;
 mod status;
+// Automation (mockups 31–47).
+mod builds;
+mod checkouts;
+mod connections;
+mod datatables;
+mod delivery;
+mod flows;
+mod gitops;
+mod procedures;
+mod promotions;
+mod runbooks;
+mod schedules;
+mod scripts;
+mod storage;
+mod triggers;
+mod workers;
 // Security & Access (mockups 25–30).
 mod account;
 mod compliance;
