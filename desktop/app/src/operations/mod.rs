@@ -15,6 +15,7 @@ mod oncall;
 mod restore;
 mod status;
 // Automation (mockups 31–47).
+mod builds;
 mod checkouts;
 mod procedures;
 mod runbooks;

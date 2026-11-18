@@ -70,6 +70,8 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 | Triggers | For administrators. Lists event triggers with what they watch, what they run and their state. |
 | Workers | **Groups** lists worker groups with their workers and what they run. **Queue** lists the executions waiting for a worker. |
 | Checkouts | For administrators. Lists Git checkouts with their repository, server, commit and last sync. **Pull** fetches the latest commit; **Run Command…** (pressed twice) runs the saved command. Their environment and commands are not shown. |
+| Image Builds | For administrators. Lists image builds with their source, image, runner, last build and whether they push. **Build Now** builds one. |
+| Build Runners | For administrators. Lists build runners (servers or cloud instances) with their slots and what is online or running. **Check** tests one. |
 | Alerts | Open and resolved alerts, with buttons to open the server or container concerned. |
 | Notifications | Your notification inbox. The bell shows the unread count; mark items read there or on this page. |
 | Terminals | Host shells and container terminals, one tab each. Sessions live on the server, so **Detach** leaves one running to pick up later, and **Close Session** ends it. `Ctrl+Shift+C` copies and `Ctrl+Shift+V` pastes. |
