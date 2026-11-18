@@ -91,9 +91,10 @@ echo "$TARGETS" | while read -r os arch variant resticAsset rcloneAsset; do
 	fi
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch GOARM=$GOARM GOMIPS=$GOMIPS GOMIPS64=$GOMIPS64 \
 		$GO build -trimpath -tags="$AGENT_TAGS" -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" -o "$stage/wemanageit-agent$ext" ./cmd/agent
-	# A lean agent is about 13 MB; the heavy checkers bring it to about 48.
+	# A lean agent is 17 to 21 MB, depending on the architecture; the heavy
+	# checkers bring it to about 48.
 	size=$(wc -c <"$stage/wemanageit-agent$ext")
-	if [ -n "$AGENT_TAGS" ] && [ "$size" -gt 20000000 ]; then
+	if [ -n "$AGENT_TAGS" ] && [ "$size" -gt 30000000 ]; then
 		echo "$name is $size bytes: the heavy uptime checkers are in it (AGENT_TAGS=$AGENT_TAGS)" >&2
 		exit 1
 	fi
