@@ -14,7 +14,8 @@ export struct TableColumn {
 // accent). sub is a second, smaller line. tone 10–12 draw a meter (normal,
 // warning, bad) filled to sub, a fraction from 0 to 1, beside the text.
 // tone 20 and 21 draw a checkbox, clear and ticked; Space or a click on it
-// calls toggled.
+// calls toggled. tone 30 and 31 draw a sparkline (normal, bad) from sub,
+// path commands in a 100 × 24 box.
 export struct TableCell {
     text: string,
     sub: string,
@@ -170,7 +171,19 @@ export component DataTable inherits Rectangle {
                                 overflow: elide;
                             }
                         }
-                        if cell.tone >= 20: Rectangle {
+                        if cell.tone >= 30 && cell.sub != "": Path {
+                            x: 0px;
+                            y: (parent.height - 24px) / 2;
+                            width: 110px;
+                            height: 24px;
+                            viewbox-width: 100;
+                            viewbox-height: 24;
+                            commands: cell.sub;
+                            stroke: cell.tone == 31 ? Tokens.bad : Graphite.cyan;
+                            stroke-width: 1.5px;
+                            fill: transparent;
+                        }
+                        if cell.tone >= 20 && cell.tone < 30: Rectangle {
                             x: 0px;
                             y: (parent.height - 16px) / 2;
                             width: 16px;

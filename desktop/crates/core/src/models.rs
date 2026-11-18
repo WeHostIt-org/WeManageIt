@@ -884,3 +884,72 @@ mod host_tests {
         assert_eq!(t[0].kind, "change");
     }
 }
+
+/// `GET /api/uptime/monitors?recent=1`: a health check and its latest
+/// results.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Monitor {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub spec: serde_json::Value,
+    pub active: bool,
+    pub resource: Option<MonitorResource>,
+    pub state: MonitorState,
+}
+
+/// What a check watches: a container, stack, server, workload or service.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MonitorResource {
+    pub kind: String,
+    pub environment_id: String,
+    pub id: String,
+    pub name: String,
+    pub label: String,
+}
+
+/// A check's state: up, down, pending, maintenance, paused or unknown.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MonitorState {
+    pub status: String,
+    pub last_check: Option<String>,
+    pub last_change: Option<String>,
+    pub latency_ms: Option<i64>,
+    pub message: String,
+    pub uptime24h: Option<f64>,
+    pub avg_latency24h: Option<f64>,
+    /// The latest results, oldest first.
+    pub recent: Vec<UptimeBeat>,
+}
+
+/// One check result: status 0 down, 1 up, 2 pending, 3 maintenance.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UptimeBeat {
+    pub at: String,
+    pub status: i64,
+    pub latency_ms: Option<i64>,
+    pub message: String,
+}
+
+#[cfg(test)]
+mod monitor_tests {
+    use super::*;
+
+    #[test]
+    fn reads_checks() {
+        let list: Vec<Monitor> = serde_json::from_str(
+            r#"[{"id":"m1","name":"gitlab","type":"http","spec":{"url":"http://gitlab/-/health"},"active":true,
+            "resource":{"kind":"stack","environmentId":"e1","id":"s1"},
+            "state":{"status":"down","latencyMs":null,"message":"HTTP 502","uptime24h":0.98,"recent":[{"at":"t","status":1,"latencyMs":42}]}}]"#,
+        )
+        .unwrap();
+        assert_eq!((list[0].kind.as_str(), list[0].state.status.as_str()), ("http", "down"));
+        assert_eq!(list[0].resource.as_ref().unwrap().kind, "stack");
+        assert_eq!(list[0].state.recent[0].latency_ms, Some(42));
+    }
+}

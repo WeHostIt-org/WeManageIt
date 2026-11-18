@@ -6,7 +6,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
-import { AppState } from "../state.slint";
+import { AppState, Section } from "../state.slint";
 
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
@@ -100,10 +100,20 @@ component OutputPane inherits Rectangle {
                 }
             }
         }
+        if AppState.output-filterable: LineEdit {
+            height: 32px;
+            placeholder-text: "Filter log lines";
+            text <=> AppState.output-filter;
+            accessible-label: "Filter log lines";
+            edited(text) => {
+                AppState.output-filter-edited(text);
+            }
+        }
         TextEdit {
             vertical-stretch: 1;
             read-only: true;
             wrap: no-wrap;
+            font-family: Tokens.mono;
             font-size: 12.5px;
             text: AppState.output-text;
             accessible-label: AppState.output-title;
@@ -320,8 +330,12 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        // Monitoring (mockup 13) follows a check's logs beside the list.
+        if AppState.output-visible && AppState.section == Section.monitoring: OutputPane {
+            horizontal-stretch: 1;
+        }
     }
-    if AppState.output-visible: OutputPane {
+    if AppState.output-visible && AppState.section != Section.monitoring: OutputPane {
         vertical-stretch: 1;
         min-height: 200px;
     }

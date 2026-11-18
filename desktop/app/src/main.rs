@@ -107,6 +107,9 @@ struct App {
     checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
+    // The logs pane: paused, and its lines before the filter.
+    paused: Cell<bool>,
+    log_raw: RefCell<String>,
 }
 
 thread_local! {
@@ -186,6 +189,8 @@ fn main() {
         revealed: RefCell::default(),
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
+        paused: Cell::new(false),
+        log_raw: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);

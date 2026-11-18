@@ -358,7 +358,13 @@ component Sidebar inherits Rectangle {
                         active: AppState.section == Section.hardware;
                         clicked => { AppState.choose-section(Section.hardware); }
                     }
-                    for page in [{ label: "Monitoring", web: "Monitoring" }, { label: "Service Map", web: "Service map" }, { label: "App Templates", web: "App templates" }]: NavItem {
+                    NavItem {
+                        text: "Monitoring";
+                        indent: 16px;
+                        active: AppState.section == Section.monitoring;
+                        clicked => { AppState.choose-section(Section.monitoring); }
+                    }
+                    for page in [{ label: "Service Map", web: "Service map" }, { label: "App Templates", web: "App templates" }]: NavItem {
                         text: page.label;
                         indent: 16px;
                         clicked => { AppState.open-web-page(page.web); }
@@ -778,7 +784,7 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
-                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

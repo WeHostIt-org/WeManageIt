@@ -14,8 +14,8 @@ use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
     Alert, AssetDetail, AssetKinds, AssetPage, ContainerItem, ContainerPage, DeployRecord, Disk, DockerNetwork, DockerVolume, Environment, HostDetails,
-    ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview, InfraServer, Job, JobPage, LocalImage, Logs, Stack, StackGitInfo, StackService, StackServices,
-    StackStatus, Summary, TerminalSession, TimelineEntry,
+    ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview, InfraServer, Job, JobPage, LocalImage, Logs, Monitor, Stack, StackGitInfo, StackService,
+    StackServices, StackStatus, Summary, TerminalSession, TimelineEntry,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -54,7 +54,12 @@ pub enum Data {
     Host(Box<HostPage>),
     /// Inventory or Hardware: assets with their kind's label (mockup 12).
     Assets(Box<Assets>),
+    /// Monitoring's health checks, failing first (mockup 13).
+    Checks(Vec<Monitor>),
 }
+
+/// The Monitoring page's tabs.
+pub const MONITOR_TABS: [&str; 2] = ["Checks", "Service Logs"];
 
 /// What the server page's Overview and Hardware tabs show.
 #[derive(Default)]
@@ -196,6 +201,8 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_output_action(move |id| a.output_action(&id));
     let a = app.clone();
+    s.on_output_filter_edited(move |_| a.refilter());
+    let a = app.clone();
     s.on_output_close(move || a.close_pane());
     let a = app.clone();
     s.on_term_input(move |text, ctrl| a.term_key(&text, ctrl));
@@ -314,6 +321,14 @@ impl App {
                 vec![action("resolve", "Resolve", false, true)],
                 "The table lists open alerts · Enter opens one in your browser",
             ),
+            Section::Monitoring => (
+                "Infrastructure",
+                "Monitoring",
+                "Health checks and logs for every service, as the agents report them.",
+                &MONITOR_TABS,
+                vec![],
+                "Choose a check to follow its service's logs beside it · add and edit checks in the browser",
+            ),
             Section::Hosts => (
                 "Inventory & Maps",
                 "Hosts",
@@ -430,6 +445,7 @@ impl App {
             Section::Volumes => rows::fleet_columns(rows::volume_columns()),
             Section::Servers | Section::Hosts => rows::server_columns(),
             Section::Inventory => rows::asset_columns(),
+            Section::Monitoring => rows::check_columns(),
             Section::Hardware => rows::hardware_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
@@ -459,9 +475,13 @@ impl App {
         }
         // Executions and terminals change without list events; poll them.
         // The overview's usage is sampled live while someone looks at it.
-        if matches!(section, Section::Executions | Section::Terminals | Section::Infra) {
+        if matches!(section, Section::Executions | Section::Terminals | Section::Infra | Section::Monitoring) {
             let weak = self.ui.clone();
-            let every = if section == Section::Infra { 10 } else { 5 };
+            let every = match section {
+                Section::Infra => 10,
+                Section::Monitoring => 15,
+                _ => 5,
+            };
             self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(every), move || {
                 if weak.upgrade().is_some() {
                     on_ui(|app, _| app.load());
@@ -521,8 +541,70 @@ impl App {
                 self.images_tab(tab);
                 self.render();
             }
+            Some(Section::Monitoring) => self.monitoring_tab(tab),
             _ => self.render(),
         }
+    }
+
+    /// Monitoring's Checks or Service Logs tab: both follow logs beside
+    /// the list.
+    fn monitoring_tab(&self, tab: i32) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        self.close_pane();
+        s.set_list_columns(if tab == 1 { rows::stack_columns() } else { rows::check_columns() });
+        s.set_list_hint(
+            if tab == 1 {
+                "Choose a stack to follow every service's logs in one stream"
+            } else {
+                "Choose a check to follow its service's logs beside it · add and edit checks in the browser"
+            }
+            .into(),
+        );
+        s.set_list_filter_placeholder(if tab == 1 { "Filter stacks" } else { "Filter checks" }.into());
+        s.set_list_filter(SharedString::new());
+        s.set_list_selected(-1);
+        s.set_list_rows(ModelRc::default());
+        *self.data.borrow_mut() = Data::None;
+        self.visible.borrow_mut().clear();
+        s.set_list_summary("Loading…".into());
+        s.set_list_empty("Loading…".into());
+        self.load();
+    }
+
+    /// A check's logs when it watches a stack or a container; otherwise
+    /// its facts.
+    fn show_check(&self, m: &Monitor) {
+        let (state, _, _) = rows::check_state(&m.state.status);
+        let subtitle = if m.state.message.is_empty() { state } else { format!("{state} · {}", m.state.message) };
+        let key = format!("check:{}", m.id);
+        match m.resource.as_ref() {
+            Some(r) if r.kind == "stack" && !r.id.is_empty() => {
+                self.follow_logs(&m.name, &subtitle, path("/api/stacks/{id}/logs", &[("id", &r.id)]), &[], key);
+            }
+            Some(r) if r.kind == "container" && !r.environment_id.is_empty() && !r.name.is_empty() => {
+                let url = path("/api/environments/{id}/containers/{container}/logs", &[("id", &r.environment_id), ("container", &r.name)]);
+                self.follow_logs(&m.name, &subtitle, url, &[], key);
+            }
+            _ => self.show_text(&m.name, &subtitle, &rows::check_text(m)),
+        }
+    }
+
+    /// Every service of a stack in one stream.
+    fn show_stack_logs(&self, stack: &Stack, server: &str) {
+        let url = path("/api/stacks/{id}/logs", &[("id", &stack.id)]);
+        let about = format!("{} · every service, last 500 lines, following", if server.is_empty() { "Unknown server" } else { server });
+        self.follow_logs(&format!("Logs · {}", stack.name), &about, url, &[], format!("stack:{}", stack.id));
+    }
+
+    /// Shows the logs again through the pane's filter.
+    fn refilter(&self) {
+        let Some(ui) = self.state() else { return };
+        if !matches!(self.pane.borrow().as_ref(), Some(Pane::Logs { .. })) {
+            return;
+        }
+        let s = ui.global::<AppState>();
+        s.set_output_text(rows::filter_lines(&self.log_raw.borrow(), &s.get_output_filter()).into());
     }
 
     /// Shows one of the server page's tabs. Images, Networks and Volumes
@@ -846,6 +928,7 @@ impl App {
             Some(Section::Images) => "/#Images".to_string(),
             Some(Section::Networks) => "/#Networks".to_string(),
             Some(Section::Hosts) => "/#Hosts".to_string(),
+            Some(Section::Monitoring) => "/#Monitors".to_string(),
             Some(Section::Inventory) => "/#Inventory".to_string(),
             Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
@@ -870,7 +953,11 @@ impl App {
         }
         let server = self.server.borrow().clone();
         let stack = self.stack.borrow().clone();
-        let tab = if section == Section::Stack { self.stack_tab.get() } else { self.server_tab.get() };
+        let tab = match section {
+            Section::Stack => self.stack_tab.get(),
+            Section::Monitoring => ui.global::<AppState>().get_list_tab(),
+            _ => self.server_tab.get(),
+        };
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
@@ -906,6 +993,8 @@ impl App {
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
                                 Section::Stacks => "No Compose stacks match.",
                                 Section::Hosts => "No hosts yet.",
+                                Section::Monitoring if s.get_list_tab() == 1 => "No Compose stacks yet.",
+                                Section::Monitoring => "No health checks yet. Add them in the browser under Monitors.",
                                 Section::Inventory => "The inventory is empty.",
                                 Section::Hardware => "No hardware in the inventory yet. Add machines in the browser.",
                                 Section::Server => match app.server_tab.get() {
@@ -965,7 +1054,7 @@ impl App {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
         // The server page's tabs choose what loads, not a filter.
-        let tab = if matches!(s.get_section(), Section::Server | Section::Stack) { -1 } else { s.get_list_tab() };
+        let tab = if matches!(s.get_section(), Section::Server | Section::Stack | Section::Monitoring) { -1 } else { s.get_list_tab() };
         let filter = s.get_list_filter().to_lowercase();
         let selected_id = self.selected_id();
         let data = self.data.borrow();
@@ -992,6 +1081,7 @@ impl App {
             Data::Host(h) if h.hardware => h.disks.len(),
             Data::Host(h) => h.host.as_ref().map(|x| rows::host_summary(x).len()).unwrap_or(0),
             Data::Assets(a) => a.items.len(),
+            Data::Checks(l) => l.len(),
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1005,6 +1095,7 @@ impl App {
         };
         let checked = self.checked.borrow();
         let revealed = self.revealed.borrow();
+        let mut checks_summary = None;
         match &*data {
             Data::None => {}
             Data::Stacks(list) => {
@@ -1159,6 +1250,18 @@ impl App {
                 s.set_list_side_rows(rows::model(h.changes.iter().enumerate().map(|(i, t)| rows::change_row(t, i)).collect()));
                 s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(h.usage.as_ref(), h.host.as_ref()))));
             }
+            Data::Checks(list) => {
+                for (i, m) in list.iter().enumerate() {
+                    if keep(format!("{} {} {}", m.name, rows::check_target(m), m.state.message)) {
+                        visible.push(i);
+                        table.push(rows::check_row(m));
+                    }
+                }
+                let count = |st: &str| list.iter().filter(|m| m.state.status == st).count();
+                let counts = [list.len().to_string(), String::new()].map(SharedString::from);
+                s.set_list_tab_counts(ModelRc::new(VecModel::from(counts.to_vec())));
+                checks_summary = Some(format!("{} failing · {} pending · {} passing", count("down"), count("pending"), count("up")));
+            }
             Data::Assets(a) => {
                 for (i, (x, kind)) in a.items.iter().enumerate() {
                     let (sm, at) = (&x.summary, &x.attributes);
@@ -1247,6 +1350,9 @@ impl App {
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
         s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
+        if let Some(text) = checks_summary {
+            s.set_list_summary(if shown == total { text } else { format!("{shown} of {total} shown · {text}") }.into());
+        }
         if s.get_section() == Section::Images && tab == 1 {
             let checked = match &*self.data.borrow() {
                 Data::Fleet(fl) => fl.last_check.as_deref().map(rows::short_time).unwrap_or_else(|| "never".into()),
@@ -1279,6 +1385,21 @@ impl App {
             return;
         }
         let Some(i) = self.index(row) else { return };
+        let monitoring = self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Monitoring);
+        if monitoring {
+            let (check, stack) = match &*self.data.borrow() {
+                Data::Checks(list) => (list.get(i).cloned(), None),
+                Data::Stacks(list) => (None, list.get(i).map(|(st, _, server)| (st.clone(), server.clone()))),
+                _ => (None, None),
+            };
+            if let Some(m) = check {
+                self.show_check(&m);
+            }
+            if let Some((st, server)) = stack {
+                self.show_stack_logs(&st, &server);
+            }
+            return;
+        }
         let job = match &*self.data.borrow() {
             Data::Jobs(list) => list.get(i).cloned(),
             _ => None,
@@ -1289,6 +1410,10 @@ impl App {
     }
 
     fn activated(&self, row: i32) {
+        if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Monitoring) {
+            self.selection_changed(row);
+            return;
+        }
         let Some(i) = self.index(row) else { return };
         enum Next {
             Server(Environment),
@@ -1347,7 +1472,7 @@ impl App {
             }
             Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
             Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
-            Data::Details(_) | Data::None => None,
+            Data::Details(_) | Data::Checks(_) | Data::None => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -1678,6 +1803,8 @@ impl App {
             s.set_output_subtitle(subtitle.into());
             s.set_output_text("Loading…".into());
             s.set_output_actions(ModelRc::new(VecModel::from(actions)));
+            s.set_output_filterable(false);
+            s.set_output_filter(SharedString::new());
             s.set_output_visible(true);
         }
         rx
@@ -1831,8 +1958,13 @@ impl App {
     /// Follows logs at `p` in the split pane; `key` names what they belong to.
     fn follow_logs(&self, title: &str, subtitle: &str, p: String, query: &[(&str, &str)], key: String) {
         let Some(client) = self.client() else { return };
-        let mut stop = self.open_pane(title, subtitle, vec![action("copy", "Copy", false, false)]);
+        let mut stop = self.open_pane(title, subtitle, log_actions(false));
         *self.pane.borrow_mut() = Some(Pane::Logs { container: key.clone() });
+        self.paused.set(false);
+        self.log_raw.borrow_mut().clear();
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_output_filterable(true);
+        }
         let mut query: Vec<(String, String)> = query.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         query.push(("tail".into(), "500".into()));
         let container = key;
@@ -1850,9 +1982,12 @@ impl App {
                 if text != last {
                     last = text.clone();
                     let container = container.clone();
-                    on_ui(move |app, ui| {
+                    on_ui(move |app, _| {
                         if matches!(app.pane.borrow().as_ref(), Some(Pane::Logs { container: c, .. }) if *c == container) {
-                            ui.global::<AppState>().set_output_text(text.into());
+                            *app.log_raw.borrow_mut() = text;
+                            if !app.paused.get() {
+                                app.refilter();
+                            }
                         }
                     });
                 }
@@ -1874,6 +2009,14 @@ impl App {
                 let text = ui.global::<AppState>().get_output_text().to_string();
                 if let Ok(mut clip) = arboard::Clipboard::new() {
                     let _ = clip.set_text(text);
+                }
+            }
+            "pause" => {
+                let paused = !self.paused.get();
+                self.paused.set(paused);
+                ui.global::<AppState>().set_output_actions(ModelRc::new(VecModel::from(log_actions(paused))));
+                if !paused {
+                    self.refilter();
                 }
             }
             "cancel" => {
@@ -2148,6 +2291,11 @@ pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
     s.set_list_menu(ModelRc::new(VecModel::from(items)));
     let buttons = matches!(section, Section::Alerts | Section::Overview);
     s.set_list_button_width(if buttons { 170.0 } else { 0.0 });
+}
+
+/// The logs pane's buttons.
+fn log_actions(paused: bool) -> Vec<ActionItem> {
+    vec![action("pause", if paused { "Resume" } else { "Pause" }, false, false), action("copy", "Copy", false, false)]
 }
 
 fn job_actions(active: bool) -> Vec<ActionItem> {
@@ -2535,6 +2683,12 @@ async fn fetch(
         Section::Infra => infra(client).await?,
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
         Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
+        Section::Monitoring if tab == 1 => (Data::Stacks(stacks(client).await?), None),
+        Section::Monitoring => {
+            let mut list: Vec<Monitor> = client.call_as("GET", "/api/uptime/monitors", &[("recent", "1")], None).await?;
+            list.sort_by_key(|m| (rows::check_state(&m.state.status).2, m.name.to_lowercase()));
+            (Data::Checks(list), None)
+        }
         Section::Hosts => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
             (Data::Servers(envs.into_iter().filter(|e| e.kind != "kubernetes").collect()), None)

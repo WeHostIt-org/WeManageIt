@@ -53,7 +53,7 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, terminals, executions, alerts, notifications, about, appearance, later }
+export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, terminals, executions, alerts, notifications, about, appearance, later }
 
 export global AppState {
     in-out property <Page> page: Page.connect;
@@ -188,6 +188,10 @@ export global AppState {
     in property <string> output-subtitle;
     in property <string> output-text;
     in property <[ActionItem]> output-actions;
+    // Logs can be filtered to the lines that contain output-filter.
+    in property <bool> output-filterable;
+    in-out property <string> output-filter;
+    callback output-filter-edited(string);
     // A tab that is only text (the Compose File): the pane fills the page,
     // with no table, filter or Close.
     in property <bool> list-text-only;
