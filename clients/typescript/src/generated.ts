@@ -473,6 +473,9 @@ export type HostPackageSettingsInput = { nextWindow?: string | null; open?: bool
 export type HostSettings = { enabled: boolean; };
 export type HostStatus = { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; };
 export type HostUpdateCheck = { checkedAt: string; command: string; distribution: string; error: string; evidence: string; family: string; manager: string; metadataAt: string | null; rebootReasons: string[] | null; rebootRequired: boolean; security: number; updates: ({ available: string; current: string; name: string; repository: string; security: boolean; })[] | null; };
+export type HostUpload = { id: string; path: string; received: number; size: number; };
+export type HostUploadCommit = { sha256?: string; };
+export type HostUploadInput = { create?: boolean; mode?: string; path: string; size: number; };
 export type ICSFeed = { url: string; };
 export type ID = { id: string; };
 export type IDList = { ids: string[] | null; };
@@ -3473,11 +3476,35 @@ export interface Operations {
    */
   browseHostDirectory(id: string, query?: Query): Promise<HostListing>;
   /**
-   * Download a host file.
-   * Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.
+   * Open a host file.
+   * For the editor. Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited (host.download).
    * `GET /api/environments/{id}/host/files/content` · requires administrator.
    */
-  downloadHostFile(id: string, query?: Query): Promise<HostFile>;
+  openHostFile(id: string, query?: Query): Promise<HostFile>;
+  /**
+   * Download a host file.
+   * The file as an attachment (application/octet-stream). Requires enabled host management. Any size when the server's agent has the file channel (read-only; also for a server waiting for approval); up to 8 MiB through a host task on older agents. Audited (host.download).
+   * `GET /api/environments/{id}/host/files/download` · requires administrator.
+   */
+  downloadHostFile(id: string, query?: Query): Promise<FileDownload>;
+  /**
+   * Start or resume a host upload.
+   * path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).
+   * `POST /api/environments/{id}/host/files/uploads` · requires administrator.
+   */
+  startOrResumeHostUpload(id: string, body: HostUploadInput): Promise<HostUpload>;
+  /**
+   * Send a piece of a host upload.
+   * The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. Pieces are written to a hidden part file beside the target.
+   * `PATCH /api/environments/{id}/host/files/uploads/{upload}` · requires administrator.
+   */
+  sendPieceOfHostUpload(id: string, upload: string, body: FileContent): Promise<HostUpload>;
+  /**
+   * Finish a host upload.
+   * Once received equals size: the part file is checked against the SHA-256 of what Core received (and sha256, when sent) and renamed into place with the same checks as PUT content (create, a replaced file keeps its mode and owner). Audited (files.upload).
+   * `POST /api/environments/{id}/host/files/uploads/{upload}/commit` · requires administrator.
+   */
+  finishHostUpload(id: string, upload: string, body: HostUploadCommit): Promise<FileChanged>;
   /**
    * Read a server's file settings.
    * Whether Host Management (browsing) and Allow File Changes are on, and who changed the latter last.
@@ -3492,7 +3519,7 @@ export interface Operations {
   allowOrStopFileChanges(id: string, body: HostFileSettingsInput): Promise<HostFileSettings>;
   /**
    * Upload or save a host file.
-   * The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
+   * The body is the file: any size when the server's agent has the file channel (it streams to a hidden part file, checked by SHA-256, then renamed into place), at most 64 MiB on older agents. path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).
    * `PUT /api/environments/{id}/host/files/content` · requires administrator.
    */
   uploadOrSaveHostFile(id: string, body: FileContent): Promise<FileChanged>;
@@ -10886,7 +10913,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
-  downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
+  downloadHostFile: ["GET","/api/environments/{id}/host/files/download",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
   downloadPinnedFile: ["GET","/api/flows/{id}/pinned-files/{file}",["id","file"],false],
@@ -10921,6 +10948,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
+  finishHostUpload: ["POST","/api/environments/{id}/host/files/uploads/{upload}/commit",["id","upload"],true],
   finishRunbookRun: ["POST","/api/runbook-runs/{id}/finish",["id"],true],
   followLogsLive: ["GET","/api/observe/tail",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
@@ -11281,6 +11309,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
   moveWorkload: ["POST","/api/moves",[],true],
+  openHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
   openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
@@ -11836,6 +11865,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
+  sendPieceOfHostUpload: ["PATCH","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],true],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
   sendTestEntry: ["POST","/api/audit/destinations/{id}/test",["id"],false],
@@ -11876,6 +11906,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
+  startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],

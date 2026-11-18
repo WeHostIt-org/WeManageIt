@@ -5161,16 +5161,74 @@
     "Status": 200
   },
   {
-    "Name": "downloadHostFile",
+    "Name": "openHostFile",
     "Method": "GET",
     "Path": "/api/environments/{id}/host/files/content",
-    "Title": "Download a host file",
-    "Note": "Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited.",
+    "Title": "Open a host file",
+    "Note": "For the editor. Requires enabled host management. Regular files up to 8 MiB; content is base64, sha256 its digest (send it as expect when saving an edit). Audited (host.download).",
     "Access": "admin",
     "Input": "",
     "Output": "HostFile",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadHostFile",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/host/files/download",
+    "Title": "Download a host file",
+    "Note": "The file as an attachment (application/octet-stream). Requires enabled host management. Any size when the server's agent has the file channel (read-only; also for a server waiting for approval); up to 8 MiB through a host task on older agents. Audited (host.download).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FileDownload",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startOrResumeHostUpload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/host/files/uploads",
+    "Title": "Start or resume a host upload",
+    "Note": "path, size, create (refuse to replace a file: 409 at once), mode (octal, for a new file). The same user starting the same path, size and options within 24 hours resumes: received says how much the server already has. Needs Host Management and Allow File Changes on, and an agent with the file channel (501 otherwise: upload with PUT content).",
+    "Access": "admin",
+    "Input": "HostUploadInput",
+    "Output": "HostUpload",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendPieceOfHostUpload",
+    "Method": "PATCH",
+    "Path": "/api/environments/{id}/host/files/uploads/{upload}",
+    "Title": "Send a piece of a host upload",
+    "Note": "The body is the next piece (at most 64 MiB); offset (query) must equal received, or the answer is 409 with received, to continue from. Pieces are written to a hidden part file beside the target.",
+    "Access": "admin",
+    "Input": "FileContent",
+    "Output": "HostUpload",
+    "Params": [
+      "id",
+      "upload"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "finishHostUpload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/host/files/uploads/{upload}/commit",
+    "Title": "Finish a host upload",
+    "Note": "Once received equals size: the part file is checked against the SHA-256 of what Core received (and sha256, when sent) and renamed into place with the same checks as PUT content (create, a replaced file keeps its mode and owner). Audited (files.upload).",
+    "Access": "admin",
+    "Input": "HostUploadCommit",
+    "Output": "FileChanged",
+    "Params": [
+      "id",
+      "upload"
     ],
     "Status": 200
   },
@@ -5207,7 +5265,7 @@
     "Method": "PUT",
     "Path": "/api/environments/{id}/host/files/content",
     "Title": "Upload or save a host file",
-    "Note": "The body is the file (at most 64 MiB). path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).",
+    "Note": "The body is the file: any size when the server's agent has the file channel (it streams to a hidden part file, checked by SHA-256, then renamed into place), at most 64 MiB on older agents. path is required; create=1 refuses to replace a file; expect is the sha256 an edit opened, and the save is refused (409) when the file changed since; mode (octal) applies to a new file, a replaced one keeps its mode and owner. Needs Host Management and Allow File Changes on, and an agent that changes files. Audited (files.upload, files.edit).",
     "Access": "admin",
     "Input": "FileContent",
     "Output": "FileChanged",
