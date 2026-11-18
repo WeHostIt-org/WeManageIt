@@ -4,12 +4,14 @@
 //!   compatibility.
 //! - [`signin`] signs in through the system browser (a loopback redirect
 //!   with PKCE), with a password, or with an API key.
-//! - [`models`] holds the API shapes the app reads.
+//! - [`models`] holds the API shapes the app reads; [`ops`] those of the
+//!   Operations pages (Backups, Status, Incidents, Change Calendar, Approvals).
 //! - [`live`] routes `/api/events` updates to the views that show them.
 //! - [`settings`] keeps saved servers and preferences; never secrets.
 
 pub mod live;
 pub mod models;
+pub mod ops;
 pub mod server;
 pub mod settings;
 pub mod signin;
