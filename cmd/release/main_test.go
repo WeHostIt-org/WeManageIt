@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -123,5 +124,56 @@ func TestPlanAndPublish(t *testing.T) {
 	got = nil
 	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil || got != nil {
 		t.Fatal(err, got)
+	}
+}
+
+// The desktop installers are listed under the release's Assets.
+func TestPublishLinksDesktopInstallers(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "release.env"), []byte("RELEASE=true\nVERSION=1.4.0\n"), 0o640)
+	os.WriteFile(filepath.Join(dir, "RELEASE_NOTES.md"), []byte("notes"), 0o640)
+	var got struct {
+		TagName string `json:"tag_name"`
+		Assets  struct {
+			Links []map[string]string
+		}
+	}
+	var raw map[string]json.RawMessage
+	gitlab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got.Assets.Links, raw = nil, nil
+		json.Unmarshal(body, &got)
+		json.Unmarshal(body, &raw)
+		w.WriteHeader(201)
+	}))
+	defer gitlab.Close()
+	t.Setenv("CI_API_V4_URL", gitlab.URL+"/api/v4")
+	t.Setenv("CI_PROJECT_ID", "42")
+	t.Setenv("CI_COMMIT_SHA", "abc")
+	t.Setenv("CI_JOB_TOKEN", "job")
+
+	// Without a desktop section the release has no assets of its own.
+	if err := publish([]string{"-dir", dir}, gitlab.Client()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw["assets"]; ok || got.TagName != "v1.4.0" {
+		t.Fatalf("release without installers: %s", raw)
+	}
+
+	base := "https://git.example.com/api/v4/projects/42/packages/generic/wemanageit-desktop/1.4.0/"
+	os.WriteFile(filepath.Join(dir, "desktop.json"), []byte(`{"version":"0.1.0","files":{"windows-x86_64-msi":{"name":"WeManageIt-Desktop-0.1.0-x64.msi","url":"`+base+`WeManageIt-Desktop-0.1.0-x64.msi","sha256":"aa"},"linux-x86_64-appimage":{"name":"WeManageIt-Desktop-0.1.0-x86_64.AppImage","url":"`+base+`WeManageIt-Desktop-0.1.0-x86_64.AppImage","sha256":"bb"}}}`), 0o640)
+	if err := publish([]string{"-dir", dir}, gitlab.Client()); err != nil {
+		t.Fatal(err)
+	}
+	links := got.Assets.Links
+	if len(links) != 2 || links[0]["name"] != "WeManageIt-Desktop-0.1.0-x86_64.AppImage" || links[1]["name"] != "WeManageIt-Desktop-0.1.0-x64.msi" ||
+		links[1]["url"] != base+"WeManageIt-Desktop-0.1.0-x64.msi" || links[1]["link_type"] != "package" || links[1]["direct_asset_path"] != "/desktop/WeManageIt-Desktop-0.1.0-x64.msi" {
+		t.Fatalf("links %v", links)
+	}
+
+	// A section that names no address is refused, not published half-linked.
+	os.WriteFile(filepath.Join(dir, "desktop.json"), []byte(`{"version":"0.1.0","files":{"windows-x86_64-msi":{"name":"a.msi","url":"","sha256":"aa"}}}`), 0o640)
+	if err := publish([]string{"-dir", dir}, gitlab.Client()); err == nil || !strings.Contains(err.Error(), "windows-x86_64-msi") {
+		t.Fatalf("bad section: %v", err)
 	}
 }

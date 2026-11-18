@@ -88,3 +88,17 @@ docker compose pull app && docker compose up -d
 To pin a version (`:1.4.2`, `:1`) or run an image built from the checkout (`docker build -t wemanageit-server:local .`), edit the `image:` line of the `app` service; `compose.yaml` does not read `WEMANAGEIT_IMAGE`. A pinned image is upgraded by hand. For an agent on a Docker host, see `compose.agent.yaml` (`agent:latest`; edit its `image:` line the same way). The Swarm stack (`deploy/swarm/stack.yaml`) still takes `WEMANAGEIT_IMAGE`, `server:1` by default. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
 
 Upgrading by hand is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.
+
+## WeManageIt Desktop installers
+
+A release that built WeManageIt Desktop lists its installers under **Assets** on the release page (**Deploy → Releases** in GitLab):
+
+- `WeManageIt-Desktop-<app version>-x64.msi` for Windows;
+- `WeManageIt-Desktop-<app version>-x86_64.AppImage` and `-aarch64.AppImage` for Linux.
+
+The app has its own version (`desktop/Cargo.toml`), separate from the release's.
+
+- **Where the files are:** in the project's package registry (**Deploy → Package Registry**, package `wemanageit-desktop`, under the release version). The Assets entries are links to them, so a download needs a GitLab account that may read the project.
+- **Checking a download:** the release notes give each file's SHA-256. On Windows: `certutil -hashfile WeManageIt-Desktop-<app version>-x64.msi SHA256`.
+- **Updates:** an installed, signed-in app updates itself through Core, which passes on only a file the signed release manifest names.
+- **Not yet:** the installers are not code-signed, so Windows shows an unknown-publisher warning. There is no macOS installer until a Mac runner exists.

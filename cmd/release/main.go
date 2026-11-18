@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -196,6 +197,42 @@ func plan(args []string) error {
 	return nil
 }
 
+// desktopLinks reads the desktop section scripts/release-desktop.sh wrote
+// and returns WeManageIt Desktop's installers as release asset links, so
+// they are listed under the release's Assets. The files stay in the
+// project's package registry: a link downloads for whoever may read the
+// project. Without the file (no installers were built) there are none.
+func desktopLinks(file string) ([]map[string]string, error) {
+	raw, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var section struct {
+		Files map[string]struct{ Name, URL string }
+	}
+	if err = json.Unmarshal(raw, &section); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	keys := make([]string, 0, len(section.Files))
+	for key := range section.Files {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var links []map[string]string
+	for _, key := range keys {
+		f := section.Files[key]
+		u, err := url.Parse(f.URL)
+		if err != nil || u.Scheme != "https" && u.Scheme != "http" || f.Name == "" || strings.ContainsAny(f.Name, "/\\") {
+			return nil, fmt.Errorf("%s: the %s installer has no usable name and address", file, key)
+		}
+		links = append(links, map[string]string{"name": f.Name, "url": f.URL, "link_type": "package", "direct_asset_path": "/desktop/" + f.Name})
+	}
+	return links, nil
+}
+
 // publish creates the GitLab release and its tag at the pipeline's commit.
 // It authenticates with RELEASE_TOKEN (a project access token with the api
 // scope) when set, otherwise with the job token.
@@ -228,8 +265,16 @@ func publish(args []string, client *http.Client) error {
 		return errors.New("CI_API_V4_URL, CI_PROJECT_ID and CI_COMMIT_SHA are required")
 	}
 	version := values["VERSION"]
-	body, _ := json.Marshal(map[string]any{"name": "WeManageIt " + version, "tag_name": "v" + version, "ref": ref, "description": string(notes),
-		"tag_message": "WeManageIt " + version})
+	release := map[string]any{"name": "WeManageIt " + version, "tag_name": "v" + version, "ref": ref, "description": string(notes),
+		"tag_message": "WeManageIt " + version}
+	links, err := desktopLinks(filepath.Join(*dir, "desktop.json"))
+	if err != nil {
+		return err
+	}
+	if len(links) > 0 {
+		release["assets"] = map[string]any{"links": links}
+	}
+	body, _ := json.Marshal(release)
 	req, err := http.NewRequest("POST", strings.TrimRight(api, "/")+"/projects/"+url.PathEscape(project)+"/releases", bytes.NewReader(body))
 	if err != nil {
 		return err
