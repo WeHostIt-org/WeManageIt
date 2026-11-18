@@ -17,9 +17,12 @@ mod demo;
 mod menus;
 mod pages;
 mod password;
+mod platforms;
 mod rows;
 mod search;
+mod servicemap;
 mod stepup;
+mod templates;
 mod term;
 mod update;
 
@@ -98,8 +101,25 @@ struct App {
     // The server page (mockup 04) and its tab.
     server: RefCell<Option<wmi_desktop_core::models::Environment>>,
     server_tab: Cell<i32>,
+    // The stack page (mockup 05), its tab, and the environment variables
+    // whose values the person chose to show.
+    stack: RefCell<Option<pages::StackPage>>,
+    stack_tab: Cell<i32>,
+    revealed: RefCell<std::collections::HashSet<String>>,
+    // The image updates ticked on the Images page, by server and reference.
+    checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
+    // The service chosen on the Service Map (mockup 16), or -1.
+    map_selected: Cell<i32>,
+    // The open Deploy dialog (mockup 15); dropped when it closes.
+    deploy: RefCell<Option<templates::DeployForm>>,
+    // A platform cluster's page (mockup 14) and its tab.
+    platform: RefCell<Option<platforms::Cluster>>,
+    platform_tab: Cell<i32>,
+    // The logs pane: paused, and its lines before the filter.
+    paused: Cell<bool>,
+    log_raw: RefCell<String>,
 }
 
 thread_local! {
@@ -174,7 +194,17 @@ fn main() {
         search_hits: RefCell::default(),
         server: RefCell::new(None),
         server_tab: Cell::new(0),
+        stack: RefCell::new(None),
+        stack_tab: Cell::new(0),
+        revealed: RefCell::default(),
+        checked: RefCell::default(),
         preview_ids: RefCell::default(),
+        deploy: RefCell::new(None),
+        map_selected: Cell::new(-1),
+        platform: RefCell::new(None),
+        platform_tab: Cell::new(0),
+        paused: Cell::new(false),
+        log_raw: RefCell::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
@@ -322,11 +352,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     state.on_cancel_waiting(move || a.cancel_waiting());
     let a = app.clone();
-    state.on_open_in_browser(move || {
-        if let Some(c) = a.conn.borrow().as_ref() {
-            let _ = wmi_desktop_platform::open_url(&c.address);
-        }
-    });
+    state.on_open_in_browser(move || a.open_browser(&a.web_page()));
     let a = app.clone();
     state.on_sign_out(move || a.sign_out());
 }
@@ -697,6 +723,12 @@ impl App {
         self.poll.stop();
         self.detach_all_terminals();
         self.close_search();
+        // Nothing of the last server stays in memory, shown values included.
+        *self.data.borrow_mut() = pages::Data::None;
+        *self.stack.borrow_mut() = None;
+        self.revealed.borrow_mut().clear();
+        self.checked.borrow_mut().clear();
+        self.close_deploy();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

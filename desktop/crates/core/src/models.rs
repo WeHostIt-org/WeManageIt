@@ -187,6 +187,8 @@ pub struct DesktopHandoff {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Logs {
+    // Azure Containers sends its logs as content.
+    #[serde(alias = "content")]
     pub logs: String,
     pub lines: i64,
     pub limited: bool,
@@ -199,6 +201,89 @@ pub struct Logs {
 pub struct ContainerPage {
     pub items: Vec<ContainerItem>,
     pub total: i64,
+    /// How many containers are in each state (running, exited and so on).
+    pub states: std::collections::BTreeMap<String, i64>,
+}
+
+/// `GET /api/infrastructure/overview`: servers with their latest usage,
+/// what needs attention, and counts.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraOverview {
+    pub counts: InfraCounts,
+    pub servers: Vec<InfraServer>,
+    pub items: Vec<InfraItem>,
+    /// Sources that could not be read.
+    pub unavailable: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraCounts {
+    pub servers: i64,
+    pub online: i64,
+    pub offline: i64,
+    pub image_updates: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraServer {
+    pub environment_id: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    pub kind: String,
+    pub latest: Option<UsageSample>,
+    pub thresholds: Thresholds,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UsageSample {
+    /// Percent of all cores.
+    pub cpu: f64,
+    pub memory_used: i64,
+    pub memory_total: i64,
+    pub disks: Vec<DiskUsage>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiskUsage {
+    pub mount: String,
+    pub fs_type: String,
+    pub total: i64,
+    pub used: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Thresholds {
+    pub cpu_warning: f64,
+    pub cpu_critical: f64,
+}
+
+/// Something that needs attention: an alert, a threshold breach, an
+/// offline agent, waiting image updates or a failed deployment.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraItem {
+    pub id: String,
+    /// alert, threshold, agent, image-updates or deployment.
+    pub source: String,
+    pub category: String,
+    /// critical, warning or info.
+    pub level: String,
+    pub title: String,
+    pub detail: String,
+    pub environment_id: String,
+    pub environment: String,
+    pub resource_kind: String,
+    pub resource_id: String,
+    pub resource_name: String,
+    /// The web app's page that handles it.
+    pub page: String,
+    pub job_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -224,6 +309,65 @@ impl ContainerItem {
     }
 }
 
+/// An item of `GET /api/environments/{id}/images`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct LocalImage {
+    pub id: String,
+    pub tags: Option<Vec<String>>,
+    pub size: i64,
+    pub created: String,
+    /// Containers using it.
+    pub containers: i64,
+    pub dangling: bool,
+}
+
+/// An item of `GET /api/environments/{id}/networks`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DockerNetwork {
+    pub id: String,
+    pub name: String,
+    pub driver: String,
+    pub scope: String,
+    pub internal: bool,
+    /// bridge, host and none, which Docker makes itself.
+    pub predefined: bool,
+    pub created: String,
+    pub subnets: Option<Vec<NetworkSubnet>>,
+    pub containers: Option<Vec<Attached>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct NetworkSubnet {
+    pub subnet: String,
+    pub gateway: String,
+}
+
+/// A container on a network or using a volume.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Attached {
+    pub id: String,
+    pub name: String,
+}
+
+/// An item of `GET /api/environments/{id}/volumes`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DockerVolume {
+    pub name: String,
+    pub driver: String,
+    pub scope: String,
+    pub mountpoint: String,
+    pub created: String,
+    /// Bytes, or -1 when the engine does not know.
+    pub size: i64,
+    pub anonymous: bool,
+    pub containers: Option<Vec<Attached>>,
+}
+
 /// An item of `GET /api/stacks`: a saved Compose stack.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -234,6 +378,95 @@ pub struct Stack {
     pub updated: String,
     /// The Compose file. Administrators see it on the web too.
     pub definition: String,
+    pub configuration: StackConfiguration,
+    pub version: i64,
+    /// The services the Compose file declares.
+    pub services: Option<Vec<DeclaredService>>,
+    /// The commit a Git Stack was last deployed at, and the latest fetched.
+    pub git_commit: String,
+    pub git_latest: String,
+}
+
+/// A stack's settings: where its Compose file comes from and its
+/// environment. The environment holds secrets, so it is shown masked.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackConfiguration {
+    /// editor (or empty), host or git.
+    pub source: String,
+    pub env_file: String,
+    /// Variable name to Shared Value name.
+    pub bindings: Option<std::collections::BTreeMap<String, String>>,
+    pub ignored_services: Option<Vec<String>>,
+    pub git: Option<StackGit>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackGit {
+    pub branch: String,
+    pub run_directory: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DeclaredService {
+    pub name: String,
+    pub image: String,
+    pub build: bool,
+}
+
+/// `GET /api/stacks/{id}/services`: the stack's running services.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackServices {
+    pub services: Vec<StackService>,
+    pub health: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackService {
+    pub name: String,
+    /// healthy, starting or unhealthy.
+    pub state: String,
+    pub ignored: bool,
+    pub containers: Vec<ServiceContainer>,
+}
+
+/// A container as the Docker engine lists it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ServiceContainer {
+    #[serde(rename = "Id")]
+    pub id: String,
+    #[serde(rename = "Image")]
+    pub image: String,
+    #[serde(rename = "State")]
+    pub state: String,
+    #[serde(rename = "Status")]
+    pub status: String,
+}
+
+/// `GET /api/stacks/{id}/git`: only its deploy records are used here.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct StackGitInfo {
+    pub deployments: Vec<DeployRecord>,
+}
+
+/// One deploy of a Git Stack. Its rendered configuration has every value
+/// masked by the server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeployRecord {
+    pub id: i64,
+    pub commit: String,
+    pub branch: String,
+    pub actor: String,
+    pub deployed_at: String,
+    pub config: String,
+    pub rendered: bool,
 }
 
 /// An item of `GET /api/stacks/status`.
@@ -358,5 +591,520 @@ mod phase1_tests {
 
         let inbox: Inbox = serde_json::from_str(r#"{"items":[{"id":3,"alertId":9,"title":"x","readAt":null}],"unread":1}"#).unwrap();
         assert_eq!(inbox.items.unwrap()[0].alert_id, 9);
+    }
+}
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_stack_its_services_and_deploys() {
+        let s: Stack = serde_json::from_str(
+            r#"{"id":"s1","name":"authentik","environmentId":"e1","definition":"services: {}","version":18,"gitCommit":"4c1e9a2",
+            "configuration":{"source":"git","envFile":"A=1","bindings":{"DB":"db_password"},"git":{"repositoryId":"r","branch":"main"}},
+            "services":[{"name":"server","image":"ghcr.io/goauthentik/server"}]}"#,
+        )
+        .unwrap();
+        assert_eq!((s.version, s.configuration.git.unwrap().branch.as_str()), (18, "main"));
+        assert_eq!(s.configuration.bindings.unwrap()["DB"], "db_password");
+
+        let sv: StackServices = serde_json::from_str(
+            r#"{"services":[{"name":"server","state":"healthy","ignored":false,"containers":[{"Id":"c1","Names":["/x"],"Image":"img","State":"running","Status":"Up"}]}],"health":"healthy"}"#,
+        )
+        .unwrap();
+        assert_eq!(sv.services[0].containers[0].state, "running");
+
+        let g: StackGitInfo =
+            serde_json::from_str(r#"{"deployments":[{"id":2,"commit":"4c1e9a2","branch":"main","actor":"kim","deployedAt":"t","rendered":true}]}"#).unwrap();
+        assert_eq!(g.deployments[0].actor, "kim");
+    }
+}
+
+#[cfg(test)]
+mod infra_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_infrastructure_overview() {
+        let o: InfraOverview = serde_json::from_str(
+            r#"{"generatedAt":"t","liveSeconds":10,"counts":{"servers":12,"online":11,"offline":1,"critical":0,"warnings":2,"firing":0,"imageUpdates":7,"failedDeployments":0},
+            "servers":[{"environmentId":"e1","name":"docker-01","tags":["production"],"supported":true,"kind":"docker","agent":null,
+              "latest":{"at":"t","cpu":31.5,"memoryUsed":18200000000,"memoryTotal":32000000000,"diskUsed":1,"diskTotal":2,"disks":[]},
+              "thresholds":{"cpuWarning":70,"cpuCritical":90,"memoryWarning":80,"memoryCritical":95,"diskWarning":80,"diskCritical":90},"alerts":[]}],
+            "items":[{"id":"a1","source":"agent","category":"Server","level":"critical","title":"backup-01","detail":"Offline","environmentId":"e2",
+              "environment":"backup-01","resourceKind":"server","resourceId":"e2","resourceName":"backup-01","page":"Servers","incident":null,"at":"t"}],"unavailable":[]}"#,
+        )
+        .unwrap();
+        assert_eq!((o.counts.offline, o.counts.image_updates), (1, 7));
+        assert_eq!(o.servers[0].latest.as_ref().unwrap().cpu, 31.5);
+        assert_eq!(o.servers[0].thresholds.cpu_warning, 70.0);
+        assert_eq!(o.items[0].resource_kind, "server");
+        let page: ContainerPage = serde_json::from_str(r#"{"items":[],"total":9,"states":{"running":7,"exited":2}}"#).unwrap();
+        assert_eq!(page.states["running"], 7);
+    }
+}
+
+/// `GET /api/image-updates`: the latest check of every image containers
+/// use. Only what the Images page shows is read.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ImageUpdates {
+    pub images: Vec<ImageUpdate>,
+    pub settings: ImageUpdateSettings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ImageUpdateSettings {
+    pub last_run: Option<String>,
+}
+
+/// One image reference on one server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ImageUpdate {
+    pub environment_id: String,
+    pub environment: String,
+    pub image: String,
+    /// current, available, local (built here) or error.
+    pub state: String,
+    pub remote_digest: String,
+    pub message: String,
+    pub containers: Vec<String>,
+    /// Containers still running the old image.
+    pub outdated: Vec<String>,
+    /// What an update redeploys: containers (by name) and saved stacks.
+    pub targets: Vec<UpdateTarget>,
+    pub checked_at: String,
+    pub available_since: Option<String>,
+    pub pinning: Pinning,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct UpdateTarget {
+    /// container or stack.
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+}
+
+/// How firmly a reference names what runs: digest, version, floating or
+/// untagged, and why it is risky.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Pinning {
+    pub kind: String,
+    pub risk: String,
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    #[test]
+    fn reads_image_updates() {
+        let u: ImageUpdates = serde_json::from_str(
+            r#"{"settings":{"enabled":true,"intervalMinutes":360,"lastRun":"2026-11-17T10:00:00Z"},"risky":1,"policies":[],"events":[],"decisions":[],
+            "images":[{"environmentId":"e1","environment":"docker-01","image":"postgres:17-alpine","state":"available","remoteDigest":"sha256:ab",
+            "containers":["pg"],"outdated":["pg"],"targets":[{"kind":"stack","id":"s1","name":"gitlab"}],"checkedAt":"t","availableSince":null,
+            "pinning":{"kind":"floating","risk":"moves with minor releases"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(u.images[0].targets[0].name, "gitlab");
+        assert_eq!(u.images[0].pinning.kind, "floating");
+        assert_eq!(u.settings.last_run.as_deref(), Some("2026-11-17T10:00:00Z"));
+    }
+}
+
+/// `GET /api/environments/{id}/host`: the engine host's details.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HostDetails {
+    pub hostname: String,
+    pub operating_system: String,
+    pub os_type: String,
+    pub kernel: String,
+    pub architecture: String,
+    pub cpus: i64,
+    pub memory: i64,
+    pub engine: String,
+    pub engine_version: String,
+    pub api_version: String,
+    pub storage_driver: String,
+    pub logging_driver: String,
+    pub cgroup_driver: String,
+    pub cgroup_version: String,
+    pub root_dir: String,
+    pub default_runtime: String,
+    pub runtimes: Vec<String>,
+    pub security_options: Vec<String>,
+    pub containers: i64,
+    pub images: i64,
+    pub management: HostManagement,
+    pub status: Option<HostStatus>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct HostManagement {
+    pub enabled: bool,
+    pub available: bool,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HostStatus {
+    pub uptime_seconds: i64,
+    pub boot_time: String,
+    pub running_kernel: String,
+    pub reboot_required: bool,
+    pub reboot_reasons: Vec<String>,
+}
+
+/// `GET /api/environments/{id}/host/disks`: a physical disk.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Disk {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: i64,
+    pub model: String,
+    pub vendor: String,
+    pub serial: String,
+    pub transport: String,
+    pub rotational: bool,
+    pub removable: bool,
+}
+
+/// `GET /api/inventory/assets`: one page of assets.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetPage {
+    pub items: Vec<AssetSummary>,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct NamedRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// An inventory asset in a list.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AssetSummary {
+    pub id: String,
+    pub key: String,
+    pub kind: String,
+    pub name: String,
+    pub source: String,
+    /// down, degraded, maintenance, ok or unknown.
+    pub health: String,
+    pub at_risk: bool,
+    pub location: String,
+    pub owner: Option<NamedRef>,
+    pub project: Option<NamedRef>,
+    pub effective_criticality: i64,
+    pub stage: String,
+    pub tags: Option<Vec<String>>,
+}
+
+/// `GET /api/inventory/assets/{id}`: only what the desktop shows.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetDetail {
+    #[serde(flatten)]
+    pub summary: AssetSummary,
+    pub attributes: AssetAttributes,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AssetAttributes {
+    pub lifecycle: String,
+    pub manufacturer: String,
+    pub model: String,
+    pub serial: String,
+    pub asset_tag: String,
+    pub warranty_end: String,
+    pub end_of_life: String,
+    pub site: String,
+    pub location: String,
+    pub rack: String,
+}
+
+/// `GET /api/inventory/kinds`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetKinds {
+    pub kinds: Vec<AssetKind>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AssetKind {
+    pub kind: String,
+    pub label: String,
+    pub hardware: bool,
+}
+
+/// An item of an asset's timeline: a change, an alert or an incident.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TimelineEntry {
+    pub at: String,
+    pub kind: String,
+    pub title: String,
+    pub level: String,
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::*;
+
+    #[test]
+    fn reads_hosts_and_the_inventory() {
+        let h: HostDetails = serde_json::from_str(
+            r#"{"hostname":"docker-01","operatingSystem":"Debian GNU/Linux 13 (trixie)","kernel":"6.12.48","cpus":16,"memory":34359738368,
+            "engine":"Docker","engineVersion":"28.3.2","runtimes":["runc"],"management":{"enabled":true,"available":true,"reason":""},
+            "status":{"uptimeSeconds":3542400,"bootTime":"t","runningKernel":"6.12.48","rebootRequired":false,"rebootReasons":[],"rebootPackages":[]}}"#,
+        )
+        .unwrap();
+        assert_eq!((h.cpus, h.status.unwrap().uptime_seconds), (16, 3542400));
+        let a: AssetDetail = serde_json::from_str(
+            r#"{"id":"a1","key":"server:e1","kind":"server","name":"docker-01","health":"ok","owner":{"id":"g","name":"Ops"},"project":null,
+            "attributes":{"manufacturer":"Dell","model":"R650xs","serial":"7GK2XR3","warrantyEnd":"2027-03-01","cost":null},"facts":{}}"#,
+        )
+        .unwrap();
+        assert_eq!((a.summary.name.as_str(), a.attributes.model.as_str()), ("docker-01", "R650xs"));
+        let t: Vec<TimelineEntry> = serde_json::from_str(r#"[{"at":"t","kind":"change","title":"Package openssl","level":"","detail":{}}]"#).unwrap();
+        assert_eq!(t[0].kind, "change");
+    }
+}
+
+/// `GET /api/uptime/monitors?recent=1`: a health check and its latest
+/// results.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Monitor {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub spec: serde_json::Value,
+    pub active: bool,
+    pub resource: Option<MonitorResource>,
+    pub state: MonitorState,
+}
+
+/// What a check watches: a container, stack, server, workload or service.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MonitorResource {
+    pub kind: String,
+    pub environment_id: String,
+    pub id: String,
+    pub name: String,
+    pub label: String,
+}
+
+/// A check's state: up, down, pending, maintenance, paused or unknown.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MonitorState {
+    pub status: String,
+    pub last_check: Option<String>,
+    pub last_change: Option<String>,
+    pub latency_ms: Option<i64>,
+    pub message: String,
+    pub uptime24h: Option<f64>,
+    pub avg_latency24h: Option<f64>,
+    /// The latest results, oldest first.
+    pub recent: Vec<UptimeBeat>,
+}
+
+/// One check result: status 0 down, 1 up, 2 pending, 3 maintenance.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UptimeBeat {
+    pub at: String,
+    pub status: i64,
+    pub latency_ms: Option<i64>,
+    pub message: String,
+}
+
+#[cfg(test)]
+mod monitor_tests {
+    use super::*;
+
+    #[test]
+    fn reads_checks() {
+        let list: Vec<Monitor> = serde_json::from_str(
+            r#"[{"id":"m1","name":"gitlab","type":"http","spec":{"url":"http://gitlab/-/health"},"active":true,
+            "resource":{"kind":"stack","environmentId":"e1","id":"s1"},
+            "state":{"status":"down","latencyMs":null,"message":"HTTP 502","uptime24h":0.98,"recent":[{"at":"t","status":1,"latencyMs":42}]}}]"#,
+        )
+        .unwrap();
+        assert_eq!((list[0].kind.as_str(), list[0].state.status.as_str()), ("http", "down"));
+        assert_eq!(list[0].resource.as_ref().unwrap().kind, "stack");
+        assert_eq!(list[0].state.recent[0].latency_ms, Some(42));
+    }
+}
+
+/// `GET /api/templates/catalogs`: a catalog of app templates. People who
+/// are not administrators see published catalogs with redacted templates.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TemplateCatalog {
+    pub id: String,
+    pub name: String,
+    pub published: bool,
+    pub templates: Vec<AppTemplate>,
+}
+
+/// An app template: a Compose file or Kubernetes manifests with parameters.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppTemplate {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub categories: Vec<String>,
+    /// compose or kubernetes.
+    pub kind: String,
+    pub source: String,
+    /// Empty unless the person is an administrator.
+    pub definition: String,
+    pub parameters: Vec<TemplateParameter>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TemplateParameter {
+    pub name: String,
+    pub label: String,
+    pub description: String,
+    /// text, number, boolean, select or password.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub default: String,
+    pub required: bool,
+    pub options: Vec<TemplateOption>,
+    /// Fixed by an administrator: not asked for.
+    pub preset: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TemplateOption {
+    pub label: String,
+    pub value: String,
+}
+
+/// `POST /api/templates/deploy`: queued, or pending an approval.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TemplateDeployment {
+    pub id: String,
+    pub state: String,
+    pub job_id: String,
+    pub note: String,
+}
+
+#[cfg(test)]
+mod template_tests {
+    use super::*;
+
+    #[test]
+    fn reads_catalogs() {
+        let list: Vec<TemplateCatalog> = serde_json::from_str(
+            r#"[{"id":"c1","name":"Homelab","published":true,"templates":[{"id":"t1","name":"vaultwarden","title":"Vaultwarden",
+            "categories":["Password manager"],"kind":"compose","definition":"","parameters":[{"name":"ADMIN_TOKEN","label":"Admin token",
+            "type":"password","required":true},{"name":"MODE","type":"select","default":"b","options":[{"label":"A","value":"a"},{"label":"B","value":"b"}]}]}]}]"#,
+        )
+        .unwrap();
+        let t = &list[0].templates[0];
+        assert_eq!((t.title.as_str(), t.parameters[0].kind.as_str(), t.parameters[1].options[1].value.as_str()), ("Vaultwarden", "password", "b"));
+    }
+}
+
+/// `GET /api/inventory/graph`: assets and how they connect. Large maps
+/// come back grouped, as groups and the edges between them.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Graph {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub groups: Vec<GraphGroup>,
+    pub group_edges: Vec<GroupEdge>,
+    pub grouped: bool,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GraphNode {
+    pub id: String,
+    pub key: String,
+    pub kind: String,
+    pub name: String,
+    pub health: String,
+    pub owner: Option<NamedRef>,
+    pub project: Option<NamedRef>,
+    pub stage: String,
+    pub location: String,
+    pub group: String,
+}
+
+/// An edge: runs-on, part-of, depends-on, routes-to, stores-on…
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GraphEdge {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub via: String,
+    pub label: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GraphGroup {
+    pub id: String,
+    pub label: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GroupEdge {
+    pub from: String,
+    pub to: String,
+    pub count: i64,
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_graph() {
+        let g: Graph = serde_json::from_str(
+            r#"{"nodes":[{"id":"n1","kind":"container","name":"gitlab","health":"down","owner":null,"group":""}],
+            "edges":[{"id":"e1","from":"n1","to":"n2","type":"part-of","state":"active","evidence":{}}],
+            "groups":[],"groupEdges":[],"grouped":false,"truncated":false,"focus":""}"#,
+        )
+        .unwrap();
+        assert_eq!((g.nodes[0].health.as_str(), g.edges[0].kind.as_str()), ("down", "part-of"));
     }
 }

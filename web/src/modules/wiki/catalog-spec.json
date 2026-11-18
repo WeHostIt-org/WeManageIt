@@ -49,6 +49,10 @@
           "label": "Releases and images"
         },
         {
+          "file": "DESKTOP.md",
+          "label": "WeManageIt Desktop"
+        },
+        {
           "file": "HIGH-AVAILABILITY.md",
           "label": "High availability",
           "pages": ["Settings"]
