@@ -169,6 +169,7 @@ pub static PAGES: &[&Spec] = &[
     &super::metrics::METRICS,
     &super::logs::LOGS,
     &super::traces::TRACES,
+    &super::profiles::PROFILES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
