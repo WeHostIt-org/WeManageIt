@@ -31,6 +31,7 @@ mod notifypeople;
 mod apiref;
 mod gitrepos;
 mod gitwebhooks;
+mod imports;
 mod marketplace;
 mod registries;
 mod sharedconfig;
