@@ -211,6 +211,10 @@ pub static PAGES: &[&Spec] = &[
     &super::gitwebhooks::GIT_WEBHOOKS,
     &super::sharedconfig::SHARED_CONFIGURATION,
     &super::imports::IMPORT,
+    &super::workspaces::WORKSPACE_HOME,
+    &super::workspaces::FOLDERS,
+    &super::workspaces::TRASH,
+    &super::workspaces::WORKSPACE_SETTINGS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -359,6 +363,11 @@ pub fn next_workspace() {
             w.1 = id;
         }
     }
+}
+
+/// The chosen Automation workspace's id, for actions on its items.
+pub fn chosen_workspace() -> String {
+    WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default()
 }
 
 /// Forgets the workspaces, when signing in elsewhere.
@@ -520,7 +529,7 @@ pub fn side_pick<T: Clone>(v: &Value, list: Vec<T>) -> Option<T> {
     v.get("sideRow").and_then(Value::as_u64).and_then(|r| list.get(r as usize).cloned())
 }
 
-fn urlencode(x: &str) -> String {
+pub fn urlencode(x: &str) -> String {
     x.bytes()
         .map(|c| match c {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (c as char).to_string(),

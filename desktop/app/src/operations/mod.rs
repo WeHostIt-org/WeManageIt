@@ -35,6 +35,8 @@ mod imports;
 mod marketplace;
 mod registries;
 mod sharedconfig;
+// Automation.
+mod workspaces;
 // File Sharing.
 mod fileconnections;
 mod protocols;

@@ -439,6 +439,12 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
+                // More AUTOMATION pages.
+                for page in [{ label: "Workspace Home", page: 66 }, { label: "Folders", page: 67 }, { label: "Trash", page: 68 }, { label: "Workspace Settings", page: 69 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                 SectionLabel { text: "ALERTS"; }
                 NavItem {
                     text: "Alerts";
