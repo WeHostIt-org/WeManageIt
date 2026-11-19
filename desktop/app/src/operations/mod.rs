@@ -27,6 +27,8 @@ mod vantage;
 mod notifyconfig;
 mod notifyevents;
 mod notifypeople;
+// Integrations.
+mod marketplace;
 // File Sharing.
 mod fileconnections;
 mod protocols;

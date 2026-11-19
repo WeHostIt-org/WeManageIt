@@ -204,6 +204,7 @@ pub static PAGES: &[&Spec] = &[
     &super::notifypeople::CHANNELS,
     &super::notifypeople::SUBSCRIBERS,
     &super::notifypeople::DELIVERIES,
+    &super::marketplace::MARKETPLACE,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
