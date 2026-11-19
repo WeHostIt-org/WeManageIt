@@ -48,6 +48,8 @@ mod environments;
 mod resources;
 // Security.
 mod activity;
+// Observe.
+mod ingestion;
 // File Sharing.
 mod fileconnections;
 mod protocols;
