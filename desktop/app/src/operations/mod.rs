@@ -23,6 +23,8 @@ mod increports;
 mod statusoverview;
 mod statussettings;
 mod vantage;
+// Notifications.
+mod notifyevents;
 // File Sharing.
 mod fileconnections;
 mod protocols;

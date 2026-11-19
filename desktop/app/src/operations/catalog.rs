@@ -192,6 +192,9 @@ pub static PAGES: &[&Spec] = &[
     &super::statussettings::STATUS_SETTINGS,
     &super::statussettings::DOCKER_SOCKETS,
     &super::statussettings::UPTIME_IMPORT,
+    &super::notifyevents::NOTIFY_OVERVIEW,
+    &super::notifyevents::NOTIFY_EVENTS,
+    &super::notifyevents::EVENT_TYPES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

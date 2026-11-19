@@ -452,6 +452,12 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.notifications;
                     clicked => { AppState.choose-section(Section.notifications); }
                 }
+                // More Notifications pages.
+                for page in [{ label: "Notifications Overview", page: 47 }, { label: "Notification Events", page: 48 }, { label: "Event Types", page: 49 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                 SectionLabel { text: "SECURITY & ACCESS"; }
                 for page in [{ label: "Vulnerabilities", page: 0 }, { label: "Software", page: 1 }, { label: "Compliance", page: 2 }, { label: "Fail2ban", page: 3 }, { label: "Security & Sign-In", page: 4 }, { label: "Identity & Access", page: 5 }]: NavItem {
                     text: page.label;
