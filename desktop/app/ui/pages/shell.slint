@@ -516,7 +516,7 @@ component Sidebar inherits Rectangle {
                 }
                 SectionLabel { text: "WEBSITES"; }
                 // More WEBSITES pages.
-                for page in [{ label: "Sites", page: 83 }]: NavItem {
+                for page in [{ label: "Sites", page: 83 }, { label: "Web Views", page: 84 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }

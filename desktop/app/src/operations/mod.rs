@@ -54,6 +54,7 @@ mod observeshare;
 mod telemetry;
 // Websites.
 mod websites;
+mod webviews;
 // File Sharing.
 mod fileconnections;
 mod protocols;

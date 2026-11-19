@@ -229,6 +229,7 @@ pub static PAGES: &[&Spec] = &[
     &super::observeshare::CORRELATIONS,
     &super::observeshare::SNAPSHOTS,
     &super::websites::WEBSITES,
+    &super::webviews::WEB_VIEWS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
