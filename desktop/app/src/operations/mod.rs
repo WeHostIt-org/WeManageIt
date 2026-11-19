@@ -46,6 +46,8 @@ mod workspaces;
 // Infrastructure.
 mod environments;
 mod resources;
+// Security.
+mod activity;
 // File Sharing.
 mod fileconnections;
 mod protocols;

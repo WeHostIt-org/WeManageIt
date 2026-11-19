@@ -223,6 +223,7 @@ pub static PAGES: &[&Spec] = &[
     &super::versions::VERSIONS,
     &super::resources::RESOURCES,
     &super::environments::ENVIRONMENTS,
+    &super::activity::ACTIVITY,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
