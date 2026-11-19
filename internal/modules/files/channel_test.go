@@ -19,6 +19,7 @@ import (
 
 	"wemanageit/internal/filechannel"
 	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fileshare"
 	"wemanageit/internal/modules/hosts"
@@ -60,6 +61,10 @@ func TestAgentFilesThroughChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.StepUp = func(http.ResponseWriter, *http.Request) bool { return true }
+	// Shares reference accounts and groups, which the auth module owns.
+	if _, err = auth.New(ctx, db, vault, "", false); err != nil {
+		t.Fatal(err)
+	}
 	share, err := fileshare.New(ctx, db)
 	if err != nil {
 		t.Fatal(err)
