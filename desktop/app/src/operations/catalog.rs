@@ -219,6 +219,7 @@ pub static PAGES: &[&Spec] = &[
     &super::aiusage::AI_USAGE,
     &super::pipelines::PIPELINES,
     &super::dependencies::DEPENDENCIES,
+    &super::httproutes::HTTP_ROUTES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

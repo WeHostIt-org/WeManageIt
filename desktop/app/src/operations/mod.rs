@@ -39,6 +39,7 @@ mod sharedconfig;
 mod aiusage;
 mod apps;
 mod dependencies;
+mod httproutes;
 mod pipelines;
 mod workspaces;
 // File Sharing.
