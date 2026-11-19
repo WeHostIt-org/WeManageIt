@@ -21,6 +21,7 @@ mod incoverview;
 mod increports;
 // Status.
 mod statusoverview;
+mod statussettings;
 mod vantage;
 // File Sharing.
 mod fileconnections;

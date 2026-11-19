@@ -189,6 +189,9 @@ pub static PAGES: &[&Spec] = &[
     &super::incoverview::INCIDENT_SETTINGS,
     &super::statusoverview::STATUS_OVERVIEW,
     &super::vantage::VANTAGE,
+    &super::statussettings::STATUS_SETTINGS,
+    &super::statussettings::DOCKER_SOCKETS,
+    &super::statussettings::UPTIME_IMPORT,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

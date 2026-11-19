@@ -77,7 +77,12 @@ fn proxy_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 fn proxy_side(v: &Value, _now: i64) -> Side {
     facts(
         &s(v, "name"),
-        &[("Address", format!("{}://{}:{}", s(v, "protocol"), s(v, "host"), n(v, "port"))), ("Username", s(v, "username").into_owned()), ("Password", if yes(v, "hasPassword") { "Set".into() } else { String::new() }), ("Monitors", n(v, "monitors").to_string())],
+        &[
+            ("Address", format!("{}://{}:{}", s(v, "protocol"), s(v, "host"), n(v, "port"))),
+            ("Username", s(v, "username").into_owned()),
+            ("Password", if yes(v, "hasPassword") { "Set".into() } else { String::new() }),
+            ("Monitors", n(v, "monitors").to_string()),
+        ],
         "Proxies are edited in the browser; the password is never shown.".into(),
     )
 }
@@ -87,7 +92,11 @@ fn alerter_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 }
 
 fn alerter_side(v: &Value, _now: i64) -> Side {
-    let mut side = facts(&s(v, "name"), &[("Kind", title_case(&s(v, "kind"))), ("On New Monitors", if yes(v, "uptimeDefault") { "Yes".into() } else { "No".into() })], "Add to Every Monitor ticks this Channel on every monitor.".into());
+    let mut side = facts(
+        &s(v, "name"),
+        &[("Kind", title_case(&s(v, "kind"))), ("On New Monitors", if yes(v, "uptimeDefault") { "Yes".into() } else { "No".into() })],
+        "Add to Every Monitor ticks this Channel on every monitor.".into(),
+    );
     side.buttons = vec!["ss-apply"];
     side
 }
@@ -116,7 +125,11 @@ fn socket_cells(v: &Value, now: i64) -> Vec<TableCell> {
         cell(s(v, "name").into_owned(), "", 0),
         url,
         cell(if yes(v, "hasCertificate") { "Client certificate" } else { "None" }, "", 0),
-        cell(if c.is_object() { format!("Docker {}", s(c, "version")) } else { "—".into() }, if c.is_object() { format!("{} containers", n(c, "containers")) } else { String::new() }, 0),
+        cell(
+            if c.is_object() { format!("Docker {}", s(c, "version")) } else { "—".into() },
+            if c.is_object() { format!("{} containers", n(c, "containers")) } else { String::new() },
+            0,
+        ),
         cell(n(v, "monitors").to_string(), "", 0),
         socket_check(v, now),
     ]
@@ -212,7 +225,13 @@ pub static STATUS_SETTINGS: Spec = Spec {
             query: &[],
             items: Items::With(settings_row),
             admin: false,
-            columns: &[("Keep Results", 120.0), ("Certificate Warnings", 170.0), ("Checks At Once", 130.0), ("Dead Man's Switch", 170.0), ("Status Page Domain", 200.0)],
+            columns: &[
+                ("Keep Results", 120.0),
+                ("Certificate Warnings", 170.0),
+                ("Checks At Once", 130.0),
+                ("Dead Man's Switch", 170.0),
+                ("Status Page Domain", 200.0),
+            ],
             cells: settings_cells,
             side: settings_side,
             detail: None,
