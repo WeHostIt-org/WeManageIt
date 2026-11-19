@@ -36,6 +36,7 @@ fn operations(v: Value) -> Vec<Value> {
 
 fn method_cell(m: &str) -> TableCell {
     let mut c = tag_cell(m, "");
+    c.text = m.into();
     c.tone = match m {
         "GET" => 1,
         "DELETE" => 3,
