@@ -195,6 +195,11 @@ pub static PAGES: &[&Spec] = &[
     &super::notifyevents::NOTIFY_OVERVIEW,
     &super::notifyevents::NOTIFY_EVENTS,
     &super::notifyevents::EVENT_TYPES,
+    &super::notifyconfig::SOURCES,
+    &super::notifyconfig::ROUTES,
+    &super::notifyconfig::TEMPLATES,
+    &super::notifyconfig::ADD_ONS,
+    &super::notifyconfig::NOTIFY_SETTINGS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

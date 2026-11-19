@@ -24,6 +24,7 @@ mod statusoverview;
 mod statussettings;
 mod vantage;
 // Notifications.
+mod notifyconfig;
 mod notifyevents;
 // File Sharing.
 mod fileconnections;
