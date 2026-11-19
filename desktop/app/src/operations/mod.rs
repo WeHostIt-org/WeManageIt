@@ -14,6 +14,8 @@ mod incidents;
 mod oncall;
 mod restore;
 mod status;
+// File Sharing.
+mod shares;
 // Observe (mockups 48–57).
 pub mod chart;
 mod cost;
@@ -116,6 +118,8 @@ pub struct OpsState {
     pub chart: Option<(String, Value)>,
     /// The id of the catalog row chosen last.
     pub chosen: String,
+    /// The side row whose button was pressed, while its act runs.
+    pub side_row: Option<usize>,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -637,6 +641,10 @@ impl App {
             }
             Some(Section::Oncall) => {
                 self.oncall_side(row);
+                true
+            }
+            Some(Section::Catalog) => {
+                self.catalog_side(row);
                 true
             }
             _ => false,

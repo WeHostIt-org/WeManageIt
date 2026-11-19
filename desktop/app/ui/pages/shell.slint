@@ -452,6 +452,12 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
+                SectionLabel { text: "FILE SHARING"; }
+                for page in [{ label: "Shares", page: 33 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
             }
         }
         Rectangle {

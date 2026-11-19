@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use serde_json::Value;
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use wemanageit::Client;
 
 use super::chart::Plot;
@@ -178,6 +178,7 @@ pub static PAGES: &[&Spec] = &[
     &super::silences::SILENCES,
     &super::slos::SLOS,
     &super::cost::COST,
+    &super::shares::SHARES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -469,6 +470,24 @@ pub fn with_id(template: &str, v: &Value, key: &str) -> Option<String> {
     (!id.is_empty()).then(|| template.replace("{}", &urlencode(&id)))
 }
 
+/// A detail template's GET paths: one, or several named ones joined with
+/// ` + ` (`grants=/api/x/{id}/grants + links=/api/x/{id}/links`).
+fn detail_paths(template: &str, id: &str, ws: &str) -> Vec<(Option<String>, String)> {
+    let fill = |p: &str| p.replace("{id}", &urlencode(id)).replace(WS, &urlencode(ws));
+    template
+        .split(" + ")
+        .map(|p| match p.split_once('=') {
+            Some((name, path)) if path.starts_with('/') && !name.contains('/') => (Some(name.to_string()), fill(path)),
+            _ => (None, fill(p)),
+        })
+        .collect()
+}
+
+/// The `sideRow`th of a list made from an item, for a side row's button.
+pub fn side_pick<T: Clone>(v: &Value, list: Vec<T>) -> Option<T> {
+    v.get("sideRow").and_then(Value::as_u64).and_then(|r| list.get(r as usize).cloned())
+}
+
 fn urlencode(x: &str) -> String {
     x.bytes()
         .map(|c| match c {
@@ -621,6 +640,8 @@ pub fn merged(item: &Value, detail: Value) -> Value {
 pub fn show_side(s: &AppState, t: &Tab, side: Side) {
     s.set_list_side_title(side.title.into());
     s.set_list_side_columns(columns(&side.columns));
+    // A side row with a button names the act it runs as its id.
+    s.set_list_side_button_width(if side.rows.iter().any(|r| !r.button.is_empty()) { 96.0 } else { 0.0 });
     s.set_list_side_rows(crate::rows::model(side.rows));
     s.set_list_side_empty(if side.empty.is_empty() { "Nothing more to show.".into() } else { side.empty.into() });
     s.set_list_side_text(side.text.into());
@@ -703,9 +724,20 @@ impl App {
                 s.set_side_chart(loading());
             }
             let ws = WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default();
-            let p = template.replace("{id}", &urlencode(&id)).replace(WS, &urlencode(&ws));
+            let parts = detail_paths(template, &id, &ws);
             self.rt.spawn(async move {
-                let got = client.call("GET", &p, &[], None).await;
+                let got = if let [(None, p)] = parts.as_slice() {
+                    client.call("GET", p, &[], None).await
+                } else {
+                    // Named parts (`grants=/a + links=/b`): each under its name.
+                    let mut out = serde_json::Map::new();
+                    for (name, p) in &parts {
+                        if let Ok(v) = client.call("GET", p, &[], None).await {
+                            out.insert(name.clone().unwrap_or_else(|| "detail".into()), v);
+                        }
+                    }
+                    Ok(Value::Object(out))
+                };
                 crate::on_ui(move |app, _| {
                     if let Ok(mut v) = got {
                         scrub(&mut v);
@@ -740,6 +772,20 @@ impl App {
         });
     }
 
+    /// A side row's button: the act its id names, for that row.
+    pub(super) fn catalog_side(&self, row: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        let Some(r) = usize::try_from(row).ok().and_then(|r| s.get_list_side_rows().row_data(r).map(|x| (r, x))) else { return };
+        if r.1.button.is_empty() {
+            return;
+        }
+        let i = usize::try_from(s.get_list_selected()).ok();
+        self.ops.borrow_mut().side_row = Some(r.0);
+        self.catalog_action(&r.1.id, i);
+        self.ops.borrow_mut().side_row = None;
+    }
+
     pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
         if id == "cat-ws" || id == "cat-range" {
             if id == "cat-ws" {
@@ -771,6 +817,10 @@ impl App {
         if let Some(d) = detail {
             item = merged(&item, d);
         }
+        // Pressed on a side row: which one.
+        if let (Some(r), Some(o)) = (self.ops.borrow_mut().side_row.take(), item.as_object_mut()) {
+            o.insert("sideRow".into(), r.into());
+        }
         let Some(p) = (act.path)(&item) else {
             self.summary("That does not apply to this row.");
             return true;
@@ -794,6 +844,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_detail_paths() {
+        assert_eq!(detail_paths("/api/a/{id}/runs", "x y", ""), vec![(None, "/api/a/x%20y/runs".to_string())]);
+        assert_eq!(
+            detail_paths("grants=/api/s/{id}/grants + links=/api/s/{id}/links", "7", ""),
+            vec![(Some("grants".into()), "/api/s/7/grants".into()), (Some("links".into()), "/api/s/7/links".into())]
+        );
+        assert_eq!(detail_paths("/api/jobs?kind=p&resource=procedure:{id}", "1", "")[0].0, None);
+    }
 
     #[test]
     fn scrubs_secrets_at_any_depth() {
