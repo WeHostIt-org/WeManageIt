@@ -15,6 +15,7 @@ mod oncall;
 mod restore;
 mod status;
 // Incidents.
+mod inbound;
 mod incidentrules;
 // File Sharing.
 mod fileconnections;

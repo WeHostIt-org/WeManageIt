@@ -25,8 +25,23 @@ fn format(f: &str) -> String {
 }
 
 fn cells(v: &Value, now: i64) -> Vec<TableCell> {
-    let mut state = tag_cell(if !yes(v, "enabled") { "Off" } else if s(v, "lastError").is_empty() { "On" } else { "Error" }, s(v, "lastError").into_owned());
-    state.tone = if !yes(v, "enabled") { 0 } else if s(v, "lastError").is_empty() { 1 } else { 3 };
+    let mut state = tag_cell(
+        if !yes(v, "enabled") {
+            "Off"
+        } else if s(v, "lastError").is_empty() {
+            "On"
+        } else {
+            "Error"
+        },
+        s(v, "lastError").into_owned(),
+    );
+    state.tone = if !yes(v, "enabled") {
+        0
+    } else if s(v, "lastError").is_empty() {
+        1
+    } else {
+        3
+    };
     vec![
         cell(s(v, "name").into_owned(), "", 0),
         cell(format(&s(v, "format")), "", 0),

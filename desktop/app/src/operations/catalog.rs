@@ -183,6 +183,7 @@ pub static PAGES: &[&Spec] = &[
     &super::protocols::PROTOCOLS,
     &super::fileconnections::FILE_CONNECTIONS,
     &super::incidentrules::INCIDENT_RULES,
+    &super::inbound::INBOUND,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
