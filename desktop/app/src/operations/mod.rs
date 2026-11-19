@@ -17,6 +17,7 @@ mod status;
 // Incidents.
 mod inbound;
 mod incidentrules;
+mod incoverview;
 mod increports;
 // File Sharing.
 mod fileconnections;

@@ -54,7 +54,8 @@ fn open_stats(items: &[Value]) -> Vec<Stat> {
 
 fn oncall_cells(v: &Value, now: i64) -> Vec<TableCell> {
     let who = &v["onCall"];
-    let mut c = if who.is_object() { cell(s(who, "name").into_owned(), format!("until {}", time(who, "until", now, "")), 0) } else { cell("Nobody on call", "", 0) };
+    let mut c =
+        if who.is_object() { cell(s(who, "name").into_owned(), format!("until {}", time(who, "until", now, "")), 0) } else { cell("Nobody on call", "", 0) };
     if !who.is_object() {
         c.tone = 2;
     }
@@ -63,7 +64,11 @@ fn oncall_cells(v: &Value, now: i64) -> Vec<TableCell> {
 
 fn oncall_side(v: &Value, now: i64) -> Side {
     let who = &v["onCall"];
-    facts(&s(v, "name"), &[("Team", s(v, "team").into_owned()), ("On Call", s(who, "name").into_owned()), ("Until", time(who, "until", now, ""))], "Overrides and shifts are on the On-Call page.".into())
+    facts(
+        &s(v, "name"),
+        &[("Team", s(v, "team").into_owned()), ("On Call", s(who, "name").into_owned()), ("Until", time(who, "until", now, ""))],
+        "Overrides and shifts are on the On-Call page.".into(),
+    )
 }
 
 pub static INCIDENTS_OVERVIEW: Spec = Spec {
