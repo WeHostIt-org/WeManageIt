@@ -341,7 +341,7 @@ component Sidebar inherits Rectangle {
                 }
                 NavGroup {
                     text: "Inventory & Maps";
-                    count: "6";
+                    count: "7";
                     open <=> AppState.nav-inventory-open;
                 }
                 if AppState.nav-inventory-open: VerticalLayout {
@@ -358,6 +358,13 @@ component Sidebar inherits Rectangle {
                         active: AppState.section == Section.inventory;
                         clicked => { AppState.choose-section(Section.inventory); }
                     }
+                // More Inventory pages.
+                for page in [{ label: "Resources", page: 76 }]: NavItem {
+                    text: page.label;
+                    indent: 16px;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                     NavItem {
                         text: "Hardware";
                         indent: 16px;

@@ -43,6 +43,8 @@ mod httproutes;
 mod pipelines;
 mod versions;
 mod workspaces;
+// Infrastructure.
+mod resources;
 // File Sharing.
 mod fileconnections;
 mod protocols;

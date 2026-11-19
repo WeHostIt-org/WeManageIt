@@ -221,6 +221,7 @@ pub static PAGES: &[&Spec] = &[
     &super::dependencies::DEPENDENCIES,
     &super::httproutes::HTTP_ROUTES,
     &super::versions::VERSIONS,
+    &super::resources::RESOURCES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
