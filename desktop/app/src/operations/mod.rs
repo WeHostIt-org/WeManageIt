@@ -15,6 +15,7 @@ mod oncall;
 mod restore;
 mod status;
 // File Sharing.
+mod fileconnections;
 mod protocols;
 mod shares;
 mod shareusers;

@@ -488,6 +488,15 @@ secrets as `fileshare.secret.create` and `.revoke`. Protocol settings are audite
   while a change is applied can race the check for that one change. Reads are not affected. Give shell access on file
   servers accordingly.
 
+## In the desktop app
+
+The desktop app has a **File Sharing** section with the same four pages. On **Shares** you can revoke grants and
+links, archive and restore shares, confirm a changed mount and measure usage. On **Share Users** you can suspend,
+resume, send an invitation and revoke a file access password or SSH key. On **Protocols** you can turn protocols and
+LAN connectors on and off, rotate the SSH host key and verify the File Share hostname. On **File Connections** you can
+test a connection and run a Transfer Job. Adding and editing shares, grants, links, Share Users, connectors,
+connections and jobs, and browsing files, stay in the browser. See [WeManageIt Desktop](DESKTOP.md).
+
 ## Servers and agents
 
 Shares need agents from this version on: the agent confines a share's file channel to the share's folder. With an

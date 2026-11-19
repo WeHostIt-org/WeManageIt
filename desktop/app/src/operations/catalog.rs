@@ -181,6 +181,7 @@ pub static PAGES: &[&Spec] = &[
     &super::shares::SHARES,
     &super::shareusers::SHARE_USERS,
     &super::protocols::PROTOCOLS,
+    &super::fileconnections::FILE_CONNECTIONS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
