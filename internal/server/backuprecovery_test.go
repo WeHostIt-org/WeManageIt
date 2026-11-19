@@ -388,10 +388,16 @@ func TestBackupCatalogSync(t *testing.T) {
 	settings["syncHours"] = 6
 	f.call("PUT", "/api/backup-repositories/settings", settings, 200)
 	for start := time.Now(); ; time.Sleep(100 * time.Millisecond) {
-		var running, pending struct{ Items []struct{ State string } }
-		json.Unmarshal(f.call("GET", "/api/jobs?kind=backup.maintenance&state=running", nil, 200), &running)
-		json.Unmarshal(f.call("GET", "/api/jobs?kind=backup.maintenance&state=pending", nil, 200), &pending)
-		if len(running.Items)+len(pending.Items) == 0 {
+		// One read: a job that starts between two reads would be in neither.
+		var listed struct{ Items []struct{ State string } }
+		json.Unmarshal(f.call("GET", "/api/jobs?kind=backup.maintenance", nil, 200), &listed)
+		unfinished := 0
+		for _, j := range listed.Items {
+			if j.State == "pending" || j.State == "running" {
+				unfinished++
+			}
+		}
+		if unfinished == 0 {
 			break
 		}
 		if time.Since(start) > time.Minute {
