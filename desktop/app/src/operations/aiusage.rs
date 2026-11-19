@@ -98,7 +98,12 @@ fn model_side(v: &Value, _now: i64) -> Side {
 }
 
 fn flow_cells(v: &Value, _now: i64) -> Vec<TableCell> {
-    vec![cell(or_dash(&s(v, "name")).to_string(), "", 0), cell(n(v, "calls").to_string(), "", 0), cell(thousands(n(v, "used")), "", 0), cell(usd(v, "costUsd"), "", 0)]
+    vec![
+        cell(or_dash(&s(v, "name")).to_string(), "", 0),
+        cell(n(v, "calls").to_string(), "", 0),
+        cell(thousands(n(v, "used")), "", 0),
+        cell(usd(v, "costUsd"), "", 0),
+    ]
 }
 
 fn flow_side(v: &Value, _now: i64) -> Side {
@@ -122,7 +127,12 @@ fn limit(p: &Value) -> String {
 }
 
 fn provider_cells(v: &Value, _now: i64) -> Vec<TableCell> {
-    vec![cell(or_dash(&s(v, "title")).to_string(), s(v, "provider").into_owned(), 0), cell(usd(v, "spentUsd"), "", 0), cell(thousands(n(v, "used")), "", 0), cell(limit(v), "", 0)]
+    vec![
+        cell(or_dash(&s(v, "title")).to_string(), s(v, "provider").into_owned(), 0),
+        cell(usd(v, "spentUsd"), "", 0),
+        cell(thousands(n(v, "used")), "", 0),
+        cell(limit(v), "", 0),
+    ]
 }
 
 fn provider_side(v: &Value, _now: i64) -> Side {
@@ -142,7 +152,13 @@ fn provider_side(v: &Value, _now: i64) -> Side {
     };
     facts(
         &s(v, "title"),
-        &[("Spent", usd(v, "spentUsd")), ("Tokens", n(v, "used").to_string()), ("Instance Limit", one(&v["instance"])), ("Workspace Limit", one(&v["workspace"])), ("Applies", limit(v))],
+        &[
+            ("Spent", usd(v, "spentUsd")),
+            ("Tokens", n(v, "used").to_string()),
+            ("Instance Limit", one(&v["instance"])),
+            ("Workspace Limit", one(&v["workspace"])),
+            ("Applies", limit(v)),
+        ],
         "Monthly limits are set in the browser.".into(),
     )
 }

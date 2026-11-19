@@ -216,6 +216,7 @@ pub static PAGES: &[&Spec] = &[
     &super::workspaces::TRASH,
     &super::workspaces::WORKSPACE_SETTINGS,
     &super::apps::APPS,
+    &super::aiusage::AI_USAGE,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
