@@ -28,6 +28,7 @@ mod notifyconfig;
 mod notifyevents;
 mod notifypeople;
 // Integrations.
+mod apiref;
 mod marketplace;
 // File Sharing.
 mod fileconnections;
