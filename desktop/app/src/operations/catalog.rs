@@ -179,6 +179,7 @@ pub static PAGES: &[&Spec] = &[
     &super::slos::SLOS,
     &super::cost::COST,
     &super::shares::SHARES,
+    &super::shareusers::SHARE_USERS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

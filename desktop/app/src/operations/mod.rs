@@ -16,6 +16,7 @@ mod restore;
 mod status;
 // File Sharing.
 mod shares;
+mod shareusers;
 // Observe (mockups 48–57).
 pub mod chart;
 mod cost;
