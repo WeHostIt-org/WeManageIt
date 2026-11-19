@@ -478,7 +478,7 @@ component Sidebar inherits Rectangle {
                 }
                 SectionLabel { text: "INTEGRATIONS"; }
                 // More INTEGRATIONS pages.
-                for page in [{ label: "Marketplace", page: 59 }, { label: "API", page: 60 }, { label: "Registries", page: 61 }, { label: "Git Repositories", page: 62 }, { label: "Git Webhooks", page: 63 }]: NavItem {
+                for page in [{ label: "Marketplace", page: 59 }, { label: "API", page: 60 }, { label: "Registries", page: 61 }, { label: "Git Repositories", page: 62 }, { label: "Git Webhooks", page: 63 }, { label: "Shared Configuration", page: 64 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }

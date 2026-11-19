@@ -33,6 +33,7 @@ mod gitrepos;
 mod gitwebhooks;
 mod marketplace;
 mod registries;
+mod sharedconfig;
 // File Sharing.
 mod fileconnections;
 mod protocols;
