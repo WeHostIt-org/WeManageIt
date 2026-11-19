@@ -207,6 +207,7 @@ pub static PAGES: &[&Spec] = &[
     &super::marketplace::MARKETPLACE,
     &super::apiref::API,
     &super::registries::REGISTRIES,
+    &super::gitrepos::GIT_REPOSITORIES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

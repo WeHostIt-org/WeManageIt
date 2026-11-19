@@ -29,6 +29,7 @@ mod notifyevents;
 mod notifypeople;
 // Integrations.
 mod apiref;
+mod gitrepos;
 mod marketplace;
 mod registries;
 // File Sharing.
