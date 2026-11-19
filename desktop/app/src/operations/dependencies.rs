@@ -16,12 +16,22 @@ fn packages(v: &Value) -> Vec<String> {
 fn set_cells(v: &Value, now: i64) -> Vec<TableCell> {
     let mut d = tag_cell(if v["default"].as_bool() == Some(true) { "Default" } else { "" }, "");
     d.tone = 1;
-    vec![cell(s(v, "name").into_owned(), "", 0), cell(title_case(&s(v, "ecosystem")), "", 0), cell(packages(v).len().to_string(), "", 0), d, cell(time(v, "updatedAt", now, ""), s(v, "updatedBy").into_owned(), 0)]
+    vec![
+        cell(s(v, "name").into_owned(), "", 0),
+        cell(title_case(&s(v, "ecosystem")), "", 0),
+        cell(packages(v).len().to_string(), "", 0),
+        d,
+        cell(time(v, "updatedAt", now, ""), s(v, "updatedBy").into_owned(), 0),
+    ]
 }
 
 fn set_side(v: &Value, _now: i64) -> Side {
     let p = packages(v);
-    facts(&s(v, "name"), &[("Ecosystem", title_case(&s(v, "ecosystem"))), ("Default", if v["default"].as_bool() == Some(true) { "Yes".into() } else { "No".into() })], if p.is_empty() { "No packages.".into() } else { format!("Packages:\n{}", p.join("\n")) })
+    facts(
+        &s(v, "name"),
+        &[("Ecosystem", title_case(&s(v, "ecosystem"))), ("Default", if v["default"].as_bool() == Some(true) { "Yes".into() } else { "No".into() })],
+        if p.is_empty() { "No packages.".into() } else { format!("Packages:\n{}", p.join("\n")) },
+    )
 }
 
 fn cache_cells(v: &Value, now: i64) -> Vec<TableCell> {
@@ -35,7 +45,17 @@ fn cache_cells(v: &Value, now: i64) -> Vec<TableCell> {
 }
 
 fn cache_side(v: &Value, now: i64) -> Side {
-    facts(&s(v, "environment"), &[("Installer", title_case(&s(v, "installer"))), ("Image", s(v, "image").into_owned()), ("Volume", s(v, "volume").into_owned()), ("Last Used", time(v, "usedAt", now, "")), ("Packages", joined(v, "packages"))], "Caches are removed in the browser.".into())
+    facts(
+        &s(v, "environment"),
+        &[
+            ("Installer", title_case(&s(v, "installer"))),
+            ("Image", s(v, "image").into_owned()),
+            ("Volume", s(v, "volume").into_owned()),
+            ("Last Used", time(v, "usedAt", now, "")),
+            ("Packages", joined(v, "packages")),
+        ],
+        "Caches are removed in the browser.".into(),
+    )
 }
 
 /// Caches keyed by server and volume, since their own key is filtered out.
@@ -88,7 +108,11 @@ pub static DEPENDENCIES: Spec = Spec {
             empty: "No caches on servers yet.",
             body: None,
             chart: None,
-            demo: || Value::Array(caches(json!([{"environmentId": "e1", "environment": "nas-01", "volume": "wmi-deps-pip-3f2a", "installer": "pip", "image": "python:3.12-slim", "packages": ["pandas", "requests", "pyarrow"], "fromS3": false, "usedAt": "2026-11-19T06:00:00Z"}]))),
+            demo: || {
+                Value::Array(caches(
+                    json!([{"environmentId": "e1", "environment": "nas-01", "volume": "wmi-deps-pip-3f2a", "installer": "pip", "image": "python:3.12-slim", "packages": ["pandas", "requests", "pyarrow"], "fromS3": false, "usedAt": "2026-11-19T06:00:00Z"}]),
+                ))
+            },
         },
     ],
     web: "/#Dependencies",

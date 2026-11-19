@@ -218,6 +218,7 @@ pub static PAGES: &[&Spec] = &[
     &super::apps::APPS,
     &super::aiusage::AI_USAGE,
     &super::pipelines::PIPELINES,
+    &super::dependencies::DEPENDENCIES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
