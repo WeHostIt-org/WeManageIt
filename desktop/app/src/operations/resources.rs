@@ -127,7 +127,7 @@ const ACTS: &[Act] = &[
         method: "POST",
         path: |v| with_id("/api/inventory/matches/{}/decision", v, "id"),
         body: |_| Some(json!({"decision": "accept"})),
-        confirm: Some("Press Accept again to merge these into one asset."),
+        confirm: Some("Merge these into one asset?"),
         done: "Match accepted.",
     },
     Act {

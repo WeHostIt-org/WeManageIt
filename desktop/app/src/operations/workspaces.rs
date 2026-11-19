@@ -116,7 +116,7 @@ const HOME_ACTS: &[Act] = &[
         method: "POST",
         path: |v| with_id("/api/invitations/{}/decline", v, "id"),
         body: |_| None,
-        confirm: Some("Press Decline again to turn the invitation down."),
+        confirm: Some("Turn this invitation down?"),
         done: "Invitation declined.",
     },
 ];
@@ -389,7 +389,7 @@ const SETTINGS_ACTS: &[Act] = &[Act {
     method: "DELETE",
     path: |v| in_ws("/api/workspaces/{workspace}/invitations/{}", v),
     body: |_| None,
-    confirm: Some("Press Revoke again to withdraw this invitation."),
+    confirm: Some("Withdraw this invitation?"),
     done: "Invitation revoked.",
 }];
 

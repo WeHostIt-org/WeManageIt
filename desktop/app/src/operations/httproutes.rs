@@ -80,7 +80,7 @@ const ACTS: &[Act] = &[Act {
     method: "DELETE",
     path: |v| with_id("/api/webhook-tokens/{}", v, "id"),
     body: |_| None,
-    confirm: Some("Press Revoke again: anything calling with this token will be refused."),
+    confirm: Some("Revoke this token? Anything calling with it will be refused."),
     done: "Token revoked.",
 }];
 

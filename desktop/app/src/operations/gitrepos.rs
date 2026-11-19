@@ -94,7 +94,7 @@ const ACTS: &[Act] = &[
         method: "POST",
         path: |v| with_id("/api/git/repositories/{}/deploy", v, "id"),
         body: |_| None,
-        confirm: Some("Press Deploy again to deploy the synced commit to its server."),
+        confirm: Some("Deploy the synced commit to its server?"),
         done: "Deploy started.",
     },
     Act {
@@ -104,7 +104,7 @@ const ACTS: &[Act] = &[
         method: "POST",
         path: |v| with_id("/api/git/repositories/{}/convert", v, "id"),
         body: |v| Some(json!({"version": v["version"].as_i64().unwrap_or(0)})),
-        confirm: Some("Press again to make a Git Stack deploy from this repository. Nothing is deployed."),
+        confirm: Some("Make a Git Stack deploy from this repository? Nothing is deployed yet."),
         done: "Converted to a Git Stack. Review it under Infrastructure, then deploy.",
     },
 ];

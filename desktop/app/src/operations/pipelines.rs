@@ -78,7 +78,7 @@ const ACTS: &[Act] = &[Act {
     method: "POST",
     path: |v| with_id("/api/pipelines/{}/run", v, "id"),
     body: |_| Some(json!({})),
-    confirm: Some("Press Run Pipeline again to rebuild every model."),
+    confirm: Some("Run this pipeline and rebuild every model?"),
     done: "Pipeline run started.",
 }];
 

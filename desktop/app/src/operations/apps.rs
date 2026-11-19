@@ -69,7 +69,7 @@ const ACTS: &[Act] = &[Act {
     method: "POST",
     path: |v| with_id("/api/apps/{}/deploy", v, "id"),
     body: |v| Some(json!({"version": v["version"].as_i64().unwrap_or(0)})),
-    confirm: Some("Press Deploy again to build and publish the saved version."),
+    confirm: Some("Build and publish the saved version?"),
     done: "Deploy started.",
 }];
 

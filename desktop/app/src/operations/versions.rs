@@ -45,7 +45,7 @@ const ACTS: &[Act] = &[Act {
     method: "POST",
     path: |v| with_id("/api/item-versions/{}/redeploy", v, "id"),
     body: |v| Some(json!({"message": format!("Redeploy v{} from the desktop app", n(v, "number"))})),
-    confirm: Some("Press Redeploy again to make this version the current one."),
+    confirm: Some("Make this version the current one?"),
     done: "Redeployed.",
 }];
 
