@@ -187,6 +187,8 @@ pub static PAGES: &[&Spec] = &[
     &super::increports::INCIDENT_REPORTS,
     &super::incoverview::INCIDENTS_OVERVIEW,
     &super::incoverview::INCIDENT_SETTINGS,
+    &super::statusoverview::STATUS_OVERVIEW,
+    &super::vantage::VANTAGE,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

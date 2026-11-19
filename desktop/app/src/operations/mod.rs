@@ -19,6 +19,9 @@ mod inbound;
 mod incidentrules;
 mod incoverview;
 mod increports;
+// Status.
+mod statusoverview;
+mod vantage;
 // File Sharing.
 mod fileconnections;
 mod protocols;

@@ -394,6 +394,12 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.status;
                     clicked => { AppState.choose-section(Section.status); }
                 }
+                // More Status pages.
+                for page in [{ label: "Status Overview", page: 42 }, { label: "Vantage Points", page: 43 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                 NavItem {
                     text: "Incidents";
                     count: AppState.incidents-count > 0 ? "\{AppState.incidents-count}" : "";
