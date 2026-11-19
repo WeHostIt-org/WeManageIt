@@ -41,6 +41,7 @@ mod apps;
 mod dependencies;
 mod httproutes;
 mod pipelines;
+mod versions;
 mod workspaces;
 // File Sharing.
 mod fileconnections;
