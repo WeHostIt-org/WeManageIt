@@ -30,6 +30,7 @@ mod notifypeople;
 // Integrations.
 mod apiref;
 mod marketplace;
+mod registries;
 // File Sharing.
 mod fileconnections;
 mod protocols;
