@@ -27,7 +27,12 @@ fn correlation_side(v: &Value, _now: i64) -> Side {
     };
     facts(
         &s(v, "label"),
-        &[("From", s(v, "sourceUid").into_owned()), ("Field", s(v, "field").into_owned()), ("To", s(&v["target"], "datasourceUid").into_owned()), ("Transforms", steps.join(", "))],
+        &[
+            ("From", s(v, "sourceUid").into_owned()),
+            ("Field", s(v, "field").into_owned()),
+            ("To", s(&v["target"], "datasourceUid").into_owned()),
+            ("Transforms", steps.join(", ")),
+        ],
         if query.is_empty() { "Editing correlations is in the browser.".into() } else { format!("Query:\n{query}") },
     )
 }
@@ -61,11 +66,19 @@ pub static CORRELATIONS: Spec = Spec {
 };
 
 fn snapshot_cells(v: &Value, now: i64) -> Vec<TableCell> {
-    vec![cell(s(v, "name").into_owned(), "", 0), cell(or_dash(&s(v, "createdBy")).to_string(), time(v, "createdAt", now, ""), 0), cell(time(v, "expiresAt", now, "Never"), "", 0)]
+    vec![
+        cell(s(v, "name").into_owned(), "", 0),
+        cell(or_dash(&s(v, "createdBy")).to_string(), time(v, "createdAt", now, ""), 0),
+        cell(time(v, "expiresAt", now, "Never"), "", 0),
+    ]
 }
 
 fn snapshot_side(v: &Value, now: i64) -> Side {
-    facts(&s(v, "name"), &[("Shared By", s(v, "createdBy").into_owned()), ("Taken", time(v, "createdAt", now, "")), ("Expires", time(v, "expiresAt", now, "Never"))], "A snapshot opens from its link, which only its creator was given. Open and delete snapshots in the browser.".into())
+    facts(
+        &s(v, "name"),
+        &[("Shared By", s(v, "createdBy").into_owned()), ("Taken", time(v, "createdAt", now, "")), ("Expires", time(v, "expiresAt", now, "Never"))],
+        "A snapshot opens from its link, which only its creator was given. Open and delete snapshots in the browser.".into(),
+    )
 }
 
 pub static SNAPSHOTS: Spec = Spec {
