@@ -38,6 +38,7 @@ mod sharedconfig;
 // Automation.
 mod aiusage;
 mod apps;
+mod pipelines;
 mod workspaces;
 // File Sharing.
 mod fileconnections;
