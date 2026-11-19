@@ -50,8 +50,8 @@ export component DataTable inherits Rectangle {
     callback toggled(int);
     callback menu-chosen(int, string);
     property <length> menu-width: root.menu.length > 0 ? 36px : 0px;
-    background: Graphite.panel;
-    border-radius: Tokens.panel-radius;
+    background: Tokens.table-bg;
+    border-radius: Tokens.table-radius;
     border-width: 1px;
     border-color: Graphite.edge;
     clip: true;
@@ -95,11 +95,12 @@ export component DataTable inherits Rectangle {
     VerticalLayout {
         // A table of label and value rows has untitled columns and no header.
         Rectangle {
-            height: root.columns.length > 0 && root.columns[0].title == "" ? 0px : 38px;
+            height: root.columns.length > 0 && root.columns[0].title == "" ? 0px : Tokens.table-head-height;
             clip: true;
+            background: Tokens.table-head-bg;
             HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
+                padding-left: Tokens.cell-padding;
+                padding-right: Tokens.cell-padding;
                 for col in root.columns: Text {
                     // Columns shrink together when the window is narrower
                     // than their widths; rows below use the same sizing.
@@ -108,9 +109,10 @@ export component DataTable inherits Rectangle {
                     horizontal-stretch: col.width / 1px;
                     overflow: elide;
                     text: col.title;
-                    color: Graphite.muted;
-                    font-size: 12.5px;
-                    font-weight: 600;
+                    color: Graphite.secondary;
+                    font-size: Tokens.table-head-font;
+                    font-weight: Tokens.table-head-weight;
+                    letter-spacing: Tokens.table-head-spacing;
                     vertical-alignment: center;
                     accessible-role: AccessibleRole.text;
                 }
@@ -150,8 +152,8 @@ export component DataTable inherits Rectangle {
                     }
                 }
                 HorizontalLayout {
-                    padding-left: 14px;
-                    padding-right: 14px;
+                    padding-left: Tokens.cell-padding;
+                    padding-right: Tokens.cell-padding;
                     for cell[j] in row.cells: Rectangle {
                         min-width: 40px;
                         preferred-width: j < root.columns.length ? root.columns[j].width : 120px;
@@ -163,13 +165,13 @@ export component DataTable inherits Rectangle {
                                 text: cell.text;
                                 color: Graphite.foreground;
                                 font-weight: j == 0 ? 600 : 400;
-                                font-size: 14px;
+                                font-size: Tokens.cell-font;
                                 overflow: elide;
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
                                 color: Graphite.muted;
-                                font-size: 12.5px;
+                                font-size: Tokens.cell-sub-font;
                                 overflow: elide;
                             }
                         }
@@ -242,7 +244,7 @@ export component DataTable inherits Rectangle {
                             Text {
                                 text: cell.text;
                                 color: Graphite.foreground;
-                                font-size: 14px;
+                                font-size: Tokens.cell-font;
                                 vertical-alignment: center;
                             }
                         }

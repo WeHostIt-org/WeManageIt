@@ -14,9 +14,9 @@ import { AppState, Section } from "../state.slint";
 
 // The notifications bell with the unread count (mockup 07).
 component Bell inherits Rectangle {
-    width: 34px;
-    height: 34px;
-    border-radius: Tokens.radius;
+    width: Tokens.icon-button;
+    height: Tokens.icon-button;
+    border-radius: self.width / 2;
     background: touch.has-hover || AppState.inbox-open ? Graphite.panel-raised : transparent;
     accessible-role: AccessibleRole.button;
     accessible-label: "Notifications, \{AppState.unread-count} unread";
@@ -25,8 +25,8 @@ component Bell inherits Rectangle {
         AppState.inbox-open = !AppState.inbox-open;
     }
     Path {
-        x: 9px;
-        y: 8px;
+        x: (parent.width - 16px) / 2;
+        y: (parent.height - 18px) / 2;
         width: 16px;
         height: 18px;
         viewbox-width: 16;
@@ -37,8 +37,8 @@ component Bell inherits Rectangle {
         fill: transparent;
     }
     if AppState.unread-count > 0: Rectangle {
-        x: 18px;
-        y: 3px;
+        x: parent.width / 2 + 2px;
+        y: 4px;
         width: max(16px, badge.preferred-width + 8px);
         height: 16px;
         border-radius: 8px;
@@ -70,18 +70,17 @@ component TopBar inherits Rectangle {
         field.focus();
         field.select-all();
     }
-    height: 52px;
-    background: Graphite.panel;
+    height: Tokens.topbar-height;
+    background: Graphite.canvas;
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 14px;
-        Wordmark {}
+        padding-left: Tokens.topbar-padding;
+        padding-right: Tokens.topbar-padding;
+        spacing: 20px;
         VerticalLayout {
             alignment: center;
             Rectangle {
             width: switcher.preferred-width;
-            height: 34px;
+            height: Tokens.search-height;
             border-radius: Tokens.radius;
             border-width: 1px;
             border-color: Graphite.edge;
@@ -143,7 +142,7 @@ component TopBar inherits Rectangle {
             alignment: center;
             search-box := Rectangle {
                 width: 460px;
-                height: 34px;
+                height: Tokens.search-height;
                 keys := FocusScope {
                     capture-key-pressed(event) => {
                         if event.text == Key.Escape && AppState.search-open {
@@ -218,9 +217,9 @@ component TopBar inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-            width: 34px;
-            height: 34px;
-            border-radius: 17px;
+            width: Tokens.icon-button;
+            height: Tokens.icon-button;
+            border-radius: self.width / 2;
             background: Graphite.selected;
             border-width: account-touch.has-hover || AppState.account-open ? 1px : 0px;
             border-color: Graphite.cyan;
@@ -257,11 +256,19 @@ component TopBar inherits Rectangle {
 }
 
 component Sidebar inherits Rectangle {
-    width: 224px;
-    background: Graphite.panel;
+    width: Tokens.sidebar-width;
+    background: Tokens.sidebar-bg;
     VerticalLayout {
-        padding: 10px;
+        padding: Tokens.sidebar-padding;
+        padding-top: 0px;
         spacing: 2px;
+        HorizontalLayout {
+            height: Tokens.topbar-height;
+            padding-left: 12px;
+            Wordmark {
+                on-sidebar: true;
+            }
+        }
         ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
@@ -272,7 +279,7 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.overview;
                     clicked => { AppState.choose-section(Section.overview); }
                 }
-                SectionLabel { text: "INFRASTRUCTURE"; }
+                SectionLabel { text: "Infrastructure"; }
                 NavItem {
                     text: "Infra Overview";
                     active: AppState.section == Section.infra;
@@ -396,7 +403,7 @@ component Sidebar inherits Rectangle {
                         clicked => { AppState.choose-section(Section.servicemap); }
                     }
                 }
-                SectionLabel { text: "OPERATIONS"; }
+                SectionLabel { text: "Operations"; }
                 NavItem {
                     text: "Backups";
                     active: AppState.section == Section.backups;
@@ -441,7 +448,7 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.approvals;
                     clicked => { AppState.choose-section(Section.approvals); }
                 }
-                SectionLabel { text: "AUTOMATION"; }
+                SectionLabel { text: "Automation"; }
                 NavItem {
                     text: "Executions";
                     active: AppState.section == Section.executions;
@@ -458,7 +465,7 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "ALERTS"; }
+                SectionLabel { text: "Alerts"; }
                 NavItem {
                     text: "Alerts";
                     count: AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
@@ -477,7 +484,7 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "SECURITY & ACCESS"; }
+                SectionLabel { text: "Security & Access"; }
                 for page in [{ label: "Vulnerabilities", page: 0 }, { label: "Software", page: 1 }, { label: "Compliance", page: 2 }, { label: "Fail2ban", page: 3 }, { label: "Security & Sign-In", page: 4 }, { label: "Identity & Access", page: 5 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
@@ -489,7 +496,7 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "OBSERVE"; }
+                SectionLabel { text: "Observe"; }
                 for page in [{ label: "Dashboards", page: 23 }, { label: "Explore", page: 24 }, { label: "Metrics", page: 25 }, { label: "Logs", page: 26 }, { label: "Traces", page: 27 }, { label: "Profiles", page: 28 }, { label: "Alert Rules", page: 29 }, { label: "Silences", page: 30 }, { label: "SLOs", page: 31 }, { label: "Cost", page: 32 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
@@ -501,20 +508,20 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "FILE SHARING"; }
+                SectionLabel { text: "File Sharing"; }
                 for page in [{ label: "Shares", page: 33 }, { label: "Share Users", page: 34 }, { label: "Protocols", page: 35 }, { label: "File Connections", page: 36 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "INTEGRATIONS"; }
+                SectionLabel { text: "Integrations"; }
                 // More INTEGRATIONS pages.
                 for page in [{ label: "Marketplace", page: 59 }, { label: "API", page: 60 }, { label: "Registries", page: 61 }, { label: "Git Repositories", page: 62 }, { label: "Git Webhooks", page: 63 }, { label: "Shared Configuration", page: 64 }, { label: "Import", page: 65 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
                 }
-                SectionLabel { text: "WEBSITES"; }
+                SectionLabel { text: "Websites"; }
                 // More WEBSITES pages.
                 for page in [{ label: "Sites", page: 83 }, { label: "Web Views", page: 84 }]: NavItem {
                     text: page.label;
@@ -525,18 +532,19 @@ component Sidebar inherits Rectangle {
         }
         Rectangle {
             height: 1px;
-            background: Tokens.divider;
+            background: Tokens.sidebar-edge;
         }
         HorizontalLayout {
             padding-top: 10px;
-            padding-left: 10px;
+            padding-left: 12px;
             spacing: 6px;
             Small {
                 horizontal-stretch: 1;
+                color: Tokens.sidebar-label;
                 text: "Signed in as " + AppState.username + " · " + AppState.role-label;
             }
         }
-        Button {
+        NavItem {
             text: "Sign Out";
             clicked => {
                 AppState.sign-out();
@@ -546,7 +554,7 @@ component Sidebar inherits Rectangle {
     Rectangle {
         x: parent.width - 1px;
         width: 1px;
-        background: Tokens.divider;
+        background: Tokens.sidebar-edge;
     }
 }
 
@@ -898,13 +906,16 @@ export component ShellPage inherits Rectangle {
             reject
         }
         VerticalLayout {
-            top := TopBar {}
             HorizontalLayout {
                 vertical-stretch: 1;
                 Sidebar {}
                 VerticalLayout {
-                    horizontal-stretch: 1;
+                horizontal-stretch: 1;
+                top := TopBar {}
+                VerticalLayout {
+                    vertical-stretch: 1;
                     padding: Tokens.page-padding;
+                    padding-top: Tokens.page-padding-top;
                     if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
                         vertical-stretch: 1;
                     }
@@ -922,6 +933,7 @@ export component ShellPage inherits Rectangle {
                         text: "This part of WeManageIt comes to the desktop app in a later phase. It is open in your browser.";
                     }
                 }
+                }
             }
             StatusBar {}
         }
@@ -929,15 +941,15 @@ export component ShellPage inherits Rectangle {
     // The search results float under the box; a click elsewhere below the
     // top bar closes them.
     if AppState.search-open: TouchArea {
-        y: 52px;
-        height: parent.height - 52px;
+        y: Tokens.topbar-height;
+        height: parent.height - Tokens.topbar-height;
         clicked => {
             AppState.search-open = false;
         }
     }
     if AppState.search-open: SearchPanel {
         x: top.search-x - root.absolute-position.x;
-        y: 48px;
+        y: Tokens.topbar-height - 6px;
     }
     init => {
         shortcuts.focus();

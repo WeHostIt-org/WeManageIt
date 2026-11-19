@@ -175,6 +175,8 @@ New items in your notification inbox also appear as notifications from your oper
 
 Choose **Appearance** in the account menu to set the theme (**System**, **Light** or **Dark**), contrast (**Standard** or **More**) and density (**Comfortable** or **Compact**). These are kept on this computer; the web app keeps its own in your browser.
 
+The app looks like the web app in both themes: the same charcoal sidebar, colors, type sizes, buttons, badges and tables. Some differences remain: sidebar items have no icons, table headings are in Title Case rather than capitals, and the sidebar lists every area at once rather than one workspace area at a time.
+
 ## Updates
 
 After you sign in, and once a day, the app asks the server for the newest WeManageIt Desktop it knows of. When there is a newer one, the app downloads it through the server and checks it against the release's signed manifest. It keeps the download only if the signature and checksum match. The status bar then says an update is ready:

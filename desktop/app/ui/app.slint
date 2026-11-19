@@ -1,5 +1,7 @@
 // WeManageIt Desktop's window. The OS draws the title bar; the pages draw
 // everything inside it in Graphite.
+// The wordmark font, embedded (SIL Open Font License, fonts/OFL.txt).
+import "fonts/PressStart2P-Regular.ttf";
 import { Graphite } from "theme/graphite.slint";
 import { AppState, Page, Section, DeployParam, MapNode, MapFrame, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
 import { TableColumn, TableCell, TableRow, TableMenuItem } from "components/data-table.slint";
@@ -24,7 +26,7 @@ export component AppWindow inherits Window {
     min-height: 600px;
     background: Graphite.canvas;
     default-font-family: "Segoe UI";
-    default-font-size: 14px;
+    default-font-size: Tokens.body-font;
 
     // Appearance: System leaves the standard widgets on the computer's own
     // scheme and follows it; Light and Dark set both them and Graphite.

@@ -37,25 +37,31 @@ export component Chart inherits Rectangle {
 
     pure function tone(t: int) -> color {
         if t == 0 {
-            return Graphite.cyan;
+            return Tokens.chart-blue;
         }
         if t == 1 {
-            return Graphite.pink;
+            return Tokens.chart-purple;
         }
         if t == 2 {
-            return Tokens.warn;
+            return Tokens.chart-yellow;
         }
         if t == 3 {
-            return Tokens.good;
+            return Tokens.chart-green;
         }
         if t == 4 {
-            return Tokens.bad;
+            return Tokens.chart-red;
         }
-        return Graphite.muted;
+        if t == 5 {
+            return Tokens.chart-orange;
+        }
+        if t == 6 {
+            return Tokens.chart-teal;
+        }
+        return Tokens.chart-gray;
     }
 
     VerticalLayout {
-        padding: 14px;
+        padding: Tokens.panel-padding;
         spacing: 6px;
         HorizontalLayout {
             spacing: 14px;

@@ -1,29 +1,119 @@
-// Values the desktop app needs beyond graphite.css's tokens: status colors,
-// hover and divider shades, and fonts. They follow DESIGN.md and switch with
-// Graphite.dark-mode like the generated tokens.
+// The desktop app's one shared token file. Every value here is taken from
+// the web app (web/src/graphite.css, styles.css and theme.css, as the
+// browser computes them), so the two look alike. Graphite's base colors
+// (canvas, panel, edge, foreground, cyan…) are generated from graphite.css
+// into graphite.slint and switch with Graphite.dark-mode; the values below
+// switch the same way. Components take sizes, type and colors from here
+// rather than writing their own.
 import { Graphite } from "graphite.slint";
 
 export global Tokens {
-    out property <color> divider: Graphite.dark-mode ? #262d34 : #dde3e8;
-    out property <color> control-edge: Graphite.dark-mode ? (Graphite.more-contrast ? #9aa6b2 : #69747f) : (Graphite.more-contrast ? #46535e : #8a96a1);
-    out property <color> action-hover: Graphite.dark-mode ? #52def2 : #33d6ee;
+    // ---- Colors beyond Graphite's ------------------------------------------------
+    out property <color> divider: Graphite.dark-mode ? #36383a : #edeff1;
+    // Inputs and selects (web select border).
+    out property <color> control-edge: Graphite.dark-mode ? (Graphite.more-contrast ? #9aa6b2 : #69747f) : (Graphite.more-contrast ? #46535e : #7d8995);
+    out property <color> action-hover: #52def2;
     out property <color> action-ink: #07181d;
     out property <color> link: Graphite.cyan;
-    out property <color> good: Graphite.dark-mode ? #79dfa0 : #1d7a45;
-    out property <color> good-tint: Graphite.dark-mode ? #173023 : #e3f5ea;
+    // Badges (web .badge.good / .warn / .bad).
+    out property <color> good: Graphite.dark-mode ? #79dfa0 : #196534;
+    out property <color> good-tint: Graphite.dark-mode ? #193326 : #e2f5e9;
     out property <color> warn: Graphite.dark-mode ? #ffd17d : #8a5a00;
     out property <color> warn-tint: Graphite.dark-mode ? #33290f : #fbf0d9;
     out property <color> bad: Graphite.dark-mode ? #ff9b98 : #b3261e;
     out property <color> bad-tint: Graphite.dark-mode ? #3a1c1c : #fbe4e2;
+    out property <color> neutral-tint: Graphite.dark-mode ? #20262c : #edf1f4;
     out property <color> dimmed: Graphite.dark-mode ? #5d6873 : #9aa5af;
     out property <color> terminal-bg: #0b0e11;
-    out property <string> mono: "Cascadia Code";
+    // Page descriptions (web .section-title p).
+    out property <color> description: Graphite.dark-mode ? #c3ccd5 : #53606c;
+
+    // ---- Sidebar: charcoal in both themes, like the web ---------------------------
+    out property <color> sidebar-bg: #15191d;
+    out property <color> sidebar-edge: #30373f;
+    out property <color> sidebar-ink: #c6ced6;
+    out property <color> sidebar-ink-strong: #f3f5f7;
+    out property <color> sidebar-label: #aab4bf;
+    out property <color> sidebar-active-bg: #12303a;
+    out property <color> sidebar-active-ink: #00d4f3;
+    out property <color> sidebar-hover-bg: #242c33;
+    out property <color> sidebar-count-bg: #29353d;
+    out property <color> sidebar-count-ink: #e5edf3;
+    out property <length> sidebar-width: 258px;
+    out property <length> sidebar-padding: 16px;
+    out property <length> nav-height: compact ? 36px : 44px;
+    out property <length> nav-font: 16px;
+    out property <int> nav-weight: 500;
+    out property <length> nav-label-font: 14px;
+    out property <length> nav-label-height: compact ? 40px : 52px;
+
+    // ---- Wordmark (Press Start 2P) --------------------------------------------------
     out property <string> wordmark: "Press Start 2P";
-    out property <length> radius: 8px;
+    out property <length> wordmark-size: 18px;
+    out property <color> wordmark-we: #f3f5f7;
+    out property <color> wordmark-manage: #00cbea;
+    out property <color> wordmark-it: #f331c5;
+
+    // ---- Type ------------------------------------------------------------------------
+    out property <string> font: "Segoe UI";
+    out property <string> mono: "Cascadia Code";
+    out property <length> body-font: 16px;
+    out property <length> small-font: 14px;
+    out property <length> title-font: 34px;
+    out property <int> title-weight: 650;
+    out property <length> title-spacing: -0.8px;
+    out property <length> description-font: 15px;
+
+    // ---- Top bar ------------------------------------------------------------------------
+    out property <length> topbar-height: compact ? 60px : 76px;
+    out property <length> topbar-padding: 28px;
+    out property <length> search-height: 42px;
+    out property <length> icon-button: 40px;
+
+    // ---- Controls ---------------------------------------------------------------------
+    out property <length> radius: 7px;
+    out property <length> control-height: compact ? 36px : 44px;
+    out property <length> control-font: 16px;
+    out property <int> primary-weight: 650;
+    out property <length> button-padding: 14px;
+
+    // ---- Badges -------------------------------------------------------------------------
+    out property <length> badge-radius: 5px;
+    out property <length> badge-font: 14px;
+    out property <int> badge-weight: 550;
+    out property <length> badge-height: 28px;
+    out property <length> badge-padding: 8px;
+
+    // ---- Panels, tables and dialogs -----------------------------------------------------
     out property <length> panel-radius: 12px;
-    // Compact density (the Appearance page): tighter rows and padding,
-    // never smaller text.
+    out property <length> panel-padding: 20px;
+    out property <length> table-radius: 8px;
+    out property <color> table-bg: Graphite.dark-mode ? #202223 : #ffffff;
+    out property <color> table-head-bg: Graphite.dark-mode ? #1a1c1d : #f7f9fc;
+    out property <length> table-head-height: compact ? 40px : 52px;
+    out property <length> table-head-font: 14px;
+    out property <int> table-head-weight: 600;
+    out property <length> table-head-spacing: 1px;
+    out property <length> cell-font: 15px;
+    out property <length> cell-sub-font: 14px;
+    out property <length> cell-padding: 20px;
+    out property <length> dialog-radius: 13px;
+    out property <length> dialog-padding: 27px;
+    out property <length> dialog-width: 540px;
+
+    // ---- Charts: the web's categorical palette (observe-panels.css) -------------------
+    out property <color> chart-blue: #3b7dd8;
+    out property <color> chart-green: #3a9e58;
+    out property <color> chart-yellow: Graphite.dark-mode ? #e3b925 : #ae8b00;
+    out property <color> chart-orange: Graphite.dark-mode ? #e9822f : #da741a;
+    out property <color> chart-red: #d93b42;
+    out property <color> chart-purple: #8e5ccf;
+    out property <color> chart-teal: Graphite.dark-mode ? #21a0a0 : #1e9e9e;
+    out property <color> chart-gray: #8a9099;
+
+    // ---- Density (the Appearance page): tighter rows and padding, same text --------
     in-out property <bool> compact: false;
-    out property <length> row-height: compact ? 40px : 52px;
-    out property <length> page-padding: compact ? 16px : 24px;
+    out property <length> row-height: compact ? 40px : 56px;
+    out property <length> page-padding: compact ? 18px : 28px;
+    out property <length> page-padding-top: compact ? 20px : 30px;
 }

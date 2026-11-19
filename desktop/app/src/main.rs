@@ -160,6 +160,10 @@ fn main() {
     let _quit = exit_after(&ui, &args);
     if let Some(which) = arg(&args, "--demo") {
         demo::show(&ui, &which);
+        // --light shows any demo page in the light theme.
+        if args.iter().any(|a| a == "--light") {
+            state.set_theme_choice(1);
+        }
         ui.run().expect("run the window");
         return;
     }

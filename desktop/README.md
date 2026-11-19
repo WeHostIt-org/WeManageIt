@@ -15,7 +15,7 @@ Core through the same public API as the web app and the Rust client
 | `crates/terminal` | The terminal emulator (alacritty_terminal) and the `wmi.terminal.v1` transport. |
 | `packaging/` | The `.desktop` entry, the Windows installer (wixl) and the macOS `Info.plist`. |
 | `ci/` | AppImage, icon and smoke-test scripts the pipeline runs. |
-| `tools/theme` | `go run ./desktop/tools/theme` regenerates `app/ui/theme/graphite.slint` from `web/src/graphite.css`. |
+| `tools/theme` | `go run ./desktop/tools/theme` regenerates `app/ui/theme/graphite.slint` from `web/src/graphite.css`. Every other size, color and font the UI uses is a token in `app/ui/theme/tokens.slint`, with values taken from the web app. |
 
 ## Building
 
@@ -29,7 +29,7 @@ cargo run -p wemanageit-desktop
 
 `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|flows|scripts|dashboards|explore|metrics|logs|traces|profiles|rules|silences|slos|cost|shares|share-users|protocols|file-connections|incident-rules|inbound|incident-reports|incidents-overview|incident-settings|status-overview|vantage|status-settings|docker-sockets|uptime-import|notify-overview|notify-events|event-types|notify-sources|notify-routes|notify-templates|notify-add-ons|notify-settings|my-notifications|channels|subscribers|deliveries|marketplace|api|registries|git|webhooks|shared-configuration|import|workspace|folders|trash|workspace-settings|apps|ai-usage|pipelines|dependencies|http-routes|versions|resources|environments|activity|ingestion|telemetry-storage|correlations|snapshots|sites|web-views|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a list-and-detail page) shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
-quit.
+quit, and `--light` to show it in the light theme.
 
 ## Sign-in and secrets
 
