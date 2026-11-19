@@ -15,6 +15,7 @@ mod oncall;
 mod restore;
 mod status;
 // File Sharing.
+mod protocols;
 mod shares;
 mod shareusers;
 // Observe (mockups 48–57).
