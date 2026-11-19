@@ -405,6 +405,12 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.oncall;
                     clicked => { AppState.choose-section(Section.oncall); }
                 }
+                // More On-Call pages.
+                for page in [{ label: "Incident Rules", page: 37 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                 NavItem {
                     text: "Change Calendar";
                     active: AppState.section == Section.changes;
