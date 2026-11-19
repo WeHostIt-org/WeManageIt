@@ -4,7 +4,7 @@
 
 use serde_json::{json, Value};
 
-use super::catalog::{n, s, time, with_id, Act, Items, Side, Spec, Tab};
+use super::catalog::{facts, n, s, time, with_id, Act, Items, Side, Spec, Tab};
 use crate::rows::{cell, or_dash, title_case};
 use crate::TableCell;
 
@@ -28,14 +28,18 @@ fn version_side(v: &Value, now: i64) -> Side {
     } else {
         diff.into_owned()
     };
-    Side {
-        title: format!("{} v{}", s(v, "name"), n(v, "number")),
-        columns: vec![],
-        rows: vec![],
-        empty: String::new(),
-        text: format!("{} · {} · {}\n\n{body}", or_dash(&s(v, "message")), or_dash(&s(v, "author")), time(v, "createdAt", now, "")),
-        buttons: vec!["vr-redeploy"],
-    }
+    let mut side = facts(
+        &format!("{} v{}", s(v, "name"), n(v, "number")),
+        &[
+            ("Kind", title_case(&s(v, "kind"))),
+            ("Note", s(v, "message").into_owned()),
+            ("By", s(v, "author").into_owned()),
+            ("Saved", time(v, "createdAt", now, "")),
+        ],
+        body,
+    );
+    side.buttons = vec!["vr-redeploy"];
+    side
 }
 
 const ACTS: &[Act] = &[Act {
