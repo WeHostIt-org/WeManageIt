@@ -325,6 +325,12 @@ component Sidebar inherits Rectangle {
                     active: AppState.section == Section.fleets;
                     clicked => { AppState.choose-section(Section.fleets); }
                 }
+                // More Fleets pages.
+                for page in [{ label: "Environments", page: 77 }]: NavItem {
+                    text: page.label;
+                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
+                    clicked => { AppState.choose-catalog(page.page); }
+                }
                 NavGroup {
                     text: "Platforms";
                     count: "4";
