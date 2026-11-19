@@ -200,6 +200,10 @@ pub static PAGES: &[&Spec] = &[
     &super::notifyconfig::TEMPLATES,
     &super::notifyconfig::ADD_ONS,
     &super::notifyconfig::NOTIFY_SETTINGS,
+    &super::notifypeople::MY_NOTIFICATIONS,
+    &super::notifypeople::CHANNELS,
+    &super::notifypeople::SUBSCRIBERS,
+    &super::notifypeople::DELIVERIES,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

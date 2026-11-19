@@ -453,7 +453,7 @@ component Sidebar inherits Rectangle {
                     clicked => { AppState.choose-section(Section.notifications); }
                 }
                 // More Notifications pages.
-                for page in [{ label: "Notifications Overview", page: 47 }, { label: "Notification Events", page: 48 }, { label: "Event Types", page: 49 }, { label: "Sources", page: 50 }, { label: "Routes", page: 51 }, { label: "Templates", page: 52 }, { label: "Notification Add-Ons", page: 53 }, { label: "Notification Settings", page: 54 }]: NavItem {
+                for page in [{ label: "Notifications Overview", page: 47 }, { label: "Notification Events", page: 48 }, { label: "Event Types", page: 49 }, { label: "Sources", page: 50 }, { label: "Routes", page: 51 }, { label: "Templates", page: 52 }, { label: "Notification Add-Ons", page: 53 }, { label: "Notification Settings", page: 54 }, { label: "My Notifications", page: 55 }, { label: "Channels", page: 56 }, { label: "Subscribers", page: 57 }, { label: "Deliveries", page: 58 }]: NavItem {
                     text: page.label;
                     active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
                     clicked => { AppState.choose-catalog(page.page); }
