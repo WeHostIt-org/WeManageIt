@@ -57,7 +57,14 @@ fn run_row(r: &Value) -> TableRow {
     let waiting = s(r, "state") == "waiting";
     TableRow {
         button: if waiting { "Cancel".into() } else { "".into() },
-        ..row("ne-cancel", vec![cell(s(r, "route").into_owned(), "", 0), tag_cell(&s(r, "state"), ""), cell(or_dash(&s(r, "step")).to_string(), "", 0)])
+        ..row(
+            "ne-cancel",
+            vec![
+                cell(s(r, "route").into_owned(), "", 0),
+                tag_cell(&s(r, "state"), ""),
+                cell(or_dash(&title_case(&s(r, "step").replace('_', " "))).to_string(), "", 0),
+            ],
+        )
     }
 }
 

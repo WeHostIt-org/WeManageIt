@@ -58,7 +58,16 @@ fn agent_side(v: &Value, now: i64) -> Side {
         &s(v, "name"),
         &[
             ("State", crate::rows::title_case(&s(v, "state"))),
-            ("Approved", if yes(v, "enabled") { format!("Yes, {} by {}", time(v, "enabledAt", now, ""), s(v, "enabledBy")) } else { "No".into() }),
+            (
+                "Approved",
+                if !yes(v, "enabled") {
+                    "No".into()
+                } else if s(v, "enabledBy").is_empty() {
+                    "Yes".into()
+                } else {
+                    format!("Yes, {} by {}", time(v, "enabledAt", now, ""), s(v, "enabledBy"))
+                },
+            ),
             ("Trusted", if yes(v, "trusted") { "Yes: it may run checks that use credentials".into() } else { "No".into() }),
             ("Tags", joined(v, "tags")),
             ("Monitors", joined(v, "names")),
