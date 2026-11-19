@@ -208,6 +208,7 @@ pub static PAGES: &[&Spec] = &[
     &super::apiref::API,
     &super::registries::REGISTRIES,
     &super::gitrepos::GIT_REPOSITORIES,
+    &super::gitwebhooks::GIT_WEBHOOKS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

@@ -30,6 +30,7 @@ mod notifypeople;
 // Integrations.
 mod apiref;
 mod gitrepos;
+mod gitwebhooks;
 mod marketplace;
 mod registries;
 // File Sharing.
