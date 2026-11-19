@@ -50,6 +50,7 @@ mod resources;
 mod activity;
 // Observe.
 mod ingestion;
+mod telemetry;
 // File Sharing.
 mod fileconnections;
 mod protocols;

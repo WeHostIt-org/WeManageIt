@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use super::catalog::{facts, n, s, tag_cell, Items, Side, Spec, Tab};
+use super::catalog::{facts, s, tag_cell, Items, Side, Spec, Tab};
 use crate::rows::{cell, or_dash, title_case};
 use crate::TableCell;
 
@@ -40,11 +40,20 @@ fn threshold_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     let over = v["exceeded"].as_bool() == Some(true);
     let mut st = tag_cell(if over { "Over" } else { "Within" }, "");
     st.tone = if over { 2 } else { 1 };
-    vec![cell(title_case(&s(v, "signal")), title_case(&s(v, "measure").replace(['_', '-'], " ")), 0), cell(amount(&v["measured"]), "", 0), cell(amount(&v["limit"]), "", 0), st]
+    vec![
+        cell(title_case(&s(v, "signal")), title_case(&s(v, "measure").replace(['_', '-'], " ")), 0),
+        cell(amount(&v["measured"]), "", 0),
+        cell(amount(&v["limit"]), "", 0),
+        st,
+    ]
 }
 
 fn threshold_side(v: &Value, _now: i64) -> Side {
-    facts(&title_case(&s(v, "signal")), &[("Measure", title_case(&s(v, "measure"))), ("Now", amount(&v["measured"])), ("Limit", amount(&v["limit"]))], or_dash(&s(v, "recommendation")).to_string())
+    facts(
+        &title_case(&s(v, "signal")),
+        &[("Measure", title_case(&s(v, "measure"))), ("Now", amount(&v["measured"])), ("Limit", amount(&v["limit"]))],
+        or_dash(&s(v, "recommendation")).to_string(),
+    )
 }
 
 /// Backends from the map of signal to backend.
@@ -77,7 +86,14 @@ fn backend_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 fn backend_side(v: &Value, _now: i64) -> Side {
     facts(
         &title_case(&s(v, "signal")),
-        &[("Backend", title_case(&s(v, "kind"))), ("Add-On", s(v, "addon").into_owned()), ("Address", s(v, "url").into_owned()), ("Private Addresses", if v["allowPrivate"].as_bool() == Some(true) { "Allowed".into() } else { "Not allowed".into() }), ("Credential", if v["hasToken"].as_bool() == Some(true) { "Set".into() } else { "None".into() }), ("Moving Data", title_case(&s(&v["migration"], "state")))],
+        &[
+            ("Backend", title_case(&s(v, "kind"))),
+            ("Add-On", s(v, "addon").into_owned()),
+            ("Address", s(v, "url").into_owned()),
+            ("Private Addresses", if v["allowPrivate"].as_bool() == Some(true) { "Allowed".into() } else { "Not allowed".into() }),
+            ("Credential", if v["hasToken"].as_bool() == Some(true) { "Set".into() } else { "None".into() }),
+            ("Moving Data", title_case(&s(&v["migration"], "state"))),
+        ],
         "Switching backends is in the browser.".into(),
     )
 }
@@ -88,11 +104,26 @@ fn addon_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     if v["installed"].as_bool() != Some(true) {
         st.tone = 0;
     }
-    vec![cell(s(v, "name").into_owned(), title_case(&s(v, "signal")), 0), cell(or_dash(&s(v, "server")).to_string(), s(v, "url").into_owned(), 0), st, cell(if v["inUse"].as_bool() == Some(true) { "In use" } else { "" }, "", 0)]
+    vec![
+        cell(s(v, "name").into_owned(), title_case(&s(v, "signal")), 0),
+        cell(or_dash(&s(v, "server")).to_string(), s(v, "url").into_owned(), 0),
+        st,
+        cell(if v["inUse"].as_bool() == Some(true) { "In use" } else { "" }, "", 0),
+    ]
 }
 
 fn addon_side(v: &Value, _now: i64) -> Side {
-    facts(&s(v, "name"), &[("Signal", title_case(&s(v, "signal"))), ("Server", s(v, "server").into_owned()), ("Address", s(v, "url").into_owned()), ("State", title_case(&s(v, "state"))), ("In Use", if v["inUse"].as_bool() == Some(true) { "Yes".into() } else { "No".into() })], "Storage add-ons are installed from Marketplace.".into())
+    facts(
+        &s(v, "name"),
+        &[
+            ("Signal", title_case(&s(v, "signal"))),
+            ("Server", s(v, "server").into_owned()),
+            ("Address", s(v, "url").into_owned()),
+            ("State", title_case(&s(v, "state"))),
+            ("In Use", if v["inUse"].as_bool() == Some(true) { "Yes".into() } else { "No".into() }),
+        ],
+        "Storage add-ons are installed from Marketplace.".into(),
+    )
 }
 
 fn demo() -> Value {
@@ -174,6 +205,7 @@ mod tests {
 
     #[test]
     fn keeps_measured_amount() {
+        use super::super::catalog::n;
         let mut t = thresholds(demo());
         super::super::catalog::scrub(&mut t[0]);
         assert_eq!(n(&t[0], "measured"), 18645);

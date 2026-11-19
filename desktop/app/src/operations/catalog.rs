@@ -225,6 +225,7 @@ pub static PAGES: &[&Spec] = &[
     &super::environments::ENVIRONMENTS,
     &super::activity::ACTIVITY,
     &super::ingestion::INGESTION,
+    &super::telemetry::TELEMETRY_STORAGE,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
