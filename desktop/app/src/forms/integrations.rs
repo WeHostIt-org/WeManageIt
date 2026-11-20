@@ -91,6 +91,18 @@ Look {
     cards: true,
 },
 Look {
+    slug: "import",
+    tab: 0,
+    add: Some(("im-start", "Read a Source")),
+    empty: Some((
+        "Nothing Imported Yet",
+        "Bring servers, stacks, containers, repositories and settings over from Komodo or Portainer. You review the plan and choose what to import.",
+    )),
+    side: None,
+    edit: None,
+    cards: false,
+},
+Look {
     slug: "marketplace",
     tab: 2,
     add: Some(("mk-catalog-add", "Add Catalog")),
@@ -125,6 +137,11 @@ pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
         "mk-addon-install" => match item {
             Some(a) => addon(app, a.clone()),
             None => app.summary("Choose an add-on first."),
+        },
+        "im-start" => app.open_form(import_form()),
+        "im-map" | "im-apply" => match item.and_then(|p| p["id"].as_str()) {
+            Some(plan) => import_plan(app, id == "im-map", plan.to_string()),
+            None => app.summary("Choose an import first."),
         },
         "sb-add" => backend(app, None),
         "sb-edit" => backend(app, item.cloned()),
@@ -1647,5 +1664,178 @@ mod market_tests {
         f.fields[0].choose("e1");
         assert!(f.check(), "a generated secret may stay empty");
         assert_eq!(f.body(), json!({"environmentId": "e1", "name": "wmi-valkey", "values": {"password": "", "maxmemory": "128mb"}}));
+    }
+}
+
+// ---- Import ------------------------------------------------------------------------
+
+/// Reads Komodo or Portainer once. The credentials are used for this read
+/// only; Core keeps what the source returns, encrypted, with the import.
+pub fn import_form() -> Form {
+    let mut f = Form::new(
+        "im-start",
+        "Read a Source",
+        "POST",
+        "/api/imports",
+        vec![
+            Field::new("source", "Import from", Kind::Choice(vec![("komodo".into(), "Komodo".into()), ("portainer".into(), "Portainer".into())])),
+            Field::text("address", "Address").required(),
+            Field::text("key", "API key").required().hint("Settings → Profile → API keys, from an administrator so secrets and accounts are included"),
+            Field { required: true, ..Field::new("secret", "API secret", Kind::Secret) },
+            Field { required: true, ..Field::new("token", "Access token", Kind::Secret) }.hint("My account → Access tokens, from an administrator"),
+            Field::new("", "", Kind::Note).hint(
+                "Credentials are used for this read only and are not saved. What the source returns, including secrets, is stored encrypted with the import until you delete it. Uploading Komodo resource TOML files stays in the browser.",
+            ),
+        ],
+    );
+    f.editing = false;
+    f.submit = "Read".into();
+    f.done = "Read. Choose the import to map its servers and import its items.".into();
+    f.adjust = |f| {
+        let komodo = f.get("source").is_some_and(|x| x.choice() == "komodo");
+        let name = if komodo { "Komodo" } else { "Portainer" };
+        f.submit = format!("Read {name}");
+        if let Some(a) = f.field("address") {
+            a.label = format!("{name} address");
+            a.hint = if komodo {
+                "Komodo Core's URL, such as https://komodo.example.org".into()
+            } else {
+                "Portainer's URL, such as https://portainer.example.org:9443".into()
+            };
+        }
+        for (key, show) in [("key", komodo), ("secret", komodo), ("token", !komodo)] {
+            if let Some(x) = f.field(key) {
+                x.hidden = !show;
+            }
+        }
+    };
+    f
+}
+
+/// Reads an import's plan (and the servers it can map to), then opens the
+/// mapping or the choice of items.
+fn import_plan(app: &App, map: bool, id: String) {
+    let Some(client) = app.client() else { return };
+    app.rt.spawn(async move {
+        let plan = client.call("GET", &format!("/api/imports/{}", urlencode(&id)), &[], None).await;
+        let envs = client.call("GET", "/api/environments", &[], None).await.unwrap_or(Value::Null);
+        on_ui(move |app, _| match plan {
+            Ok(p) => app.open_form(if map { mapping_form(&p, &envs) } else { apply_form(&p) }),
+            Err(e) => app.summary(format!("Not done: {}", crate::pages::explain(&e))),
+        });
+    });
+}
+
+pub fn mapping_form(plan: &Value, envs: &Value) -> Form {
+    let docker = options(
+        ("", "Not mapped"),
+        &Value::Array(
+            envs.as_array().or_else(|| envs["items"].as_array()).cloned().unwrap_or_default().into_iter().filter(|e| e["kind"] != "kubernetes").collect(),
+        ),
+        |e| e["name"].as_str().unwrap_or_default().to_string(),
+    );
+    let mut fields = vec![];
+    for s in plan["servers"].as_array().into_iter().flatten() {
+        let mut x = Field::new("", s["name"].as_str().unwrap_or_default(), Kind::Select(docker.clone()));
+        x.choose(s["environmentId"].as_str().unwrap_or_default());
+        fields.push(x);
+    }
+    if fields.is_empty() {
+        fields.push(Field::new("", "", Kind::Note).hint("This import has no servers to map."));
+    }
+    let id = plan["id"].as_str().unwrap_or_default();
+    let mut f = Form::new("im-map", "Map Servers", "PUT", format!("/api/imports/{}/mapping", urlencode(id)), fields);
+    f.intro = "Choose the WeManageIt server each source server's resources go to. Items on an unmapped server cannot be imported.".into();
+    f.data = plan.clone();
+    f.shape = |f, b| {
+        let mut servers = serde_json::Map::new();
+        for s in f.data["servers"].as_array().into_iter().flatten() {
+            let name = s["name"].as_str().unwrap_or_default();
+            servers.insert(name.into(), f.get(name).map(|x| x.choice().to_string()).unwrap_or_default().into());
+        }
+        *b = serde_json::json!({"servers": servers, "version": f.data["version"]});
+    };
+    f.done = "Mapping saved.".into();
+    f
+}
+
+/// The items to import: only new ones can be chosen; those Core suggests
+/// start ticked.
+pub fn apply_form(plan: &Value) -> Form {
+    let items: Vec<Value> = plan["items"].as_array().cloned().unwrap_or_default();
+    let new: Vec<&Value> = items.iter().filter(|i| i["status"] == "new").collect();
+    let options: Vec<(String, String)> = new
+        .iter()
+        .map(|i| {
+            let server = i["server"].as_str().filter(|s| !s.is_empty()).map(|s| format!(" · {s}")).unwrap_or_default();
+            (
+                i["key"].as_str().unwrap_or_default().to_string(),
+                format!("{} ({}){server}", i["name"].as_str().unwrap_or_default(), i["kind"].as_str().unwrap_or_default()),
+            )
+        })
+        .collect();
+    let mut pick = Field::new("items", "Items to import", Kind::Checks(options));
+    pick.picked = new.iter().map(|i| i["selected"].as_bool() == Some(true)).collect();
+    let others = items.len() - new.len();
+    let id = plan["id"].as_str().unwrap_or_default();
+    let mut f = Form::new(
+        "im-apply",
+        "Import the Selected Items?",
+        "POST",
+        format!("/api/imports/{}/apply", urlencode(id)),
+        vec![
+            pick,
+            Field {
+                on: true,
+                ..Field::new(
+                    "deploy",
+                    "Start containers and deploy stacks that were running at the source (when the environment does not already run them)",
+                    Kind::Check,
+                )
+            },
+        ],
+    );
+    f.intro = format!(
+        "The chosen items are created in WeManageIt. Existing resources are not changed. Progress and results are saved in Executions.{}",
+        if others > 0 { format!(" {others} item(s) are already here, need their server mapped, or are not supported.") } else { String::new() }
+    );
+    f.base = serde_json::json!({"version": plan["version"]});
+    f.editing = false;
+    f.submit = "Import".into();
+    f.done = "Import started. Progress and results are in Executions.".into();
+    f.adjust = |f| {
+        let n = f.get("items").map(|x| x.picked.iter().filter(|p| **p).count()).unwrap_or(0);
+        f.submit = format!("Import {n} Item(s)");
+    };
+    f
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reading_a_source_sends_only_its_credentials() {
+        let mut f = import_form();
+        f.field("source").unwrap().choose("portainer");
+        (f.adjust)(&mut f);
+        f.field("address").unwrap().value = "https://p:9443".into();
+        f.field("token").unwrap().value = "t".into();
+        assert!(f.check());
+        assert_eq!(f.body(), json!({"source": "portainer", "address": "https://p:9443", "token": "t"}));
+    }
+
+    #[test]
+    fn mapping_and_applying_follow_the_plan() {
+        let plan = json!({"id": "i1", "version": 4, "servers": [{"name": "srv-a", "environmentId": ""}],
+            "items": [{"key": "stack:a", "name": "a", "kind": "stack", "status": "new", "selected": true}, {"key": "stack:b", "name": "b", "kind": "stack", "status": "exists"}]});
+        let mut m = mapping_form(&plan, &json!([{"id": "e1", "name": "nas", "kind": "docker"}]));
+        m.fields[0].choose("e1");
+        assert_eq!(m.body(), json!({"servers": {"srv-a": "e1"}, "version": 4}));
+        let mut a = apply_form(&plan);
+        (a.adjust)(&mut a);
+        assert_eq!(a.submit, "Import 1 Item(s)");
+        assert_eq!(a.body(), json!({"version": 4, "items": ["stack:a"], "deploy": true}));
     }
 }

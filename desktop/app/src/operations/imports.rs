@@ -1,11 +1,11 @@
 //! Import (Integrations, administrators): past imports from Komodo and
 //! Portainer, with each plan's servers and items and what became of them.
-//! Starting an import, mapping servers and applying the plan stay in the
-//! browser, since they take a connection and choices item by item.
+//! Reading a source, mapping servers and importing chosen items are native
+//! forms (forms/integrations.rs); uploading Komodo TOML stays in the browser.
 
 use serde_json::{json, Value};
 
-use super::catalog::{list, plural, s, tag_cell, time, Items, Side, Spec, Tab};
+use super::catalog::{list, plural, s, tag_cell, time, Act, Items, Side, Spec, Tab};
 use crate::rows::{cell, or_dash, row, title_case};
 use crate::{TableCell, TableRow};
 
@@ -62,15 +62,20 @@ fn import_side(v: &Value, _now: i64) -> Side {
     if !servers.is_empty() {
         text.push(format!("Servers: {}", servers.join(", ")));
     }
-    text.push("Mapping servers and applying the plan are in the browser.".into());
+    text.push("Map Servers chooses where each source server goes; Import Items creates the chosen items.".into());
     Side {
         title: or_dash(&s(v, "title")).to_string(),
         columns: vec![("Item", 170.0), ("Server", 110.0), ("State", 120.0)],
         rows: list(v, "items").iter().map(item_row).collect(),
         empty: if loaded { "This plan has no items.".into() } else { "Loading the plan…".into() },
         text: text.join(" · "),
-        buttons: vec![],
+        buttons: vec!["im-map", "im-apply"],
     }
+}
+
+/// Opens a form (forms/integrations.rs).
+const fn form(id: &'static str, label: &'static str, primary: bool) -> Act {
+    Act { id, label, primary, method: "FORM", path: |_| Some(String::new()), body: |_| None, confirm: None, done: "" }
 }
 
 pub static IMPORT: Spec = Spec {
@@ -90,7 +95,7 @@ pub static IMPORT: Spec = Spec {
         detail: Some("/api/imports/{id}"),
         stats: None,
         toolbar: &[],
-        acts: &[],
+        acts: &[form("im-map", "Map Servers", false), form("im-apply", "Import Items", true)],
         empty: "No imports yet. Start one in the browser.",
         body: None,
         chart: None,
@@ -102,7 +107,7 @@ pub static IMPORT: Spec = Spec {
     }],
     web: "/#Import",
     live: "",
-    hint: "Administrators only · start, map and apply imports in the browser",
+    hint: "Administrators only · source credentials are used for one read and not saved; uploading TOML and removing imports stay in the browser",
 };
 
 #[cfg(test)]
