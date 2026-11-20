@@ -4,12 +4,12 @@
 import { LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag, Icons } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
-import { AppState, Section, ActionItem } from "../state.slint";
+import { AppState, Section, ActionItem, ListSection } from "../state.slint";
 import { FormPanel } from "../components/form.slint";
-import { EmptyState, CardGrid, SideTabs } from "../components/layout.slint";
+import { EmptyState, CardGrid, RichCards, SideTabs } from "../components/layout.slint";
 
 // The web's tabs: text with a cyan underline on the chosen one and a
 // small count chip after the label.
@@ -432,7 +432,9 @@ export component ListPage inherits VerticalLayout {
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
             Button {
-                text: action.label;
+                text: Icons.name(action.label);
+                icon: Icons.of(action.label);
+                label-for-icon: Icons.name(action.label);
                 primary: action.primary;
                 clicked => {
                     AppState.list-action(action.id, -1);
@@ -1017,7 +1019,120 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             // Pages the web draws as cards (forms/ Look.cards).
-            if AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if AppState.list-cards && (AppState.list-sections.length > 0 || AppState.list-card-height > 0) && !(AppState.form-open && AppState.form-place == 3): Flickable {
+                vertical-stretch: 1;
+                content-height: page.preferred-height;
+                page := VerticalLayout {
+                    alignment: start;
+                    spacing: 28px;
+                    if AppState.empty-title != "" && AppState.list-rows.length == 0: EmptyState {
+                        title: AppState.empty-title;
+                        text: AppState.empty-text;
+                    }
+                    if !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.list-card-height > 0: RichCards {
+                        rows: AppState.list-rows;
+                        buttons: AppState.list-card-buttons;
+                        per-row: AppState.list-card-per-row > 0 ? AppState.list-card-per-row : 3;
+                        selected <=> AppState.list-selected;
+                        chosen(i) => {
+                            AppState.list-selected-changed(i);
+                        }
+                        pressed(id, i) => {
+                            AppState.list-selected-changed(i);
+                            AppState.list-action(id, i);
+                        }
+                    }
+                    if !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.list-card-height <= 0: CardGrid {
+                        height: self.content-height;
+                        interactive: false;
+                        columns: AppState.list-columns;
+                        rows: AppState.list-rows;
+                        buttons: AppState.list-card-buttons;
+                        per-row: AppState.list-card-per-row > 0 ? AppState.list-card-per-row : 3;
+                        selected <=> AppState.list-selected;
+                        chosen(i) => {
+                            AppState.list-selected-changed(i);
+                        }
+                        pressed(id, i) => {
+                            AppState.list-selected-changed(i);
+                            AppState.list-action(id, i);
+                        }
+                    }
+                    for sec in AppState.list-sections: VerticalLayout {
+                        spacing: 10px;
+                        // The web's panel heading when it has buttons (a
+                        // small title over a rule), else its h2.
+                        HorizontalLayout {
+                            spacing: 8px;
+                            padding-bottom: sec.actions.length > 0 ? 10px : 0px;
+                            Text {
+                                text: sec.title;
+                                color: Graphite.foreground;
+                                font-size: sec.actions.length > 0 ? 15px : 20px;
+                                font-weight: 650;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                            for a in sec.actions: Button {
+                                text: a.label;
+                                primary: a.primary;
+                                clicked => {
+                                    AppState.section-action(sec.title, a.id, -1);
+                                }
+                            }
+                        }
+                        if sec.actions.length > 0: Rectangle {
+                            height: 1px;
+                            background: Graphite.edge;
+                        }
+                        if sec.text != "": Text {
+                            text: sec.text;
+                            color: Graphite.secondary;
+                            font-size: 13.5px;
+                            wrap: word-wrap;
+                        }
+                        if sec.rows.length == 0: Text {
+                            text: sec.empty;
+                            color: Graphite.foreground;
+                            font-size: 14px;
+                        }
+                        if sec.rows.length > 0 && !sec.cards: DataTable {
+                            height: self.natural-height;
+                            columns: sec.columns;
+                            rows: sec.rows;
+                            button-width: sec.rows[0].button != "" ? 56px : 0px;
+                            activated(i) => {
+                                AppState.section-action(sec.title, "open", i);
+                            }
+                            button-clicked(i) => {
+                                AppState.section-action(sec.title, "edit", i);
+                            }
+                        }
+                        if sec.rows.length > 0 && sec.cards && sec.card-height > 0: RichCards {
+                            rows: sec.rows;
+                            buttons: sec.buttons;
+                            per-row: 3;
+                            pressed(id, i) => {
+                                AppState.section-action(sec.title, id, i);
+                            }
+                        }
+                        if sec.rows.length > 0 && sec.cards && sec.card-height <= 0: CardGrid {
+                            height: self.content-height;
+                            interactive: false;
+                            columns: sec.columns;
+                            rows: sec.rows;
+                            buttons: sec.buttons;
+                            per-row: 3;
+                            pressed(id, i) => {
+                                AppState.section-action(sec.title, id, i);
+                            }
+                        }
+                    }
+                }
+            }
+            if AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

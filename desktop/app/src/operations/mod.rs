@@ -500,7 +500,7 @@ pub(crate) fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
-fn is_admin(s: &AppState) -> bool {
+pub(crate) fn is_admin(s: &AppState) -> bool {
     s.get_role_label() == "Administrator"
 }
 

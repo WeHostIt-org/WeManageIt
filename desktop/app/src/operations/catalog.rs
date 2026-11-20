@@ -730,7 +730,7 @@ fn card_buttons(t: &Tab, item: &Value, n: i64) -> crate::CardButtons {
         }
     }
     let items: Vec<ActionItem> = ids.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| button(a.id, a.label, a.primary)).collect();
-    crate::CardButtons { items: model(items) }
+    crate::CardButtons { items: model(items), ..Default::default() }
 }
 
 /// Whether a page reads the chosen time range.

@@ -798,11 +798,30 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_cards(true);
                 s.set_stats_compact(true);
                 s.set_stats_note("Agents connect over HTTPS. No inbound port is needed on your Servers.".into());
-                s.set_stats(crate::pages::fleet_stats(list.len() - 1, 1, 0));
-                s.set_list_header_actions(ModelRc::new(VecModel::from(vec![crate::pages::action("srv-key", "+  Create Onboarding Key", true, false)])));
-                s.set_list_card_buttons(crate::pages::server_buttons(list.len()));
+                s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
+                    crate::pages::action("srv-refresh", "@refresh", false, false),
+                    crate::pages::action("srv-key", "+  Create Onboarding Key", true, false),
+                ])));
             }
-            s.set_list_rows(rows::server_rows(&list));
+            if which == "shell" {
+                // The records the web harness serves too (servers-demo.json).
+                let v: serde_json::Value = serde_json::from_str(include_str!("servers-demo.json")).unwrap_or_default();
+                let fleet = crate::servers::Fleet {
+                    agents: serde_json::from_value(v["agents"].clone()).unwrap_or_default(),
+                    keys: serde_json::from_value(v["keys"].clone()).ok(),
+                    ssh: serde_json::from_value(v["ssh"].clone()).ok(),
+                };
+                let on = fleet.agents.iter().filter(|a| a.online).count();
+                let rev = fleet.agents.iter().filter(|a| a.revoked).count();
+                s.set_stats(crate::pages::fleet_stats(on, fleet.agents.len() - on - rev, rev));
+                s.set_list_rows(rows::model(fleet.agents.iter().map(crate::servers::card).collect()));
+                s.set_list_card_buttons(ModelRc::new(VecModel::from(fleet.agents.iter().map(|a| crate::servers::buttons(a, true)).collect::<Vec<_>>())));
+                s.set_list_card_height(crate::servers::RICH);
+                s.set_list_card_per_row(3);
+                s.set_list_sections(crate::servers::sections(&fleet));
+            } else {
+                s.set_list_rows(rows::server_rows(&list));
+            }
             if which == "terminal" {
                 let mut term = Terminal::new(100, 24);
                 term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ docker ps\r\n");

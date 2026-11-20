@@ -3,7 +3,7 @@
 import { ListView } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Tag, Button } from "basics.slint";
+import { Tag, Button, Icons } from "basics.slint";
 
 export struct TableColumn {
     title: string,
@@ -179,15 +179,17 @@ export component DataTable inherits Rectangle {
                                 overflow: elide;
                             }
                         }
-                        // The web's row link (40) and status text (41 good,
-                        // 42 warning, 43 bad): coloured text, no badge.
+                        // The web's row link (40), status text (41 good,
+                        // 42 warning, 43 bad): coloured text, no badge; and
+                        // its mono text (44: addresses, paths).
                         if cell.tone >= 40 && cell.tone < 50: VerticalLayout {
                             alignment: center;
                             spacing: 2px;
                             Text {
                                 text: cell.text;
-                                color: cell.tone == 41 ? Tokens.good : cell.tone == 42 ? Tokens.warn : cell.tone == 43 ? Tokens.bad : Graphite.action;
-                                font-weight: cell.tone == 40 ? 500 : 600;
+                                color: cell.tone == 44 ? Graphite.foreground : cell.tone == 41 ? Tokens.good : cell.tone == 42 ? Tokens.warn : cell.tone == 43 ? Tokens.bad : Graphite.action;
+                                font-family: cell.tone == 44 ? Tokens.mono : "";
+                                font-weight: cell.tone == 44 ? 400 : cell.tone == 40 ? 500 : 600;
                                 font-size: Tokens.cell-font;
                                 overflow: elide;
                             }
@@ -285,7 +287,9 @@ export component DataTable inherits Rectangle {
                             alignment: start;
                             Button {
                                 height: 30px;
-                                text: row.button;
+                                text: Icons.name(row.button);
+                                icon: Icons.of(row.button);
+                                label-for-icon: Icons.name(row.button);
                                 clicked => {
                                     root.selected = i;
                                     root.button-clicked(i);

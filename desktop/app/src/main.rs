@@ -24,6 +24,7 @@ mod platforms;
 mod record;
 mod rows;
 mod search;
+mod servers;
 mod servicemap;
 mod stepup;
 mod templates;
@@ -306,6 +307,10 @@ fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
     if let Some(secs) = arg(args, "--exit-after") {
         let secs: u64 = secs.parse().unwrap_or(5);
         let shot = arg(args, "--screenshot");
+        // `--height N`: a taller window, to see a whole page in a shot.
+        if let Some(h) = arg(args, "--height").and_then(|h| h.parse::<f32>().ok()) {
+            ui.window().set_size(slint::LogicalSize::new(1400.0, h));
+        }
         let weak = ui.as_weak();
         timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
             if let (Some(path), Some(ui)) = (shot.as_ref(), weak.upgrade()) {

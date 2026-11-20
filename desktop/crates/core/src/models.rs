@@ -1118,3 +1118,81 @@ mod graph_tests {
         assert_eq!((g.nodes[0].health.as_str(), g.edges[0].kind.as_str()), ("down", "part-of"));
     }
 }
+
+fn yes() -> bool {
+    true
+}
+
+/// An item of `GET /api/agents`: a Server connected through the agent.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+    pub tags: Option<Vec<String>>,
+    pub online: bool,
+    pub revoked: bool,
+    pub last_seen: String,
+    pub certificate_expires: String,
+    /// docker or kubernetes.
+    pub kind: String,
+    /// standard or async.
+    pub mode: String,
+    pub checkin_seconds: i64,
+    pub snapshot_at: Option<String>,
+    pub asleep: bool,
+    /// How its last request reached Core: mtls, tls, proxy, local or plain.
+    pub transport: String,
+    /// False while it waits for an administrator.
+    #[serde(default = "yes")]
+    pub approved: bool,
+    pub pending_tags: Option<Vec<String>>,
+    /// The agent's identity fingerprint (not a secret).
+    pub fingerprint: String,
+    pub recovery: bool,
+    pub require_mtls: bool,
+    /// What the agent trusts for Core's certificate: pinned, both or public.
+    pub trust_mode: String,
+    pub trust_problem: Option<TrustProblem>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TrustProblem {
+    pub issuer: String,
+    pub at: String,
+}
+
+/// An item of `GET /api/agent-keys`: an onboarding key, never the key itself.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AgentKey {
+    pub id: String,
+    pub name: String,
+    pub tags: Option<Vec<String>>,
+    pub expires_at: String,
+    pub max_uses: i64,
+    pub uses: i64,
+    pub revoked: bool,
+    pub auto_approve: bool,
+    pub server_name: String,
+    pub uptime: bool,
+}
+
+/// An item of `GET /api/ssh-servers`: a server reached over SFTP.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SshServer {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub port: i64,
+    pub workspace: String,
+    /// The workspace's SSH Credential (a connection resource) it logs in
+    /// with: its id and name, never its secret.
+    pub credential: String,
+    pub credential_name: String,
+    pub start_path: String,
+    /// The agent-managed Server it is linked to, if any.
+    pub environment: String,
+}

@@ -1,11 +1,11 @@
 // Shared page layouts from the token file, as the web app draws them: the
 // empty-state panel, a stat row, a card grid and a filter form.
 import { LineEdit, ComboBox } from "std-widgets.slint";
-import { Button } from "basics.slint";
+import { Icons, Button, Tag } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { ActionItem, Stat, CardButtons } from "../state.slint";
-import { TableColumn, TableRow } from "data-table.slint";
+import { TableColumn, TableRow, TableCell } from "data-table.slint";
 
 // The web's empty panel: a mark, a title, what to do, and a button.
 export component EmptyState inherits Rectangle {
@@ -281,6 +281,219 @@ export component SideTabs inherits VerticalLayout {
                 root.current = i;
                 root.chosen(i);
             }
+        }
+    }
+}
+
+// The web's rich card (Servers, Onboarding Keys): an icon tile and badge on
+// top, the name, chips (tone 50), label and value rows (tone 51: sub is the
+// label, in the web's 1 : 1.2 columns, long values wrapping), lines (tone 52),
+// then the buttons under a rule: the first on the left, the rest right-aligned
+// and wrapped where CardButtons.starts says.
+// A card's tags (tone 50) as the web's chips.
+component Chips inherits HorizontalLayout {
+    in property <[TableCell]> cells;
+    alignment: start;
+    for c in root.cells: HorizontalLayout {
+        padding-right: c.tone == 50 ? 6px : 0px;
+        if c.tone == 50: Rectangle {
+            height: 24px;
+            width: chip.preferred-width + 14px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            chip := Text {
+                text: c.text;
+                color: Graphite.secondary;
+                font-size: 12.5px;
+            }
+        }
+    }
+}
+
+component RichCard inherits Rectangle {
+    in property <TableRow> entry;
+    property <bool> server: root.entry.cells[0].sub == "server";
+    in property <CardButtons> buttons;
+    in property <bool> chosen;
+    callback picked();
+    callback pressed(string);
+    background: touch.has-hover || root.chosen ? Graphite.panel-raised : Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: root.chosen ? Graphite.cyan : Graphite.edge;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.entry.cells[0].text;
+    accessible-action-default => {
+        root.picked();
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.picked();
+        }
+    }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 8px;
+            if root.entry.cells[0].sub == "server": Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 8px;
+                background: Graphite.selected;
+                Path {
+                    x: 9px;
+                    y: 9px;
+                    width: 22px;
+                    height: 22px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: Icons.server;
+                    stroke: Graphite.cyan;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+            }
+            if root.entry.cells[0].sub != "server": Text {
+                text: root.entry.cells[0].text;
+                color: Graphite.foreground;
+                font-weight: 600;
+                font-size: 16px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            if root.entry.cells.length > 1 && root.entry.cells[1].text != "": VerticalLayout {
+                alignment: center;
+                Tag {
+                    text: root.entry.cells[1].text;
+                    tone: root.entry.cells[1].tone;
+                }
+            }
+        }
+        if root.entry.cells[0].sub == "server": Text {
+            text: root.entry.cells[0].text;
+            color: Graphite.foreground;
+            font-weight: 600;
+            font-size: 16px;
+            overflow: elide;
+        }
+        if root.server: Chips {
+            cells: root.entry.cells;
+        }
+        VerticalLayout {
+            padding-top: root.server ? 6px : 0px;
+            padding-bottom: root.server ? 6px : 0px;
+            spacing: root.server ? 8px : 12px;
+            for c in root.entry.cells: VerticalLayout {
+                if c.tone == 51: HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        min-width: 0px;
+                        text: c.sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: top;
+                    }
+                    Text {
+                        horizontal-stretch: 1.2;
+                        preferred-width: 0px;
+                        min-width: 0px;
+                        text: c.text;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        horizontal-alignment: right;
+                        vertical-alignment: top;
+                    }
+                }
+                if c.tone == 52: Text {
+                    text: c.text;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                }
+            }
+        }
+        // Other cards (Onboarding Keys) show their tags under the lines,
+        // and no rule over the button.
+        if !root.server: Chips {
+            cells: root.entry.cells;
+        }
+        if root.server && root.buttons.items.length > 0: Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        if root.buttons.items.length > 0: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: Icons.name(root.buttons.items[0].label);
+                icon: Icons.of(root.buttons.items[0].label);
+                label-for-icon: Icons.name(root.buttons.items[0].label);
+                primary: root.buttons.items[0].primary;
+                clicked => {
+                    root.pressed(root.buttons.items[0].id);
+                }
+            }
+        }
+        // Lines of the other buttons: line l runs from starts[l] to the
+        // next start (or the end).
+        for _[l] in root.buttons.starts.length: HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            for _[k] in (l + 1 < root.buttons.starts.length ? root.buttons.starts[l + 1] : root.buttons.items.length) - root.buttons.starts[l]: Button {
+                property <ActionItem> b: root.buttons.items[root.buttons.starts[l] + k];
+                text: Icons.name(self.b.label);
+                icon: Icons.of(self.b.label);
+                label-for-icon: Icons.name(self.b.label);
+                primary: self.b.primary;
+                clicked => {
+                    root.pressed(self.b.id);
+                }
+            }
+        }
+    }
+}
+
+// The web's grid of rich cards: per-row cards a row, each row as tall as
+// its tallest card. Natural height: put it in a Flickable.
+export component RichCards inherits VerticalLayout {
+    in property <[TableRow]> rows;
+    in property <[CardButtons]> buttons;
+    in property <int> per-row: 3;
+    in-out property <int> selected: -1;
+    callback chosen(int);
+    callback pressed(string, int);
+    spacing: 12px;
+    for _[r] in Math.ceil(root.rows.length / root.per-row): HorizontalLayout {
+        spacing: 12px;
+        for _[k] in Math.min(root.per-row, root.rows.length - r * root.per-row): RichCard {
+            property <int> i: r * root.per-row + k;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            entry: root.rows[self.i];
+            buttons: self.i < root.buttons.length ? root.buttons[self.i] : { items: [], starts: [] };
+            chosen: root.selected == self.i;
+            picked => {
+                root.selected = self.i;
+                root.chosen(self.i);
+            }
+            pressed(id) => {
+                root.selected = self.i;
+                root.pressed(id, self.i);
+            }
+        }
+        // The last row keeps the cards' width.
+        for _[f] in root.per-row - Math.min(root.per-row, root.rows.length - r * root.per-row): Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
         }
     }
 }

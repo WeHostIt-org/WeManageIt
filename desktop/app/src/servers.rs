@@ -1,0 +1,540 @@
+//! The Servers page as the web's: one card per agent-managed Server (an
+//! icon tile and its state, the name and tags, label and value rows, then
+//! its buttons), the SSH Servers and the Onboarding Keys under them, and
+//! Approve, Wake and Revoke.
+
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+use slint::{ModelRc, VecModel};
+use wemanageit::Client;
+use wmi_desktop_core::models::{Agent, AgentKey, Environment, EnvironmentConnection, SshServer};
+
+use crate::forms::{Field, Form, Kind};
+use crate::operations::{now, when};
+use crate::rows::{cell, columns, row};
+use crate::{ActionItem, CardButtons, ListSection, TableRow};
+
+/// What the Servers page read besides its rows.
+#[derive(Default, Clone)]
+pub struct Fleet {
+    pub agents: Vec<Agent>,
+    /// None when you may not see them (not an administrator).
+    pub keys: Option<Vec<AgentKey>>,
+    pub ssh: Option<Vec<SshServer>>,
+}
+
+static FLEET: Mutex<Option<Fleet>> = Mutex::new(None);
+
+pub fn fleet() -> Fleet {
+    FLEET.lock().ok().and_then(|f| f.clone()).unwrap_or_default()
+}
+
+/// Reads the agents, keys and SSH Servers; the rows are the agents, as
+/// environments so the page's other actions work on them.
+pub async fn fetch(client: &Client) -> wemanageit::Result<Vec<Environment>> {
+    let (agents, keys, ssh) = tokio::join!(
+        client.call_as::<Option<Vec<Agent>>>("GET", "/api/agents", &[], None),
+        client.call_as::<Option<Vec<AgentKey>>>("GET", "/api/agent-keys", &[], None),
+        client.call_as::<Option<Vec<SshServer>>>("GET", "/api/ssh-servers", &[], None),
+    );
+    let agents = agents?.unwrap_or_default();
+    let envs = agents.iter().map(env).collect();
+    store(Fleet { agents, keys: keys.ok().map(Option::unwrap_or_default), ssh: ssh.ok().map(Option::unwrap_or_default) });
+    Ok(envs)
+}
+
+pub fn store(f: Fleet) {
+    if let Ok(mut slot) = FLEET.lock() {
+        *slot = Some(f);
+    }
+}
+
+pub fn env(a: &Agent) -> Environment {
+    Environment {
+        id: a.id.clone(),
+        name: a.name.clone(),
+        endpoint: String::new(),
+        kind: a.kind.clone(),
+        tags: a.tags.clone(),
+        connection: Some(EnvironmentConnection { asleep: a.asleep, last_seen: a.last_seen.clone(), mode: a.mode.clone() }),
+    }
+}
+
+/// The web's badge: Revoked, Waiting for approval, Offline (or Can't verify
+/// Core), Asleep or Online.
+pub fn state(a: &Agent) -> (&'static str, i32) {
+    if a.revoked {
+        ("Revoked", 3)
+    } else if !a.approved {
+        ("Waiting for approval", 0)
+    } else if !a.online {
+        if a.trust_problem.is_some() {
+            ("Can't verify Core", 3)
+        } else {
+            ("Offline", 0)
+        }
+    } else if a.mode == "async" && a.asleep {
+        ("Asleep", 1)
+    } else {
+        ("Online", 1)
+    }
+}
+
+/// `5m`, `1h` or `90s`, as the web's.
+fn every(s: i64) -> String {
+    if s > 0 && s % 3600 == 0 {
+        format!("{}h", s / 3600)
+    } else if s > 0 && s % 60 == 0 {
+        format!("{}m", s / 60)
+    } else {
+        format!("{s}s")
+    }
+}
+
+fn transport(t: &str) -> &str {
+    match t {
+        "mtls" => "Mutual TLS",
+        "tls" => "TLS (update the agent for mutual TLS)",
+        "proxy" => "HTTPS to a reverse proxy",
+        "local" => "This machine",
+        "plain" => "Plain HTTP (not encrypted)",
+        x => x,
+    }
+}
+
+fn day(t: &str) -> String {
+    t.get(..10).unwrap_or(t).to_string()
+}
+
+/// The label and value rows of a card, as the web's.
+fn details(a: &Agent) -> Vec<(&'static str, String)> {
+    let n = now();
+    let mut d = vec![
+        ("Runs", if a.kind == "kubernetes" { "In a Kubernetes cluster" } else { "Docker host" }.to_string()),
+        ("Connection", if a.mode == "async" { format!("Async, checks in every {}", every(a.checkin_seconds)) } else { "Standard, always connected".into() }),
+    ];
+    if a.mode == "async" {
+        d.push(("Last snapshot", a.snapshot_at.as_deref().map(|t| when(t, n)).unwrap_or_else(|| "None yet".into())));
+    }
+    d.push(("Last connected", when(&a.last_seen, n)));
+    d.push(("Certificate expires", day(&a.certificate_expires)));
+    if !a.transport.is_empty() {
+        d.push(("Connection", format!("{}{}", transport(&a.transport), if a.require_mtls { " · mutual TLS required" } else { "" })));
+    }
+    match a.trust_mode.as_str() {
+        "pinned" => d.push(("Trusts for Core", "Core's own authority only".into())),
+        "both" => d.push(("Trusts for Core", "Core's own authority and the system's".into())),
+        "public" => d.push(("Trusts for Core", "The system's authorities".into())),
+        _ => {}
+    }
+    if let Some(p) = &a.trust_problem {
+        d.push(("Can't verify Core", format!("Issued by {}; see Settings → Security → Agent Trust", p.issuer)));
+    }
+    if !a.approved {
+        let tags = a.pending_tags.as_deref().unwrap_or_default();
+        d.push((
+            "Waiting for approval",
+            format!(
+                "Only read requests reach it until an administrator approves it{}.",
+                if tags.is_empty() { String::new() } else { format!("; then it gets the tags {}", tags.join(", ")) }
+            ),
+        ));
+    }
+    d
+}
+
+/// Characters on a line of 13px text in a card's value column (1.2 of 2.2
+/// of a third of a 1400px window) and across a whole card.
+const VALUE: usize = 25;
+const LINE: usize = 42;
+
+/// Breaks text into lines of at most `width` characters at spaces, as the
+/// web's wrap does; Slint's wrapped text can't size a card's row.
+fn fold(s: &str, width: usize) -> String {
+    let mut out = String::new();
+    let mut line = 0;
+    for w in s.split(' ') {
+        let n = w.chars().count();
+        if line > 0 && line + 1 + n > width {
+            out.push('\n');
+            line = 0;
+        } else if line > 0 {
+            out.push(' ');
+            line += 1;
+        }
+        out.push_str(w);
+        line += n;
+    }
+    out
+}
+
+/// A Server's card: the icon tile (sub "server"), its badge, its tags as
+/// chips and its label and value rows.
+pub fn card(a: &Agent) -> TableRow {
+    let (badge, tone) = state(a);
+    let mut cells = vec![cell(a.name.as_str(), "server", 0), cell(badge, "", tone)];
+    cells.extend(a.tags.iter().flatten().map(|t| cell(t.as_str(), "", 50)));
+    cells.extend(details(a).into_iter().map(|(l, v)| cell(fold(&v, VALUE), l, 51)));
+    row(&a.id, cells)
+}
+
+/// Any height above zero draws the web's rich cards, each grid row as tall
+/// as its tallest card.
+pub const RICH: f32 = 1.0;
+
+fn act(id: &str, label: &str, primary: bool) -> ActionItem {
+    ActionItem { id: id.into(), label: label.into(), primary, needs_row: true }
+}
+
+/// A card's buttons: View Containers (or View Cluster) on the left; for
+/// administrators Edit, Approve, SSH Certificates, Wake and Revoke.
+pub fn buttons(a: &Agent, admin: bool) -> CardButtons {
+    let mut items = vec![act("open", if a.kind == "kubernetes" { "View Cluster" } else { "View Containers" }, false)];
+    if admin {
+        items.push(act("srv-edit", "@edit", false));
+        if !a.approved && !a.revoked {
+            items.push(act("srv-approve", "Approve", true));
+        }
+        if !a.revoked && a.kind != "kubernetes" {
+            items.push(act("srv-ssh", "SSH Certificates", false));
+        }
+        if a.mode == "async" && a.asleep && !a.revoked {
+            items.push(act("srv-wake", "Wake", false));
+        }
+        if !a.revoked {
+            items.push(act("srv-revoke", "Revoke", false));
+        }
+    }
+    let starts = wrap(&items);
+    CardButtons { items: ModelRc::new(VecModel::from(items)), starts: ModelRc::new(VecModel::from(starts)) }
+}
+
+/// A button's width in a card: 13px text and its padding, or an icon.
+fn button_width(label: &str) -> f32 {
+    if label.starts_with('@') {
+        36.0
+    } else {
+        30.0 + label.chars().count() as f32 * 7.6
+    }
+}
+
+/// The web wraps the buttons after the first to fit the card (a third of
+/// a 1400px window, less its padding): where each line starts.
+fn wrap(items: &[ActionItem]) -> Vec<i32> {
+    const ROOM: f32 = 310.0;
+    let mut starts = vec![];
+    let mut used = ROOM + 1.0;
+    for (i, b) in items.iter().enumerate().skip(1) {
+        let w = button_width(&b.label);
+        if used + 8.0 + w > ROOM {
+            starts.push(i as i32);
+            used = w;
+        } else {
+            used += 8.0 + w;
+        }
+    }
+    starts
+}
+
+fn address(s: &SshServer) -> String {
+    if s.host.contains(':') {
+        format!("[{}]:{}", s.host, s.port)
+    } else if s.port == 22 || s.port == 0 {
+        s.host.clone()
+    } else {
+        format!("{}:{}", s.host, s.port)
+    }
+}
+
+fn key_state(k: &AgentKey, today: &str) -> &'static str {
+    if k.revoked {
+        "Revoked"
+    } else if !k.expires_at.is_empty() && k.expires_at.as_str() <= today {
+        "Expired"
+    } else if k.max_uses > 0 && k.uses >= k.max_uses {
+        "Exhausted"
+    } else {
+        "Active"
+    }
+}
+
+/// SSH Servers and Onboarding Keys, for administrators.
+pub fn sections(f: &Fleet) -> ModelRc<ListSection> {
+    let mut out = vec![];
+    if let Some(ssh) = &f.ssh {
+        let link = |id: &str| f.agents.iter().find(|a| a.id == id).map_or("Unknown Server".to_string(), |a| a.name.clone());
+        let rows = ssh
+            .iter()
+            .map(|s| {
+                let mut r = row(
+                    &s.id,
+                    vec![
+                        cell(s.name.as_str(), "", 40),
+                        cell(address(s), "", 44),
+                        if s.credential_name.is_empty() { cell("Credential Deleted", "", 3) } else { cell(s.credential_name.as_str(), "", 0) },
+                        cell(s.start_path.as_str(), "", 44),
+                        cell(if s.environment.is_empty() { "—".to_string() } else { link(&s.environment) }, "", 0),
+                    ],
+                );
+                // Edit; Remove is a permanent delete, the web view's.
+                r.button = "@edit".into();
+                r
+            })
+            .collect();
+        out.push(ListSection {
+            title: "SSH Servers".into(),
+            text: "Servers reached over SFTP with an SSH Credential, without an agent. Each opens a Files page; linked to an agent-managed Server, it is also offered on that Server's Files tab.".into(),
+            actions: ModelRc::new(VecModel::from(vec![ActionItem { id: "ssh-add".into(), label: "+  Add SSH Server".into(), primary: true, needs_row: false }])),
+            columns: columns(&[("Name", 200.0), ("Address", 200.0), ("Credential", 180.0), ("Start Folder", 160.0), ("Linked Server", 160.0)]),
+            rows: crate::rows::model(rows),
+            cards: false,
+            buttons: ModelRc::default(),
+            empty: "No SSH Servers yet.".into(),
+            card_height: 0.0,
+        });
+    }
+    if let Some(keys) = &f.keys {
+        let today = crate::rows::date(now() / 86_400);
+        let rows: Vec<TableRow> = keys
+            .iter()
+            .map(|k| {
+                let mut cells = vec![cell(k.name.as_str(), "", 0), cell(key_state(k, &today), "", 0)];
+                cells.push(cell(
+                    format!("{} enrolments{}", k.uses, if k.max_uses > 0 { format!(" / {}", k.max_uses) } else { " · unlimited uses".into() }),
+                    "",
+                    52,
+                ));
+                cells.push(cell(format!("Expires {}", when(&k.expires_at, now())), "", 52));
+                let only = if k.server_name.is_empty() { String::new() } else { format!("Only for {}. ", k.server_name) };
+                let approve = if k.auto_approve { "Servers get work at once." } else { "Servers wait for approval." };
+                cells.push(cell(fold(&format!("{only}{approve}{}", if k.uptime { " Uptime vantage points." } else { "" }), LINE), "", 52));
+                cells.extend(k.tags.iter().flatten().map(|t| cell(t.as_str(), "", 50)));
+                row(&k.id, cells)
+            })
+            .collect();
+        let buttons = keys
+            .iter()
+            .map(|k| CardButtons {
+                items: ModelRc::new(VecModel::from(if k.revoked { vec![] } else { vec![act("key-revoke", "Revoke Key", false)] })),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        out.push(ListSection {
+            title: "Onboarding Keys".into(),
+            text: "Reusable keys enrol new hosts with default tags. Revoking a key leaves existing Servers connected.".into(),
+            actions: ModelRc::default(),
+            columns: ModelRc::default(),
+            rows: crate::rows::model(rows),
+            cards: true,
+            buttons: ModelRc::new(VecModel::from(buttons)),
+            empty: "No onboarding keys yet.".into(),
+            card_height: RICH,
+        });
+    }
+    ModelRc::new(VecModel::from(out))
+}
+
+/// A workspace and its SSH Credentials: (id, name, [(id, name)]).
+pub type Logins = Vec<(String, String, Vec<(String, String)>)>;
+
+/// Add SSH Server, or Edit SSH Server for `s`, as the web's dialog: the
+/// workspace chooses which SSH Credentials are offered.
+pub fn ssh_form(s: Option<&SshServer>, logins: &Logins, agents: &[Agent]) -> Form {
+    let (method, path, title) = match s {
+        Some(s) => ("PUT", format!("/api/ssh-servers/{}", crate::operations::catalog::urlencode(&s.id)), "Edit SSH Server"),
+        None => ("POST", "/api/ssh-servers".to_string(), "Add SSH Server"),
+    };
+    let mut name = Field::text("name", "Name").required().placeholder("web-01");
+    let mut host = Field::text("host", "Host").required().placeholder("web-01.example.org").hint("A host name or address, without a port.");
+    let mut port = Field::new("port", "Port", Kind::Number).required().value("22");
+    let mut workspace = Field::new("workspace", "Workspace", Kind::Select(logins.iter().map(|(id, n, _)| (id.clone(), n.clone())).collect()))
+        .required()
+        .hint("The workspace whose SSH Credential logs in.");
+    let credential = Field::new("credential", "SSH Credential", Kind::Select(vec![])).required();
+    let mut start = Field::text("startPath", "Start Folder").value("/").hint("The folder the Files page opens.");
+    let mut link = Field::new(
+        "environment",
+        "Linked Server",
+        Kind::Select(
+            std::iter::once((String::new(), "None".to_string()))
+                .chain(agents.iter().filter(|a| a.kind != "kubernetes" && !a.revoked).map(|a| (a.id.clone(), a.name.clone())))
+                .collect(),
+        ),
+    )
+    .hint("Optional: an agent-managed Server whose Files tab also offers this SFTP route.");
+    if let Some(s) = s {
+        name.value = s.name.clone();
+        host.value = s.host.clone();
+        port.value = s.port.to_string();
+        workspace.choose(&s.workspace);
+        start.value = s.start_path.clone();
+        link.choose(&s.environment);
+    }
+    let mut f = Form::new("ssh-server", title, method, path, vec![name, host, port, workspace, credential, start, link]);
+    f.data = json!({
+        "logins": logins.iter().map(|(id, _, c)| (id.clone(), Value::Array(c.iter().map(|(i, n)| json!([i, n])).collect()))).collect::<serde_json::Map<String, Value>>(),
+        "credential": s.map(|s| s.credential.clone()).unwrap_or_default(),
+    });
+    f.editing = s.is_some();
+    f.submit = if s.is_some() { "Save SSH Server" } else { "Add SSH Server" }.into();
+    f.adjust = credentials;
+    f.shape = |_, b| {
+        b["port"] = json!(b["port"].as_str().and_then(|p| p.parse::<i64>().ok()).or_else(|| b["port"].as_i64()).unwrap_or(22));
+        if b["startPath"].as_str().is_none_or(|p| p.trim().is_empty()) {
+            b["startPath"] = json!("/");
+        }
+    };
+    f.done = "SSH Server saved.".into();
+    credentials(&mut f);
+    f
+}
+
+/// The SSH Credentials of the chosen workspace, keeping the one chosen
+/// while it is still offered.
+fn credentials(f: &mut Form) {
+    let ws = f.fields.iter().find(|x| x.key == "workspace").map(|x| x.choice().to_string()).unwrap_or_default();
+    let list: Vec<(String, String)> = f.data["logins"][&ws]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| (p[0].as_str().unwrap_or_default().to_string(), p[1].as_str().unwrap_or_default().to_string()))
+        .collect();
+    let keep = f.fields.iter().find(|x| x.key == "credential").map(|x| x.choice().to_string()).filter(|c| !c.is_empty());
+    let keep = keep.unwrap_or_else(|| f.data["credential"].as_str().unwrap_or_default().to_string());
+    if let Some(x) = f.fields.iter_mut().find(|x| x.key == "credential") {
+        x.hint = if list.is_empty() {
+            "No SSH Credentials in this workspace yet. Add one under Connections → Credentials.".into()
+        } else {
+            "Logs in as its user, with its key or password. Its pinned host keys and allowed hosts apply.".into()
+        };
+        x.disabled = list.is_empty();
+        x.kind = Kind::Select(list);
+        x.chosen = 0;
+        x.choose(&keep);
+    }
+}
+
+/// Approve a Server: the fingerprint it shows, checked against Core's.
+pub fn approve_form(a: &Agent) -> Form {
+    let short: String = a.fingerprint.chars().take(8).collect();
+    let mut intro = format!(
+        "Check that this is the machine you installed: the agent printed its identity fingerprint when it enrolled (in its log, or on the console of a recovery system). Core has {short}… on record."
+    );
+    if a.recovery {
+        intro.push_str(" Recovery Servers are sent restore secrets, so the fingerprint is required.");
+    }
+    let mut fp = Field::text("fingerprint", "Fingerprint the Server shows").hint("At least the first 8 characters.");
+    fp.required = a.recovery;
+    fp = fp.valid(|v| v.chars().count() >= 8, "Enter at least the first 8 characters.");
+    let mut f = Form::new(
+        "srv-approve",
+        &format!("Approve {}?", a.name),
+        "POST",
+        format!("/api/agents/{}/approve", crate::operations::catalog::urlencode(&a.id)),
+        vec![fp],
+    );
+    f.intro = intro;
+    f.editing = false;
+    f.submit = "Approve Server".into();
+    f.done = format!("{} approved.", a.name);
+    f
+}
+
+/// Revoke a Server or an onboarding key, after saying what it does.
+pub fn revoke_form(kind: &str, id: &str, name: &str) -> Form {
+    let server = kind == "server";
+    let (path, method) = if server {
+        (format!("/api/agents/{}/revoke", crate::operations::catalog::urlencode(id)), "POST")
+    } else {
+        (format!("/api/agent-keys/{}", crate::operations::catalog::urlencode(id)), "DELETE")
+    };
+    let mut f = Form::new(if server { "srv-revoke" } else { "key-revoke" }, &format!("Revoke {name}?"), method, path, vec![]);
+    f.intro = if server {
+        "This disconnects the Server and cancels its active agent requests. Existing workloads keep running. Reconnecting requires a new onboarding key."
+    } else {
+        "This key will no longer enrol new Servers. Servers already enrolled keep their own identities and stay connected."
+    }
+    .into();
+    f.editing = false;
+    f.submit = if server { "Revoke Server" } else { "Revoke Key" }.into();
+    f.shape = |_, b| *b = json!({});
+    f.done = format!("{name} revoked.");
+    f
+}
+
+/// The Wake answer as the web's notice.
+pub fn woke(name: &str, answer: &serde_json::Value) -> String {
+    let next = answer["next"].as_str().unwrap_or_default();
+    let clock = next.get(11..16).unwrap_or(next);
+    format!("{name} will stay connected after its next check-in, expected by {clock}.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    #[test]
+    fn cards_read_as_the_web() {
+        let a: Agent = serde_json::from_value(json!({"id": "e1", "name": "nas-01", "tags": ["home"], "online": true, "kind": "docker", "mode": "standard", "transport": "mtls", "certificateExpires": "2027-02-01T00:00:00Z"})).unwrap();
+        assert!(a.approved, "approved unless Core says otherwise");
+        assert_eq!(state(&a), ("Online", 1));
+        let r = card(&a);
+        let texts: Vec<String> = r.cells.iter().map(|c| c.text.to_string()).collect();
+        assert!(texts.contains(&"home".to_string()));
+        assert!(texts.contains(&"Mutual TLS".to_string()));
+        assert!(texts.contains(&"2027-02-01".to_string()));
+        let b = buttons(&a, true);
+        let ids: Vec<String> = b.items.iter().map(|x| x.id.to_string()).collect();
+        assert_eq!(ids, ["open", "srv-edit", "srv-ssh", "srv-revoke"]);
+        let waiting = Agent { approved: false, ..a.clone() };
+        assert_eq!(state(&waiting).0, "Waiting for approval");
+        assert!(buttons(&waiting, true).items.iter().any(|x| x.id == "srv-approve"));
+        assert_eq!(every(300), "5m");
+    }
+
+    #[test]
+    fn approve_and_revoke_bodies() {
+        let a = Agent { id: "e1".into(), name: "nas-01".into(), fingerprint: "ab12cd34ef".into(), ..Default::default() };
+        let mut f = approve_form(&a);
+        f.field("fingerprint").unwrap().value = "ab12cd34".into();
+        assert!(f.check());
+        assert_eq!(f.body(), json!({"fingerprint": "ab12cd34"}));
+        assert!(f.intro.contains("ab12cd34…"));
+        let r = revoke_form("key", "k1", "Lab hosts");
+        assert_eq!((r.method, r.path.as_str()), ("DELETE", "/api/agent-keys/k1"));
+        assert_eq!(woke("nas-01", &json!({"next": "2026-11-20T10:15:00Z"})), "nas-01 will stay connected after its next check-in, expected by 10:15.");
+    }
+
+    #[test]
+    fn ssh_server_form_follows_the_workspace() {
+        let logins: Logins = vec![("w1".into(), "Home".into(), vec![("c1".into(), "Backup key".into())]), ("w2".into(), "Lab".into(), vec![])];
+        let agents = vec![Agent { id: "e1".into(), name: "nas-01".into(), kind: "docker".into(), ..Default::default() }];
+        let s = SshServer {
+            id: "s1".into(),
+            name: "backup-nas".into(),
+            host: "10.0.0.20".into(),
+            port: 2222,
+            workspace: "w1".into(),
+            credential: "c1".into(),
+            start_path: "/srv".into(),
+            environment: "e1".into(),
+            ..Default::default()
+        };
+        let mut f = ssh_form(Some(&s), &logins, &agents);
+        assert_eq!((f.method, f.path.as_str()), ("PUT", "/api/ssh-servers/s1"));
+        assert!(f.check());
+        assert_eq!(
+            f.body(),
+            json!({"name": "backup-nas", "host": "10.0.0.20", "port": 2222, "workspace": "w1", "credential": "c1", "startPath": "/srv", "environment": "e1"})
+        );
+        // A workspace without SSH Credentials offers none.
+        f.field("workspace").unwrap().choose("w2");
+        (f.adjust)(&mut f);
+        assert!(f.field("credential").unwrap().disabled);
+        assert!(f.field("credential").unwrap().hint.starts_with("No SSH Credentials"));
+        let n = ssh_form(None, &logins, &agents);
+        assert_eq!((n.method, n.submit.as_str()), ("POST", "Add SSH Server"));
+    }
+}

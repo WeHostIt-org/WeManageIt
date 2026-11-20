@@ -64,8 +64,25 @@ export struct ActionItem {
 }
 
 // The buttons inside one card (the web puts a card's actions inside it).
+// starts: for rich cards, the index where each line of the buttons after
+// the first begins (the web's wrap); empty puts them on one line.
 export struct CardButtons {
     items: [ActionItem],
+    starts: [int],
+}
+
+// A section under a page's cards: a title with its buttons, a sentence,
+// then a table or cards.
+export struct ListSection {
+    title: string,
+    text: string,
+    actions: [ActionItem],
+    columns: [TableColumn],
+    rows: [TableRow],
+    cards: bool,
+    buttons: [CardButtons],
+    empty: string,
+    card-height: length,
 }
 
 // A count on the Overview. tone 0 is plain; 1–4 colour the value (good,
@@ -380,6 +397,11 @@ export global AppState {
     // detail in a second card below (title, side buttons, facts, side table).
     in property <string> list-card-title;
     in property <[Stat]> list-side-facts;
+    // Cards laid out as the web's (an icon tile, a badge, chips, label and
+    // value rows, buttons under a rule) at this height; 0 for the plain cards.
+    in property <length> list-card-height;
+    in property <[ListSection]> list-sections;
+    callback section-action(string, string, int);
     // Charts (mockups 48–57): above the table, and in the side pane.
     in property <ChartData> top-chart;
     in property <ChartData> side-chart;

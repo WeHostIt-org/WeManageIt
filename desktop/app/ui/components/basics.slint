@@ -3,26 +3,55 @@ import { LineEdit } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 
+// The web's icons (lucide), as path commands in a 24-unit box.
+export global Icons {
+    out property <string> refresh: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5";
+    out property <string> pencil: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5l4 4";
+    out property <string> server: "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z M6 6h.01 M6 18h.01";
+    // An action labelled "@name" is that icon alone (pages.rs).
+    public pure function of(label: string) -> string {
+        return label == "@refresh" ? refresh : label == "@edit" ? pencil : "";
+    }
+    public pure function name(label: string) -> string {
+        return label == "@refresh" ? "Refresh" : label == "@edit" ? "Edit" : label;
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
     in property <bool> enabled: true;
+    // An icon instead of the text (Icons.of).
+    in property <string> icon;
+    in property <string> label-for-icon;
     callback clicked;
     height: Tokens.control-height;
-    min-width: label.preferred-width + 2 * Tokens.button-padding;
+    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding;
     border-radius: Tokens.radius;
     border-width: root.primary ? 0px : 1px;
     border-color: Graphite.edge;
     opacity: root.enabled ? 1 : 0.5;
     background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : Graphite.panel);
     accessible-role: AccessibleRole.button;
-    accessible-label: root.text;
+    accessible-label: root.icon != "" ? root.label-for-icon : root.text;
     accessible-action-default => {
         if (root.enabled) {
             root.clicked();
         }
     }
     forward-focus: focus;
+    if root.icon != "": Path {
+        x: (parent.width - 16px) / 2;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        stroke: root.primary ? Tokens.action-ink : Graphite.foreground;
+        stroke-width: 2px;
+        fill: transparent;
+    }
     focus := FocusScope {
         key-pressed(event) => {
             if (root.enabled && (event.text == Key.Return || event.text == " ")) {
@@ -35,7 +64,7 @@ export component Button inherits Rectangle {
     label := Text {
         width: parent.width;
         height: parent.height;
-        text: root.text;
+        text: root.icon != "" ? "" : root.text;
         color: root.primary ? Tokens.action-ink : Graphite.foreground;
         font-size: Tokens.control-font;
         font-weight: root.primary ? Tokens.primary-weight : 500;

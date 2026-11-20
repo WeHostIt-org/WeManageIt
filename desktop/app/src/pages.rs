@@ -194,18 +194,6 @@ pub const LIVE_KEYS: [&str; 12] = [
     "api:/fleets",
 ];
 
-/// A Server card's buttons, as the web's: View Containers, Open Terminal, Edit.
-pub(crate) fn server_buttons(n: usize) -> ModelRc<crate::CardButtons> {
-    let one = || crate::CardButtons {
-        items: ModelRc::new(VecModel::from(vec![
-            action("open", "View Containers", false, true),
-            action("terminal", "Open Terminal", false, true),
-            action("srv-edit", "Edit", false, true),
-        ])),
-    };
-    ModelRc::new(VecModel::from((0..n).map(|_| one()).collect::<Vec<_>>()))
-}
-
 /// The fleet pages' heading as the web's: title, description, header buttons
 /// and the search across the page (the demo uses it; choose_section sets the
 /// same).
@@ -221,6 +209,8 @@ pub(crate) fn reset_look(s: &AppState) {
     s.set_list_card_buttons(ModelRc::default());
     s.set_list_card_per_row(0);
     s.set_list_card_width(0.0);
+    s.set_list_card_height(0.0);
+    s.set_list_sections(ModelRc::default());
     s.set_side_empty_title(SharedString::new());
 }
 
@@ -366,6 +356,8 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_list_action(move |id, row| a.list_action(&id, row));
     let a = app.clone();
     s.on_list_side_activated(move |row| a.side_activated(row));
+    let a = app.clone();
+    s.on_section_action(move |section, id, row| a.section_action(&section, &id, row));
     let a = app.clone();
     s.on_list_toggled(move |row| a.toggled(row));
     let a = app.clone();
@@ -519,8 +511,10 @@ impl App {
         s.set_list_cards(section == Section::Servers);
         s.set_stats_compact(section == Section::Servers);
         s.set_list_card_buttons(ModelRc::default());
-        s.set_list_card_per_row(0);
+        s.set_list_card_per_row(if section == Section::Servers { 3 } else { 0 });
         s.set_list_card_width(0.0);
+        s.set_list_card_height(0.0);
+        s.set_list_sections(ModelRc::default());
         s.set_list_flat(false);
         s.set_list_side_off(false);
         s.set_list_tabs_side(false);
@@ -536,7 +530,7 @@ impl App {
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = match section {
-            Section::Servers => vec![action("srv-key", "+  Create Onboarding Key", true, false)],
+            Section::Servers => vec![action("srv-refresh", "@refresh", false, false), action("srv-key", "+  Create Onboarding Key", true, false)],
             Section::Images => vec![action("img-pull", "+  Pull Image", true, false)],
             Section::Containers => vec![action("img-pull", "Pull Image", false, false), action("browser", "+  Create Container", true, false)],
             Section::Networks => vec![action("net-add", "+  Create Network", true, false)],
@@ -1639,6 +1633,23 @@ impl App {
                     }
                 }
             }
+            Data::Servers(list) if s.get_section() == Section::Servers => {
+                let fleet = crate::servers::fleet();
+                let admin = crate::operations::is_admin(&s);
+                let mut shown = vec![];
+                let mut buttons = vec![];
+                for (i, a) in fleet.agents.iter().enumerate().take(list.len()) {
+                    if keep(format!("{} {}", a.name, a.tags.as_deref().unwrap_or_default().join(" "))) {
+                        visible.push(i);
+                        table.push(crate::servers::card(a));
+                        buttons.push(crate::servers::buttons(a, admin));
+                        shown.push(a);
+                    }
+                }
+                s.set_list_card_buttons(ModelRc::new(VecModel::from(buttons)));
+                s.set_list_card_height(crate::servers::RICH);
+                s.set_list_sections(if admin { crate::servers::sections(&fleet) } else { ModelRc::default() });
+            }
             Data::Servers(list) => {
                 for (i, e) in list.iter().enumerate() {
                     if keep(format!("{} {} {} {}", e.name, e.endpoint, e.kind, e.tags.as_deref().unwrap_or_default().join(" "))) {
@@ -1905,9 +1916,7 @@ impl App {
         }
         let shown = table.len();
         *self.visible.borrow_mut() = visible;
-        if s.get_section() == Section::Servers {
-            s.set_list_card_buttons(server_buttons(table.len()));
-        }
+
         if let Some(kind) = kind_of(s.get_section()).filter(|_| table.is_empty() && !matches!(*self.data.borrow(), Data::None)) {
             let (title, text, button) = platforms::empty(kind);
             s.set_empty_title(title.into());
@@ -2126,12 +2135,96 @@ impl App {
         }
     }
 
+    /// Wake: the async Server stays connected after its next check-in.
+    fn server_wake(&self, a: wmi_desktop_core::models::Agent) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let answer = client.call("POST", &format!("/api/agents/{}/wake", crate::operations::catalog::urlencode(&a.id)), &[], None).await;
+            on_ui(move |app, _| match answer {
+                Ok(v) => app.summary(crate::servers::woke(&a.name, &v)),
+                Err(e) => app.summary(format!("Not done: {}", explain(&e))),
+            });
+        });
+    }
+
+    /// Add or Edit SSH Server: every workspace with its SSH Credentials
+    /// (connection resources of type ssh), as the web's dialog reads them.
+    fn ssh_form(&self, s: Option<wmi_desktop_core::models::SshServer>) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let mut logins: crate::servers::Logins = vec![];
+            let list = client.call("GET", "/api/workspaces", &[], None).await;
+            for w in list.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default() {
+                let id = w["id"].as_str().unwrap_or_default().to_string();
+                let path = format!("/api/connection-resources?workspaceId={}", crate::operations::catalog::urlencode(&id));
+                let creds = client.call("GET", &path, &[], None).await.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+                let creds = creds
+                    .iter()
+                    .filter(|c| c["type"] == "ssh")
+                    .map(|c| (c["id"].as_str().unwrap_or_default().to_string(), c["name"].as_str().unwrap_or_default().to_string()))
+                    .collect();
+                let first = w["default"].as_bool().unwrap_or(false);
+                let entry = (id, w["name"].as_str().unwrap_or_default().to_string(), creds);
+                if first {
+                    logins.insert(0, entry);
+                } else {
+                    logins.push(entry);
+                }
+            }
+            on_ui(move |app, _| {
+                let fleet = crate::servers::fleet();
+                app.open_form(crate::servers::ssh_form(s.as_ref(), &logins, &fleet.agents));
+            });
+        });
+    }
+
+    /// A button in a section under the cards (Servers: SSH Servers,
+    /// Onboarding Keys).
+    fn section_action(&self, section: &str, id: &str, row: i32) {
+        let fleet = crate::servers::fleet();
+        let i = usize::try_from(row).ok();
+        match (section, id) {
+            ("Onboarding Keys", "key-revoke") => {
+                if let Some(k) = i.and_then(|i| fleet.keys.as_ref().and_then(|l| l.get(i))) {
+                    self.open_form(crate::servers::revoke_form("key", &k.id, &k.name));
+                }
+            }
+            ("SSH Servers", "ssh-add") => self.ssh_form(None),
+            ("SSH Servers", "edit") => {
+                if let Some(x) = i.and_then(|i| fleet.ssh.as_ref().and_then(|l| l.get(i))) {
+                    self.ssh_form(Some(x.clone()));
+                }
+            }
+            // Each opens its Files page: the web view's.
+            ("SSH Servers", "open") => {
+                if let Some(x) = i.and_then(|i| fleet.ssh.as_ref().and_then(|l| l.get(i))) {
+                    self.open_browser(&format!("/#ssh/{}", crate::operations::catalog::urlencode(&x.id)));
+                }
+            }
+            _ => self.open_browser("/#Servers"),
+        }
+    }
+
     fn list_action(&self, id: &str, row: i32) {
         if self.ops_action(id, row) {
             return;
         }
         match id {
             "srv-key" => return self.open_form(crate::forms::infra::onboarding_key_form()),
+            "srv-refresh" => return self.load(),
+            "srv-approve" | "srv-wake" | "srv-revoke" | "srv-ssh" => {
+                let agent = self.index(row).and_then(|i| crate::servers::fleet().agents.get(i).cloned());
+                let Some(a) = agent else { return };
+                match id {
+                    "srv-approve" => self.open_form(crate::servers::approve_form(&a)),
+                    "srv-revoke" => self.open_form(crate::servers::revoke_form("server", &a.id, &a.name)),
+                    // SSH certificate setup shows how to trust the CA on the
+                    // host: the web view's.
+                    "srv-ssh" => self.open_browser("/#Servers"),
+                    _ => self.server_wake(a),
+                }
+                return;
+            }
             "img-pull" => return self.with_servers(crate::forms::infra::pull_form),
             "net-add" => return self.with_servers(crate::forms::infra::network_form),
             "vol-add" => return self.with_servers(crate::forms::infra::volume_form),
@@ -3132,7 +3225,7 @@ pub fn infra_stats(i: &Infra) -> Vec<Stat> {
 
 /// A Review button on every Needs Attention item.
 pub(crate) fn review_buttons(n: usize) -> ModelRc<crate::CardButtons> {
-    let one = || crate::CardButtons { items: ModelRc::new(VecModel::from(vec![action("infra-review", "Review  →", false, true)])) };
+    let one = || crate::CardButtons { items: ModelRc::new(VecModel::from(vec![action("infra-review", "Review  →", false, true)])), ..Default::default() };
     ModelRc::new(VecModel::from((0..n).map(|_| one()).collect::<Vec<_>>()))
 }
 
@@ -3390,7 +3483,7 @@ async fn fetch(
         }
         Section::Infra => infra(client).await?,
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
-        Section::Servers => (Data::Servers(client.call_as("GET", "/api/environments", &[], None).await?), None),
+        Section::Servers => (Data::Servers(crate::servers::fetch(client).await?), None),
         Section::Templates => crate::templates::fetch(client).await?,
         Section::Servicemap => crate::servicemap::fetch(client).await?,
         Section::Monitoring if tab == 1 => (Data::Stacks(stacks(client).await?), None),
