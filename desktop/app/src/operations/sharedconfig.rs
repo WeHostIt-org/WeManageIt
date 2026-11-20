@@ -2,11 +2,12 @@
 //! values Stacks and actions use, with their type, and the secret backends
 //! (OpenBao, Vault, Azure Key Vault, AWS Secrets Manager) resources read
 //! from. Values themselves are never shown: not secrets, not variables, not
-//! references. Adding, editing and testing stay in the browser.
+//! references. Adding and editing (forms/integrations.rs) never read a
+//! value back; Test Read says only whether a key could be read.
 
 use serde_json::{json, Value};
 
-use super::catalog::{facts, joined, s, tag_cell, time, Items, Side, Spec, Tab};
+use super::catalog::{facts, joined, s, tag_cell, time, Act, Items, Side, Spec, Tab};
 use crate::rows::cell;
 use crate::TableCell;
 
@@ -36,11 +37,13 @@ fn value_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 }
 
 fn value_side(v: &Value, _now: i64) -> Side {
-    facts(
+    let mut side = facts(
         &s(v, "name"),
         &[("Type", s(v, "kind").into_owned()), ("Use As", format!("${{{}}}", s(v, "name")))],
-        "Values are not shown in the desktop app. View or change them in the browser.".into(),
-    )
+        "Values are not shown in the desktop app. Edit replaces the value.".into(),
+    );
+    side.buttons = vec!["sv-edit"];
+    side
 }
 
 fn kind(k: &str) -> &'static str {
@@ -83,7 +86,7 @@ fn backend_cells(v: &Value, now: i64) -> Vec<TableCell> {
 }
 
 fn backend_side(v: &Value, now: i64) -> Side {
-    facts(
+    let mut side = facts(
         &s(v, "name"),
         &[
             ("Kind", kind(&s(v, "kind")).into()),
@@ -93,15 +96,22 @@ fn backend_side(v: &Value, now: i64) -> Side {
             ("Managed By Core", if v["managed"].as_bool() == Some(true) { "Yes".into() } else { "No".into() }),
             ("Updated", time(v, "updatedAt", now, "")),
         ],
-        "Credentials stay sealed on Core. Test Read and editing are in the browser.".into(),
-    )
+        "Credentials stay sealed on Core. Test Read says only whether a key could be read.".into(),
+    );
+    side.buttons = vec!["sb-edit", "sb-test"];
+    side
+}
+
+/// Opens a form (forms/integrations.rs).
+const fn form(id: &'static str, label: &'static str) -> Act {
+    Act { id, label, primary: false, method: "FORM", path: |_| Some(String::new()), body: |_| None, confirm: None, done: "" }
 }
 
 pub static SHARED_CONFIGURATION: Spec = Spec {
     slug: "shared-configuration",
     crumb: "Integrations › Shared Configuration",
     title: "Shared Configuration",
-    description: "Shared values Stacks and actions use, and the secret managers resources read from.",
+    description: "Manage variables and secrets used by containers, Compose Stacks and builds, and the secret managers resources read from.",
     tab_names: &["Shared Values", "Secret Backends"],
     tabs: &[
         Tab {
@@ -115,7 +125,7 @@ pub static SHARED_CONFIGURATION: Spec = Spec {
             detail: None,
             stats: None,
             toolbar: &[],
-            acts: &[],
+            acts: &[form("sv-edit", "Edit")],
             empty: "No shared values.",
             body: None,
             chart: None,
@@ -136,7 +146,7 @@ pub static SHARED_CONFIGURATION: Spec = Spec {
             detail: None,
             stats: None,
             toolbar: &[],
-            acts: &[],
+            acts: &[form("sb-edit", "Edit"), form("sb-test", "Test Read")],
             empty: "No secret backends.",
             body: None,
             chart: None,
@@ -145,7 +155,7 @@ pub static SHARED_CONFIGURATION: Spec = Spec {
     ],
     web: "/#Shared%20configuration",
     live: "api:/secret-backends",
-    hint: "Administrators only · values are never shown here; view, add and edit them in the browser",
+    hint: "Administrators only · values are never shown here; editing replaces a value, and an empty secret keeps the stored one",
 };
 
 #[cfg(test)]

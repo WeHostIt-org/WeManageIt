@@ -50,6 +50,27 @@ Look {
     side: None,
     edit: None,
     cards: false,
+},
+Look {
+    slug: "shared-configuration",
+    tab: 0,
+    add: Some(("sv-add", "New Shared Value")),
+    empty: Some(("No Shared Values", "Shared variables and secrets that Stacks and actions refer to. Secrets are hidden after saving.")),
+    side: None,
+    edit: None,
+    cards: false,
+},
+Look {
+    slug: "shared-configuration",
+    tab: 1,
+    add: Some(("sb-add", "Add Backend")),
+    empty: Some((
+        "No Secret Backends",
+        "Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager to keep secrets where they already live; connection resources read them for each run and never store them.",
+    )),
+    side: None,
+    edit: None,
+    cards: false,
 }];
 
 /// Opens the form a button names; false when it is not one of these.
@@ -63,6 +84,14 @@ pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
         "ga-edit" => app.open_form(account_form(item)),
         "wh-add" => webhook(app, None),
         "wh-edit" => webhook(app, item.cloned()),
+        "sv-add" => app.open_form(shared_value_form(None)),
+        "sv-edit" => app.open_form(shared_value_form(item)),
+        "sb-add" => backend(app, None),
+        "sb-edit" => backend(app, item.cloned()),
+        "sb-test" => match item {
+            Some(b) => app.open_form(test_read_form(b)),
+            None => app.summary("Choose a backend first."),
+        },
         _ => return false,
     }
     true
@@ -76,6 +105,8 @@ pub fn demo(id: &str, item: Option<&Value>) -> Option<Form> {
         "rg-add" => Some(registry_form(None, &groups, &envs)),
         "gr-add" => Some(repository_form(None, &serde_json::json!([{"id": "a1", "name": "GitHub", "address": "https://github.com"}]), &envs)),
         "ga-add" => Some(account_form(None)),
+        "sv-add" => Some(shared_value_form(None)),
+        "sb-add" => Some(backend_form(None, &serde_json::json!([{"id": "w1", "name": "Platform"}, {"id": "w2", "name": "Media"}]))),
         "wh-add" => Some(webhook_form(
             None,
             serde_json::json!({"repos": [{"id": "g1", "name": "media-stack"}], "stacks": [], "syncs": [], "procedures": [], "builds": [], "flows": [], "checkouts": []}),
@@ -780,5 +811,390 @@ mod webhook_tests {
         assert_eq!(f.get("Target").unwrap().choice(), "f7");
         let b = f.body();
         assert_eq!((b["targetId"].as_str(), b["enabled"].as_bool(), b["version"].as_i64()), (Some("f7"), Some(false), Some(5)));
+    }
+}
+
+// ---- Shared values ----------------------------------------------------------------
+
+fn value_name(s: &str) -> bool {
+    let mut c = s.chars();
+    c.next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_') && c.all(|x| x.is_ascii_alphanumeric() || x == '_') && s.len() <= 128
+}
+
+/// A shared value. Stored values are never shown, not even variables:
+/// editing replaces the value, except a secret, which an empty field keeps.
+pub fn shared_value_form(item: Option<&Value>) -> Form {
+    let stored = item.map(|v| v["kind"].as_str().unwrap_or("Secret").to_lowercase()).unwrap_or_default();
+    let types = vec![
+        ("secret".to_string(), "Secret (hidden after saving)".to_string()),
+        ("variable".to_string(), "Variable (visible to administrators)".to_string()),
+        ("reference".to_string(), "OpenBao reference (read from OpenBao when used)".to_string()),
+    ];
+    let mut kind = Field::new("", "Value type", Kind::Select(types));
+    kind.choose(if stored.is_empty() { "secret" } else { &stored });
+    let mut name = Field::text("", "Shared value name").required().valid(value_name, "Letters, digits and _, not starting with a digit.");
+    let mut f = Form::new("sv", "New Shared Value", "PUT", "/api/shared-values/", vec![]);
+    if let Some(v) = item {
+        name.value = v["name"].as_str().unwrap_or_default().into();
+        name.disabled = true;
+        f.title = "Update Value".into();
+        f.editing = true;
+        f.record = serde_json::json!({"stored": stored, "version": v["version"]});
+    } else {
+        f.editing = false;
+    }
+    f.fields = vec![
+        name,
+        kind,
+        Field::new("", "Shared value", Kind::Secret),
+        Field::new("", "", Kind::Note).hint("The desktop app never shows a stored value. Enter the whole value to replace it."),
+    ];
+    f.submit = "Save Shared Value".into();
+    f.done = "Shared value saved.".into();
+    f.adjust = |f| {
+        let name = f.get("Shared value name").map(|x| x.value.trim().to_string()).unwrap_or_default();
+        f.path = format!("/api/shared-values/{}", urlencode(&name));
+        let kind = f.get("Value type").map(|x| x.choice().to_string()).unwrap_or_default();
+        let keep = f.editing && kind == "secret" && f.record["stored"] == "secret";
+        if let Some(v) = f.field("Shared value") {
+            v.required = !keep;
+            if kind == "reference" {
+                v.label = "Reference".into();
+                v.kind = Kind::Text;
+                v.placeholder = "bao://secret/web/db#password".into();
+                v.hint = "bao://<mount>/<path>#<key>, read from the default OpenBao or Vault backend each time the value is used.".into();
+                v.valid = Some((|s| s.starts_with("bao://") && s.len() > 6, "A reference starts with bao://"));
+            } else {
+                v.label = "Shared value".into();
+                v.kind = Kind::Secret;
+                v.placeholder.clear();
+                v.hint = if keep { "Leave blank to retain the stored secret.".into() } else { String::new() };
+                v.valid = None;
+            }
+        }
+    };
+    f.shape = |f, b| {
+        let kind = f.get("Value type").map(|x| x.choice().to_string()).unwrap_or_default();
+        let value = f.get("Shared value").map(|x| x.value.clone()).unwrap_or_default();
+        let keep = f.editing && kind == "secret" && f.record["stored"] == "secret" && value.is_empty();
+        *b = serde_json::json!({"secret": kind != "variable", "reference": kind == "reference", "version": f.record["version"].as_i64().unwrap_or(0)});
+        if !keep {
+            b["value"] = value.trim_end_matches('\n').into();
+        }
+    };
+    f
+}
+
+// ---- Secret backends ---------------------------------------------------------------
+
+const BACKEND_INPUT: &[&str] = &["name", "kind", "config", "workspaces", "prefixes", "default", "version"];
+
+fn backend(app: &App, item: Option<Value>) {
+    let Some(client) = app.client() else { return };
+    app.rt.spawn(async move {
+        let ws = client.call("GET", "/api/workspaces", &[], None).await.unwrap_or(Value::Null);
+        on_ui(move |app, _| app.open_form(backend_form(item.as_ref(), &ws)));
+    });
+}
+
+fn vault_like(kind: &str) -> bool {
+    kind == "vault" || kind == "openbao"
+}
+
+pub fn backend_form(item: Option<&Value>, workspaces: &Value) -> Form {
+    let kinds = [("openbao", "OpenBao"), ("vault", "HashiCorp Vault"), ("azure", "Azure Key Vault"), ("aws", "AWS Secrets Manager")]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    let mut kind = Field::new("kind", "Kind", Kind::Select(kinds));
+    kind.choose("vault");
+    let mut fields = vec![
+        Field::text("name", "Name").required().hint("Resources refer to $secret:<name>/<key>.").valid(
+            |s| s.len() <= 40 && s.starts_with(|c: char| c.is_ascii_lowercase()) && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+            "Lowercase letters, digits and -, starting with a letter.",
+        ),
+        kind,
+        Field::new("", "", Kind::Note).hint(
+            "Core created this backend for the OpenBao add-on and keeps its address, certificate and AppRole up to date. Manage the add-on in Integrations › Marketplace › Core Add-Ons › OpenBao.",
+        ),
+        Field::text("config.address", "Address").required(),
+        Field::text("config.mount", "KV version 2 mount").hint("secret when empty"),
+        Field::text("config.namespace", "Namespace"),
+        Field::text("config.roleId", "AppRole role ID").hint("Leave empty to sign in with a token"),
+        Field::new("config.caCert", "CA certificate", Kind::Multi)
+            .placeholder("-----BEGIN CERTIFICATE-----")
+            .hint("PEM. Core trusts only this certificate for the server; leave empty to use the system's CAs."),
+        Field::new("default", "Default backend for bao:// references", Kind::Check),
+        Field::text("config.vaultUrl", "Vault URL").required().hint("https://<name>.vault.azure.net"),
+        Field::text("config.tenantId", "Tenant ID").required(),
+        Field::text("config.clientId", "Client ID").required().hint("Needs the Get secret permission"),
+        Field::text("config.authorityHost", "Authority host").hint("For sovereign clouds; https://login.microsoftonline.com when empty"),
+        Field::text("config.region", "Region").required().hint("eu-west-1"),
+        Field::text("config.accessKeyId", "Access key ID").required().hint("Needs secretsmanager:GetSecretValue"),
+        Field::text("config.endpoint", "Endpoint").hint("Only for LocalStack or a VPC endpoint"),
+        Field::new("secret", "Token", Kind::Secret),
+        Field::new("", "Workspaces that may use it", Kind::Note).hint("Members of these workspaces may refer to this backend in their resources. Administrators' resources may always."),
+    ];
+    let list = workspaces.as_array().or_else(|| workspaces["items"].as_array()).cloned().unwrap_or_default();
+    for w in &list {
+        let (id, name) = (w["id"].as_str().unwrap_or_default(), w["name"].as_str().unwrap_or_default());
+        let mut check = Field::new("", name, Kind::Check);
+        check.placeholder = id.into();
+        fields.push(check);
+        let mut prefix = Field::text("", &format!("Path prefix for {name}")).placeholder("Any path · or secret/team-a");
+        prefix.hint = id.into();
+        fields.push(prefix);
+    }
+    let mut f = match item {
+        Some(b) => {
+            let mut f = Form::new(
+                "sb-edit",
+                &format!("Edit {}", b["name"].as_str().unwrap_or("Backend")),
+                "PUT",
+                format!("/api/secret-backends/{}", urlencode(b["id"].as_str().unwrap_or_default())),
+                fields,
+            );
+            f.load = Some(("/api/secret-backends".into(), BACKEND_INPUT.to_vec()));
+            f.submit = "Save Backend".into();
+            f
+        }
+        None => {
+            let mut f = Form::new("sb-add", "Add a Secret Backend", "POST", "/api/secret-backends", fields);
+            f.submit = "Add Backend".into();
+            f
+        }
+    };
+    f.data = Value::Array(list);
+    f.done = "Backend saved.".into();
+    f.adjust = backend_adjust;
+    f.shape = |f, b| {
+        let kind = f.get("kind").map(|x| x.choice().to_string()).unwrap_or_default();
+        let mut allowed = vec![];
+        let mut prefixes = serde_json::Map::new();
+        for w in f.data.as_array().into_iter().flatten() {
+            let (id, name) = (w["id"].as_str().unwrap_or_default(), w["name"].as_str().unwrap_or_default());
+            if f.get(name).is_some_and(|x| x.on) {
+                allowed.push(Value::from(id));
+                let p = f.get(&format!("Path prefix for {name}")).map(|x| x.value.trim().to_string()).unwrap_or_default();
+                if vault_like(&kind) && !p.is_empty() {
+                    prefixes.insert(id.into(), p.into());
+                }
+            }
+        }
+        b["workspaces"] = Value::Array(allowed);
+        b["prefixes"] = Value::Object(prefixes);
+        b["default"] = (vault_like(&kind) && f.get("default").is_some_and(|x| x.on)).into();
+        let secret = f.get("secret").map(|x| x.value.clone()).unwrap_or_default();
+        b["secret"] = secret.into();
+        if b.get("version").is_none() {
+            b["version"] = 0.into();
+        }
+        // Only the chosen kind's settings, kept from the record when editing.
+        if let Some(c) = b.get_mut("config").and_then(Value::as_object_mut) {
+            let keep: &[&str] = match kind.as_str() {
+                "azure" => &["vaultUrl", "tenantId", "clientId", "authorityHost"],
+                "aws" => &["region", "accessKeyId", "endpoint"],
+                _ => &["address", "mount", "namespace", "roleId", "caCert"],
+            };
+            if !f.editing {
+                c.retain(|k, _| keep.contains(&k.as_str()));
+            }
+        }
+    };
+    f
+}
+
+fn backend_adjust(f: &mut Form) {
+    let kind = f.get("kind").map(|x| x.choice().to_string()).unwrap_or_default();
+    let managed = f.record["managed"].as_bool() == Some(true);
+    let editing = f.editing;
+    let vault = vault_like(&kind);
+    let has_secret = f.record["hasSecret"].as_bool() == Some(true);
+    // Once the record is read: its workspaces and their prefixes.
+    let read = f.record.is_object() && f.get("kind").is_some_and(|x| !x.on);
+    if read {
+        if let Some(k) = f.field("kind") {
+            k.on = true;
+        }
+        let allowed: Vec<String> = f.record["workspaces"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect();
+        let prefixes = f.record["prefixes"].clone();
+        for w in f.data.as_array().cloned().into_iter().flatten() {
+            let (id, name) = (w["id"].as_str().unwrap_or_default(), w["name"].as_str().unwrap_or_default());
+            if let Some(c) = f.field(name) {
+                c.on = allowed.iter().any(|a| a == id);
+            }
+            if let Some(p) = f.field(&format!("Path prefix for {name}")) {
+                p.value = prefixes[id].as_str().unwrap_or_default().into();
+            }
+        }
+    }
+    let role = f.get("config.roleId").is_some_and(|x| !x.value.trim().is_empty());
+    for x in &mut f.fields {
+        let key = x.key;
+        let azure = ["config.vaultUrl", "config.tenantId", "config.clientId", "config.authorityHost"].contains(&key);
+        let aws = ["config.region", "config.accessKeyId", "config.endpoint"].contains(&key);
+        let vaultish = ["config.address", "config.mount", "config.namespace", "config.roleId", "config.caCert", "default"].contains(&key);
+        if azure {
+            x.hidden = kind != "azure";
+        } else if aws {
+            x.hidden = kind != "aws";
+        } else if vaultish {
+            x.hidden = !vault;
+        }
+        if key.starts_with("config.") || key == "name" {
+            x.disabled = managed;
+        }
+        if key == "kind" {
+            x.disabled = editing;
+        }
+        if x.kind == Kind::Note && x.label.is_empty() {
+            x.hidden = !managed;
+        }
+        if x.label.starts_with("Path prefix for ") {
+            x.hidden = true;
+        }
+    }
+    // A prefix shows beside each allowed workspace, for OpenBao and Vault.
+    for w in f.data.as_array().cloned().into_iter().flatten() {
+        let name = w["name"].as_str().unwrap_or_default().to_string();
+        let on = f.get(&name).is_some_and(|x| x.on);
+        if let Some(p) = f.field(&format!("Path prefix for {name}")) {
+            p.hidden = !(vault && on);
+            p.hint.clear();
+        }
+    }
+    if let Some(a) = f.field("config.address") {
+        a.hint = if kind == "openbao" { "https://bao.example:8200".into() } else { "https://vault.example:8200".into() };
+    }
+    if let Some(n) = f.field("config.namespace") {
+        n.hint = if kind == "openbao" { String::new() } else { "Vault Enterprise only".into() };
+    }
+    if let Some(s) = f.field("secret") {
+        s.label = if vault {
+            if role {
+                "AppRole secret ID".into()
+            } else if kind == "openbao" {
+                "OpenBao token".into()
+            } else {
+                "Vault token".into()
+            }
+        } else if kind == "azure" {
+            "Client secret".into()
+        } else {
+            "Secret access key".into()
+        };
+        s.required = !editing;
+        s.hint = if has_secret { "Stored · leave empty to keep".into() } else { String::new() };
+    }
+    if let Some(n) = f.fields.iter_mut().find(|x| x.label == "Workspaces that may use it") {
+        n.hint = if vault {
+            "Members of these workspaces may refer to this backend in their resources. Administrators' resources may always. A path prefix limits a workspace's bao:// references to one folder.".into()
+        } else {
+            "Members of these workspaces may refer to this backend in their resources. Administrators' resources may always.".into()
+        };
+    }
+}
+
+/// Test Read: reads one key from a backend; Core says whether it worked,
+/// never the value.
+pub fn test_read_form(b: &Value) -> Form {
+    let hint = match b["kind"].as_str().unwrap_or_default() {
+        "azure" => "A secret name: db-password",
+        "aws" => "A secret name or ARN, optionally with #field of its JSON: prod/db#password",
+        _ => "A path in the mount, optionally with #field (default value): apps/db#password",
+    };
+    let mut f = Form::new(
+        "sb-test",
+        &format!("Test Read · {}", b["name"].as_str().unwrap_or_default()),
+        "POST",
+        format!("/api/secret-backends/{}/test", urlencode(b["id"].as_str().unwrap_or_default())),
+        vec![Field::text("key", "Key").required().placeholder(hint)],
+    );
+    f.intro = "Reads one key to check the backend. The value is never sent to the app.".into();
+    f.submit = "Test Read".into();
+    f.stay = true;
+    f.answer = Some(|v| {
+        let ms = v["milliseconds"].as_i64().unwrap_or(0);
+        let m = v["message"].as_str().unwrap_or_default();
+        if v["ok"].as_bool() == Some(true) {
+            Ok(format!("{m} · {ms} ms"))
+        } else {
+            Err(m.to_string())
+        }
+    });
+    f
+}
+
+#[cfg(test)]
+mod shared_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_stored_secret_is_kept_and_a_variable_replaced() {
+        let mut f = shared_value_form(Some(&json!({"name": "DB_PASSWORD", "kind": "Secret", "version": 3})));
+        (f.adjust)(&mut f);
+        assert_eq!(f.path, "/api/shared-values/DB_PASSWORD");
+        assert!(f.check());
+        assert_eq!(f.body(), json!({"secret": true, "reference": false, "version": 3}));
+        f.field("Value type").unwrap().choose("variable");
+        (f.adjust)(&mut f);
+        assert!(!f.check(), "a variable needs its whole value: the app never shows the stored one");
+        f.field("Shared value").unwrap().value = "db.lan".into();
+        assert!(f.check());
+        assert_eq!(f.body(), json!({"secret": false, "reference": false, "version": 3, "value": "db.lan"}));
+    }
+
+    #[test]
+    fn names_and_references_are_checked() {
+        let mut f = shared_value_form(None);
+        f.field("Shared value name").unwrap().value = "9bad".into();
+        f.field("Value type").unwrap().choose("reference");
+        (f.adjust)(&mut f);
+        f.field("Reference").unwrap().value = "secret/x".into();
+        assert!(!f.check());
+        assert_eq!(f.get("Reference").unwrap().error, "A reference starts with bao://");
+        f.field("Shared value name").unwrap().value = "API_URL".into();
+        f.field("Reference").unwrap().value = "bao://secret/web#url".into();
+        (f.adjust)(&mut f);
+        assert!(f.check());
+        assert_eq!(f.body()["reference"], true);
+        assert_eq!(f.path, "/api/shared-values/API_URL");
+    }
+
+    #[test]
+    fn a_backend_sends_its_kind_settings_and_workspaces() {
+        let ws = json!([{"id": "w1", "name": "Platform"}]);
+        let mut f = backend_form(None, &ws);
+        f.field("kind").unwrap().choose("aws");
+        f.field("Platform").unwrap().on = true;
+        (f.adjust)(&mut f);
+        assert!(f.get("config.address").unwrap().hidden && !f.get("config.region").unwrap().hidden);
+        assert!(f.get("Path prefix for Platform").unwrap().hidden, "prefixes are for OpenBao and Vault");
+        f.field("name").unwrap().value = "aws-prod".into();
+        f.field("config.region").unwrap().value = "eu-west-1".into();
+        f.field("config.accessKeyId").unwrap().value = "AKIA".into();
+        assert!(!f.check(), "a new backend needs its secret");
+        f.field("secret").unwrap().value = "s".into();
+        assert!(f.check());
+        let b = f.body();
+        assert_eq!(b["config"], json!({"region": "eu-west-1", "accessKeyId": "AKIA", "endpoint": ""}));
+        assert_eq!(b["workspaces"], json!(["w1"]));
+        assert_eq!(b["default"], false);
+    }
+
+    #[test]
+    fn editing_a_backend_keeps_its_workspaces_and_secret() {
+        let ws = json!([{"id": "w1", "name": "Platform"}, {"id": "w2", "name": "Media"}]);
+        let mut f = backend_form(Some(&json!({"id": "b1", "name": "bao"})), &ws);
+        (f.adjust)(&mut f);
+        f.fill(&json!({"id": "b1", "name": "bao", "kind": "openbao", "config": {"address": "https://b:8200", "mount": "kv", "extra": 1}, "hasSecret": true, "workspaces": ["w2"], "prefixes": {"w2": "media"}, "default": true, "version": 2}), BACKEND_INPUT);
+        assert!(f.get("Media").unwrap().on && !f.get("Path prefix for Media").unwrap().hidden);
+        assert!(f.check());
+        let b = f.body();
+        assert_eq!(b["secret"], "", "an empty secret keeps the stored one");
+        assert_eq!(b["prefixes"], json!({"w2": "media"}));
+        assert_eq!(b["config"]["extra"], 1);
+        assert_eq!(b["default"], true);
     }
 }

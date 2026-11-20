@@ -106,6 +106,8 @@ pub struct Field {
     pub on: bool,
     pub picked: Vec<bool>,
     pub error: String,
+    /// A rule the text must follow, and what to say when it does not.
+    pub valid: Option<(fn(&str) -> bool, &'static str)>,
 }
 
 impl Field {
@@ -128,6 +130,7 @@ impl Field {
             on: false,
             picked,
             error: String::new(),
+            valid: None,
         }
     }
     pub fn text(key: &'static str, label: &str) -> Field {
@@ -143,6 +146,10 @@ impl Field {
     }
     pub fn placeholder(mut self, p: &str) -> Field {
         self.placeholder = p.into();
+        self
+    }
+    pub fn valid(mut self, rule: fn(&str) -> bool, say: &'static str) -> Field {
+        self.valid = Some((rule, say));
         self
     }
     pub fn value(mut self, v: &str) -> Field {
@@ -208,13 +215,18 @@ impl Field {
     }
 
     /// Why the value cannot be sent, if it cannot.
-    fn problem(&self, editing: bool) -> Option<String> {
+    fn problem(&self) -> Option<String> {
         if self.hidden || self.disabled {
             return None;
         }
         let empty = self.value.trim().is_empty();
+        if let Some((rule, say)) = self.valid {
+            if !empty && !rule(self.value.trim()) {
+                return Some(say.into());
+            }
+        }
         match &self.kind {
-            Kind::Secret if self.required && empty && !editing => Some(format!("{} is required.", self.label)),
+            Kind::Secret if self.required && empty => Some(format!("{} is required.", self.label)),
             Kind::Text | Kind::Multi | Kind::Lines if self.required && empty => Some(format!("{} is required.", self.label)),
             Kind::Number if self.required && empty => Some(format!("{} is required.", self.label)),
             Kind::Number if !empty && self.value.trim().parse::<f64>().is_err() => Some(format!("{} must be a number.", self.label)),
@@ -293,6 +305,9 @@ pub struct Form {
     pub adjust: fn(&mut Form),
     /// The last changes before sending, on the body.
     pub shape: fn(&Form, &mut Value),
+    /// Reads Core's answer as the outcome to show (Ok) or an error (Err),
+    /// in place of `done`.
+    pub answer: Option<fn(&Value) -> Result<String, String>>,
     /// Stays open after saving (an editor), showing `done`.
     pub stay: bool,
     pub editing: bool,
@@ -324,6 +339,7 @@ impl Form {
             buttons: vec![],
             adjust: no_adjust,
             shape: no_shape,
+            answer: None,
             stay: false,
             editing: method != "POST",
             error: String::new(),
@@ -357,10 +373,9 @@ impl Form {
     /// Checks every field; false (with the reasons on the fields) when
     /// something must change first.
     pub fn check(&mut self) -> bool {
-        let editing = self.editing;
         let mut ok = true;
         for f in &mut self.fields {
-            f.error = f.problem(editing).unwrap_or_default();
+            f.error = f.problem().unwrap_or_default();
             ok &= f.error.is_empty();
         }
         ok
@@ -550,6 +565,12 @@ impl App {
                         }
                     }
                     f.notice = f.done.clone();
+                    if let Some(read) = f.answer {
+                        match read(&answer) {
+                            Ok(m) => f.notice = m,
+                            Err(m) => f.error = m,
+                        }
+                    }
                     if f.stay {
                         // Keep editing what was saved: the answer is the record.
                         if answer.is_object() && answer.get("id").is_some() {
