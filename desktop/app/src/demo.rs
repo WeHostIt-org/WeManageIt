@@ -642,7 +642,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_unread_count(3);
             s.set_list_area("Infrastructure".into());
             s.set_list_title("Servers".into());
-            s.set_list_description("Hosts WeManageIt manages through an agent or a Docker endpoint.".into());
+            s.set_list_description("Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace.".into());
             s.set_list_filter_placeholder("Filter servers".into());
             s.set_list_summary(format!("{} shown · updated live", list.len()).into());
             s.set_list_hint("Enter opens a server · ↑ and ↓ move the selection".into());

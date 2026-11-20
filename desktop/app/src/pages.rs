@@ -362,7 +362,12 @@ impl App {
         self.close_form();
         s.set_empty_title(SharedString::new());
         s.set_side_empty_title(SharedString::new());
-        s.set_list_cards(false);
+        s.set_list_cards(section == Section::Servers);
+        s.set_stats_compact(false);
+        s.set_stats_note(SharedString::new());
+        let fleet = section == Section::Servers;
+        s.set_list_filter_label(if fleet { "Find a Server" } else { "" }.into());
+        s.set_list_filter_hint(if fleet { "Search Server names or tags." } else { "" }.into());
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
@@ -467,8 +472,8 @@ impl App {
             ),
             Section::Servers => (
                 "Infrastructure",
-                "Servers",
-                "Hosts WeManageIt manages through an agent or a Docker endpoint.",
+                "Your Server Fleet",
+                "Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace.",
                 &[],
                 vec![action("terminal", "Open Terminal", false, true)],
                 "Enter opens a server · ↑ and ↓ move the selection",
@@ -546,7 +551,9 @@ impl App {
         s.set_stats(ModelRc::default());
         s.set_list_hint(hint.into());
         s.set_list_filter(SharedString::new());
-        s.set_list_filter_placeholder(format!("Filter {}", title.to_lowercase()).into());
+        s.set_list_filter_placeholder(
+            if section == Section::Servers { "production, toronto…".to_string() } else { format!("Filter {}", title.to_lowercase()) }.into(),
+        );
         s.set_list_selected(-1);
         s.set_list_rows(ModelRc::default());
         s.set_list_columns(match section {

@@ -370,7 +370,71 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if AppState.stats.length > 0: HorizontalLayout {
+    // The web's compact stat panel: counts side by side, a note at the end.
+    if AppState.stats.length > 0 && AppState.stats-compact: Rectangle {
+        height: 104px;
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        HorizontalLayout {
+            padding: 24px;
+            spacing: 32px;
+            for stat in AppState.stats: VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                accessible-role: AccessibleRole.text;
+                accessible-label: stat.label + ": " + stat.value;
+                Text {
+                    text: stat.value;
+                    font-size: 26px;
+                    font-weight: 700;
+                    color: stat.tone == 1 ? Tokens.good : stat.tone == 2 ? Tokens.warn : stat.tone == 3 ? Tokens.bad : stat.tone == 4 ? Graphite.cyan : Graphite.foreground;
+                }
+                Text {
+                    text: stat.label;
+                    font-size: Tokens.small-font;
+                    color: Tokens.description;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            if AppState.stats-note != "": Text {
+                width: min(400px, self.preferred-width);
+                text: AppState.stats-note;
+                color: Tokens.description;
+                font-size: Tokens.small-font;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+    }
+    // A labelled filter, as the web's filter form ("Find a Server").
+    if AppState.list-filter-label != "": VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: AppState.list-filter-label;
+            color: Graphite.foreground;
+            font-size: Tokens.small-font;
+            font-weight: 600;
+        }
+        LineEdit {
+            height: Tokens.control-height;
+            placeholder-text: AppState.list-filter-placeholder;
+            text <=> AppState.list-filter;
+            accessible-label: AppState.list-filter-label;
+            edited(text) => {
+                AppState.list-filter-edited(text);
+            }
+        }
+        if AppState.list-filter-hint != "": Text {
+            text: AppState.list-filter-hint;
+            color: Graphite.secondary;
+            font-size: 13px;
+        }
+    }
+    if AppState.stats.length > 0 && !AppState.stats-compact: HorizontalLayout {
         spacing: 12px;
         for stat in AppState.stats: StatCard {
             label: stat.label;
@@ -470,7 +534,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
-        if AppState.cal-days.length == 0: LineEdit {
+        if AppState.cal-days.length == 0 && AppState.list-filter-label == "": LineEdit {
             width: 300px;
             height: 34px;
             placeholder-text: AppState.list-filter-placeholder;

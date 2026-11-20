@@ -446,6 +446,14 @@ export global AppState {
     in property <string> empty-title;
     in property <string> empty-text;
     in property <ActionItem> empty-action;
+    // The stat row as one panel of counts with a note (the web's fleet
+    // summary), rather than separate cards.
+    in property <bool> stats-compact;
+    in property <string> stats-note;
+    // The filter as a labelled field across the page (the web's filter
+    // form); empty keeps the small filter in the toolbar.
+    in property <string> list-filter-label;
+    in property <string> list-filter-hint;
     // The list drawn as the web's cards rather than a table.
     in property <bool> list-cards;
     // The side panel of a list-and-editor page before a row is chosen.
