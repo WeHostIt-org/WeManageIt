@@ -26,6 +26,8 @@ pub struct Look {
     pub side: Option<(&'static str, &'static str)>,
     /// Choosing a row opens this form for it (the web's list and editor).
     pub edit: Option<&'static str>,
+    /// The list is drawn as cards, as the web's.
+    pub cards: bool,
 }
 
 /// The look of a catalog page's tab.
@@ -37,6 +39,12 @@ pub fn look(slug: &str, tab: i32) -> Option<&'static Look> {
 /// is not a form.
 pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
     integrations::open(app, id, item)
+}
+
+/// Runs a row's button that shows a secret once (after any confirm); false
+/// when the id is an ordinary request.
+pub fn act(app: &App, id: &str, path: &str) -> bool {
+    integrations::act(app, id, path)
 }
 
 /// `--demo`: a form drawn with sample choices, without a server.
@@ -211,6 +219,7 @@ impl Field {
             Kind::Number if self.required && empty => Some(format!("{} is required.", self.label)),
             Kind::Number if !empty && self.value.trim().parse::<f64>().is_err() => Some(format!("{} must be a number.", self.label)),
             Kind::Select(_) if self.required && self.choice().is_empty() => Some(format!("Choose {}.", self.label.to_lowercase())),
+            Kind::Check if self.required && !self.on => Some(format!("Tick “{}” first.", self.label)),
             _ => None,
         }
     }
@@ -271,6 +280,9 @@ pub struct Form {
     /// The record as read (with what Core shows but does not take, such as
     /// whether a secret is stored).
     pub record: Value,
+    /// What the form chooses from beyond its own options (such as the
+    /// targets of each action), for `adjust`.
+    pub data: Value,
     pub done: String,
     pub reveal: Option<Reveal>,
     /// In the page's side panel rather than a dialog.
@@ -305,6 +317,7 @@ impl Form {
             load: None,
             base: Value::Object(Map::new()),
             record: Value::Null,
+            data: Value::Null,
             done: "Saved.".into(),
             reveal: None,
             inline: false,
@@ -608,6 +621,27 @@ impl App {
                     }
                 }
                 app.form_paint(true);
+            });
+        });
+    }
+
+    /// Sends a request whose answer holds a secret shown once: `pick` finds
+    /// it, with the dialog's note, given Core's address.
+    pub fn reveal_call(&self, method: &'static str, path: String, title: &'static str, pick: fn(&Value, &str) -> Option<(String, String)>) {
+        let Some(client) = self.client() else { return };
+        let origin = client.base_url().trim_end_matches('/').to_string();
+        self.summary("Working…");
+        self.rt.spawn(async move {
+            let result = client.call(method, &path, &[], None).await;
+            on_ui(move |app, _| match result {
+                Ok(v) => match pick(&v, &origin) {
+                    Some((secret, note)) => {
+                        app.summary("Done. Copy the secret now; it is not shown again.");
+                        app.reveal_secret(title, &note, secret);
+                    }
+                    None => app.summary("Core sent no secret."),
+                },
+                Err(e) => app.summary(format!("Not done: {}", crate::pages::explain(&e))),
             });
         });
     }

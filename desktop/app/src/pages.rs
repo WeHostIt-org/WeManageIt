@@ -362,6 +362,7 @@ impl App {
         self.close_form();
         s.set_empty_title(SharedString::new());
         s.set_side_empty_title(SharedString::new());
+        s.set_list_cards(false);
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };

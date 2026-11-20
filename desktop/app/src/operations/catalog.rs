@@ -619,6 +619,7 @@ pub fn setup(s: &AppState, tab: i32) {
     super::toolbar(s, bar);
     s.set_list_hint(current().hint.into());
     s.set_empty_title(SharedString::new());
+    s.set_list_cards(crate::forms::look(current().slug, tab).is_some_and(|l| l.cards));
     let side = crate::forms::look(current().slug, tab).and_then(|l| l.side).unwrap_or_default();
     s.set_side_empty_title(side.0.into());
     s.set_side_empty_text(side.1.into());
@@ -921,6 +922,9 @@ impl App {
                 return true;
             }
             ops.armed.clear();
+        }
+        if crate::forms::act(self, id, &p) {
+            return true;
         }
         self.request(act.method, p, (act.body)(&item), act.done);
         true

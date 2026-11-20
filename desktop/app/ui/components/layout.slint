@@ -5,6 +5,7 @@ import { Button } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { ActionItem, Stat } from "../state.slint";
+import { TableColumn, TableRow } from "data-table.slint";
 
 // The web's empty panel: a mark, a title, what to do, and a button.
 export component EmptyState inherits Rectangle {
@@ -98,6 +99,93 @@ export component StatRow inherits HorizontalLayout {
                 text: s.label;
                 color: Tokens.description;
                 font-size: Tokens.small-font;
+            }
+        }
+    }
+}
+
+// The web's card grid: each row a card with its first cell as the title
+// and the other cells as labelled lines; tagged cells draw as tags.
+export component CardGrid inherits Flickable {
+    in property <[TableColumn]> columns;
+    in property <[TableRow]> rows;
+    in property <int> per-row: 3;
+    in-out property <int> selected: -1;
+    callback chosen(int);
+    property <length> gap: 12px;
+    property <length> card-width: (self.width - (per-row - 1) * gap) / per-row;
+    property <length> card-height: 64px + (root.columns.length - 1) * 22px;
+    content-height: Math.ceil(root.rows.length / per-row) * (card-height + gap);
+    accessible-role: AccessibleRole.list;
+    for row[i] in root.rows: Rectangle {
+        x: Math.mod(i, per-row) * (card-width + gap);
+        y: Math.floor(i / per-row) * (card-height + gap);
+        width: card-width;
+        height: card-height;
+        background: touch.has-hover || root.selected == i ? Graphite.panel-raised : Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: root.selected == i ? Graphite.cyan : Graphite.edge;
+        accessible-role: AccessibleRole.button;
+        accessible-label: row.cells[0].text;
+        accessible-action-default => {
+            root.selected = i;
+            root.chosen(i);
+        }
+        VerticalLayout {
+            padding: 14px;
+            spacing: 4px;
+            alignment: start;
+            Text {
+                text: row.cells[0].text;
+                color: Graphite.foreground;
+                font-weight: 700;
+                font-size: 15px;
+                overflow: elide;
+            }
+            if row.cells[0].sub != "": Text {
+                text: row.cells[0].sub;
+                color: Tokens.description;
+                font-size: 13px;
+                overflow: elide;
+            }
+            for c[ci] in row.cells: HorizontalLayout {
+                visible: ci > 0 && c.text != "";
+                height: ci > 0 && c.text != "" ? 18px : 0px;
+                spacing: 6px;
+                if ci > 0 && root.columns[ci].title != "": Text {
+                    text: root.columns[ci].title + ":";
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                }
+                if c.tone >= 1 && c.tone <= 4: Rectangle {
+                    width: tag.preferred-width + 12px;
+                    border-radius: 4px;
+                    background: c.tone == 1 ? Tokens.good-tint : c.tone == 2 ? Tokens.warn-tint : c.tone == 3 ? Tokens.bad-tint : Graphite.panel-raised;
+                    tag := Text {
+                        text: c.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: c.tone == 1 ? Tokens.good : c.tone == 2 ? Tokens.warn : c.tone == 3 ? Tokens.bad : Graphite.cyan;
+                    }
+                }
+                if c.tone < 1 || c.tone > 4: Text {
+                    text: c.text + (c.sub != "" && c.tone == 0 ? " · " + c.sub : "");
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.selected = i;
+                root.chosen(i);
             }
         }
     }

@@ -54,13 +54,15 @@ pub fn catalog(s: &AppState, which: &str) {
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
         let Ops::Catalog(p) = &ops else { return };
-        let Some(look) = crate::forms::look(p.spec.slug, tab).filter(|l| l.edit.is_some()) else {
+        let look = crate::forms::look(p.spec.slug, tab);
+        if look.is_some_and(|l| l.edit.is_some()) {
+            s.set_list_selected(-1);
+        } else {
             super::catalog::demo_side(s, &ops);
-            return;
-        };
-        s.set_list_selected(-1);
+        }
+        let Some(look) = look else { return };
         match form {
-            "edit" => crate::forms::demo(s, look.edit.unwrap_or_default(), p.items.first()),
+            "edit" => crate::forms::demo(s, look.edit.unwrap_or(look.add.map(|a| a.0).unwrap_or_default()), p.items.first()),
             "add" => crate::forms::demo(s, look.add.map(|a| a.0).unwrap_or_default(), None),
             _ => {}
         }

@@ -2,7 +2,7 @@
 //! repository, deploy, refresh or apply a resource sync, or run a
 //! Procedure, Flow, build or checkout pull. The side panel lists recent
 //! deliveries with their outcome and job. Creating, editing, turning off and
-//! rotating a trigger's secret (shown once) stay in the browser.
+//! making a trigger's secret (shown once) are native (forms/).
 
 use serde_json::{json, Value};
 
@@ -63,11 +63,22 @@ fn trigger_side(v: &Value, now: i64) -> Side {
         rows: list(v, "items").iter().map(|d| delivery_row(d, now)).collect(),
         empty: if loaded { "No deliveries yet.".into() } else { "Loading deliveries…".into() },
         text: format!("{} · Repository {}", action(&s(v, "action")), or_dash(&s(v, "repositoryId"))),
-        buttons: vec![if v["enabled"].as_bool() == Some(true) { "wh-off" } else { "wh-on" }],
+        buttons: vec!["wh-edit", "wh-secret", if v["enabled"].as_bool() == Some(true) { "wh-off" } else { "wh-on" }],
     }
 }
 
 const ACTS: &[Act] = &[
+    Act { id: "wh-edit", label: "Edit", primary: false, method: "FORM", path: |_| Some(String::new()), body: |_| None, confirm: None, done: "" },
+    Act {
+        id: "wh-secret",
+        label: "Secret",
+        primary: false,
+        method: "POST",
+        path: |v| with_id("/api/webhooks/{}/secret", v, "id"),
+        body: |_| None,
+        confirm: Some("Make a new secret? A current secret stops working immediately."),
+        done: "",
+    },
     Act {
         id: "wh-off",
         label: "Turn Off…",
@@ -94,7 +105,7 @@ pub static GIT_WEBHOOKS: Spec = Spec {
     slug: "webhooks",
     crumb: "Integrations › Git Webhooks",
     title: "Git Webhooks",
-    description: "What a push to a repository sets off, and the deliveries each trigger has received.",
+    description: "Turn authenticated pushes into queued deployments and workflows.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/webhooks",
@@ -108,12 +119,12 @@ pub static GIT_WEBHOOKS: Spec = Spec {
         stats: None,
         toolbar: &[],
         acts: ACTS,
-        empty: "No webhook triggers. Add one in the browser.",
+        empty: "No webhook triggers yet.",
         body: None,
         chart: None,
         demo: || json!([{"id": "w1", "name": "media-stack push", "repositoryId": "g1", "action": "git.deploy", "targetId": "", "enabled": true, "hasSecret": true, "version": 2, "items": [{"sequence": 4, "ref": "refs/heads/main", "commit": "4f2a9c81d0e3", "outcome": "accepted", "detail": "", "jobState": "succeeded", "receivedAt": "2026-11-19T08:00:00Z"}]}, {"id": "w2", "name": "lab nightly", "repositoryId": "g2", "action": "flow.run", "targetId": "f7", "enabled": false, "hasSecret": false}]),
     }],
     web: "/#Git%20webhooks",
     live: "",
-    hint: "Administrators only · Turn Off… asks once more · create, edit and rotate secrets in the browser",
+    hint: "Administrators only · Turn Off… and Secret ask once more · a secret is shown once; removing stays in the browser",
 };

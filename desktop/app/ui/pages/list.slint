@@ -9,7 +9,7 @@ import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section } from "../state.slint";
 import { FormPanel } from "../components/form.slint";
-import { EmptyState } from "../components/layout.slint";
+import { EmptyState, CardGrid } from "../components/layout.slint";
 
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
@@ -713,7 +713,18 @@ export component ListPage inherits VerticalLayout {
                     AppState.list-action(id, -1);
                 }
             }
-            if !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
+            // Pages the web draws as cards (forms/ Look.cards).
+            if AppState.list-cards && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+                vertical-stretch: 1;
+                columns: AppState.list-columns;
+                rows: AppState.list-rows;
+                per-row: AppState.list-side-width > 0 ? 2 : 3;
+                selected <=> AppState.list-selected;
+                chosen(i) => {
+                    AppState.list-selected-changed(i);
+                }
+            }
+            if !AppState.list-cards && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

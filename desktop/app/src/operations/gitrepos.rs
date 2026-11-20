@@ -2,7 +2,7 @@
 //! deploys Compose projects from, with Sync, Deploy and Convert to a Git
 //! Stack, and the Git accounts they sign in with. The side panel shows the
 //! last synced Compose file. Adding and editing repositories and accounts,
-//! and the webhook secret (shown once), stay in the browser.
+//! and making a webhook secret (shown once), are native (forms/).
 
 use serde_json::{json, Value};
 
@@ -53,7 +53,7 @@ fn repo_side(v: &Value, now: i64) -> Side {
         ],
         if compose.is_empty() { "No Compose file saved yet. Sync fetches it.".into() } else { format!("Synced Compose file:\n\n{compose}") },
     );
-    side.buttons = vec!["gr-sync", "gr-deploy", "gr-convert"];
+    side.buttons = if yes(v, "webhook") { vec!["gr-edit", "gr-secret", "gr-deploy", "gr-sync"] } else { vec!["gr-edit", "gr-deploy", "gr-sync"] };
     side
 }
 
@@ -64,7 +64,7 @@ fn account_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 }
 
 fn account_side(v: &Value, _now: i64) -> Side {
-    facts(
+    let mut side = facts(
         &s(v, "name"),
         &[
             ("Address", s(v, "address").into_owned()),
@@ -72,11 +72,31 @@ fn account_side(v: &Value, _now: i64) -> Side {
             ("Access Token", if yes(v, "hasToken") { "Set".into() } else { "None".into() }),
             ("Own CA", if yes(v, "hasCA") { "Yes".into() } else { "No".into() }),
         ],
-        "Tokens are write-only. Add and edit accounts in the browser.".into(),
-    )
+        "Tokens are write-only and never shown.".into(),
+    );
+    side.buttons = vec!["ga-edit"];
+    side
 }
 
+/// Opens a form (forms/integrations.rs).
+const fn form(id: &'static str, label: &'static str) -> Act {
+    Act { id, label, primary: false, method: "FORM", path: |_| Some(String::new()), body: |_| None, confirm: None, done: "" }
+}
+
+const ACCOUNT_ACTS: &[Act] = &[form("ga-edit", "Edit Account")];
+
 const ACTS: &[Act] = &[
+    form("gr-edit", "Edit"),
+    Act {
+        id: "gr-secret",
+        label: "Webhook Secret",
+        primary: false,
+        method: "POST",
+        path: |v| with_id("/api/git/repositories/{}/webhook-secret", v, "id"),
+        body: |_| None,
+        confirm: Some("Make a new webhook secret? The previous one stops working."),
+        done: "",
+    },
     Act {
         id: "gr-sync",
         label: "Sync",
@@ -126,9 +146,9 @@ pub static GIT_REPOSITORIES: Spec = Spec {
             side: repo_side,
             detail: Some("/api/git/repositories/{id}/snapshot"),
             stats: None,
-            toolbar: &[],
+            toolbar: &["gr-convert"],
             acts: ACTS,
-            empty: "No repositories. Add one in the browser.",
+            empty: "No repositories yet.",
             body: None,
             chart: None,
             demo: || json!([{"id": "g1", "name": "media-stack", "provider": "github", "url": "https://github.com/acme/media-stack.git", "branch": "main", "composePath": "compose.yaml", "project": "media", "webhook": true, "autoDeploy": true, "version": 3, "lastCommit": "4f2a9c81d0e3", "syncedAt": "2026-11-19T08:00:00Z", "content": "services:\n  jellyfin:\n    image: jellyfin/jellyfin:10.10"}, {"id": "g2", "name": "lab-tools", "provider": "gitlab", "url": "https://gitlab.lan/ops/lab-tools.git", "branch": "", "composePath": "docker-compose.yml", "project": "", "version": 1}]),
@@ -144,7 +164,7 @@ pub static GIT_REPOSITORIES: Spec = Spec {
             detail: None,
             stats: None,
             toolbar: &[],
-            acts: &[],
+            acts: ACCOUNT_ACTS,
             empty: "No Git accounts. Public repositories need none.",
             body: None,
             chart: None,
@@ -153,5 +173,5 @@ pub static GIT_REPOSITORIES: Spec = Spec {
     ],
     web: "/#Git%20repositories",
     live: "",
-    hint: "Administrators only · add and edit repositories and accounts, and set up webhook secrets, in the browser",
+    hint: "Administrators only · tokens and webhook secrets are never shown again after they are made; removing stays in the browser",
 };
