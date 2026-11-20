@@ -660,6 +660,15 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        for p in AppState.list-pickers: ComboBox {
+            height: 34px;
+            width: 120px;
+            model: p.options;
+            current-index: p.chosen;
+            selected(value) => {
+                AppState.list-picker-chosen(p.id, self.current-index);
+            }
+        }
         // The web's search across the page.
         if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off && AppState.list-filter-wide: LineEdit {
             horizontal-stretch: 1;
@@ -681,13 +690,24 @@ export component ListPage inherits VerticalLayout {
                 AppState.list-filter-edited(text);
             }
         }
+        for p in AppState.list-pickers-after: ComboBox {
+            height: 34px;
+            width: 160px;
+            model: p.options;
+            current-index: p.chosen;
+            selected(value) => {
+                AppState.list-picker-chosen(p.id, self.current-index);
+            }
+        }
         if !AppState.list-filter-wide: Rectangle {
             horizontal-stretch: 1;
         }
         for action in AppState.list-actions: VerticalLayout {
             alignment: center;
             Button {
-                text: action.label;
+                text: Icons.name(action.label);
+                icon: Icons.of(action.label);
+                label-for-icon: Icons.name(action.label);
                 primary: action.primary;
                 enabled: !action.needs-row || (AppState.list-selected >= 0 && AppState.list-selected < AppState.list-rows.length);
                 clicked => {
@@ -695,6 +715,11 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+    }
+    if !AppState.list-text-only && AppState.list-note != "": Text {
+        text: AppState.list-note;
+        color: Graphite.foreground;
+        font-size: 14px;
     }
     if !AppState.list-text-only && AppState.list-summary != "": HorizontalLayout {
         Rectangle {
@@ -1158,10 +1183,27 @@ export component ListPage inherits VerticalLayout {
                 selected <=> AppState.list-selected;
                 button-width: AppState.list-button-width;
                 menu: AppState.list-menu;
+                row-actions: AppState.list-row-actions;
+                row-menus: AppState.list-row-menus;
+                actions-title: AppState.list-actions-title;
+                actions-width: AppState.list-actions-width;
+                tall-rows: AppState.list-row-height;
+                sortable: AppState.list-sortable;
+                sort-column: AppState.list-sort-column;
+                sort-desc: AppState.list-sort-desc;
+                sort-clicked(c) => {
+                    AppState.list-sort-clicked(c);
+                }
+                // With a footer the table ends after its rows, as the web's.
+                max-height: AppState.list-footer != "" ? self.natural-height : 100000px;
                 button-clicked(i) => {
                     AppState.list-action("row-button", i);
                 }
                 menu-chosen(i, id) => {
+                    AppState.list-selected = i;
+                    AppState.list-action(id, i);
+                }
+                row-action(i, id) => {
                     AppState.list-selected = i;
                     AppState.list-action(id, i);
                 }
@@ -1174,6 +1216,25 @@ export component ListPage inherits VerticalLayout {
                 toggled(i) => {
                     AppState.list-toggled(i);
                 }
+            }
+            if AppState.list-footer != "" || AppState.list-footer-right != "": HorizontalLayout {
+                padding-top: 4px;
+                Text {
+                    text: AppState.list-footer;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: AppState.list-footer-right;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                }
+            }
+            if AppState.list-footer != "": Rectangle {
+                vertical-stretch: 1;
             }
             if AppState.compose-placeholder != "": HorizontalLayout {
                 spacing: 8px;

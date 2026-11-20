@@ -299,6 +299,17 @@ pub struct ContainerItem {
     pub state: String,
     pub status: String,
     pub labels: std::collections::BTreeMap<String, String>,
+    /// When it was created (Unix seconds).
+    pub created: i64,
+    pub ports: Vec<ContainerPort>,
+}
+
+/// A port of a container; published when `public_port` is set.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub struct ContainerPort {
+    pub public_port: i64,
+    pub private_port: i64,
 }
 
 impl ContainerItem {

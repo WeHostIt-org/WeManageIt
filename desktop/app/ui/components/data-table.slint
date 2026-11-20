@@ -35,6 +35,11 @@ export struct TableMenuItem {
     label: string,
 }
 
+// A row's own buttons ("@stop" is an icon), or its More menu.
+export struct RowButtons {
+    items: [TableMenuItem],
+}
+
 export component DataTable inherits Rectangle {
     in property <[TableColumn]> columns;
     in property <[TableRow]> rows;
@@ -51,8 +56,23 @@ export component DataTable inherits Rectangle {
     callback menu-chosen(int, string);
     // Inside a section card: no frame of its own.
     in property <bool> flat;
+    // Each row's own buttons in an Actions column, then its More menu
+    // (row-menus) as the web's: an ellipsis icon.
+    in property <[RowButtons]> row-actions;
+    in property <[RowButtons]> row-menus;
+    in property <string> actions-title;
+    in property <length> actions-width;
+    in property <length> tall-rows;
+    callback row-action(int, string);
+    // The first `sortable` columns sort the list when their heading is
+    // clicked; the sorted one shows its direction.
+    in property <int> sortable;
+    in property <int> sort-column: -1;
+    in property <bool> sort-desc;
+    callback sort-clicked(int);
+    property <length> row-h: root.tall-rows > 0 ? root.tall-rows : Tokens.row-height;
     // The height that shows every row without scrolling.
-    out property <length> natural-height: (root.columns.length > 0 && root.columns[0].title == "" ? 0px : Tokens.table-head-height) + (root.rows.length == 0 ? 64px : root.rows.length * Tokens.row-height);
+    out property <length> natural-height: (root.columns.length > 0 && root.columns[0].title == "" ? 0px : Tokens.table-head-height) + (root.rows.length == 0 ? 64px : root.rows.length * root.row-h);
     property <length> menu-width: root.menu.length > 0 ? 36px : 0px;
     background: root.flat ? transparent : Tokens.table-bg;
     border-radius: root.flat ? 0px : Tokens.table-radius;
@@ -105,14 +125,21 @@ export component DataTable inherits Rectangle {
             HorizontalLayout {
                 padding-left: Tokens.cell-padding;
                 padding-right: Tokens.cell-padding;
-                for col in root.columns: Text {
+                for col[ci] in root.columns: Text {
                     // Columns shrink together when the window is narrower
                     // than their widths; rows below use the same sizing.
                     min-width: 40px;
                     preferred-width: col.width;
                     horizontal-stretch: col.width / 1px;
                     overflow: elide;
-                    text: col.title;
+                    text: col.title + (ci == root.sort-column ? (root.sort-desc ? " ↓" : " ↑") : "");
+                    TouchArea {
+                        enabled: ci < root.sortable;
+                        mouse-cursor: ci < root.sortable ? pointer : default;
+                        clicked => {
+                            root.sort-clicked(ci);
+                        }
+                    }
                     color: Graphite.secondary;
                     font-size: Tokens.table-head-font;
                     font-weight: Tokens.table-head-weight;
@@ -122,6 +149,15 @@ export component DataTable inherits Rectangle {
                 }
                 Rectangle {
                     width: root.button-width + root.menu-width;
+                }
+                if root.actions-width > 0: Text {
+                    width: root.actions-width;
+                    text: root.actions-title;
+                    color: Graphite.secondary;
+                    font-size: Tokens.table-head-font;
+                    font-weight: Tokens.table-head-weight;
+                    letter-spacing: Tokens.table-head-spacing;
+                    vertical-alignment: center;
                 }
             }
             Rectangle {
@@ -140,7 +176,7 @@ export component DataTable inherits Rectangle {
         ListView {
             vertical-stretch: 1;
             for row[i] in root.rows: Rectangle {
-                height: Tokens.row-height;
+                height: root.row-h;
                 background: i == root.selected ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
                 accessible-role: AccessibleRole.list-item;
                 accessible-label: row.cells.length > 0 ? row.cells[0].text : "";
@@ -179,6 +215,25 @@ export component DataTable inherits Rectangle {
                                 overflow: elide;
                             }
                         }
+                        // The web's badge with a line under it (60-69: the
+                        // badge's tone plus 60).
+                        if cell.tone >= 60 && cell.tone < 70: VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                alignment: start;
+                                Tag {
+                                    text: cell.text;
+                                    tone: cell.tone - 60;
+                                }
+                            }
+                            if cell.sub != "": Text {
+                                text: cell.sub;
+                                color: Graphite.secondary;
+                                font-size: Tokens.cell-sub-font;
+                                overflow: elide;
+                            }
+                        }
                         // The web's row link (40), status text (41 good,
                         // 42 warning, 43 bad): coloured text, no badge; and
                         // its mono text (44: addresses, paths).
@@ -195,7 +250,8 @@ export component DataTable inherits Rectangle {
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
-                                color: Graphite.muted;
+                                color: cell.tone == 45 ? Graphite.secondary : Graphite.muted;
+                                font-family: cell.tone == 45 ? Tokens.mono : "";
                                 font-size: Tokens.cell-sub-font;
                                 overflow: elide;
                             }
@@ -293,6 +349,84 @@ export component DataTable inherits Rectangle {
                                 clicked => {
                                     root.selected = i;
                                     root.button-clicked(i);
+                                }
+                            }
+                        }
+                    }
+                    if root.actions-width > 0: HorizontalLayout {
+                        width: root.actions-width;
+                        alignment: start;
+                        spacing: 4px;
+                        if i < root.row-actions.length: HorizontalLayout {
+                            spacing: 4px;
+                            for b in root.row-actions[i].items: VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    height: 32px;
+                                    flat: Icons.of(b.label) != "";
+                                    text: Icons.name(b.label);
+                                    icon: Icons.of(b.label);
+                                    label-for-icon: Icons.name(b.label);
+                                    clicked => {
+                                        root.selected = i;
+                                        root.selection-changed(i);
+                                        root.row-action(i, b.id);
+                                    }
+                                }
+                            }
+                        }
+                        if i < root.row-menus.length && root.row-menus[i].items.length > 0: VerticalLayout {
+                            alignment: center;
+                            Button {
+                                height: 32px;
+                                flat: true;
+                                icon: Icons.more;
+                                label-for-icon: "More Actions";
+                                clicked => {
+                                    root.selected = i;
+                                    root.selection-changed(i);
+                                    more-popup.show();
+                                }
+                            }
+                            more-popup := PopupWindow {
+                                x: 32px - 240px;
+                                y: 32px;
+                                width: 240px;
+                                Rectangle {
+                                    background: Graphite.panel;
+                                    border-radius: Tokens.radius;
+                                    border-width: 1px;
+                                    border-color: Graphite.edge;
+                                    drop-shadow-blur: 14px;
+                                    drop-shadow-color: #00000080;
+                                    VerticalLayout {
+                                        padding-top: 4px;
+                                        padding-bottom: 4px;
+                                        for item in root.row-menus[i].items: Rectangle {
+                                            height: 34px;
+                                            background: more-touch.has-hover ? Graphite.selected : transparent;
+                                            accessible-role: AccessibleRole.button;
+                                            accessible-label: item.label;
+                                            accessible-action-default => {
+                                                root.row-action(i, item.id);
+                                            }
+                                            Text {
+                                                x: 12px;
+                                                height: parent.height;
+                                                text: item.label;
+                                                color: more-touch.has-hover ? Graphite.cyan : Graphite.foreground;
+                                                font-size: 14px;
+                                                vertical-alignment: center;
+                                                accessible-role: AccessibleRole.none;
+                                            }
+                                            more-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.row-action(i, item.id);
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

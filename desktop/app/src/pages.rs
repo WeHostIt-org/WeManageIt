@@ -212,6 +212,7 @@ pub(crate) fn reset_look(s: &AppState) {
     s.set_list_card_height(0.0);
     s.set_list_sections(ModelRc::default());
     s.set_side_empty_title(SharedString::new());
+    crate::docker::clear(s);
 }
 
 pub(crate) fn fleet_heading(s: &AppState, section: Section) {
@@ -266,7 +267,6 @@ pub(crate) fn fleet_heading(s: &AppState, section: Section) {
     s.set_list_filter_placeholder(find.into());
     s.set_list_tabs(ModelRc::new(VecModel::from(
         match section {
-            Section::Containers => vec!["Running", "All"],
             Section::Images => IMAGE_TABS.to_vec(),
             Section::Stacks => vec!["All", "Running", "Stopped"],
             _ => vec![],
@@ -276,13 +276,7 @@ pub(crate) fn fleet_heading(s: &AppState, section: Section) {
         .collect::<Vec<_>>(),
     )));
     s.set_list_actions(ModelRc::new(VecModel::from(match section {
-        Section::Containers => vec![
-            action("start", "Start", false, true),
-            action("stop", "Stop", false, true),
-            action("restart", "Restart", false, true),
-            action("logs", "Logs", false, true),
-            action("terminal", "Open Terminal", false, true),
-        ],
+        Section::Containers => vec![action("ctr-refresh", "@refresh", false, false)],
         _ => vec![],
     })));
 }
@@ -358,6 +352,16 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_list_side_activated(move |row| a.side_activated(row));
     let a = app.clone();
     s.on_section_action(move |section, id, row| a.section_action(&section, &id, row));
+    let a = app.clone();
+    s.on_list_picker_chosen(move |id, index| {
+        crate::docker::choose(&id, index);
+        a.render();
+    });
+    let a = app.clone();
+    s.on_list_sort_clicked(move |c| {
+        crate::docker::sort_clicked(c);
+        a.render();
+    });
     let a = app.clone();
     s.on_list_toggled(move |row| a.toggled(row));
     let a = app.clone();
@@ -515,6 +519,7 @@ impl App {
         s.set_list_card_width(0.0);
         s.set_list_card_height(0.0);
         s.set_list_sections(ModelRc::default());
+        crate::docker::clear(&s);
         s.set_list_flat(false);
         s.set_list_side_off(false);
         s.set_list_tabs_side(false);
@@ -664,14 +669,8 @@ impl App {
                 "Infrastructure",
                 "Containers",
                 "The things you run, and everything you need to keep them running.",
-                &["Running", "All"],
-                vec![
-                    action("start", "Start", false, true),
-                    action("stop", "Stop", false, true),
-                    action("restart", "Restart", false, true),
-                    action("logs", "Logs", false, true),
-                    action("terminal", "Open Terminal", false, true),
-                ],
+                &[],
+                vec![action("ctr-refresh", "@refresh", false, false)],
                 "Enter shows a container's logs",
             ),
             Section::Executions => (
@@ -1658,6 +1657,18 @@ impl App {
                     }
                 }
             }
+            Data::Containers(list) if s.get_section() == Section::Containers => {
+                let role = if crate::operations::is_admin(&s) {
+                    "admin"
+                } else if s.get_role_label() == "Viewer" {
+                    "viewer"
+                } else {
+                    "operator"
+                };
+                let (v, t) = crate::docker::render(&s, list, &filter, role);
+                visible = v;
+                table = t;
+            }
             Data::Containers(list) => {
                 for (i, (e, c)) in list.iter().enumerate() {
                     if (tab == 0 && c.state != "running") || !keep(format!("{} {} {} {} {}", c.name(), c.image, c.stack(), e.name, c.id)) {
@@ -1929,7 +1940,7 @@ impl App {
             self.ops_reselected(reselect);
         }
         // The web shows no count; only a filtered list says how much is hidden.
-        s.set_list_summary(if shown == total { String::new() } else { format!("{shown} of {total} shown") }.into());
+        s.set_list_summary(if shown == total || s.get_section() == Section::Containers { String::new() } else { format!("{shown} of {total} shown") }.into());
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
         }
@@ -2178,6 +2189,27 @@ impl App {
         });
     }
 
+    /// A Containers row's action, or the toolbar's refresh.
+    fn container_action(&self, id: &str, row: i32) {
+        if id == "ctr-refresh" {
+            return self.load();
+        }
+        let item = match (&*self.data.borrow(), self.index(row)) {
+            (Data::Containers(l), Some(i)) => l.get(i).cloned(),
+            _ => None,
+        };
+        let Some((e, c)) = item else { return };
+        match id {
+            "ctr-kill" => self.open_form(crate::docker::kill_form(&e, &c)),
+            "ctr-duplicate" => self.open_form(crate::docker::duplicate_form(&e, &c)),
+            "ctr-exec" => self.open_form(crate::docker::exec_form(&e, &c)),
+            // The web's editor (ports, mounts, build sources) and its move
+            // plan with a data copy: the web view's.
+            "ctr-edit" | "ctr-move" => self.open_browser("/#Containers"),
+            verb => self.open_form(crate::docker::lifecycle_form(&e, &c, verb.trim_start_matches("ctr-"))),
+        }
+    }
+
     /// A button in a section under the cards (Servers: SSH Servers,
     /// Onboarding Keys).
     fn section_action(&self, section: &str, id: &str, row: i32) {
@@ -2208,6 +2240,9 @@ impl App {
     fn list_action(&self, id: &str, row: i32) {
         if self.ops_action(id, row) {
             return;
+        }
+        if id.starts_with("ctr-") {
+            return self.container_action(id, row);
         }
         match id {
             "srv-key" => return self.open_form(crate::forms::infra::onboarding_key_form()),
@@ -3499,6 +3534,7 @@ async fn fetch(
         Section::Inventory | Section::Hardware => assets(client, section == Section::Hardware).await?,
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+            crate::docker::set_servers(&envs);
             containers_on(client, &envs).await
         }
         Section::Executions => {

@@ -160,26 +160,23 @@ fn fleet_page(s: &AppState, which: &str) {
     };
     crate::pages::fleet_heading(s, section);
     s.set_list_summary(slint::SharedString::new());
-    s.set_list_tab(if section == Section::Containers { 1 } else { 0 });
+    s.set_list_tab(0);
     let servers = [("e1", "web-01"), ("e2", "nas-01")];
     match section {
         Section::Containers => {
-            let c = |id: &str, name: &str, image: &str, state: &str, status: &str| ContainerItem {
-                id: id.into(),
-                names: vec![format!("/{name}")],
-                image: image.into(),
-                state: state.into(),
-                status: status.into(),
-                labels: Default::default(),
-            };
-            let list = [
-                ("web-01", c("a3f91c2e7b10", "authentik-server", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days")),
-                ("web-01", c("c4e8f1027d66", "gitlab", "gitlab/gitlab-ce:18.5.1-ce.0", "running", "Up 2 hours (unhealthy)")),
-                ("nas-01", c("5be2a91d0c47", "jellyfin", "jellyfin/jellyfin:10.9", "running", "Up 3 days")),
-                ("nas-01", c("0d71c6e2b893", "backup-job", "restic/restic:0.17", "exited", "Exited (0) 2 hours ago")),
-            ];
-            s.set_list_columns(rows::container_columns());
-            s.set_list_rows(rows::model(list.iter().map(|(srv, c)| rows::container_row(srv, c)).collect()));
+            // The records the web harness serves too (docker-demo.json).
+            let v: serde_json::Value = serde_json::from_str(include_str!("docker-demo.json")).unwrap_or_default();
+            let envs: Vec<wmi_desktop_core::models::Environment> = serde_json::from_value(v["servers"].clone()).unwrap_or_default();
+            crate::docker::set_servers(&envs);
+            let list: Vec<_> = envs
+                .iter()
+                .flat_map(|e| {
+                    let items: Vec<ContainerItem> = serde_json::from_value(v["containers"][&e.id].clone()).unwrap_or_default();
+                    items.into_iter().map(move |c| (e.clone(), c))
+                })
+                .collect();
+            let (_, table) = crate::docker::render(s, &list, "", "admin");
+            s.set_list_rows(rows::model(table));
         }
         Section::Images => {
             let img = |id: &str, tag: &str, size: i64, n: i64| LocalImage {
@@ -975,6 +972,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                     state: state.into(),
                     status: status.into(),
                     labels: [("com.docker.compose.project".to_string(), stack.to_string())].into_iter().filter(|(_, v)| !v.is_empty()).collect(),
+                    ..Default::default()
                 };
                 let list = [
                     container("a3f91c2e7b10", "authentik-server", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),

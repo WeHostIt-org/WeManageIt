@@ -1,0 +1,106 @@
+{
+ "servers": [
+  {
+   "id": "e1",
+   "name": "nas-01",
+   "kind": "docker"
+  },
+  {
+   "id": "e2",
+   "name": "media-02",
+   "kind": "docker"
+  }
+ ],
+ "containers": {
+  "e1": [
+   {
+    "Id": "c1aa",
+    "Names": [
+     "/jellyfin"
+    ],
+    "Image": "jellyfin/jellyfin:10.9",
+    "State": "running",
+    "Status": "Up 3 days",
+    "Ports": [
+     {
+      "PublicPort": 8096,
+      "PrivatePort": 8096,
+      "Type": "tcp"
+     }
+    ],
+    "Labels": {
+     "com.docker.compose.project": "media"
+    },
+    "Created": 1794906000,
+    "ManagedBy": {
+     "kind": "stack",
+     "name": "media",
+     "reason": ""
+    }
+   },
+   {
+    "Id": "c2bb",
+    "Names": [
+     "/sonarr"
+    ],
+    "Image": "linuxserver/sonarr:4",
+    "State": "running",
+    "Status": "Up 3 days",
+    "Ports": [],
+    "Labels": {
+     "com.docker.compose.project": "media"
+    },
+    "Created": 1794906000
+   },
+   {
+    "Id": "c3cc",
+    "Names": [
+     "/backup-job"
+    ],
+    "Image": "restic/restic:0.17",
+    "State": "exited",
+    "Status": "Exited (0) 2 hours ago",
+    "Ports": [],
+    "Labels": {},
+    "Created": 1795159800
+   }
+  ],
+  "e2": [
+   {
+    "Id": "d1aa",
+    "Names": [
+     "/proxy"
+    ],
+    "Image": "nginx:latest",
+    "State": "running",
+    "Status": "Up 6 days",
+    "Ports": [
+     {
+      "PublicPort": 443,
+      "PrivatePort": 443,
+      "Type": "tcp"
+     },
+     {
+      "PublicPort": 80,
+      "PrivatePort": 80,
+      "Type": "tcp"
+     }
+    ],
+    "Labels": {},
+    "Created": 1794650400
+   },
+   {
+    "Id": "d2bb",
+    "Names": [
+     "/db"
+    ],
+    "Image": "postgres:16.4",
+    "State": "running",
+    "Status": "Up 2 hours (unhealthy)",
+    "Ports": [],
+    "Labels": {},
+    "Created": 1793527200
+   }
+  ]
+ }
+}

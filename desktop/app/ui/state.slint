@@ -1,6 +1,6 @@
 // The app's state and actions, shared by every page. Rust sets the
 // properties and handles the callbacks (src/main.rs, src/pages.rs).
-import { TableColumn, TableRow, TableMenuItem } from "components/data-table.slint";
+import { TableColumn, TableRow, TableMenuItem, RowButtons } from "components/data-table.slint";
 import { TermRow } from "components/terminal-view.slint";
 import { ChartData } from "components/chart.slint";
 
@@ -66,6 +66,13 @@ export struct ActionItem {
 // The buttons inside one card (the web puts a card's actions inside it).
 // starts: for rich cards, the index where each line of the buttons after
 // the first begins (the web's wrap); empty puts them on one line.
+// A choice in a page's toolbar (the web's server and state selects).
+export struct Picker {
+    id: string,
+    options: [string],
+    chosen: int,
+}
+
 export struct CardButtons {
     items: [ActionItem],
     starts: [int],
@@ -486,6 +493,28 @@ export global AppState {
     // Cards in one column at most this wide (0: the page's width).
     in property <length> list-card-width;
     in property <int> list-card-per-row;
+    // The web's selects in the toolbar: before the search and after it.
+    in property <[Picker]> list-pickers;
+    in property <[Picker]> list-pickers-after;
+    callback list-picker-chosen(string, int);
+    // Each row's own buttons (the web's Actions column: "@stop" is an icon)
+    // and, when set, its More menu; the column's title and width.
+    in property <[RowButtons]> list-row-actions;
+    in property <[RowButtons]> list-row-menus;
+    in property <string> list-actions-title;
+    in property <length> list-actions-width;
+    // Taller rows for two-line cells (0: the table's own).
+    in property <length> list-row-height;
+    // Headings that sort (the first this many), the sorted one and its
+    // direction.
+    in property <int> list-sortable;
+    in property <int> list-sort-column: -1;
+    in property <bool> list-sort-desc;
+    callback list-sort-clicked(int);
+    // A line over the table (left) and the table's footer (left and right).
+    in property <string> list-note;
+    in property <string> list-footer;
+    in property <string> list-footer-right;
     // The web's plain stacked list: rows split by a rule.
     in property <bool> list-flat;
     // The page has no detail panel beside the list, as on the web.

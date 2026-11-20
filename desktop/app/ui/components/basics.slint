@@ -8,12 +8,24 @@ export global Icons {
     out property <string> refresh: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5";
     out property <string> pencil: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5l4 4";
     out property <string> server: "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z M6 6h.01 M6 18h.01";
+    // Lucide's square, play, rotate-cw, scroll-text, ellipsis, layers,
+    // code and pause.
+    out property <string> stop: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
+    out property <string> play: "M6 3L20 12L6 21z";
+    out property <string> restart: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5";
+    out property <string> logs: "M15 12h-5 M15 8h-5 M19 17V5a2 2 0 0 0-2-2H4 M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3";
+    out property <string> more: "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z";
+    out property <string> layers: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12 M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17";
+    out property <string> code: "M16 18l6-6-6-6 M8 6l-6 6 6 6";
+    out property <string> pause: "M7 4h3v16H7z M14 4h3v16h-3z";
     // An action labelled "@name" is that icon alone (pages.rs).
     public pure function of(label: string) -> string {
-        return label == "@refresh" ? refresh : label == "@edit" ? pencil : "";
+        return label == "@refresh" ? refresh : label == "@edit" ? pencil : label == "@stop" ? stop : label == "@start" || label == "@unpause" ? play
+            : label == "@restart" ? restart : label == "@logs" ? logs : label == "@more" ? more : label == "@layers" ? layers : label == "@inspect" ? code : "";
     }
     public pure function name(label: string) -> string {
-        return label == "@refresh" ? "Refresh" : label == "@edit" ? "Edit" : label;
+        return label == "@refresh" ? "Refresh" : label == "@edit" ? "Edit" : label == "@stop" ? "Stop" : label == "@start" ? "Start" : label == "@unpause" ? "Unpause"
+            : label == "@restart" ? "Restart" : label == "@logs" ? "Logs" : label == "@more" ? "More Actions" : label == "@layers" ? "Layers" : label == "@inspect" ? "Inspect" : label;
     }
 }
 
@@ -24,14 +36,16 @@ export component Button inherits Rectangle {
     // An icon instead of the text (Icons.of).
     in property <string> icon;
     in property <string> label-for-icon;
+    // The web's icon button in a table row: no frame until hovered.
+    in property <bool> flat;
     callback clicked;
     height: Tokens.control-height;
     min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding;
     border-radius: Tokens.radius;
-    border-width: root.primary ? 0px : 1px;
+    border-width: root.primary || root.flat ? 0px : 1px;
     border-color: Graphite.edge;
     opacity: root.enabled ? 1 : 0.5;
-    background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : Graphite.panel);
+    background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
     accessible-role: AccessibleRole.button;
     accessible-label: root.icon != "" ? root.label-for-icon : root.text;
     accessible-action-default => {
