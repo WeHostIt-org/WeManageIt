@@ -345,6 +345,34 @@ impl Client {
         }
     }
 
+    /// Passes a request through as it is and returns the response whatever
+    /// its status, following session rotation like any call. `path` starts
+    /// with / and may carry a query. The session is added here; Cookie,
+    /// Authorization, Origin and Host in `headers` are ignored, so a caller
+    /// cannot replace it. WeManageIt Desktop shows the web app through this.
+    pub async fn passthrough(&self, method: &str, path: &str, headers: &[(String, String)], body: Vec<u8>) -> Result<Passthrough> {
+        if !path.starts_with('/') || path.starts_with("//") {
+            return Err(Error::Config("the path must start with a single /".into()));
+        }
+        let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| Error::Config(format!("invalid method {method}")))?;
+        let mut request = self.http.request(method, format!("{}{}", self.base, path)).headers(self.auth_headers());
+        for (name, value) in headers {
+            if matches!(name.to_ascii_lowercase().as_str(), "cookie" | "authorization" | "origin" | "host") {
+                continue;
+            }
+            request = request.header(name.as_str(), value.as_str());
+        }
+        if !body.is_empty() {
+            request = request.body(body);
+        }
+        let response = request.send().await?;
+        self.follow_rotation(response.headers());
+        let status = response.status().as_u16();
+        let headers = response.headers().clone();
+        let body = response.bytes().await?.to_vec();
+        Ok(Passthrough { status, headers, body })
+    }
+
     /// Sends any request to the API. Paths start with /api/.
     pub async fn call(&self, method: &str, path: &str, query: &[(&str, &str)], body: Option<Value>) -> Result<Value> {
         self.call_with_headers(method, path, query, body, &[]).await
@@ -406,6 +434,13 @@ impl Client {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
     }
+}
+
+/// A response from [`Client::passthrough`]: any status, its headers and body.
+pub struct Passthrough {
+    pub status: u16,
+    pub headers: HeaderMap,
+    pub body: Vec<u8>,
 }
 
 /// Fills `{name}` path parameters, percent-encoding each value.

@@ -321,6 +321,9 @@ impl App {
 
     /// Shows a section: its heading, tabs and toolbar, then loads it.
     pub fn choose_section(&self, section: Section) {
+        if section != Section::Web {
+            self.web_leave();
+        }
         if section == Section::Server {
             let env = self.server.borrow().clone();
             if let Some(env) = env {
@@ -2119,8 +2122,16 @@ impl App {
         });
     }
 
-    /// Opens WeManageIt's web app at `page` (a path under the server).
+    /// Shows WeManageIt's web app at `page` (a path under the server):
+    /// inside the window when it can (webpage.rs), else in the browser.
     pub fn open_browser(&self, page: &str) {
+        if let Some(app) = crate::APP.with(|a| a.borrow().clone()) {
+            app.open_web(page);
+        }
+    }
+
+    /// Opens WeManageIt's web app at `page` in the system browser.
+    pub fn open_external(&self, page: &str) {
         if let Some(c) = self.conn.borrow().as_ref() {
             let _ = wmi_desktop_platform::open_url(&format!("{}{page}", c.address));
         }

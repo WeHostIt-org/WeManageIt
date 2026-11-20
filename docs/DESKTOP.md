@@ -1,6 +1,6 @@
 # WeManageIt Desktop
 
-WeManageIt Desktop is a native app for Windows and Linux, with macOS to follow. It runs your day-to-day operations without a browser: servers, containers, Compose stacks, executions, alerts, notifications and terminals. It talks to WeManageIt Core through the same API as the web app, so everything you do in it follows the same permissions and appears in the same audit log. Pages the app does not have yet open in your browser.
+WeManageIt Desktop is a native app for Windows and Linux, with macOS to follow. It runs your day-to-day operations without a browser: servers, containers, Compose stacks, executions, alerts, notifications and terminals. It talks to WeManageIt Core through the same API as the web app, so everything you do in it follows the same permissions and appears in the same audit log. Pages the app does not draw itself yet show the web app inside its window (see [Web pages in the app](#web-pages-in-the-app)).
 
 The app is not a web page in a window. It draws its own Graphite interface, keeps your sign-ins in the operating system's keychain and works with several Core servers.
 
@@ -8,8 +8,8 @@ The app is not a web page in a window. It draws its own Graphite interface, keep
 
 Each WeManageIt release that built the app lists its installers under **Assets** on the release page; see [WeManageIt Desktop installers](RELEASES.md#wemanageit-desktop-installers).
 
-- **Windows** (x64): run the `.msi`. The app appears in the Start menu as WeManageIt Desktop.
-- **Linux** (x86_64 or arm64): download the `.AppImage`, make it executable (`chmod +x`) and run it. The pipeline also builds `.deb` and `.rpm` packages. Linux builds need glibc 2.36 or newer (Debian 12, Ubuntu 23.04, Fedora 37 or later).
+- **Windows** (x64): run the `.msi`. The app appears in the Start menu as WeManageIt Desktop. Web pages in the app use the Microsoft Edge WebView2 Runtime, which Windows 11 and up-to-date Windows 10 already have; if yours does not, install the Evergreen runtime from Microsoft. The `.zip` holds `WebView2Loader.dll`, which must stay beside `wemanageit-desktop.exe`.
+- **Linux** (x86_64 or arm64): download the `.AppImage`, make it executable (`chmod +x`) and run it. The pipeline also builds `.deb` and `.rpm` packages. Linux builds need glibc 2.36 or newer (Debian 12, Ubuntu 23.04, Fedora 37 or later) and WebKitGTK 4.1, version 2.40 or later (`libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora). The `.deb` and `.rpm` install it for you; with the AppImage, install it yourself if your system lacks it.
 - **macOS**: not yet. The macOS build needs a Mac build runner, which does not exist yet.
 
 The installers are not signed yet, so Windows SmartScreen asks you to confirm the first time you run the app (**More info**, then **Run anyway**).
@@ -32,11 +32,20 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 
 ## The window
 
-- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. **Operations** has Backups, Status, Incidents, On-Call, Change Calendar and Approvals. **Security & Access** has its pages as listed below. The pages under **Later Phases** are on their way to the app; until then they open the same page in your browser.
+- **Sidebar**: the pages, grouped as in the web app. Under Infrastructure, **Platforms** (Docker Swarm, Kubernetes, Proxmox, Azure Containers) and **Inventory & Maps** (Hosts, Inventory, Hardware, Monitoring, Service Map, App Templates) fold open when you choose them. **Operations** has Backups, Status, Incidents, On-Call, Change Calendar and Approvals. **Security & Access** has its pages as listed below. Pages the app does not draw itself show the web app inside the window.
 - **Top bar**: the server switcher, search, the notifications bell and your account menu.
-- **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in the app, and anything else opens in your browser. `Ctrl+Enter` opens the full search page in your browser.
+- **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in their own pages, and anything else opens as a web page in the app. `Ctrl+Enter` opens the full search page.
 - **Status bar**: whether live updates are connected, the server's version, and an update when one is ready.
-- **Open in Browser** on every page opens the same page in the web app.
+- **Open in Browser** in the top bar opens the page you are on in your browser. **Open Web Page** on a list page opens it from the web app inside the window.
+
+## Web pages in the app
+
+Where this guide says something is done "in the browser", the app shows that web page inside its own window: it opens beside the sidebar with **Back**, **Reload** and **Open in Browser** (for your real browser) above it. The page shows only its content; the app's sidebar and top bar stay. It follows the app's theme, light or dark, and changes with it.
+
+- **No second sign-in.** The page uses the app's sign-in. The app passes each of the page's requests to your server itself and adds the sign-in on the way, so the session never reaches the page, and nothing secret goes into an address or a log. The page cannot sign you in or out; use the app for that.
+- **Only your server.** The page shows only your WeManageIt server. A link to anywhere else opens in your browser. What boards and web apps may embed is still decided by your server's Embed Policy.
+- **Live updates.** The page updates live, as in a browser: the app follows your server's change stream for it and hands each change to the page.
+- **Where it works.** Windows (WebView2) and Linux on X11 (WebKitGTK). On a Linux Wayland session, or a computer without a web view, pages open in your browser as before, and the page says why.
 
 ## Pages
 
@@ -197,6 +206,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 
 ## Known limits
 
+- Web pages in the app: terminals and shared editing in a web page need a WebSocket, which does not reach your server from inside the app; use the app's own terminals, or **Open in Browser**. Downloads (exports) from a web page may not save; use **Open in Browser** for them. A menu, the search results or a dialog of the app hides the web page while it is open. Each window shows one web page at a time.
 - No macOS build yet, and the installers are not signed.
 - Executions can't be run again from the app yet: the API has no re-run for them.
 - Ignoring one version of an image: the API has no way to do it yet, so Image Updates lists every waiting update. Updates show the new registry digest rather than a version number, because that is what the check compares.

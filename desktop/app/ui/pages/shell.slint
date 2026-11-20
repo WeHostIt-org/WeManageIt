@@ -614,6 +614,70 @@ component StatusBar inherits Rectangle {
     }
 }
 
+// A web app page inside the window. The web view is a native view placed
+// over the slot below, which reports where it is whenever it moves.
+component WebPage inherits VerticalLayout {
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 10px;
+        Small {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: "Web Page › " + AppState.web-title;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Back";
+                clicked => {
+                    AppState.web-back();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Reload";
+                clicked => {
+                    AppState.web-reload();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Open in Browser";
+                clicked => {
+                    AppState.web-outside();
+                }
+            }
+        }
+    }
+    slot := Rectangle {
+        vertical-stretch: 1;
+        border-radius: Tokens.table-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        background: Graphite.canvas;
+        Body {
+            x: 20px;
+            y: 20px;
+            width: parent.width - 40px;
+            text: AppState.web-note != "" ? AppState.web-note : "Loading…";
+        }
+        init => {
+            AppState.web-slot(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+        }
+        changed width => {
+            AppState.web-slot(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+        }
+        changed height => {
+            AppState.web-slot(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+        }
+    }
+}
+
 component Placeholder inherits VerticalLayout {
     in property <string> title;
     in property <string> text: "This page is coming to the desktop app. Until then it opens in your browser.";
@@ -923,6 +987,9 @@ export component ShellPage inherits Rectangle {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {
+                        vertical-stretch: 1;
+                    }
+                    if AppState.section == Section.web: WebPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.about: AboutPage {

@@ -26,6 +26,8 @@ mod stepup;
 mod templates;
 mod term;
 mod update;
+mod webpage;
+mod webview;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -123,6 +125,15 @@ struct App {
     log_raw: RefCell<String>,
     // The Operations pages (mockups 17–23).
     ops: RefCell<operations::OpsState>,
+    // Web pages in the window (webpage.rs): the web view once made, whether
+    // this computer cannot make one, where the page area is, and the check
+    // that hides it under menus.
+    web: RefCell<Option<webview::Pane>>,
+    web_failed: std::cell::Cell<bool>,
+    web_bounds: std::cell::Cell<(f32, f32, f32, f32)>,
+    web_timer: slint::Timer,
+    #[cfg(target_os = "linux")]
+    gtk_timer: slint::Timer,
 }
 
 thread_local! {
@@ -168,7 +179,9 @@ fn main() {
         return;
     }
 
-    let settings_file = wmi_desktop_platform::config_dir().map(|d| settings_path(&d));
+    // --test-core <address> (debug builds only) uses no settings file.
+    let test_core = if cfg!(debug_assertions) { arg(&args, "--test-core") } else { None };
+    let settings_file = if test_core.is_some() { None } else { wmi_desktop_platform::config_dir().map(|d| settings_path(&d)) };
     let settings = settings_file.as_deref().map(Settings::load).unwrap_or_default();
     state.set_settings_location(
         settings_file.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not saved: no config folder was found.".into()).into(),
@@ -213,6 +226,12 @@ fn main() {
         paused: Cell::new(false),
         log_raw: RefCell::default(),
         ops: RefCell::default(),
+        web: RefCell::new(None),
+        web_failed: Cell::new(false),
+        web_bounds: Cell::new((0.0, 0.0, 0.0, 0.0)),
+        web_timer: slint::Timer::default(),
+        #[cfg(target_os = "linux")]
+        gtk_timer: slint::Timer::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
@@ -222,19 +241,45 @@ fn main() {
     menus::wire(&app, &ui);
     update::wire(&app, &ui);
     search::wire(&app, &ui);
+    webpage::wire(&app, &ui);
     app.show_saved(&ui);
 
+    if let Some(address) = test_core {
+        if args.iter().any(|a| a == "--light") {
+            ui.global::<AppState>().set_theme_choice(1);
+        }
+        test_connect(&app, &ui, &address, &arg(&args, "--web-page").unwrap_or_default());
+    }
     // Reconnect to the server used last, when its sign-in is in the keychain.
     let last = app.settings.borrow().last_server.clone();
     if let Some(i) = app.settings.borrow().servers.iter().position(|s| s.address == last) {
         app.open_saved(&ui, i);
     }
     ui.run().expect("run the window");
+    // Closing the web view lets its browser processes end with the app.
+    app.web_close();
     let conn = app.conn.borrow_mut().take();
     if let Some(conn) = conn {
         let _ = conn.stop.send(true);
     }
     app.install_on_quit();
+}
+
+/// `--test-core <address> [--web-page /#Page]`, debug builds only: signs in
+/// to a local test server (a Core, or a stand-in that serves the web app) with the test
+/// session `desktop-test-session` and opens a web page in the window, to try
+/// the web view without a real sign-in.
+fn test_connect(app: &Rc<App>, ui: &AppWindow, address: &str, page: &str) {
+    let Ok(http) = wmi_desktop_core::http_client() else { return };
+    let auth = Auth::Session { cookie: "wmi_session".into(), token: "desktop-test-session".into() };
+    let Ok(client) = Client::with_auth(address, auth, http) else { return };
+    ui.global::<AppState>().set_page(Page::Shell);
+    app.connect(ui, address, client);
+    if !page.is_empty() {
+        // After the first page the connection opens has loaded.
+        let page = page.to_string();
+        slint::Timer::single_shot(Duration::from_secs(6), move || on_ui(move |app, _| app.open_web(&page)));
+    }
 }
 
 /// `--exit-after N [--screenshot file]`, for smoke runs in CI.
@@ -316,6 +361,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             settings.compact = s.get_compact_choice();
         }
         a.save_settings();
+        a.web_theme();
     });
     let a = app.clone();
     state.on_check(move |address| a.check(&address));
@@ -360,7 +406,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     state.on_cancel_waiting(move || a.cancel_waiting());
     let a = app.clone();
-    state.on_open_in_browser(move || a.open_browser(&a.web_page()));
+    state.on_open_in_browser(move || a.open_external(&a.web_page()));
     let a = app.clone();
     state.on_sign_out(move || a.sign_out());
 }
@@ -645,6 +691,7 @@ impl App {
         if let Some(old) = self.conn.borrow_mut().take() {
             let _ = old.stop.send(true);
         }
+        self.web_forget();
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
         let router = Router::new();
@@ -743,6 +790,7 @@ impl App {
 
     fn sign_out(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
+        self.web_forget();
         self.close_pane();
         self.drop_step_up();
         self.close_step_up();

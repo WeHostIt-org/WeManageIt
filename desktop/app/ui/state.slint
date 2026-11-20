@@ -54,7 +54,7 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later }
+export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web }
 
 // A service on the Service Map (mockup 16), placed in canvas pixels; tone
 // 2 or 3 for a degraded or down service.
@@ -215,6 +215,16 @@ export global AppState {
     callback search-open-row(int, bool);
     callback refresh();
     callback open-in-browser();
+    // A web app page shown in the window (webpage.rs): its name, a note when
+    // this computer cannot show web pages, and where the page area is.
+    in property <string> web-title;
+    in property <string> web-note;
+    callback web-slot(length, length, length, length);
+    callback web-reload();
+    callback web-back();
+    callback web-outside();
+    // The page shown now, from the web app, inside the window.
+    callback web-here();
     callback sign-out();
 
     // The list page every section uses (mockups 03, 04, 06, 07).
