@@ -278,7 +278,7 @@ pub static VULNERABILITIES: Spec = Spec {
     slug: "vulnerabilities",
     crumb: "Security & Access › Vulnerabilities",
     title: "Vulnerabilities",
-    description: "Known vulnerabilities in the images and hosts on your servers, and what is being done about them.",
+    description: "Known vulnerabilities in the images your Servers run and in their packages, prioritized by exploitation, exposure and criticality.",
     tab_names: &["Findings", "Exceptions", "Gate", "SBOMs"],
     tabs: &[
         Tab {

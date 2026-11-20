@@ -15,6 +15,7 @@
 pub mod infra;
 pub mod integrations;
 pub mod notify;
+pub mod security;
 pub mod ops;
 
 /// How a page looks around its forms, as the web draws it.
@@ -83,13 +84,13 @@ pub const BASE: Look = Look {
 
 /// The look of a catalog page's tab.
 pub fn look(slug: &str, tab: i32) -> Option<&'static Look> {
-    integrations::LOOKS.iter().chain(notify::LOOKS.iter()).find(|l| l.slug == slug && l.tab == tab)
+    integrations::LOOKS.iter().chain(notify::LOOKS.iter()).chain(security::LOOKS.iter()).find(|l| l.slug == slug && l.tab == tab)
 }
 
 /// Opens the form a button names, for the chosen item; false when the id
 /// is not a form.
 pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
-    notify::open(app, id) || integrations::open(app, id, item)
+    notify::open(app, id) || security::open(app, id) || integrations::open(app, id, item)
 }
 
 /// Runs a row's button that shows a secret once (after any confirm); false
@@ -100,7 +101,7 @@ pub fn act(app: &App, id: &str, path: &str) -> bool {
 
 /// `--demo`: a form drawn with sample choices, without a server.
 pub fn demo(s: &AppState, id: &str, item: Option<&Value>) {
-    if let Some(mut f) = integrations::demo(id, item).or_else(|| notify::demo(id)) {
+    if let Some(mut f) = integrations::demo(id, item).or_else(|| notify::demo(id)).or_else(|| security::demo(id)) {
         (f.adjust)(&mut f);
         paint(s, &f, true);
         s.set_form_open(true);
@@ -366,6 +367,8 @@ pub struct Form {
     pub answer: Option<Answer>,
     /// Stays open after saving (an editor), showing `done`.
     pub stay: bool,
+    /// Runs here instead of sending a request (a filter form).
+    pub local: Option<fn(&App, Value)>,
     pub editing: bool,
     pub error: String,
     pub notice: String,
@@ -397,6 +400,7 @@ impl Form {
             shape: no_shape,
             answer: None,
             stay: false,
+            local: None,
             editing: method != "POST",
             error: String::new(),
             notice: String::new(),
@@ -594,6 +598,13 @@ impl App {
                 return;
             }
             f.error.clear();
+            if let Some(run) = f.local {
+                let body = f.body();
+                drop(slot);
+                self.form_paint(true);
+                run(self, body);
+                return;
+            }
             f.busy = true;
             (f.method, f.path.clone(), f.body())
         };
@@ -680,6 +691,9 @@ impl App {
 
     /// A button beside Save: the area module runs it.
     fn form_button(&self, id: &str) {
+        if security::button(self, id) {
+            return;
+        }
         integrations::button(self, id);
     }
 

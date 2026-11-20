@@ -155,7 +155,7 @@ pub static FAIL2BAN: Spec = Spec {
     slug: "fail2ban",
     crumb: "Security & Access › Fail2ban",
     title: "Fail2ban",
-    description: "Banned addresses and jails across every server that runs fail2ban.",
+    description: "Jails and banned addresses on your Servers, read through their agents every 5 minutes.",
     tab_names: &["Servers", "Banned Addresses", "Requests"],
     tabs: &[
         Tab {

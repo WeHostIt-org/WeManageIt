@@ -185,7 +185,7 @@ pub static COMPLIANCE: Spec = Spec {
     slug: "compliance",
     crumb: "Security & Access › Compliance",
     title: "Compliance",
-    description: "How your servers measure up against benchmarks and policies, waivers and drift.",
+    description: "Hardening benchmarks, policies as code, configuration drift, waivers and auditor reports for the Servers, Stacks, clusters and endpoints you may see.",
     tab_names: &["Findings", "Waivers", "Drift", "Scans"],
     tabs: &[
         Tab {

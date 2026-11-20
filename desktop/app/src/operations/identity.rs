@@ -226,7 +226,7 @@ pub static IDENTITY: Spec = Spec {
     slug: "identity",
     crumb: "Security & Access › Identity & Access",
     title: "Identity & Access",
-    description: "Who can sign in, how, and with which role. For administrators.",
+    description: "Who can sign in and how, what each person can do and why, and how provider groups map to access.",
     tab_names: &["Users", "Providers", "Access Reviews", "Elevations", "Sessions"],
     tabs: &[
         Tab {

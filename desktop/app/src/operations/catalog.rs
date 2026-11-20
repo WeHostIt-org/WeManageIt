@@ -408,6 +408,10 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         let from = |v: &str| if v == "{from}" { super::chart::range().1.to_string() } else { v.to_string() };
         (t.path.to_string(), t.query.iter().map(|(k, v)| (*k, from(v))).collect(), String::new())
     };
+    let mut query = query;
+    if spec.slug == "activity" {
+        query.extend(crate::forms::security::audit_query());
+    }
     let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let v = match t.body {
         Some(body) => client.call("POST", &path, &query, Some(body())).await?,
@@ -659,6 +663,10 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     let look = crate::forms::look(p.spec.slug, p.tab);
     if let Some((id, label)) = look.and_then(|l| l.add) {
         head.push(button(id, &format!("+  {label}"), true));
+    }
+    if p.spec.slug == "activity" {
+        head.push(button("act-refresh", "Refresh Activity", false));
+        head.push(button("act-verify", "Verify Chain", false));
     }
     match look.and_then(|l| l.empty.map(|e| (e, l.add))) {
         Some(((title, text), add)) if p.items.is_empty() && !p.refused => {

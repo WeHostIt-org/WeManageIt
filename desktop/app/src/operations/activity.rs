@@ -19,8 +19,9 @@ fn entry_cells(v: &Value, now: i64) -> Vec<TableCell> {
     };
     vec![
         cell(time(v, "at", now, ""), "", 0),
+        cell(title_case(&s(v, "category")), "", 0),
+        cell(s(v, "action").into_owned(), "", 0),
         cell(or_dash(&s(v, "actor")).to_string(), s(v, "address").into_owned(), 0),
-        cell(s(v, "action").into_owned(), title_case(&s(v, "category")), 0),
         cell(or_dash(&s(v, "resource")).to_string(), "", 0),
         c,
     ]
@@ -51,14 +52,14 @@ pub static ACTIVITY: Spec = Spec {
     slug: "activity",
     crumb: "Security & Access › Activity",
     title: "Activity",
-    description: "Who did what, from where, and how it went: the audit log, newest first.",
+    description: "Every change, operation, sensitive read, failed sign-in and refused request, newest first. Entries are chained so changes to recorded history show up.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/audit",
         query: &[],
         items: Items::Auto,
         admin: true,
-        columns: &[("When", 130.0), ("Who", 170.0), ("Action", 230.0), ("Resource", 230.0), ("Outcome", 100.0)],
+        columns: &[("When", 130.0), ("Category", 110.0), ("Action", 210.0), ("Person", 150.0), ("Resource", 210.0), ("Result", 100.0)],
         cells: entry_cells,
         side: entry_side,
         detail: None,

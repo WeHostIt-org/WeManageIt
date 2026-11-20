@@ -51,7 +51,7 @@ pub static SOFTWARE: Spec = Spec {
     slug: "software",
     crumb: "Security & Access › Software",
     title: "Software",
-    description: "Every package found in your images and hosts, and where it runs.",
+    description: "Every package on your Servers and in the images they run, from the SBOMs vulnerability scans keep. Find which Servers and Stacks run a package or version.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/vulnerabilities/software",
