@@ -9,7 +9,7 @@ import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section } from "../state.slint";
 import { FormPanel } from "../components/form.slint";
-import { EmptyState, CardGrid } from "../components/layout.slint";
+import { EmptyState, CardGrid, SideTabs } from "../components/layout.slint";
 
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
@@ -315,9 +315,6 @@ component Calendar inherits Rectangle {
 
 export component ListPage inherits VerticalLayout {
     spacing: 12px;
-    Small {
-        text: AppState.list-area;
-    }
     HorizontalLayout {
         spacing: 10px;
         VerticalLayout {
@@ -351,21 +348,42 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        // Refresh and Open Web Page sit in a small menu; the web page has
+        // neither button.
         VerticalLayout {
             alignment: center;
-            Button {
-                text: "Refresh";
+            more := Button {
+                text: "···";
+                accessible-label: "More: Refresh, Open Web Page";
                 clicked => {
-                    AppState.refresh();
+                    menu.show();
                 }
             }
-        }
-        VerticalLayout {
-            alignment: center;
-            Button {
-                text: "Open Web Page";
-                clicked => {
-                    AppState.web-here();
+            menu := PopupWindow {
+                x: more.width - 180px;
+                y: more.height + 4px;
+                width: 180px;
+                Rectangle {
+                    background: Graphite.panel;
+                    border-radius: Tokens.radius;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+                        Button {
+                            text: "Refresh";
+                            clicked => {
+                                AppState.refresh();
+                            }
+                        }
+                        Button {
+                            text: "Open Web Page";
+                            clicked => {
+                                AppState.web-here();
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -444,7 +462,7 @@ export component ListPage inherits VerticalLayout {
         }
     }
     // Tabs sit on their own row under the heading (mockups 04 and 07).
-    if AppState.list-tabs.length > 0: HorizontalLayout {
+    if AppState.list-tabs.length > 0 && !AppState.list-tabs-side: HorizontalLayout {
         alignment: start;
         TabBar {
             tabs: AppState.list-tabs;
@@ -502,7 +520,7 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if !AppState.list-text-only && AppState.section != Section.infra: HorizontalLayout {
+    if !AppState.list-text-only && AppState.section != Section.infra && (AppState.cal-days.length > 0 || AppState.list-actions.length > 0 || (AppState.list-filter-label == "" && !AppState.list-filter-off)): HorizontalLayout {
         spacing: 10px;
         if AppState.cal-days.length > 0: HorizontalLayout {
             spacing: 8px;
@@ -534,8 +552,8 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
-        if AppState.cal-days.length == 0 && AppState.list-filter-label == "": LineEdit {
-            width: 300px;
+        if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off: LineEdit {
+            width: AppState.list-tabs-side ? 576px : 300px;
             height: 34px;
             placeholder-text: AppState.list-filter-placeholder;
             text <=> AppState.list-filter;
@@ -559,7 +577,7 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if !AppState.list-text-only: HorizontalLayout {
+    if !AppState.list-text-only && AppState.list-summary != "": HorizontalLayout {
         Rectangle {
             horizontal-stretch: 1;
         }
@@ -571,9 +589,19 @@ export component ListPage inherits VerticalLayout {
         vertical-stretch: AppState.output-visible ? 1 : 2;
         min-height: 240px;
         spacing: 16px;
+        if AppState.list-tabs-side && AppState.list-tabs.length > 0: SideTabs {
+            tabs: AppState.list-tabs;
+            counts: AppState.list-tab-counts;
+            current: AppState.list-tab;
+            chosen(i) => {
+                AppState.list-tab = i;
+                AppState.list-tab-chosen(i);
+            }
+        }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 8px;
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 2: FormPanel { }
             if AppState.list-main-title != "": Text {
                 text: AppState.list-main-title;
                 color: Graphite.foreground;
@@ -782,12 +810,20 @@ export component ListPage inherits VerticalLayout {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
-                per-row: AppState.list-side-width > 0 ? 2 : 3;
+                buttons: AppState.list-card-buttons;
+                flat: AppState.list-flat;
+                per-row: AppState.list-card-per-row > 0 ? AppState.list-card-per-row : AppState.list-side-width > 0 && !AppState.list-side-off ? 2 : 3;
+                max-card-width: AppState.list-card-width > 0 ? AppState.list-card-width : 10000px;
                 selected <=> AppState.list-selected;
                 chosen(i) => {
                     AppState.list-selected-changed(i);
                 }
+                pressed(id, i) => {
+                    AppState.list-selected-changed(i);
+                    AppState.list-action(id, i);
+                }
             }
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 1: FormPanel { }
             if !AppState.list-cards && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
@@ -834,16 +870,16 @@ export component ListPage inherits VerticalLayout {
             }
         }
         // A form in the side panel, as the web's editors (forms.rs).
-        if AppState.form-open && AppState.form-inline: FormPanel {
+        if AppState.form-open && AppState.form-inline && AppState.form-place == 0: FormPanel {
             width: max(AppState.list-side-width, 440px);
         }
         // Nothing chosen on a list-and-editor page: the web's empty panel.
-        if !(AppState.form-open && AppState.form-inline) && AppState.side-empty-title != "" && AppState.list-selected < 0: EmptyState {
+        if !(AppState.form-open && AppState.form-inline && AppState.form-place == 0) && AppState.side-empty-title != "" && AppState.list-selected < 0: EmptyState {
             width: max(AppState.list-side-width, 440px);
             title: AppState.side-empty-title;
             text: AppState.side-empty-text;
         }
-        if !(AppState.form-open && AppState.form-inline) && !(AppState.side-empty-title != "" && AppState.list-selected < 0) && AppState.list-side-columns.length > 0: VerticalLayout {
+        if !(AppState.form-open && AppState.form-inline && AppState.form-place == 0) && !AppState.list-side-off && !(AppState.side-empty-title != "" && AppState.list-selected < 0) && AppState.list-side-columns.length > 0: VerticalLayout {
             horizontal-stretch: AppState.list-side-width > 0 ? 0 : 1;
             width: AppState.list-side-width > 0 ? AppState.list-side-width : self.preferred-width;
             spacing: 8px;
@@ -917,8 +953,5 @@ export component ListPage inherits VerticalLayout {
     if AppState.output-visible && AppState.section != Section.monitoring: OutputPane {
         vertical-stretch: 1;
         min-height: 200px;
-    }
-    Small {
-        text: AppState.list-hint;
     }
 }

@@ -36,6 +36,26 @@ fn repo_cells(v: &Value, now: i64) -> Vec<TableCell> {
     ]
 }
 
+/// The web's card: name, provider and access, address, then its facts.
+pub fn card(v: &Value, now: i64) -> Vec<(&'static str, TableCell)> {
+    let c = repo_cells(v, now);
+    let access = if s(v, "accountId").is_empty() { "Public access" } else { "Signed in" };
+    let mode = match (yes(v, "webhook"), yes(v, "autoDeploy")) {
+        (true, true) => "Sync & deploy",
+        (true, false) => "Sync",
+        _ => "Disabled",
+    };
+    vec![
+        ("", cell(s(v, "name").into_owned(), format!("{} · {access}", s(v, "provider")), 0)),
+        ("", cell(s(v, "url").into_owned(), "", 0)),
+        ("Source", cell(s(v, "branch").into_owned(), "", 0)),
+        ("Deployment", cell(or_dash(&s(v, "project")).to_string(), "", 0)),
+        ("Last commit", cell(or_dash(&short(&s(v, "lastCommit"))).to_string(), "", 0)),
+        ("Push events", cell(mode, "", 0)),
+        ("", c[5].clone()),
+    ]
+}
+
 fn repo_side(v: &Value, now: i64) -> Side {
     let compose = s(v, "content");
     let mut side = facts(
@@ -53,7 +73,12 @@ fn repo_side(v: &Value, now: i64) -> Side {
         ],
         if compose.is_empty() { "No Compose file saved yet. Sync fetches it.".into() } else { format!("Synced Compose file:\n\n{compose}") },
     );
-    side.buttons = if yes(v, "webhook") { vec!["gr-edit", "gr-secret", "gr-deploy", "gr-sync"] } else { vec!["gr-edit", "gr-deploy", "gr-sync"] };
+    // In the web's order: Sync, Deploy, Convert, Edit, Webhook Secret.
+    side.buttons = if yes(v, "webhook") {
+        vec!["gr-sync", "gr-deploy", "gr-convert", "gr-edit", "gr-secret"]
+    } else {
+        vec!["gr-sync", "gr-deploy", "gr-convert", "gr-edit"]
+    };
     side
 }
 
@@ -133,7 +158,7 @@ pub static GIT_REPOSITORIES: Spec = Spec {
     slug: "git",
     crumb: "Integrations › Git Repositories",
     title: "Git Repositories",
-    description: "Repositories Core deploys Compose projects from, and the Git accounts they sign in with.",
+    description: "Your sources, accounts and deployment destinations — in one place.",
     tab_names: &["Repositories", "Accounts"],
     tabs: &[
         Tab {

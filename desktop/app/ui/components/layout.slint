@@ -4,7 +4,7 @@ import { LineEdit, ComboBox } from "std-widgets.slint";
 import { Button } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { ActionItem, Stat } from "../state.slint";
+import { ActionItem, Stat, CardButtons } from "../state.slint";
 import { TableColumn, TableRow } from "data-table.slint";
 
 // The web's empty panel: a mark, a title, what to do, and a button.
@@ -106,15 +106,23 @@ export component StatRow inherits HorizontalLayout {
 
 // The web's card grid: each row a card with its first cell as the title
 // and the other cells as labelled lines; tagged cells draw as tags.
+// The web's cards: a title, its line under it, labelled lines and tags, and
+// the card's own buttons. `flat` draws the web's plain stacked list instead
+// (rows split by a rule, buttons on the right).
 export component CardGrid inherits Flickable {
     in property <[TableColumn]> columns;
     in property <[TableRow]> rows;
+    in property <[CardButtons]> buttons;
     in property <int> per-row: 3;
+    in property <length> max-card-width: 10000px;
+    in property <bool> flat;
     in-out property <int> selected: -1;
     callback chosen(int);
-    property <length> gap: 12px;
-    property <length> card-width: (self.width - (per-row - 1) * gap) / per-row;
-    property <length> card-height: 64px + (root.columns.length - 1) * 22px;
+    callback pressed(string, int);
+    property <length> gap: root.flat ? 0px : 12px;
+    property <length> card-width: min(root.max-card-width, (self.width - (per-row - 1) * gap) / per-row);
+    property <bool> has-buttons: root.buttons.length > 0;
+    property <length> card-height: 72px + (root.columns.length - 1) * 22px + (root.has-buttons && !root.flat ? 52px : 0px);
     content-height: Math.ceil(root.rows.length / per-row) * (card-height + gap);
     accessible-role: AccessibleRole.list;
     for row[i] in root.rows: Rectangle {
@@ -122,9 +130,10 @@ export component CardGrid inherits Flickable {
         y: Math.floor(i / per-row) * (card-height + gap);
         width: card-width;
         height: card-height;
-        background: touch.has-hover || root.selected == i ? Graphite.panel-raised : Graphite.panel;
-        border-radius: Tokens.panel-radius;
-        border-width: 1px;
+        clip: true;
+        background: root.flat ? transparent : (touch.has-hover || root.selected == i ? Graphite.panel-raised : Graphite.panel);
+        border-radius: root.flat ? 0px : Tokens.panel-radius;
+        border-width: root.flat ? 0px : 1px;
         border-color: root.selected == i ? Graphite.cyan : Graphite.edge;
         accessible-role: AccessibleRole.button;
         accessible-label: row.cells[0].text;
@@ -132,13 +141,31 @@ export component CardGrid inherits Flickable {
             root.selected = i;
             root.chosen(i);
         }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.selected = i;
+                root.chosen(i);
+            }
+        }
+        if root.flat: Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Graphite.edge;
+        }
+        HorizontalLayout {
+        spacing: 12px;
         VerticalLayout {
-            padding: 14px;
+            horizontal-stretch: 1;
+            padding-left: root.flat ? 0px : 14px;
+            padding-right: root.flat ? 0px : 14px;
+            padding-top: 14px;
+            padding-bottom: 14px;
             spacing: 4px;
             alignment: start;
             Text {
                 text: row.cells[0].text;
-                color: Graphite.foreground;
+                color: root.flat && root.selected == i ? Graphite.cyan : Graphite.foreground;
                 font-weight: 700;
                 font-size: 15px;
                 overflow: elide;
@@ -180,11 +207,78 @@ export component CardGrid inherits Flickable {
                     horizontal-stretch: 1;
                 }
             }
+            if root.has-buttons && !root.flat && i < root.buttons.length: HorizontalLayout {
+                padding-top: 8px;
+                spacing: 8px;
+                alignment: start;
+                for b in root.buttons[i].items: Button {
+                    text: b.label;
+                    primary: b.primary;
+                    clicked => {
+                        root.selected = i;
+                        root.pressed(b.id, i);
+                    }
+                }
+            }
         }
-        touch := TouchArea {
+        // The plain list keeps its buttons on the right of the row.
+        if root.has-buttons && root.flat && i < root.buttons.length: HorizontalLayout {
+            padding-top: 10px;
+            spacing: 8px;
+            alignment: end;
+            for b in root.buttons[i].items: VerticalLayout {
+                alignment: start;
+                Button {
+                    text: b.label;
+                    primary: b.primary;
+                    clicked => {
+                        root.selected = i;
+                        root.pressed(b.id, i);
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+// The web's navigation inside a page (Marketplace: Discover, Installed…).
+export component SideTabs inherits VerticalLayout {
+    in property <[string]> tabs;
+    in property <[string]> counts;
+    in-out property <int> current;
+    callback chosen(int);
+    width: 216px;
+    spacing: 4px;
+    alignment: start;
+    for t[i] in root.tabs: Rectangle {
+        height: 38px;
+        border-radius: Tokens.radius;
+        background: root.current == i ? Graphite.panel-raised : (ta.has-hover ? Graphite.panel : transparent);
+        accessible-role: AccessibleRole.tab;
+        accessible-label: t;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Text {
+                text: t;
+                vertical-alignment: center;
+                color: root.current == i ? Graphite.cyan : Graphite.foreground;
+                font-weight: root.current == i ? 600 : 400;
+                font-size: 14px;
+                horizontal-stretch: 1;
+            }
+            if i < root.counts.length && root.counts[i] != "": Text {
+                text: root.counts[i];
+                vertical-alignment: center;
+                color: Graphite.secondary;
+                font-size: 12px;
+            }
+        }
+        ta := TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                root.selected = i;
+                root.current = i;
                 root.chosen(i);
             }
         }

@@ -36,6 +36,11 @@ fn value_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     vec![cell(s(v, "name").into_owned(), "", 0), c]
 }
 
+/// The web's row: the name alone.
+pub fn card(v: &Value, _now: i64) -> Vec<(&'static str, TableCell)> {
+    vec![("", cell(s(v, "name").into_owned(), "", 0))]
+}
+
 fn value_side(v: &Value, _now: i64) -> Side {
     let mut side = facts(
         &s(v, "name"),
@@ -111,7 +116,9 @@ pub static SHARED_CONFIGURATION: Spec = Spec {
     slug: "shared-configuration",
     crumb: "Integrations › Shared Configuration",
     title: "Shared Configuration",
-    description: "Manage variables and secrets used by containers, Compose Stacks and builds, and the secret managers resources read from.",
+    description: "Manage variables and secrets used by containers, Compose Stacks, and builds.
+
+Workspace values for container environments, Compose interpolation, and build configuration. Changes affect future submissions; accepted jobs keep their snapshots. Stored secret values are never returned here.",
     tab_names: &["Shared Values", "Secret Backends"],
     tabs: &[
         Tab {

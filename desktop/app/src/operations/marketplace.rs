@@ -70,6 +70,23 @@ fn offer_side(v: &Value, _now: i64) -> Side {
     side
 }
 
+/// The web's plugin card: name, trust and publisher, summary, state.
+pub fn card(v: &Value, now: i64) -> Vec<(&'static str, TableCell)> {
+    let m = &v["manifest"];
+    let name = if m.is_object() { s(m, "name") } else { s(v, "name") };
+    let line =
+        if m.is_object() { format!("{} · {} · v{}", title_case(&s(v, "tier")), s(m, "publisher"), s(m, "version")) } else { s(v, "summary").into_owned() };
+    let summary = if m.is_object() { s(m, "summary").into_owned() } else { s(v, "description").into_owned() };
+    let mut out = vec![("", cell(name.into_owned(), line, 0)), ("", cell(summary, "", 0))];
+    if m.is_object() {
+        let c = offer_cells(v, now);
+        if let Some(state) = c.get(4) {
+            out.push(("", state.clone()));
+        }
+    }
+    out
+}
+
 fn installed_cells(v: &Value, now: i64) -> Vec<TableCell> {
     let m = &v["manifest"];
     let mut test = tag_cell(
@@ -109,7 +126,7 @@ fn installed_side(v: &Value, now: i64) -> Side {
             ("Updated", time(v, "updatedAt", now, "")),
             ("Set Up", if yes(v, "configured") { "Yes".into() } else { "No".into() }),
         ],
-        "Updates are under Available. Uninstall removes its page and deletes its saved connection, including secrets; nothing it changed elsewhere is undone. Connection values are never shown.".into(),
+        "Updates are under Discover. Uninstall removes its page and deletes its saved connection, including secrets; nothing it changed elsewhere is undone. Connection values are never shown.".into(),
     );
     side.buttons = vec!["mk-uninstall"];
     side
@@ -227,8 +244,8 @@ pub static MARKETPLACE: Spec = Spec {
     slug: "marketplace",
     crumb: "Integrations › Marketplace",
     title: "Marketplace",
-    description: "Plugins that add pages, sources and actions, the catalogs they come from, and Core's own add-ons.",
-    tab_names: &["Available", "Installed", "Catalogs", "Core Add-Ons"],
+    description: "Plugins that add integrations to WeManageIt, and Core add-ons that extend it.",
+    tab_names: &["Discover", "Installed", "Catalogs", "Core Add-Ons"],
     tabs: &[
         Tab {
             path: "/api/marketplace",

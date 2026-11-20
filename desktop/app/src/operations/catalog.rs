@@ -616,11 +616,25 @@ pub fn setup(s: &AppState, tab: i32) {
     s.set_list_side_columns(columns(&[("", 140.0), ("", 260.0)]));
     s.set_list_side_empty("Choose a row to see more.".into());
     let bar: Vec<ActionItem> = t.toolbar.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| row_button(a.id, a.label, a.primary)).collect();
-    super::toolbar(s, bar);
+    let in_cards = crate::forms::look(current().slug, tab).is_some_and(|l| l.buttons);
+    super::toolbar(s, if in_cards { vec![] } else { bar });
     s.set_list_hint(current().hint.into());
     s.set_empty_title(SharedString::new());
-    s.set_list_cards(crate::forms::look(current().slug, tab).is_some_and(|l| l.cards));
-    let side = crate::forms::look(current().slug, tab).and_then(|l| l.side).unwrap_or_default();
+    let look = crate::forms::look(current().slug, tab);
+    s.set_list_cards(look.is_some_and(|l| l.cards));
+    s.set_list_card_per_row(look.map_or(0, |l| l.per_row));
+    s.set_list_card_width(look.map_or(0.0, |l| l.card_width));
+    s.set_list_flat(look.is_some_and(|l| l.flat));
+    s.set_list_side_off(look.is_some_and(|l| l.side_off));
+    s.set_list_tabs_side(look.is_some_and(|l| l.tabs_side));
+    s.set_form_place(look.map_or(0, |l| l.place));
+    // Pages that follow the web show a filter only where the web has one.
+    s.set_list_filter_off(look.is_some_and(|l| l.filter.is_none()));
+    if let Some(p) = look.and_then(|l| l.filter) {
+        s.set_list_filter_placeholder(p.into());
+    }
+    s.set_list_card_buttons(ModelRc::default());
+    let side = look.and_then(|l| l.side).unwrap_or_default();
     s.set_side_empty_title(side.0.into());
     s.set_side_empty_text(side.1.into());
 }
@@ -644,7 +658,7 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     // The web's add button, and its empty panel.
     let look = crate::forms::look(p.spec.slug, p.tab);
     if let Some((id, label)) = look.and_then(|l| l.add) {
-        head.push(button(id, label, true));
+        head.push(button(id, &format!("+  {label}"), true));
     }
     match look.and_then(|l| l.empty.map(|e| (e, l.add))) {
         Some(((title, text), add)) if p.items.is_empty() && !p.refused => {
@@ -661,16 +675,54 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
         (Some(r), Some(c)) => chart_data(&drawn(c, r, &Value::Null), false),
         _ => Default::default(),
     });
+    let mut cards = vec![];
+    let mut labels: Option<Vec<&'static str>> = None;
     for (i, item) in p.items.iter().enumerate() {
-        let cells = (t.cells)(item, n);
+        let cells = match look.and_then(|l| l.card) {
+            Some(card) => {
+                let lines = card(item, n);
+                if labels.is_none() {
+                    labels = Some(lines.iter().map(|(l, _)| *l).collect());
+                }
+                lines.into_iter().map(|(_, c)| c).collect()
+            }
+            None => (t.cells)(item, n),
+        };
         let text = cells.iter().map(|c| format!("{} {}", c.text, c.sub)).collect::<Vec<_>>().join(" ");
         if !keep(text) {
             continue;
         }
         visible.push(i);
+        if look.is_some_and(|l| l.buttons) {
+            cards.push(card_buttons(t, item, n));
+        }
         let id = first(item, &["id", "uid", "name"]).into_owned();
         table.push(row(if id.is_empty() { i.to_string() } else { id }.as_str(), cells));
     }
+    if look.is_some_and(|l| l.buttons) {
+        s.set_list_card_buttons(model(cards));
+    }
+    // A card's labels stand in for the table's column titles.
+    if let Some(labels) = labels {
+        let cols: Vec<(&str, f32)> = labels.iter().map(|l| (*l, 100.0)).collect();
+        s.set_list_columns(columns(&cols));
+    } else if look.is_some_and(|l| l.bare) {
+        let cols: Vec<(&str, f32)> = t.columns.iter().map(|(_, w)| ("", *w)).collect();
+        s.set_list_columns(columns(&cols));
+    }
+}
+
+/// A card's own buttons: the row's side buttons, then the toolbar's.
+fn card_buttons(t: &Tab, item: &Value, n: i64) -> crate::CardButtons {
+    let side = (t.side)(item, n);
+    let mut ids: Vec<&str> = side.buttons.clone();
+    for id in t.toolbar {
+        if !ids.contains(id) {
+            ids.push(id);
+        }
+    }
+    let items: Vec<ActionItem> = ids.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| button(a.id, a.label, a.primary)).collect();
+    crate::CardButtons { items: model(items) }
 }
 
 /// Whether a page reads the chosen time range.

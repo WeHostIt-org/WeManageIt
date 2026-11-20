@@ -29,12 +29,12 @@ mod notifyevents;
 mod notifypeople;
 // Integrations.
 mod apiref;
-mod gitrepos;
-mod gitwebhooks;
+pub(crate) mod gitrepos;
+pub(crate) mod gitwebhooks;
 mod imports;
-mod marketplace;
-mod registries;
-mod sharedconfig;
+pub(crate) mod marketplace;
+pub(crate) mod registries;
+pub(crate) mod sharedconfig;
 // Automation.
 mod aiusage;
 mod apps;
@@ -548,6 +548,21 @@ impl App {
             }
         }
         setup(s, section, 0);
+        self.start_form(section, 0);
+    }
+
+    /// Opens the form a page always shows (the web's inline New… form).
+    pub fn start_form(&self, section: Section, tab: i32) {
+        if section != Section::Catalog {
+            return;
+        }
+        let Some(id) = crate::forms::look(catalog::current().slug, tab).and_then(|l| l.start) else { return };
+        if crate::forms::open(self, id, None) {
+            if let Some(f) = self.form.borrow_mut().as_mut() {
+                f.inline = true;
+            }
+            self.form_paint(true);
+        }
     }
 
     /// A tab on an Operations page: new columns and side pane, then load.
@@ -572,6 +587,7 @@ impl App {
         s.set_list_actions(ModelRc::default());
         s.set_list_header_actions(ModelRc::default());
         setup(&s, section, tab);
+        self.start_form(section, tab);
         *self.data.borrow_mut() = Data::None;
         s.set_list_summary("Loading…".into());
         s.set_list_empty("Loading…".into());

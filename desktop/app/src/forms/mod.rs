@@ -28,7 +28,54 @@ pub struct Look {
     pub edit: Option<&'static str>,
     /// The list is drawn as cards, as the web's.
     pub cards: bool,
+    /// Cards to a row (0: two beside a panel, else three).
+    pub per_row: i32,
+    /// The widest a card grows (0: no limit), for the web's card column.
+    pub card_width: f32,
+    /// The web's plain stacked list: rows split by a rule, buttons right.
+    pub flat: bool,
+    /// Each card carries its own buttons (the row's side buttons).
+    pub buttons: bool,
+    /// No detail panel beside the list: the web page has none.
+    pub side_off: bool,
+    /// Tabs as the web's navigation down the left.
+    pub tabs_side: bool,
+    /// The page has a filter box, as the web's; otherwise none shows.
+    pub filter: Option<&'static str>,
+    /// Where inline forms sit: 0 beside the list, 1 under it, 2 above it.
+    pub place: i32,
+    /// A form the page always shows (the web's inline New… form).
+    pub start: Option<&'static str>,
+    /// What a card shows, as the web's card: (label, cell) lines after the
+    /// title. None draws the table's cells, unlabelled when `bare`.
+    pub card: Option<CardFn>,
+    pub bare: bool,
 }
+
+/// A card's lines: an empty label draws the cell alone.
+pub type CardFn = fn(&Value, i64) -> Vec<(&'static str, crate::TableCell)>;
+
+/// A Look with nothing set: a table, as before.
+pub const BASE: Look = Look {
+    slug: "",
+    tab: 0,
+    add: None,
+    empty: None,
+    side: None,
+    edit: None,
+    cards: false,
+    per_row: 0,
+    card_width: 0.0,
+    flat: false,
+    buttons: false,
+    side_off: false,
+    tabs_side: false,
+    filter: None,
+    place: 0,
+    start: None,
+    card: None,
+    bare: false,
+};
 
 /// The look of a catalog page's tab.
 pub fn look(slug: &str, tab: i32) -> Option<&'static Look> {
@@ -500,7 +547,7 @@ impl App {
     /// Draws the form; `all` redraws every field (after a choice, which can
     /// change other fields), else only the state around them, so typing is
     /// not interrupted.
-    fn form_paint(&self, all: bool) {
+    pub(crate) fn form_paint(&self, all: bool) {
         let Some(ui) = self.ui.upgrade() else { return };
         let slot = self.form.borrow();
         if let Some(f) = slot.as_ref() {
@@ -613,6 +660,11 @@ impl App {
         if close {
             self.close_form();
             self.summary(done);
+            // A page that always shows a form gets a fresh one.
+            if let Some(ui) = self.ui.upgrade() {
+                let s = ui.global::<AppState>();
+                self.start_form(s.get_section(), s.get_list_tab());
+            }
         } else {
             self.form_paint(true);
         }

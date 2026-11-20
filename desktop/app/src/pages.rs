@@ -364,6 +364,14 @@ impl App {
         s.set_side_empty_title(SharedString::new());
         s.set_list_cards(section == Section::Servers);
         s.set_stats_compact(false);
+        s.set_list_card_buttons(ModelRc::default());
+        s.set_list_card_per_row(0);
+        s.set_list_card_width(0.0);
+        s.set_list_flat(false);
+        s.set_list_side_off(false);
+        s.set_list_tabs_side(false);
+        s.set_form_place(0);
+        s.set_list_filter_off(false);
         s.set_stats_note(SharedString::new());
         let fleet = section == Section::Servers;
         s.set_list_filter_label(if fleet { "Find a Server" } else { "" }.into());
@@ -1704,7 +1712,8 @@ impl App {
         if reselect >= 0 && crate::operations::is_ops(s.get_section()) {
             self.ops_reselected(reselect);
         }
-        s.set_list_summary(if shown == total { format!("{total} shown · updated live") } else { format!("{shown} of {total} shown") }.into());
+        // The web shows no count; only a filtered list says how much is hidden.
+        s.set_list_summary(if shown == total { String::new() } else { format!("{shown} of {total} shown") }.into());
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
         }

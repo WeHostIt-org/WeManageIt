@@ -35,6 +35,14 @@ fn trigger_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     vec![cell(s(v, "name").into_owned(), "", 0), cell(action(&s(v, "action")), or_dash(&s(v, "targetId")).to_string(), 0), secret, st]
 }
 
+/// The web's row: name, what a push does, and whether it is on.
+pub fn card(v: &Value, _now: i64) -> Vec<(&'static str, TableCell)> {
+    let on = v["enabled"].as_bool() == Some(true);
+    let mut st = tag_cell(if on { "Enabled" } else { "Disabled" }, "");
+    st.tone = if on { 1 } else { 4 };
+    vec![("", cell(s(v, "name").into_owned(), "", 0)), ("", cell(action(&s(v, "action")), or_dash(&s(v, "targetId")).to_string(), 0)), ("", st)]
+}
+
 fn delivery_row(d: &Value, now: i64) -> TableRow {
     let outcome = s(d, "outcome");
     let mut c = tag_cell(&outcome, s(d, "detail").into_owned());

@@ -63,6 +63,11 @@ export struct ActionItem {
     needs-row: bool,
 }
 
+// The buttons inside one card (the web puts a card's actions inside it).
+export struct CardButtons {
+    items: [ActionItem],
+}
+
 // A count on the Overview. tone 0 is plain; 1–4 colour the value (good,
 // warning, bad, accent).
 export struct Stat {
@@ -449,6 +454,21 @@ export global AppState {
     // The stat row as one panel of counts with a note (the web's fleet
     // summary), rather than separate cards.
     in property <bool> stats-compact;
+    // Each card's own buttons, by row (forms/ Look.buttons).
+    in property <[CardButtons]> list-card-buttons;
+    // Cards in one column at most this wide (0: the page's width).
+    in property <length> list-card-width;
+    in property <int> list-card-per-row;
+    // The web's plain stacked list: rows split by a rule.
+    in property <bool> list-flat;
+    // The page has no detail panel beside the list, as on the web.
+    in property <bool> list-side-off;
+    // Tabs drawn as the web's navigation down the left (Marketplace).
+    in property <bool> list-tabs-side;
+    // Where an inline form sits: 0 beside the list, 1 under it, 2 above it.
+    in property <int> form-place;
+    // The toolbar filter shows only where the web page has one.
+    in property <bool> list-filter-off;
     in property <string> stats-note;
     // The filter as a labelled field across the page (the web's filter
     // form); empty keeps the small filter in the toolbar.

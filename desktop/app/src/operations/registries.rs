@@ -45,6 +45,13 @@ fn registry_cells(v: &Value, now: i64) -> Vec<TableCell> {
     ]
 }
 
+/// The web's card: name, provider and address, and where it is used.
+pub fn card(v: &Value, _now: i64) -> Vec<(&'static str, TableCell)> {
+    let mut used = tag_cell(&scope(v), "");
+    used.tone = if scope(v) == "All environments" { 1 } else { 2 };
+    vec![("", cell(s(v, "name").into_owned(), format!("{} · {}", provider(&s(v, "provider")), s(v, "address")), 0)), ("", used)]
+}
+
 fn registry_side(v: &Value, now: i64) -> Side {
     let repos = list(v, "repositories");
     let text = if repos.is_empty() {
@@ -88,7 +95,8 @@ pub static REGISTRIES: Spec = Spec {
     slug: "registries",
     crumb: "Integrations › Registries",
     title: "Registries",
-    description: "Credentials for private registries, used automatically when containers and Stacks pull images.",
+    description:
+        "Credentials for private registries, used automatically when containers and Stacks pull images. Browse repositories and pull tags to any environment.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/registries",

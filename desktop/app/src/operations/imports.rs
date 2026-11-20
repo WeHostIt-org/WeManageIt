@@ -82,7 +82,7 @@ pub static IMPORT: Spec = Spec {
     slug: "import",
     crumb: "Integrations › Import",
     title: "Import",
-    description: "Imports from Komodo and Portainer: what each plan found and what became of it.",
+    description: "Bring servers, stacks, containers, repositories and settings over from Komodo or Portainer. Nothing changes until you review the plan.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/imports",

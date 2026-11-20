@@ -71,7 +71,7 @@ fn host_page(s: &AppState) {
     s.set_list_side_title("Recent Changes".into());
     s.set_list_side_columns(rows::change_columns());
     s.set_list_side_rows(rows::model(changes.iter().enumerate().map(|(i, c)| rows::change_row(c, i)).collect()));
-    s.set_list_summary("7 shown · updated live".into());
+    s.set_list_summary(slint::SharedString::new());
     s.set_list_hint("Usage is sampled every minute · recent changes come from the inventory".into());
     crate::pages::set_row_extras(s, Section::Server, 0);
     s.set_section(Section::Server);
@@ -131,7 +131,7 @@ fn service_map_page(s: &AppState) {
     s.set_list_actions(ModelRc::default());
     s.set_list_filter_placeholder("Find a service".into());
     s.set_list_columns(servicemap::table_columns());
-    s.set_list_summary(format!("{} shown · updated live", m.nodes.len()).into());
+    s.set_list_summary(slint::SharedString::new());
     s.set_map_nodes(servicemap::map_nodes(&m, i));
     s.set_map_frames(servicemap::map_frames(&m));
     s.set_map_hot(hot.into());
@@ -174,7 +174,7 @@ fn templates_page(s: &AppState) {
     s.set_list_actions(ModelRc::default());
     s.set_list_filter_placeholder("Filter app templates".into());
     s.set_list_rows(rows::model(list.iter().map(crate::templates::card).collect()));
-    s.set_list_summary("6 shown · updated live".into());
+    s.set_list_summary(slint::SharedString::new());
     s.set_list_hint("Choose a template to deploy it · add sources and edit templates in the browser".into());
     s.set_section(Section::Templates);
     let param = |label: &str, kind: i32, value: &str| crate::DeployParam {
@@ -228,7 +228,7 @@ fn kubernetes_page(s: &AppState) {
     s.set_list_columns(platforms::columns(tab));
     s.set_list_rows(rows::model(list.iter().enumerate().map(|(i, v)| platforms::row(v, tab, i, "2026-11-18")).collect()));
     s.set_list_selected(0);
-    s.set_list_summary("5 shown · updated live".into());
+    s.set_list_summary(slint::SharedString::new());
     s.set_list_side_columns(rows::pane_columns());
     s.set_list_side_width(360.0);
     s.set_list_side_title("nextcloud".into());
@@ -353,7 +353,7 @@ fn hardware_page(s: &AppState) {
     s.set_list_filter_placeholder("Filter hardware".into());
     s.set_list_columns(rows::hardware_columns());
     s.set_list_rows(rows::model(list.iter().map(|a| rows::hardware_row(a, &a.summary.kind, "2026-11-18")).collect()));
-    s.set_list_summary("7 shown · updated live".into());
+    s.set_list_summary(slint::SharedString::new());
     s.set_list_hint("Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser".into());
     crate::pages::set_row_extras(s, Section::Hardware, 0);
     s.set_section(Section::Hardware);
@@ -479,7 +479,7 @@ fn infra_page(s: &AppState) {
     s.set_list_side_rows(rows::model(infra.overview.items.iter().map(rows::attention_row).collect()));
     s.set_stats(ModelRc::new(VecModel::from(crate::pages::infra_stats(&infra))));
     s.set_image_update_count(7);
-    s.set_list_summary("4 shown · updated live".into());
+    s.set_list_summary(slint::SharedString::new());
     s.set_list_hint("Enter opens a server · each Needs Attention button opens what needs you".into());
     crate::pages::set_row_extras(s, Section::Infra, 0);
     s.set_section(Section::Infra);
@@ -553,7 +553,7 @@ AUTHENTIK_ERROR_REPORTING__ENABLED=
     s.set_list_columns(rows::env_columns());
     s.set_list_rows(rows::model(env.iter().map(|e| rows::env_row(e, e.key == "AUTHENTIK_EMAIL__HOST")).collect()));
     s.set_list_selected(2);
-    s.set_list_summary("6 shown · updated live".into());
+    s.set_list_summary(slint::SharedString::new());
 }
 
 fn sample_servers() -> Vec<Environment> {
@@ -644,7 +644,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_list_title("Servers".into());
             s.set_list_description("Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace.".into());
             s.set_list_filter_placeholder("Filter servers".into());
-            s.set_list_summary(format!("{} shown · updated live", list.len()).into());
+            s.set_list_summary(slint::SharedString::new());
             s.set_list_hint("Enter opens a server · ↑ and ↓ move the selection".into());
             s.set_list_actions(ModelRc::new(VecModel::from(vec![ActionItem {
                 id: "terminal".into(),
@@ -759,7 +759,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_tabs(ModelRc::new(VecModel::from(vec!["Open".into(), "Resolved".into(), "All".into()])));
                 s.set_list_columns(rows::alert_columns());
                 s.set_list_rows(rows::model(list.iter().map(rows::alert_row).collect()));
-                s.set_list_summary("4 shown · updated live".into());
+                s.set_list_summary(slint::SharedString::new());
                 crate::pages::set_row_extras(&s, Section::Alerts, 0);
                 s.set_section(Section::Alerts);
             }
@@ -831,7 +831,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_filter_placeholder("Filter containers".into());
                 s.set_list_columns(rows::container_columns());
                 s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
-                s.set_list_summary("4 shown · updated live".into());
+                s.set_list_summary(slint::SharedString::new());
                 s.set_list_tab(1);
                 crate::pages::set_row_extras(&s, Section::Server, 1);
                 s.set_section(Section::Server);
@@ -863,7 +863,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                     s.set_list_filter_placeholder("Filter images".into());
                     s.set_list_columns(rows::image_columns());
                     s.set_list_rows(rows::model(list.iter().map(rows::image_row).collect()));
-                    s.set_list_summary("5 shown · updated live".into());
+                    s.set_list_summary(slint::SharedString::new());
                     crate::pages::set_row_extras(&s, Section::Server, 6);
                 }
                 if which == "stack" || which == "compose" {
@@ -901,7 +901,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_list_columns(rows::job_columns());
             s.set_list_rows(rows::model(jobs.iter().map(rows::job_row).collect()));
             s.set_list_selected(0);
-            s.set_list_summary("4 shown · updated live".into());
+            s.set_list_summary(slint::SharedString::new());
             s.set_output_title("Redeploy authentik".into());
             s.set_output_subtitle("stack.deploy · Running · started by kim".into());
             s.set_output_text(

@@ -40,7 +40,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::Fleets(p) => fleets::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Catalog(p) => super::catalog::rows(s, p, &keep, &mut visible, &mut table),
     }
-    s.set_list_summary(format!("{} shown · updated live", table.len()).into());
+    s.set_list_summary(SharedString::new());
     s.set_list_rows(crate::rows::model(table));
     s.set_list_selected(0);
     s.set_section(section);
@@ -64,7 +64,12 @@ pub fn catalog(s: &AppState, which: &str) {
         match form {
             "edit" => crate::forms::demo(s, look.edit.unwrap_or(look.add.map(|a| a.0).unwrap_or_default()), p.items.first()),
             "add" => crate::forms::demo(s, look.add.map(|a| a.0).unwrap_or_default(), None),
-            _ => {}
+            _ => {
+                if let Some(id) = look.start {
+                    crate::forms::demo(s, id, None);
+                    s.set_form_inline(true);
+                }
+            }
         }
     }
 }

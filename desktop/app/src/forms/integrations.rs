@@ -2,115 +2,167 @@
 
 use serde_json::Value;
 
-use super::{Field, Form, Kind, Look};
+use super::{Field, Form, Kind, Look, BASE};
 use crate::operations::catalog::urlencode;
 use crate::{on_ui, App};
 
-pub static LOOKS: &[Look] = &[Look {
-    slug: "registries",
-    tab: 0,
-    add: Some(("rg-add", "Add Registry")),
-    empty: None,
-    side: Some((
-        "Add a Registry",
-        "Store credentials for Docker Hub, GitHub, GitLab, Quay, Google, Azure, Amazon ECR or your own registry. Pulls of matching images use them automatically.",
-    )),
-    edit: Some("rg-edit"),
-    cards: false,
-},
-Look {
-    slug: "git",
-    tab: 0,
-    add: Some(("gr-add", "Add Repository")),
-    empty: Some((
-        "Connect Your First Repository",
-        "Add public or private repositories from any supported HTTPS Git server. Each repository can use its own account and deployment target.",
-    )),
-    side: None,
-    edit: None,
-    cards: true,
-},
-Look {
-    slug: "git",
-    tab: 1,
-    add: Some(("ga-add", "Add Account")),
-    empty: Some(("Keep Credentials Organized", "Save separate accounts for different providers, servers or teams. Tokens are encrypted and never included in account listings.")),
-    side: None,
-    edit: None,
-    cards: true,
-},
-Look {
-    slug: "webhooks",
-    tab: 0,
-    add: Some(("wh-add", "New Webhook")),
-    empty: Some((
-        "Connect a Push to an Action",
-        "Save a repository, then create a webhook for its branch. Each push then fetches, deploys, refreshes or runs what you choose.",
-    )),
-    side: None,
-    edit: None,
-    cards: false,
-},
-Look {
-    slug: "shared-configuration",
-    tab: 0,
-    add: Some(("sv-add", "New Shared Value")),
-    empty: Some(("No Shared Values", "Shared variables and secrets that Stacks and actions refer to. Secrets are hidden after saving.")),
-    side: None,
-    edit: None,
-    cards: false,
-},
-Look {
-    slug: "shared-configuration",
-    tab: 1,
-    add: Some(("sb-add", "Add Backend")),
-    empty: Some((
-        "No Secret Backends",
-        "Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager to keep secrets where they already live; connection resources read them for each run and never store them.",
-    )),
-    side: None,
-    edit: None,
-    cards: false,
-},
-Look {
-    slug: "marketplace",
-    tab: 0,
-    add: None,
-    empty: None,
-    side: None,
-    edit: None,
-    cards: true,
-},
-Look {
-    slug: "marketplace",
-    tab: 1,
-    add: None,
-    empty: None,
-    side: None,
-    edit: None,
-    cards: true,
-},
-Look {
-    slug: "import",
-    tab: 0,
-    add: Some(("im-start", "Read a Source")),
-    empty: Some((
-        "Nothing Imported Yet",
-        "Bring servers, stacks, containers, repositories and settings over from Komodo or Portainer. You review the plan and choose what to import.",
-    )),
-    side: None,
-    edit: None,
-    cards: false,
-},
-Look {
-    slug: "marketplace",
-    tab: 2,
-    add: Some(("mk-catalog-add", "Add Catalog")),
-    empty: None,
-    side: None,
-    edit: None,
-    cards: false,
-}];
+pub static LOOKS: &[Look] = &[
+    // A column of cards, with the editor (or its empty panel) beside it.
+    Look {
+        slug: "registries",
+        add: Some(("rg-add", "Add Registry")),
+        side: Some((
+            "Add a Registry",
+            "Store credentials for Docker Hub, GitHub, GitLab, Quay, Google, Azure, Amazon ECR or your own registry. Pulls of matching images use them automatically.",
+        )),
+        edit: Some("rg-edit"),
+        cards: true,
+        per_row: 1,
+        card_width: 260.0,
+        card: Some(crate::operations::registries::card),
+        ..BASE
+    },
+    // Two large cards to a row, each with its own buttons.
+    Look {
+        slug: "git",
+        card: Some(crate::operations::gitrepos::card),
+        add: Some(("gr-add", "Add Repository")),
+        empty: Some((
+            "Connect Your First Repository",
+            "Add public or private repositories from any supported HTTPS Git server. Each repository can use its own account and deployment target.",
+        )),
+        cards: true,
+        per_row: 2,
+        buttons: true,
+        side_off: true,
+        ..BASE
+    },
+    Look {
+        slug: "git",
+        tab: 1,
+        bare: true,
+        add: Some(("ga-add", "Add Account")),
+        empty: Some(("Keep Credentials Organized", "Save separate accounts for different providers, servers or teams. Tokens are encrypted and never included in account listings.")),
+        cards: true,
+        per_row: 2,
+        buttons: true,
+        side_off: true,
+        ..BASE
+    },
+    // A plain list: name, repository and branch, state, then its buttons.
+    Look {
+        slug: "webhooks",
+        card: Some(crate::operations::gitwebhooks::card),
+        add: Some(("wh-add", "New Webhook")),
+        empty: Some((
+            "Connect a Push to an Action",
+            "Save a repository, then create a webhook for its branch. Each push then fetches, deploys, refreshes or runs what you choose.",
+        )),
+        cards: true,
+        per_row: 1,
+        flat: true,
+        buttons: true,
+        side_off: true,
+        ..BASE
+    },
+    // A plain list of names with Edit, and the New Shared Value form under it.
+    Look {
+        slug: "shared-configuration",
+        card: Some(crate::operations::sharedconfig::card),
+        cards: true,
+        per_row: 1,
+        card_width: 960.0,
+        flat: true,
+        buttons: true,
+        side_off: true,
+        place: 1,
+        start: Some("sv-add"),
+        ..BASE
+    },
+    Look {
+        slug: "shared-configuration",
+        tab: 1,
+        bare: true,
+        add: Some(("sb-add", "Add Backend")),
+        empty: Some((
+            "No Secret Backends",
+            "Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager to keep secrets where they already live; connection resources read them for each run and never store them.",
+        )),
+        cards: true,
+        per_row: 1,
+        card_width: 960.0,
+        flat: true,
+        buttons: true,
+        side_off: true,
+        ..BASE
+    },
+    // The web's search, navigation down the left, and plugin cards.
+    Look {
+        slug: "marketplace",
+        card: Some(crate::operations::marketplace::card),
+        cards: true,
+        per_row: 3,
+        card_width: 300.0,
+        buttons: true,
+        side_off: true,
+        tabs_side: true,
+        filter: Some("Search plugins, publishers, actions…"),
+        ..BASE
+    },
+    Look {
+        slug: "marketplace",
+        tab: 1,
+        bare: true,
+        cards: true,
+        per_row: 3,
+        card_width: 300.0,
+        buttons: true,
+        side_off: true,
+        tabs_side: true,
+        filter: Some("Search plugins, publishers, actions…"),
+        ..BASE
+    },
+    Look {
+        slug: "marketplace",
+        tab: 2,
+        bare: true,
+        add: Some(("mk-catalog-add", "Add Catalog")),
+        cards: true,
+        per_row: 1,
+        flat: true,
+        buttons: true,
+        side_off: true,
+        tabs_side: true,
+        filter: Some("Search plugins, publishers, actions…"),
+        ..BASE
+    },
+    Look {
+        slug: "marketplace",
+        tab: 3,
+        bare: true,
+        cards: true,
+        per_row: 3,
+        card_width: 300.0,
+        buttons: true,
+        side_off: true,
+        tabs_side: true,
+        filter: Some("Search plugins, publishers, actions…"),
+        ..BASE
+    },
+    // The Read a Source form on the page, past imports under it.
+    Look {
+        slug: "import",
+        bare: true,
+        cards: true,
+        per_row: 1,
+        flat: true,
+        buttons: true,
+        side_off: true,
+        place: 2,
+        start: Some("im-start"),
+        ..BASE
+    },
+];
 
 /// Opens the form a button names; false when it is not one of these.
 pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
@@ -163,6 +215,7 @@ pub fn demo(id: &str, item: Option<&Value>) -> Option<Form> {
         "gr-add" => Some(repository_form(None, &serde_json::json!([{"id": "a1", "name": "GitHub", "address": "https://github.com"}]), &envs)),
         "ga-add" => Some(account_form(None)),
         "sv-add" => Some(shared_value_form(None)),
+        "im-start" => Some(import_form()),
         "sb-add" => Some(backend_form(None, &serde_json::json!([{"id": "w1", "name": "Platform"}, {"id": "w2", "name": "Media"}]))),
         "wh-add" => Some(webhook_form(
             None,
