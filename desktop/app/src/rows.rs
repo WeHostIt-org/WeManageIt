@@ -3,8 +3,7 @@
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
     Alert, AssetAttributes, AssetDetail, AssetSummary, ContainerItem, DeployRecord, Disk, DockerNetwork, DockerVolume, Environment, HostDetails, ImageUpdate,
-    InboxItem, InfraItem, InfraServer, Job, LocalImage, Monitor, Stack, StackConfiguration, StackService, StackStatus, TerminalSession, TimelineEntry,
-    UptimeBeat,
+    InboxItem, InfraServer, Job, LocalImage, Monitor, Stack, StackConfiguration, StackService, StackStatus, TerminalSession, TimelineEntry, UptimeBeat,
 };
 use wmi_desktop_terminal::Row;
 
@@ -246,54 +245,6 @@ pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> T
             cell(short_time(&stack.updated), "", 0),
         ],
     )
-}
-
-/// What a Needs Attention item's tag says.
-pub fn attention_tag(i: &InfraItem) -> (String, i32) {
-    match (i.source.as_str(), i.level.as_str()) {
-        ("image-updates", _) => ("Update".into(), 4),
-        ("agent", _) => ("Offline".into(), 3),
-        ("deployment", _) => ("Failed".into(), 3),
-        (_, "critical") => ("Critical".into(), 3),
-        (_, "warning") => ("Warning".into(), 2),
-        (_, level) => (title_case(or_dash(level)), 4),
-    }
-}
-
-/// The label of a Needs Attention item's button, by what it opens.
-pub fn attention_button(i: &InfraItem) -> &'static str {
-    match (i.source.as_str(), i.resource_kind.as_str()) {
-        ("image-updates", _) => "Review",
-        (_, "stack") => "Open Stack",
-        (_, "container") => "Logs",
-        ("deployment", _) => "Open in Browser",
-        (_, "environment") if !i.environment_id.is_empty() => "Open Server",
-        _ => "Open in Browser",
-    }
-}
-
-pub fn attention_row(i: &InfraItem) -> TableRow {
-    let (tag, tone) = attention_tag(i);
-    let mut about = Vec::new();
-    if !i.environment.is_empty() && i.environment != i.resource_name && i.environment != i.title && !i.detail.contains(&i.environment) {
-        about.push(i.environment.as_str());
-    }
-    if !i.detail.is_empty() {
-        about.push(i.detail.as_str());
-    }
-    let mut r = row(&i.id, vec![cell(tag, "", tone), cell(i.title.as_str(), about.join(" · "), 0)]);
-    r.button = attention_button(i).into();
-    r
-}
-
-/// A Needs Attention item as the web's list row: its title, what it is
-/// about, and its level as a tag.
-pub fn attention_card(i: &InfraItem) -> TableRow {
-    use slint::Model as _;
-    let r = attention_row(i);
-    let mut out = row(&i.id, vec![r.cells.row_data(1).unwrap_or_default(), r.cells.row_data(0).unwrap_or_default()]);
-    out.button = r.button;
-    out
 }
 
 pub fn attention_card_columns() -> ModelRc<TableColumn> {
@@ -1134,18 +1085,6 @@ mod tests {
         assert_eq!(update_id(&u), "e1|postgres:17");
         u.targets.clear();
         assert_eq!(text(&update_row(&u, false), 0).tone, 0);
-    }
-
-    #[test]
-    fn shows_what_needs_attention() {
-        let item =
-            |source: &str, kind: &str| InfraItem { source: source.into(), resource_kind: kind.into(), environment_id: "e1".into(), ..Default::default() };
-        assert_eq!(attention_button(&item("agent", "environment")), "Open Server");
-        assert_eq!(attention_button(&item("alert", "stack")), "Open Stack");
-        assert_eq!(attention_button(&item("alert", "container")), "Logs");
-        assert_eq!(attention_button(&item("image-updates", "environment")), "Review");
-        assert_eq!(attention_button(&item("deployment", "")), "Open in Browser");
-        assert_eq!(attention_tag(&item("agent", "environment")), ("Offline".to_string(), 3));
     }
 
     #[test]

@@ -41,8 +41,9 @@ fn host_page(s: &AppState) {
             memory_used: 41_000_000_000,
             memory_total: 68_719_476_736,
             disks: vec![disk("/", 250_000_000_000, 120_000_000_000), disk("/var/lib/docker", 2_000_000_000_000, 1_660_000_000_000)],
+            ..Default::default()
         }),
-        thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
+        thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0, ..Default::default() },
         ..Default::default()
     };
     let change = |at: &str, kind: &str, title: &str, level: &str| TimelineEntry { at: at.into(), kind: kind.into(), title: title.into(), level: level.into() };
@@ -513,69 +514,23 @@ fn updates_page(s: &AppState) {
     s.set_section(Section::Images);
 }
 
-/// The Infrastructure Overview (mockup 10), with Platforms open.
+/// The Infrastructure Overview, from the records the web harness serves
+/// too (infra-demo.json).
 fn infra_page(s: &AppState) {
-    use wmi_desktop_core::models::{InfraCounts, InfraItem, InfraOverview, InfraServer, Thresholds, UsageSample};
-    let server = |id: &str, name: &str, tag: &str, cpu: f64, used: i64, total: i64| InfraServer {
-        environment_id: id.into(),
-        name: name.into(),
-        tags: vec![tag.into()],
-        kind: "docker".into(),
-        latest: Some(UsageSample { cpu, memory_used: used, memory_total: total, disks: vec![] }),
-        thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
-    };
-    let item = |id: &str, source: &str, level: &str, kind: &str, title: &str, env: &str, detail: &str| InfraItem {
-        id: id.into(),
-        source: source.into(),
-        level: level.into(),
-        resource_kind: kind.into(),
-        environment_id: "1".into(),
-        title: title.into(),
-        environment: env.into(),
-        detail: detail.into(),
-        ..Default::default()
-    };
-    let mut infra = crate::pages::Infra {
-        overview: InfraOverview {
-            counts: InfraCounts { servers: 12, online: 11, offline: 1, image_updates: 7, firing: 2, critical: 1, warnings: 2, failed_deployments: 1 },
-            servers: vec![
-                server("1", "ci-runner-1", "ci", 77.0, 12_000_000_000, 16_000_000_000),
-                server("2", "mail-01", "mail", 64.0, 7_100_000_000, 8_000_000_000),
-                server("3", "docker-01", "production", 31.0, 18_200_000_000, 32_000_000_000),
-                server("4", "docker-02", "production", 12.0, 9_800_000_000, 32_000_000_000),
-            ],
-            items: vec![
-                item("a", "agent", "critical", "environment", "backup-01", "backup-01", "Last seen 2 h ago"),
-                item("b", "alert", "warning", "container", "gitlab", "docker-01", "Health check failing for 12 min"),
-                item("c", "image-updates", "info", "environment", "7 image updates", "docker-01", "authentik, gitlab and postgres"),
-                item("d", "alert", "warning", "stack", "monitoring", "docker-02", "4 of 5 services running"),
-                item("e", "deployment", "warning", "", "Deployment of mailcow failed", "mail-01", "On mail-01 · the latest deployment in the last 24 hours"),
-            ],
-            unavailable: vec![],
-        },
-        ..Default::default()
-    };
-    let stack = |name: &str, state: &str| {
-        let st = wmi_desktop_core::models::Stack { id: name.into(), name: name.into(), ..Default::default() };
-        let status = wmi_desktop_core::models::StackStatus { id: name.into(), state: state.into(), ..Default::default() };
-        (st, Some(status), "docker-01".to_string())
-    };
-    infra.stacks = ["authentik", "gitlab", "mailcow", "nextcloud", "vaultwarden"].iter().map(|n| stack(n, "running")).collect();
-    infra.stacks.push(stack("monitoring", "partial"));
+    let now = crate::operations::now();
+    let infra = crate::pages::Infra { overview: crate::infra::demo(now), ..Default::default() };
     s.set_list_area("Infrastructure".into());
     s.set_list_title("Infrastructure Overview".into());
-    s.set_list_description("Everything WeManageIt runs, across every server and platform.".into());
     s.set_list_tag(Default::default());
     s.set_list_header_actions(ModelRc::default());
     s.set_list_tabs(ModelRc::default());
     s.set_list_actions(ModelRc::default());
     crate::pages::infra_look(s);
-    s.set_list_rows(rows::model(infra.overview.items.iter().map(rows::attention_card).collect()));
-    s.set_list_card_buttons(crate::pages::review_buttons(infra.overview.items.len()));
-    s.set_stats(ModelRc::new(VecModel::from(crate::pages::infra_stats(&infra))));
-    s.set_image_update_count(7);
+    crate::infra::render(s, &infra, true, now);
+    s.set_list_rows(ModelRc::default());
+    s.set_image_update_count(infra.overview.counts.image_updates as i32);
     s.set_list_summary(slint::SharedString::new());
-    s.set_list_hint("Enter opens a server · each Needs Attention button opens what needs you".into());
+    s.set_list_hint("Enter opens a server · each Review button opens what needs you".into());
     crate::pages::set_row_extras(s, Section::Infra, 0);
     s.set_section(Section::Infra);
 }

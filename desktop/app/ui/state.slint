@@ -67,6 +67,43 @@ export struct ActionItem {
 // starts: for rich cards, the index where each line of the buttons after
 // the first begins (the web's wrap); empty puts them on one line.
 // A choice in a page's toolbar (the web's server and state selects).
+// The Infrastructure Overview (the web's): a Needs Attention item, a usage
+// meter and a Server card.
+export struct AttentionRow {
+    // Its kind's icon (path commands).
+    icon: string,
+    title: string,
+    line: string,
+    // 0 info, 1 warning, 2 critical.
+    level: int,
+    age: string,
+    incident: string,
+}
+
+export struct MeterRow {
+    label: string,
+    shown: string,
+    // Percent (0-100), and where the warning and critical marks sit.
+    value: float,
+    warning: float,
+    critical: float,
+    detail: string,
+}
+
+export struct ServerCardRow {
+    name: string,
+    sub: string,
+    badge: string,
+    // Tag tones: 0 neutral, 1 good, 2 warning, 3 bad.
+    tone: int,
+    offline: bool,
+    note: string,
+    error: string,
+    meters: [MeterRow],
+    sampled: string,
+    edit: bool,
+}
+
 export struct Picker {
     id: string,
     options: [string],
@@ -515,6 +552,22 @@ export global AppState {
     in property <string> list-note;
     in property <string> list-footer;
     in property <string> list-footer-right;
+    // The Infrastructure Overview's own body (infra.slint).
+    in property <bool> infra-on;
+    in property <[AttentionRow]> infra-items;
+    in property <string> infra-meta;
+    in property <string> infra-more;
+    in property <string> infra-quiet;
+    in property <string> infra-unchecked;
+    in property <[ServerCardRow]> infra-servers;
+    in property <int> infra-filter;
+    in property <string> infra-usage;
+    in property <string> infra-servers-empty;
+    callback infra-filter-chosen(int);
+    callback infra-more-clicked();
+    callback infra-server-open(int);
+    callback infra-thresholds(int);
+    callback infra-incident(int);
     // The web's plain stacked list: rows split by a rule.
     in property <bool> list-flat;
     // The page has no detail panel beside the list, as on the web.

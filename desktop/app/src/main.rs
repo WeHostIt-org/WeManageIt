@@ -17,6 +17,7 @@ mod demo;
 mod docker;
 mod engine;
 mod forms;
+mod infra;
 mod menus;
 mod nav;
 mod operations;

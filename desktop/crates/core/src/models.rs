@@ -210,6 +210,9 @@ pub struct ContainerPage {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct InfraOverview {
+    /// When Core made it, and how often it samples usage while someone looks.
+    pub generated_at: String,
+    pub live_seconds: i64,
     pub counts: InfraCounts,
     pub servers: Vec<InfraServer>,
     pub items: Vec<InfraItem>,
@@ -237,17 +240,47 @@ pub struct InfraServer {
     pub name: String,
     pub tags: Vec<String>,
     pub kind: String,
+    /// Whether it reports host metrics (an agent-managed Server).
+    pub supported: bool,
     pub latest: Option<UsageSample>,
+    pub last_error: String,
     pub thresholds: Thresholds,
+    /// Its threshold alerts that are firing.
+    pub alerts: Vec<UsageAlert>,
+    pub agent: Option<AgentState>,
+}
+
+/// A firing threshold alert of a Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UsageAlert {
+    pub resource: String,
+    /// warning or critical.
+    pub level: String,
+}
+
+/// How a Server's agent is reporting.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AgentState {
+    pub online: bool,
+    pub last_seen: String,
+    pub mode: String,
+    pub approved: bool,
+    pub revoked: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct UsageSample {
+    /// When it was taken.
+    pub at: String,
     /// Percent of all cores.
     pub cpu: f64,
     pub memory_used: i64,
     pub memory_total: i64,
+    pub disk_used: i64,
+    pub disk_total: i64,
     pub disks: Vec<DiskUsage>,
 }
 
@@ -265,6 +298,10 @@ pub struct DiskUsage {
 pub struct Thresholds {
     pub cpu_warning: f64,
     pub cpu_critical: f64,
+    pub memory_warning: f64,
+    pub memory_critical: f64,
+    pub disk_warning: f64,
+    pub disk_critical: f64,
 }
 
 /// Something that needs attention: an alert, a threshold breach, an
@@ -288,6 +325,17 @@ pub struct InfraItem {
     /// The web app's page that handles it.
     pub page: String,
     pub job_id: Option<String>,
+    /// The incident it opened, if any.
+    pub incident: Option<InfraIncident>,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraIncident {
+    pub number: i64,
+    pub title: String,
+    pub state: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

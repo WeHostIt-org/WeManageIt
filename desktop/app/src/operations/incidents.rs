@@ -111,8 +111,9 @@ pub async fn fetch(client: &Client, section: Section, tab: i32, focus: &str) -> 
         };
         return Ok(Page::List(super::list(client, "/api/incidents", query).await?));
     }
-    let base = path("/api/incidents/{id}", &[("id", focus)]);
-    let incident: Incident = client.call_as("GET", &base, &[], None).await?;
+    // An incident opens by its id or, as the web's links, its number.
+    let incident: Incident = client.call_as("GET", &path("/api/incidents/{id}", &[("id", focus)]), &[], None).await?;
+    let base = path("/api/incidents/{id}", &[("id", &incident.id)]);
     let tab = match tab {
         1 => DetailTab::Timeline(client.call_as("GET", &format!("{base}/timeline"), &[("limit", "200")], None).await?),
         2 => DetailTab::Pages(super::list(client, &format!("{base}/pages"), &[]).await?),
@@ -418,7 +419,7 @@ impl App {
     }
 
     /// Opens an incident's page.
-    pub(super) fn open_incident(&self, id: &str) {
+    pub(crate) fn open_incident(&self, id: &str) {
         self.ops.borrow_mut().focus = id.to_string();
         self.choose_section(Section::Incident);
     }

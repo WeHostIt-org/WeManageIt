@@ -352,6 +352,30 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_section_action(move |section, id, row| a.section_action(&section, &id, row));
     let a = app.clone();
+    s.on_infra_filter_chosen(move |f| {
+        crate::infra::set_filter(f);
+        a.render();
+    });
+    let a = app.clone();
+    s.on_infra_more_clicked(move || {
+        crate::infra::toggle_all();
+        a.render();
+    });
+    let a = app.clone();
+    s.on_infra_server_open(move |n| a.infra_server(n, false));
+    let a = app.clone();
+    s.on_infra_thresholds(move |n| a.infra_server(n, true));
+    let a = app.clone();
+    s.on_infra_incident(move |i| {
+        let number = match (&*a.data.borrow(), usize::try_from(i).ok()) {
+            (Data::Infra(infra), Some(i)) => infra.overview.items.get(i).and_then(|x| x.incident.as_ref()).map(|x| x.number.to_string()),
+            _ => None,
+        };
+        if let Some(n) = number {
+            a.open_incident(&n);
+        }
+    });
+    let a = app.clone();
     s.on_list_picker_chosen(move |id, index| {
         if id == "images" {
             let sid = crate::docker::server_id(&crate::docker::servers());
@@ -1291,31 +1315,43 @@ impl App {
             Server(Environment),
             Stack(StackPage),
             Logs(Environment, ContainerItem),
-            Browser(String),
+            Section(Section),
+            Job(String),
         }
+        let admin = self.state().is_some_and(|ui| crate::operations::is_admin(&ui.global::<AppState>()));
         let go = {
             let data = self.data.borrow();
             let Data::Infra(infra) = &*data else { return };
             let Some(item) = usize::try_from(row).ok().and_then(|r| infra.overview.items.get(r)) else { return };
             let env = infra.envs.iter().find(|e| e.id == item.environment_id).cloned();
             let stack = infra.stacks.iter().find(|(st, _, _)| st.id == item.resource_id);
+            let job = item.job_id.clone().filter(|j| !j.is_empty() && admin);
             match (item.source.as_str(), item.resource_kind.as_str(), env, stack) {
-                ("image-updates", ..) => Go::Browser("Image updates".into()),
+                ("threshold", ..) => Go::Section(Section::Monitoring),
+                ("image-updates", ..) => Go::Section(Section::ImageUpdates),
+                ("deployment", ..) if job.is_some() => Go::Job(job.unwrap_or_default()),
                 (_, "stack", _, Some((st, status, server))) => Go::Stack(StackPage { stack: st.clone(), status: status.clone(), server: server.clone() }),
+                (_, "container", Some(_), _) if item.category == "Kubernetes" => Go::Section(Section::Kubernetes),
                 (_, "container", Some(env), _) => {
                     let id = if item.resource_id.is_empty() { item.resource_name.clone() } else { item.resource_id.clone() };
                     Go::Logs(env, ContainerItem { id, names: vec![format!("/{}", item.resource_name)], ..Default::default() })
                 }
-                ("deployment", ..) => Go::Browser(item.page.clone()),
-                (_, "environment", Some(env), _) => Go::Server(env),
-                _ => Go::Browser(item.page.clone()),
+                (_, "swarm", ..) => Go::Section(Section::Swarm),
+                (_, _, Some(env), _) => Go::Server(env),
+                _ => Go::Section(Section::Servers),
             }
         };
         match go {
             Go::Server(env) => self.open_server(env),
             Go::Stack(page) => self.open_stack(page),
             Go::Logs(env, c) => self.show_logs(&env, &c),
-            Go::Browser(page) => self.open_browser(&if page.is_empty() { String::new() } else { format!("/#{}", crate::search::encode(&page)) }),
+            Go::Section(section) => self.choose_section(section),
+            Go::Job(id) => {
+                self.choose_section(Section::Executions);
+                if let Some(ui) = self.state() {
+                    ui.global::<AppState>().set_list_filter(id.into());
+                }
+            }
         }
     }
 
@@ -1864,12 +1900,8 @@ impl App {
             }
             Data::Ops(o) => self.ops_rows(&s, o, &keep, &mut visible, &mut table),
             Data::Infra(infra) => {
-                for (i, item) in infra.overview.items.iter().enumerate() {
-                    visible.push(i);
-                    table.push(rows::attention_card(item));
-                }
-                s.set_list_card_buttons(review_buttons(table.len()));
-                s.set_stats(ModelRc::new(VecModel::from(infra_stats(infra))));
+                visible = crate::infra::render(&s, infra, crate::operations::is_admin(&s), crate::operations::now());
+                s.set_list_card_buttons(ModelRc::default());
                 s.set_image_update_count(infra.overview.counts.image_updates as i32);
             }
             Data::Fleet(fl) if matches!(s.get_section(), Section::Networks | Section::Volumes) || (s.get_section() == Section::Images && tab != 1) => {
@@ -1968,7 +2000,9 @@ impl App {
             self.ops_reselected(reselect);
         }
         // The web shows no count; only a filtered list says how much is hidden.
-        s.set_list_summary(if shown == total || s.get_list_actions_width() > 0.0 { String::new() } else { format!("{shown} of {total} shown") }.into());
+        s.set_list_summary(
+            if shown == total || s.get_list_actions_width() > 0.0 || s.get_infra_on() { String::new() } else { format!("{shown} of {total} shown") }.into(),
+        );
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
         }
@@ -2215,6 +2249,28 @@ impl App {
                 app.open_form(crate::servers::ssh_form(s.as_ref(), &logins, &fleet.agents));
             });
         });
+    }
+
+    /// A Server card on the overview: its page, or its alert thresholds.
+    fn infra_server(&self, n: i32, thresholds: bool) {
+        let Some(id) = crate::infra::shown_server(n) else { return };
+        let found = match &*self.data.borrow() {
+            Data::Infra(infra) => infra.overview.servers.iter().find(|s| s.environment_id == id).cloned().map(|sv| {
+                let env = infra.envs.iter().find(|e| e.id == id).cloned().unwrap_or_else(|| Environment {
+                    id: id.clone(),
+                    name: sv.name.clone(),
+                    ..Default::default()
+                });
+                (sv, env)
+            }),
+            _ => None,
+        };
+        let Some((sv, env)) = found else { return };
+        if thresholds {
+            self.open_form(crate::infra::thresholds_form(&sv));
+        } else {
+            self.open_server(env);
+        }
     }
 
     /// An Images, Networks or Volumes button: the toolbar's, the header's
@@ -3383,30 +3439,6 @@ fn images_hint(tab: i32) -> &'static str {
         1 => "Space ticks an update · Enter opens its stack · updating pulls the new image and redeploys, with live output",
         _ => "Enter opens the server's Images tab · removing and pruning images is the browser's",
     }
-}
-
-/// The Infrastructure Overview's cards (mockup 10).
-pub fn infra_stats(i: &Infra) -> Vec<Stat> {
-    let c = &i.overview.counts;
-    let card = |label: &str, value: i64, detail: String, tone: i32| Stat { label: label.into(), value: value.to_string().into(), detail: detail.into(), tone };
-    vec![
-        card("Servers online", c.online, format!("of {} Servers", c.servers), 0),
-        card("Servers offline", c.offline, if c.offline > 0 { "Agents not reporting".into() } else { String::new() }, if c.offline > 0 { 3 } else { 0 }),
-        card("Alerts firing", c.firing, format!("{} critical", c.critical), if c.critical > 0 { 3 } else { 0 }),
-        card("Warnings", c.warnings, String::new(), if c.warnings > 0 { 2 } else { 0 }),
-        card(
-            "Image updates",
-            c.image_updates,
-            if c.failed_deployments > 0 { format!("{} failed deployments", c.failed_deployments) } else { String::new() },
-            0,
-        ),
-    ]
-}
-
-/// A Review button on every Needs Attention item.
-pub(crate) fn review_buttons(n: usize) -> ModelRc<crate::CardButtons> {
-    let one = || crate::CardButtons { items: ModelRc::new(VecModel::from(vec![action("infra-review", "Review  →", false, true)])), ..Default::default() };
-    ModelRc::new(VecModel::from((0..n).map(|_| one()).collect::<Vec<_>>()))
 }
 
 /// The overview as the web's: the metric strip, then Needs Attention as one

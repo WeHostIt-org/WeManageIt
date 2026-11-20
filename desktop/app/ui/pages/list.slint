@@ -10,6 +10,7 @@ import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
 import { FormPanel } from "../components/form.slint";
 import { EmptyState, CardGrid, RichCards, SideTabs } from "../components/layout.slint";
+import { InfraBody } from "../components/infra.slint";
 
 // The web's tabs: text with a cyan underline on the chosen one and a
 // small count chip after the label.
@@ -849,6 +850,14 @@ export component ListPage inherits VerticalLayout {
                 font-weight: 600;
                 font-size: 15px;
             }
+            // The Infrastructure Overview's own body, scrolling as one page.
+            if AppState.infra-on: Flickable {
+                vertical-stretch: 1;
+                content-height: infra-body.preferred-height + 24px;
+                infra-body := InfraBody {
+                    width: parent.width;
+                }
+            }
             // App Templates (mockup 15) shows cards, three to a row.
             if AppState.section == Section.templates && AppState.list-rows.length == 0: Text {
                 vertical-stretch: 1;
@@ -1160,7 +1169,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
