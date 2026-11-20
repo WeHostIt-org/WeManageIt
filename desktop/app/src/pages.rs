@@ -1899,7 +1899,10 @@ impl App {
         drop(revealed);
         drop(data);
         // Keep the same row selected when it is still shown.
-        let reselect = selected_id.and_then(|id| table.iter().position(|r| r.id == id.as_str())).map(|i| i as i32).unwrap_or(-1);
+        let mut reselect = selected_id.and_then(|id| table.iter().position(|r| r.id == id.as_str())).map(|i| i as i32).unwrap_or(-1);
+        if reselect < 0 && s.get_section() == Section::Fleets && !table.is_empty() {
+            reselect = 0;
+        }
         let shown = table.len();
         *self.visible.borrow_mut() = visible;
         if s.get_section() == Section::Servers {

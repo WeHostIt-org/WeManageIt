@@ -7,47 +7,60 @@ import { Tokens } from "../theme/tokens.slint";
 import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
-import { AppState, Section } from "../state.slint";
+import { AppState, Section, ActionItem } from "../state.slint";
 import { FormPanel } from "../components/form.slint";
 import { EmptyState, CardGrid, SideTabs } from "../components/layout.slint";
 
+// The web's tabs: text with a cyan underline on the chosen one and a
+// small count chip after the label.
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
     in property <[string]> counts;
     in property <int> current;
     callback chosen(int);
-    spacing: 4px;
+    spacing: 20px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
-        height: 32px;
-        width: label.preferred-width + 24px + (i < root.counts.length && root.counts[i] != "" ? count.preferred-width + 8px : 0px);
-        border-radius: Tokens.radius;
-        background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+        property <bool> has-count: i < root.counts.length && root.counts[i] != "";
+        height: 38px;
+        width: label.preferred-width + (self.has-count ? chip.width + 8px : 0px);
         accessible-role: AccessibleRole.tab;
         accessible-label: tab;
         accessible-action-default => {
             root.chosen(i);
         }
-        count := Text {
-            x: parent.width - self.preferred-width - 12px;
-            visible: i < root.counts.length && root.counts[i] != "";
-            text: i < root.counts.length ? root.counts[i] : "";
-            color: Graphite.muted;
-            font-size: 12px;
-            height: parent.height;
+        label := Text {
+            x: 0px;
+            width: self.preferred-width;
+            height: parent.height - 2px;
+            text: tab;
+            color: i == root.current ? Graphite.foreground : (touch.has-hover ? Graphite.foreground : Graphite.secondary);
+            font-weight: i == root.current ? 600 : 500;
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
         }
-        label := Text {
-            x: 12px;
-            width: self.preferred-width;
-            height: parent.height;
-            text: tab;
-            color: i == root.current ? Graphite.cyan : Graphite.foreground;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            accessible-role: AccessibleRole.none;
+        chip := Rectangle {
+            visible: parent.has-count;
+            x: label.width + 8px;
+            y: (parent.height - 2px - self.height) / 2;
+            height: 18px;
+            width: count.preferred-width + 12px;
+            border-radius: 9px;
+            background: i == root.current ? Graphite.selected : Graphite.panel-raised;
+            count := Text {
+                text: i < root.counts.length ? root.counts[i] : "";
+                color: i == root.current ? Graphite.cyan : Graphite.muted;
+                font-size: 11.5px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+        Rectangle {
+            y: parent.height - 2px;
+            height: 2px;
+            background: i == root.current ? Graphite.cyan : transparent;
         }
         touch := TouchArea {
             mouse-cursor: pointer;
@@ -124,21 +137,30 @@ component OutputPane inherits Rectangle {
     }
 }
 
+// One metric in the web's strip: label, big number, sub-line, with a thin
+// divider before every metric but the first.
 component StatCard inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <string> detail;
     in property <int> tone;
-    height: 96px;
+    in property <bool> first;
+    height: 92px;
     horizontal-stretch: 1;
-    background: Graphite.panel;
-    border-radius: Tokens.panel-radius;
-    border-width: 1px;
-    border-color: Graphite.edge;
     accessible-role: AccessibleRole.text;
     accessible-label: root.label + ": " + root.value + ". " + root.detail;
+    if !root.first: Rectangle {
+        x: 0px;
+        y: 10px;
+        width: 1px;
+        height: parent.height - 20px;
+        background: Graphite.edge;
+    }
     VerticalLayout {
-        padding: 14px;
+        padding-top: 8px;
+        padding-bottom: 12px;
+        padding-left: root.first ? 0px : 20px;
+        padding-right: 20px;
         spacing: 4px;
         Small {
             text: root.label;
@@ -153,6 +175,75 @@ component StatCard inherits Rectangle {
         Small {
             text: root.detail;
         }
+    }
+}
+
+// The web's section card (.rpanel): a header row with the title and its
+// buttons, a rule, then the content.
+component SectionCard inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> buttons;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.title;
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 8px;
+            Text {
+                text: root.title;
+                color: Graphite.foreground;
+                font-size: 16px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            for action in root.buttons: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: action.label;
+                    primary: action.primary;
+                    clicked => {
+                        AppState.list-action(action.id, AppState.list-selected);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        @children
+    }
+}
+
+// The quiet state inside a card, as the web: a bold line and a sentence.
+component QuietState inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    padding: 20px;
+    spacing: 6px;
+    Text {
+        text: root.title;
+        color: Graphite.foreground;
+        font-weight: 600;
+        font-size: 14px;
+    }
+    Text {
+        text: root.text;
+        color: Graphite.secondary;
+        font-size: 13.5px;
+        wrap: word-wrap;
     }
 }
 
@@ -452,19 +543,34 @@ export component ListPage inherits VerticalLayout {
             font-size: 13px;
         }
     }
-    if AppState.stats.length > 0 && !AppState.stats-compact: HorizontalLayout {
-        spacing: 12px;
-        for stat in AppState.stats: StatCard {
-            label: stat.label;
-            value: stat.value;
-            detail: stat.detail;
-            tone: stat.tone;
+    if AppState.stats.length > 0 && !AppState.stats-compact: VerticalLayout {
+        padding-bottom: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            for stat[i] in AppState.stats: StatCard {
+                first: i == 0;
+                label: stat.label;
+                value: stat.value;
+                detail: stat.detail;
+                tone: stat.tone;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
         }
     }
     // Tabs sit on their own row under the heading (mockups 04 and 07).
-    if AppState.list-tabs.length > 0 && !AppState.list-tabs-side: HorizontalLayout {
-        alignment: start;
+    if AppState.list-tabs.length > 0 && !AppState.list-tabs-side: Rectangle {
+        height: 38px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Graphite.edge;
+        }
         TabBar {
+            x: 0px;
+            height: parent.height;
             tabs: AppState.list-tabs;
             counts: AppState.list-tab-counts;
             current: AppState.list-tab;
@@ -520,7 +626,7 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if !AppState.list-text-only && AppState.section != Section.infra && (AppState.cal-days.length > 0 || AppState.list-actions.length > 0 || (AppState.list-filter-label == "" && !AppState.list-filter-off)): HorizontalLayout {
+    if !AppState.list-text-only && AppState.list-card-title == "" && AppState.section != Section.infra && (AppState.cal-days.length > 0 || AppState.list-actions.length > 0 || (AppState.list-filter-label == "" && !AppState.list-filter-off)): HorizontalLayout {
         spacing: 10px;
         if AppState.cal-days.length > 0: HorizontalLayout {
             spacing: 8px;
@@ -596,7 +702,99 @@ export component ListPage inherits VerticalLayout {
             text: AppState.list-summary;
         }
     }
-    if !AppState.list-text-only: HorizontalLayout {
+    // The web's section cards, one under the other.
+    if !AppState.list-text-only && AppState.list-card-title != "": Flickable {
+        vertical-stretch: 2;
+        content-height: cards.preferred-height;
+        cards := VerticalLayout {
+            alignment: start;
+            spacing: 16px;
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 2: FormPanel { }
+            SectionCard {
+                title: AppState.list-card-title;
+                buttons: AppState.list-actions;
+                if AppState.empty-title != "" && AppState.list-rows.length == 0: QuietState {
+                    title: AppState.empty-title;
+                    text: AppState.empty-text;
+                }
+                if !(AppState.empty-title != "" && AppState.list-rows.length == 0): DataTable {
+                    flat: true;
+                    height: self.natural-height;
+                    columns: AppState.list-columns;
+                    rows: AppState.list-rows;
+                    empty-text: AppState.list-empty;
+                    selected <=> AppState.list-selected;
+                    button-width: AppState.list-button-width;
+                    menu: AppState.list-menu;
+                    button-clicked(i) => {
+                        AppState.list-action("row-button", i);
+                    }
+                    menu-chosen(i, id) => {
+                        AppState.list-selected = i;
+                        AppState.list-action(id, i);
+                    }
+                    selection-changed(i) => {
+                        AppState.list-selected-changed(i);
+                    }
+                    activated(i) => {
+                        AppState.list-activated(i);
+                    }
+                    toggled(i) => {
+                        AppState.list-toggled(i);
+                    }
+                }
+            }
+            if AppState.form-open && AppState.form-inline && AppState.form-place != 2: FormPanel { }
+            if AppState.list-side-title != "" && AppState.list-rows.length > 0: SectionCard {
+                title: AppState.list-side-title;
+                buttons: AppState.list-side-buttons;
+                if AppState.list-side-facts.length > 0 || AppState.list-side-text != "": VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+                    if AppState.list-side-facts.length > 0: HorizontalLayout {
+                        spacing: 40px;
+                        alignment: start;
+                        for f in AppState.list-side-facts: VerticalLayout {
+                            max-width: 360px;
+                            spacing: 4px;
+                            Text {
+                                text: f.label;
+                                color: Graphite.secondary;
+                                font-size: Tokens.small-font;
+                            }
+                            Text {
+                                text: f.value;
+                                color: Graphite.foreground;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    if AppState.list-side-text != "": Text {
+                        text: AppState.list-side-text;
+                        color: Graphite.secondary;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                }
+                if AppState.list-side-columns.length > 0: DataTable {
+                    flat: true;
+                    height: self.natural-height;
+                    columns: AppState.list-side-columns;
+                    rows: AppState.list-side-rows;
+                    empty-text: AppState.list-side-empty;
+                    button-width: AppState.list-side-button-width;
+                    button-clicked(i) => {
+                        AppState.list-side-activated(i);
+                    }
+                    activated(i) => {
+                        AppState.list-side-activated(i);
+                    }
+                }
+            }
+        }
+    }
+    if !AppState.list-text-only && AppState.list-card-title == "": HorizontalLayout {
         vertical-stretch: AppState.output-visible ? 1 : 2;
         min-height: 240px;
         spacing: 16px;

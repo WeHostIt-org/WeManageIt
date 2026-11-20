@@ -29,10 +29,11 @@ pub fn audit_query() -> Vec<(&'static str, String)> {
 pub fn filter_form(categories: &[String]) -> Form {
     let mut cats = vec![(String::new(), "All".to_string())];
     cats.extend(categories.iter().map(|c| (c.clone(), c.clone())));
-    let outcomes = [("", "Any"), ("success", "Success"), ("failure", "Anything but success"), ("denied", "Denied"), ("failed", "Failed"), ("interrupted", "Interrupted")]
-        .iter()
-        .map(|(v, l)| (v.to_string(), l.to_string()))
-        .collect();
+    let outcomes =
+        [("", "Any"), ("success", "Success"), ("failure", "Anything but success"), ("denied", "Denied"), ("failed", "Failed"), ("interrupted", "Interrupted")]
+            .iter()
+            .map(|(v, l)| (v.to_string(), l.to_string()))
+            .collect();
     let mut f = Form::new(
         "act-filter",
         "Filter Activity",

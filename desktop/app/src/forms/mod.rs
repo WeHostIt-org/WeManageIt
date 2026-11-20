@@ -12,11 +12,12 @@
 //!
 //! The forms themselves are in the area modules (integrations.rs, …).
 
+pub mod fleets;
 pub mod infra;
 pub mod integrations;
 pub mod notify;
-pub mod security;
 pub mod ops;
+pub mod security;
 
 /// How a page looks around its forms, as the web draws it.
 pub struct Look {

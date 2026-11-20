@@ -1,0 +1,397 @@
+{
+ "groups": [
+  {
+   "id": "g1",
+   "name": "Edge sites",
+   "kind": "edge",
+   "purpose": "site",
+   "description": "Agent-managed Servers at the branch sites",
+   "environmentIds": [],
+   "matchTags": [
+    "edge"
+   ],
+   "matchMode": "any",
+   "variables": {},
+   "access": [
+    {
+     "userId": "u2",
+     "username": "alex",
+     "role": "operator"
+    }
+   ],
+   "version": 3,
+   "updatedAt": "2026-11-18T09:12:00Z",
+   "updatedBy": "kyle",
+   "role": "admin",
+   "members": [
+    {
+     "id": "eb1",
+     "name": "edge-ber-1",
+     "kind": "docker",
+     "edge": true,
+     "explicit": false
+    },
+    {
+     "id": "eb2",
+     "name": "edge-ber-2",
+     "kind": "docker",
+     "edge": true,
+     "explicit": false
+    },
+    {
+     "id": "em1",
+     "name": "edge-muc-1",
+     "kind": "docker",
+     "edge": true,
+     "explicit": false
+    },
+    {
+     "id": "em2",
+     "name": "edge-muc-2",
+     "kind": "docker",
+     "edge": true,
+     "explicit": false
+    }
+   ]
+  },
+  {
+   "id": "g2",
+   "name": "Lab",
+   "kind": "environment",
+   "purpose": "stage",
+   "description": "",
+   "environmentIds": [
+    "lab-1",
+    "lab-2"
+   ],
+   "matchTags": [
+    "lab"
+   ],
+   "matchMode": "any",
+   "variables": {},
+   "access": [],
+   "version": 1,
+   "updatedAt": "2026-11-15T16:40:00Z",
+   "updatedBy": "alex",
+   "role": "admin",
+   "members": [
+    {
+     "id": "lab-1",
+     "name": "lab-1",
+     "kind": "docker",
+     "edge": false,
+     "explicit": true
+    },
+    {
+     "id": "lab-2",
+     "name": "lab-2",
+     "kind": "docker",
+     "edge": false,
+     "explicit": true
+    },
+    {
+     "id": "lab-3",
+     "name": "lab-3",
+     "kind": "docker",
+     "edge": false,
+     "explicit": false
+    }
+   ]
+  },
+  {
+   "id": "g3",
+   "name": "Production",
+   "kind": "environment",
+   "purpose": "stage",
+   "description": "Customer-facing Servers",
+   "environmentIds": [],
+   "matchTags": [
+    "prod",
+    "eu"
+   ],
+   "matchMode": "all",
+   "variables": {},
+   "access": [],
+   "version": 2,
+   "updatedAt": "2026-11-10T08:00:00Z",
+   "updatedBy": "kyle",
+   "role": "admin",
+   "members": [
+    {
+     "id": "d01",
+     "name": "docker-01",
+     "kind": "docker",
+     "edge": false,
+     "explicit": false
+    },
+    {
+     "id": "d02",
+     "name": "docker-02",
+     "kind": "docker",
+     "edge": false,
+     "explicit": false
+    },
+    {
+     "id": "k01",
+     "name": "k8s-prod",
+     "kind": "kubernetes",
+     "edge": false,
+     "explicit": false
+    }
+   ]
+  },
+  {
+   "id": "g4",
+   "name": "Customer Acme",
+   "kind": "environment",
+   "purpose": "customer",
+   "description": "",
+   "environmentIds": [
+    "acme-1",
+    "acme-2"
+   ],
+   "matchTags": [],
+   "matchMode": "any",
+   "variables": {},
+   "access": [],
+   "version": 1,
+   "updatedAt": "2026-11-02T11:30:00Z",
+   "updatedBy": "sam",
+   "role": "operator",
+   "members": [
+    {
+     "id": "acme-1",
+     "name": "acme-1",
+     "kind": "docker",
+     "edge": false,
+     "explicit": true
+    },
+    {
+     "id": "acme-2",
+     "name": "acme-2",
+     "kind": "docker",
+     "edge": false,
+     "explicit": true
+    }
+   ]
+  }
+ ],
+ "deployments": [
+  {
+   "id": "d1",
+   "name": "node-exporter",
+   "description": "Host metrics on every branch Server",
+   "project": "node-exporter",
+   "groupIds": [
+    "g1"
+   ],
+   "environmentIds": [],
+   "source": "git",
+   "file": "monitoring/compose.yml",
+   "autoReconcile": true,
+   "commit": "4f2a91c0ab12",
+   "reconciledAt": "2026-11-20T07:00:00Z",
+   "updatedAt": "2026-11-18T09:12:00Z",
+   "updatedBy": "kyle",
+   "version": 4,
+   "targets": [
+    {
+     "environmentId": "eb1",
+     "environment": "edge-ber-1",
+     "state": "succeeded",
+     "deployedAt": "2026-11-20T07:01:00Z",
+     "deployedBy": "kyle"
+    },
+    {
+     "environmentId": "eb2",
+     "environment": "edge-ber-2",
+     "state": "succeeded",
+     "deployedAt": "2026-11-20T07:01:00Z",
+     "deployedBy": "kyle"
+    },
+    {
+     "environmentId": "em1",
+     "environment": "edge-muc-1",
+     "state": "failed",
+     "deployedAt": "2026-11-20T07:02:00Z",
+     "deployedBy": "kyle"
+    }
+   ]
+  },
+  {
+   "id": "d2",
+   "name": "promtail",
+   "description": "",
+   "project": "promtail",
+   "groupIds": [
+    "g1",
+    "g2"
+   ],
+   "environmentIds": [],
+   "source": "inline",
+   "file": "",
+   "autoReconcile": false,
+   "commit": "",
+   "updatedAt": "2026-11-16T10:00:00Z",
+   "updatedBy": "alex",
+   "version": 2,
+   "targets": [
+    {
+     "environmentId": "eb1",
+     "environment": "edge-ber-1",
+     "state": "succeeded",
+     "deployedAt": "2026-11-19T22:15:00Z",
+     "deployedBy": "GitOps"
+    }
+   ]
+  },
+  {
+   "id": "d3",
+   "name": "watchtower",
+   "description": "",
+   "project": "watchtower",
+   "groupIds": [],
+   "environmentIds": [
+    "lab-1"
+   ],
+   "source": "inline",
+   "file": "",
+   "autoReconcile": false,
+   "commit": "",
+   "updatedAt": "2026-11-12T13:00:00Z",
+   "updatedBy": "alex",
+   "version": 1,
+   "targets": []
+  }
+ ],
+ "jobs": [
+  {
+   "id": "j1",
+   "name": "Rotate logs",
+   "description": "Trim /var/log on every Edge server",
+   "image": "alpine:3.20",
+   "hostAccess": false,
+   "timeoutSeconds": 600,
+   "schedule": "0 3 * * *",
+   "timezone": "UTC",
+   "enabled": true,
+   "nextRun": "2026-11-21T03:00:00Z",
+   "groupIds": [
+    "g1"
+   ],
+   "environmentIds": [],
+   "updatedAt": "2026-11-14T12:00:00Z",
+   "updatedBy": "kyle",
+   "version": 2,
+   "lastRun": {
+    "id": "r1",
+    "trigger": "schedule",
+    "actor": "",
+    "startedAt": "2026-11-20T03:00:00Z",
+    "summary": {
+     "succeeded": 3,
+     "failed": 1
+    },
+    "targets": [
+     {
+      "environmentId": "eb1",
+      "environment": "edge-ber-1",
+      "state": "succeeded",
+      "problem": ""
+     },
+     {
+      "environmentId": "eb2",
+      "environment": "edge-ber-2",
+      "state": "succeeded",
+      "problem": ""
+     },
+     {
+      "environmentId": "em1",
+      "environment": "edge-muc-1",
+      "state": "failed",
+      "problem": "Agent did not check in"
+     },
+     {
+      "environmentId": "em2",
+      "environment": "edge-muc-2",
+      "state": "succeeded",
+      "problem": ""
+     }
+    ]
+   }
+  },
+  {
+   "id": "j2",
+   "name": "Collect diagnostics",
+   "description": "",
+   "image": "",
+   "hostAccess": true,
+   "timeoutSeconds": 300,
+   "schedule": "",
+   "timezone": "UTC",
+   "enabled": true,
+   "nextRun": null,
+   "groupIds": [
+    "g2"
+   ],
+   "environmentIds": [],
+   "updatedAt": "2026-11-09T09:00:00Z",
+   "updatedBy": "alex",
+   "version": 1,
+   "lastRun": null
+  }
+ ],
+ "policies": [
+  {
+   "id": "p1",
+   "name": "Approved registries",
+   "description": "Images from the company registry only",
+   "groupIds": [
+    "g1",
+    "g3"
+   ],
+   "enforce": true,
+   "autoRemediate": true,
+   "checkedAt": "2026-11-20T08:55:00Z",
+   "version": 3,
+   "report": {
+    "environments": 7,
+    "compliant": 6,
+    "findings": [
+     {
+      "environmentId": "em1",
+      "environment": "edge-muc-1",
+      "source": "node-exporter",
+      "rule": "registries",
+      "resource": "node-exporter",
+      "message": "Image ghcr.io/acme/agent:1.4 is not from an allowed registry"
+     }
+    ],
+    "drift": [
+     {
+      "deploymentId": "d1",
+      "deployment": "node-exporter",
+      "environmentId": "eb2",
+      "environment": "edge-ber-2",
+      "state": "changed"
+     }
+    ],
+    "problems": []
+   }
+  },
+  {
+   "id": "p2",
+   "name": "Required labels",
+   "description": "",
+   "groupIds": [
+    "g2"
+   ],
+   "enforce": false,
+   "autoRemediate": false,
+   "checkedAt": null,
+   "version": 1,
+   "report": null
+  }
+ ],
+ "environmentCount": 2
+}

@@ -417,8 +417,15 @@ component Sidebar inherits Rectangle {
             }
         }
         SectionLabel { text: AppState.nav-area; }
-        scroll := ScrollView {
+        // The list shows whole rows only: its height is the most rows that fit.
+        slot := Rectangle {
             vertical-stretch: 1;
+            min-height: root.step;
+          scroll := ScrollView {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: max(root.step, floor(slot.height / root.step) * root.step);
             VerticalLayout {
                 spacing: 2px;
                 alignment: start;
@@ -434,6 +441,7 @@ component Sidebar inherits Rectangle {
                     clicked => { AppState.choose-nav(i); }
                 }
             }
+          }
         }
         SectionLabel { text: "Workspace"; }
         NavItem {

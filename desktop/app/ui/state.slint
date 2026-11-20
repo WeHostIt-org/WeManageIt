@@ -375,6 +375,11 @@ export global AppState {
     in property <string> banner-text;
     in property <[ActionItem]> banner-actions;
     in property <string> list-side-text;
+    // The web's section cards: when set, the table sits in a card titled
+    // this, with the toolbar's buttons in its header, and the chosen row's
+    // detail in a second card below (title, side buttons, facts, side table).
+    in property <string> list-card-title;
+    in property <[Stat]> list-side-facts;
     // Charts (mockups 48–57): above the table, and in the side pane.
     in property <ChartData> top-chart;
     in property <ChartData> side-chart;

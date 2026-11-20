@@ -52,7 +52,8 @@ pub static ACTIVITY: Spec = Spec {
     slug: "activity",
     crumb: "Security & Access › Activity",
     title: "Activity",
-    description: "Every change, operation, sensitive read, failed sign-in and refused request, newest first. Entries are chained so changes to recorded history show up.",
+    description:
+        "Every change, operation, sensitive read, failed sign-in and refused request, newest first. Entries are chained so changes to recorded history show up.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/audit",

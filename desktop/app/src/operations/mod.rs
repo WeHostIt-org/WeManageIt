@@ -154,6 +154,8 @@ pub struct OpsState {
     pub seen_approvals: Option<std::collections::HashSet<String>>,
     /// The fleet deployment plan last reviewed, by deployment id.
     pub plan: Option<(String, wmi_desktop_core::fleets::FleetPlan)>,
+    /// An Edge job's runs, by job id.
+    pub runs: Option<(String, Vec<wmi_desktop_core::fleets::EdgeRun>)>,
     /// A catalog page's item detail, by id.
     pub detail: Option<(String, Value)>,
     /// The button pressed once and waiting to be pressed again to confirm.
@@ -352,7 +354,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Oncall => oncall::empty(tab),
         Section::Changes => changes::empty(tab),
         Section::Approvals => approvals::empty(tab),
-        Section::Fleets => fleets::empty(tab),
+        Section::Fleets => fleets::empty(tab).1,
         Section::Catalog => catalog::empty(tab),
         _ => "Nothing to show.",
     }
@@ -407,6 +409,12 @@ pub async fn open_incidents(client: &Client) -> Option<i32> {
 
 /// Clears what only Operations pages show, when any page opens.
 pub fn clear(s: &AppState) {
+    if !s.get_list_card_title().is_empty() {
+        s.set_list_card_title(SharedString::new());
+        s.set_empty_title(SharedString::new());
+        s.set_empty_text(SharedString::new());
+    }
+    s.set_list_side_facts(ModelRc::default());
     s.set_banner_title(SharedString::new());
     s.set_banner_actions(ModelRc::default());
     s.set_list_side_text(SharedString::new());
@@ -571,6 +579,7 @@ impl App {
             ops.plan = None;
             ops.detail = None;
             ops.chart = None;
+            ops.runs = None;
             ops.armed.clear();
             if section == Section::Catalog {
                 ops.focus = if is_admin(s) { "admin".into() } else { String::new() };
