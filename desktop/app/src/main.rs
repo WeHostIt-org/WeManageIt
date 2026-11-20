@@ -20,6 +20,7 @@ mod operations;
 mod pages;
 mod password;
 mod platforms;
+mod record;
 mod rows;
 mod search;
 mod servicemap;

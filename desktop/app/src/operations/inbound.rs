@@ -70,11 +70,10 @@ fn side(v: &Value, now: i64) -> Side {
     side
 }
 
-fn switch(v: &Value, on: bool) -> Option<Value> {
-    Some(json!({
-        "name": v["name"], "format": v["format"], "enabled": on, "defaultSeverity": v["defaultSeverity"],
-        "assetId": v["assetId"], "escalationPolicyId": v["escalationPolicyId"], "version": v["version"]
-    }))
+/// Only `enabled` changes; the rest of the integration goes back as Core
+/// holds it (record.rs).
+fn switch(_: &Value, on: bool) -> Option<Value> {
+    Some(json!({"enabled": on}))
 }
 
 const ACTS: &[Act] = &[
@@ -82,7 +81,7 @@ const ACTS: &[Act] = &[
         id: "in-on",
         label: "Turn On",
         primary: true,
-        method: "PUT",
+        method: "MERGE /api/incident-integrations id,name,format,enabled,defaultSeverity,assetId,escalationPolicyId,version",
         path: |v| if yes(v, "enabled") { None } else { with_id("/api/incident-integrations/{}", v, "id") },
         body: |v| switch(v, true),
         confirm: None,
@@ -92,7 +91,7 @@ const ACTS: &[Act] = &[
         id: "in-off",
         label: "Turn Off…",
         primary: false,
-        method: "PUT",
+        method: "MERGE /api/incident-integrations id,name,format,enabled,defaultSeverity,assetId,escalationPolicyId,version",
         path: |v| if yes(v, "enabled") { with_id("/api/incident-integrations/{}", v, "id") } else { None },
         body: |v| switch(v, false),
         confirm: Some("Turn this integration off? Events posted to it are refused until it is on again."),

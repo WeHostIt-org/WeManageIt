@@ -13,14 +13,6 @@ fn yes(v: &Value, key: &str) -> bool {
     v[key].as_bool() == Some(true)
 }
 
-/// Whether the rule can be sent back whole. Label matchers and detail
-/// matches hold fields the app drops on read (their values), so those rules
-/// are switched in the browser.
-fn whole(v: &Value) -> bool {
-    let c = &v["conditions"];
-    list(c, "labelMatchers").is_empty() && c.get("detailEquals").is_none_or(|d| d.as_object().is_none_or(|o| o.is_empty()))
-}
-
 pub fn severity(level: i64) -> String {
     match level {
         1 => "Critical".into(),
@@ -86,25 +78,16 @@ fn side(v: &Value, now: i64) -> Side {
             ("Stop Here", if yes(v, "stop") { "Yes".into() } else { "No".into() }),
             ("Changed", time(v, "updatedAt", now, "")),
         ],
-        if whole(v) {
-            "Rules run in order; the first that matches decides unless it lets later rules run.".into()
-        } else {
-            "This rule matches labels or details, so it is switched and edited in the browser.".into()
-        },
+        "Rules run in order; the first that matches decides unless it lets later rules run.".into(),
     );
-    if whole(v) {
-        side.buttons = vec![if yes(v, "enabled") { "ir-off" } else { "ir-on" }];
-    }
+    side.buttons = vec![if yes(v, "enabled") { "ir-off" } else { "ir-on" }];
     side
 }
 
-fn switch(v: &Value, on: bool) -> Option<Value> {
-    let mut b = v.clone();
-    if let Some(o) = b.as_object_mut() {
-        o.insert("enabled".into(), on.into());
-        o.remove("sideRow");
-    }
-    Some(b)
+/// Only `enabled` changes: matchers and everything else go back as Core
+/// holds them (record.rs).
+fn switch(_: &Value, on: bool) -> Option<Value> {
+    Some(json!({"enabled": on}))
 }
 
 const ACTS: &[Act] = &[
@@ -112,8 +95,8 @@ const ACTS: &[Act] = &[
         id: "ir-on",
         label: "Turn On",
         primary: true,
-        method: "PUT",
-        path: |v| if yes(v, "enabled") || !whole(v) { None } else { with_id("/api/incident-rules/{}", v, "id") },
+        method: "MERGE /api/incident-rules id,name,position,enabled,source,conditions,action,severity,assetId,escalationPolicyId,groupKey,groupMinutes,title,autoResolve,stop,builtin,version",
+        path: |v| if yes(v, "enabled") { None } else { with_id("/api/incident-rules/{}", v, "id") },
         body: |v| switch(v, true),
         confirm: None,
         done: "Rule turned on.",
@@ -122,8 +105,8 @@ const ACTS: &[Act] = &[
         id: "ir-off",
         label: "Turn Off…",
         primary: false,
-        method: "PUT",
-        path: |v| if yes(v, "enabled") && whole(v) { with_id("/api/incident-rules/{}", v, "id") } else { None },
+        method: "MERGE /api/incident-rules id,name,position,enabled,source,conditions,action,severity,assetId,escalationPolicyId,groupKey,groupMinutes,title,autoResolve,stop,builtin,version",
+        path: |v| if yes(v, "enabled") { with_id("/api/incident-rules/{}", v, "id") } else { None },
         body: |v| switch(v, false),
         confirm: Some("Turn this rule off? What it matched goes to the next rule."),
         done: "Rule turned off.",
@@ -170,12 +153,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_whole_rules_switch() {
+    fn every_rule_switches_and_sends_only_the_change() {
         let rules = (INCIDENT_RULES.tabs[0].demo)();
-        assert!(whole(&rules[2]));
-        assert!(!whole(&rules[3]));
-        assert_eq!(side(&rules[3], 0).buttons.len(), 0);
-        assert_eq!(switch(&rules[2], true).unwrap()["enabled"], json!(true));
+        // A rule with label matchers switches too: the write keeps them (record.rs).
+        assert_eq!(side(&rules[3], 0).buttons.len(), 1);
+        assert_eq!(switch(&rules[3], true).unwrap(), json!({"enabled": true}));
         assert_eq!(conditions(&rules[1]), "Types: container_state · Stacks: backup");
     }
 }

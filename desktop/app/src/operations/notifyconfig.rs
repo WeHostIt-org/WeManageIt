@@ -72,9 +72,13 @@ fn source_side(v: &Value, now: i64) -> Side {
         ],
         "Setup, mapping, test events and rotating the secret are in the browser.".into(),
     );
-    if !s(v, "deletedAt").is_empty() {
-        side.buttons = vec!["nc-source-restore"];
-    }
+    side.buttons = if !s(v, "deletedAt").is_empty() {
+        vec!["nc-source-restore"]
+    } else if yes(v, "enabled") {
+        vec!["nc-source-pause"]
+    } else {
+        vec!["nc-source-resume"]
+    };
     side
 }
 
@@ -145,11 +149,13 @@ fn route_side(v: &Value, _now: i64) -> Side {
             ("Sent, 7 Days", n(v, "sent7d").to_string()),
             ("Stops Later Routes", if yes(v, "stop") { "Yes".into() } else { "No".into() }),
         ],
-        "Routes run in order. Editing, reordering, turning on and off and the simulator are in the browser.".into(),
+        "Routes run in order. Editing, reordering and the simulator are in the browser.".into(),
     );
     if !s(v, "deletedAt").is_empty() {
         side.text = "Restore brings it back turned off.".into();
         side.buttons = vec!["nc-route-restore"];
+    } else {
+        side.buttons = vec![if yes(v, "enabled") { "nc-route-off" } else { "nc-route-on" }];
     }
     side
 }
@@ -259,6 +265,46 @@ fn settings_side(v: &Value, now: i64) -> Side {
 
 const ACTS: &[Act] = &[
     Act {
+        id: "nc-source-pause",
+        label: "Pause…",
+        primary: false,
+        method: "MERGE /api/notify/sources/{id} name,slug,description,preset,enabled,verification,mapping,allowCidrs,ratePerMin,settings,version",
+        path: |v| if s(v, "deletedAt").is_empty() && yes(v, "enabled") { with_id("/api/notify/sources/{}", v, "id") } else { None },
+        body: |_| Some(json!({"enabled": false})),
+        confirm: Some("Pause this source? Events sent to it are refused until you resume it."),
+        done: "Source paused.",
+    },
+    Act {
+        id: "nc-source-resume",
+        label: "Resume",
+        primary: true,
+        method: "MERGE /api/notify/sources/{id} name,slug,description,preset,enabled,verification,mapping,allowCidrs,ratePerMin,settings,version",
+        path: |v| if s(v, "deletedAt").is_empty() && !yes(v, "enabled") { with_id("/api/notify/sources/{}", v, "id") } else { None },
+        body: |_| Some(json!({"enabled": true})),
+        confirm: None,
+        done: "Source resumed.",
+    },
+    Act {
+        id: "nc-route-off",
+        label: "Turn Off…",
+        primary: false,
+        method: "MERGE /api/notify/routes/{id} name,description,enabled,priority,stop,match,steps,version",
+        path: |v| if s(v, "deletedAt").is_empty() && yes(v, "enabled") { with_id("/api/notify/routes/{}", v, "id") } else { None },
+        body: |_| Some(json!({"enabled": false})),
+        confirm: Some("Turn this route off? Events it matched go on to the next route."),
+        done: "Route turned off.",
+    },
+    Act {
+        id: "nc-route-on",
+        label: "Turn On",
+        primary: true,
+        method: "MERGE /api/notify/routes/{id} name,description,enabled,priority,stop,match,steps,version",
+        path: |v| if s(v, "deletedAt").is_empty() && !yes(v, "enabled") { with_id("/api/notify/routes/{}", v, "id") } else { None },
+        body: |_| Some(json!({"enabled": true})),
+        confirm: None,
+        done: "Route turned on.",
+    },
+    Act {
         id: "nc-source-restore",
         label: "Restore",
         primary: true,
@@ -353,7 +399,7 @@ pub static SOURCES: Spec = Spec {
     ],
     web: "/#Sources",
     live: "api:/notify/sources",
-    hint: "Secrets are never shown · setting up sources, mapping, test events and rotating secrets are in the browser",
+    hint: "Secrets are never shown · Pause… asks once more · setting up sources, mapping, test events and rotating secrets are in the browser",
 };
 
 pub static ROUTES: Spec = Spec {
@@ -383,7 +429,7 @@ pub static ROUTES: Spec = Spec {
     ],
     web: "/#Routes",
     live: "api:/notify/routes",
-    hint: "Routes run in order · editing, reordering, turning on and off and the simulator are in the browser",
+    hint: "Routes run in order · Turn Off… asks once more · editing, reordering and the simulator are in the browser",
 };
 
 pub static TEMPLATES: Spec = Spec {

@@ -2104,7 +2104,12 @@ impl App {
         self.summary("Working…");
         self.rt.spawn(async move {
             let headers: Vec<(&str, &str)> = proof.as_deref().map(|p| vec![("X-WMI-Step-Up", p)]).unwrap_or_default();
-            let result = client.call_with_headers(method, &p, &[], body.clone(), &headers).await;
+            // MERGE <read path>: the full record from Core with only the
+            // change applied (record.rs), so nothing the app does not show is lost.
+            let result = match crate::record::merge_read(method) {
+                Some((read, fields)) => crate::record::write(&client, read, &fields, &p, body.as_ref().unwrap_or(&serde_json::Value::Null), &headers).await,
+                None => client.call_with_headers(method, &p, &[], body.clone(), &headers).await,
+            };
             let asked = proof.is_some();
             on_ui(move |app, _| {
                 match result {

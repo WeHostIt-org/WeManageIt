@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use super::catalog::{list, s, tag_cell, time, Items, Side, Spec, Tab};
+use super::catalog::{list, s, tag_cell, time, with_id, Act, Items, Side, Spec, Tab};
 use crate::rows::{cell, or_dash, row, title_case};
 use crate::{TableCell, TableRow};
 
@@ -63,9 +63,32 @@ fn trigger_side(v: &Value, now: i64) -> Side {
         rows: list(v, "items").iter().map(|d| delivery_row(d, now)).collect(),
         empty: if loaded { "No deliveries yet.".into() } else { "Loading deliveries…".into() },
         text: format!("{} · Repository {}", action(&s(v, "action")), or_dash(&s(v, "repositoryId"))),
-        buttons: vec![],
+        buttons: vec![if v["enabled"].as_bool() == Some(true) { "wh-off" } else { "wh-on" }],
     }
 }
+
+const ACTS: &[Act] = &[
+    Act {
+        id: "wh-off",
+        label: "Turn Off…",
+        primary: false,
+        method: "MERGE /api/webhooks id,name,repositoryId,action,targetId,planDigest,enabled,version",
+        path: |v| if v["enabled"].as_bool() == Some(true) { with_id("/api/webhooks/{}", v, "id") } else { None },
+        body: |_| Some(json!({"enabled": false})),
+        confirm: Some("Turn this trigger off? Pushes are recorded but set nothing off until it is on again."),
+        done: "Trigger turned off.",
+    },
+    Act {
+        id: "wh-on",
+        label: "Turn On",
+        primary: true,
+        method: "MERGE /api/webhooks id,name,repositoryId,action,targetId,planDigest,enabled,version",
+        path: |v| if v["enabled"].as_bool() == Some(true) { None } else { with_id("/api/webhooks/{}", v, "id") },
+        body: |_| Some(json!({"enabled": true})),
+        confirm: None,
+        done: "Trigger turned on.",
+    },
+];
 
 pub static GIT_WEBHOOKS: Spec = Spec {
     slug: "webhooks",
@@ -84,7 +107,7 @@ pub static GIT_WEBHOOKS: Spec = Spec {
         detail: Some("/api/webhooks/{id}/deliveries"),
         stats: None,
         toolbar: &[],
-        acts: &[],
+        acts: ACTS,
         empty: "No webhook triggers. Add one in the browser.",
         body: None,
         chart: None,
@@ -92,5 +115,5 @@ pub static GIT_WEBHOOKS: Spec = Spec {
     }],
     web: "/#Git%20webhooks",
     live: "",
-    hint: "Administrators only · create, edit, turn off and rotate secrets in the browser",
+    hint: "Administrators only · Turn Off… asks once more · create, edit and rotate secrets in the browser",
 };

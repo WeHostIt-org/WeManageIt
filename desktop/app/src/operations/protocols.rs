@@ -119,8 +119,8 @@ fn protocol_side(v: &Value, now: i64) -> Side {
     side
 }
 
-fn switch_protocol(v: &Value, on: bool) -> Option<Value> {
-    Some(json!({"enabled": on, "listen": v["listen"], "options": v["options"], "version": v["version"]}))
+fn switch_protocol(_: &Value, on: bool) -> Option<Value> {
+    Some(json!({"enabled": on}))
 }
 
 // ---- LAN connectors -------------------------------------------------------------
@@ -173,12 +173,9 @@ fn connector_side(v: &Value, now: i64) -> Side {
     side
 }
 
-fn switch_connector(v: &Value, on: bool) -> Option<Value> {
-    let shares: Vec<Value> = list(v, "shares").iter().map(|x| x["id"].clone()).collect();
-    Some(json!({
-        "environmentId": v["environmentId"], "protocol": v["protocol"], "listen": v["listen"], "allowCidrs": v["allowCidrs"],
-        "shares": shares, "identityId": v["identityId"], "enabled": on, "options": v["options"], "version": v["version"]
-    }))
+/// Only `enabled` changes (record.rs keeps the rest as Core holds it).
+fn switch_connector(_: &Value, on: bool) -> Option<Value> {
+    Some(json!({"enabled": on}))
 }
 
 // ---- The File Share page and anonymous access ----------------------------------
@@ -294,7 +291,7 @@ const ACTS: &[Act] = &[
         id: "pr-on",
         label: "Turn On",
         primary: true,
-        method: "PUT",
+        method: "MERGE /api/file-protocols enabled,listen,options,version",
         path: |v| if yes(v, "enabled") || !yes(v, "available") { None } else { with_id("/api/file-protocols/{}", v, "protocol") },
         body: |v| switch_protocol(v, true),
         confirm: None,
@@ -304,7 +301,7 @@ const ACTS: &[Act] = &[
         id: "pr-off",
         label: "Turn Off…",
         primary: false,
-        method: "PUT",
+        method: "MERGE /api/file-protocols enabled,listen,options,version",
         path: |v| if yes(v, "enabled") { with_id("/api/file-protocols/{}", v, "protocol") } else { None },
         body: |v| switch_protocol(v, false),
         confirm: Some("Turn this protocol off? Open sessions over it end."),
@@ -324,7 +321,7 @@ const ACTS: &[Act] = &[
         id: "cn-on",
         label: "Turn On",
         primary: true,
-        method: "PUT",
+        method: "MERGE /api/file-connectors environmentId,protocol,listen,allowCidrs,shares[id],identityId,enabled,options,version",
         path: |v| if yes(v, "enabled") { None } else { with_id("/api/file-connectors/{}", v, "id") },
         body: |v| switch_connector(v, true),
         confirm: None,
@@ -334,7 +331,7 @@ const ACTS: &[Act] = &[
         id: "cn-off",
         label: "Turn Off…",
         primary: false,
-        method: "PUT",
+        method: "MERGE /api/file-connectors environmentId,protocol,listen,allowCidrs,shares[id],identityId,enabled,options,version",
         path: |v| if yes(v, "enabled") { with_id("/api/file-connectors/{}", v, "id") } else { None },
         body: |v| switch_connector(v, false),
         confirm: Some("Turn this connector off? Clients on the network lose its shares."),
@@ -454,10 +451,10 @@ mod tests {
     fn switches_keep_the_rest() {
         let p = &with_names((PROTOCOLS.tabs[0].demo)())[2];
         assert_eq!(s(p, "id"), "ftps");
-        let b = switch_protocol(p, true).unwrap();
-        assert_eq!((b["enabled"].as_bool(), b["listen"].as_str(), b["version"].as_i64()), (Some(true), Some(":2121"), Some(1)));
+        // Only the change is sent; record.rs reads the rest from Core.
+        assert_eq!(switch_protocol(p, true).unwrap(), json!({"enabled": true}));
         let c = &(PROTOCOLS.tabs[1].demo)()[1];
-        assert_eq!(switch_connector(c, false).unwrap()["shares"], json!(["f2", "f1"]));
+        assert_eq!(switch_connector(c, false).unwrap(), json!({"enabled": false}));
         // The page's proof token survives the scrub under its new name.
         let mut rows = page_row(json!({"hostname": "files.example.com", "token": "abc"}));
         super::super::catalog::scrub(&mut rows[0]);
