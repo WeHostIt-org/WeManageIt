@@ -375,7 +375,7 @@ pub static SOURCES: Spec = Spec {
     slug: "notify-sources",
     crumb: "Notifications › Sources",
     title: "Sources",
-    description: "Where events come from: Core itself, webhooks other tools call, and services Core polls.",
+    description: "Inbound webhooks, polled services and WeManageIt's own events.",
     tab_names: &["Sources", "Trash"],
     tabs: &[
         tab("/api/notify/sources", &[], SOURCE_COLUMNS, source_cells, source_side, &[], "No sources.", || {
@@ -406,7 +406,7 @@ pub static ROUTES: Spec = Spec {
     slug: "notify-routes",
     crumb: "Notifications › Routes",
     title: "Routes",
-    description: "Which events reach whom, and how: filters, delays, quiet hours, digests, escalation and sends.",
+    description: "Which events reach whom, and how.",
     tab_names: &["Routes", "Trash"],
     tabs: &[
         tab("/api/notify/routes", &[], ROUTE_COLUMNS, route_cells, route_side, &[], "No routes.", || {
@@ -436,7 +436,7 @@ pub static TEMPLATES: Spec = Spec {
     slug: "notify-templates",
     crumb: "Notifications › Templates",
     title: "Templates",
-    description: "What a message looks like for each event type and format.",
+    description: "Formats without a template use WeManageIt's standard text, as Channels receive today.",
     tab_names: &["Templates", "Trash"],
     tabs: &[
         tab("/api/notify/templates", &[], TEMPLATE_COLUMNS, template_cells, template_side, &[], "No templates: messages use the built-in look.", || {
@@ -464,8 +464,8 @@ pub static TEMPLATES: Spec = Spec {
 pub static ADD_ONS: Spec = Spec {
     slug: "notify-add-ons",
     crumb: "Notifications › Add-Ons",
-    title: "Notification Add-Ons",
-    description: "Plugins that add sources, Channels, event types and templates, and Core's own add-ons.",
+    title: "Add-Ons",
+    description: "Plugins and Core add-ons that bring more sources and providers.",
     tab_names: &["Plugins", "Core Add-Ons"],
     tabs: &[
         Tab {
@@ -512,7 +512,7 @@ pub static NOTIFY_SETTINGS: Spec = Spec {
     slug: "notify-settings",
     crumb: "Notifications › Settings",
     title: "Notification Settings",
-    description: "How long events, messages and deliveries are kept, digests, inbound limits and the sender's name.",
+    description: "Retention, digest windows, inbound limits and the sender name.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/notify/settings",

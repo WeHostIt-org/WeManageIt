@@ -125,8 +125,8 @@ fn demo_events() -> Value {
 pub static NOTIFY_EVENTS: Spec = Spec {
     slug: "notify-events",
     crumb: "Notifications › Events",
-    title: "Notification Events",
-    description: "Every event the sources sent, the routes it ran and where it was delivered.",
+    title: "Events",
+    description: "Every event from every source, with what the routes did with it.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/notify/events",
@@ -199,7 +199,7 @@ fn recent_side(v: &Value, now: i64) -> Side {
 pub static NOTIFY_OVERVIEW: Spec = Spec {
     slug: "notify-overview",
     crumb: "Notifications › Overview",
-    title: "Notifications Overview",
+    title: "Notifications",
     description: "What the sources sent in the last day.",
     tab_names: &[],
     tabs: &[Tab {
@@ -272,7 +272,7 @@ pub static EVENT_TYPES: Spec = Spec {
     slug: "event-types",
     crumb: "Notifications › Event Types",
     title: "Event Types",
-    description: "The kinds of event Core, sources and plugins send, which routes match on.",
+    description: "The kinds of event each source sends, with their fields and default severity.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/notify/event-types",

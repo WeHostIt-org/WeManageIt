@@ -115,7 +115,7 @@ pub static MY_NOTIFICATIONS: Spec = Spec {
     slug: "my-notifications",
     crumb: "Notifications › My Notifications",
     title: "My Notifications",
-    description: "What reaches you, how, and where.",
+    description: "What reaches you, where, and when.",
     tab_names: &["Preferences", "Contact Methods"],
     tabs: &[
         Tab {
@@ -220,7 +220,7 @@ pub static CHANNELS: Spec = Spec {
     slug: "channels",
     crumb: "Notifications › Channels",
     title: "Channels",
-    description: "Where Core sends: chat, email, push, SMS and webhooks.",
+    description: "Shared destinations, such as chat, push, email and webhooks. Direct rules choose which alerts each one receives.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/alerters",
@@ -336,7 +336,7 @@ pub static SUBSCRIBERS: Spec = Spec {
     slug: "subscribers",
     crumb: "Notifications › Subscribers",
     title: "Subscribers",
-    description: "The people and audiences routes send to.",
+    description: "People and outside contacts who receive notifications, with their audiences.",
     tab_names: &["People", "Audiences", "People In Trash", "Audiences In Trash"],
     tabs: &[
         Tab {
@@ -483,7 +483,7 @@ pub static DELIVERIES: Spec = Spec {
     slug: "deliveries",
     crumb: "Notifications › Deliveries",
     title: "Deliveries",
-    description: "Every message sent to a Channel, and those still trying.",
+    description: "Every message sent through a Channel, waiting, retrying or given up on, with its attempts.",
     tab_names: &["Not Sent Yet", "Retrying", "Given Up", "Sent"],
     tabs: &[
         deliveries(&[("state", "unsent")], "Everything has been sent."),

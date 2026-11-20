@@ -691,7 +691,7 @@ impl App {
             Section::Alerts => (
                 "Alerts",
                 "Alerts",
-                "Open alerts first, then the most recent.",
+                "Problems with Servers, containers and Stacks, as they open and resolve.",
                 &["Open", "Resolved", "All"],
                 vec![action("resolve", "Resolve", false, true)],
                 "Enter opens the alert in your browser",

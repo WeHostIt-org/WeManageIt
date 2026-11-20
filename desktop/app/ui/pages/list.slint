@@ -613,6 +613,8 @@ export component ListPage inherits VerticalLayout {
             horizontal-stretch: 1;
             spacing: 8px;
             if AppState.form-open && AppState.form-inline && AppState.form-place == 2: FormPanel { }
+            // The page is the form (the web's settings pages).
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 3: FormPanel { vertical-stretch: 1; }
             if AppState.list-main-title != "": Text {
                 text: AppState.list-main-title;
                 color: Graphite.foreground;
@@ -817,7 +819,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             // Pages the web draws as cards (forms/ Look.cards).
-            if AppState.list-cards && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -835,7 +837,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             if AppState.form-open && AppState.form-inline && AppState.form-place == 1: FormPanel { }
-            if !AppState.list-cards && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
+            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

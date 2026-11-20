@@ -14,6 +14,7 @@
 
 pub mod infra;
 pub mod integrations;
+pub mod notify;
 pub mod ops;
 
 /// How a page looks around its forms, as the web draws it.
@@ -44,7 +45,8 @@ pub struct Look {
     pub tabs_side: bool,
     /// The page has a filter box, as the web's; otherwise none shows.
     pub filter: Option<&'static str>,
-    /// Where inline forms sit: 0 beside the list, 1 under it, 2 above it.
+    /// Where inline forms sit: 0 beside the list, 1 under it, 2 above it,
+    /// 3 in place of it (the page is the form).
     pub place: i32,
     /// A form the page always shows (the web's inline New… form).
     pub start: Option<&'static str>,
@@ -81,13 +83,13 @@ pub const BASE: Look = Look {
 
 /// The look of a catalog page's tab.
 pub fn look(slug: &str, tab: i32) -> Option<&'static Look> {
-    integrations::LOOKS.iter().find(|l| l.slug == slug && l.tab == tab)
+    integrations::LOOKS.iter().chain(notify::LOOKS.iter()).find(|l| l.slug == slug && l.tab == tab)
 }
 
 /// Opens the form a button names, for the chosen item; false when the id
 /// is not a form.
 pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
-    integrations::open(app, id, item)
+    notify::open(app, id) || integrations::open(app, id, item)
 }
 
 /// Runs a row's button that shows a secret once (after any confirm); false
@@ -98,7 +100,7 @@ pub fn act(app: &App, id: &str, path: &str) -> bool {
 
 /// `--demo`: a form drawn with sample choices, without a server.
 pub fn demo(s: &AppState, id: &str, item: Option<&Value>) {
-    if let Some(mut f) = integrations::demo(id, item) {
+    if let Some(mut f) = integrations::demo(id, item).or_else(|| notify::demo(id)) {
         (f.adjust)(&mut f);
         paint(s, &f, true);
         s.set_form_open(true);
